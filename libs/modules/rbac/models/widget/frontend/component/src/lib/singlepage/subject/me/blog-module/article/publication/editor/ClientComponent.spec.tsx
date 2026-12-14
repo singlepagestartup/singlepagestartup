@@ -69,11 +69,20 @@ const publication: IPublicationDetail = {
   subtitle: { en: "", ru: "" },
   description: { en: "", ru: "" },
   visibility: "private",
+  productIds: [],
   productId: null,
   updatedAt: "2026-12-14T00:00:00.000Z",
   privateWidgets: [],
   privateFiles: [],
 };
+
+beforeAll(() => {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -132,7 +141,22 @@ it("keeps the protected body out of public article data and retries only the unf
   const file = new File(["synthetic contents"], "notes.txt", {
     type: "text/plain",
   });
-  fireEvent.change(screen.getByLabelText("Choose attachments"), {
+  const dropzone = screen
+    .getByText("Drag files here")
+    .closest("[data-dragging]")!;
+  fireEvent.drop(dropzone, { dataTransfer: { files: [file] } });
+  expect(screen.getByText("notes.txt")).toBeVisible();
+  fireEvent.click(
+    screen.getByRole("button", { name: /Remove from upload.*notes.txt/ }),
+  );
+  expect(screen.queryByText("notes.txt")).toBeNull();
+  const picker = screen.getByRole("button", { name: "Choose attachments" });
+  expect(picker).toHaveFocus();
+  const input = screen.getByLabelText("Choose attachments");
+  const open = jest.spyOn(input, "click");
+  fireEvent.click(picker);
+  expect(open).toHaveBeenCalledTimes(1);
+  fireEvent.change(input, {
     target: { files: [file] },
   });
   fireEvent.click(screen.getByRole("button", { name: "Publish article" }));
@@ -145,7 +169,7 @@ it("keeps the protected body out of public article data and retries only the unf
     expect.objectContaining({
       id: "subject",
       socialModuleProfileId: profileId,
-      data: expect.objectContaining({ visibility: "private", productId: null }),
+      data: expect.objectContaining({ visibility: "private", productIds: [] }),
     }),
   );
   expect(JSON.stringify(create.mock.calls[0]?.[0].data)).toContain(
@@ -189,9 +213,9 @@ it("requires closed material before publishing a paid article", async () => {
   render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
 
   fireEvent.click(screen.getByRole("radio", { name: /Paid continuation/ }));
-  fireEvent.change(screen.getByRole("combobox", { name: "Access product" }), {
-    target: { value: productId },
-  });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Series pass" }));
+  expect(screen.getByRole("checkbox", { name: "Series pass" })).toBeChecked();
+  expect(screen.queryByRole("button", { name: "Create product" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Publish article" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -234,21 +258,24 @@ it("loads saved protected titles and edits their text without requiring the titl
   jest.mocked(api.savePublicationWidget).mockResolvedValue(old);
   render(
     <ClientComponent
-      language="en"
+      language="ru"
       socialModuleProfileId={profileId}
       blogModuleArticleId={articleId}
     />,
   );
 
-  expect(screen.getByRole("radio", { name: /Public article/ })).toBeDisabled();
-  expect(screen.getByRole("textbox", { name: "Section title" })).toHaveValue(
-    "Saved heading",
-  );
+  expect(
+    screen.getByRole("tab", { name: "Английский", selected: true }),
+  ).toBeVisible();
+  expect(screen.getByRole("radio", { name: "Открытая статья" })).toBeDisabled();
+  expect(
+    screen.getByRole("textbox", { name: "Заголовок раздела" }),
+  ).toHaveValue("Saved heading");
   fireEvent.change(
-    screen.getByRole("textbox", { name: "Article continuation" }),
+    screen.getByRole("textbox", { name: "Продолжение статьи" }),
     { target: { value: "Updated protected content" } },
   );
-  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить изменения" }));
 
   await waitFor(() =>
     expect(api.savePublicationWidget).toHaveBeenCalledWith(
@@ -264,4 +291,130 @@ it("loads saved protected titles and edits their text without requiring the titl
       }),
     ),
   );
+});
+
+it("keeps unavailable legacy products checked until the author removes them and saves multiple selected products", async () => {
+  const firstProduct = "2b6d59d5-f821-4aeb-98b2-ceedb48610b6";
+  const secondProduct = "2b6d59d5-f821-4aeb-98b2-ceedb48610b7";
+  const staleProduct = "2b6d59d5-f821-4aeb-98b2-ceedb48610b8";
+  const rich = JSON.stringify({
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        content: [{ type: "text", text: "Existing content" }],
+      },
+    ],
+  });
+  const { productIds: _productIds, ...legacy } = publication;
+  const old = {
+    ...legacy,
+    description: { en: rich, ru: "" },
+    productId: staleProduct,
+    privateWidgets: [
+      {
+        orderIndex: 0,
+        title: { en: "Saved heading", ru: "" },
+        description: { en: rich, ru: "" },
+        placementId: articleId,
+      },
+    ],
+  };
+  jest.mocked(api.publicationWorkspace).mockReturnValue({
+    data: {
+      profiles: [{ id: profileId, title: { en: "Test author" } }],
+      articles: [old],
+      article: old,
+    },
+  } as unknown as ReturnType<typeof api.publicationWorkspace>);
+  jest.mocked(api.publicationProducts).mockReturnValue({
+    data: {
+      products: [
+        {
+          productId: firstProduct,
+          title: { en: "Series pass" },
+          type: "one_off",
+        },
+        {
+          productId: secondProduct,
+          title: { en: "Studio subscription" },
+          type: "subscription",
+        },
+      ],
+      stores: [],
+      currencies: [],
+    },
+  } as unknown as ReturnType<typeof api.publicationProducts>);
+  const update = jest.mocked(api.updatePublication).mockResolvedValue({
+    ...old,
+    productIds: [firstProduct, secondProduct],
+    productId: null,
+  });
+  render(
+    <ClientComponent
+      language="en"
+      socialModuleProfileId={profileId}
+      blogModuleArticleId={articleId}
+    />,
+  );
+  expect(
+    screen.getByRole("radio", { name: "Paid continuation" }),
+  ).toBeChecked();
+  expect(
+    screen.getByRole("checkbox", { name: /Unavailable product/ }),
+  ).toBeChecked();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Series pass" }));
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Studio subscription" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  expect(update).not.toHaveBeenCalled();
+
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: /Unavailable product/ }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() =>
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          productIds: [firstProduct, secondProduct],
+        }),
+      }),
+    ),
+  );
+});
+
+it("points to the failing field in Russian and accepts the corrected single-language draft", async () => {
+  jest
+    .mocked(api.createPublication)
+    .mockResolvedValue({ ...publication, visibility: "public" });
+  render(<ClientComponent language="ru" socialModuleProfileId={profileId} />);
+  const submit = screen.getByRole("button", { name: "Опубликовать статью" });
+  fireEvent.change(screen.getByRole("textbox", { name: "Заголовок" }), {
+    target: { value: "Новости" },
+  });
+  fireEvent.change(screen.getByRole("textbox", { name: "Текст статьи" }), {
+    target: { value: "Новый текст" },
+  });
+  const summary = screen.getByRole("textbox", { name: "Краткое описание" });
+  fireEvent.change(summary, { target: { value: "А".repeat(501) } });
+  fireEvent.click(submit);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Краткое описание. Сократите описание до 500 символов.",
+  );
+  expect(api.createPublication).not.toHaveBeenCalled();
+  fireEvent.change(summary, { target: { value: "Небольшое описание" } });
+  fireEvent.click(submit);
+  await waitFor(() => expect(api.createPublication).toHaveBeenCalledTimes(1));
+  expect(
+    jest.mocked(api.createPublication).mock.calls[0][0].data,
+  ).toMatchObject({
+    title: { ru: "Новости" },
+    productIds: [],
+    visibility: "public",
+  });
+  expect(
+    jest.mocked(api.createPublication).mock.calls[0][0].data.title,
+  ).not.toHaveProperty("en");
 });

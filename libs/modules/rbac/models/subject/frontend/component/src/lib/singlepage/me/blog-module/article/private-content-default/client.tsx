@@ -6,7 +6,10 @@ import { useQueries } from "@tanstack/react-query";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
 import { privatePublicationArticleVariant } from "@sps/blog/models/article/sdk/model";
-import { articleAccessTopics } from "@sps/rbac/models/subject/sdk/model";
+import {
+  articleAccessTopics,
+  publicationProductLimit,
+} from "@sps/rbac/models/subject/sdk/model";
 import { Component as ArticleProducts } from "@sps/blog/relations/articles-to-ecommerce-module-products/frontend/component";
 import { publicationAccessProductVariant } from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
 import { Component as Product } from "@sps/ecommerce/models/product/frontend/component";
@@ -231,6 +234,7 @@ function LockedContent({
       language={language}
       apiProps={{
         params: {
+          limit: publicationProductLimit,
           filters: {
             and: [
               { column: "articleId", method: "eq", value: articleId },
@@ -245,9 +249,10 @@ function LockedContent({
       }}
     >
       {({ data }) => {
-        const productId =
-          data?.length === 1 && data[0].ecommerceModuleProductId;
-        if (!productId) return fallback;
+        const productIds = [
+          ...new Set((data ?? []).map((link) => link.ecommerceModuleProductId)),
+        ];
+        if (!productIds.length) return fallback;
         return (
           <Product
             variant="find"
@@ -255,31 +260,52 @@ function LockedContent({
             language={language}
             apiProps={{
               params: {
+                limit: productIds.length,
                 filters: {
-                  and: [{ column: "id", method: "eq", value: productId }],
+                  and: [{ column: "id", method: "inArray", value: productIds }],
                 },
               },
             }}
           >
             {({ data: products }) => {
-              const product = products?.find((item) => item.id === productId);
-              if (!product?.slug) return fallback;
+              const actions = (products ?? []).flatMap((product) => {
+                if (!product.slug || !productIds.includes(product.id))
+                  return [];
+                const label =
+                  product.type === "subscription"
+                    ? language === "ru"
+                      ? "Оформить подписку"
+                      : "Subscribe"
+                    : language === "ru"
+                      ? "Купить доступ"
+                      : "Buy access";
+                return [
+                  {
+                    id: product.id,
+                    href: `/${language}/ecommerce/products/${encodeURIComponent(product.slug)}`,
+                    title:
+                      product.title?.[language] ||
+                      product.title?.en ||
+                      product.title?.ru ||
+                      product.slug,
+                    label,
+                  },
+                ];
+              });
+              if (!actions.length) return fallback;
               return (
                 <BlogModuleArticle
                   isServer={false}
                   variant="private-content-default"
                   language={language}
                   access="locked"
-                  actionHref={`/${language}/ecommerce/products/${encodeURIComponent(product.slug)}`}
-                  actionLabel={
-                    product.type === "subscription"
-                      ? language === "ru"
-                        ? "Оформить подписку"
-                        : "Subscribe"
-                      : language === "ru"
-                        ? "Купить доступ"
-                        : "Buy access"
+                  actionHref={
+                    actions.length === 1 ? actions[0].href : undefined
                   }
+                  actionLabel={
+                    actions.length === 1 ? actions[0].label : undefined
+                  }
+                  accessActions={actions.length > 1 ? actions : undefined}
                 />
               );
             }}

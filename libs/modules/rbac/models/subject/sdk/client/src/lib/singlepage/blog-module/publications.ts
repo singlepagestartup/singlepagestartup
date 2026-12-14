@@ -144,8 +144,16 @@ async function changeArticle(
     }
     throw error;
   });
-  const { id, slug, title, subtitle, visibility, productId, updatedAt } =
-    detail;
+  const {
+    id,
+    slug,
+    title,
+    subtitle,
+    visibility,
+    productId,
+    productIds,
+    updatedAt,
+  } = detail;
   const summary = {
     id,
     slug,
@@ -153,6 +161,7 @@ async function changeArticle(
     subtitle,
     visibility,
     productId,
+    productIds,
     updatedAt,
   };
   // Keep the protected body exclusively in the selected detail query.

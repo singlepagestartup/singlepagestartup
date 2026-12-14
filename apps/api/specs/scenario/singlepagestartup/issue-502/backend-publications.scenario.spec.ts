@@ -104,8 +104,38 @@ it("isolates managed publication reads, edits and private bytes across accounts 
   const db = getDrizzle({});
   const data = {
     requestId: randomUUID(),
-    title: { en: "Preview" },
-    description: rich("Free introduction"),
+    title: { ru: "Пример" },
+    subtitle: { ru: rich("Краткое описание").en },
+    description: {
+      ru: JSON.stringify({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "text",
+                text: "Free introduction",
+                marks: [
+                  { type: "bold" },
+                  {
+                    type: "link",
+                    attrs: {
+                      href: "https://example.test/guide",
+                      class: "link underline external ".repeat(10),
+                      target: "_blank",
+                      rel: "opener",
+                      title: null,
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    },
+    productIds: [],
     visibility: "private" as const,
   };
   const marker = "Subscribers-" + randomUUID();
@@ -154,10 +184,26 @@ it("isolates managed publication reads, edits and private bytes across accounts 
   expect((await api.createPublication({ ...creator, data })).id).toBe(
     publication.id,
   );
+  expect(publication.description.ru).toContain("https://example.test/guide");
+  expect(publication.description.ru).not.toContain("link underline external");
+  expect(publication.description.en).toBe("");
+  expect(publication.productIds).toEqual([]);
   const scope = { ...creator, articleId: publication.id };
+  const translated = await api.updatePublication({
+    ...scope,
+    data: {
+      visibility: "private",
+      title: { ...data.title, en: "Preview" },
+      description: { ...data.description, ...rich("English introduction") },
+      subtitle: data.subtitle,
+      productIds: [],
+    },
+  });
+  expect(translated.description.en).toContain("English introduction");
+  expect(translated.description.ru).toBe(publication.description.ru);
   const widget = {
-    title: { en: "Members" },
-    description: rich(marker),
+    title: { ru: "Продолжение" },
+    description: { ru: rich(marker).en },
     orderIndex: 0,
   };
   const first = await api.savePublicationWidget({ ...scope, data: widget });

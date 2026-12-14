@@ -3,11 +3,20 @@
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import {
   publicationProductCreateSchema,
-  type IPublicationProduct,
   type IPublicationProductCreateInput,
   type IPublicationProductsContext,
 } from "@sps/rbac/models/subject/sdk/model";
-import { settingsFormStyles } from "@sps/shared-ui-shadcn";
+import {
+  Button,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  settingsFormStyles,
+  Textarea,
+} from "@sps/shared-ui-shadcn";
 import Link from "next/link";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { localizedTitle, publicationText } from "../dictionary";
@@ -19,22 +28,25 @@ interface IProductFormProps {
   context: IPublicationProductsContext;
   refresh: () => void;
   refreshing: boolean;
-  onCreated?: (product: IPublicationProduct) => void;
 }
 
 export function ProductForm(props: IProductFormProps) {
-  const { language, subjectId, socialModuleProfileId, context, onCreated } =
-    props;
+  const { language, subjectId, socialModuleProfileId, context } = props;
   const text = publicationText(language);
   const titleId = useId();
   const priceErrorId = useId();
   const [type, setType] = useState<"one_off" | "subscription">("one_off");
+  const [interval, setInterval] = useState<"week" | "month" | "year">("month");
+  const [store, setStore] = useState("");
   const [currency, setCurrency] = useState("");
   const [pending, setPending] = useState(false);
   const [attempt, setAttempt] = useState<IPublicationProductCreateInput>();
   const [error, setError] = useState<"price" | "save" | "unknown">();
   const [created, setCreated] = useState(false);
   const saving = useRef(false);
+  const selectedStore =
+    context.stores.find(({ id }) => id === store) ??
+    (context.stores.length === 1 ? context.stores[0] : undefined);
   const selectedCurrency =
     context.currencies.find(({ id }) => id === currency) ??
     (context.currencies.length === 1 ? context.currencies[0] : undefined);
@@ -52,8 +64,7 @@ export function ProductForm(props: IProductFormProps) {
       .trim()
       .replace(",", ".");
     const currencyId = selectedCurrency?.id ?? "";
-    const storeId = String(fields.get("storeId") ?? "");
-    const interval = fields.get("interval");
+    const storeId = selectedStore?.id ?? "";
     if (!attempt) {
       const decimalDigits = amount.split(".")[1]?.length ?? 0;
       if (
@@ -85,8 +96,7 @@ export function ProductForm(props: IProductFormProps) {
         ? {
             ...common,
             type,
-            interval:
-              interval === "week" || interval === "year" ? interval : "month",
+            interval,
           }
         : { ...common, type });
     const validated = publicationProductCreateSchema.safeParse(data);
@@ -100,17 +110,18 @@ export function ProductForm(props: IProductFormProps) {
     setError(undefined);
     setCreated(false);
     try {
-      const product = await api.createPublicationProduct({
+      await api.createPublicationProduct({
         id: subjectId,
         socialModuleProfileId,
         data: validated.data,
       });
       form.reset();
       setType("one_off");
+      setInterval("month");
+      setStore("");
       setCurrency("");
       setAttempt(undefined);
       setCreated(true);
-      onCreated?.(product);
     } catch (cause) {
       const status =
         cause && typeof cause === "object" && "status" in cause
@@ -137,20 +148,18 @@ export function ProductForm(props: IProductFormProps) {
           <Link
             href={"/" + encodeURIComponent(language) + "/crm/workspace/new"}
             className={settingsFormStyles.primary}
-            target={onCreated ? "_blank" : undefined}
-            rel={onCreated ? "noopener" : undefined}
           >
             {text.createStore}
-            {onCreated && <span className="sr-only"> ({text.newTab})</span>}
           </Link>
-          <button
+          <Button
             type="button"
+            variant="outline"
             className={settingsFormStyles.secondary}
             disabled={props.refreshing}
             onClick={props.refresh}
           >
             {text.refreshStores}
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -171,29 +180,33 @@ export function ProductForm(props: IProductFormProps) {
         <p className={settingsFormStyles.description}>{text.reuseProduct}</p>
       </div>
       <fieldset disabled={!!attempt} className="grid gap-4 disabled:opacity-70">
-        <label className={settingsFormStyles.label}>
-          {text.store}
-          <select
+        <div className={settingsFormStyles.label}>
+          <label htmlFor={titleId + "-store"}>{text.store}</label>
+          <Select
             name="storeId"
-            className={settingsFormStyles.field}
-            defaultValue={
-              context.stores.length === 1 ? context.stores[0]?.id : ""
-            }
+            value={selectedStore?.id ?? ""}
+            onValueChange={setStore}
+            disabled={!!attempt}
             required
           >
-            <option value="" disabled>
-              {text.chooseStore}
-            </option>
-            {context.stores.map((store) => (
-              <option key={store.id} value={store.id}>
-                {localizedTitle(store.title, language) || store.slug}
-              </option>
-            ))}
-          </select>
-        </label>
+            <SelectTrigger
+              id={titleId + "-store"}
+              className={settingsFormStyles.field}
+            >
+              <SelectValue placeholder={text.chooseStore} />
+            </SelectTrigger>
+            <SelectContent>
+              {context.stores.map((entry) => (
+                <SelectItem key={entry.id} value={entry.id}>
+                  {localizedTitle(entry.title, language) || entry.slug}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         <label className={settingsFormStyles.label}>
           {text.productTitle}
-          <input
+          <Input
             name="title"
             className={settingsFormStyles.field}
             required
@@ -202,17 +215,17 @@ export function ProductForm(props: IProductFormProps) {
         </label>
         <label className={settingsFormStyles.label}>
           {text.productDescription}
-          <textarea
+          <Textarea
             name="description"
             rows={3}
-            className={settingsFormStyles.field}
+            className={settingsFormStyles.textarea}
             maxLength={2000}
           />
         </label>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={settingsFormStyles.label}>
             {text.price}
-            <input
+            <Input
               name="amount"
               className={settingsFormStyles.field}
               inputMode="decimal"
@@ -222,56 +235,81 @@ export function ProductForm(props: IProductFormProps) {
               aria-describedby={error === "price" ? priceErrorId : undefined}
             />
           </label>
-          <label className={settingsFormStyles.label}>
-            {text.currency}
-            <select
+          <div className={settingsFormStyles.label}>
+            <label htmlFor={titleId + "-currency"}>{text.currency}</label>
+            <Select
               name="currencyId"
               required
               value={selectedCurrency?.id ?? ""}
-              onChange={(event) => setCurrency(event.currentTarget.value)}
-              className={settingsFormStyles.field}
+              onValueChange={setCurrency}
+              disabled={!!attempt}
             >
-              <option value="" disabled>
-                {text.chooseCurrency}
-              </option>
-              {context.currencies.map((entry) => (
-                <option value={entry.id} key={entry.id}>
-                  {entry.title || entry.slug} {entry.symbol}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={settingsFormStyles.label}>
-            {text.purchaseType}
-            <select
-              name="type"
-              className={settingsFormStyles.field}
-              value={type}
-              onChange={(event) =>
-                setType(
-                  event.currentTarget.value === "subscription"
-                    ? "subscription"
-                    : "one_off",
-                )
-              }
-            >
-              <option value="one_off">{text.oneOff}</option>
-              <option value="subscription">{text.subscription}</option>
-            </select>
-          </label>
-          {type === "subscription" && (
-            <label className={settingsFormStyles.label}>
-              {text.interval}
-              <select
-                name="interval"
+              <SelectTrigger
+                id={titleId + "-currency"}
                 className={settingsFormStyles.field}
-                defaultValue="month"
               >
-                <option value="week">{text.week}</option>
-                <option value="month">{text.month}</option>
-                <option value="year">{text.year}</option>
-              </select>
-            </label>
+                <SelectValue placeholder={text.chooseCurrency} />
+              </SelectTrigger>
+              <SelectContent>
+                {context.currencies.map((entry) => (
+                  <SelectItem value={entry.id} key={entry.id}>
+                    {entry.title || entry.slug} {entry.symbol}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className={settingsFormStyles.label}>
+            <label htmlFor={titleId + "-type"}>{text.purchaseType}</label>
+            <Select
+              name="type"
+              value={type}
+              disabled={!!attempt}
+              onValueChange={(value) => {
+                setType(value === "subscription" ? "subscription" : "one_off");
+                setInterval("month");
+              }}
+            >
+              <SelectTrigger
+                id={titleId + "-type"}
+                className={settingsFormStyles.field}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="one_off">{text.oneOff}</SelectItem>
+                <SelectItem value="subscription">
+                  {text.subscription}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {type === "subscription" && (
+            <div className={settingsFormStyles.label}>
+              <label htmlFor={titleId + "-interval"}>{text.interval}</label>
+              <Select
+                name="interval"
+                value={interval}
+                disabled={!!attempt}
+                onValueChange={(value) =>
+                  setInterval(
+                    value === "week" || value === "year" ? value : "month",
+                  )
+                }
+              >
+                <SelectTrigger
+                  id={titleId + "-interval"}
+                  className={settingsFormStyles.field}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="week">{text.week}</SelectItem>
+                  <SelectItem value="month">{text.month}</SelectItem>
+                  <SelectItem value="year">{text.year}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           )}
         </div>
       </fieldset>
@@ -293,13 +331,13 @@ export function ProductForm(props: IProductFormProps) {
           {text.productSaved}
         </p>
       )}
-      <button
+      <Button
         type="submit"
         className={settingsFormStyles.primary + " justify-self-end"}
         disabled={pending}
       >
         {pending ? text.saving : attempt ? text.retry : text.createProduct}
-      </button>
+      </Button>
     </form>
   );
 }

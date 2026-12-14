@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  ArticleContentError,
   parseArticleContent,
   type IArticleContentInput,
 } from "./blog-article-create";
@@ -17,6 +18,8 @@ export interface IPublicationSummary {
   title: TLocalizedText;
   subtitle: TLocalizedText;
   visibility: "public" | "private";
+  productIds: string[];
+  /** Legacy projection for articles with a single product. */
   productId: string | null;
   updatedAt: string;
 }
@@ -49,6 +52,9 @@ export interface IPublicationWorkspace {
 
 export interface IPublicationUpdateInput extends IArticleContentInput {
   visibility: IPublicationSummary["visibility"];
+  /** Omit to keep the current set or send [] for owner-only access. */
+  productIds?: string[];
+  /** @deprecated Use productIds. */
   productId?: string | null;
 }
 
@@ -77,10 +83,20 @@ const content = {
   description: z.unknown(),
 };
 
+export const publicationProductLimit = 100;
+
 const fields = {
   ...content,
   visibility: z.enum(["public", "private"]),
   productId: uuid.nullable().optional(),
+  productIds: z
+    .array(uuid)
+    .max(publicationProductLimit)
+    .refine(
+      (ids) => new Set(ids).size === ids.length,
+      "Duplicate access products",
+    )
+    .optional(),
 };
 
 function parseContent(
@@ -89,27 +105,50 @@ function parseContent(
 ) {
   try {
     return parseArticleContent(input);
-  } catch {
-    context.addIssue({ code: "custom", message: "Invalid Article content" });
+  } catch (error) {
+    if (!(error instanceof ArticleContentError)) throw error;
+    context.addIssue({
+      code: "custom",
+      path: error.path,
+      message: error.message,
+      params: { reason: error.reason },
+    });
     return z.NEVER;
+  }
+}
+
+function validateAudience(
+  input: Pick<IPublicationUpdateInput, "productId" | "productIds">,
+  context: z.RefinementCtx,
+) {
+  if (input.productId !== undefined && input.productIds !== undefined) {
+    context.addIssue({
+      code: "custom",
+      path: ["productIds"],
+      message: "Specify either productIds or productId",
+    });
   }
 }
 
 export const publicationUpdateSchema = z
   .strictObject(fields)
-  .transform(({ visibility, productId, ...text }, context) => ({
+  .superRefine(validateAudience)
+  .transform(({ visibility, productId, productIds, ...text }, context) => ({
     ...parseContent(text, context),
     visibility,
     productId,
+    productIds,
   }));
 
 export const publicationCreateSchema = z
   .strictObject({ ...fields, requestId: uuid })
+  .superRefine(validateAudience)
   .transform(({ requestId, ...input }, context) => ({
     ...parseContent(input, context),
     requestId,
     visibility: input.visibility,
     productId: input.productId,
+    productIds: input.productIds,
   }));
 
 export const publicationWidgetSchema = z

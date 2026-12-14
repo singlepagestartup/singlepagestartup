@@ -32,8 +32,14 @@ export class Service {
     path: string,
     method: string,
     shared = false,
-    requiredRoleId?: string,
+    requiredRoles?: string | readonly string[],
   ) {
+    const roleIds =
+      typeof requiredRoles === "string" ? [requiredRoles] : requiredRoles;
+    if (roleIds?.length === 0) {
+      return false;
+    }
+
     const permission = await this.subject.module.role.module.permission.find({
       params: {
         filters: {
@@ -66,7 +72,18 @@ export class Service {
       this.subject.module.subjectsToRoles.find({
         params: {
           filters: {
-            and: [{ column: "subjectId", method: "eq", value: subjectId }],
+            and: [
+              { column: "subjectId", method: "eq", value: subjectId },
+              ...(roleIds
+                ? [
+                    {
+                      column: "roleId",
+                      method: "inArray" as const,
+                      value: [...roleIds],
+                    },
+                  ]
+                : []),
+            ],
           },
         },
       }),
@@ -77,8 +94,8 @@ export class Service {
     return links.some(
       (entry) =>
         roles.has(entry.roleId) &&
-        (!shared || !entry.condition) &&
-        (!requiredRoleId || entry.roleId === requiredRoleId),
+        (!roleIds || roleIds.includes(entry.roleId)) &&
+        (!shared || !entry.condition),
     );
   }
 

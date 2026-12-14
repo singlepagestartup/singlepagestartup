@@ -1658,8 +1658,17 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(eq(Table.id, subjectId));
   }
 
-  withArticleFileLock<T>(keys: string[], operation: () => Promise<T>) {
-    return this.withScopedLocks("rbac.blog-private-files", keys, operation);
+  withArticleFileLock<T>(
+    keys: string[],
+    operation: () => Promise<T>,
+    savepoint = false,
+  ) {
+    return this.withScopedLocks(
+      "rbac.blog-private-files",
+      keys,
+      operation,
+      savepoint,
+    );
   }
 
   withCatalogLock<T>(keys: string[], operation: () => Promise<T>): Promise<T> {

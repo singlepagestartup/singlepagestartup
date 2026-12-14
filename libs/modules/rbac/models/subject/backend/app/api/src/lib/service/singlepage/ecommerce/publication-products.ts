@@ -44,8 +44,7 @@ export class Service {
   }
 
   async resolveRole(scope: IProductScope): Promise<string> {
-    await this.subject.authorPublications.assertProfile(scope);
-    const roles = await this.roles(scope, [scope.productId]);
+    const roles = await this.resolveRoles(scope, [scope.productId]);
     const roleId = roles.get(scope.productId);
     if (!roleId) {
       throw new Error("Not Found error. Publication product is unavailable");
@@ -53,19 +52,32 @@ export class Service {
     return roleId;
   }
 
-  /** Used solely for removing exact grants when an operator has unlinked a product. */
-  async revocationRole(productId: string): Promise<string | null> {
-    const matches = await this.subject.module.role.find(
-      criteria({
-        slug: this.roleSlug(productId),
-        variant: "default",
-        availableOnRegistration: false,
-      }),
-    );
-    return matches.length === 1 ? matches[0].id : null;
+  async resolveRoles(scope: IProfileScope, productIds: readonly string[]) {
+    if (productIds.length) {
+      await this.subject.authorPublications.assertProfile(scope);
+    }
+    return this.roles(scope, productIds);
   }
 
-  protected async roles(scope: IProfileScope, productIds: string[]) {
+  /** Finds the original roles for removing exact grants, even for unlinked products. */
+  async revocationRoles(productIds: readonly string[]) {
+    if (!productIds.length) {
+      return [];
+    }
+    const roles = await this.subject.module.role.find(
+      inIds(
+        "slug",
+        productIds.map((id) => this.roleSlug(id)),
+        {
+          variant: "default",
+          availableOnRegistration: false,
+        },
+      ),
+    );
+    return roles.map(({ id }) => id);
+  }
+
+  protected async roles(scope: IProfileScope, productIds: readonly string[]) {
     const result = new Map<string, string>();
     if (!productIds.length) {
       return result;

@@ -168,6 +168,17 @@ it("shares one file path across subjects and rechecks both role edges", async ()
   expect(f.stream).toHaveBeenCalledTimes(2);
 });
 
+it("requires a selected product role even if the role reader returns a wider set", async () => {
+  const f = fixture();
+  f.roles.mockResolvedValue([{ roleId: "reader" }]);
+  const check = (roles: string[]) =>
+    f.access.hasGrant("subject", "/content", "GET", true, roles);
+  await expect(check([])).resolves.toBe(false);
+  expect(f.permission).not.toHaveBeenCalled();
+  await expect(check(["basic", "advanced"])).resolves.toBe(false);
+  await expect(check(["basic", "reader"])).resolves.toBe(true);
+});
+
 it("denies a shared grant with a project-specific condition", async () => {
   const f = fixture();
   f.links.mockResolvedValue([

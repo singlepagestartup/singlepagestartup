@@ -1,8 +1,9 @@
 "use client";
 
-import { settingsFormStyles } from "@sps/shared-ui-shadcn";
+import { Button, Input, settingsFormStyles } from "@sps/shared-ui-shadcn";
 import { TipTapEditor } from "@sps/shared-ui-shadcn/tiptap";
 import type { IPublicationWidgetInput } from "@sps/rbac/models/subject/sdk/model";
+import { Plus } from "lucide-react";
 import { publicationText } from "../dictionary";
 
 export type TPublicationLocale = "en" | "ru";
@@ -36,8 +37,9 @@ export function ContentFields({
     <>
       <label className={settingsFormStyles.label}>
         {text.title}
-        <input
+        <Input
           className={settingsFormStyles.field}
+          lang={locale}
           value={content.title[locale] ?? ""}
           maxLength={160}
           onChange={(event) => onChange("title", event.currentTarget.value)}
@@ -111,8 +113,9 @@ export function ProtectedFields({
           </legend>
           <label className={settingsFormStyles.label}>
             {text.blockTitle}
-            <input
+            <Input
               className={settingsFormStyles.field}
+              lang={locale}
               value={widget.title[locale] ?? ""}
               onChange={(event) =>
                 onChange(widget.orderIndex, "title", event.currentTarget.value)
@@ -139,13 +142,15 @@ export function ProtectedFields({
           </div>
         </fieldset>
       ))}
-      <button
+      <Button
         type="button"
+        variant="outline"
         className={settingsFormStyles.secondary + " justify-self-start"}
         onClick={onAdd}
       >
+        <Plus aria-hidden="true" className="size-4" />
         {text.addBlock}
-      </button>
+      </Button>
     </>
   );
 }

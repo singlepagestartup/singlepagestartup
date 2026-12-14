@@ -30,8 +30,9 @@ The subscription variant presents a linked subscription Product. It does not
 establish an API access policy for the Article or its Widget descendants.
 The current article example checks access in its RBAC frontend composition.
 
-The `access` variant identifies the product offered for a managed publication.
-A reader may follow this public link to the product. RBAC checks the selected
-role and exact permissions again on private content requests. Several articles
-of the same author profile can point to the same product. The author workspace
-accepts one access product per article.
+Each `access` link identifies one product offered for a managed publication.
+An article can offer several products from the same author profile. Each
+product can unlock several articles. Readers see the public offers. For
+each private text or file request, RBAC checks author ownership or an
+active role for any linked product with permission for that resource.
+See [author publications](../../../rbac/models/subject/README.md#author-publications).

@@ -8,6 +8,12 @@ export interface IComponentProps extends ISpsComponentBase {
   access: IAccessState;
   actionHref?: string;
   actionLabel?: string;
+  accessActions?: ReadonlyArray<{
+    id: string;
+    href: string;
+    label: string;
+    title: string;
+  }>;
   children?: ReactNode;
   onRetry?: () => void;
 }

@@ -1,4 +1,14 @@
+import { Button } from "@sps/shared-ui-shadcn/button";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@sps/shared-ui-shadcn/select/primitives";
 import { ChevronRight, Newspaper, Plus } from "lucide-react";
+import { useId } from "react";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
 import { variant, type IComponentProps } from "./interface";
 
@@ -17,35 +27,44 @@ const articles = [
 ];
 
 export function Component({ empty }: IComponentProps) {
+  const authorField = useId();
   return (
     <div data-module="rbac" data-model="widget" data-variant={variant}>
       <WebsiteBuilderModuleWidget
         variant="content-ecommerce-default"
         title="Мои публикации"
       >
-        <section className="grid min-w-0 gap-5 rounded-2xl border border-border bg-card p-5 sm:p-6">
+        <section className={settingsFormStyles.panel + " grid gap-5"}>
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <label className="grid gap-2 text-sm font-semibold">
-              Профиль автора
-              <select className="min-h-12 rounded-xl border border-border bg-card px-4 font-normal">
-                <option>Мария Волкова</option>
-                <option>Студия Волковой</option>
-              </select>
-            </label>
+            <div
+              className={settingsFormStyles.label + " max-w-full sm:min-w-48"}
+            >
+              <label htmlFor={authorField}>Профиль автора</label>
+              <Select defaultValue="maria">
+                <SelectTrigger
+                  id={authorField}
+                  className={settingsFormStyles.field}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="maria">Мария Волкова</SelectItem>
+                  <SelectItem value="studio">Студия Волковой</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <div className="flex flex-wrap gap-3">
-              <button
+              <Button
                 type="button"
-                className="min-h-11 rounded-xl border border-border px-5 text-sm font-semibold"
+                variant="outline"
+                className={settingsFormStyles.secondary}
               >
                 Продукты для публикаций
-              </button>
-              <button
-                type="button"
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground"
-              >
+              </Button>
+              <Button type="button" className={settingsFormStyles.primary}>
                 <Plus aria-hidden="true" className="size-4" />
                 Новая статья
-              </button>
+              </Button>
             </div>
           </div>
           {empty ? (

@@ -53,8 +53,8 @@ const labels = {
     "Only the owner can read the continuation.",
   ],
   paidHelp: [
-    "Продолжение доступно покупателям выбранного продукта.",
-    "Readers with access to the selected product can read the continuation.",
+    "Для чтения продолжения достаточно доступа к любому из выбранных продуктов.",
+    "Access to any selected product unlocks the continuation.",
   ],
   publicSection: ["Открытая часть", "Public section"],
   publicArticleHelp: [
@@ -91,6 +91,7 @@ const labels = {
   blockTitle: ["Заголовок раздела", "Section title"],
   fileHeading: ["Приватные вложения", "Private attachments"],
   fileLabel: ["Выбрать вложения", "Choose attachments"],
+  fileDrop: ["Перетащите файлы сюда", "Drag files here"],
   fileHelp: [
     "Файлы будут доступны по тем же правилам, что и закрытая часть.",
     "Files follow the same access rules as the protected section.",
@@ -122,19 +123,48 @@ const labels = {
     "Saving could not be confirmed. Retry the same request.",
   ],
   articleFieldsInvalid: [
-    "Для каждого языка заполните заголовок и текст статьи. Проверьте формат и длину текста.",
-    "Each language needs a title and body. Check text formatting and length.",
+    "Заполните заголовок и текст на одном языке. Перевод необязателен.",
+    "Enter a title and body in one language. A translation is optional.",
   ],
   protectedFieldsInvalid: [
-    "Для каждого языка заполните заголовок и текст закрытого раздела.",
-    "Each language needs a title and body for the protected section.",
+    "Добавьте заголовок и текст закрытого раздела на одном языке.",
+    "Enter the protected section title and text in one language.",
+  ],
+  missingTranslationField: [
+    "Заполните поле или очистите незавершённый перевод.",
+    "Fill in this field or clear the unfinished translation.",
+  ],
+  invalidLink: [
+    "Проверьте адрес и название ссылки или вставьте текст без форматирования.",
+    "Check the link address and title, or paste as plain text.",
+  ],
+  invalidTitle: [
+    "Используйте до 160 символов без угловых скобок.",
+    "Use up to 160 characters without angle brackets.",
+  ],
+  invalidFormat: [
+    "Упростите форматирование или вставьте обычный текст.",
+    "Simplify the formatting or paste as plain text.",
+  ],
+  summaryTooLong: [
+    "Сократите описание до 500 символов.",
+    "Shorten the summary to 500 characters.",
+  ],
+  textTooLong: [
+    "Сократите текст или уберите лишнее форматирование.",
+    "Shorten the text or remove extra formatting.",
   ],
   productRequired: [
-    "Выберите продукт для платного продолжения.",
-    "Choose a product for the paid continuation.",
+    "Выберите хотя бы один продукт для платного продолжения.",
+    "Choose at least one product for the paid continuation.",
   ],
-  chooseProduct: ["Выберите продукт", "Choose a product"],
-  linkedProduct: ["Продукт для доступа", "Access product"],
+  linkedProducts: ["Продукты для доступа", "Access products"],
+  selectedProducts: ["Выбрано", "Selected"],
+  productLimit: ["Максимум продуктов", "Product limit"],
+  manageProducts: [
+    "Продукты можно добавить на странице «Продукты для публикаций» в разделе «Мои публикации».",
+    "Add products on the Publication products page in My publications.",
+  ],
   createProduct: ["Создать продукт", "Create product"],
   productList: ["Продукты профиля", "Profile products"],
   noProducts: [
@@ -150,7 +180,6 @@ const labels = {
     "Один продукт может открывать доступ к нескольким статьям этого профиля.",
     "One product can give access to several articles from this profile.",
   ],
-  newTab: ["Откроется в новой вкладке", "Opens in a new tab"],
   noStores: [
     "Создайте магазин, чтобы продавать доступ к публикациям.",
     "Create a store to sell access to publications.",
@@ -184,11 +213,11 @@ const labels = {
     "Could not create the product. Check the fields and try again.",
   ],
   productSaved: ["Продукт создан.", "Product created."],
-  productInUse: [
-    "Сохранённый продукт недоступен. Выберите другой продукт.",
-    "The saved product is unavailable. Choose a different product.",
+  unavailableProduct: ["Недоступный продукт", "Unavailable product"],
+  unavailableProducts: [
+    "Снимите отметки с недоступных продуктов перед сохранением платного доступа.",
+    "Uncheck unavailable products before saving paid access.",
   ],
-  close: ["Закрыть", "Close"],
 } as const;
 
 export function publicationText(language: string) {

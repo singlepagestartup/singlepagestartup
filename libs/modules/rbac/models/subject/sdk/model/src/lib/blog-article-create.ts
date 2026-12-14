@@ -15,8 +15,24 @@ export interface IArticleCreateResult {
   author: IAuthorSummary;
 }
 const uuid = z.uuid();
-function invalid(message: string): never {
-  throw new Error(`Validation error. ${message}`);
+type TContentIssue =
+  "required" | "too-long" | "invalid-link" | "invalid-content";
+
+export class ArticleContentError extends Error {
+  constructor(
+    message: string,
+    readonly reason: TContentIssue,
+    readonly path: string[] = [],
+  ) {
+    super(`Validation error. ${message}`);
+  }
+}
+
+function invalid(
+  message: string,
+  reason: TContentIssue = "invalid-content",
+): never {
+  throw new ArticleContentError(message, reason);
 }
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -27,7 +43,7 @@ function exact(value: Record<string, unknown>, fields: string[]) {
 }
 function richText(value: string, subtitle: boolean): string {
   if (value.length > (subtitle ? 20000 : 100000))
-    invalid("Article text is too large");
+    invalid("Article text is too large", "too-long");
   let document: unknown;
   try {
     document = JSON.parse(value);
@@ -115,7 +131,8 @@ function richText(value: string, subtitle: boolean): string {
         )
           invalid("Unsupported Article mark");
         if (mark.type === "link") {
-          if (!record(mark.attrs)) invalid("Invalid Article link");
+          if (!record(mark.attrs))
+            invalid("Invalid Article link", "invalid-link");
           exact(mark.attrs, ["href", "target", "rel", "class", "title"]);
           const href = mark.attrs.href;
           if (
@@ -123,13 +140,13 @@ function richText(value: string, subtitle: boolean): string {
             !/^(https?:\/\/|mailto:|tel:|\/(?!\/)|#)/i.test(href) ||
             /[\u0000-\u0020\u007f]/.test(href)
           )
-            invalid("Unsafe Article link");
+            invalid("Unsafe Article link", "invalid-link");
           if (
             mark.attrs.target !== undefined &&
             mark.attrs.target !== null &&
             !["_blank", "_self"].includes(String(mark.attrs.target))
           )
-            invalid("Unsafe Article link target");
+            invalid("Unsafe Article link target", "invalid-link");
           const title = mark.attrs.title;
           if (
             title !== undefined &&
@@ -138,15 +155,18 @@ function richText(value: string, subtitle: boolean): string {
               title.length > 100 ||
               /[<>\u0000-\u001f\u007f]/.test(title))
           )
-            invalid("Invalid Article link title");
+            invalid("Invalid Article link title", "invalid-link");
           for (const key of ["rel", "class"])
             if (
               mark.attrs[key] !== undefined &&
               mark.attrs[key] !== null &&
-              (typeof mark.attrs[key] !== "string" ||
-                String(mark.attrs[key]).length > 100)
+              typeof mark.attrs[key] !== "string"
             )
-              invalid("Invalid Article link metadata");
+              invalid("Invalid Article link metadata", "invalid-link");
+          // Pasting a link also imports the source page's CSS classes and rel.
+          // Keep the destination and title, never the source site's styling.
+          delete mark.attrs.class;
+          mark.attrs.rel = "noopener noreferrer nofollow";
         } else if (
           mark.attrs !== undefined &&
           (!record(mark.attrs) || Object.keys(mark.attrs).length)
@@ -162,7 +182,8 @@ function richText(value: string, subtitle: boolean): string {
   };
   visit(document, 0);
   if (!visible.trim()) return "";
-  if (subtitle && visible.length > 500) invalid("Article summary is too long");
+  if (subtitle && visible.length > 500)
+    invalid("Article summary is too long", "too-long");
   return JSON.stringify(document);
 }
 function localeMap(value: unknown, kind: "title" | "subtitle" | "description") {
@@ -178,11 +199,20 @@ function localeMap(value: unknown, kind: "title" | "subtitle" | "description") {
     if (!trimmed) continue;
     if (kind === "title") {
       if (trimmed.length > 160 || /[<>\u0000-\u001f]/.test(trimmed))
-        invalid("Invalid Article title");
+        throw new ArticleContentError(
+          "Invalid Article title",
+          "invalid-content",
+          [kind, locale],
+        );
       result[locale] = trimmed;
     } else {
-      const rich = richText(trimmed, kind === "subtitle");
-      if (rich) result[locale] = rich;
+      try {
+        const rich = richText(trimmed, kind === "subtitle");
+        if (rich) result[locale] = rich;
+      } catch (error) {
+        if (error instanceof ArticleContentError) error.path.push(kind, locale);
+        throw error;
+      }
     }
   }
   return result;
@@ -194,14 +224,17 @@ export function parseArticleContent(
   const description = localeMap(value.description, "description");
   const subtitle =
     value.subtitle === undefined ? {} : localeMap(value.subtitle, "subtitle");
+  for (const locale of ["en", "ru"] as const) {
+    if (!title[locale] && !description[locale] && !subtitle[locale]) continue;
+    if (!title[locale] || !description[locale])
+      throw new ArticleContentError(
+        "A translation needs a title and body",
+        "required",
+        [title[locale] ? "description" : "title", locale],
+      );
+  }
   if (!Object.keys(title).length)
-    invalid("Article title and body are required");
-  for (const locale of ["en", "ru"] as const)
-    if (
-      !!title[locale] !== !!description[locale] ||
-      (subtitle[locale] && !title[locale])
-    )
-      invalid("Each Article locale needs both title and body");
+    invalid("Article title and body are required", "required");
   return {
     title,
     description,

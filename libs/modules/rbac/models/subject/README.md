@@ -1315,30 +1315,46 @@ existing policies.
 1. Choose **New article**. The title, summary and introduction are public
    as soon as the first save succeeds. For a public article, put the full
    body in the open editor. For a restricted article, use the separate
-   protected blocks and file picker for every private part.
+   protected blocks and file picker for every private part. One language
+   is enough. Fill in a title and body for each translation you start.
+   The editor skips blank translations and points to incomplete fields.
 2. Select private access to keep the continuation visible to its author.
-   For paid access choose a product of the selected profile. A new seller
-   can create a store via **My stores**. Creating a paid product also
-   creates its offer, currency price, pricing formula, subscription interval
+   For paid access select one or more products of the same profile.
+   To create a product, open **Products** in the publications workspace.
+   A new seller can create a store via **My stores**. A paid product also
+   gets an offer, a price, a pricing formula, a subscription interval
    when applicable, and a dedicated role excluded from registration.
-3. Choose that same product on every article in a series. A one-time sale
-   grants a permanent role. A subscription uses the existing paid-period
-   renewal and revocation flow. Wallet settlement also requires a store
-   revenue wallet in the selected currency and compatible servicing for
-   the buyer and store wallets. Configure payment providers in the store.
+3. A reader needs any one of the selected products. For example, select
+   Basic and Advanced for articles 1 and 2, then only Advanced for 3 and 4.
+   Basic opens the first two articles. Advanced opens all four. A one-time
+   sale grants a permanent role. Subscriptions follow the existing
+   paid-period renewal and revocation flow.
 4. Save the article. The editor sends the open fields first, then the
    protected text and attachments. A failed upload can leave the public
    introduction visible. Retry the pending steps in the editor. Protected
    content is never copied into the open fields. Once protected blocks
    or files exist, switching the whole article to public is disabled.
 
+For wallet payments, choose the revenue currency in Store settings and open
+a revenue account. The Store owner gets a dedicated wallet. Repeating the
+request preserves the active assignment for that Store and currency.
+Existing assignments remain in place. Settings flag wallets that collect
+revenue for another Store. Disconnecting an assignment leaves the wallet
+and its funds intact. The buyer and Store need active service at the same
+bank. Configure servicing separately in Wallets.
+
 A registered Subject must own the selected profile and the managed
 Subject–Article link. Profile–Article attribution must be unambiguous.
-The API accepts a product ID. It resolves the eligible role server-side
-and updates the exact Article GET and File GET/HEAD grants in the same
+Send up to 100 distinct UUIDs in `productIds`. On update, omit that field
+to preserve the selection or send `[]` to remove all product grants.
+Legacy clients can send `productId` alone. An edit through that field
+returns HTTP 409 if the article has multiple products. Responses include
+`productIds` and set `productId` to the sole selection or `null`.
+The server resolves each eligible role and updates the exact Article GET
+and File GET/HEAD grants in the same
 transaction as the audience change. The managed Article and File data
 variants preserve their classification if a link is removed. A reader
-needs current author ownership or the selected product role and an exact
+needs current author ownership or a selected product role with an exact
 grant. Unrelated grants, including a role for another product of the same
 author, cannot substitute. Revocation affects the next authorized request.
 Bytes previously delivered to a reader cannot be recalled.

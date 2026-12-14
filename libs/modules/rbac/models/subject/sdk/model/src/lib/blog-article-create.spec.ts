@@ -1,4 +1,10 @@
 import {
+  publicationCreateSchema,
+  publicationUpdateSchema,
+  publicationWidgetSchema,
+  publicationProductLimit,
+} from "./blog-publications";
+import {
   articleCreateSchema,
   parseArticleCreateInput,
 } from "./blog-article-create";
@@ -179,3 +185,109 @@ function listWithLink(listType: string | null, linkTitle: string | null) {
     ],
   });
 }
+
+describe("author publications", () => {
+  const product = "84171eee-7d39-48b3-9584-8ef562b3d780";
+  const second = "41ddab0f-27dc-4ba3-b42d-f56f1dde9ce9";
+  const request = { ...input(), visibility: "private" };
+  it.each([["ru"], ["en"], ["ru", "en"]])(
+    "accepts independent language selections starting with %s",
+    (...languages: string[]) => {
+      const pasted = JSON.parse(listWithLink(null, "Release notes"));
+      const link =
+        pasted.content[0].content[0].content[0].content[0].marks[0].attrs;
+      link.class = "external-link text-underline ".repeat(8);
+      link.rel = "opener ".repeat(20);
+      const translated = (v: string) =>
+        Object.fromEntries(languages.map((lang) => [lang, v]));
+      const text = translated(JSON.stringify(pasted));
+      const content = {
+        title: translated("Release notes"),
+        subtitle: text,
+        description: text,
+      };
+      const result = publicationCreateSchema.parse({
+        ...request,
+        ...content,
+        productIds: [product, second],
+      });
+      expect(Object.keys(result.description).sort()).toEqual(
+        [...languages].sort(),
+      );
+      expect(result.productIds).toEqual([product, second]);
+      const block = publicationWidgetSchema.parse({
+        title: content.title,
+        description: text,
+        orderIndex: 0,
+      });
+      for (const parsed of [
+        result.description,
+        result.subtitle!,
+        block.description,
+      ]) {
+        for (const value of Object.values(parsed)) {
+          expect(value).toContain("https://example.com/notes");
+          expect(value).not.toContain("external-link");
+          expect(value).toContain("noopener noreferrer nofollow");
+        }
+      }
+    },
+  );
+  it("reports the exact locale and field and tolerates a blank unused translation", () => {
+    const draft = {
+      ...request,
+      title: { ...request.title, ru: "  " },
+      description: { ...request.description, ru: document(" ") },
+    };
+    expect(publicationCreateSchema.safeParse(draft).success).toBe(true);
+    const result = publicationCreateSchema.safeParse({
+      ...draft,
+      title: { ...request.title, ru: "Перевод" },
+    });
+    expect(result.error?.issues[0]).toMatchObject({
+      path: ["description", "ru"],
+      params: { reason: "required" },
+    });
+    expect(
+      publicationCreateSchema.safeParse({
+        ...request,
+        subtitle: { en: document("a".repeat(501)) },
+      }).error?.issues[0],
+    ).toMatchObject({
+      path: ["subtitle", "en"],
+      params: { reason: "too-long" },
+    });
+  });
+  it.each([
+    { productIds: [product, product.toUpperCase()] },
+    { productIds: [product], productId: null },
+    { productIds: [second], productId: product },
+    { productIds: ["invalid"] },
+    {
+      productIds: Array.from(
+        { length: publicationProductLimit + 1 },
+        (_, i) => product.slice(0, -3) + String(i).padStart(3, "0"),
+      ),
+    },
+    { roleId: product },
+  ])("rejects ambiguous or invalid audience inputs %#", (selection) => {
+    const { requestId, ...update } = request;
+    expect(
+      publicationCreateSchema.safeParse({ ...request, ...selection }).success,
+    ).toBe(false);
+    expect(
+      publicationUpdateSchema.safeParse({ ...update, ...selection }).success,
+    ).toBe(false);
+  });
+  it("distinguishes keeping, clearing and selecting legacy access", () => {
+    const { requestId, ...update } = request;
+    expect(publicationUpdateSchema.parse(update).productIds).toBeUndefined();
+    expect(
+      publicationUpdateSchema.parse({ ...update, productIds: [] }).productIds,
+    ).toEqual([]);
+    expect(
+      publicationUpdateSchema.parse({ ...update, productId: product })
+        .productId,
+    ).toBe(product);
+  });
+});

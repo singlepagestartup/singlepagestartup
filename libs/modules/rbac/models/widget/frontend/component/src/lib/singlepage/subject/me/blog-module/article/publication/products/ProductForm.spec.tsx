@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IPublicationProduct,
@@ -40,11 +40,21 @@ const product: IPublicationProduct = {
   prices: [{ currencyId, amount: "12.34" }],
 };
 
+async function choose(field: string, value: string) {
+  fireEvent.keyDown(screen.getByRole("combobox", { name: field }), {
+    key: "Enter",
+  });
+  fireEvent.click(await screen.findByRole("option", { name: value }));
+}
+
+beforeAll(() => {
+  HTMLElement.prototype.scrollIntoView = jest.fn();
+});
+
 it("validates currency precision and sends the selected subscription and exact decimal price", async () => {
   const create = jest
     .mocked(api.createPublicationProduct)
     .mockResolvedValue(product);
-  const onCreated = jest.fn();
   render(
     <ProductForm
       language="ru"
@@ -53,7 +63,6 @@ it("validates currency precision and sends the selected subscription and exact d
       context={context}
       refresh={jest.fn()}
       refreshing={false}
-      onCreated={onCreated}
     />,
   );
   fireEvent.change(screen.getByRole("textbox", { name: "Название продукта" }), {
@@ -62,12 +71,8 @@ it("validates currency precision and sends the selected subscription and exact d
   fireEvent.change(screen.getByRole("textbox", { name: "Цена" }), {
     target: { value: "12,345" },
   });
-  fireEvent.change(screen.getByRole("combobox", { name: "Тип покупки" }), {
-    target: { value: "subscription" },
-  });
-  fireEvent.change(screen.getByRole("combobox", { name: "Период подписки" }), {
-    target: { value: "year" },
-  });
+  await choose("Тип покупки", "Подписка");
+  await choose("Период подписки", "Год");
   fireEvent.click(screen.getByRole("button", { name: "Создать продукт" }));
   expect(screen.getByRole("alert")).toHaveTextContent(
     "точностью выбранной валюты",
@@ -78,7 +83,9 @@ it("validates currency precision and sends the selected subscription and exact d
     target: { value: "12,34" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Создать продукт" }));
-  await waitFor(() => expect(onCreated).toHaveBeenCalledWith(product));
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "Продукт создан.",
+  );
   expect(create).toHaveBeenCalledWith({
     id: "subject",
     socialModuleProfileId: "profile",
@@ -95,7 +102,7 @@ it("validates currency precision and sends the selected subscription and exact d
   });
 });
 
-it("opens initial store setup separately from an unsaved article", () => {
+it("links to initial store setup from the product workspace", () => {
   render(
     <ProductForm
       language="ru"
@@ -104,10 +111,8 @@ it("opens initial store setup separately from an unsaved article", () => {
       context={{ ...context, stores: [] }}
       refresh={jest.fn()}
       refreshing={false}
-      onCreated={jest.fn()}
     />,
   );
   const link = screen.getByRole("link", { name: /Создать магазин/ });
   expect(link).toHaveAttribute("href", "/ru/crm/workspace/new");
-  expect(link).toHaveAttribute("target", "_blank");
 });

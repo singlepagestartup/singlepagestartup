@@ -3,13 +3,23 @@
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import {
   publicationHref,
+  publicationProductLimit,
   publicationUpdateSchema,
   publicationWidgetSchema,
   type IPublicationDetail,
   type IPublicationUpdateInput,
   type IPublicationWidgetInput,
 } from "@sps/rbac/models/subject/sdk/model";
-import { settingsFormStyles } from "@sps/shared-ui-shadcn";
+import {
+  Button,
+  RadioGroup,
+  RadioGroupItem,
+  settingsFormStyles,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@sps/shared-ui-shadcn";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -37,6 +47,7 @@ interface ISubmission {
 }
 
 const accessChoices = ["public", "private", "paid"] as const;
+const locales = ["ru", "en"] as const;
 
 function initialFields(article: IPublicationDetail | null): IArticleFields {
   return {
@@ -66,6 +77,8 @@ function Editor({
   const scope = { id: subjectId, socialModuleProfileId: profile.id };
   const page = { language, socialModuleProfileId: profile.id };
   const initial = workspace.article;
+  const initialProductIds =
+    initial?.productIds ?? (initial?.productId ? [initial.productId] : []);
   const [detail, setDetail] = useState(initial);
   const [fields, setFields] = useState(() => initialFields(initial));
   const [widgets, setWidgets] = useState<IPublicationWidgetInput[]>(() =>
@@ -74,15 +87,20 @@ function Editor({
   const [files, setFiles] = useState<ISelectedFile[]>([]);
   const [access, setAccess] = useState<TArticleAccess>(
     initial?.visibility === "private"
-      ? initial.productId
+      ? initialProductIds.length
         ? "paid"
         : "private"
       : "public",
   );
-  const [productId, setProductId] = useState(initial?.productId ?? "");
-  const [locale, setLocale] = useState<TPublicationLocale>(
-    language === "ru" ? "ru" : "en",
-  );
+  const [productIds, setProductIds] = useState(initialProductIds);
+  const [locale, setLocale] = useState<TPublicationLocale>(() => {
+    const preferred = language === "ru" ? "ru" : "en";
+    const alternate = preferred === "ru" ? "en" : "ru";
+    return initial?.title[alternate]?.trim() &&
+      !initial.title[preferred]?.trim()
+      ? alternate
+      : preferred;
+  });
   const [pending, setPending] = useState(false);
   const [locked, setLocked] = useState(false);
   const [error, setError] = useState<string>();
@@ -114,6 +132,16 @@ function Editor({
     ...scope,
     enabled: needsProduct,
   });
+
+  const toggleProduct = useCallback((productId: string) => {
+    setProductIds((current) => {
+      if (current.includes(productId))
+        return current.filter((id) => id !== productId);
+      return current.length < publicationProductLimit
+        ? [...current, productId]
+        : current;
+    });
+  }, []);
 
   const removeFile = useCallback(
     (id: string) =>
@@ -161,6 +189,40 @@ function Editor({
     requestAnimationFrame(() => errorRef.current?.focus());
   }
 
+  function reportContentError(
+    issue: { path: PropertyKey[]; params?: Record<string, unknown> },
+    section?: number,
+  ) {
+    const [field, language] = issue.path;
+    if (language !== "ru" && language !== "en") {
+      report(section ? text.protectedFieldsInvalid : text.articleFieldsInvalid);
+      return;
+    }
+    setLocale(language);
+    const body =
+      access === "public" ? text.publicBody : text.publicIntroduction;
+    const fieldNames: Record<string, string> = {
+      title: section ? text.blockTitle : text.title,
+      subtitle: text.summary,
+      description: section ? text.continuation : body,
+    };
+    const fieldName = fieldNames[String(field)] ?? "";
+    const label = [
+      language === "ru" ? text.russian : text.english,
+      section ? `${text.protectedSection} ${section}` : text.publicSection,
+      fieldName,
+    ].join(" · ");
+    const reasons: Record<string, string> = {
+      required: text.missingTranslationField,
+      "invalid-link": text.invalidLink,
+      "too-long": field === "subtitle" ? text.summaryTooLong : text.textTooLong,
+      "invalid-content":
+        field === "title" ? text.invalidTitle : text.invalidFormat,
+    };
+    const message = reasons[String(issue.params?.reason)] ?? text.invalidFormat;
+    report(`${label}. ${message}`);
+  }
+
   function prepareSubmission(): ISubmission | undefined {
     if (access === "public" && publicAccessBlocked) {
       report(
@@ -174,23 +236,38 @@ function Editor({
       report(text.paidContentRequired);
       return;
     }
-    if (
-      needsProduct &&
-      ([401, 403, 404].includes(Number(statusOf(productQuery.error))) ||
-        !productQuery.data?.products.some(
-          (entry) => entry.productId === productId,
-        ))
-    ) {
-      report(text.productRequired);
-      return;
+    if (needsProduct) {
+      if (!productIds.length) {
+        report(text.productRequired);
+        return;
+      }
+      if (productIds.length > publicationProductLimit) {
+        report(`${text.productLimit} ${publicationProductLimit}`);
+        return;
+      }
+      const available = productQuery.data?.products;
+      if (
+        !available ||
+        [401, 403, 404].includes(Number(statusOf(productQuery.error)))
+      ) {
+        report(
+          productQuery.isPending ? text.productLoading : text.productLoadError,
+        );
+        return;
+      }
+      const availableIds = new Set(available.map(({ productId }) => productId));
+      if (productIds.some((id) => !availableIds.has(id))) {
+        report(text.unavailableProducts);
+        return;
+      }
     }
     const decoded = publicationUpdateSchema.safeParse({
       ...fields,
       visibility: access === "public" ? "public" : "private",
-      productId: access === "paid" ? productId : null,
+      productIds: access === "paid" ? productIds : [],
     });
     if (!decoded.success) {
-      report(text.articleFieldsInvalid);
+      reportContentError(decoded.error.issues[0]);
       return;
     }
     const modified: IPublicationWidgetInput[] = [];
@@ -201,7 +278,10 @@ function Editor({
         );
         const parsed = publicationWidgetSchema.safeParse(widget);
         if (!parsed.success) {
-          report(text.protectedFieldsInvalid);
+          reportContentError(
+            parsed.error.issues[0],
+            widgets.indexOf(widget) + 1,
+          );
           return;
         }
         if (
@@ -351,86 +431,101 @@ function Editor({
             aria-label={text.publicSection}
             className={settingsFormStyles.panel + " grid gap-4"}
           >
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <h3 className={settingsFormStyles.title}>
-                  {text.publicSection}
-                </h3>
-                <p className={settingsFormStyles.description}>
-                  {access === "public"
-                    ? text.publicArticleHelp
-                    : text.publicSectionHelp}
-                </p>
-              </div>
-              <label className={settingsFormStyles.label}>
-                {text.translation}
-                <select
-                  className={settingsFormStyles.field}
-                  value={locale}
-                  onChange={(event) =>
-                    setLocale(event.currentTarget.value === "ru" ? "ru" : "en")
-                  }
-                >
-                  <option value="ru">{text.russian}</option>
-                  <option value="en">{text.english}</option>
-                </select>
-              </label>
+            <div>
+              <h3 className={settingsFormStyles.title}>{text.publicSection}</h3>
+              <p className={settingsFormStyles.description}>
+                {access === "public"
+                  ? text.publicArticleHelp
+                  : text.publicSectionHelp}
+              </p>
             </div>
-            <ContentFields
-              content={fields}
-              locale={locale}
-              language={language}
-              locked={locked}
-              bodyLabel={
-                access === "public" ? text.publicBody : text.publicIntroduction
-              }
-              onChange={changeField}
-            />
-          </section>
-          <fieldset className={settingsFormStyles.panel + " grid gap-3"}>
-            <legend className="sr-only">{text.access}</legend>
-            <h3 className={settingsFormStyles.title}>{text.access}</h3>
-            {accessChoices.map((choice) => (
-              <label
-                key={choice}
-                className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border border-border p-3 text-sm has-checked:border-foreground/30 has-checked:bg-muted/50 has-disabled:cursor-not-allowed has-disabled:opacity-70"
+            <Tabs
+              value={locale}
+              onValueChange={(value) => setLocale(value === "ru" ? "ru" : "en")}
+              className="min-w-0"
+            >
+              <TabsList
+                aria-label={text.translation}
+                className="h-auto max-w-full flex-wrap justify-start"
               >
-                <input
-                  type="radio"
-                  name={accessGroup}
-                  className="mt-1 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  value={choice}
-                  disabled={choice === "public" && publicAccessBlocked}
-                  aria-describedby={
-                    choice === "public" && publicAccessBlocked
-                      ? accessHelp
-                      : undefined
-                  }
-                  checked={access === choice}
-                  onChange={() => setAccess(choice)}
-                />
-                <span className="grid gap-1">
-                  <span className="font-semibold">{text[choice]}</span>
-                  <span className="text-muted-foreground">
-                    {
-                      text[
-                        (choice + "Help") as
-                          "publicHelp" | "privateHelp" | "paidHelp"
-                      ]
-                    }
-                  </span>
-                </span>
-              </label>
-            ))}
+                <TabsTrigger value="ru" disabled={locked}>
+                  {text.russian}
+                </TabsTrigger>
+                <TabsTrigger value="en" disabled={locked}>
+                  {text.english}
+                </TabsTrigger>
+              </TabsList>
+              {locales.map((entry) => (
+                <TabsContent
+                  value={entry}
+                  key={entry}
+                  className="mt-4 grid min-w-0 gap-4"
+                >
+                  {locale === entry && (
+                    <ContentFields
+                      content={fields}
+                      locale={entry}
+                      language={language}
+                      locked={locked}
+                      bodyLabel={
+                        access === "public"
+                          ? text.publicBody
+                          : text.publicIntroduction
+                      }
+                      onChange={changeField}
+                    />
+                  )}
+                </TabsContent>
+              ))}
+            </Tabs>
+          </section>
+          <section
+            aria-labelledby={accessGroup}
+            className={settingsFormStyles.panel + " grid gap-3"}
+          >
+            <h3 id={accessGroup} className={settingsFormStyles.title}>
+              {text.access}
+            </h3>
+            <RadioGroup
+              aria-labelledby={accessGroup}
+              value={access}
+              disabled={locked}
+              onValueChange={(value) => setAccess(value as TArticleAccess)}
+            >
+              {accessChoices.map((choice) => {
+                const id = `${accessGroup}-${choice}`;
+                const blocked = choice === "public" && publicAccessBlocked;
+                return (
+                  <label
+                    key={choice}
+                    className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border border-border p-3 text-sm has-data-[state=checked]:border-primary/40 has-data-[state=checked]:bg-primary/5 has-disabled:cursor-not-allowed has-disabled:opacity-70"
+                  >
+                    <RadioGroupItem
+                      className="mt-0.5"
+                      value={choice}
+                      disabled={blocked}
+                      aria-labelledby={id}
+                      aria-describedby={blocked ? accessHelp : id + "-help"}
+                    />
+                    <span className="grid gap-1">
+                      <span id={id} className="font-semibold">
+                        {text[choice]}
+                      </span>
+                      <span id={id + "-help"} className="text-muted-foreground">
+                        {text[`${choice}Help`]}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </RadioGroup>
             {needsProduct && (
               <ProductChoice
                 language={language}
-                subjectId={subjectId}
-                socialModuleProfileId={profile.id}
-                value={productId}
+                selected={productIds}
                 query={productQuery}
                 locked={locked}
-                onChange={setProductId}
+                onToggle={toggleProduct}
               />
             )}
             {publicAccessBlocked && (
@@ -440,7 +535,7 @@ function Editor({
                   : text.pendingProtected}
               </p>
             )}
-          </fieldset>
+          </section>
         </div>
         {access !== "public" && (
           <section
@@ -467,6 +562,7 @@ function Editor({
               language={language}
               saved={detail?.privateFiles ?? []}
               selected={files}
+              disabled={locked}
               onSelect={selectFiles}
               onRemove={removeFile}
             />
@@ -502,7 +598,7 @@ function Editor({
             {text.openArticle}
           </Link>
         )}
-        <button
+        <Button
           type="submit"
           className={settingsFormStyles.primary}
           disabled={pending}
@@ -514,7 +610,7 @@ function Editor({
               : detail
                 ? text.save
                 : text.publish}
-        </button>
+        </Button>
       </div>
     </form>
   );

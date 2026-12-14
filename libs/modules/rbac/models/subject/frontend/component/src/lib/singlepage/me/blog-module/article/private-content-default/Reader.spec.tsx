@@ -4,11 +4,13 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import { Component } from "./index";
 jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
   articleAccessTopics: ["rbac.subjects-to-roles"],
+  publicationProductLimit: 100,
 }));
 jest.mock("@sps/blog/models/article/sdk/model", () => ({
   privatePublicationArticleVariant: "publication-with-private-content",
 }));
 let mockProduct = false;
+let mockTiers = false;
 let mockAuthorized = false;
 let mockLocked = false;
 let mockRevoked = false;
@@ -66,9 +68,16 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
   },
 }));
 jest.mock("@sps/blog/models/article/frontend/component", () => ({
-  Component: ({ actionHref }: any) => (
-    <a href={actionHref}>Subscription required</a>
-  ),
+  Component: ({ actionHref, accessActions }: any) =>
+    accessActions ? (
+      accessActions.map((action: any) => (
+        <a href={action.href} key={action.id}>
+          {action.title}
+        </a>
+      ))
+    ) : (
+      <a href={actionHref}>Subscription required</a>
+    ),
 }));
 jest.mock(
   "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model",
@@ -83,7 +92,13 @@ jest.mock(
         { column: "variant", method: "eq", value: "access" },
       ]);
       return children({
-        data: mockProduct ? [{ ecommerceModuleProductId: "paid" }] : [],
+        data: mockTiers
+          ? ["paid", "advanced", "advanced"].map(
+              (ecommerceModuleProductId) => ({ ecommerceModuleProductId }),
+            )
+          : mockProduct
+            ? [{ ecommerceModuleProductId: "paid" }]
+            : [],
       });
     },
   }),
@@ -91,10 +106,32 @@ jest.mock(
 jest.mock("@sps/ecommerce/models/product/frontend/component", () => ({
   Component: ({ children, apiProps }: any) => {
     expect(apiProps.params.filters.and).toEqual([
-      { column: "id", method: "eq", value: "paid" },
+      {
+        column: "id",
+        method: "inArray",
+        value: mockTiers ? ["paid", "advanced"] : ["paid"],
+      },
     ]);
     return children({
-      data: [{ id: "paid", slug: "members", type: "subscription" }],
+      data: [
+        {
+          id: "paid",
+          slug: "members",
+          type: "subscription",
+          title: { ru: "Базовая" },
+        },
+        ...(mockTiers
+          ? [
+              {
+                id: "advanced",
+                slug: "pro",
+                type: "subscription",
+                title: { ru: "Расширенная" },
+              },
+              { id: "other", slug: "unrelated" },
+            ]
+          : []),
+      ],
     });
   },
 }));
@@ -140,6 +177,7 @@ const props = {
 } as const;
 beforeEach(() => {
   mockProduct = false;
+  mockTiers = false;
   mockAuthorized = false;
   mockRevoked = false;
   mockLocked = false;
@@ -312,4 +350,27 @@ it("keeps a locked continuation when only the file grant is present", async () =
   expect(await screen.findByText("public-to-my-role.mp4")).toBeVisible();
   expect(screen.getByText("Subscription required")).toBeVisible();
   expect(screen.queryByTestId("article-widget")).toBeNull();
+});
+
+it("offers the two linked products once each without requesting protected content", async () => {
+  mockTiers = true;
+  render(
+    <Component
+      {...props}
+      blogModuleArticle={
+        { id: "article", variant: "publication-with-private-content" } as any
+      }
+    />,
+  );
+  expect(screen.getAllByRole("link")).toHaveLength(2);
+  expect(screen.getByRole("link", { name: "Базовая" })).toHaveAttribute(
+    "href",
+    "/ru/ecommerce/products/members",
+  );
+  expect(screen.getByRole("link", { name: "Расширенная" })).toHaveAttribute(
+    "href",
+    "/ru/ecommerce/products/pro",
+  );
+  expect(mockRelationRead).not.toHaveBeenCalled();
+  expect(mockMetadata).not.toHaveBeenCalled();
 });

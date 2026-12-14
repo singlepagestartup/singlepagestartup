@@ -1,89 +1,211 @@
+import { Button } from "@sps/shared-ui-shadcn/button";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
+import { Input } from "@sps/shared-ui-shadcn/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@sps/shared-ui-shadcn/select/primitives";
+import { Textarea } from "@sps/shared-ui-shadcn/textarea";
+import { ChevronRight, Ticket } from "lucide-react";
+import { useId, useState } from "react";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
 import { variant, type IComponentProps } from "./interface";
 
+const products = [
+  { title: "Практика дизайна", type: "Подписка · Месяц", price: "990 ₽" },
+  {
+    title: "Руководство по редактуре",
+    type: "Разовая покупка",
+    price: "1 490 ₽",
+  },
+];
+
+interface IProductSelectProps {
+  label: string;
+  defaultValue?: string;
+  options: { value: string; label: string }[];
+  onValueChange?: (value: string) => void;
+}
+
+function ProductSelect({
+  label,
+  defaultValue,
+  options,
+  onValueChange,
+}: IProductSelectProps) {
+  const id = useId();
+  return (
+    <div className={settingsFormStyles.label}>
+      <label htmlFor={id}>{label}</label>
+      <Select defaultValue={defaultValue} onValueChange={onValueChange}>
+        <SelectTrigger id={id} className={settingsFormStyles.field}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
 export function Component({ empty }: IComponentProps) {
-  const panel =
-    "grid min-w-0 gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6";
-  const label = "grid min-w-0 gap-2 text-sm font-semibold";
-  const input =
-    "w-full min-w-0 rounded-xl border border-border bg-card px-4 py-3 text-sm font-normal";
+  const panel = settingsFormStyles.panel + " grid gap-4";
+  const [type, setType] = useState("one_off");
+
   return (
     <div data-module="rbac" data-model="widget" data-variant={variant}>
       <WebsiteBuilderModuleWidget
         variant="content-ecommerce-default"
         title="Продукты для публикаций"
       >
-        <div className="grid items-start gap-5 lg:grid-cols-2">
-          <section className={panel}>
-            <h3 className="text-xl font-semibold">Продукты профиля</h3>
-            {empty ? (
-              <p className="text-sm text-muted-foreground">
-                У этого профиля пока нет продуктов для публикаций.
-              </p>
-            ) : (
-              <ul className="grid gap-2">
-                <li className="rounded-xl border border-border p-4 text-sm">
-                  <p className="font-semibold">Практика дизайна</p>
-                  <p className="text-muted-foreground">
-                    Подписка · 990 ₽ в месяц
-                  </p>
-                </li>
-                <li className="rounded-xl border border-border p-4 text-sm">
-                  <p className="font-semibold">Руководство по редактуре</p>
-                  <p className="text-muted-foreground">
-                    Разовая покупка · 1 490 ₽
-                  </p>
-                </li>
-              </ul>
-            )}
-          </section>
-          <section className={panel}>
-            <h3 className="text-xl font-semibold">Создать продукт</h3>
+        <div className="grid gap-5">
+          <div className="flex flex-wrap items-end justify-between gap-3">
             <p className="text-sm text-muted-foreground">
-              Используйте один продукт для доступа к нескольким статьям этого
-              профиля.
+              Профиль автора ·{" "}
+              <strong className="text-foreground">Мария Волкова</strong>
             </p>
-            {empty ? (
-              <button
-                type="button"
-                className="min-h-11 justify-self-start rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground"
-              >
-                Создать магазин
-              </button>
-            ) : (
-              <>
-                <label className={label}>
-                  Магазин
-                  <select className={input}>
-                    <option>Студия Волковой</option>
-                  </select>
-                </label>
-                <label className={label}>
-                  Название продукта
-                  <input className={input} />
-                </label>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className={label}>
-                    Цена
-                    <input className={input} inputMode="decimal" />
-                  </label>
-                  <label className={label}>
-                    Тип покупки
-                    <select className={input}>
-                      <option>Разовая покупка</option>
-                      <option>Подписка</option>
-                    </select>
-                  </label>
+            <Button
+              type="button"
+              variant="outline"
+              className={settingsFormStyles.secondary}
+            >
+              Мои публикации
+            </Button>
+          </div>
+          <div className="grid items-start gap-5 lg:grid-cols-2">
+            <section className={panel}>
+              <h3 className={settingsFormStyles.title}>Продукты профиля</h3>
+              {empty ? (
+                <p className="text-sm text-muted-foreground">
+                  У этого профиля пока нет продуктов для публикаций.
+                </p>
+              ) : (
+                <ul className="grid gap-2">
+                  {products.map((product) => (
+                    <li
+                      key={product.title}
+                      className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border p-3 text-sm"
+                    >
+                      <span className="grid size-10 place-items-center rounded-xl bg-muted">
+                        <Ticket aria-hidden="true" className="size-5" />
+                      </span>
+                      <span className="grid gap-1">
+                        <span className="font-semibold">{product.title}</span>
+                        <span className="text-muted-foreground">
+                          {product.type}
+                        </span>
+                        <span className="tabular-nums text-muted-foreground">
+                          {product.price}
+                        </span>
+                      </span>
+                      <ChevronRight
+                        className="size-4 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            <section className={panel}>
+              {empty ? (
+                <div className="grid gap-3 text-sm">
+                  <p>Создайте магазин, чтобы продавать доступ к публикациям.</p>
+                  <div className="flex flex-wrap gap-3">
+                    <Button
+                      type="button"
+                      className={settingsFormStyles.primary}
+                    >
+                      Создать магазин
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className={settingsFormStyles.secondary}
+                    >
+                      Обновить список магазинов
+                    </Button>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  className="min-h-11 justify-self-end rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground"
-                >
-                  Создать продукт
-                </button>
-              </>
-            )}
-          </section>
+              ) : (
+                <>
+                  <div>
+                    <h3 className={settingsFormStyles.title}>
+                      Создать продукт
+                    </h3>
+                    <p className={settingsFormStyles.description}>
+                      Один продукт может открывать доступ к нескольким статьям
+                      этого профиля.
+                    </p>
+                  </div>
+                  <ProductSelect
+                    label="Магазин"
+                    defaultValue="volkova"
+                    options={[{ value: "volkova", label: "Студия Волковой" }]}
+                  />
+                  <label className={settingsFormStyles.label}>
+                    Название продукта
+                    <Input className={settingsFormStyles.field} />
+                  </label>
+                  <label className={settingsFormStyles.label}>
+                    Описание продукта
+                    <Textarea
+                      className={settingsFormStyles.textarea}
+                      rows={3}
+                    />
+                  </label>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className={settingsFormStyles.label}>
+                      Цена
+                      <Input
+                        className={settingsFormStyles.field}
+                        inputMode="decimal"
+                      />
+                    </label>
+                    <ProductSelect
+                      label="Валюта"
+                      defaultValue="rub"
+                      options={[{ value: "rub", label: "Рубль ₽" }]}
+                    />
+                    <ProductSelect
+                      label="Тип покупки"
+                      defaultValue="one_off"
+                      onValueChange={setType}
+                      options={[
+                        { value: "one_off", label: "Разовая покупка" },
+                        { value: "subscription", label: "Подписка" },
+                      ]}
+                    />
+                    {type === "subscription" && (
+                      <ProductSelect
+                        label="Период подписки"
+                        defaultValue="month"
+                        options={[
+                          { value: "week", label: "Неделя" },
+                          { value: "month", label: "Месяц" },
+                          { value: "year", label: "Год" },
+                        ]}
+                      />
+                    )}
+                  </div>
+                  <Button
+                    type="button"
+                    className={settingsFormStyles.primary + " justify-self-end"}
+                  >
+                    Создать продукт
+                  </Button>
+                </>
+              )}
+            </section>
+          </div>
         </div>
       </WebsiteBuilderModuleWidget>
     </div>

@@ -1,10 +1,14 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { getHttpErrorType } from "@sps/backend-utils";
 import {
   privatePublicationArticleVariant,
   type IModel as IArticle,
 } from "@sps/blog/models/article/sdk/model";
-import { publicationAccessProductVariant } from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
+import {
+  publicationAccessProductVariant,
+  type IModel as IAccessProduct,
+} from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
 import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
 import {
   blogArticlePrivateWidgetsPath,
@@ -59,6 +63,25 @@ function sameText(
 
 function articleUnavailable(): never {
   throw new Error("Not Found error. Publication is unavailable");
+}
+
+function requestedProductIds(input: IPublicationUpdateInput) {
+  if (input.productIds !== undefined) {
+    if (input.productId !== undefined) {
+      throw new Error("Validation error. Specify access products once");
+    }
+    return [...new Set(input.productIds)].sort();
+  }
+  if (input.productId !== undefined) {
+    return input.productId === null ? [] : [input.productId];
+  }
+  return undefined;
+}
+
+function linkedProductIds(links: IAccessProduct[]) {
+  return [
+    ...new Set(links.map((link) => link.ecommerceModuleProductId)),
+  ].sort();
 }
 
 function groupBy<T>(rows: T[], key: (row: T) => string) {
@@ -188,28 +211,30 @@ export class Service {
     method: string;
     shared: boolean;
   }) {
-    if (props.readerId === props.owner.subjectId)
+    if (props.readerId === props.owner.subjectId) {
       return this.isActiveOwner(props.owner);
-    if (!props.shared) return false;
+    }
+    if (!props.shared) {
+      return false;
+    }
     try {
-      const access = await this.accessProduct(props.articleId);
-      const role = await this.roleFor(
+      const links = await this.accessProducts(props.articleId);
+      const roles = await this.subject.authorPublicationProducts.resolveRoles(
         props.owner,
-        access?.ecommerceModuleProductId ?? null,
+        linkedProductIds(links),
       );
-      return Boolean(
-        role &&
-        (await this.subject.protectedContent.hasGrant(
-          props.readerId,
-          props.path,
-          props.method,
-          true,
-          role,
-        )),
+      const granted = await this.subject.protectedContent.hasGrant(
+        props.readerId,
+        props.path,
+        props.method,
+        true,
+        [...roles.values()],
       );
+      return granted;
     } catch (error) {
-      if ([403, 404, 409].includes(getHttpErrorType(error).status))
+      if ([403, 404, 409].includes(getHttpErrorType(error).status)) {
         return false;
+      }
       throw error;
     }
   }
@@ -270,21 +295,15 @@ export class Service {
     });
   }
 
-  private async accessProduct(articleId: string) {
-    const links = await this.blog.articlesToEcommerceModuleProducts.find(
+  private accessProducts(articleId: string) {
+    return this.blog.articlesToEcommerceModuleProducts.find(
       filter({ articleId, variant: publicationAccessProductVariant }),
     );
-    if (links.length > 1) {
-      throw new Error(
-        "Conflict error. Publication has multiple access products",
-      );
-    }
-    return links[0];
   }
 
   private summary(
     article: IArticle,
-    productId: string | null,
+    productIds: string[],
   ): IPublicationSummary {
     return {
       id: article.id,
@@ -295,7 +314,8 @@ export class Service {
         article.variant === privatePublicationArticleVariant
           ? "private"
           : "public",
-      productId,
+      productIds,
+      productId: productIds.length === 1 ? productIds[0] : null,
       updatedAt: article.updatedAt.toISOString(),
     };
   }
@@ -352,13 +372,13 @@ export class Service {
   ): Promise<IPublicationDetail> {
     const widgetService = this.blog.articlesToWebsiteBuilderModuleWidgets;
     const [access, placements, files] = await Promise.all([
-      this.accessProduct(article.id),
+      this.accessProducts(article.id),
       widgetService.privatePlacements(article.id),
       this.files(subjectId, article.id),
     ]);
     const widgets = await widgetService.privateWidgets(placements);
     return {
-      ...this.summary(article, access?.ecommerceModuleProductId ?? null),
+      ...this.summary(article, linkedProductIds(access)),
       description: localized(article.description),
       privateWidgets: widgets.map(({ placement, widget }) => ({
         placementId: placement.id,
@@ -444,13 +464,12 @@ export class Service {
       );
     });
     const listing = eligible
-      .map((article) => {
-        const access = productsByArticle.get(article.id);
-        return this.summary(
+      .map((article) =>
+        this.summary(
           article,
-          access?.length === 1 ? access[0].ecommerceModuleProductId : null,
-        );
-      })
+          linkedProductIds(productsByArticle.get(article.id) ?? []),
+        ),
+      )
       .sort(
         (a, b) =>
           b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id),
@@ -464,25 +483,31 @@ export class Service {
     };
   }
 
-  private async roleFor(scope: IProfileScope, productId: string | null) {
-    return productId
-      ? this.subject.authorPublicationProducts.resolveRole({
-          ...scope,
-          productId,
-        })
-      : null;
+  private async requireRoles(scope: IProfileScope, productIds: string[]) {
+    const roles = await this.subject.authorPublicationProducts.resolveRoles(
+      scope,
+      productIds,
+    );
+    if (roles.size !== productIds.length) {
+      throw new Error("Not Found error. Publication product is unavailable");
+    }
+    return roles;
   }
 
-  private async previousRole(scope: IProfileScope, productId: string | null) {
-    if (!productId) return null;
-    try {
-      return await this.roleFor(scope, productId);
-    } catch (error) {
-      // A stale association cannot grant access. Revoke its own exact grants
-      // before detaching, even if the product no longer belongs to this profile.
-      if (getHttpErrorType(error).status !== 404) throw error;
-      return this.subject.authorPublicationProducts.revocationRole(productId);
-    }
+  private async attachProduct(
+    articleId: string,
+    fileIds: string[],
+    productId: string,
+    roleId: string,
+  ) {
+    await this.blog.articlesToEcommerceModuleProducts.create({
+      data: {
+        articleId,
+        ecommerceModuleProductId: productId,
+        variant: publicationAccessProductVariant,
+      },
+    });
+    await this.changeRole(articleId, fileIds, roleId, true);
   }
 
   private async changeRole(
@@ -521,10 +546,10 @@ export class Service {
   }
 
   async create(scope: IProfileScope, input: IPublicationCreateInput) {
-    const productId = input.productId ?? null;
-    if (input.visibility === "public" && productId) {
+    const productIds = requestedProductIds(input) ?? [];
+    if (input.visibility === "public" && productIds.length) {
       throw new Error(
-        "Validation error. Only private publications can use an access product",
+        "Validation error. Only private publications can use access products",
       );
     }
     const slug = `article-${input.requestId}`;
@@ -532,28 +557,32 @@ export class Service {
       [`publication-request:${input.requestId}`],
       async () => {
         await this.assertProfile(scope);
-        const roleId = await this.roleFor(scope, productId);
         const [existing] = await this.blog.article.find(filter({ slug }));
         const fields = this.articleFields(input);
         if (existing) {
-          const access = await this.accessProduct(existing.id);
-          if (
-            !(await this.ownsManagedArticle({
-              ...scope,
-              articleId: existing.id,
-            })) ||
-            existing.variant !== fields.variant ||
-            (access?.ecommerceModuleProductId ?? null) !== productId ||
-            !sameText(existing.title, fields.title) ||
-            !sameText(existing.subtitle, fields.subtitle) ||
-            !sameText(existing.description, fields.description)
-          ) {
-            throw new Error(
-              "Conflict error. Article creation request cannot be replayed",
-            );
-          }
-          return this.detail(scope.subjectId, existing);
+          return this.withArticleLock(existing.id, async () => {
+            const [article, owned, access] = await Promise.all([
+              this.blog.article.findById({ id: existing.id }),
+              this.ownsManagedArticle({ ...scope, articleId: existing.id }),
+              this.accessProducts(existing.id),
+            ]);
+            if (
+              !article ||
+              !owned ||
+              article.variant !== fields.variant ||
+              !isDeepStrictEqual(linkedProductIds(access), productIds) ||
+              !sameText(article.title, fields.title) ||
+              !sameText(article.subtitle, fields.subtitle) ||
+              !sameText(article.description, fields.description)
+            ) {
+              throw new Error(
+                "Conflict error. Article creation request cannot be replayed",
+              );
+            }
+            return this.detail(scope.subjectId, article);
+          });
         }
+        const roles = await this.requireRoles(scope, productIds);
         const article = await this.blog.article.create({
           data: { slug, ...fields },
         });
@@ -571,18 +600,12 @@ export class Service {
             variant: "default",
           },
         });
-        if (productId && roleId) {
-          await this.blog.articlesToEcommerceModuleProducts.create({
-            data: {
-              articleId: article.id,
-              ecommerceModuleProductId: productId,
-              variant: publicationAccessProductVariant,
-            },
-          });
-          await this.changeRole(article.id, [], roleId, true);
+        for (const [productId, roleId] of roles) {
+          await this.attachProduct(article.id, [], productId, roleId);
         }
         return this.detail(scope.subjectId, article);
       },
+      true,
     );
   }
 
@@ -590,6 +613,7 @@ export class Service {
     return this.subject.repository.withArticleFileLock(
       [`article:${articleId}`],
       () => this.blog.article.withArticleWriteLock(articleId, operation),
+      true,
     );
   }
 
@@ -597,42 +621,57 @@ export class Service {
     return this.withArticleLock(scope.articleId, async () => {
       const article = await this.managedArticle(scope);
       const [access, placements, files] = await Promise.all([
-        this.accessProduct(article.id),
+        this.accessProducts(article.id),
         this.blog.articlesToWebsiteBuilderModuleWidgets.privatePlacements(
           article.id,
         ),
         this.files(scope.subjectId, article.id),
       ]);
-      const previousProductId = access?.ecommerceModuleProductId ?? null;
-      const productId =
-        input.productId === undefined ? previousProductId : input.productId;
+      const previousProductIds = linkedProductIds(access);
+      const requested = requestedProductIds(input);
+      if (input.productId !== undefined && previousProductIds.length > 1) {
+        throw new Error(
+          "Conflict error. Use productIds to edit a publication with multiple access products",
+        );
+      }
+      const productIds = requested ?? previousProductIds;
       if (
         input.visibility === "public" &&
-        (productId || placements.length || files.length)
+        (productIds.length || placements.length || files.length)
       ) {
         throw new Error(
           "Conflict error. Publications with protected content or an access product must remain private",
         );
       }
-      const roleId = await this.roleFor(scope, productId);
-      if (productId !== previousProductId) {
-        const previousRole = await this.previousRole(scope, previousProductId);
+      if (requested !== undefined) {
+        const roles = await this.requireRoles(scope, requested);
         const fileIds = files.map(({ file }) => file.id);
-        if (previousRole)
-          await this.changeRole(article.id, fileIds, previousRole, false);
-        if (access)
-          await this.blog.articlesToEcommerceModuleProducts.delete({
-            id: access.id,
-          });
-        if (productId && roleId) {
-          await this.blog.articlesToEcommerceModuleProducts.create({
-            data: {
-              articleId: article.id,
-              ecommerceModuleProductId: productId,
-              variant: publicationAccessProductVariant,
-            },
-          });
-          await this.changeRole(article.id, fileIds, roleId, true);
+        const removedProductIds = previousProductIds.filter(
+          (id) => !roles.has(id),
+        );
+        const removedRoles =
+          await this.subject.authorPublicationProducts.revocationRoles(
+            removedProductIds,
+          );
+        for (const roleId of removedRoles) {
+          await this.changeRole(article.id, fileIds, roleId, false);
+        }
+        const linksByProduct = groupBy(
+          access,
+          (link) => link.ecommerceModuleProductId,
+        );
+        for (const [productId, links] of linksByProduct) {
+          const discarded = roles.has(productId) ? links.slice(1) : links;
+          for (const link of discarded) {
+            await this.blog.articlesToEcommerceModuleProducts.delete({
+              id: link.id,
+            });
+          }
+        }
+        for (const [productId, roleId] of roles) {
+          if (!linksByProduct.has(productId)) {
+            await this.attachProduct(article.id, fileIds, productId, roleId);
+          }
         }
       }
       const updated = await this.blog.article.update({
@@ -713,11 +752,8 @@ export class Service {
           "Conflict error. Publication file position is already in use",
         );
       }
-      const access = await this.accessProduct(article.id);
-      const roleId = await this.roleFor(
-        scope,
-        access?.ecommerceModuleProductId ?? null,
-      );
+      const access = await this.accessProducts(article.id);
+      const roles = await this.requireRoles(scope, linkedProductIds(access));
       const file = await this.subject.blogArticlePrivateFiles.createAttachment(
         article.id,
         input.file,
@@ -731,7 +767,7 @@ export class Service {
           variant: publicationFileOwnerVariant,
         },
       });
-      if (roleId) {
+      for (const roleId of roles.values()) {
         await this.subject.protectedContent.setRole(
           protectedFileContentPath("me", file.id),
           ["GET", "HEAD"],

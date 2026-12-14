@@ -24,10 +24,13 @@ const ArticleRow = memo(function ArticleRow({
   socialModuleProfileId,
 }: IArticleRowProps) {
   const text = publicationText(language);
+  const isPaid = article.productIds
+    ? article.productIds.length > 0
+    : Boolean(article.productId);
   const articleAccess =
     article.visibility === "public"
       ? text.public
-      : article.productId
+      : isPaid
         ? text.paid
         : text.private;
   return (

@@ -169,16 +169,26 @@ function fixture() {
       return file;
     },
   );
-  const resolveRole = jest.fn(async ({ subjectId, profileId, productId }) => {
-    if (
-      subjectId !== owner.subjectId ||
-      profileId !== owner.profileId ||
-      !["one", "two"].includes(productId)
-    ) {
-      throw new Error("Not Found error. Access product is unavailable");
-    }
-    return `role-${productId}`;
-  });
+  const availableProducts = new Set(["one", "two"]);
+  const resolveRoles = jest.fn(
+    async (
+      { subjectId, profileId }: typeof owner,
+      productIds: readonly string[],
+    ) => {
+      if (subjectId !== owner.subjectId || profileId !== owner.profileId) {
+        return new Map<string, string>();
+      }
+      return new Map(
+        productIds
+          .filter((id) => availableProducts.has(id))
+          .map((id) => [id, `role-${id}`]),
+      );
+    },
+  );
+  const revocationRoles = jest.fn(async (productIds: string[]) =>
+    productIds.map((id) => `role-${id}`),
+  );
+  const hasGrant = jest.fn().mockResolvedValue(false);
   const grants = new Set<string>();
   const setRole = jest.fn(
     async (path: string, methods: string[], roleId: string, grant: boolean) => {
@@ -217,9 +227,9 @@ function fixture() {
       subjectsToBlogModuleArticles: owners,
       subjectsToFileStorageModuleFiles: fileOwners,
     },
-    authorPublicationProducts: { resolveRole },
+    authorPublicationProducts: { resolveRoles, revocationRoles },
     blogArticlePrivateFiles: { createAttachment },
-    protectedContent: { setRole, hasGrant: jest.fn().mockResolvedValue(false) },
+    protectedContent: { setRole, hasGrant },
   } as unknown as ConstructorParameters<typeof Service>[0]);
 
   return {
@@ -234,7 +244,9 @@ function fixture() {
     filePlacements,
     widgets,
     createAttachment,
-    resolveRole,
+    availableProducts,
+    resolveRoles,
+    hasGrant,
     setRole,
     grants,
   };
@@ -344,6 +356,7 @@ it("adds and removes exact grants for article text and owned files when a paid a
     productId: "two",
   });
   expect(changed.productId).toBe("two");
+  expect(changed.productIds).toEqual(["two"]);
   expect([...f.grants]).toHaveLength(3);
   expect([...f.grants].every((grant) => grant.endsWith("role-two"))).toBe(true);
   await f.service.update(scope, { ...initial, productId: null });
@@ -377,10 +390,84 @@ it("adds and removes exact grants for article text and owned files when a paid a
   ).toBe(false);
 });
 
+it("replays the same audience set, preserves omitted edits and requires explicit replacements of multiple products", async () => {
+  const f = fixture();
+  const input = {
+    ...initial,
+    productId: undefined,
+    productIds: ["two", "one"],
+  };
+  const saved = await f.service.create(owner, input);
+  const scope = { ...owner, articleId: saved.id };
+  expect(saved).toMatchObject({ productIds: ["one", "two"], productId: null });
+  expect(
+    await f.service.create(owner, { ...input, productIds: ["one", "two"] }),
+  ).toEqual(saved);
+  await expect(
+    f.service.create(owner, { ...input, productIds: ["one"] }),
+  ).rejects.toThrow("cannot be replayed");
+  expect(f.articles.create).toHaveBeenCalledTimes(1);
+  expect(f.products.create).toHaveBeenCalledTimes(2);
+  expect((await f.service.workspace(scope)).articles).toMatchObject([
+    { id: scope.articleId, productId: null, productIds: ["one", "two"] },
+  ]);
+  for (const productId of [null, "one"]) {
+    await expect(
+      f.service.update(scope, { ...initial, productId }),
+    ).rejects.toThrow("Use productIds");
+  }
+  await expect(
+    f.service.update(scope, { ...input, productIds: ["one", "foreign"] }),
+  ).rejects.toThrow("Publication product is unavailable");
+  expect(f.products.delete).not.toHaveBeenCalled();
+
+  f.availableProducts.delete("two");
+  expect(
+    await f.service.update(scope, {
+      ...initial,
+      title: { en: "Updated title" },
+      productId: undefined,
+    }),
+  ).toMatchObject({
+    title: { en: "Updated title" },
+    productIds: ["one", "two"],
+  });
+  f.hasGrant.mockResolvedValueOnce(true);
+  expect(await f.service.privateArticleAccess("reader", scope.articleId)).toBe(
+    true,
+  );
+  expect(f.hasGrant).toHaveBeenCalledTimes(1);
+  expect(f.hasGrant).toHaveBeenCalledWith(
+    "reader",
+    `/api/rbac/subjects/me/blog-module/articles/${saved.id}/private-widgets`,
+    "GET",
+    true,
+    ["role-one"],
+  );
+
+  // An old duplicate association has no independent audience or grant.
+  await f.products.create({ data: { ...f.products.rows[0], id: "duplicate" } });
+  expect(
+    await f.service.update(scope, { ...input, productIds: ["one"] }),
+  ).toMatchObject({ productIds: ["one"], productId: "one" });
+  expect(
+    f.products.rows.map(
+      ({ ecommerceModuleProductId }) => ecommerceModuleProductId,
+    ),
+  ).toEqual(["one"]);
+  expect([...f.grants]).toEqual([
+    `GET /api/rbac/subjects/me/blog-module/articles/${saved.id}/private-widgets role-one`,
+  ]);
+  expect(
+    await f.service.update(scope, { ...input, productIds: [] }),
+  ).toMatchObject({ productIds: [], productId: null });
+  expect(f.grants.size).toBe(0);
+});
+
 it("rejects foreign audiences, reused file placements and disguised publication inputs", async () => {
   const f = fixture();
   await expect(f.service.create(second, initial)).rejects.toThrow(
-    "Access product is unavailable",
+    "Publication product is unavailable",
   );
   expect(f.articles.create).not.toHaveBeenCalled();
 

@@ -2,6 +2,7 @@ import type { IComponentProps } from "./interface";
 import { LockKeyhole, CircleCheck } from "lucide-react";
 export function Component(props: IComponentProps) {
   const ru = props.language === "ru";
+  const choices = props.accessActions?.length ? props.accessActions : undefined;
   return (
     <section
       data-module="blog"
@@ -31,7 +32,7 @@ export function Component(props: IComponentProps) {
           <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-2xl bg-muted">
             <LockKeyhole className="size-5" aria-hidden="true" />
           </span>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               {ru ? "Закрытые материалы" : "Private content"}
             </p>
@@ -57,13 +58,17 @@ export function Component(props: IComponentProps) {
                   ? ru
                     ? "Войдите в аккаунт, которому предоставлен доступ."
                     : "Sign in with an account that has access."
-                  : !props.actionHref
+                  : choices
                     ? ru
-                      ? "Автор ограничил доступ к продолжению."
-                      : "The author has restricted access to this content."
-                    : ru
-                      ? "Чтобы открыть продолжение, войдите в аккаунт с доступом или выберите предложение."
-                      : "Sign in with an account that has access or choose an offer to continue."}
+                      ? "Чтобы открыть продолжение, достаточно любого из этих продуктов."
+                      : "Any one of these products gives you access to the rest of this article."
+                    : !props.actionHref
+                      ? ru
+                        ? "Автор ограничил доступ к продолжению."
+                        : "The author has restricted access to this content."
+                      : ru
+                        ? "Чтобы открыть продолжение, войдите в аккаунт с доступом или выберите предложение."
+                        : "Sign in with an account that has access or choose an offer to continue."}
             </p>
             {props.access === "error" ? (
               <button
@@ -73,6 +78,24 @@ export function Component(props: IComponentProps) {
               >
                 {ru ? "Повторить" : "Try again"}
               </button>
+            ) : choices ? (
+              <ul className="mt-5 grid min-w-0 gap-2">
+                {choices.map(({ id, href, title, label }) => (
+                  <li key={id}>
+                    <a
+                      href={href}
+                      className="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    >
+                      <span className="min-w-0 wrap-anywhere font-semibold">
+                        {title}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {label} <span aria-hidden="true">→</span>
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
             ) : props.actionHref ? (
               <a
                 href={props.actionHref}

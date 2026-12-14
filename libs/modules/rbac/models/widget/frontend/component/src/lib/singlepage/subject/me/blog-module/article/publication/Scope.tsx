@@ -7,10 +7,17 @@ import {
   type IPublicationProfile,
   type IPublicationWorkspace,
 } from "@sps/rbac/models/subject/sdk/model";
-import { settingsFormStyles } from "@sps/shared-ui-shadcn";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  settingsFormStyles,
+} from "@sps/shared-ui-shadcn";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { localizedTitle, publicationText } from "./dictionary";
 
 export interface IPublicationScope {
@@ -227,6 +234,7 @@ export function ProfilePicker({
 }: IProfilePickerProps) {
   const router = useRouter();
   const text = publicationText(language);
+  const fieldId = useId();
   const label = (profile: IPublicationProfile) =>
     localizedTitle(profile.title, language) || profile.id;
 
@@ -240,30 +248,31 @@ export function ProfilePicker({
   }
 
   return (
-    <label className={settingsFormStyles.label + " max-w-full sm:min-w-48"}>
-      {text.profiles}
-      <select
-        className={settingsFormStyles.field}
+    <div className={settingsFormStyles.label + " max-w-full sm:min-w-48"}>
+      <label htmlFor={fieldId}>{text.profiles}</label>
+      <Select
         value={socialModuleProfileId ?? ""}
-        onChange={(event) => {
+        onValueChange={(selectedId) => {
           router.push(
             publicationHref({
               language,
-              socialModuleProfileId: event.currentTarget.value,
+              socialModuleProfileId: selectedId,
               view,
             }),
           );
         }}
       >
-        <option value="" disabled>
-          {text.chooseProfile}
-        </option>
-        {profiles.map((profile) => (
-          <option key={profile.id} value={profile.id}>
-            {label(profile)}
-          </option>
-        ))}
-      </select>
-    </label>
+        <SelectTrigger id={fieldId} className={settingsFormStyles.field}>
+          <SelectValue placeholder={text.chooseProfile} />
+        </SelectTrigger>
+        <SelectContent>
+          {profiles.map((profile) => (
+            <SelectItem key={profile.id} value={profile.id}>
+              {label(profile)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }

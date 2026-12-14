@@ -35,7 +35,7 @@ function doc(text: string) {
   });
 }
 
-it("reconciles one article audience without disclosing protected files or changing the rest of the series", async () => {
+it("grants both audiences access to an article's body and files and revokes each grant on that article", async () => {
   const subject = createService(createAppAssembly());
   const blog = subject.modules.blog;
   const social = subject.modules.social;
@@ -73,11 +73,14 @@ it("reconciles one article audience without disclosing protected files or changi
     return { subjectId: actor.id, profileId: profile.id };
   }
 
-  async function product(scope: { subjectId: string; profileId: string }) {
+  async function product(
+    scope: { subjectId: string; profileId: string },
+    type: "one_off" | "subscription" = "one_off",
+  ) {
     const item = await ecommerce.product.create({
       data: {
         kind: "digital",
-        type: "one_off",
+        type,
         title: { en: "Test publication access" },
       },
     });
@@ -109,7 +112,7 @@ it("reconciles one article audience without disclosing protected files or changi
       data: {
         roleId: role.id,
         ecommerceModuleProductId: item.id,
-        variant: "permanent",
+        variant: type === "one_off" ? "permanent" : "default",
       },
     });
     return {
@@ -152,7 +155,7 @@ it("reconciles one article audience without disclosing protected files or changi
         const buyerB = await account("Buyer B");
         const unrelated = await account("Unrelated role");
         const firstProduct = await product(author);
-        const nextProduct = await product(author);
+        const nextProduct = await product(author, "subscription");
         const foreignProduct = await product(second);
         for (const [reader, audience] of [
           [buyerA, firstProduct],
@@ -172,8 +175,14 @@ it("reconciles one article audience without disclosing protected files or changi
         const publications = subject.authorPublications;
         const first = await publications.create(author, {
           ...input,
+          productId: undefined,
+          productIds: [firstProduct.productId, nextProduct.productId],
           requestId: randomUUID(),
         });
+        expect(first.productId).toBeNull();
+        expect(first.productIds).toEqual(
+          [firstProduct.productId, nextProduct.productId].sort(),
+        );
         const peer = await publications.create(author, {
           ...input,
           requestId: randomUUID(),
@@ -188,28 +197,76 @@ it("reconciles one article audience without disclosing protected files or changi
         };
         await publications.widget(edit, widget);
         await publications.widget(editPeer, widget);
-        const asset = new File(["hidden bytes"], "test.txt");
-        const [{ id: fileId }] = (
-          await publications.file(edit, { file: asset, orderIndex: 0 })
+        await publications.file(edit, {
+          file: new File(["hidden bytes"], "test.txt"),
+          orderIndex: 0,
+        });
+        const [{ id: fileId }, { id: secondFileId }] = (
+          await publications.file(edit, {
+            file: new File(["second file"], "second.txt"),
+            orderIndex: 1,
+          })
         ).privateFiles;
-        fileIds.push(fileId);
+        fileIds.push(fileId, secondFileId);
+        const paths = [
+          blogArticlePrivateWidgetsPath(first.id),
+          protectedFileContentPath("me", fileId),
+          protectedFileContentPath("me", secondFileId),
+        ];
         expect(await privateFiles.findById({ id: fileId })).toBeFalsy();
         expect(
           (await blog.article.findById({ id: first.id }))?.description?.en,
         ).not.toContain("Protected text");
 
+        const filesBeforeFailure = (await readdir(privateDirectory)).sort();
+        const access = subject.protectedContent;
+        const failure = new Error("Cannot write the attachment grant");
+        jest.spyOn(access, "setRole").mockRejectedValueOnce(failure);
+        const accessGetter = jest
+          .spyOn(subject, "protectedContent", "get")
+          .mockReturnValue(access);
+        try {
+          await expect(
+            publications.file(edit, {
+              file: new File(["roll back these bytes"], "failed.txt"),
+              orderIndex: 2,
+            }),
+          ).rejects.toBe(failure);
+        } finally {
+          accessGetter.mockRestore();
+        }
+        expect((await readdir(privateDirectory)).sort()).toEqual(
+          filesBeforeFailure,
+        );
+        const afterFailure = await publications.workspace(edit);
+        expect(afterFailure.article?.privateFiles.map(({ id }) => id)).toEqual([
+          fileId,
+          secondFileId,
+        ]);
+
         const readText = (articleId: string, subjectId: string) =>
           subject.blogArticlePrivateWidgets.read(articleId, subjectId);
-        expect(
-          (await readText(first.id, buyerA.subjectId)).widgets,
-        ).toHaveLength(1);
-        expect((await readText(first.id, buyerB.subjectId)).locked).toBe(true);
+        for (const { subjectId } of [buyerA, buyerB]) {
+          expect((await readText(first.id, subjectId)).widgets).toHaveLength(1);
+          expect(await (await range(subjectId, fileId)).text()).toBe("hidden");
+          expect(await (await range(subjectId, secondFileId)).text()).toBe(
+            "second",
+          );
+          const head = await subject.protectedFile.content({
+            subjectId,
+            fileId: secondFileId,
+            current: true,
+            request: new Request("http://localhost/content", {
+              method: "HEAD",
+            }),
+          });
+          expect(head.status).toBe(200);
+          expect(await head.text()).toBe("");
+        }
+        expect((await readText(peer.id, buyerB.subjectId)).locked).toBe(true);
         expect(
           (await readText(first.id, author.subjectId)).widgets,
         ).toHaveLength(1);
-        expect(await (await range(buyerA.subjectId, fileId)).text()).toBe(
-          "hidden",
-        );
         expect(
           await (await range(author.subjectId, fileId, false)).text(),
         ).toBe("hidden");
@@ -232,30 +289,81 @@ it("reconciles one article audience without disclosing protected files or changi
         await expect(range(unrelated.subjectId, fileId)).rejects.toThrow(
           "File not found",
         );
+        expect(
+          await subject.protectedContent.hasGrant(
+            unrelated.subjectId,
+            paths[0],
+            "GET",
+            true,
+            [],
+          ),
+        ).toBe(false);
         await expect(
           publications.update(edit, {
             ...input,
-            productId: foreignProduct.productId,
+            productId: undefined,
+            productIds: [firstProduct.productId, foreignProduct.productId],
           }),
         ).rejects.toThrow("Publication product is unavailable");
         await expect(
           publications.update({ ...second, articleId: first.id }, input),
         ).rejects.toThrow("Publication is unavailable");
 
-        await publications.update(edit, {
-          ...input,
-          productId: nextProduct.productId,
+        const roleAssignments = roles.module.rolesToEcommerceModuleProducts;
+        const sharedRole = await roleAssignments.create({
+          data: {
+            roleId: nextProduct.roleId,
+            ecommerceModuleProductId: foreignProduct.productId,
+            variant: "default",
+          },
         });
-        const { links } = await subject.protectedContent.grants(
-          [
-            blogArticlePrivateWidgetsPath(first.id),
-            protectedFileContentPath("me", fileId),
-          ],
-          ["GET", "HEAD"],
+        expect((await readText(first.id, buyerB.subjectId)).locked).toBe(true);
+        await expect(range(buyerB.subjectId, secondFileId)).rejects.toThrow(
+          "File not found",
         );
+        expect((await readText(first.id, buyerA.subjectId)).locked).toBe(false);
+        expect(await (await range(buyerA.subjectId, secondFileId)).text()).toBe(
+          "second",
+        );
+        await roleAssignments.delete({ id: sharedRole.id });
+
+        const keepSubscription = {
+          ...input,
+          productId: undefined,
+          productIds: [nextProduct.productId],
+        };
+        const { links: secondFileGrants } =
+          await subject.protectedContent.grants([paths[2]], ["GET"]);
+        const [conditional] = secondFileGrants.filter(
+          ({ roleId }) => roleId === firstProduct.roleId,
+        );
+        const rolePermissions = roles.module.rolesToPermissions;
+        await rolePermissions.update({
+          id: conditional.id,
+          data: { condition: "active-subscription" },
+        });
+        await expect(range(buyerA.subjectId, secondFileId)).rejects.toThrow(
+          "File not found",
+        );
+        await expect(
+          publications.update(edit, keepSubscription),
+        ).rejects.toThrow("Conditional access must be managed in RBAC");
+        expect((await readText(first.id, buyerA.subjectId)).locked).toBe(false);
+        expect(await (await range(buyerA.subjectId, fileId)).text()).toBe(
+          "hidden",
+        );
+        await rolePermissions.update({
+          id: conditional.id,
+          data: { condition: null },
+        });
+        await publications.update(edit, keepSubscription);
+        const { links } = await subject.protectedContent.grants(paths, [
+          "GET",
+          "HEAD",
+        ]);
         expect(links.map(({ roleId }) => roleId).sort()).toEqual(
           [
-            ...Array.from({ length: 3 }, () => nextProduct.roleId),
+            ...Array.from({ length: 5 }, () => nextProduct.roleId),
             ...Array.from({ length: 3 }, () => foreignProduct.roleId),
           ].sort(),
         );
@@ -270,6 +378,9 @@ it("reconciles one article audience without disclosing protected files or changi
         expect(response.status).toBe(206);
         expect(await response.text()).toBe("hidden");
         await expect(range(buyerA.subjectId, fileId)).rejects.toThrow(
+          "File not found",
+        );
+        await expect(range(buyerA.subjectId, secondFileId)).rejects.toThrow(
           "File not found",
         );
 
@@ -322,16 +433,15 @@ it("reconciles one article audience without disclosing protected files or changi
         });
         const detached = await publications.update(edit, {
           ...input,
-          productId: null,
+          productId: undefined,
+          productIds: [],
         });
         expect(detached.productId).toBeNull();
-        const removed = await subject.protectedContent.grants(
-          [
-            blogArticlePrivateWidgetsPath(first.id),
-            protectedFileContentPath("me", fileId),
-          ],
-          ["GET", "HEAD"],
-        );
+        expect(detached.productIds).toEqual([]);
+        const removed = await subject.protectedContent.grants(paths, [
+          "GET",
+          "HEAD",
+        ]);
         expect(removed.links.map((link) => link.roleId)).toEqual(
           Array(3).fill(foreignProduct.roleId),
         );
@@ -376,6 +486,9 @@ it("reconciles one article audience without disclosing protected files or changi
           data: { subjectId: buyerB.subjectId, roleId: nextProduct.roleId },
         });
         expect((await readText(first.id, buyerB.subjectId)).locked).toBe(false);
+        expect(await (await range(buyerB.subjectId, secondFileId)).text()).toBe(
+          "second",
+        );
         const [authorLink] = await social.profilesToBlogModuleArticles.find({
           params: {
             filters: {
