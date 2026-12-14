@@ -17,6 +17,8 @@ import {
   protectedFileContent,
   protectedFileContentHeaders,
 } from "./protected-file";
+import { privateMediaResponse } from "./private-media";
+export { privateMediaTarget, type TPrivateMediaTarget } from "./private-media";
 import { orderWork } from "./ecommerce-module/order/work";
 import { crmWorkspace } from "./crm-module/workspace";
 import { walletAccounts, walletCommand } from "./wallet-accounts";
@@ -792,6 +794,7 @@ export const api = {
   orderWork,
   protectedFileContent,
   protectedFileContentHeaders,
+  privateMediaResponse,
   queueWorkKnowledgeIndex: executionApi.queueKnowledgeIndex,
   socialModuleProfileChatCoverContent,
   crmWorkspace,

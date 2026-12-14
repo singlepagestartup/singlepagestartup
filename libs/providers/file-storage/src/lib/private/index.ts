@@ -1,8 +1,24 @@
 import { constants } from "node:fs";
-import { link, mkdir, open, realpath, unlink } from "node:fs/promises";
+import {
+  link,
+  mkdir,
+  open,
+  realpath,
+  unlink,
+  type FileHandle,
+} from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
+
+const chunkSize = 64 * 1024;
+
+interface IOpenFile {
+  id: string;
+  size: number;
+  digest?: string;
+  signal: AbortSignal;
+}
 
 export class PrivateDirectory {
   private async location(id: string) {
@@ -36,10 +52,10 @@ export class PrivateDirectory {
     return path.join(root, id);
   }
 
-  async read(id: string, digest: string, size: number) {
+  private async openFile(id: string, size: number) {
     const file = await open(
       await this.location(id),
-      constants.O_RDONLY | constants.O_NOFOLLOW,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
     );
     try {
       const stat = await file.stat();
@@ -48,6 +64,127 @@ export class PrivateDirectory {
           "Conflict error. Protected file size differs from its metadata",
         );
       }
+      return file;
+    } catch (error) {
+      await file.close();
+      throw error;
+    }
+  }
+
+  private async verify(
+    file: FileHandle,
+    size: number,
+    digest: string,
+    signal: AbortSignal,
+  ) {
+    const hash = createHash("sha256");
+    const chunk = new Uint8Array(chunkSize);
+    let position = 0;
+    while (position < size) {
+      signal.throwIfAborted();
+      const length = Math.min(chunk.length, size - position);
+      const { bytesRead } = await file.read(chunk, 0, length, position);
+      if (!bytesRead) {
+        break;
+      }
+      hash.update(chunk.subarray(0, bytesRead));
+      position += bytesRead;
+    }
+    signal.throwIfAborted();
+    if (
+      position !== size ||
+      hash.digest("hex") !== digest ||
+      (await file.stat()).size !== size
+    ) {
+      throw new Error(
+        "Conflict error. Protected file checksum differs from its metadata",
+      );
+    }
+  }
+
+  async open(input: IOpenFile) {
+    const { id, size, digest, signal } = input;
+    signal.throwIfAborted();
+    const file = await this.openFile(id, size);
+    try {
+      if (digest !== undefined) {
+        await this.verify(file, size, digest, signal);
+      }
+      signal.throwIfAborted();
+      return {
+        close: () => file.close(),
+        stream: (start: number, end: number) =>
+          this.stream(file, start, end, signal),
+      };
+    } catch (error) {
+      await file.close();
+      throw error;
+    }
+  }
+
+  private stream(
+    file: FileHandle,
+    start: number,
+    end: number,
+    signal: AbortSignal,
+  ) {
+    let position = start;
+    let closing: Promise<void> | undefined;
+    const close = () => {
+      signal.removeEventListener("abort", abort);
+      closing ??= file.close();
+      return closing;
+    };
+    let controller: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>;
+    const abort = () => {
+      controller.error(signal.reason);
+      void close().catch(() => undefined);
+    };
+    return new ReadableStream<Uint8Array<ArrayBuffer>>(
+      {
+        start(current) {
+          controller = current;
+          signal.addEventListener("abort", abort, { once: true });
+          if (signal.aborted) {
+            abort();
+          }
+        },
+        async pull(current) {
+          try {
+            const length = Math.min(chunkSize, end - position + 1);
+            if (length <= 0) {
+              current.close();
+              await close();
+              return;
+            }
+            const chunk = new Uint8Array(length);
+            const { bytesRead } = await file.read(chunk, 0, length, position);
+            if (closing) {
+              return;
+            }
+            if (!bytesRead) {
+              throw new Error("Protected file changed during delivery");
+            }
+            position += bytesRead;
+            current.enqueue(chunk.subarray(0, bytesRead));
+            if (position > end) {
+              current.close();
+              await close();
+            }
+          } catch {
+            await close().catch(() => undefined);
+            current.error(new Error("Protected file could not be read"));
+          }
+        },
+        cancel: close,
+      },
+      { highWaterMark: 0 },
+    );
+  }
+
+  async read(id: string, digest: string, size: number) {
+    const file = await this.openFile(id, size);
+    try {
       const bytes = await file.readFile();
       if (createHash("sha256").update(bytes).digest("hex") !== digest) {
         throw new Error(

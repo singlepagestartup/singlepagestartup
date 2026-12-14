@@ -5,8 +5,12 @@ import { DI, RESTController } from "@sps/shared-backend-api";
 import { Table } from "@sps/file-storage/models/file/backend/repository/database";
 import { Context } from "hono";
 import { Service } from "../../service";
-import { RequestBodyFitsUploadLimit } from "../../../../../middlewares";
+import {
+  RequestBodyFitsUploadLimit,
+  RequireOperator,
+} from "../../../../../middlewares";
 import { Handler as Create } from "./create";
+import { Handler as CreatePrivate } from "./create-private";
 import { Handler as CreateFromUrl } from "./create-from-url";
 import { Handler as Delete } from "./delete";
 import { Handler as Update } from "./update";
@@ -51,6 +55,15 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/",
         handler: this.create,
         middlewares: [new RequestBodyFitsUploadLimit().init()],
+      },
+      {
+        method: "POST",
+        path: "/private",
+        handler: (c) => new CreatePrivate(this.service).execute(c),
+        middlewares: [
+          new RequireOperator().init(),
+          new RequestBodyFitsUploadLimit().init(),
+        ],
       },
       {
         method: "POST",

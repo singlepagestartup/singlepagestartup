@@ -1231,6 +1231,7 @@ export class Service {
     threadId: string;
     messageId: string;
     attachmentId: string;
+    request: Request;
   }) {
     const support = await this.orderSupport.taskForThread(input.threadId);
     if (support) {
@@ -1312,6 +1313,7 @@ export class Service {
     threadId: string;
     messageId: string;
     attachmentId: string;
+    request: Request;
   }) {
     const [link] = await this.social.threadsToMessages.find(
       criteria({ threadId: input.threadId, messageId: input.messageId }),
@@ -1324,16 +1326,15 @@ export class Service {
       customerWorkAttachments(message).find(
         ({ id }) => id === input.attachmentId,
       );
-    if (attachment) {
-      const file =
-        await this.subject.modules.fileStorage.file.privateContent.findById({
-          id: attachment.id,
-        });
-      if (file && file.digest === attachment.digest) {
-        return { ...file, name: attachment.name };
-      }
+    if (!attachment) {
+      throw new Error("Not Found error. The message attachment is unavailable");
     }
-    throw new Error("Not Found error. The message attachment is unavailable");
+    return this.subject.modules.fileStorage.file.privateContentResponse({
+      id: attachment.id,
+      digest: attachment.digest,
+      name: attachment.name,
+      request: input.request,
+    });
   }
 
   /** Classify private conversations before returning any chat or participant data. */

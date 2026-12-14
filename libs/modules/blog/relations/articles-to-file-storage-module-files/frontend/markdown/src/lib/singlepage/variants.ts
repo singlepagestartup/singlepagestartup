@@ -6,6 +6,7 @@ import {
   render as renderGuideCover,
 } from "./guide-cover";
 import { render as renderHidden } from "./hidden";
+import { render as renderPrivate } from "./private";
 
 export const content = {
   api,
@@ -17,5 +18,6 @@ export const content = {
     default: renderDefault,
     "guide-cover": renderGuideCover,
     hidden: renderHidden,
+    private: renderPrivate,
   },
 } satisfies IContentRelation;

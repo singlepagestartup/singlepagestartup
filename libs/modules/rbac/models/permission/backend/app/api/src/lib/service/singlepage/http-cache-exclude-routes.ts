@@ -10,6 +10,11 @@ import {
 export const rbacHttpCacheExcludeRoutes: IRouteRule[] = [
   ...controllerGuardedRoutes,
   {
+    regexPath:
+      /^\/api\/rbac\/subjects\/[^/]+\/social-module\/profiles\/[^/]+\/chats\/[^/]+\/(?:threads\/[^/]+\/)?messages\/?$/i,
+    methods: ["GET", "HEAD"],
+  },
+  {
     regexPath: /^\/api\/rbac\/(?:subjects\/[^/]+\/)?identities(?:\/|$)/i,
     methods: ["GET", "HEAD"],
   },

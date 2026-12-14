@@ -7,6 +7,8 @@ export interface IFilePreviewProps {
   mimeType?: string | null;
   extension?: string | null;
   src?: string;
+  /** Same-origin authorized stream for native playback and downloads. */
+  streamSrc?: string;
   localFile?: File;
   /** A client reader for stored text; mounted only while the dialog is open. */
   textContent?: ReactNode;

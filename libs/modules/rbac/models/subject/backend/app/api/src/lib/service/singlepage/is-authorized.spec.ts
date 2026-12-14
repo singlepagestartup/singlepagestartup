@@ -1020,12 +1020,26 @@ describe("catalogue write permissions", () => {
         authorization: { value: "catalogue-admin-allowed-jwt" },
       }),
     ).rejects.toThrow("This operation requires the operator credential");
+    await expect(
+      service.execute({
+        permission: {
+          type: "HTTP",
+          method: "POST",
+          route: "/api/file-storage/files/private",
+        },
+        authorization: { value: "catalogue-admin-allowed-jwt" },
+      }),
+    ).rejects.toThrow("This operation requires the operator credential");
     for (const collection of [
       "social/chats",
       "social/threads",
       "social/chats-to-threads",
       "social/profiles-to-chats",
       "social/chats-to-file-storage-module-files",
+      "social/messages-to-file-storage-module-files",
+      "social/chats-to-messages",
+      "social/threads-to-messages",
+      "rbac/subjects-to-social-module-profiles",
       "rbac/subjects-to-social-module-chats",
       "rbac/subjects-to-file-storage-module-files",
     ]) {

@@ -36,6 +36,10 @@ export class Handler {
       }
 
       const { name, file } = upload;
+      const previous = await this.service.findById({ id: uuid });
+      if (!previous) {
+        throw new Error("Not Found error. File not found");
+      }
 
       const fileStorage = new Provider({
         type: FILE_STORAGE_PROVIDER,
@@ -75,11 +79,9 @@ export class Handler {
         data["height"] = 0;
       }
 
-      const previous = await this.service.findById({ id: uuid });
-
       const entity = await this.service.update({ id: uuid, data });
 
-      if (previous?.file) {
+      if (previous.file) {
         const fileName = previous.file.split("/").pop();
 
         if (fileName) {

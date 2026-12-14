@@ -1,7 +1,17 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, count, eq, inArray, isNotNull, lte } from "drizzle-orm";
 import { PrivateDirectory } from "@sps/providers-file-storage";
-import { FILE_STORAGE_MAX_UPLOAD_BYTES } from "@sps/shared-utils";
+import {
+  FILE_STORAGE_MAX_UPLOAD_BYTES,
+  UUID_VALUE_REGEX,
+} from "@sps/shared-utils";
+import {
+  getFileByteRange,
+  getPrivateFileContentHeaders,
+  getPrivateFileResponseHeaders,
+  isInlinePrivateFileType,
+  logger,
+} from "@sps/backend-utils";
 import { Table } from "@sps/file-storage/models/file/backend/repository/database";
 import {
   consistencyContext,
@@ -15,6 +25,19 @@ interface IPrivateUpload {
   bytes: Uint8Array;
   legacyOriginId?: string;
   variant?: string;
+}
+
+interface IPrivateFileLookup {
+  id: string;
+  digest?: string;
+  mimeType?: string;
+  maxBytes?: number;
+  variant?: string;
+}
+
+export interface IPrivateContentRequest extends IPrivateFileLookup {
+  name?: string;
+  request: Request;
 }
 
 const privateFileTypes = new Set([
@@ -42,6 +65,22 @@ export class PrivateContent {
       return this.store(input);
     }
     return this.store({ ...input, mimeType: "application/octet-stream" });
+  }
+
+  async writeMedia(
+    input: Pick<IPrivateUpload, "name" | "bytes"> & { variant: string },
+  ) {
+    const { fileTypeFromBuffer } = await import("file-type");
+    const detected = await fileTypeFromBuffer(
+      input.bytes.subarray(0, 8192),
+    ).catch(() => undefined);
+    const detectedType =
+      detected?.mime === "audio/vnd.wave" ? "audio/wav" : detected?.mime;
+    let mimeType = "application/octet-stream";
+    if (detectedType && isInlinePrivateFileType(detectedType)) {
+      mimeType = detectedType;
+    }
+    return this.store({ ...input, mimeType });
   }
 
   writeKnowledgeMaterial(
@@ -92,6 +131,7 @@ export class PrivateContent {
         name,
         size: bytes.length,
         mimeType: input.mimeType,
+        variant: input.variant ?? "default",
         digest,
         legacyOriginId: input.legacyOriginId ?? null,
         createdAt: file.createdAt,
@@ -124,13 +164,7 @@ export class PrivateContent {
     return result.count;
   }
 
-  async findById(input: {
-    id: string;
-    digest?: string;
-    mimeType?: string;
-    maxBytes?: number;
-    variant?: string;
-  }) {
+  private async findMetadata(input: IPrivateFileLookup) {
     await trackRepositoryRead(Table, this.repository.db, {
       and: [{ column: "id", method: "eq", value: input.id }],
     });
@@ -141,15 +175,105 @@ export class PrivateContent {
         and(
           eq(Table.id, input.id),
           isNotNull(Table.privateDigest),
-          input.digest ? eq(Table.privateDigest, input.digest) : undefined,
-          input.mimeType ? eq(Table.mimeType, input.mimeType) : undefined,
-          input.variant ? eq(Table.variant, input.variant) : undefined,
+          input.digest !== undefined
+            ? eq(Table.privateDigest, input.digest)
+            : undefined,
+          input.mimeType !== undefined
+            ? eq(Table.mimeType, input.mimeType)
+            : undefined,
+          input.variant !== undefined
+            ? eq(Table.variant, input.variant)
+            : undefined,
           input.maxBytes !== undefined
             ? lte(Table.size, input.maxBytes)
             : undefined,
         ),
       );
-    if (!file || !file.privateDigest || file.size === null || !file.mimeType) {
+    if (
+      !file ||
+      !file.privateDigest ||
+      file.size === null ||
+      file.size < 0 ||
+      !file.mimeType
+    ) {
+      return null;
+    }
+    return {
+      ...file,
+      privateDigest: file.privateDigest,
+      size: file.size,
+      mimeType: file.mimeType,
+    };
+  }
+
+  async response(input: IPrivateContentRequest) {
+    const { request } = input;
+    const noStore = getPrivateFileResponseHeaders();
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      noStore.set("Allow", "GET, HEAD");
+      return new Response(null, { status: 405, headers: noStore });
+    }
+    if (!UUID_VALUE_REGEX.test(input.id)) {
+      return new Response(null, { status: 404, headers: noStore });
+    }
+    try {
+      const file = await this.findMetadata(input);
+      if (!file) {
+        return new Response(null, { status: 404, headers: noStore });
+      }
+      const head = request.method === "HEAD";
+      const range =
+        head || request.headers.has("If-Range")
+          ? undefined
+          : getFileByteRange(request.headers.get("Range"), file.size);
+      const headers = getPrivateFileContentHeaders(
+        input.name || file.adminTitle,
+        file.mimeType,
+      );
+      const opened = await this.directory.open({
+        id: file.id,
+        size: file.size,
+        digest: head ? undefined : file.privateDigest,
+        signal: request.signal,
+      });
+      if (range === "unsatisfiable") {
+        await opened.close();
+        headers.set("Content-Range", `bytes */${file.size}`);
+        headers.set("Content-Length", "0");
+        return new Response(null, { status: 416, headers });
+      }
+      if (range) {
+        headers.set(
+          "Content-Range",
+          `bytes ${range.start}-${range.end}/${file.size}`,
+        );
+        headers.set("Content-Length", String(range.end - range.start + 1));
+        return new Response(opened.stream(range.start, range.end), {
+          status: 206,
+          headers,
+        });
+      }
+      headers.set("Content-Length", String(file.size));
+      if (head || file.size === 0) {
+        await opened.close();
+        return new Response(null, { headers });
+      }
+      return new Response(opened.stream(0, file.size - 1), { headers });
+    } catch (error) {
+      if (request.signal.aborted) {
+        return new Response(null, { status: 499, headers: noStore });
+      }
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return new Response(null, { status: 404, headers: noStore });
+      }
+      logger.error("Protected file could not be served", error);
+      return new Response(null, { status: 500, headers: noStore });
+    }
+  }
+
+  async findById(input: IPrivateFileLookup) {
+    const file = await this.findMetadata(input);
+    if (!file) {
       return null;
     }
     const bytes = await this.directory.read(

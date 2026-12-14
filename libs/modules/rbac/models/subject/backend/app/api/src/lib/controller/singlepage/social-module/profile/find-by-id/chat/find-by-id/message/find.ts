@@ -19,6 +19,7 @@ export class Handler {
   }
 
   async execute(c: Context, next: any): Promise<Response> {
+    c.header("Cache-Control", "private, no-store");
     try {
       if (!RBAC_JWT_SECRET) {
         throw new Error("Configuration error. RBAC_JWT_SECRET not set");
@@ -68,7 +69,12 @@ export class Handler {
         const reader = new SocialModuleChatMessages(this.service);
         if (parsedQuery?.populate === "attachment-index") {
           const data = await withConsistencySnapshot(() =>
-            reader.threadAttachmentIndex(socialModuleThreadId),
+            reader.threadAttachmentIndex(socialModuleThreadId, {
+              subjectId: id,
+              profileId: socialModuleProfileId,
+              chatId: socialModuleChatId,
+              threadId: socialModuleThreadId,
+            }),
           );
           return c.json({ data });
         }
@@ -200,6 +206,11 @@ export class Handler {
 
       const messages = await new SocialModuleChatMessages(this.service).enrich(
         socialModuleMessages,
+        {
+          subjectId: id,
+          profileId: socialModuleProfileId,
+          chatId: socialModuleChatId,
+        },
       );
 
       return c.json({

@@ -16,6 +16,8 @@ import {
   protectedFileContent,
   protectedFileContentHeaders,
 } from "./protected-file";
+import { privateMediaDownload, privateMediaMetadata } from "./private-media";
+export { privateMediaPath, type TPrivateMediaTarget } from "./private-media";
 import { queueWorkKnowledgeIndex } from "./work-knowledge-index";
 import { orderWork } from "./ecommerce-module/order/work";
 import { crmWorkspace } from "./crm-module/workspace";
@@ -702,6 +704,8 @@ export const api = {
   orderWork,
   protectedFileContent,
   protectedFileContentHeaders,
+  privateMediaDownload,
+  privateMediaMetadata,
   queueWorkKnowledgeIndex,
   socialModuleProfileChatCoverContent,
   crmWorkspace,

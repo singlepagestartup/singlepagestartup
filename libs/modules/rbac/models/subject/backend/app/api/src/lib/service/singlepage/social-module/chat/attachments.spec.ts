@@ -1,0 +1,229 @@
+/**
+ * BDD Suite: Group chat attachment authorization.
+ * Given: a private file attached to a message in an ordinary chat.
+ * When: a member or outsider reads or edits the message.
+ * Then: only current members can read the original and only the author can attach more files.
+ */
+import type { IModel as Message } from "@sps/social/models/message/sdk/model";
+import type { IModel as MessageFile } from "@sps/social/relations/messages-to-file-storage-module-files/sdk/model";
+import { Service } from "./attachments";
+
+const scope = {
+  subjectId: "member",
+  profileId: "profile",
+  chatId: "chat",
+  threadId: "thread",
+};
+const message = { id: "message", variant: "default" } as Message;
+const relation = {
+  messageId: message.id,
+  fileStorageModuleFileId: "file",
+  variant: "chat-attachment",
+  orderIndex: 4,
+} as MessageFile;
+
+function fixture() {
+  const membership = jest
+    .fn()
+    .mockResolvedValue([{ variant: "default", profileId: "profile" }]);
+  const placement = jest
+    .fn()
+    .mockResolvedValue([{ chatId: "chat", variant: "default" }]);
+  const files = jest.fn().mockResolvedValue([relation]);
+  const createFile = jest.fn().mockResolvedValue({
+    id: "stored-file",
+    name: "notes.txt",
+    mimeType: "application/octet-stream",
+    digest: "unreturned-digest",
+  });
+  const linkFile = jest.fn();
+  const owners = jest
+    .fn()
+    .mockResolvedValue([
+      { variant: "default", socialModuleProfileId: "profile" },
+    ]);
+  const createMessage = jest.fn().mockResolvedValue(message);
+  const updateMessage = jest.fn().mockResolvedValue(message);
+  const authors = jest.fn().mockResolvedValue([{ profileId: "profile" }]);
+  const inChat = jest.fn((_: string, operation: () => Promise<unknown>) =>
+    operation(),
+  );
+  const subject = {
+    module: { subjectsToSocialModuleProfiles: { find: owners } },
+    modules: {
+      social: {
+        profilesToChats: { find: membership },
+        profile: {
+          find: jest
+            .fn()
+            .mockResolvedValue([{ id: "profile", variant: "default" }]),
+        },
+        chat: { findById: jest.fn().mockResolvedValue({ variant: "default" }) },
+        thread: {
+          findById: jest.fn().mockResolvedValue({ variant: "default" }),
+        },
+        chatsToCrmModuleTasks: { forThread: jest.fn() },
+        chatsToMessages: {
+          find: jest
+            .fn()
+            .mockResolvedValue([
+              { chatId: "chat", messageId: message.id, variant: "default" },
+            ]),
+          create: jest.fn(),
+        },
+        chatsToThreads: { find: placement },
+        threadsToMessages: {
+          find: jest
+            .fn()
+            .mockResolvedValue([
+              { threadId: "thread", messageId: message.id, variant: "default" },
+            ]),
+          create: jest.fn(),
+        },
+        profilesToMessages: { find: authors, create: jest.fn() },
+        messagesToFileStorageModuleFiles: { find: files, create: linkFile },
+        message: {
+          findById: jest.fn().mockResolvedValue(message),
+          create: createMessage,
+          update: updateMessage,
+        },
+      },
+      fileStorage: {
+        file: {
+          createPrivateFile: createFile,
+          privateContent: {
+            metadataByIds: jest.fn().mockResolvedValue([
+              {
+                id: "file",
+                variant: "chat-attachment",
+                mimeType: "image/jpeg",
+                adminTitle: "photo.jpg",
+                privateDigest: "unreturned-digest",
+                file: "private:unreturned-path",
+              },
+            ]),
+          },
+        },
+      },
+    },
+    repository: { withChatSettingsLock: inChat },
+  };
+  const service = new Service(
+    subject as unknown as ConstructorParameters<typeof Service>[0],
+  );
+  return {
+    service,
+    membership,
+    owners,
+    placement,
+    files,
+    createFile,
+    linkFile,
+    createMessage,
+    updateMessage,
+    authors,
+    inChat,
+  };
+}
+
+it("checks the caller's current membership on every byte authorization", async () => {
+  const { service, membership, owners } = fixture();
+  await expect(service.canRead("member", "file")).resolves.toBe(true);
+  expect(owners).toHaveBeenCalledWith({
+    params: {
+      filters: {
+        and: [{ column: "subjectId", method: "eq", value: "member" }],
+      },
+    },
+  });
+  membership.mockResolvedValue([{ variant: "hidden", profileId: "profile" }]);
+  await expect(service.canRead("member", "file")).resolves.toBe(false);
+  membership.mockResolvedValue([]);
+  await expect(service.canRead("member", "file")).resolves.toBe(false);
+});
+
+it("denies files or threads with a second placement", async () => {
+  const { service, files, placement, owners } = fixture();
+  files.mockResolvedValueOnce([relation, { ...relation, messageId: "other" }]);
+  await expect(service.canRead("member", "file")).resolves.toBe(false);
+  placement.mockResolvedValueOnce([
+    { chatId: "chat", variant: "default" },
+    { chatId: "other-chat", variant: "default" },
+  ]);
+  await expect(service.canRead("member", "file")).resolves.toBe(false);
+  expect(owners).not.toHaveBeenCalled();
+});
+
+it("omits a filename linked to more than one message, including a different chat", async () => {
+  const { service, files } = fixture();
+  files.mockResolvedValueOnce([relation, { ...relation, messageId: "other" }]);
+  const result = await service.describe(scope, [message], [relation]);
+  expect(result.size).toBe(0);
+});
+
+it("projects only the descriptor for the requested chat and thread", async () => {
+  const { service } = fixture();
+  const current = await service.describe(scope, [message], [relation]);
+  expect(current.get(message.id)).toEqual([
+    { id: "file", name: "photo.jpg", mimeType: "image/jpeg", source: "chat" },
+  ]);
+  const wrongThread = await service.describe(
+    { ...scope, threadId: "other" },
+    [message],
+    [relation],
+  );
+  expect(wrongThread.size).toBe(0);
+});
+
+it("links only a newly written multipart file and keeps the response free of storage metadata", async () => {
+  const { service, createMessage, createFile, linkFile, inChat } = fixture();
+  const file = new File(["notes"], "notes.txt", { type: "image/jpeg" });
+  const created = await service.create({
+    ...scope,
+    data: { id: "caller-message" },
+    files: [file],
+  });
+  expect(inChat).toHaveBeenCalledWith("chat", expect.any(Function));
+  expect(createMessage).toHaveBeenCalledWith({ data: {} });
+  expect(createFile).toHaveBeenCalledWith(file, "chat-attachment");
+  expect(linkFile).toHaveBeenCalledWith({
+    data: {
+      messageId: "message",
+      fileStorageModuleFileId: "stored-file",
+      orderIndex: 0,
+      variant: "chat-attachment",
+    },
+  });
+  expect(created.privateAttachments).toEqual([
+    {
+      id: "stored-file",
+      name: "notes.txt",
+      mimeType: "application/octet-stream",
+      source: "chat",
+    },
+  ]);
+});
+
+it("allows only the current author to append a private attachment after existing files", async () => {
+  const { service, updateMessage, authors, linkFile } = fixture();
+  const input = {
+    ...scope,
+    messageId: message.id,
+    data: { description: "Updated" },
+    files: [new File(["notes"], "notes.txt")],
+  };
+  authors.mockResolvedValueOnce([]);
+  await expect(service.update(input)).rejects.toThrow(
+    "The message is unavailable",
+  );
+  expect(updateMessage).not.toHaveBeenCalled();
+  await expect(service.update(input)).resolves.toEqual(message);
+  expect(linkFile).toHaveBeenCalledWith({
+    data: {
+      messageId: "message",
+      fileStorageModuleFileId: "stored-file",
+      orderIndex: 5,
+      variant: "chat-attachment",
+    },
+  });
+});

@@ -65,3 +65,68 @@ it("rejects public paths and a symlink that resolves into public storage", async
     code: "ENOENT",
   });
 });
+
+it("verifies a multi-chunk file and reads a bounded range from it", async () => {
+  const store = new PrivateDirectory();
+  const bytes = Buffer.concat([
+    Buffer.alloc(64 * 1024, 97),
+    Buffer.from("tail"),
+  ]);
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  const id = randomUUID();
+  await store.write(id, bytes, digest);
+  const opened = await store.open({
+    id,
+    size: bytes.length,
+    digest,
+    signal: new AbortController().signal,
+  });
+  const reader = opened.stream(0, bytes.length - 2).getReader();
+  const first = await reader.read();
+  const last = await reader.read();
+  expect(first.value).toHaveLength(64 * 1024);
+  expect(Buffer.from(last.value!)).toEqual(Buffer.from("tai"));
+  await expect(reader.read()).resolves.toMatchObject({ done: true });
+
+  await writeFile(
+    path.join(directory, "protected", id),
+    Buffer.alloc(bytes.length),
+  );
+  await expect(
+    store.open({
+      id,
+      size: bytes.length,
+      digest,
+      signal: new AbortController().signal,
+    }),
+  ).rejects.toThrow("checksum");
+});
+
+it("errors an unread stream when the request aborts and supports reader cancellation", async () => {
+  const store = new PrivateDirectory();
+  const bytes = Buffer.from("private");
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  const id = randomUUID();
+  await store.write(id, bytes, digest);
+  const cancellation = new AbortController();
+  const opened = await store.open({
+    id,
+    size: bytes.length,
+    digest,
+    signal: cancellation.signal,
+  });
+  const reader = opened.stream(0, bytes.length - 1).getReader();
+  const failure = new Error("request canceled");
+  cancellation.abort(failure);
+  await expect(reader.read()).rejects.toThrow(failure);
+
+  const next = await store.open({
+    id,
+    size: bytes.length,
+    digest,
+    signal: new AbortController().signal,
+  });
+  const nextReader = next.stream(0, bytes.length - 1).getReader();
+  await nextReader.cancel();
+  await expect(nextReader.read()).resolves.toMatchObject({ done: true });
+});

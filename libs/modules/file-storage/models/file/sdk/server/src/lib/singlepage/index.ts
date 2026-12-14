@@ -23,17 +23,24 @@ import {
   type IProps as IGenerateProps,
   type IResult as IGenerateResult,
 } from "./actions/generate";
+import {
+  action as createPrivate,
+  type IProps as ICreatePrivateProps,
+  type IResult as ICreatePrivateResult,
+} from "./actions/create-private";
 
 export type IProps = {
   IContentProps: IContentProps;
   IGenerateProps: IGenerateProps;
   ICreateFromUrlProps: ICreateFromUrlProps;
+  ICreatePrivateProps: ICreatePrivateProps;
 };
 
 export type IResult = {
   IContentResult: IContentResult;
   IGenerateResult: IGenerateResult;
   ICreateFromUrlResult: ICreateFromUrlResult;
+  ICreatePrivateResult: ICreatePrivateResult;
 };
 
 export const api = {
@@ -45,5 +52,6 @@ export const api = {
     params: query,
   }),
   createFromUrl,
+  createPrivate,
   generate,
 };

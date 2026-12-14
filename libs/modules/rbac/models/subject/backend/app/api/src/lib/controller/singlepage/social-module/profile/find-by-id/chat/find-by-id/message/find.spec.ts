@@ -51,6 +51,7 @@ function fixture(populate?: string, attachmentMessageId?: string) {
       query: () => attachmentMessageId,
     },
     get: () => ({ populate }),
+    header: jest.fn(),
     json: received,
   };
   const threadAccess = jest.fn();
@@ -82,6 +83,7 @@ function fixture(populate?: string, attachmentMessageId?: string) {
   const handler = new Handler(service as any);
   return {
     run: () => handler.execute(context as any, jest.fn()),
+    header: context.header,
     received,
     readBytes,
     placements,
@@ -93,6 +95,10 @@ function fixture(populate?: string, attachmentMessageId?: string) {
 it("serves the complete scoped attachment directory in stable order while keeping the normal timeline page size", async () => {
   const directory = fixture("attachment-index");
   await directory.run();
+  expect(directory.header).toHaveBeenCalledWith(
+    "Cache-Control",
+    "private, no-store",
+  );
   expect(directory.received).toHaveBeenCalledWith({
     data: ["101", "104", "000"].map((id) => ({
       id,

@@ -1183,17 +1183,19 @@ it("checks attachment membership after authorizing the exact task and thread", a
   const { service, scope, actorId, message, customerWork, social } =
     conversation("crm-manager");
   const attachment = { messageId: message.id, attachmentId: randomUUID() };
-  await expect(service.attachment(actorId, scope, attachment)).resolves.toEqual(
-    { name: "brief.txt" },
-  );
+  const request = new Request("http://localhost/attachment");
+  await expect(
+    service.attachment(actorId, scope, attachment, request),
+  ).resolves.toEqual({ name: "brief.txt" });
   expect(customerWork.threadAttachment).toHaveBeenCalledWith({
     threadId: scope.threadId,
     ...attachment,
+    request,
   });
   social.chatsToMessages.find.mockResolvedValueOnce([]);
-  await expect(service.attachment(actorId, scope, attachment)).rejects.toThrow(
-    "message attachment is unavailable",
-  );
+  await expect(
+    service.attachment(actorId, scope, attachment, request),
+  ).rejects.toThrow("message attachment is unavailable");
   expect(customerWork.threadAttachment).toHaveBeenCalledTimes(1);
 });
 

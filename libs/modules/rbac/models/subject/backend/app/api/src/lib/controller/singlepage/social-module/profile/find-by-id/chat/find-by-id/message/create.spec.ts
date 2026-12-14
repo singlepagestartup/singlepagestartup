@@ -507,6 +507,31 @@ describe("Given: rbac social message create author relation", () => {
     expect(mockSocialModuleMessageCreate).not.toHaveBeenCalled();
   });
 
+  it.each([undefined, "hidden", "new-variant"])(
+    "never falls back to public storage for chat variant %s",
+    async (variant) => {
+      const service = createService();
+      service.modules.social.chat.findById.mockResolvedValue(
+        variant && { variant },
+      );
+      service.repository = {
+        withChatSettingsLock: (
+          _id: string,
+          operation: () => Promise<unknown>,
+        ) => operation(),
+      };
+      service.module.subjectsToSocialModuleProfiles = { find: async () => [] };
+      const context = createContext([]);
+      const form = await context.req.formData();
+      form.append("files", new File(["private"], "private.txt"));
+      await expect(
+        new Handler(service).execute(context, jest.fn()),
+      ).rejects.toThrow("chat is unavailable");
+      expect(mockFileStorageFileCreate).not.toHaveBeenCalled();
+      expect(mockSocialModuleMessageCreate).not.toHaveBeenCalled();
+    },
+  );
+
   it("stores each attachment separately and links all of them in message order", async () => {
     const context = createContext([]);
     const form = await context.req.formData();

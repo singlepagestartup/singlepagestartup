@@ -4,6 +4,21 @@
 
 Messages store social chat content and interaction data.
 
+## Group attachments
+
+In an ordinary `default` Chat, the scoped message create and edit operations
+store new multipart files privately. Each Message-to-File relation uses
+`variant: "chat-attachment"`. Readers receive `privateAttachments` entries
+with `id`, `name`, `mimeType` and `source: "chat"`. The timeline and attachment
+index omit storage paths and checksums. The author can append a new upload
+while still a member. Group recordings stay in private storage and skip
+automatic external transcription.
+
+Existing public links remain public. The dedicated AI and Telegram flows
+retain their delivery rules. A project that adds a Chat variant must define
+where it stores attachments and who can read them. The default policy rejects
+an unknown Chat variant before writing a file.
+
 ## Fields
 
 - `id`: unique identifier (UUID).

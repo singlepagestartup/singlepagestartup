@@ -9,7 +9,7 @@ export const controllerGuardedRoutes: IRouteRule[] = [
   },
   {
     regexPath:
-      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/file-storage-module\/files\/[0-9a-f-]+\/content\/?$/i,
+      /^\/api\/rbac\/subjects\/(?:me|[0-9a-f-]+)\/file-storage-module\/files\/[0-9a-f-]+\/content\/?$/i,
     methods: ["GET", "HEAD"],
   },
   {
@@ -173,6 +173,16 @@ export const privateFileOwnershipRoute: IRouteRule = {
 /** End-user permissions cannot grant these infrastructure operations. */
 export const operatorOnlyRoutes: IRouteRule[] = [
   {
+    regexPath: /^\/api\/file-storage\/files\/private\/?$/i,
+    methods: ["POST"],
+  },
+  {
+    // These links establish access to private message attachments.
+    regexPath:
+      /^\/api\/(?:social\/(?:messages-to-file-storage-module-files|chats-to-messages|threads-to-messages)|rbac\/subjects-to-social-module-profiles)(?:\/.*)?$/i,
+    methods: ["POST", "PATCH", "PUT", "DELETE"],
+  },
+  {
     regexPath: /^\/api\/agent\/agents\/cron\/?$/i,
     methods: ["POST"],
   },
@@ -248,7 +258,7 @@ export const sensitiveRoutes: IRouteRule[] = [
   },
   {
     regexPath:
-      /^\/api\/social\/(?:messages|threads|(?:chats|threads|profiles)-to-messages|profiles-to-chats|chats-to-threads|chats-to-crm-module-tasks|threads-to-ecommerce-module-products|profiles-to-knowledge-module-sources|profiles-to-ecommerce-module-products)(?:\/.*)?$/i,
+      /^\/api\/social\/(?:messages|messages-to-file-storage-module-files|threads|(?:chats|threads|profiles)-to-messages|profiles-to-chats|chats-to-threads|chats-to-crm-module-tasks|threads-to-ecommerce-module-products|profiles-to-knowledge-module-sources|profiles-to-ecommerce-module-products)(?:\/.*)?$/i,
   },
   {
     regexPath:

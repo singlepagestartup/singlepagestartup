@@ -54,6 +54,44 @@ per buyer, store and channel. The order, its message history and the support
 thread belong to the same records across channels. The full-size web order
 page can open those threads directly.
 
+### Private files in articles and group chats
+
+The browser opens `/api/private-media/files/{fileId}` on the Host. The Host
+server SDK passes the session token in an Authorization header to
+`/api/rbac/subjects/me/file-storage-module/files/{fileId}/content`.
+The API validates an access token against the stored Subject on every request.
+The shared route requires a registered identity. The URL carries no credential.
+
+- For a `protected` File, create HTTP Permissions for the exact path above
+  with the real File UUID. Link both `GET` and `HEAD` to the course Role
+  through Roles to Permissions. Assign that Role through Subjects to Roles.
+  The default policy ignores conditional grants until a project implements
+  their evaluation. Wildcards and role-less permissions cannot grant access.
+  See [article setup](../../../blog/relations/articles-to-file-storage-module-files/README.md#private-article-attachments).
+- For a `chat-attachment`, the current Subject must own an active Profile
+  with a current membership in the ordinary chat. The File must belong to one
+  Message in exactly one Chat and Thread. The server checks these links again
+  when returning the filename and media type. Neither a role nor an uploader
+  grant replaces membership. The personal Subject route rejects group files.
+- The personal URL with a Subject UUID still checks that Subject's ownership
+  or a role grant on its exact personal path. Customer support, training and
+  task conversations keep their own access checks before opening the same stream.
+
+Remove the relevant role assignment, grant or chat membership to stop the
+next request, including a seek that requests another range. Review overlapping
+grants and other profiles of the same account. Playback can continue from
+bytes already transferred or an existing response. Keep shared caches off
+the Host media route and the API's private reads.
+
+Projects can specialize `canRead` in
+[`service/startup/protected-file.ts`](backend/app/api/src/lib/service/startup/protected-file.ts)
+and membership, placement or upload rules in
+[`service/startup/social-module/chat/attachments.ts`](backend/app/api/src/lib/service/startup/social-module/chat/attachments.ts).
+Apply narrower rules to both metadata and bytes. Use the effective File
+service's `createPrivateFile` and `privateContentResponse` for storage and
+delivery. Client code should call the scoped message operations. Direct
+writes to the links that confer access require the operator credential.
+
 ### Attachments in customer conversations
 
 The standard Social thread composer accepts files with or without a message.
@@ -70,8 +108,8 @@ ownership relation](../../relations/subjects-to-file-storage-module-files/README
 The protected file endpoint checks this relation or an exact path and method
 permission on one of the caller's roles.
 After guest transfer, the registered buyer can still download files from
-the transferred conversation. The response is an attachment with an opaque
-media type and private cache headers.
+the transferred conversation. Safe media can play inline. Other files are
+served as opaque downloads. Both responses use private cache headers.
 
 For a stage reply, the worker reads the private originals attached to the
 triggering message and supplies them to the chosen model in its request.

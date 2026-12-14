@@ -102,13 +102,13 @@ export class Handler {
         throw new Error("Validation error. Select a message attachment");
       }
       const { id: customerId, threadId, messageId, attachmentId } = scope.data;
-      const file = await this.subject.customerWork.attachment({
+      return await this.subject.customerWork.attachment({
         customerId,
         threadId,
         messageId,
         attachmentId,
+        request: c.req.raw,
       });
-      return messageAttachmentResponse(file, c.req.method);
     } catch (error) {
       const { status, message, details } = getHttpErrorType(error);
       throw new HTTPException(status, { message, cause: details });

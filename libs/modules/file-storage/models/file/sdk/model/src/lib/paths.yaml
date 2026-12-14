@@ -131,6 +131,59 @@ paths:
               schema:
                 $ref: "file-storage-file.yaml"
 
+  /file-storage/files/private:
+    post:
+      tags:
+        - "file-storage-file"
+      summary: Create a private file
+      parameters:
+        - name: X-RBAC-SECRET-KEY
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Safe private file metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [id, name, size, mimeType, variant, createdAt]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      name:
+                        type: string
+                      size:
+                        type: integer
+                      mimeType:
+                        type: string
+                      variant:
+                        type: string
+                      createdAt:
+                        type: string
+                        format: date-time
+        "401":
+          description: Missing or invalid operator credential
+        "413":
+          description: Upload exceeds the configured limit
+
   /file-storage/files/create-from-url:
     post:
       tags:

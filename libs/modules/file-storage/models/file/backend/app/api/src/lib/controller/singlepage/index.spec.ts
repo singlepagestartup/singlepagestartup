@@ -11,6 +11,7 @@
  */
 
 let mockMaxUploadBytes = 4096;
+const mockOperatorSecret = "configured-file-storage-operator";
 const mockUploadFile = jest.fn();
 const mockDeleteFile = jest.fn();
 
@@ -29,6 +30,9 @@ jest.mock("@sps/shared-utils", () => {
     ...jest.requireActual("@sps/shared-utils"),
     get FILE_STORAGE_MAX_UPLOAD_BYTES() {
       return mockMaxUploadBytes;
+    },
+    get RBAC_SECRET_KEY() {
+      return mockOperatorSecret;
     },
   };
 });
@@ -72,6 +76,14 @@ function createService() {
     create: jest.fn(async (props: { data: Record<string, unknown> }) => {
       return { id: "file-1", ...props.data };
     }),
+    createPrivateFile: jest.fn(async (file: File) => ({
+      id: "private-file-1",
+      name: file.name,
+      size: file.size,
+      mimeType: "application/octet-stream",
+      variant: "protected",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    })),
     update: jest.fn(
       async (props: { id: string; data: Record<string, unknown> }) => {
         return { id: props.id, ...props.data };
@@ -139,6 +151,50 @@ describe("file upload routes", () => {
   afterEach(() => {
     fetchSpy?.mockRestore();
     fetchSpy = undefined;
+  });
+
+  it("requires the operator header before accepting a new private file", async () => {
+    const { hono, service } = await createApp();
+    const request = await multipart([["file", logo()]]);
+    const rejected = await hono.request("/private", {
+      method: "POST",
+      ...request,
+    });
+    expect(rejected.status).toBe(401);
+    expect(service.createPrivateFile).not.toHaveBeenCalled();
+
+    const accepted = await hono.request("/private", {
+      method: "POST",
+      ...request,
+      headers: { ...request.headers, "X-RBAC-SECRET-KEY": mockOperatorSecret },
+    });
+    expect(accepted.status).toBe(201);
+    expect(accepted.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(service.createPrivateFile).toHaveBeenCalledTimes(1);
+    expect(await accepted.json()).toEqual({
+      data: {
+        id: "private-file-1",
+        name: "logo.svg",
+        size: Buffer.byteLength(svg),
+        mimeType: "application/octet-stream",
+        variant: "protected",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    });
+    expect(mockUploadFile).not.toHaveBeenCalled();
+  });
+
+  it("does not write a public upload while updating a UUID hidden from the normal File repository", async () => {
+    const { hono, service } = await createApp();
+    service.findById.mockResolvedValueOnce(null as any);
+    const request = await multipart([["file", logo()]]);
+    const response = await hono.request("/private-file-id", {
+      method: "PATCH",
+      ...request,
+    });
+    expect(response.status).toBe(404);
+    expect(mockUploadFile).not.toHaveBeenCalled();
+    expect(service.update).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -34,6 +34,30 @@ afterEach(() => {
   global.IntersectionObserver = originalObserver;
 });
 
+it.each([
+  ["video.mp4", "video/mp4", "video"],
+  ["audio.wav", "audio/wav", "audio"],
+])(
+  "plays an authenticated %s stream without reading it as a preview Blob",
+  (name, mimeType, tag) => {
+    const read = jest.fn(async () => png);
+    const src = "/api/private-media/files/example";
+    const { container } = render(
+      <FilePreview
+        name={name}
+        mimeType={mimeType}
+        streamSrc={src}
+        onDownload={read}
+        layout="rail"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: `Play ${name}` }));
+    expect(container.querySelector(tag)?.getAttribute("src")).toBe(src);
+    expect(read).not.toHaveBeenCalled();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  },
+);
+
 it("loads a protected image when it reaches the rail, reuses it in the viewer and releases it on unmount", async () => {
   let visibility: IntersectionObserverCallback;
   global.IntersectionObserver = jest.fn((cb) => {

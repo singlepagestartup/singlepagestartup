@@ -78,6 +78,8 @@ app.use(
       "Content-Type",
       "Authorization",
       "Accept",
+      "Range",
+      "If-Range",
       "X-Set-Cookie",
       "Cache-Control",
       "X-RBAC-SECRET-KEY",
@@ -85,7 +87,13 @@ app.use(
       "X-SPS-Query-Tag",
     ],
     credentials: true,
-    exposeHeaders: ["x-sps-consistency", "Retry-After"],
+    exposeHeaders: [
+      "x-sps-consistency",
+      "Retry-After",
+      "Accept-Ranges",
+      "Content-Range",
+      "Content-Disposition",
+    ],
     maxAge: 86400,
   }),
 );

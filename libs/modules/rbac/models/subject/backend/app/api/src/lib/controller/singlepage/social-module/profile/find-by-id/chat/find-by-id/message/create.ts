@@ -1,5 +1,7 @@
 import { TelegramMessageDelivery } from "../../../../../../../../service/singlepage/telegram/message-delivery";
 import { Service as AudioTranscriptionService } from "../../../../../../../../service/startup/social-module/chat/audio-transcription";
+import { Service as ChatAttachments } from "../../../../../../../../service/startup/social-module/chat/attachments";
+import { Service as ChatMessages } from "../../../../../../../../service/startup/social-module/chat/messages";
 import {
   RBAC_JWT_SECRET,
   RBAC_SECRET_KEY,
@@ -250,6 +252,12 @@ export class Handler {
       if (isStoreEmployeeTraining(sourceSystemId)) {
         throw new Error("Validation error. This message key is reserved");
       }
+      const attachmentScope = {
+        subjectId: id,
+        profileId: socialModuleProfileId,
+        chatId: socialModuleChatId,
+        threadId: socialModuleThreadId,
+      };
       if (sourceSystemId) {
         const existingMessage = await this.findExistingBySourceSystemId({
           sourceSystemId,
@@ -271,7 +279,12 @@ export class Handler {
           }
           this.service.wakeMessage(existingMessage.id);
           c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
-          return c.json({ data: existingMessage });
+          return this.existingMessageResponse(
+            c,
+            existingMessage,
+            attachmentScope,
+            chat?.variant,
+          );
         }
       }
       let replyToMessageId: string | null | undefined;
@@ -331,6 +344,48 @@ export class Handler {
 
       if (parsedBody.data && "threadId" in parsedBody.data) {
         delete parsedBody.data.threadId;
+      }
+
+      const attachments = new ChatAttachments(this.service);
+      if (files.length && attachments.usesPrivateStorage(chat?.variant)) {
+        const result = await attachments.create({
+          ...attachmentScope,
+          data: parsedBody.data ?? {},
+          files,
+          ...(sourceSystemId && {
+            findExisting: () =>
+              this.findExistingBySourceSystemId({
+                sourceSystemId,
+                socialModuleChatId,
+                socialModuleThreadId,
+              }),
+          }),
+        });
+        if (!result.privateAttachments) {
+          return this.existingMessageResponse(
+            c,
+            result.message,
+            attachmentScope,
+            chat?.variant,
+          );
+        }
+        if (shouldAwaitSocialMessageNotification(result.message.metadata)) {
+          await new TelegramMessageDelivery(this.service).waitForReceipt(
+            result.message,
+            socialModuleChatId,
+            socialModuleThreadId,
+          );
+        }
+        // The automatic transcription path sends audio to an external provider.
+        // Leave private group recordings inside the project.
+        return c.json({
+          data: {
+            ...result.message,
+            authorProfileIds: [socialModuleProfileId],
+            attachments: [],
+            privateAttachments: result.privateAttachments,
+          },
+        });
       }
 
       operation.stage = "attachment.validate";
@@ -476,6 +531,28 @@ export class Handler {
       const { status, message, details } = getHttpErrorType(error);
       throw new HTTPException(status, { message, cause: details });
     }
+  }
+
+  private async existingMessageResponse(
+    c: Context,
+    message: ISocialModuleMessage,
+    scope: {
+      subjectId: string;
+      profileId: string;
+      chatId: string;
+      threadId: string;
+    },
+    chatVariant?: string,
+  ) {
+    if (chatVariant === "default") {
+      const privateAttachments = await new ChatMessages(
+        this.service,
+      ).privateAttachmentDescriptions(scope, message);
+      if (privateAttachments.length) {
+        return c.json({ data: { ...message, privateAttachments } });
+      }
+    }
+    return c.json({ data: message });
   }
 
   async findExistingBySourceSystemId(props: {

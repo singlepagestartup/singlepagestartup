@@ -325,10 +325,11 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           new ProtectedFile(this.service.protectedFile).execute(c),
         middlewares: [
           new RequestSignedInSubject().init({
+            allowCurrentSubject: true,
             getSubjectId: (token) =>
-              this.service.isAuthorizedService.getSubjectId(token),
-            isAuthenticated: async (id) =>
-              Boolean(await this.service.findById({ id })),
+              this.service.protectedFile.currentSubjectId(token),
+            isAuthenticated: (id, current) =>
+              this.service.protectedFile.isAuthenticated(id, current),
           }),
         ],
       })),
@@ -340,7 +341,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           new RequestSubjectIdOwner().init({
             requireJwt: true,
             activeSubjectId: (token) =>
-              this.service.isAuthorizedService.getSubjectId(token),
+              this.service.protectedFile.currentSubjectId(token),
           }),
         ],
       })),

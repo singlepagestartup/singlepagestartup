@@ -2724,10 +2724,16 @@ paths:
         }
     get:
       tags: [rbac-subject]
-      summary: Download a private attachment from a buyer or employee training thread
+      summary: Stream a private attachment from a buyer or employee training thread
+      parameters:
+        - name: Range
+          in: header
+          schema: { type: string, example: "bytes=0-1023" }
       responses:
+        "206": { description: Requested bytes with Content-Range. }
+        "416": { description: Unsatisfiable range for this file. }
         "200":
-          description: Opaque attachment
+          description: Private attachment
           content:
             application/octet-stream:
               schema: { type: string, format: binary }
@@ -3326,9 +3332,15 @@ paths:
         }
     get:
       tags: [rbac-subject]
-      summary: Download a message attachment from the exact task conversation
+      summary: Stream a message attachment from the exact task conversation
+      parameters:
+        - name: Range
+          in: header
+          schema: { type: string, example: "bytes=0-1023" }
       responses:
         "200": { description: Private attachment }
+        "206": { description: Requested bytes with Content-Range. }
+        "416": { description: Unsatisfiable range for this file. }
         "404": { description: The exact message attachment is unavailable }
     head:
       tags: [rbac-subject]
@@ -3621,8 +3633,11 @@ paths:
       - name: id
         in: path
         required: true
-        description: Signed-in Subject ID.
-        schema: { type: string, format: uuid }
+        description: Use me for shared materials or group attachments, or the exact signed-in Subject ID for personal grants.
+        schema:
+          oneOf:
+            - { type: string, format: uuid }
+            - { type: string, enum: [me] }
       - name: fileId
         in: path
         required: true
@@ -3630,18 +3645,24 @@ paths:
     get:
       tags: [rbac-subject]
       operationId: downloadProtectedFile
-      summary: Download a protected file
-      description: Sign in as the owner or a Subject with a role granting GET on this exact path.
+      summary: Stream a protected file
+      parameters:
+        - name: Range
+          in: header
+          schema: { type: string, example: "bytes=0-1023" }
+      description: Shared materials require an exact GET role grant on the me path. Group files require current chat membership. Personal paths also accept ownership.
       security: [{ bearerAuth: [] }]
       responses:
         "200":
-          description: Private download. The API returns the stored MIME type.
+          description: Safe media streams inline. Other content is an opaque download.
           headers:
             Cache-Control:
               schema: { type: string, example: "private, no-store" }
           content:
             application/octet-stream:
               schema: { type: string, format: binary }
+        "206": { description: Requested bytes with Content-Range. }
+        "416": { description: Unsatisfiable range for this file. }
         "401": { description: Sign in as the Subject in the URL. }
         "404": { description: File unavailable to this Subject. }
         "422": { description: The file ID is invalid. }
@@ -3649,7 +3670,7 @@ paths:
       tags: [rbac-subject]
       operationId: getProtectedFileHeaders
       summary: Read protected file headers
-      description: Sign in as the owner or a Subject with a role granting HEAD on this exact path.
+      description: Shared materials require an exact HEAD role grant on the me path. Group files require current chat membership. Personal paths also accept ownership.
       security: [{ bearerAuth: [] }]
       responses:
         "200":

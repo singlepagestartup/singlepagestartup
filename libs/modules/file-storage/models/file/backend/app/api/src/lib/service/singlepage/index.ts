@@ -1,6 +1,6 @@
 import { createModules } from "@sps/file-storage/backend/app/api/src/lib/modules";
 import "reflect-metadata";
-import { PrivateContent } from "./private-content";
+import { PrivateContent, type IPrivateContentRequest } from "./private-content";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService, type FindServiceProps } from "@sps/shared-backend-api";
 import { fetchOutboundUrl, logger } from "@sps/backend-utils";
@@ -28,6 +28,29 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get privateContent() {
     return new PrivateContent(this.repository);
+  }
+
+  privateContentResponse(input: IPrivateContentRequest) {
+    return this.privateContent.response(input);
+  }
+
+  async createPrivateFile(file: File, variant = "protected") {
+    if (file.size === 0 || file.size > FILE_STORAGE_MAX_UPLOAD_BYTES) {
+      throw new Error("Validation error. Private file size is out of range");
+    }
+    const stored = await this.privateContent.writeMedia({
+      name: file.name,
+      bytes: new Uint8Array(await file.arrayBuffer()),
+      variant,
+    });
+    return {
+      id: stored.id,
+      name: stored.name,
+      size: stored.size,
+      mimeType: stored.mimeType,
+      variant: stored.variant,
+      createdAt: stored.createdAt,
+    };
   }
 
   configureCommerceReceiptGuard(guard: TCommerceReceiptGuard) {
@@ -192,7 +215,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       path.join(process.cwd(), "apps/api/public"),
     ]) {
       try {
-        const location = path.join(root, relative);
+        const directory = await fs.realpath(root);
+        const location = await fs.realpath(path.join(directory, relative));
+        if (!location.startsWith(directory + path.sep)) {
+          throw new Error("Validation error. Invalid file-storage path.");
+        }
         if ((await fs.stat(location)).size > maxBytes) {
           throw new Error(
             "Validation error. Stored file exceeds the byte-read limit.",

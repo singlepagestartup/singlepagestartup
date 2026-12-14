@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Protected HTTP cache exclusions.
+ * Given: a protected route and a public route.
+ * When: the response cache matches the request path and method.
+ * Then: sensitive reads bypass the cache without changing unrelated requests.
+ */
 import { RouteMatcher } from "@sps/shared-utils";
 import { rbacHttpCacheExcludeRoutes } from "./http-cache-exclude-routes";
 
@@ -8,6 +14,8 @@ const crm = `${subject}/crm-module/workspace`;
 
 it.each([
   subject,
+  `${subject}/social-module/profiles/profile-id/chats/chat-id/messages`,
+  `${subject}/social-module/profiles/profile-id/chats/chat-id/threads/thread-id/messages`,
   `${subject}/social-module/profiles/profile-id/chats/chat-id/openrouter/model-favorites`,
   `${subject}/blog-module/articles/article-id/content`,
   `${crm}/overview`,
@@ -68,4 +76,16 @@ it.each([
   [`${commerce}/orders`, "POST"],
 ])("leaves %s (%s) outside the RBAC cache exclusions", (path, method) => {
   expect(matcher.matches(path, method)).toBe(false);
+});
+
+it.each(["GET", "HEAD"])("never caches %s of a role or chat file", (method) => {
+  const fileId = "9131b327-24f3-484b-8c77-a4380f7d8c02";
+  for (const prefix of [subject, "/api/rbac/subjects/me"]) {
+    expect(
+      matcher.matches(
+        `${prefix}/file-storage-module/files/${fileId}/content`,
+        method,
+      ),
+    ).toBe(true);
+  }
 });

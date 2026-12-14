@@ -1537,6 +1537,7 @@ export class Service {
     actorId: string,
     scope: ICrmWorkspaceThreadQuery,
     file: { messageId: string; attachmentId: string },
+    request: Request,
   ) {
     await this.conversationTask(actorId, scope);
     const [chatMessage] =
@@ -1549,6 +1550,7 @@ export class Service {
     return this.subject.customerWork.threadAttachment({
       threadId: scope.threadId,
       ...file,
+      request,
     });
   }
 
