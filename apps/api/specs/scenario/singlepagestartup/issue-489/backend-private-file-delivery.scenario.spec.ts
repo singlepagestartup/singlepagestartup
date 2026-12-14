@@ -14,6 +14,9 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
+import { Table as ArticleWidget } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
+import { Table as Widget } from "@sps/website-builder/models/widget/backend/repository/database";
+import { blogArticlePrivateWidgetsPath } from "@sps/rbac/models/subject/sdk/model";
 import { Table as BroadcastMessage } from "@sps/broadcast/models/message/backend/repository/database";
 import { Table as BroadcastChannel } from "@sps/broadcast/models/channel/backend/repository/database";
 import { Table as BroadcastDelivery } from "@sps/broadcast/relations/channels-to-messages/backend/repository/database";
@@ -1118,4 +1121,225 @@ it("lets an active Blog administrator manage private files and exact read permis
     expect([401, 403]).toContain(status);
   }
   await expectPrivateDenial(firstPath, 404, secondReader.headers);
+});
+
+it("isolates each article's private widgets from public reads, other roles and stale responses", async () => {
+  const { subject, actor, assignRole, newRole } = fixtures();
+  const { article } = subject.modules.blog;
+  const { role } = subject.module;
+  const { permission, rolesToPermissions } = role.module;
+  const [adminRole] = await role.find(only("slug", "admin"));
+  const admin = await actor("widget-admin");
+  await assignRole(admin.id, adminRole.id);
+  const a = await actor("reader-a"),
+    b = await actor("reader-b");
+  const audience = await newRole(),
+    other = await newRole();
+  const member = await assignRole(a.id, audience.id);
+  await assignRole(b.id, other.id);
+  const host = getApiUrl();
+  const db = getDrizzle({});
+  const createArticle = async () => {
+    const slug = `issue-489-widget-${randomUUID()}`;
+    const item = await article.create({
+      data: {
+        slug,
+        adminTitle: slug,
+        variant: "overview-with-private-content-default",
+      },
+    });
+    const path = blogArticlePrivateWidgetsPath(item.id);
+    cleanups.push(async () => {
+      const rows = await db
+        .select({ id: ArticleWidget.websiteBuilderModuleWidgetId })
+        .from(ArticleWidget)
+        .where(eq(ArticleWidget.articleId, item.id));
+      for (const row of await permission.find(only("path", path))) {
+        for (const link of await rolesToPermissions.find(
+          only("permissionId", row.id),
+        )) {
+          await removeRow(rolesToPermissions, link.id);
+        }
+        await removeRow(permission, row.id);
+      }
+      await removeRow(article, item.id);
+      for (const row of rows) {
+        await db.delete(Widget).where(eq(Widget.id, row.id));
+        expect(
+          await db
+            .select({ id: Widget.id })
+            .from(Widget)
+            .where(eq(Widget.id, row.id)),
+        ).toHaveLength(0);
+      }
+    });
+    return {
+      articleId: item.id,
+      host,
+      options: { headers: { ...admin.headers, "X-SPS-Consistency": "1" } },
+    };
+  };
+  const first = await createArticle(),
+    second = await createArticle();
+  const path = blogArticlePrivateWidgetsPath(first.articleId);
+  const read = (who: typeof a, item = first) =>
+    subjectApi.blogArticlePrivateWidgets({
+      ...item,
+      options: { headers: { ...who.headers, "X-SPS-Consistency": "1" } },
+    });
+  const content = (marker: string, orderIndex = 1) => ({
+    orderIndex,
+    title: { en: "Subscriber section" },
+    description: {
+      en: JSON.stringify({
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: marker }] },
+        ],
+      }),
+    },
+  });
+  const teaser = randomUUID();
+  const builder = subject.modules.websiteBuilder.widget;
+  const intro = trackRow(
+    builder,
+    await builder.create({
+      data: {
+        slug: "issue-489-" + teaser,
+        adminTitle: teaser,
+        variant: "content-default",
+        description: content(teaser).description,
+      },
+    }),
+  );
+  const placements = subject.modules.blog.articlesToWebsiteBuilderModuleWidgets;
+  const introLink = trackRow(
+    placements,
+    await placements.create({
+      data: {
+        articleId: first.articleId,
+        websiteBuilderModuleWidgetId: intro.id,
+        variant: "default",
+        orderIndex: 0,
+      },
+    }),
+  );
+  expect(await subjectApi.blogArticlePrivateWidgetSettings(first)).toEqual({
+    widgets: [],
+    roles: [],
+  });
+  const denied = { widgets: [], locked: true };
+  const marker = randomUUID(),
+    revision = randomUUID();
+  await expect(
+    subjectApi.blogArticlePrivateWidgetSettings({
+      ...first,
+      options: { headers: a.headers },
+    }),
+  ).rejects.toMatchObject({ status: 403 });
+  await expect(
+    subjectApi.changeBlogArticlePrivateWidgets({
+      ...first,
+      options: { headers: a.headers },
+      data: { action: "create", roleId: audience.id, ...content(marker) },
+    }),
+  ).rejects.toMatchObject({ status: 403 });
+  expect(await read(a)).toEqual({ widgets: [], locked: false });
+  const settings = await subjectApi.changeBlogArticlePrivateWidgets({
+    ...first,
+    data: { action: "create", roleId: audience.id, ...content(marker) },
+  });
+  const [{ placement, widget }] = settings.widgets;
+  expect(settings.roles.map((r) => r.id)).toEqual([audience.id]);
+  expect(widget.variant).toBe("content-protected-rich");
+  expect(placement.variant).toBe("private");
+  expect(await permission.find(only("path", path))).toMatchObject([
+    { type: "HTTP", method: "GET", path },
+  ]);
+  await subjectApi.changeBlogArticlePrivateWidgets({
+    ...second,
+    data: { action: "create", roleId: other.id, ...content(randomUUID()) },
+  });
+  const allowed = await expectStatus(path, 200, { headers: a.headers });
+  expect(allowed.headers.get("cache-control")).toContain("no-store");
+  expect(allowed.body).toContain(marker);
+  expect(await read(b)).toEqual(denied);
+  expect(await read(a, second)).toEqual(denied);
+  expect((await read(b, second)).locked).toBe(false);
+  await expectStatus(path, 401);
+  for (const [route, id, publicId] of [
+    ["/api/website-builder/widgets", widget.id, intro.id],
+    [
+      "/api/blog/articles-to-website-builder-module-widgets",
+      placement.id,
+      introLink.id,
+    ],
+  ]) {
+    const query = new URLSearchParams({
+      "filters[and][0][column]": "id",
+      "filters[and][0][method]": "eq",
+      "filters[and][0][value]": id,
+    });
+    const open = await expectStatus(route + "/" + publicId, 200);
+    expect(open.body).toContain(publicId);
+    expect(open.body).not.toContain(marker);
+    const count = await expectStatus(route + "/count?" + query, 200);
+    expect(JSON.parse(count.body).data).toEqual(0);
+    await expectStatus(route + "/" + id, 404);
+    for (const headers of [
+      undefined,
+      a.headers,
+      b.headers,
+      operatorHeaders(),
+    ]) {
+      for (const url of [route + "/" + id, route + "?" + query]) {
+        const response = await request(url, { headers });
+        expect([200, 401, 403, 404]).toContain(response.status);
+        const body = await response.text();
+        expect(body).not.toContain(marker);
+        if (response.ok) expect(body).not.toContain(id);
+      }
+    }
+  }
+  await expect(
+    subjectApi.changeBlogArticlePrivateWidgets({
+      ...second,
+      data: {
+        action: "update",
+        placementId: placement.id,
+        ...content(revision),
+      },
+    }),
+  ).rejects.toMatchObject({ status: 404 });
+  expect(JSON.stringify(await read(a))).toContain(marker);
+  await subjectApi.changeBlogArticlePrivateWidgets({
+    ...first,
+    data: {
+      action: "update",
+      placementId: placement.id,
+      ...content(revision, 2),
+    },
+  });
+  await subjectApi.changeBlogArticlePrivateWidgets({
+    ...first,
+    data: { action: "create", roleId: audience.id, ...content(randomUUID()) },
+  });
+  const updated = await read(a);
+  expect(JSON.stringify(updated)).not.toContain(teaser);
+  expect(updated.widgets.map((x) => x.placement.orderIndex)).toEqual([1, 2]);
+  expect(JSON.stringify(updated)).toContain(revision);
+  expect(JSON.stringify(updated)).not.toContain(marker);
+  await subjectApi.changeBlogArticlePrivateWidgets({
+    ...first,
+    data: { action: "grant", roleId: other.id },
+  });
+  expect(await read(b)).toEqual(updated);
+  await subjectApi.changeBlogArticlePrivateWidgets({
+    ...first,
+    data: { action: "revoke", roleId: other.id },
+  });
+  expect(await read(b)).toEqual(denied);
+  expect(await read(a)).toEqual(updated);
+  await removeRow(subject.module.subjectsToRoles, member.id);
+  expect(await read(a)).toEqual(denied);
 });

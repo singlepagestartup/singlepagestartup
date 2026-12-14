@@ -18,15 +18,27 @@ Links articles to website-builder widgets for embedding content blocks within ar
 ## Variants
 
 - `default`: renders the related website-builder widget using its frontend variant.
+- `private`: a saved link to a protected Widget, rendered from authorized Subject data.
 - `find`: data-fetch wrapper for querying relations.
 - `admin-form`: admin create/edit form for relation fields and IDs.
 - `admin-select-input`: admin select input for choosing a relation.
 - `admin-table`: admin table listing relations.
 - `admin-table-row`: admin row showing relation fields.
 
-## Client access example
+## Mixed articles
 
-The private variant renders the related Widget through its ordinary reader.
-The RBAC Subject article composition checks the client's permission before
-mounting these relation readers and shows the subscription view when denied.
-The variant does not classify descendants or restrict their API/file delivery.
+Save an Article with variant `overview-with-private-content-default`. In its
+Website Builder Widgets tab, use the normal table for the public introduction.
+Add the paid text in **Private text blocks** and select an existing Role.
+A Role selected here opens every private text block in this Article. Removing
+the last Role closes the section. Each section uses its own `orderIndex`.
+
+The Article fields, ordinary Widgets, embedded public URLs and their descendants
+remain public. Upload sensitive media through **Private files**. A file has
+its own access list wherever it appears.
+
+The Blog repository excludes `private` placements from ordinary queries.
+It also registers an association check with Website Builder for older Widgets.
+The protected reader passes the placement and Widget together as props.
+Do not place private text in a public Widget and then link it here. Previously
+published copies and repository history remain accessible to their readers.

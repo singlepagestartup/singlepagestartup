@@ -15,6 +15,11 @@ const crm = `${subject}/crm-module/workspace`;
 it.each([
   subject,
   "/api/rbac/subjects/blog-module/articles/3f2504e0-4f89-11d3-9a0c-0305e82c3301/private-files",
+  "/api/rbac/subjects/blog-module/articles/3f2504e0-4f89-11d3-9a0c-0305e82c3301/private-widgets",
+  "/api/rbac/subjects/me/blog-module/articles/3f2504e0-4f89-11d3-9a0c-0305e82c3301/private-widgets",
+  "/api/website-builder/widgets",
+  "/api/website-builder/widgets/3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+  "/api/blog/articles-to-website-builder-module-widgets/count",
   `${subject}/social-module/profiles/profile-id/chats/chat-id/messages`,
   `${subject}/social-module/profiles/profile-id/chats/chat-id/threads/thread-id/messages`,
   `${subject}/social-module/profiles/profile-id/chats/chat-id/openrouter/model-favorites`,
@@ -75,6 +80,8 @@ it.each([
   [`${commerce}/other`, "GET"],
   [`${commerce}/orders/order-id/total/extra`, "GET"],
   [`${commerce}/orders`, "POST"],
+  ["/api/website-builder/widgets-to-features", "GET"],
+  ["/api/blog/articles", "GET"],
 ])("leaves %s (%s) outside the RBAC cache exclusions", (path, method) => {
   expect(matcher.matches(path, method)).toBe(false);
 });

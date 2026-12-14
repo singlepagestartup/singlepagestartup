@@ -11,15 +11,17 @@ type IFile = IArticlePrivateFiles["files"][number];
 
 export class Service {
   constructor(
-    protected readonly subject: SubjectServiceDependencies<"repository">,
+    protected readonly subject: SubjectServiceDependencies<
+      "repository" | "protectedContent"
+    >,
   ) {}
 
-  protected async lesson(articleId: string) {
+  protected async article(articleId: string) {
     const article = await this.subject.modules.blog.article.findById({
       id: articleId,
     });
     if (!article || article.variant !== privateContentArticleVariant) {
-      throw new Error("Not Found error. Lesson not found");
+      throw new Error("Not Found error. Article not found");
     }
     return article;
   }
@@ -75,39 +77,12 @@ export class Service {
     return result;
   }
 
-  protected async grants(paths: string[]) {
-    const { permission, rolesToPermissions } = this.subject.module.role.module;
-    const permissions = await permission.find({
-      params: {
-        filters: {
-          and: [
-            { column: "type", method: "eq", value: "HTTP" },
-            { column: "path", method: "inArray", value: paths },
-            { column: "method", method: "inArray", value: [...methods] },
-          ],
-        },
-      },
-    });
-    const links = permissions.length
-      ? await rolesToPermissions.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "permissionId",
-                  method: "inArray",
-                  value: permissions.map((row) => row.id),
-                },
-              ],
-            },
-          },
-        })
-      : [];
-    return { permissions, links };
+  protected grants(paths: string[]) {
+    return this.subject.protectedContent.grants(paths, methods);
   }
 
   async list(articleId: string): Promise<IArticlePrivateFiles> {
-    await this.lesson(articleId);
+    await this.article(articleId);
     const files = await this.attachments(articleId);
     if (!files.length) return { files };
     const byPath = new Map(
@@ -155,7 +130,7 @@ export class Service {
     const locks = [`article:${articleId}`];
     if (data.action !== "upload") locks.push(`file:${data.fileId}`);
     return this.subject.repository.withArticleFileLock(locks, async () => {
-      await this.lesson(articleId);
+      await this.article(articleId);
       const role = await this.subject.module.role.findById({ id: data.roleId });
       if (!role) throw new Error("Not Found error. Role not found");
       let fileId: string;
@@ -177,7 +152,7 @@ export class Service {
         );
       } else {
         const [file] = await this.attachments(articleId, data.fileId);
-        if (!file) throw new Error("Not Found error. Lesson file not found");
+        if (!file) throw new Error("Not Found error. Article file not found");
         fileId = file.id;
       }
       await this.setRole(fileId, role.id, data.action !== "revoke");
@@ -185,30 +160,12 @@ export class Service {
     });
   }
 
-  protected async setRole(fileId: string, roleId: string, grant: boolean) {
-    const path = protectedFileContentPath("me", fileId);
-    const { permission, rolesToPermissions } = this.subject.module.role.module;
-    const { permissions, links } = await this.grants([path]);
-    const current = links.filter((link) => link.roleId === roleId);
-    if (current.some((link) => link.condition)) {
-      throw new Error(
-        "Conflict error. Conditional file access must be managed in RBAC",
-      );
-    }
-    if (!grant) {
-      for (const link of current)
-        await rolesToPermissions.delete({ id: link.id });
-      return;
-    }
-    for (const method of methods) {
-      const row =
-        permissions.find((item) => item.method === method) ??
-        (await permission.create({ data: { type: "HTTP", method, path } }));
-      if (!current.some((link) => link.permissionId === row.id)) {
-        await rolesToPermissions.create({
-          data: { permissionId: row.id, roleId },
-        });
-      }
-    }
+  protected setRole(fileId: string, roleId: string, grant: boolean) {
+    return this.subject.protectedContent.setRole(
+      protectedFileContentPath("me", fileId),
+      methods,
+      roleId,
+      grant,
+    );
   }
 }

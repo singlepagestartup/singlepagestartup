@@ -3,6 +3,8 @@ import "@testing-library/jest-dom";
 import { render, screen, waitFor } from "@testing-library/react";
 import { Component } from "./index";
 let mockAuthorized = false;
+let mockLocked = false;
+let mockRevoked = false;
 let mockSignedIn = false;
 const mockRelationRead = jest.fn();
 const mockFileRelationRead = jest.fn();
@@ -18,7 +20,31 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   get queryClient() {
     return mockQueryClient;
   },
-  api: { privateMediaMetadata: (...args: unknown[]) => mockMetadata(...args) },
+  api: {
+    blogArticlePrivateWidgets: (props: unknown) => {
+      mockRelationRead(props);
+      return {
+        isPending: false,
+        isError: mockRevoked,
+        error: mockRevoked ? { status: 403 } : null,
+        data: {
+          locked: mockLocked,
+          widgets: mockAuthorized
+            ? [
+                {
+                  placement: { id: "link" },
+                  widget: {
+                    id: "widget",
+                    description: { en: "Only paid readers" },
+                  },
+                },
+              ]
+            : [],
+        },
+      };
+    },
+    privateMediaMetadata: (...args: unknown[]) => mockMetadata(...args),
+  },
   privateMediaPath: (target: string[]) =>
     `/api/private-media/${target.join("/")}`,
 }));
@@ -39,23 +65,9 @@ jest.mock(
   "@sps/blog/relations/articles-to-website-builder-module-widgets/frontend/component",
   () => ({
     Component: (props: any) => {
-      if (props.variant === "find") {
-        mockRelationRead(props.apiProps);
-        return props.children({
-          data: [
-            {
-              id: "link",
-              variant: "private",
-              websiteBuilderModuleWidgetId: "widget",
-            },
-          ],
-        });
-      }
-      return (
-        <div data-testid="article-widget">
-          {props.data.websiteBuilderModuleWidgetId}
-        </div>
-      );
+      if (props.variant !== "private" || props.dataSource !== "props")
+        throw new Error("No public lookup for protected placements");
+      return <div data-testid="article-widget">{props.children}</div>;
     },
   }),
 );
@@ -71,6 +83,13 @@ jest.mock(
     },
   }),
 );
+jest.mock("@sps/website-builder/models/widget/frontend/component", () => ({
+  Component: ({ data, variant, dataSource }: any) => {
+    if (variant !== "content-protected-rich" || dataSource !== "props")
+      throw new Error("No public lookup for protected widgets");
+    return <p>{data.description.en}</p>;
+  },
+}));
 jest.mock("./PrivateArticleFile", () => ({
   PrivateArticleFile: ({ metadata, streamSrc }: any) => (
     <div data-source={streamSrc}>{metadata.name}</div>
@@ -84,13 +103,15 @@ const props = {
 } as const;
 beforeEach(() => {
   mockAuthorized = false;
+  mockRevoked = false;
+  mockLocked = false;
   mockSignedIn = false;
   mockRelationRead.mockClear();
   mockFileRelationRead.mockClear();
   mockMetadata.mockReset();
   mockQueryClient.clear();
 });
-it("does not mount widget readers when the client permission check denies access", async () => {
+it("does not request private text or file metadata for a guest", async () => {
   render(
     <Component {...props} blogModuleArticle={props.blogModuleArticle as any} />,
   );
@@ -124,7 +145,7 @@ it.each([false, true])(
     expect(screen.queryByText("Subscription required")).not.toBeInTheDocument();
     if (widgetsAllowed)
       expect(screen.getByTestId("article-widget")).toBeVisible();
-    else expect(mockRelationRead).not.toHaveBeenCalled();
+    else expect(screen.queryByTestId("article-widget")).not.toBeInTheDocument();
     expect(mockMetadata).toHaveBeenCalledWith(
       expect.objectContaining({ target: ["files", mockFileId] }),
     );
@@ -158,19 +179,38 @@ it("omits file names on denied metadata and retains the locked fallback", async 
   expect(screen.queryByText(/secret-file/)).not.toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
-it("reads the article's relations after client authorization and renders their normal variants", async () => {
+it("uses the authorized body and discards stale text after a denial", async () => {
+  mockSignedIn = true;
   mockAuthorized = true;
-  render(
+  mockMetadata.mockRejectedValue(new Error("not found", { cause: 404 }));
+  const view = render(
     <Component {...props} blogModuleArticle={props.blogModuleArticle as any} />,
   );
   expect(await screen.findByTestId("article-widget")).toHaveTextContent(
-    "widget",
+    "Only paid readers",
   );
-  expect(mockRelationRead).toHaveBeenCalledWith({
-    params: {
-      filters: {
-        and: [{ column: "articleId", method: "eq", value: "article" }],
-      },
-    },
+  expect(mockRelationRead).toHaveBeenCalledWith({ articleId: "article" });
+  mockRevoked = true;
+  view.rerender(
+    <Component {...props} blogModuleArticle={props.blogModuleArticle as any} />,
+  );
+  await waitFor(() =>
+    expect(screen.queryByText("Only paid readers")).not.toBeInTheDocument(),
+  );
+  expect(await screen.findByText("Subscription required")).toBeVisible();
+});
+
+it("keeps a locked continuation when only the file grant is present", async () => {
+  mockSignedIn = true;
+  mockLocked = true;
+  mockMetadata.mockResolvedValue({
+    name: "public-to-my-role.mp4",
+    mimeType: "video/mp4",
   });
+  render(
+    <Component {...props} blogModuleArticle={props.blogModuleArticle as any} />,
+  );
+  expect(await screen.findByText("public-to-my-role.mp4")).toBeVisible();
+  expect(screen.getByText("Subscription required")).toBeVisible();
+  expect(screen.queryByTestId("article-widget")).toBeNull();
 });

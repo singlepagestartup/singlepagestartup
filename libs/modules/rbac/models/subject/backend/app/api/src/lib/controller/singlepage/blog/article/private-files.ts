@@ -35,12 +35,12 @@ export class Handler {
       Object.keys(body).some((key) => key !== "file" && key !== "data") ||
       (body.file !== undefined && !(body.file instanceof File))
     ) {
-      throw new Error("Validation error. Invalid lesson file fields");
+      throw new Error("Validation error. Invalid article file fields");
     }
     const input = parseSingleFileUpload(body);
     const parsed = metadata.safeParse(input.metadata);
     if (!parsed.success)
-      throw new Error("Validation error. Invalid lesson file change");
+      throw new Error("Validation error. Invalid article file change");
     if (parsed.data.action === "upload") {
       if (!input.upload) throw new Error("Validation error. File is required");
       return { ...parsed.data, file: input.upload.file };
@@ -64,7 +64,7 @@ export class Handler {
       throw new HTTPException(status, {
         message:
           status >= 500
-            ? "Internal error. Unable to manage lesson files"
+            ? "Internal error. Unable to manage article files"
             : message,
       });
     }

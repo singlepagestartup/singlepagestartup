@@ -61,9 +61,12 @@ server SDK passes the session token in an Authorization header to
 `/api/rbac/subjects/me/file-storage-module/files/{fileId}/content`.
 The API validates an access token against the stored Subject on every request.
 The shared route requires a registered identity. The URL carries no credential.
+The [protected content service](backend/app/api/src/lib/service/startup/protected-content.ts)
+checks exact permissions and manages Role grants for files and Article text.
+Override that service in Startup to evaluate project-specific conditions.
 
 - For a `protected` File, create HTTP Permissions for the exact path above
-  with the real File UUID. Link both `GET` and `HEAD` to the course Role
+  with the real File UUID. Link both `GET` and `HEAD` to the chosen Role
   through Roles to Permissions. Assign that Role through Subjects to Roles.
   The default policy ignores conditional grants until a project implements
   their evaluation. Wildcards and role-less permissions cannot grant access.
@@ -92,7 +95,7 @@ unconditional grants. `blogArticlePrivateFileChange` accepts an upload with
 a role and order index, or a grant or revoke for an attached file and role.
 The server builds the path from the File UUID. It rejects changes to a
 conditional grant and leaves other roles intact. Projects can override
-[lesson file management](backend/app/api/src/lib/service/startup/blog/article/private-files.ts).
+[article file management](backend/app/api/src/lib/service/startup/blog/article/private-files.ts).
 
 Projects can specialize `canRead` in
 [`service/startup/protected-file.ts`](backend/app/api/src/lib/service/startup/protected-file.ts)
@@ -1118,8 +1121,8 @@ and operation. Public variant strings remain stable when folders move; callers
 use the public Subject registry.
 
 The `me-blog-module-article-private-content-default` variant accepts an explicit
-blogModuleArticle and language. Its client view owns the authorization wrapper
-and reads ordered content through the current-Subject content SDK. Blog Widgets
+blogModuleArticle and language. Its client view reads private text and file metadata
+through separate current-Subject SDK operations. Blog Widgets
 receive the rendered operation through a typed slot; this Subject variant
 receives no routing map.
 
@@ -1164,18 +1167,29 @@ administrative Chat scope may read without joining. The target Profile must
 still belong to that Chat and each Source must belong to the target Profile.
 Membership denial is a permission error, rather than an expired session.
 
-### Article widget access example
+### Private Article Widgets
 
-The me-blog-module-article-private-content-default frontend variant checks the
-current client's permission for the article-widget relation before mounting its
-readers. Without permission it shows the subscription presentation. Authorized
-readers load the Article's relations through their ordinary SDK and render each
-saved variant, including private. This is a presentation example; ordinary
-resource APIs and managed files have no article-graph policy.
+`GET /api/rbac/subjects/me/blog-module/articles/{articleId}/private-widgets`
+checks the signed-in Subject and the exact GET grant for this Article on each
+request. The server returns the ordered placements and their protected Widgets
+together. A reader without the grant receives an empty list and `locked: true`
+if a private section exists. An empty section returns `locked: false`.
+Anonymous requests receive 401. The response uses `no-store`.
 
-Private article delivery through a dedicated Subject operation is outside this
-example. The previous graph, global content/byte guards and scoped content SDK
-have been removed. Generic RBAC and ownership guards remain in force.
+For an active administrator, GET and POST on
+`/api/rbac/subjects/blog-module/articles/{articleId}/private-widgets`
+list settings, create and edit text, or grant and revoke an existing Role.
+The first block creates the exact GET permission. Another block in this
+Article shares that permission. The [Startup service](backend/app/api/src/lib/service/startup/blog/article/private-widgets.ts)
+is the project extension point.
+
+Attach the chosen Role to one or more Products through
+`RolesToEcommerceModuleProducts`. Categories organize Articles. Assign
+the Role to each Article's private section and to individual private files.
+Use different sets of grants for audiences that should see different material.
+Keep subscriber Roles out of registration defaults.
+
+### Subscription maintenance
 
 The operator-only maintenance operation
 `POST /api/rbac/subjects/:id/ecommerce-module/orders/:ecommerceModuleOrderId/subscription-period/freeze`

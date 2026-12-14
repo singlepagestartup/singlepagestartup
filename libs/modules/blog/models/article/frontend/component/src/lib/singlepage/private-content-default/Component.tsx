@@ -14,7 +14,7 @@ export function Component(props: IComponentProps) {
         <>
           <p className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground">
             <CircleCheck className="size-5" aria-hidden="true" />
-            {ru ? "Материалы по подписке" : "Subscriber content"}
+            {ru ? "Закрытые материалы" : "Private content"}
           </p>
           {props.children}
         </>
@@ -33,7 +33,7 @@ export function Component(props: IComponentProps) {
           </span>
           <div className="min-w-0">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              {ru ? "Материалы по подписке" : "Subscriber content"}
+              {ru ? "Закрытые материалы" : "Private content"}
             </p>
             <h2 className="text-2xl font-semibold">
               {props.access === "error"
@@ -45,17 +45,17 @@ export function Component(props: IComponentProps) {
                     ? "Продлите подписку"
                     : "Renew your subscription"
                   : ru
-                    ? "Продолжите с подпиской"
-                    : "Continue with a subscription"}
+                    ? "Продолжить чтение"
+                    : "Continue reading"}
             </h2>
             <p className="mt-3 max-w-xl text-base leading-7 text-muted-foreground">
               {props.access === "error"
                 ? ru
-                  ? "Попробуйте проверить подписку ещё раз."
-                  : "Try checking your subscription again."
+                  ? "Попробуйте проверить доступ ещё раз."
+                  : "Try checking your access again."
                 : ru
-                  ? "Подписка открывает полную статью и дополнительные материалы."
-                  : "A subscription gives you access to the full guide and subscriber resources."}
+                  ? "Чтобы открыть продолжение, войдите в аккаунт с доступом или выберите предложение."
+                  : "Sign in with an account that has access or choose an offer to continue."}
             </p>
             {props.access === "error" ? (
               <button
@@ -79,8 +79,8 @@ export function Component(props: IComponentProps) {
                       ? "Продлить подписку"
                       : "Renew subscription"
                     : ru
-                      ? "Посмотреть подписку"
-                      : "View subscription"}
+                      ? "Варианты доступа"
+                      : "View options"}
               </a>
             )}
           </div>

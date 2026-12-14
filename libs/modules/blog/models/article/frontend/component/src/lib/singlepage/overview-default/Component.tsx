@@ -95,37 +95,35 @@ export function Component(props: IComponentPropsExtended) {
       body={description ? <TipTap value={description} /> : undefined}
       content={props.children}
       publicContent={
-        props.children ? undefined : (
-          <ArticlesToWebsiteBuilderModuleWidgets
-            language={props.language}
-            isServer={props.isServer}
-            variant="find"
-            apiProps={{
-              params: {
-                filters: {
-                  and: [
-                    { column: "articleId", method: "eq", value: props.data.id },
-                    { column: "variant", method: "eq", value: "default" },
-                  ],
-                },
-                orderBy: { and: [{ column: "orderIndex", method: "asc" }] },
+        <ArticlesToWebsiteBuilderModuleWidgets
+          language={props.language}
+          isServer={props.isServer}
+          variant="find"
+          apiProps={{
+            params: {
+              filters: {
+                and: [
+                  { column: "articleId", method: "eq", value: props.data.id },
+                  { column: "variant", method: "eq", value: "default" },
+                ],
               },
-            }}
-          >
-            {({ data }) =>
-              data?.map((link) => (
-                <ArticlesToWebsiteBuilderModuleWidgets
-                  key={link.id}
-                  isServer={props.isServer}
-                  variant="default"
-                  dataSource="props"
-                  data={link}
-                  language={props.language}
-                />
-              ))
-            }
-          </ArticlesToWebsiteBuilderModuleWidgets>
-        )
+              orderBy: { and: [{ column: "orderIndex", method: "asc" }] },
+            },
+          }}
+        >
+          {({ data }) =>
+            data?.map((link) => (
+              <ArticlesToWebsiteBuilderModuleWidgets
+                key={link.id}
+                isServer={props.isServer}
+                variant="default"
+                dataSource="props"
+                data={link}
+                language={props.language}
+              />
+            ))
+          }
+        </ArticlesToWebsiteBuilderModuleWidgets>
       }
     />
   );

@@ -14,6 +14,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/website-builder/widgets";
+export const protectedTextWidgetVariant = "content-protected-rich" as const;
 export const query = {};
 export const options = {
   next: {

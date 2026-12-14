@@ -1,10 +1,15 @@
-import type { IPresentationSlots as IServiceDetailPresentationSlots } from "./content-service-detail/interface";
-import type { IWalletPresentationSlots } from "./content-wallet-accounts/interface";
-import type { IComponentProps as IContentWalletAccounts } from "./content-wallet-accounts/interface";
+import type {
+  IWalletPresentationSlots,
+  IComponentProps as IContentWalletAccounts,
+} from "./content-wallet-accounts/interface";
 import type { IComponentProps as IContentServiceList } from "./content-service-list/interface";
-import type { IComponentProps as IContentServiceDetail } from "./content-service-detail/interface";
+import type {
+  IPresentationSlots as IServiceDetailPresentationSlots,
+  IComponentProps as IContentServiceDetail,
+} from "./content-service-detail/interface";
 import type { IComponentProps as IContentConsultant } from "./content-consultant/interface";
 import { IComponentProps as IHiddenComponentProps } from "@sps/shared-frontend-components/singlepage/hidden/interface";
+import type { IComponentProps as IContentProtectedRich } from "./content-protected-rich/interface";
 import type { IComponentProps as IContentRich } from "./content-rich/interface";
 import type { IComponentProps as IContentCta } from "./content-cta/interface";
 import type { IComponentProps as IContentShowcase } from "./content-showcase/interface";
@@ -47,6 +52,7 @@ export type IComponentProps =
   | IContentWalletAccounts
   | IHiddenComponentProps
   | IContentRich
+  | IContentProtectedRich
   | IContentCta
   | IContentShowcase
   | IContentPageHeaderProps

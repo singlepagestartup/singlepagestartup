@@ -28,6 +28,11 @@ export class Configuration extends ParentConfiguration {
           type: "relation",
           filters: [
             {
+              column: "variant",
+              method: "eq",
+              value: (data) => data.entity.dump.variant,
+            },
+            {
               column: "articleId",
               method: "eq",
               value: (data) => {

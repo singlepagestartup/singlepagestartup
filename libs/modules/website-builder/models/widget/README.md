@@ -18,6 +18,18 @@ Widgets store reusable content blocks (text, media, structured sections) for bui
 - `adminTitle`: title shown in admin interface.
 - `slug`: URL-friendly unique identifier.
 
+## Protected text
+
+`content-protected-rich` stores a localized title and rich text for a protected
+placement. Its renderer consumes authorized props. Ordinary Widget reads,
+counts, writes and dumps exclude protected rows. The higher module registers
+a placement predicate for historical rows and marks them before removing a
+private placement during Article deletion. Generic Widget routes cannot
+convert a public Widget to this variant. Create the block in its owning editor.
+
+This protection covers the text stored on the Widget. Referenced resources
+keep their own access rules. Use private File Storage for video and downloads.
+
 ## Variants
 
 - `content-ai-chat-materials-processing`: expandable materials-processing disclosure.

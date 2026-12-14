@@ -267,7 +267,7 @@ export function Component(props: IComponentProps) {
           return;
         }
 
-        return (
+        const widgets = (
           <ArticlesToWebsiteBuilderModuleWidgets
             language={props.language}
             isServer={false}
@@ -316,6 +316,22 @@ export function Component(props: IComponentProps) {
               },
             }}
           />
+        );
+
+        if (
+          !data.id ||
+          data.variant !== privateContentArticleVariant ||
+          !props.renderArticlePrivateWidgets
+        )
+          return widgets;
+        return (
+          <div className="space-y-6">
+            {props.renderArticlePrivateWidgets({
+              articleId: data.id,
+              language: props.language,
+            })}
+            {widgets}
+          </div>
         );
       }}
     />

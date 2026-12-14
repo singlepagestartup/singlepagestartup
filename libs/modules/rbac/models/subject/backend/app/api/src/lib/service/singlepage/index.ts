@@ -3,6 +3,7 @@ import { createService as createExecutionStages } from "@sps/rbac/relations/exec
 import { createService as createExecutionTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { createService as createWorkParticipants } from "@sps/rbac/relations/subjects-to-executions/backend/app/api/src/lib/bootstrap";
 import { WorkPayment } from "./billing/work-payment";
+import { Service as ProtectedContent } from "../startup/protected-content";
 import { Service as ProtectedFile } from "../startup/protected-file";
 import { createModule } from "../module";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
@@ -68,6 +69,7 @@ import type {
 import { Service as ProfileOwnership } from "../startup/social-module/profile/ownership";
 import { Service as AuthenticationMe } from "../startup/authentication/me";
 import { Service as BlogArticlePrivateFiles } from "../startup/blog/article/private-files";
+import { Service as BlogArticlePrivateWidgets } from "../startup/blog/article/private-widgets";
 import { Service as BlogArticleCreate } from "../startup/blog/article/create";
 import { Service as RoleRevocation } from "../startup/ecommerce/order/role-revocation";
 import type { IArticleCreateInput } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-create";
@@ -191,6 +193,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get blogArticlePrivateFiles() {
     return new BlogArticlePrivateFiles(this);
+  }
+
+  get blogArticlePrivateWidgets() {
+    return new BlogArticlePrivateWidgets(this);
+  }
+
+  get protectedContent() {
+    return new ProtectedContent(this);
   }
 
   get protectedFile() {

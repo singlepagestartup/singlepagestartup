@@ -39,6 +39,7 @@ import { app as fileStorageApp } from "@sps/file-storage/backend/app/api";
 import { app as socialApp } from "@sps/social/backend/app/api";
 import { app as knowledgeApp } from "@sps/knowledge/backend/app/api";
 import { contentModules } from "./content-modules";
+import { privateArticleWidgetSettingsRoute } from "@sps/rbac/models/permission/backend/app/api/src/lib/service/singlepage/sensitive-routes";
 
 export const app = new Hono<Env>().basePath("/");
 const apiModules = {
@@ -125,7 +126,11 @@ app.use(consistencyMiddleware.init());
 consistencyMiddleware.registerRoutes(app);
 app.options("*", (c) => c.body(null, 204));
 app.use(new OperatorSecretAttemptsMiddleware().init());
-app.use(new ObserverMiddleware().init());
+app.use(
+  new ObserverMiddleware({
+    skippedRoutes: [privateArticleWidgetSettingsRoute],
+  }).init(),
+);
 app.use(revalidationMiddleware.init());
 app.use(new ActionLoggerMiddleware().init());
 app.use(new IsAuthorizedMiddleware().init());

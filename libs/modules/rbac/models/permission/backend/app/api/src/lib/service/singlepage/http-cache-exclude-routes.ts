@@ -10,6 +10,12 @@ import {
 export const rbacHttpCacheExcludeRoutes: IRouteRule[] = [
   ...controllerGuardedRoutes,
   {
+    // Older entries may predate the visibility scopes on these routes.
+    regexPath:
+      /^\/api\/(?:website-builder\/widgets|blog\/articles-to-website-builder-module-widgets)(?:\/[^/]+)?\/?$/i,
+    methods: ["GET", "HEAD"],
+  },
+  {
     regexPath:
       /^\/api\/rbac\/subjects\/[^/]+\/social-module\/profiles\/[^/]+\/chats\/[^/]+\/(?:threads\/[^/]+\/)?messages\/?$/i,
     methods: ["GET", "HEAD"],

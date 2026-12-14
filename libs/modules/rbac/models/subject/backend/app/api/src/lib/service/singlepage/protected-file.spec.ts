@@ -4,6 +4,7 @@
  * When: a reader requests the content, changes method, or loses the grant.
  * Then: only the exact live permission or ownership opens the protected stream.
  */
+import { Service as ProtectedContent } from "../startup/protected-content";
 import { Service as ProtectedFile } from "../startup/protected-file";
 import { Service as Attachments } from "../startup/social-module/chat/attachments";
 
@@ -20,7 +21,7 @@ function fixture(owner = false, variant = "protected") {
   const links = jest.fn().mockResolvedValue([{ roleId: "reader" }]);
   const identities = jest.fn().mockResolvedValue([{ id: "identity" }]);
   const me = jest.fn().mockResolvedValue({ id: "subject", variant: "default" });
-  const service = new ProtectedFile({
+  const subject = {
     me,
     modules: {
       fileStorage: {
@@ -41,7 +42,11 @@ function fixture(owner = false, variant = "protected") {
       },
       subjectsToRoles: { find: roles },
     },
-  } as unknown as ConstructorParameters<typeof ProtectedFile>[0]);
+  } as unknown as ConstructorParameters<typeof ProtectedFile>[0];
+  const access = new ProtectedContent(subject);
+  const service = new ProtectedFile(
+    Object.assign(subject, { protectedContent: access }),
+  );
   const read = (subjectId: string, method = "GET", current = false) =>
     service.content({
       subjectId,
@@ -51,6 +56,7 @@ function fixture(owner = false, variant = "protected") {
     });
   return {
     service,
+    access,
     read,
     stream,
     metadataByIds,
@@ -169,9 +175,9 @@ it("denies a shared grant with a project-specific condition", async () => {
 it("requires a registered identity for the shared path and rejects hidden accounts", async () => {
   const f = fixture();
   f.identities.mockResolvedValue([]);
-  await expect(f.service.isAuthenticated("guest", true)).resolves.toBe(false);
+  await expect(f.access.isAuthenticated("guest", true)).resolves.toBe(false);
   f.me.mockResolvedValue({ id: "subject", variant: "hidden" });
-  await expect(f.service.currentSubjectId("access")).resolves.toBeUndefined();
+  await expect(f.access.currentSubjectId("access")).resolves.toBeUndefined();
 });
 
 it("does not grant a course role access to another private domain", async () => {

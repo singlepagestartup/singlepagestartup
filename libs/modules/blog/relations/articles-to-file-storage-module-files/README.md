@@ -29,9 +29,9 @@ Links articles to uploaded files (images/documents) for media attachments.
 
 ### In the article editor
 
-1. Open Blog → Article in Admin V2. Save the lesson with the variant
+1. Open Blog → Article in Admin V2. Save the article with the variant
    `overview-with-private-content-default` and open Relations → Files.
-2. In **Private lesson files**, choose the course role and select the file.
+2. In **Private files**, choose the access role and select the file.
    **Upload and grant access** creates one protected File, its private placement
    and the two exact grants in one transaction. The regular file table below
    still links existing public assets. A private upload leaves any previously
@@ -42,7 +42,7 @@ Links articles to uploaded files (images/documents) for media attachments.
    before removing the placement. Check for readers with more than one role.
 
 The file policy covers the attachment. Keep confidential text out of public
-Article fields. To use the existing subscription flow, link the course role
+Article fields. To use the existing subscription flow, link the access role
 to the purchased Product in RBAC. Keep `availableOnRegistration` disabled
 for a paid role. A Product link on the Article by itself
 does not assign a role.

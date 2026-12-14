@@ -1,7 +1,19 @@
 import { type IRouteRule, UUID_PATH_SUFFIX_REGEX } from "@sps/shared-utils";
 
+export const privateArticleWidgetSettingsRoute: IRouteRule = {
+  regexPath:
+    /^\/api\/rbac\/subjects\/blog-module\/articles\/[0-9a-f-]+\/private-widgets\/?$/i,
+  methods: ["GET", "HEAD", "POST"],
+};
+
 /** Routes whose controllers authenticate the caller and enforce resource access. */
 export const controllerGuardedRoutes: IRouteRule[] = [
+  privateArticleWidgetSettingsRoute,
+  {
+    regexPath:
+      /^\/api\/rbac\/subjects\/me\/blog-module\/articles\/[0-9a-f-]+\/private-widgets\/?$/i,
+    methods: ["GET", "HEAD"],
+  },
   {
     regexPath:
       /^\/api\/rbac\/subjects\/blog-module\/articles\/[0-9a-f-]+\/private-files\/?$/i,

@@ -85,3 +85,4 @@ export * from "./customer-order";
 
 export * from "./order-work";
 export * from "./protected-file";
+export * from "./blog-article-private-widgets";

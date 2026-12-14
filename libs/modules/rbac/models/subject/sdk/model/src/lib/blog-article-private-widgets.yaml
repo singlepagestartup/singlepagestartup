@@ -1,0 +1,66 @@
+reader:
+  type: object
+  required: [data]
+  properties:
+    data:
+      type: object
+      required: [widgets, locked]
+      properties:
+        widgets:
+          $ref: "#/widgets"
+        locked: { type: boolean }
+settings:
+  type: object
+  required: [data]
+  properties:
+    data:
+      type: object
+      required: [widgets, roles]
+      properties:
+        widgets:
+          $ref: "#/widgets"
+        roles:
+          type: array
+          items:
+            type: object
+            required: [id, title]
+            properties:
+              id: { type: string, format: uuid }
+              title: { type: string }
+widgets:
+  type: array
+  items:
+    type: object
+    required: [placement, widget]
+    properties:
+      placement:
+        $ref: "../../../../../../../blog/relations/articles-to-website-builder-module-widgets/sdk/model/src/lib/blog-articles-to-website-builder-module-widgets.yaml"
+      widget:
+        $ref: "../../../../../../../website-builder/models/widget/sdk/model/src/lib/website-builder-widget.yaml"
+change:
+  type: object
+  required: [data]
+  additionalProperties: false
+  properties:
+    data:
+      type: object
+      description: Create requires roleId, orderIndex, title and description. Update requires placementId, orderIndex, title and description. Grant and revoke require roleId.
+      required: [action]
+      additionalProperties: false
+      properties:
+        action: { type: string, enum: [create, update, grant, revoke] }
+        roleId: { type: string, format: uuid }
+        placementId: { type: string, format: uuid }
+        orderIndex: { type: integer, minimum: 0, maximum: 2147483647 }
+        title:
+          $ref: "#/localizedContent"
+        description:
+          description: Provide a serialized TipTap document in at least one language. Use an empty string for a translation that is unavailable.
+          allOf:
+            - $ref: "#/localizedContent"
+localizedContent:
+  type: object
+  additionalProperties: false
+  properties:
+    en: { type: string }
+    ru: { type: string }

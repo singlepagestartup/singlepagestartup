@@ -4,6 +4,7 @@ import "client-only";
 import { memo, useCallback } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
+import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
 import { Component as BlogModuleArticle } from "@sps/blog/models/article/frontend/component";
 import { Component as BlogModuleArticlesToWebsiteBuilderModuleWidgets } from "@sps/blog/relations/articles-to-website-builder-module-widgets/frontend/component";
 import { Component as BlogModuleArticlesToFileStorageModuleFiles } from "@sps/blog/relations/articles-to-file-storage-module-files/frontend/component";
@@ -20,9 +21,7 @@ import { PrivateArticleFile } from "./PrivateArticleFile";
 export default function Client(props: IComponentProps) {
   const articleId = props.blogModuleArticle.id;
   const { language } = props;
-  const widgets = (
-    <ArticleWidgets articleId={articleId} language={language} showLocked />
-  );
+  const widgets = <LockedContent language={language} />;
   return (
     <Subject
       language={language}
@@ -38,10 +37,12 @@ export default function Client(props: IComponentProps) {
             isServer={false}
             variant="find"
             skeleton={
-              <ArticleWidgets
-                articleId={articleId}
+              <ChildComponent
+                loading
                 language={language}
-                showLocked={false}
+                error={false}
+                files={null}
+                widgets={null}
               />
             }
             apiProps={{
@@ -168,61 +169,68 @@ interface IArticleWidgetsProps {
   showLocked: boolean;
 }
 
-function ArticleWidgets(props: IArticleWidgetsProps) {
+function LockedContent({ language }: { language: string }) {
   return (
-    <Subject
-      language={props.language}
+    <BlogModuleArticle
       isServer={false}
-      variant="authentication-is-authorized-wrapper-default"
-      apiProps={{
-        params: {
-          permission: {
-            method: "GET",
-            route: "/api/blog/articles-to-website-builder-module-widgets",
-          },
-        },
-      }}
-      fallback={
-        props.showLocked ? (
-          <BlogModuleArticle
-            isServer={false}
-            variant="private-content-default"
-            language={props.language}
-            access="locked"
-            actionHref={`/${props.language}/ecommerce`}
-          />
-        ) : (
-          <></>
-        )
-      }
-    >
-      <BlogModuleArticlesToWebsiteBuilderModuleWidgets
-        language={props.language}
-        isServer={false}
-        variant="find"
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                { column: "articleId", method: "eq", value: props.articleId },
-              ],
-            },
-          },
-        }}
-      >
-        {({ data }) =>
-          data?.map((entity) => (
-            <BlogModuleArticlesToWebsiteBuilderModuleWidgets
-              key={entity.id}
-              isServer={false}
-              variant={entity.variant as any}
-              dataSource="props"
-              data={entity}
-              language={props.language}
-            />
-          ))
-        }
-      </BlogModuleArticlesToWebsiteBuilderModuleWidgets>
-    </Subject>
+      variant="private-content-default"
+      language={language}
+      access="locked"
+      actionHref={`/${language}/ecommerce`}
+    />
   );
+}
+
+function ArticleWidgets({
+  articleId,
+  language,
+  showLocked,
+}: IArticleWidgetsProps) {
+  const blocks = api.blogArticlePrivateWidgets({ articleId });
+  if (blocks.isPending) {
+    return (
+      <p role="status">
+        {language === "ru" ? "Проверяем доступ…" : "Checking access…"}
+      </p>
+    );
+  }
+  if (blocks.isError) {
+    const status =
+      blocks.error && "status" in blocks.error
+        ? blocks.error.status
+        : undefined;
+    if (status === 401 || status === 403 || status === 404)
+      return showLocked ? <LockedContent language={language} /> : null;
+    return (
+      <BlogModuleArticle
+        isServer={false}
+        variant="private-content-default"
+        language={language}
+        access="error"
+        onRetry={() => void blocks.refetch()}
+      />
+    );
+  }
+  if (blocks.data.locked || !blocks.data.widgets.length)
+    return blocks.data.locked || showLocked ? (
+      <LockedContent language={language} />
+    ) : null;
+  return blocks.data.widgets.map(({ placement, widget }) => (
+    <BlogModuleArticlesToWebsiteBuilderModuleWidgets
+      key={placement.id}
+      variant="private"
+      isServer={false}
+      language={language}
+      dataSource="props"
+      data={placement}
+    >
+      <WebsiteBuilderModuleWidget
+        isServer={false}
+        variant="content-protected-rich"
+        language={language}
+        dataSource="props"
+        data={widget}
+      />
+    </BlogModuleArticlesToWebsiteBuilderModuleWidgets>
+  ));
 }

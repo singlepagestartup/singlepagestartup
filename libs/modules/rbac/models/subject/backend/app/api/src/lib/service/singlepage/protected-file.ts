@@ -12,81 +12,6 @@ export interface IContentRequest {
 export class Service {
   constructor(protected readonly subject: Subject) {}
 
-  async currentSubjectId(token: string) {
-    const actor = await this.subject.me({ token });
-    if (!actor || actor.variant === "hidden" || actor.variant === "anonymous") {
-      return undefined;
-    }
-    return actor.id;
-  }
-
-  async isAuthenticated(subjectId: string, current: boolean) {
-    // The existing personal path also serves subject-scoped machine grants.
-    if (!current) {
-      return true;
-    }
-    const [identity] = await this.subject.module.subjectsToIdentities.find({
-      params: {
-        filters: {
-          and: [{ column: "subjectId", method: "eq", value: subjectId }],
-        },
-        limit: 1,
-      },
-    });
-    return Boolean(identity);
-  }
-
-  async hasGrant(
-    subjectId: string,
-    path: string,
-    method: string,
-    shared = false,
-  ) {
-    const permission = await this.subject.module.role.module.permission.find({
-      params: {
-        filters: {
-          and: [
-            { column: "type", method: "eq", value: "HTTP" },
-            { column: "method", method: "eq", value: method },
-            { column: "path", method: "eq", value: path },
-          ],
-        },
-      },
-    });
-    if (!permission.length) {
-      return false;
-    }
-
-    const [links, grants] = await Promise.all([
-      this.subject.module.role.module.rolesToPermissions.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "permissionId",
-                method: "inArray",
-                value: permission.map((entry) => entry.id),
-              },
-            ],
-          },
-        },
-      }),
-      this.subject.module.subjectsToRoles.find({
-        params: {
-          filters: {
-            and: [{ column: "subjectId", method: "eq", value: subjectId }],
-          },
-        },
-      }),
-    ]);
-    const roles = new Set(grants.map((entry) => entry.roleId));
-    // A project-specific condition needs an evaluator in Startup. Never
-    // interpret an unknown condition as unconditional access to shared media.
-    return links.some(
-      (entry) => roles.has(entry.roleId) && (!shared || !entry.condition),
-    );
-  }
-
   protected async isOwner(subjectId: string, id: string) {
     const [owner] =
       await this.subject.module.subjectsToFileStorageModuleFiles.find({
@@ -119,7 +44,12 @@ export class Service {
       return true;
     }
     const path = protectedFileContentPath(current ? "me" : subjectId, fileId);
-    return this.hasGrant(subjectId, path, request.method, current);
+    return this.subject.protectedContent.hasGrant(
+      subjectId,
+      path,
+      request.method,
+      current,
+    );
   }
 
   async content(input: IContentRequest) {

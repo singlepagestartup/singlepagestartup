@@ -1,4 +1,5 @@
 import { Handler as BlogArticlePrivateFiles } from "./blog/article/private-files";
+import { Handler as BlogArticlePrivateWidgets } from "./blog/article/private-widgets";
 import { RequestBodyFitsUploadLimit } from "@sps/file-storage/models/file/backend/app/middlewares";
 import { Handler as ProtectedFile } from "./protected-file";
 import { Handler as OrderPaymentProvider } from "./ecommerce-module/order/payment-intent/provider";
@@ -329,9 +330,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           new RequestSignedInSubject().init({
             allowCurrentSubject: true,
             getSubjectId: (token) =>
-              this.service.protectedFile.currentSubjectId(token),
+              this.service.protectedContent.currentSubjectId(token),
             isAuthenticated: (id, current) =>
-              this.service.protectedFile.isAuthenticated(id, current),
+              this.service.protectedContent.isAuthenticated(id, current),
           }),
         ],
       })),
@@ -343,7 +344,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           new RequestSubjectIdOwner().init({
             requireJwt: true,
             activeSubjectId: (token) =>
-              this.service.protectedFile.currentSubjectId(token),
+              this.service.protectedContent.currentSubjectId(token),
           }),
         ],
       })),
@@ -562,6 +563,36 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           new RequestBodyFitsUploadLimit().init(),
         ],
       },
+      {
+        method: "GET",
+        path: "/:id/blog-module/articles/:articleId/private-widgets",
+        handler: (c: Context) =>
+          new BlogArticlePrivateWidgets(
+            this.service.blogArticlePrivateWidgets,
+          ).read(c),
+        middlewares: [
+          new RequestSignedInSubject().init({
+            allowCurrentSubject: true,
+            getSubjectId: (token) =>
+              this.service.protectedContent.currentSubjectId(token),
+            isAuthenticated: async (id, current) =>
+              current &&
+              (await this.service.protectedContent.isAuthenticated(
+                id,
+                current,
+              )),
+          }),
+        ],
+      },
+      ...(["GET", "POST"] as const).map((method) => ({
+        method,
+        path: "/blog-module/articles/:articleId/private-widgets",
+        handler: (c: Context) =>
+          new BlogArticlePrivateWidgets(
+            this.service.blogArticlePrivateWidgets,
+          ).settings(c),
+        middlewares: [authenticatedAdmin],
+      })),
       {
         method: "POST",
         path: "/:id/blog-module/articles",

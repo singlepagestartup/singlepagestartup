@@ -46,6 +46,7 @@ import { IComponentProps as IAdminV2SelectInputComponentProps } from "./admin-v2
 import { IComponentProps as IAdminV2FormComponentProps } from "./admin-v2/form/interface";
 import { IComponentProps as IAdminV2CardComponentProps } from "./admin-v2/card/interface";
 import { IComponentProps as IAdminV2SidebarItemComponentProps } from "./admin-v2/sidebar-item/interface";
+import type { IComponentProps as IAdminV2BlogModuleArticlePrivateWidgetsProps } from "./admin-v2/blog-module-article-private-widgets/interface";
 import type { IComponentProps as IAdminV2BlogModuleArticlePrivateFilesProps } from "./admin-v2/blog-module-article-private-files/interface";
 import { IComponentProps as IAuthenticationInitDefaultComponentProps } from "./authentication/init-default/interface";
 import { IComponentProps as IAuthenticationEmailAndPasswordAuthenticationFormDefaultComponentProps } from "./authentication/email-and-password/authentication-form-default/interface";
@@ -124,6 +125,7 @@ export type IComponentProps =
   | IAdminV2FormComponentProps
   | IAdminV2CardComponentProps
   | IAdminV2SidebarItemComponentProps
+  | IAdminV2BlogModuleArticlePrivateWidgetsProps
   | IAdminV2BlogModuleArticlePrivateFilesProps
   | IDefaultComponentProps
   | IAuthenticationButtonDefaultComponentProps

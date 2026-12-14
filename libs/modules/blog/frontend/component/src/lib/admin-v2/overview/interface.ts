@@ -1,7 +1,11 @@
 import { ISpsComponentBase } from "@sps/ui-adapter";
 import type { ReactNode } from "react";
 
-export interface IArticlePrivateFilesSlot {
+export interface IArticlePrivateContentSlots {
+  renderArticlePrivateWidgets?: (props: {
+    articleId: string;
+    language: string;
+  }) => ReactNode;
   renderArticlePrivateFiles?: (props: {
     articleId: string;
     language: string;
@@ -9,6 +13,6 @@ export interface IArticlePrivateFilesSlot {
 }
 
 export interface IComponentProps
-  extends ISpsComponentBase, IArticlePrivateFilesSlot {
+  extends ISpsComponentBase, IArticlePrivateContentSlots {
   url: string;
 }

@@ -67,6 +67,11 @@ import {
   type IProps as IBlogArticlePrivateFilesProps,
   type IChangeProps as IBlogArticlePrivateFileChangeProps,
 } from "./blog-module/article/private-files";
+import {
+  blogArticlePrivateWidgets,
+  blogArticlePrivateWidgetSettings,
+  changeBlogArticlePrivateWidgets,
+} from "./blog-module/article/private-widgets";
 import type { IArticlePrivateFiles } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-private-files";
 import {
   action as blogModuleArticleCreate,
@@ -827,6 +832,9 @@ export const api = {
   hostCacheRevalidate,
   blogArticlePrivateFiles,
   blogArticlePrivateFileChange,
+  blogArticlePrivateWidgets,
+  blogArticlePrivateWidgetSettings,
+  changeBlogArticlePrivateWidgets,
   blogModuleArticleCreate,
   ecommerceModuleOrderFreezeSubscriptionPeriod,
   socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdFilesUpdate,

@@ -9,6 +9,7 @@ export function Component(props: IComponentProps) {
       url={props.url}
       variant={props.variant}
       renderArticlePrivateFiles={props.renderArticlePrivateFiles}
+      renderArticlePrivateWidgets={props.renderArticlePrivateWidgets}
     />
   );
 }

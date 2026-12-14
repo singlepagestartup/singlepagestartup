@@ -1,14 +1,14 @@
 const en = {
-  title: "Private lesson files",
+  title: "Private files",
   loading: "Loading private files…",
   loadError: "Couldn’t load private files.",
   retry: "Retry",
-  empty: "This lesson has no private files yet.",
+  empty: "This article has no private files yet.",
   help: "Role changes apply to the file in every article that links to it.",
   publicFiles:
     "Upload private materials here. Files selected in the table below retain their public access.",
   registration:
-    "For paid lessons, choose a role that readers cannot get at registration.",
+    "For paid content, choose a role that readers cannot get at registration.",
   role: "Choose a role for upload or to grant access",
   file: "File to upload privately",
   upload: "Upload and grant access",
@@ -24,16 +24,16 @@ const en = {
 };
 
 const ru: typeof en = {
-  title: "Приватные файлы урока",
+  title: "Приватные файлы",
   loading: "Загружаем приватные файлы…",
   loadError: "Не удалось загрузить список приватных файлов.",
   retry: "Повторить",
-  empty: "У этого урока пока нет приватных файлов.",
+  empty: "У этой статьи пока нет приватных файлов.",
   help: "Изменения доступа действуют во всех статьях, к которым прикреплён файл.",
   publicFiles:
     "Загружайте приватные материалы здесь. Файлы, выбранные в таблице ниже, сохраняют публичный доступ.",
   registration:
-    "Для платных уроков выберите роль, которую нельзя получить при регистрации.",
+    "Для платных материалов выберите роль, которую нельзя получить при регистрации.",
   role: "Выберите роль для загрузки файла или выдачи доступа",
   file: "Файл для приватной загрузки",
   upload: "Загрузить и выдать доступ",
