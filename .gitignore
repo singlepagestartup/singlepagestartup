@@ -145,6 +145,9 @@ apps/studio/.storybook/.generated/
 # Local task output
 /output/
 
+# Local protected uploads
+/apps/api/private
+
 **/*.tsbuildinfo
 
 # Claude Code worktrees

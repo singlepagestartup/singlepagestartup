@@ -45,6 +45,7 @@ import {
   AdminV2SidebarModuleItem as KnowledgeAdminV2SidebarModuleItem,
 } from "@sps/knowledge/frontend/component";
 import { AdminV2SidebarModuleItem as RbacAdminV2SidebarModuleItem } from "@sps/rbac/frontend/component";
+import { Component as RbacModuleSubject } from "@sps/rbac/models/subject/frontend/component";
 import {
   AdminV2Overview as SocialAdminV2Overview,
   AdminV2SidebarModuleItem as SocialAdminV2SidebarModuleItem,
@@ -272,6 +273,14 @@ export function Component(props: IComponentProps) {
                 language={props.language}
                 url={props.url}
                 isServer={props.isServer}
+                renderArticlePrivateFiles={({ articleId, language }) => (
+                  <RbacModuleSubject
+                    isServer={false}
+                    language={language}
+                    variant="admin-v2-blog-module-article-private-files"
+                    blogModuleArticleId={articleId}
+                  />
+                )}
               />
               <BroadcastAdminV2Overview
                 language={props.language}

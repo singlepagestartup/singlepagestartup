@@ -272,11 +272,16 @@ certificate before sending HTTP data.
 
 ## Private content
 
-Protected uploads have a File ID and checksum in PostgreSQL. Their bytes live in
-`FILE_STORAGE_PRIVATE_DIRECTORY`, an absolute directory outside public storage.
-The default is `~/.local/share/singlepagestartup/private-files`. Mount the same
-persistent directory on the API and workers, and back it up
-alongside PostgreSQL. Private GET verifies size and SHA-256 before streaming
+Protected uploads have a File ID and checksum in PostgreSQL. Their bytes live
+in `apps/api/private` by default, next to `apps/api/public`. Git and Docker
+builds exclude `apps/api/private`. Use `FILE_STORAGE_PRIVATE_DIRECTORY` to
+configure another absolute directory outside public storage. If you have files
+in the former default, `~/.local/share/singlepagestartup/private-files`, set
+`FILE_STORAGE_PRIVATE_DIRECTORY` to the absolute path of that directory before
+upgrading. Mount the same persistent directory for the API and workers, and
+back it up alongside PostgreSQL.
+
+Private GET verifies size and SHA-256 before streaming
 the whole file or one byte range. HEAD checks the stored size and returns the
 length without reading the body. Responses use `private, no-store`. A GET
 reads the entire file in 64 KiB blocks to verify the checksum before sending

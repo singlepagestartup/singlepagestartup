@@ -27,6 +27,7 @@ export function Component(props: IComponentProps) {
               isServer={false}
               data={adminProps.data}
               variant="admin-v2-form"
+              renderArticlePrivateFiles={props.renderArticlePrivateFiles}
             />
           );
         }}

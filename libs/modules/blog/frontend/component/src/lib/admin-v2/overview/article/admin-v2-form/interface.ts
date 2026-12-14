@@ -3,13 +3,12 @@ import {
   IComponentProps as IParentComponentProps,
   IComponentPropsExtended as IParentComponentPropsExtended,
 } from "@sps/shared-frontend-components/singlepage/admin-v2/form/interface";
+import type { IArticlePrivateFilesSlot } from "../../interface";
 
 export const variant = "admin-v2-form" as const;
 
-export type IComponentProps = IParentComponentProps<
-  IModel,
-  typeof variant
-> & {};
+export type IComponentProps = IParentComponentProps<IModel, typeof variant> &
+  IArticlePrivateFilesSlot;
 
 export type IComponentPropsExtended = IParentComponentPropsExtended<
   IModel,

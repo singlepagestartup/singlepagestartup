@@ -1,0 +1,28 @@
+type: object
+required: [data]
+properties:
+  data:
+    type: object
+    required: [files]
+    properties:
+      files:
+        type: array
+        items:
+          type: object
+          required: [id, name, mimeType, orderIndex, roles]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            mimeType: { type: string }
+            orderIndex: { type: integer }
+            roles:
+              type: array
+              items:
+                type: object
+                required: [id, title, methods]
+                properties:
+                  id: { type: string, format: uuid }
+                  title: { type: string }
+                  methods:
+                    type: array
+                    items: { type: string, enum: [GET, HEAD] }

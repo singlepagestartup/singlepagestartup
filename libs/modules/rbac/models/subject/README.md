@@ -83,6 +83,17 @@ grants and other profiles of the same account. Playback can continue from
 bytes already transferred or an existing response. Keep shared caches off
 the Host media route and the API's private reads.
 
+In Admin V2 the Host supplies the Subject file block to the Blog editor.
+The Subject SDK calls `GET` and `POST` on
+`/api/rbac/subjects/blog-module/articles/{articleId}/private-files`.
+Both operations require a registered administrator with a current access
+token. `blogArticlePrivateFiles` returns the ordered files and their exact
+unconditional grants. `blogArticlePrivateFileChange` accepts an upload with
+a role and order index, or a grant or revoke for an attached file and role.
+The server builds the path from the File UUID. It rejects changes to a
+conditional grant and leaves other roles intact. Projects can override
+[lesson file management](backend/app/api/src/lib/service/startup/blog/article/private-files.ts).
+
 Projects can specialize `canRead` in
 [`service/startup/protected-file.ts`](backend/app/api/src/lib/service/startup/protected-file.ts)
 and membership, placement or upload rules in

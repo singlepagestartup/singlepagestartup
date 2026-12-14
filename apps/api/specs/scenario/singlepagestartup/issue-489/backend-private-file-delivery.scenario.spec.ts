@@ -7,6 +7,7 @@ import { FILE_STORAGE_FOLDER, KV_PROVIDER } from "@sps/shared-utils";
 import {
   createAppAssembly,
   type FindServiceProps,
+  withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import {
   getDrizzle,
@@ -19,6 +20,7 @@ import { Table as BroadcastDelivery } from "@sps/broadcast/relations/channels-to
 import { Table as FileRecord } from "@sps/file-storage/models/file/backend/repository/database";
 import { api as fileApi } from "@sps/file-storage/models/file/sdk/server";
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
 import { getApiUrl, getRequiredEnv } from "../issue-152/test-utils/env";
 
@@ -179,7 +181,7 @@ function fixtures() {
     );
   };
 
-  const uploadFixture = () => {
+  const uploadFixture = (cleanupLinks?: (id: string) => Promise<void>) => {
     const name = `issue-489-${randomUUID()}.png`;
     const rows = () =>
       getDrizzle({})
@@ -209,9 +211,15 @@ function fixtures() {
       }
       expect(await rows()).toEqual([]);
     });
+    if (cleanupLinks) {
+      cleanups.push(async () => {
+        for (const { id } of await rows()) await cleanupLinks(id);
+      });
+    }
     return {
       name,
       file: new File([png], name, { type: "application/octet-stream" }),
+      rows,
     };
   };
 
@@ -690,4 +698,424 @@ it("stores a scoped Social message upload privately and checks current group mem
   await expectPrivate(path, author.headers);
   await join(readerProfile, chat.id);
   await expectPrivate(path, reader.headers);
+});
+
+it("lets an active Blog administrator manage private files and exact read permissions for each lesson", async () => {
+  const { subject, files, actor, newRole, assignRole, uploadFixture } =
+    fixtures();
+  const { role } = subject.module;
+  const { permission, rolesToPermissions } = role.module;
+  const { article, articlesToFileStorageModuleFiles: placements } =
+    subject.modules.blog;
+  const [adminRole] = await role.find(only("slug", "admin"));
+  if (!adminRole)
+    throw new Error("The connected database is missing the seeded admin role");
+
+  const admin = await actor("blog-admin");
+  const firstReader = await actor("lesson-one-reader");
+  const secondReader = await actor("lesson-two-reader");
+  await assignRole(admin.id, adminRole.id);
+  const firstRole = await newRole();
+  const secondRole = await newRole();
+  await assignRole(firstReader.id, firstRole.id);
+  await assignRole(secondReader.id, secondRole.id);
+
+  const lesson = async () => {
+    const slug = `issue-489-lesson-${randomUUID()}`;
+    return trackRow(
+      article,
+      await article.create({
+        data: {
+          slug,
+          adminTitle: slug,
+          variant: "overview-with-private-content-default",
+        },
+      }),
+    );
+  };
+  const first = await lesson();
+  const second = await lesson();
+  const host = getApiUrl();
+  const adminRequest = { host, options: { headers: admin.headers } };
+  const readerRequest = { host, options: { headers: firstReader.headers } };
+  const operatorRequest = { host, options: { headers: operatorHeaders() } };
+  const upload = (file: File, roleId: string, orderIndex: number) => ({
+    action: "upload" as const,
+    file,
+    roleId,
+    orderIndex,
+  });
+  const permissionsForFile = (fileId: string) =>
+    permission.find({
+      params: {
+        filters: { and: [{ column: "path", method: "like", value: fileId }] },
+      },
+    });
+  const expectStoredGrants = async (id: string, roleIds: string[]) => {
+    const exact = await permissionsForFile(id);
+    expect(
+      exact
+        .map(({ type, path, method }) => ({ type, path, method }))
+        .sort((a, b) => a.method.localeCompare(b.method)),
+    ).toEqual([
+      { type: "HTTP", path: contentPath(id), method: "GET" },
+      { type: "HTTP", path: contentPath(id), method: "HEAD" },
+    ]);
+    const expectedRoleIds = [...roleIds].sort();
+    for (const entry of exact) {
+      const saved = await rolesToPermissions.find(
+        only("permissionId", entry.id),
+      );
+      expect(saved.map(({ roleId }) => roleId).sort()).toEqual(expectedRoleIds);
+    }
+  };
+  const cleanupArticleFile = async (id: string) => {
+    const byFile = only("fileStorageModuleFileId", id);
+    for (const placement of await placements.find(byFile)) {
+      await removeRow(placements, placement.id);
+    }
+    expect(await placements.find(byFile)).toEqual([]);
+    for (const entry of await permissionsForFile(id)) {
+      const byPermission = only("permissionId", entry.id);
+      for (const assignment of await rolesToPermissions.find(byPermission)) {
+        await removeRow(rolesToPermissions, assignment.id);
+      }
+      await removeRow(permission, entry.id);
+      expect(await rolesToPermissions.find(byPermission)).toEqual([]);
+    }
+    expect(await permissionsForFile(id)).toEqual([]);
+  };
+
+  const rejectedUpload = uploadFixture(cleanupArticleFile);
+  await expect(
+    subjectApi.blogArticlePrivateFiles({
+      articleId: first.id,
+      ...readerRequest,
+    }),
+  ).rejects.toMatchObject({ status: 403 });
+  await expect(
+    subjectApi.blogArticlePrivateFileChange({
+      articleId: first.id,
+      data: upload(rejectedUpload.file, firstRole.id, 0),
+      ...readerRequest,
+    }),
+  ).rejects.toMatchObject({ status: 403 });
+  await expect(
+    subjectApi.blogArticlePrivateFiles({
+      articleId: first.id,
+      ...operatorRequest,
+    }),
+  ).rejects.toMatchObject({ status: 401 });
+  await expect(
+    subjectApi.blogArticlePrivateFileChange({
+      articleId: first.id,
+      data: upload(rejectedUpload.file, firstRole.id, 0),
+      ...operatorRequest,
+    }),
+  ).rejects.toMatchObject({ status: 401 });
+  expect(await rejectedUpload.rows()).toEqual([]);
+  const { file: invalidFile, rows: invalidRows } =
+    uploadFixture(cleanupArticleFile);
+  const invalidOrder = upload(invalidFile, firstRole.id, -1);
+  const clientSelectedPath = {
+    ...upload(invalidFile, firstRole.id, 0),
+    path: "/api/blog/articles",
+  };
+  for (const data of [invalidOrder, clientSelectedPath]) {
+    await expect(
+      subjectApi.blogArticlePrivateFileChange({
+        articleId: first.id,
+        data,
+        ...adminRequest,
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+  }
+  const unexpectedField = new FormData();
+  unexpectedField.set(
+    "data",
+    JSON.stringify({ action: "upload", roleId: firstRole.id, orderIndex: 0 }),
+  );
+  unexpectedField.set("file", invalidFile);
+  unexpectedField.set("path", "/api/blog/articles");
+  await expectStatus(
+    `/api/rbac/subjects/blog-module/articles/${first.id}/private-files`,
+    400,
+    {
+      method: "POST",
+      headers: admin.headers,
+      body: unexpectedField,
+    },
+  );
+  await expect(
+    subjectApi.blogArticlePrivateFiles({
+      articleId: "invalid-article-id",
+      ...adminRequest,
+    }),
+  ).rejects.toMatchObject({ status: 400 });
+  const nonexistentRole = randomUUID();
+  await expect(
+    subjectApi.blogArticlePrivateFileChange({
+      articleId: first.id,
+      data: upload(invalidFile, nonexistentRole, 0),
+      ...adminRequest,
+    }),
+  ).rejects.toMatchObject({ status: 404 });
+  expect(await invalidRows()).toEqual([]);
+  await expect(
+    subjectApi.blogArticlePrivateFiles({
+      articleId: first.id,
+      ...adminRequest,
+    }),
+  ).resolves.toEqual({ files: [] });
+  await expect(
+    subjectApi.blogArticlePrivateFiles({
+      articleId: second.id,
+      ...adminRequest,
+    }),
+  ).resolves.toEqual({ files: [] });
+
+  const firstUpload = uploadFixture(cleanupArticleFile);
+  const secondUpload = uploadFixture(cleanupArticleFile);
+  const firstResult = await subjectApi.blogArticlePrivateFileChange({
+    articleId: first.id,
+    data: upload(firstUpload.file, firstRole.id, 2),
+    ...adminRequest,
+  });
+  const secondResult = await subjectApi.blogArticlePrivateFileChange({
+    articleId: second.id,
+    data: upload(secondUpload.file, secondRole.id, 7),
+    ...adminRequest,
+  });
+  const [firstFile] = firstResult.files;
+  const [secondFile] = secondResult.files;
+  expect(firstFile.id).not.toBe(secondFile.id);
+  const roleMetadata = ({ id, title }: { id: string; title: string }) => ({
+    id,
+    title,
+    methods: ["GET", "HEAD"],
+  });
+  for (const [savedLesson, result, id, orderIndex, name, readerRole] of [
+    [first, firstResult, firstFile.id, 2, firstUpload.name, firstRole],
+    [second, secondResult, secondFile.id, 7, secondUpload.name, secondRole],
+  ] as const) {
+    const safeMetadata = {
+      files: [
+        {
+          id,
+          name,
+          mimeType: "image/png",
+          orderIndex,
+          roles: [roleMetadata(readerRole)],
+        },
+      ],
+    };
+    expect(result).toEqual(safeMetadata);
+    await expect(
+      subjectApi.blogArticlePrivateFiles({
+        articleId: savedLesson.id,
+        ...adminRequest,
+      }),
+    ).resolves.toEqual(safeMetadata);
+    expect(await placements.find(only("articleId", savedLesson.id))).toEqual([
+      expect.objectContaining({
+        fileStorageModuleFileId: id,
+        orderIndex,
+        variant: "private",
+      }),
+    ]);
+    await expectStoredGrants(id, [readerRole.id]);
+    await expectStatus(`${filesRoute}/${id}`, 404, {
+      headers: operatorHeaders(),
+    });
+    await expectStatus(`${filesRoute}/${id}/content`, 404, {
+      headers: operatorHeaders(),
+    });
+    await expectStatus(`/public/${FILE_STORAGE_FOLDER}/${id}`, 404);
+    await expect(
+      fileApi.find({
+        params: only("id", id).params,
+        options: { headers: operatorHeaders() },
+      }),
+    ).resolves.toEqual([]);
+  }
+
+  const firstPath = contentPath(firstFile.id);
+  const secondPath = contentPath(secondFile.id);
+  for (const method of ["GET", "HEAD"] as const) {
+    await expectPrivate(firstPath, firstReader.headers, method);
+    await expectPrivate(secondPath, secondReader.headers, method);
+    await expectPrivateDenial(firstPath, 404, secondReader.headers, method);
+    await expectPrivateDenial(secondPath, 404, firstReader.headers, method);
+    await expectPrivateDenial(firstPath, 401, undefined, method);
+  }
+
+  const grantSecondRole = {
+    action: "grant" as const,
+    roleId: secondRole.id,
+    fileId: firstFile.id,
+  };
+  await expect(
+    subjectApi.blogArticlePrivateFileChange({
+      articleId: first.id,
+      data: { ...grantSecondRole, roleId: nonexistentRole },
+      ...adminRequest,
+    }),
+  ).rejects.toMatchObject({ status: 404 });
+  await expectStoredGrants(firstFile.id, [firstRole.id]);
+  await expect(
+    subjectApi.blogArticlePrivateFileChange({
+      articleId: second.id,
+      data: grantSecondRole,
+      ...adminRequest,
+    }),
+  ).rejects.toMatchObject({ status: 404 });
+  await expectPrivateDenial(firstPath, 404, secondReader.headers);
+  // Two editors can save the same role at once. Both should observe one
+  // complete pair of grants, or no grants after a concurrent revoke.
+  for (const action of ["grant", "revoke"] as const) {
+    const change = () =>
+      subjectApi.blogArticlePrivateFileChange({
+        articleId: first.id,
+        data: { ...grantSecondRole, action },
+        ...adminRequest,
+      });
+    const [result, repeated] = await Promise.all([change(), change()]);
+    expect(repeated).toEqual(result);
+    const expectedRoles =
+      action === "grant" ? [firstRole, secondRole] : [firstRole];
+    expect(result.files).toEqual([
+      {
+        ...firstFile,
+        roles: expect.arrayContaining(expectedRoles.map(roleMetadata)),
+      },
+    ]);
+    expect(result.files[0].roles).toHaveLength(expectedRoles.length);
+    await expectStoredGrants(
+      firstFile.id,
+      expectedRoles.map(({ id }) => id),
+    );
+    await expect(
+      subjectApi.blogArticlePrivateFiles({
+        articleId: first.id,
+        ...adminRequest,
+      }),
+    ).resolves.toEqual(result);
+    for (const method of ["GET", "HEAD"] as const) {
+      if (action === "grant") {
+        await expectPrivate(firstPath, secondReader.headers, method);
+      } else {
+        await expectPrivateDenial(firstPath, 404, secondReader.headers, method);
+      }
+      await expectPrivate(firstPath, firstReader.headers, method);
+      await expectPrivate(secondPath, secondReader.headers, method);
+    }
+  }
+
+  const [headPermission] = await permission.find({
+    params: {
+      filters: {
+        and: [
+          { column: "path", method: "eq", value: firstPath },
+          { column: "method", method: "eq", value: "HEAD" },
+        ],
+      },
+    },
+  });
+  const condition = `issue-489-${randomUUID()}`;
+  const conditional = trackRow(
+    rolesToPermissions,
+    await rolesToPermissions.create({
+      data: {
+        roleId: secondRole.id,
+        permissionId: headPermission.id,
+        condition,
+      },
+    }),
+  );
+  for (const action of ["grant", "revoke"] as const) {
+    await expect(
+      subjectApi.blogArticlePrivateFileChange({
+        articleId: first.id,
+        data: { ...grantSecondRole, action },
+        ...adminRequest,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(
+      await rolesToPermissions.find(only("roleId", secondRole.id)),
+    ).toHaveLength(3);
+    expect(
+      await rolesToPermissions.findById({ id: conditional.id }),
+    ).toMatchObject({ condition });
+    await expect(
+      subjectApi.blogArticlePrivateFiles({
+        articleId: first.id,
+        ...adminRequest,
+      }),
+    ).resolves.toEqual(firstResult);
+    await expectPrivateDenial(firstPath, 404, secondReader.headers);
+    await expectPrivateDenial(firstPath, 404, secondReader.headers, "HEAD");
+  }
+
+  const rollbackUpload = uploadFixture(cleanupArticleFile);
+  const rollback = new Error("Roll back the Blog private file fixture");
+  let rolledBackFileId = "";
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const result = await subject.blogArticlePrivateFiles.change(
+        first.id,
+        upload(rollbackUpload.file, firstRole.id, 8),
+      );
+      const saved = result.files.find(
+        ({ name }) => name === rollbackUpload.name,
+      );
+      if (!saved)
+        throw new Error("The transaction did not create its private File");
+      rolledBackFileId = saved.id;
+      await expectStoredGrants(saved.id, [firstRole.id]);
+      expect(
+        await placements.find(only("fileStorageModuleFileId", saved.id)),
+      ).toEqual([expect.objectContaining({ articleId: first.id })]);
+      expect(
+        await new PrivateDirectory().read(saved.id, digest, png.length),
+      ).toEqual(png);
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+  expect(await files.privateContent.metadataByIds([rolledBackFileId])).toEqual(
+    [],
+  );
+  expect(await permissionsForFile(rolledBackFileId)).toEqual([]);
+  expect(
+    await placements.find(only("fileStorageModuleFileId", rolledBackFileId)),
+  ).toEqual([]);
+  await expect(
+    new PrivateDirectory().read(rolledBackFileId, digest, png.length),
+  ).rejects.toMatchObject({ code: "ENOENT" });
+
+  await expect(subjectApi.authenticationLogout(adminRequest)).resolves.toEqual({
+    ok: true,
+  });
+  expect(
+    (await subject.findById({ id: admin.id }))?.tokensValidAfter,
+  ).toBeInstanceOf(Date);
+  for (const attempt of [
+    () =>
+      subjectApi.blogArticlePrivateFiles({
+        articleId: first.id,
+        ...adminRequest,
+      }),
+    () =>
+      subjectApi.blogArticlePrivateFileChange({
+        articleId: first.id,
+        data: grantSecondRole,
+        ...adminRequest,
+      }),
+  ]) {
+    const status = await attempt().then(
+      () => 200,
+      (error: { status?: number }) => error.status,
+    );
+    expect([401, 403]).toContain(status);
+  }
+  await expectPrivateDenial(firstPath, 404, secondReader.headers);
 });

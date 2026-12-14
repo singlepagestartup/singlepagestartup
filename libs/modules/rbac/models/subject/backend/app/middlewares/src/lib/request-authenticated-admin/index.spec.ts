@@ -64,6 +64,17 @@ it("rejects an anonymous Subject even if its JWT is valid", async () => {
   expect(invalidate).not.toHaveBeenCalled();
 });
 
+it("refuses a revoked access token before checking admin privileges", async () => {
+  const headers = { Authorization: `Bearer ${await token()}` };
+  authenticationMe.mockResolvedValue({
+    authenticated: true,
+    tokensValidAfter: new Date(),
+  });
+  expect((await request(headers)).status).toBe(401);
+  expect(isAdmin).not.toHaveBeenCalled();
+  expect(invalidate).not.toHaveBeenCalled();
+});
+
 it("checks the current role before each operation", async () => {
   const headers = { Authorization: `Bearer ${await token()}` };
   expect((await request(headers)).status).toBe(200);

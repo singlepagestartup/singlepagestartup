@@ -27,6 +27,28 @@ Links articles to uploaded files (images/documents) for media attachments.
 
 ## Private article attachments
 
+### In the article editor
+
+1. Open Blog → Article in Admin V2. Save the lesson with the variant
+   `overview-with-private-content-default` and open Relations → Files.
+2. In **Private lesson files**, choose the course role and select the file.
+   **Upload and grant access** creates one protected File, its private placement
+   and the two exact grants in one transaction. The regular file table below
+   still links existing public assets. A private upload leaves any previously
+   published copies accessible.
+3. Choose another role and grant it access on a file row, or revoke a listed
+   role. These changes apply everywhere that File UUID is used. Removing a
+   placement alone leaves its grants in place. To stop sharing, revoke access
+   before removing the placement. Check for readers with more than one role.
+
+The file policy covers the attachment. Keep confidential text out of public
+Article fields. To use the existing subscription flow, link the course role
+to the purchased Product in RBAC. Keep `availableOnRegistration` disabled
+for a paid role. A Product link on the Article by itself
+does not assign a role.
+
+### Through the server SDK
+
 1. Upload with the operator File SDK's `createPrivate` operation and keep the returned File ID. [File Storage upload](../../../file-storage/models/file/README.md#private-content)
 2. Save the Article with `overview-with-private-content-default`. Use the Article-to-File relation SDK to create a link with its `articleId`, the returned `fileStorageModuleFileId`, `variant: "private"`, and the desired `orderIndex`. [Article variants](../../models/article/README.md#variants)
 3. Give the readers' role two exact HTTP permissions, one for `HEAD` and another for `GET`, on `/api/rbac/subjects/me/file-storage-module/files/{fileId}/content`. Substitute the File UUID. `HEAD` allows the article to display the filename and media type. `GET` allows playback, range requests and downloads.

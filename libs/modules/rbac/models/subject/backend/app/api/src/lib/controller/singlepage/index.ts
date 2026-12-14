@@ -1,3 +1,5 @@
+import { Handler as BlogArticlePrivateFiles } from "./blog/article/private-files";
+import { RequestBodyFitsUploadLimit } from "@sps/file-storage/models/file/backend/app/middlewares";
 import { Handler as ProtectedFile } from "./protected-file";
 import { Handler as OrderPaymentProvider } from "./ecommerce-module/order/payment-intent/provider";
 import { Handler as OrderPaymentCheck } from "./ecommerce-module/order/payment-intent/check";
@@ -538,6 +540,27 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/host-cache/revalidate",
         handler: (c) => new RevalidateHostCache(this.service).execute(c),
         middlewares: [authenticatedAdmin],
+      },
+      {
+        method: "GET",
+        path: "/blog-module/articles/:articleId/private-files",
+        handler: (c) =>
+          new BlogArticlePrivateFiles(
+            this.service.blogArticlePrivateFiles,
+          ).execute(c),
+        middlewares: [authenticatedAdmin],
+      },
+      {
+        method: "POST",
+        path: "/blog-module/articles/:articleId/private-files",
+        handler: (c) =>
+          new BlogArticlePrivateFiles(
+            this.service.blogArticlePrivateFiles,
+          ).execute(c),
+        middlewares: [
+          authenticatedAdmin,
+          new RequestBodyFitsUploadLimit().init(),
+        ],
       },
       {
         method: "POST",

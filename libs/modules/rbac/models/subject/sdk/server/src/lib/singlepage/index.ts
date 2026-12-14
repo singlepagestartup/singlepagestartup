@@ -62,6 +62,13 @@ import {
   type IAttributeSetResult as IEcommerceModuleCatalogAttributeSetResult,
 } from "./ecommerce-module/catalog";
 import {
+  blogArticlePrivateFiles,
+  blogArticlePrivateFileChange,
+  type IProps as IBlogArticlePrivateFilesProps,
+  type IChangeProps as IBlogArticlePrivateFileChangeProps,
+} from "./blog-module/article/private-files";
+import type { IArticlePrivateFiles } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-private-files";
+import {
   action as blogModuleArticleCreate,
   type IProps as IBlogModuleArticleCreateProps,
   type IResult as IBlogModuleArticleCreateResult,
@@ -567,6 +574,8 @@ export type IProps = {
   IEcommerceModuleCatalogAttributeSetProps: IEcommerceModuleCatalogAttributeSetProps;
   IPermissionDefaultsProps: IPermissionDefaultsProps;
   IHostCacheRevalidateProps: IHostCacheRevalidateProps;
+  IBlogArticlePrivateFilesProps: IBlogArticlePrivateFilesProps;
+  IBlogArticlePrivateFileChangeProps: IBlogArticlePrivateFileChangeProps;
   IBlogModuleArticleCreateProps: IBlogModuleArticleCreateProps;
   IEcommerceModuleOrderFreezeSubscriptionPeriodProps: IEcommerceModuleOrderFreezeSubscriptionPeriodProps;
   IBillingModuleBalanceProps: IBillingModuleBalanceProps;
@@ -680,6 +689,8 @@ export type IResult = {
   IEcommerceModuleCatalogAttributeSetResult: IEcommerceModuleCatalogAttributeSetResult;
   IPermissionDefaultsResult: IPermissionDefaultsResult;
   IHostCacheRevalidateResult: IHostCacheRevalidateResult;
+  IBlogArticlePrivateFilesResult: IArticlePrivateFiles;
+  IBlogArticlePrivateFileChangeResult: IArticlePrivateFiles;
   IBlogModuleArticleCreateResult: IBlogModuleArticleCreateResult;
   IEcommerceModuleOrderFreezeSubscriptionPeriodResult: IEcommerceModuleOrderFreezeSubscriptionPeriodResult;
   IBillingModuleBalanceResult: IBillingModuleBalanceResult;
@@ -814,6 +825,8 @@ export const api = {
   ecommerceModuleCatalogAttributeSet,
   permissionDefaults,
   hostCacheRevalidate,
+  blogArticlePrivateFiles,
+  blogArticlePrivateFileChange,
   blogModuleArticleCreate,
   ecommerceModuleOrderFreezeSubscriptionPeriod,
   socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdFilesUpdate,

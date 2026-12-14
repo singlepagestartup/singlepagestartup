@@ -1,4 +1,4 @@
-import { constants } from "node:fs";
+import { constants, existsSync } from "node:fs";
 import {
   link,
   mkdir,
@@ -7,11 +7,55 @@ import {
   unlink,
   type FileHandle,
 } from "node:fs/promises";
-import { homedir } from "node:os";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 
 const chunkSize = 64 * 1024;
+const apiDirectory = findApiDirectory();
+
+function findApiDirectory() {
+  let directory = __dirname;
+  while (!existsSync(path.join(directory, "nx.json"))) {
+    const parent = path.dirname(directory);
+    if (parent === directory) {
+      return undefined;
+    }
+    directory = parent;
+  }
+  return path.join(directory, "apps", "api");
+}
+
+async function assertOutsidePublicStorage(root: string) {
+  const cwd = process.cwd();
+  const candidates = new Set([
+    path.join(cwd, "public"),
+    path.join(cwd, "apps", "api", "public"),
+  ]);
+  if (apiDirectory) {
+    candidates.add(path.join(apiDirectory, "public"));
+  }
+  for (const candidate of candidates) {
+    let publicRoot: string;
+    try {
+      publicRoot = await realpath(candidate);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        continue;
+      }
+      throw error;
+    }
+    const relative = path.relative(publicRoot, root);
+    const outside =
+      relative === ".." ||
+      relative.startsWith(`..${path.sep}`) ||
+      path.isAbsolute(relative);
+    if (!outside) {
+      throw new Error(
+        "Configuration error. Private storage resolves inside public storage",
+      );
+    }
+  }
+}
 
 interface IOpenFile {
   id: string;
@@ -27,14 +71,9 @@ export class PrivateDirectory {
     }
     const folder =
       process.env.FILE_STORAGE_PRIVATE_DIRECTORY ??
-      path.join(
-        homedir(),
-        ".local",
-        "share",
-        "singlepagestartup",
-        "private-files",
-      );
+      (apiDirectory && path.join(apiDirectory, "private"));
     if (
+      !folder ||
       !path.isAbsolute(folder) ||
       path.normalize(folder).split(path.sep).includes("public")
     ) {
@@ -49,6 +88,7 @@ export class PrivateDirectory {
         "Configuration error. Private storage resolves inside public storage",
       );
     }
+    await assertOutsidePublicStorage(root);
     return path.join(root, id);
   }
 

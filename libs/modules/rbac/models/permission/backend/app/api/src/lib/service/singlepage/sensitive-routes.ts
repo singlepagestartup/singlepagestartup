@@ -4,6 +4,11 @@ import { type IRouteRule, UUID_PATH_SUFFIX_REGEX } from "@sps/shared-utils";
 export const controllerGuardedRoutes: IRouteRule[] = [
   {
     regexPath:
+      /^\/api\/rbac\/subjects\/blog-module\/articles\/[0-9a-f-]+\/private-files\/?$/i,
+    methods: ["GET", "HEAD", "POST"],
+  },
+  {
+    regexPath:
       /^\/api\/rbac\/subjects\/[0-9a-f-]+\/social-module\/profiles\/[0-9a-f-]+\/chats\/[0-9a-f-]+\/threads\/[0-9a-f-]+\/presence\/?$/i,
     methods: ["GET"],
   },

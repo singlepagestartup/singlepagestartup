@@ -3628,6 +3628,63 @@ paths:
             description: The personal profile or delivered original is unavailable,
           }
 
+  /rbac/subjects/blog-module/articles/{articleId}/private-files:
+    parameters:
+      - name: articleId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [rbac-subject]
+      operationId: blogArticlePrivateFiles
+      summary: List private lesson files and their unconditional role grants
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: The saved lesson’s files in display order. Each role lists the exact methods it can use.
+          content:
+            application/json:
+              schema:
+                $ref: "blog-article-private-files.yaml"
+        "400": { description: Invalid Article ID. }
+        "401": { description: An active registered session is required. }
+        "403": { description: Administrator role required. }
+        "404": { description: Lesson unavailable. }
+    post:
+      tags: [rbac-subject]
+      operationId: blogArticlePrivateFileChange
+      summary: Upload a lesson file or change its exact GET and HEAD grants
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: string
+                  description: JSON with action and roleId. Upload requires orderIndex and a file part. Grant and revoke require fileId for a private file already attached to this lesson.
+                  example: '{"action":"upload","roleId":"3f2504e0-4f89-41d3-9a0c-0305e82c3301","orderIndex":0}'
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: The updated file list and its exact grants.
+          content:
+            application/json:
+              schema:
+                $ref: "blog-article-private-files.yaml"
+        "400": { description: Invalid action or multipart fields. }
+        "401": { description: An active registered session is required. }
+        "403": { description: Administrator role required. }
+        "404": { description: Lesson, placement or role unavailable. }
+        "409":
+          {
+            description: A conditional grant requires the project’s RBAC policy.,
+          }
+        "413": { description: The multipart request exceeds the upload limit. }
   /rbac/subjects/{id}/file-storage-module/files/{fileId}/content:
     parameters:
       - name: id

@@ -48,6 +48,14 @@ import {
   type IResult as IBlogModuleArticleCreateResult,
 } from "./blog-module/article/create";
 import {
+  privateFiles as blogArticlePrivateFiles,
+  changePrivateFile as blogArticlePrivateFileChange,
+  type IProps as IBlogArticlePrivateFilesProps,
+  type IResult as IBlogArticlePrivateFilesResult,
+  type IChangeProps as IBlogArticlePrivateFileChangeProps,
+  type IChangeResult as IBlogArticlePrivateFileChangeResult,
+} from "./blog-module/article/private-files";
+import {
   request as identityChangeEmailRequest,
   verify as identityChangeEmailVerify,
 } from "./identity/change-email";
@@ -508,6 +516,8 @@ export type IProps = {
   IEcommerceModuleOfferCreateProps: IEcommerceModuleOfferCreateProps;
   IEcommerceModuleCatalogAttributeSetProps: IEcommerceModuleCatalogAttributeSetProps;
   IBlogModuleArticleCreateProps: IBlogModuleArticleCreateProps;
+  IBlogArticlePrivateFilesProps: IBlogArticlePrivateFilesProps;
+  IBlogArticlePrivateFileChangeProps: IBlogArticlePrivateFileChangeProps;
   IBillingModuleBalanceProps: IBillingModuleBalanceProps;
   ISocialModuleProfileFindByIdAvatarFindProps: ISocialModuleProfileFindByIdAvatarFindProps;
   ISocialModuleProfileFindByIdAvatarUpdateProps: ISocialModuleProfileFindByIdAvatarUpdateProps;
@@ -602,6 +612,8 @@ export type IResult = {
   IPermissionDefaultsResult: IPermissionDefaultsResult;
   IHostCacheRevalidateResult: IHostCacheRevalidateResult;
   IBlogModuleArticleCreateResult: IBlogModuleArticleCreateResult;
+  IBlogArticlePrivateFilesResult: IBlogArticlePrivateFilesResult;
+  IBlogArticlePrivateFileChangeResult: IBlogArticlePrivateFileChangeResult;
   IBillingModuleBalanceResult: IBillingModuleBalanceResult;
   ISocialModuleProfileFindByIdAvatarFindResult: ISocialModuleProfileFindByIdAvatarFindResult;
   ISocialModuleProfileFindByIdAvatarUpdateResult: ISocialModuleProfileFindByIdAvatarUpdateResult;
@@ -724,6 +736,8 @@ export const api = {
   permissionDefaults,
   hostCacheRevalidate,
   blogModuleArticleCreate,
+  blogArticlePrivateFiles,
+  blogArticlePrivateFileChange,
   socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdFilesUpdate,
   socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdFilesFind,
   ...factory<IModel>({

@@ -14,7 +14,13 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/blog/articles";
-export const variants = ["hidden", "default"] as const;
+export const privateContentArticleVariant =
+  "overview-with-private-content-default";
+export const variants = [
+  "hidden",
+  "default",
+  privateContentArticleVariant,
+] as const;
 export const query = {};
 export const options = {
   next: {
