@@ -1,3 +1,4 @@
+import * as protectedWidgetAdmin from "./protected-widget-admin";
 import * as authorPublications from "./blog-module/publications";
 import { api as executionApi } from "@sps/rbac/models/execution/sdk/server";
 import {
@@ -808,6 +809,7 @@ export type IResult = {
 
 export const api = {
   ...authorPublications,
+  ...protectedWidgetAdmin,
   customerWorkTelegramCheckout,
   customerWork,
   customerWorkAvailability,

@@ -3,6 +3,7 @@ import {
   controllerGuardedRoutes,
   privateArticleFileSettingsRoute,
   privateArticleWidgetSettingsRoute,
+  protectedWidgetAdminRoute,
   publicationRoutes,
   crmAdminListRoute,
   privateCommerceRoutes,
@@ -12,9 +13,15 @@ import {
 
 export const rbacHttpCacheExcludeRoutes: IRouteRule[] = [
   ...controllerGuardedRoutes,
+  {
+    // The session reader validates token expiry inside its handler.
+    regexPath: /^\/api\/rbac\/subjects\/authentication\/me\/?$/i,
+    methods: ["GET", "HEAD"],
+  },
   ...publicationRoutes,
   privateArticleFileSettingsRoute,
   privateArticleWidgetSettingsRoute,
+  protectedWidgetAdminRoute,
   {
     regexPath:
       /^\/api\/rbac\/subjects\/me\/blog-module\/articles\/[0-9a-f-]+\/private-files\/?$/i,

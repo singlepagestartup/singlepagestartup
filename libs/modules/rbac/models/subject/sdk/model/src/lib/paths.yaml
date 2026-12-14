@@ -3913,6 +3913,77 @@ paths:
         "401": { description: An active registered session is required. }
         "404": { description: Article unavailable. }
         "422": { description: Invalid Article ID. }
+  /rbac/subjects/website-builder-module/protected-widgets:
+    get:
+      tags: [rbac-subject]
+      operationId: protectedWidgetAdminList
+      summary: Find protected Widgets by UUID or localized title, including unlinked Widgets
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 512 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      responses:
+        "200":
+          description: Matching titles, IDs, versions and the total before pagination.
+          content:
+            application/json:
+              schema:
+                $ref: "protected-widget-admin.yaml#/list"
+        "401": { description: An active registered session is required. }
+        "403": { description: Administrator access required. }
+        "422": { description: Invalid search or pagination. }
+  /rbac/subjects/website-builder-module/protected-widgets/{widgetId}:
+    parameters:
+      - name: widgetId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [rbac-subject]
+      operationId: protectedWidgetAdminDetail
+      summary: Read a protected Widget and its private Article placements
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Editable text, current version and placement references.
+          content:
+            application/json:
+              schema:
+                $ref: "protected-widget-admin.yaml#/detail"
+        "401": { description: An active registered session is required. }
+        "403": { description: Administrator access required. }
+        "404": { description: Protected Widget unavailable. }
+        "422": { description: Invalid Widget ID. }
+    patch:
+      tags: [rbac-subject]
+      operationId: updateProtectedWidgetAdmin
+      summary: Edit protected Widget text while preserving placements, visibility and access
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "protected-widget-admin.yaml#/update"
+      responses:
+        "200":
+          description: The saved protected Widget and its new version.
+          content:
+            application/json:
+              schema:
+                $ref: "protected-widget-admin.yaml#/detail"
+        "401": { description: An active registered session is required. }
+        "403": { description: Administrator access required. }
+        "404": { description: Protected Widget unavailable. }
+        "409": { description: The Widget changed after the editor loaded it. }
+        "422": { description: Invalid Widget ID, text or version. }
   /rbac/subjects/blog-module/articles/{articleId}/private-widgets:
     parameters:
       - name: articleId

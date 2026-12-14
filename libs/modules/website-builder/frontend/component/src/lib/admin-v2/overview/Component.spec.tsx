@@ -11,6 +11,7 @@
  */
 
 import { act } from "react";
+import { fireEvent, screen } from "@testing-library/react";
 import { createRoot, Root } from "react-dom/client";
 import { Component } from "./Component";
 
@@ -76,8 +77,11 @@ jest.mock("./slide", () => createOverviewEntryMock("website-builder", "slide"));
 jest.mock("./slider", () =>
   createOverviewEntryMock("website-builder", "slider"),
 );
-jest.mock("./widget", () =>
-  createOverviewEntryMock("website-builder", "widget"),
+jest.mock("@sps/website-builder/models/widget/frontend/component", () =>
+  createModelComponentMock("widget"),
+);
+jest.mock("./widget/admin-v2-form", () =>
+  createModelComponentMock("widget-form"),
 );
 jest.mock("./button/admin-v2-form", () =>
   createModelComponentMock("button-form"),
@@ -160,6 +164,38 @@ describe("GIVEN: website-builder admin-v2 overview is mounted", () => {
     expect(queryByTestId(container, "table:buttons-array")).not.toBeNull();
     expect(queryByTestId(container, "table:button")).toBeNull();
     expect(queryByTestIdPrefix(container, "card:")).toBeNull();
+  });
+
+  test("mounts the protected slot only when the widget tab opens", () => {
+    const mounted = jest.fn();
+    function ProtectedWidgets() {
+      mounted();
+      return <div data-testid="protected-widgets" />;
+    }
+
+    act(() => {
+      root.render(
+        <Component
+          language="ru"
+          isServer={false}
+          url="/ru/admin/website-builder/widget"
+          protectedWidgets={<ProtectedWidgets />}
+        />,
+      );
+    });
+
+    expect(queryByTestId(container, "table:widget")).not.toBeNull();
+    expect(mounted).not.toHaveBeenCalled();
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Защищённые" }), {
+      button: 0,
+    });
+    expect(queryByTestId(container, "protected-widgets")).not.toBeNull();
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Публичные" }), {
+      button: 0,
+    });
+    expect(queryByTestId(container, "protected-widgets")).toBeNull();
   });
 
   /**

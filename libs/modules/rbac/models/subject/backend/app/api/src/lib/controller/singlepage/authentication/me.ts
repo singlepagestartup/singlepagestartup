@@ -11,6 +11,7 @@ export class Handler {
   }
 
   async execute(c: Context, next: any): Promise<Response> {
+    c.header("Cache-Control", "private, no-store");
     try {
       const token = authorization(c);
 

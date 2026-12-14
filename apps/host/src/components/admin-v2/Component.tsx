@@ -344,6 +344,13 @@ export function Component(props: IComponentProps) {
                 language={props.language}
                 url={props.url}
                 isServer={props.isServer}
+                protectedWidgets={
+                  <RbacModuleSubject
+                    variant="admin-v2-protected-widgets"
+                    language={props.language}
+                    isServer={false}
+                  />
+                }
               />
             </>
           )}

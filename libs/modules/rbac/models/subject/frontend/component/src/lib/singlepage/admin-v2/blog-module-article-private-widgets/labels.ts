@@ -16,6 +16,7 @@ const en = {
     "Couldn’t save changes. Check the role, title and text, then try again.",
   required:
     "Add text for each translation and enter a non-negative order number.",
+  textRequired: "Add text for each translation you want to save.",
   empty: "No private text blocks yet.",
   add: "New private block",
   edit: "Edit",
@@ -46,6 +47,7 @@ const ru: typeof en = {
   revoke: "Отозвать",
   failed: "Не удалось сохранить изменения. Проверьте роль, заголовок и текст.",
   required: "Заполните текст каждого перевода и укажите номер от нуля.",
+  textRequired: "Заполните текст переводов, которые хотите сохранить.",
   empty: "В статье пока нет приватных текстовых блоков.",
   add: "Новый приватный блок",
   edit: "Изменить",

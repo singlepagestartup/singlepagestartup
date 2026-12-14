@@ -43,6 +43,29 @@ export class Repository extends DatabaseRepository<typeof Table> {
     });
   }
 
+  privatePlacementsForWidget(widgetId: string) {
+    return this.withScope("private").find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "websiteBuilderModuleWidgetId",
+              method: "eq",
+              value: widgetId,
+            },
+          ],
+        },
+        orderBy: {
+          and: [
+            { column: "articleId", method: "asc" },
+            { column: "orderIndex", method: "asc" },
+            { column: "id", method: "asc" },
+          ],
+        },
+      },
+    });
+  }
+
   async deletePrivatePlacements(articleId: string, placementIds: string[]) {
     if (placementIds.length === 0) {
       return;

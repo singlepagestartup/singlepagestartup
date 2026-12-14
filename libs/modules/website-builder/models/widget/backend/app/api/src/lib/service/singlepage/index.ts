@@ -16,6 +16,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.findProtectedByIds(ids);
   }
 
+  listProtectedText(props: { search?: string; offset: number; limit: number }) {
+    return this.repository.listProtectedText(props);
+  }
+
   createProtectedText(
     data: Pick<typeof Table.$inferInsert, "title" | "description">,
   ) {
@@ -25,8 +29,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   updateProtectedText(
     id: string,
     data: Pick<typeof Table.$inferInsert, "title" | "description">,
+    expectedUpdatedAt?: Date,
   ) {
-    return this.repository.updateProtectedText(id, data);
+    return this.repository.updateProtectedText(id, data, expectedUpdatedAt);
   }
 
   protected override insert(data: Record<string, unknown>) {

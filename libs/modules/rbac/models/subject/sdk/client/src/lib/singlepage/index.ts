@@ -1,4 +1,5 @@
 "use client";
+import * as protectedWidgetAdmin from "./protected-widget-admin";
 import * as authorPublications from "./blog-module/publications";
 import {
   customerWork,
@@ -732,6 +733,7 @@ export type IResult = {
 
 export const api = {
   ...authorPublications,
+  ...protectedWidgetAdmin,
   customerWork,
   customerWorkAvailability,
   customerWorkForOrder,

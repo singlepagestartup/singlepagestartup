@@ -8,6 +8,7 @@ import { route as products } from "@sps/ecommerce/models/product/sdk/model";
 import {
   clientHost,
   blogArticlePrivateWidgetsPath,
+  protectedWidgetAdminPath,
   publicationProductsPath,
   publicationWorkspacePath,
   type IPublicationScope,
@@ -185,6 +186,7 @@ async function changeArticle(
     articleProducts,
     articleFiles,
     blogArticlePrivateWidgetsPath(id),
+    protectedWidgetAdminPath(),
   ]);
   return detail;
 }

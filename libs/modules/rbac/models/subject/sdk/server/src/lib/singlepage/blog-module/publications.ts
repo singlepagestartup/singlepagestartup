@@ -1,5 +1,4 @@
 import {
-  serverHost,
   publicationWorkspacePath,
   publicationProductsPath,
   publicationsPath,
@@ -15,12 +14,8 @@ import {
   type IPublicationProduct,
   type IPublicationProductsContext,
 } from "@sps/rbac/models/subject/sdk/model";
-import { type NextRequestOptions, responsePipe } from "@sps/shared-utils";
-
-export interface IRequest {
-  host?: string;
-  options?: Partial<NextRequestOptions>;
-}
+import { privateRequest as request, type IRequest } from "../private-request";
+export type { IRequest } from "../private-request";
 
 export interface ICreate<T> extends IRequest, IPublicationScope {
   data: T;
@@ -28,36 +23,6 @@ export interface ICreate<T> extends IRequest, IPublicationScope {
 
 export interface IEdit<T> extends ICreate<T> {
   articleId: string;
-}
-
-async function request<T>(
-  path: string,
-  { host = serverHost, options }: IRequest,
-  method: "GET" | "POST" | "PATCH" = "GET",
-  data?: unknown,
-): Promise<T> {
-  const headers = new Headers(options?.headers);
-  let body: FormData | string | undefined;
-  if (data instanceof FormData) {
-    headers.delete("Content-Type");
-    body = data;
-  } else if (data !== undefined) {
-    headers.set("Content-Type", "application/json");
-    body = JSON.stringify({ data });
-  }
-  const res = await fetch(`${host}${path}`, {
-    credentials: "include",
-    ...options,
-    headers,
-    method,
-    body,
-    redirect: "error",
-    cache: "no-store",
-    next: { ...options?.next, revalidate: 0 },
-  });
-  const result = await responsePipe<{ data: T }>({ res });
-  if (!result?.data) throw new Error("Missing publication response");
-  return result.data;
 }
 
 export function publicationWorkspace(props: IRequest & IPublicationSelection) {

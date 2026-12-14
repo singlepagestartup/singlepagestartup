@@ -129,6 +129,10 @@ const publications =
   "/api/rbac/subjects/aaaa/social-module/profiles/bbbb/publications";
 
 it.each([
+  [
+    "PATCH",
+    "/api/rbac/subjects/website-builder-module/protected-widgets/aabbcc",
+  ],
   ["POST", article + "/private-widgets"],
   ["POST", article + "/private-files"],
   ["POST", publications],

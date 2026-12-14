@@ -1175,6 +1175,32 @@ administrative Chat scope may read without joining. The target Profile must
 still belong to that Chat and each Source must belong to the target Profile.
 Membership denial is a permission error, rather than an expired session.
 
+### Protected Widget administration
+
+In Admin V2, open **Website Builder → Widget → Protected**. The Subject SDK
+lists protected text blocks at `GET /api/rbac/subjects/website-builder-module/protected-widgets`.
+Search by title or UUID. The list includes detached blocks. Open a row to
+load its text and Article IDs with `GET /{widgetId}` under the same route.
+`PATCH /{widgetId}` accepts a localized title, description and the record's
+`updatedAt` as `expectedUpdatedAt`. A stale version returns 409. The editor
+keeps the draft until the administrator chooses to reload or dismiss it.
+Changes preserve visibility, placements and grants. Author publications
+require a title and body for each translation with content.
+
+The API requires route permission, a live access token and a current admin
+role on every request. An operator secret alone grants no editing access.
+The [Startup service](backend/app/api/src/lib/service/startup/protected-widgets.ts)
+is the project extension point. Website Builder owns the protected data
+queries. Subject checks administration rights and loads placements from Blog.
+
+The API applies the HTTP response cache between global authorization and
+controller middleware. Subject excludes the session reader, the protected
+Widget editor and private Article reads before any cache lookup or write.
+This also covers routes that delegate authorization to the controller.
+The SDK requests fresh responses and the server sends `private, no-store`.
+Client queries include the current principal in their keys and discard
+inactive Widget results. A change refreshes the list and related Article reads.
+
 ### Private Article Widgets
 
 `GET /api/rbac/subjects/me/blog-module/articles/{articleId}/private-widgets`

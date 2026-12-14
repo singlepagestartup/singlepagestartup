@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, eq, exists } from "drizzle-orm";
+import { and, eq, exists, like, sql } from "drizzle-orm";
 import { signJwt } from "@sps/backend-utils";
 import { PrivateDirectory } from "@sps/providers-file-storage";
 import { Provider as KvProvider } from "@sps/providers-kv";
@@ -16,7 +16,10 @@ import {
 } from "@sps/shared-backend-database-config";
 import { Table as ArticleWidget } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 import { Table as Widget } from "@sps/website-builder/models/widget/backend/repository/database";
-import { blogArticlePrivateWidgetsPath } from "@sps/rbac/models/subject/sdk/model";
+import {
+  blogArticlePrivateWidgetsPath,
+  protectedWidgetAdminPath,
+} from "@sps/rbac/models/subject/sdk/model";
 import { Table as BroadcastMessage } from "@sps/broadcast/models/message/backend/repository/database";
 import { Table as BroadcastChannel } from "@sps/broadcast/models/channel/backend/repository/database";
 import { Table as BroadcastDelivery } from "@sps/broadcast/relations/channels-to-messages/backend/repository/database";
@@ -1125,14 +1128,14 @@ it("lets an active Blog administrator manage private files and exact read permis
   await expectPrivateDenial(firstPath, 404, secondReader.headers);
 });
 
-it("isolates each article's private widgets from public reads, other roles and stale responses", async () => {
+it("isolates each article's private widgets from public reads, other roles and stale responses during admin edits", async () => {
   const { subject, actor, assignRole, newRole } = fixtures();
   const { article } = subject.modules.blog;
   const { role } = subject.module;
   const { permission, rolesToPermissions } = role.module;
   const [adminRole] = await role.find(only("slug", "admin"));
   const admin = await actor("widget-admin");
-  await assignRole(admin.id, adminRole.id);
+  const adminGrant = await assignRole(admin.id, adminRole.id);
   const a = await actor("reader-a"),
     b = await actor("reader-b");
   const audience = await newRole(),
@@ -1141,6 +1144,13 @@ it("isolates each article's private widgets from public reads, other roles and s
   await assignRole(b.id, other.id);
   const host = getApiUrl();
   const db = getDrizzle({});
+  const fixtureTitle = `Subscriber section ${randomUUID()}`;
+  const removeWidget = async (id: string) => {
+    await db.delete(Widget).where(eq(Widget.id, id));
+    expect(
+      await db.select({ id: Widget.id }).from(Widget).where(eq(Widget.id, id)),
+    ).toEqual([]);
+  };
   const createArticle = async () => {
     const slug = `issue-489-widget-${randomUUID()}`;
     const item = await article.create({
@@ -1155,7 +1165,18 @@ it("isolates each article's private widgets from public reads, other roles and s
       const rows = await db
         .select({ id: ArticleWidget.websiteBuilderModuleWidgetId })
         .from(ArticleWidget)
-        .where(eq(ArticleWidget.articleId, item.id));
+        .innerJoin(
+          Widget,
+          eq(ArticleWidget.websiteBuilderModuleWidgetId, Widget.id),
+        )
+        .where(
+          and(
+            eq(ArticleWidget.articleId, item.id),
+            eq(ArticleWidget.variant, "private"),
+            eq(Widget.variant, "content-protected-rich"),
+            like(sql`${Widget.title}->>'en'`, `${fixtureTitle}%`),
+          ),
+        );
       for (const row of await permission.find(only("path", path))) {
         for (const link of await rolesToPermissions.find(
           only("permissionId", row.id),
@@ -1166,13 +1187,7 @@ it("isolates each article's private widgets from public reads, other roles and s
       }
       await removeRow(article, item.id);
       for (const row of rows) {
-        await db.delete(Widget).where(eq(Widget.id, row.id));
-        expect(
-          await db
-            .select({ id: Widget.id })
-            .from(Widget)
-            .where(eq(Widget.id, row.id)),
-        ).toHaveLength(0);
+        await removeWidget(row.id);
       }
     });
     return {
@@ -1191,7 +1206,7 @@ it("isolates each article's private widgets from public reads, other roles and s
     });
   const content = (marker: string, orderIndex = 1) => ({
     orderIndex,
-    title: { en: "Subscriber section" },
+    title: { en: fixtureTitle },
     description: {
       en: JSON.stringify({
         type: "doc",
@@ -1202,6 +1217,8 @@ it("isolates each article's private widgets from public reads, other roles and s
     },
   });
   const teaser = randomUUID();
+  const adminSearch = `${fixtureTitle} admin`;
+  const managedTitle = { en: `${adminSearch} linked`, ru: "" };
   const builder = subject.modules.websiteBuilder.widget;
   const intro = trackRow(
     builder,
@@ -1210,6 +1227,7 @@ it("isolates each article's private widgets from public reads, other roles and s
         slug: "issue-489-" + teaser,
         adminTitle: teaser,
         variant: "content-default",
+        title: { en: `${adminSearch} public` },
         description: content(teaser).description,
       },
     }),
@@ -1249,7 +1267,12 @@ it("isolates each article's private widgets from public reads, other roles and s
   expect(await read(a)).toEqual({ widgets: [], locked: false });
   const settings = await subjectApi.changeBlogArticlePrivateWidgets({
     ...first,
-    data: { action: "create", roleId: audience.id, ...content(marker) },
+    data: {
+      action: "create",
+      roleId: audience.id,
+      ...content(marker),
+      title: managedTitle,
+    },
   });
   const [{ placement, widget }] = settings.widgets;
   expect(settings.roles.map((r) => r.id)).toEqual([audience.id]);
@@ -1320,6 +1343,7 @@ it("isolates each article's private widgets from public reads, other roles and s
       action: "update",
       placementId: placement.id,
       ...content(revision, 2),
+      title: managedTitle,
     },
   });
   await subjectApi.changeBlogArticlePrivateWidgets({
@@ -1342,6 +1366,193 @@ it("isolates each article's private widgets from public reads, other roles and s
   });
   expect(await read(b)).toEqual(denied);
   expect(await read(a)).toEqual(updated);
+
+  const detachedMarker = randomUUID();
+  const detached = await builder.createProtectedText({
+    title: { en: "", ru: `${adminSearch} detached` },
+    description: content(detachedMarker).description,
+  });
+  cleanups.push(() => removeWidget(detached.id));
+  const adminRequest = { host, options: { headers: admin.headers } };
+  const adminListPath = `${protectedWidgetAdminPath()}?${new URLSearchParams({ search: adminSearch })}`;
+  const adminDetailPath = protectedWidgetAdminPath(widget.id);
+  const detail = (widgetId: string) =>
+    subjectApi.protectedWidgetAdminDetail({ ...adminRequest, widgetId });
+  const [list, linked, unlinked] = await Promise.all([
+    subjectApi.protectedWidgetAdminList({
+      ...adminRequest,
+      search: adminSearch,
+    }),
+    detail(widget.id),
+    detail(detached.id),
+  ]);
+  expect(list.total).toBe(2);
+  expect(list.items).toHaveLength(2);
+  expect(list.items).toEqual(
+    expect.arrayContaining(
+      [linked, unlinked].map(({ id, title, updatedAt }) => ({
+        id,
+        title,
+        updatedAt,
+      })),
+    ),
+  );
+  expect(
+    await subjectApi.protectedWidgetAdminList({
+      ...adminRequest,
+      search: adminSearch,
+      offset: 1,
+      limit: 1,
+    }),
+  ).toEqual({ items: list.items.slice(1), total: 2 });
+  expect(linked).toEqual({
+    id: widget.id,
+    title: managedTitle,
+    description: { ...content(revision).description, ru: "" },
+    updatedAt: expect.any(String),
+    placements: [
+      { id: placement.id, articleId: first.articleId, orderIndex: 2 },
+    ],
+  });
+  expect(unlinked).toEqual({
+    id: detached.id,
+    title: detached.title,
+    description: detached.description,
+    updatedAt: expect.any(String),
+    placements: [],
+  });
+
+  const expectUncached = async (url: string, init: RequestInit) => {
+    const result = await expectStatus(url, 200, init);
+    expect(result.headers.get("cache-control")).toBe("private, no-store");
+    expect(result.headers.get("x-sps-cache")).not.toBe("hit");
+    return JSON.parse(result.body);
+  };
+  for (const [url, expected] of [
+    [adminListPath, list],
+    [adminDetailPath, linked],
+  ] as const) {
+    const response = await expectUncached(url, { headers: admin.headers });
+    expect(response).toEqual({ data: expected });
+    expect(await expectUncached(url, { headers: admin.headers })).toEqual(
+      response,
+    );
+  }
+  expect(
+    await expectUncached("/api/rbac/subjects/authentication/me", {
+      headers: admin.headers,
+    }),
+  ).toMatchObject({
+    data: { id: admin.id, authenticated: true },
+  });
+
+  const newMarker = randomUUID();
+  const changes = {
+    title: { en: `${adminSearch} edited`, ru: "" },
+    description: { ...content(newMarker).description, ru: "" },
+  };
+  const save = (widgetId: string, expectedUpdatedAt: string) =>
+    subjectApi.updateProtectedWidgetAdmin({
+      ...adminRequest,
+      widgetId,
+      data: { ...changes, expectedUpdatedAt },
+    });
+  const expectAdminDenial = async (
+    statuses: number[],
+    expectedUpdatedAt: string,
+    headers?: Record<string, string>,
+  ) => {
+    const responses = await Promise.all([
+      request(adminListPath, { headers }),
+      request(adminDetailPath, { headers }),
+      request(adminDetailPath, {
+        method: "PATCH",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          data: {
+            ...changes,
+            description: content(randomUUID()).description,
+            expectedUpdatedAt,
+          },
+        }),
+      }),
+    ]);
+    for (const response of responses) {
+      const body = await response.text();
+      expect(statuses).toContain(response.status);
+      expect(response.headers.get("x-sps-cache")).not.toBe("hit");
+      expect(JSON.parse(body)).not.toHaveProperty("data");
+      for (const value of [
+        detached.id,
+        managedTitle.en,
+        revision,
+        detachedMarker,
+        newMarker,
+      ]) {
+        expect(body).not.toContain(value);
+      }
+    }
+  };
+  const guest = await actor("widget-guest", "anonymous");
+  await expectAdminDenial([401, 403], linked.updatedAt);
+  await expectAdminDenial([401, 403], linked.updatedAt, guest.headers);
+  await expectAdminDenial([403], linked.updatedAt, a.headers);
+  await expectAdminDenial([401], linked.updatedAt, operatorHeaders());
+  await expectAdminDenial([403], linked.updatedAt, {
+    ...operatorHeaders(),
+    ...a.headers,
+  });
+  expect(await detail(widget.id)).toEqual(linked);
+  await expect(detail(intro.id)).rejects.toMatchObject({ status: 404 });
+  await expect(save(intro.id, linked.updatedAt)).rejects.toMatchObject({
+    status: 404,
+  });
+
+  const saved = await save(widget.id, linked.updatedAt);
+  expect(saved).toEqual({
+    ...linked,
+    ...changes,
+    updatedAt: expect.any(String),
+  });
+  expect(Date.parse(saved.updatedAt)).toBeGreaterThan(
+    Date.parse(linked.updatedAt),
+  );
+  await expect(save(widget.id, linked.updatedAt)).rejects.toMatchObject({
+    status: 409,
+  });
+  expect(await detail(widget.id)).toEqual(saved);
+  expect(
+    await expectUncached(protectedWidgetAdminPath(detached.id), {
+      method: "PATCH",
+      headers: { ...admin.headers, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        data: { ...changes, expectedUpdatedAt: unlinked.updatedAt },
+      }),
+    }),
+  ).toEqual({
+    data: { ...unlinked, ...changes, updatedAt: expect.any(String) },
+  });
+  const afterEdit = await read(a);
+  expect(afterEdit.widgets.map((entry) => entry.placement)).toEqual(
+    updated.widgets.map((entry) => entry.placement),
+  );
+  expect(
+    afterEdit.widgets.find((entry) => entry.widget.id === widget.id)?.widget,
+  ).toMatchObject({
+    ...changes,
+    variant: "content-protected-rich",
+  });
+  expect(await read(b)).toEqual(denied);
+  for (const id of [widget.id, detached.id]) {
+    const { body } = await expectStatus(
+      `/api/website-builder/widgets/${id}`,
+      404,
+    );
+    expect(body).not.toContain(newMarker);
+  }
+  await removeRow(subject.module.subjectsToRoles, adminGrant.id);
+  await expectAdminDenial([403], saved.updatedAt, admin.headers);
+  expect(await read(a)).toEqual(afterEdit);
   await removeRow(subject.module.subjectsToRoles, member.id);
   expect(await read(a)).toEqual(denied);
 });

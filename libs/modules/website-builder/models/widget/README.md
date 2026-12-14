@@ -27,6 +27,12 @@ writes and dumps. Standard seeds skip snapshots with this variant. Create and
 edit the block through its owning editor. The Widget stays protected after a
 placement is removed or its Article is deleted.
 
+In Admin V2, open **Website Builder → Widget → Protected** to find a block by
+title or UUID. The editor shows its Article IDs and lets administrators
+update the title and rich text, including for blocks without a placement.
+The Host supplies the [Subject editor](../../../rbac/models/subject/README.md#protected-widget-administration)
+through a slot. The ordinary Widget API always keeps its public scope.
+
 This protection covers the text stored on the Widget. Referenced resources
 keep their own access rules. Use private File Storage for video and downloads.
 

@@ -26,6 +26,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.privatePlacements(articleId);
   }
 
+  privatePlacementsForWidget(widgetId: string) {
+    return this.repository.privatePlacementsForWidget(widgetId);
+  }
+
   async privateWidgets(placements: Array<typeof Table.$inferSelect>) {
     const widgets = await this.modules.websiteBuilder.widget.findProtectedByIds(
       placements.map(

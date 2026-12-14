@@ -20,22 +20,14 @@ export async function action(props: IProps): Promise<IResult> {
 
   const { options, host = serverHost } = props;
 
-  const noCache = process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD;
-  const cacheControlOptions: NextRequestOptions["headers"] = noCache
-    ? { "Cache-Control": "no-store" }
-    : {};
-
+  const headers = new Headers(options?.headers);
+  headers.set("Cache-Control", "no-store");
   const requestOptions: NextRequestOptions = {
     credentials: "include",
     ...options,
-    headers: {
-      ...cacheControlOptions,
-      ...options?.headers,
-    },
-    next: {
-      tags: [route],
-      ...options?.next,
-    },
+    headers,
+    cache: "no-store",
+    next: { ...options?.next, revalidate: 0 },
   };
 
   const res = await fetch(`${host}${route}/authentication/me`, requestOptions);

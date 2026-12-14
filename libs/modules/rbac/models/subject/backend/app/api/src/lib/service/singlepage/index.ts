@@ -73,6 +73,7 @@ import { Service as AuthorPublications } from "../startup/blog/article/publicati
 import { Service as AuthorPublicationProducts } from "../startup/ecommerce/publication-products";
 import { Service as BlogArticlePrivateFiles } from "../startup/blog/article/private-files";
 import { Service as BlogArticlePrivateWidgets } from "../startup/blog/article/private-widgets";
+import { Service as ProtectedWidgets } from "../startup/protected-widgets";
 import { Service as BlogArticleCreate } from "../startup/blog/article/create";
 import { Service as RoleRevocation } from "../startup/ecommerce/order/role-revocation";
 import type { IArticleCreateInput } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-create";
@@ -208,6 +209,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get blogArticlePrivateWidgets() {
     return new BlogArticlePrivateWidgets(this);
+  }
+
+  get protectedWidgets() {
+    return new ProtectedWidgets(this);
   }
 
   get protectedContent() {

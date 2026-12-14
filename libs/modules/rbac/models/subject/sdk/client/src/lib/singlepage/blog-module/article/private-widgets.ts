@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { usePrivateWidgetRead } from "../../private-widget-query";
 import { route as permissions } from "@sps/rbac/models/permission/sdk/model";
 import { route as grants } from "@sps/rbac/relations/roles-to-permissions/sdk/model";
 import {
-  articleAccessTopics,
+  protectedWidgetAdminPath,
   clientHost,
   blogArticlePrivateWidgetsPath,
   blogArticlePrivateWidgetSettingsPath,
@@ -16,7 +15,6 @@ import {
   consistencyQueryKey,
   invalidateRouteQueries,
   queryClient,
-  subscription,
 } from "@sps/shared-frontend-client-api";
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
 
@@ -28,27 +26,6 @@ export interface IChangeProps extends IProps {
   data: IArticlePrivateWidgetChange;
 }
 
-function usePrivateArticleRead<T>(
-  path: string,
-  read: (signal: AbortSignal) => Promise<T>,
-) {
-  useEffect(() => subscription(path, queryClient), [path]);
-  return useQuery<T>(
-    {
-      queryKey: consistencyQueryKey(path, undefined, clientHost),
-      gcTime: 0,
-      retry: false,
-      refetchOnMount: "always",
-      refetchOnWindowFocus: "always",
-      meta: {
-        topics: articleAccessTopics,
-      },
-      queryFn: ({ signal }) => read(signal),
-    },
-    queryClient,
-  );
-}
-
 function requestProps(articleId: string, signal?: AbortSignal) {
   return {
     articleId,
@@ -58,14 +35,14 @@ function requestProps(articleId: string, signal?: AbortSignal) {
 }
 
 export function blogArticlePrivateWidgets({ articleId }: IProps) {
-  return usePrivateArticleRead(
+  return usePrivateWidgetRead(
     blogArticlePrivateWidgetsPath(articleId),
     (signal) => api.blogArticlePrivateWidgets(requestProps(articleId, signal)),
   );
 }
 
 export function blogArticlePrivateWidgetSettings({ articleId }: IProps) {
-  return usePrivateArticleRead(
+  return usePrivateWidgetRead(
     blogArticlePrivateWidgetSettingsPath(articleId),
     (signal) =>
       api.blogArticlePrivateWidgetSettings(requestProps(articleId, signal)),
@@ -93,9 +70,13 @@ export async function changeBlogArticlePrivateWidgets({
   if (queryClient.getQueryState(queryKey))
     queryClient.setQueryData(queryKey, result);
   await Promise.all(
-    [path, blogArticlePrivateWidgetsPath(articleId), permissions, grants].map(
-      (route) => invalidateRouteQueries(queryClient, route),
-    ),
+    [
+      path,
+      blogArticlePrivateWidgetsPath(articleId),
+      protectedWidgetAdminPath(),
+      permissions,
+      grants,
+    ].map((route) => invalidateRouteQueries(queryClient, route)),
   );
   return result;
 }

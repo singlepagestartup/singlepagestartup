@@ -2,8 +2,7 @@
 
 import { memo, useCallback, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { Button, Input } from "@sps/shared-ui-shadcn";
-import { FormField } from "@sps/ui-adapter";
+import { Button } from "@sps/shared-ui-shadcn";
 import { Component as Role } from "@sps/rbac/models/role/frontend/component";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type {
@@ -11,6 +10,7 @@ import type {
   IArticlePrivateWidgetSettings,
 } from "@sps/rbac/models/subject/sdk/model";
 import { labels } from "./labels";
+import { PrivateWidgetEditor } from "./PrivateWidgetEditor";
 
 interface IProps {
   language: string;
@@ -36,132 +36,30 @@ function Editor({
   close,
 }: IEditorProps) {
   const text = labels(language);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const form = useForm({
-    defaultValues: {
-      title: {
-        ru: entry?.widget.title?.ru ?? "",
-        en: entry?.widget.title?.en ?? "",
-      },
-      description: {
-        ru: entry?.widget.description?.ru ?? "",
-        en: entry?.widget.description?.en ?? "",
-      },
-      orderIndex: entry?.placement.orderIndex ?? orderIndex,
-    },
-  });
-  const languages =
-    language === "ru" ? (["ru", "en"] as const) : (["en", "ru"] as const);
-  const [locale, setLocale] = useState<"en" | "ru">(
-    entry &&
-      !entry.widget.description?.[languages[0]] &&
-      entry.widget.description?.[languages[1]]
-      ? languages[1]
-      : languages[0],
-  );
-  async function save() {
-    const values = form.getValues();
-    const title: Record<string, string> = {};
-    const description: Record<string, string> = {};
-    for (const code of languages) {
-      const heading = values.title[code]?.trim();
-      const body = values.description[code]?.trim();
-      if (!heading && !body) continue;
-      if (!body) {
-        setLocale(code);
-        setError(text.required);
-        return;
-      }
-      if (heading) title[code] = heading;
-      description[code] = body;
-    }
-    if (
-      !Object.keys(description).length ||
-      !Number.isSafeInteger(values.orderIndex) ||
-      values.orderIndex < 0
-    ) {
-      setError(text.required);
-      return;
-    }
-    setError("");
-    setSaving(true);
-    const content = { title, description, orderIndex: values.orderIndex };
-    try {
-      await api.changeBlogArticlePrivateWidgets({
-        articleId,
-        data: entry
-          ? { action: "update", placementId: entry.placement.id, ...content }
-          : { action: "create", roleId, ...content },
-      });
-      close();
-    } catch {
-      setError(text.failed);
-    } finally {
-      setSaving(false);
-    }
-  }
-
   return (
-    <fieldset disabled={saving} className="space-y-4 rounded-md border p-3">
-      <legend className="px-1 text-sm font-medium">
-        {entry ? text.edit : text.add}
-      </legend>
-      <div className="flex gap-2">
-        {languages.map((code) => (
-          <Button
-            type="button"
-            size="sm"
-            key={code}
-            variant={locale === code ? "default" : "outline"}
-            aria-pressed={locale === code}
-            onClick={() => setLocale(code)}
-          >
-            {code.toUpperCase()}
-          </Button>
-        ))}
-      </div>
-      <div key={locale} className="space-y-3">
-        <FormField
-          ui="shadcn"
-          type="text"
-          name={`title.${locale}`}
-          label={text.heading}
-          form={form}
-          placeholder={text.heading}
-        />
-        <FormField
-          ui="shadcn"
-          type="tiptap"
-          name={`description.${locale}`}
-          label={text.text}
-          form={form}
-          placeholder={text.text}
-        />
-      </div>
-      <label className="block space-y-2 text-sm font-medium">
-        <span>{text.order}</span>
-        <Input
-          type="number"
-          min={0}
-          step={1}
-          {...form.register("orderIndex", { valueAsNumber: true })}
-        />
-      </label>
-      {error ? <p role="alert">{error}</p> : null}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          disabled={saving || (!entry && !roleId)}
-          onClick={save}
-        >
-          {saving ? text.saving : entry ? text.save : text.create}
-        </Button>
-        <Button type="button" variant="outline" onClick={close}>
-          {text.cancel}
-        </Button>
-      </div>
-    </fieldset>
+    <PrivateWidgetEditor
+      language={language}
+      content={entry?.widget}
+      orderIndex={entry?.placement.orderIndex ?? orderIndex}
+      legend={entry ? text.edit : text.add}
+      saveLabel={entry ? text.save : text.create}
+      saveDisabled={!entry && !roleId}
+      close={close}
+      onSave={async (content, orderIndex) => {
+        await api.changeBlogArticlePrivateWidgets({
+          articleId,
+          data: entry
+            ? {
+                action: "update",
+                placementId: entry.placement.id,
+                ...content,
+                orderIndex,
+              }
+            : { action: "create", roleId, ...content, orderIndex },
+        });
+        close();
+      }}
+    />
   );
 }
 
