@@ -5,6 +5,11 @@ import { memo, useCallback } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
+import { privatePublicationArticleVariant } from "@sps/blog/models/article/sdk/model";
+import { articleAccessTopics } from "@sps/rbac/models/subject/sdk/model";
+import { Component as ArticleProducts } from "@sps/blog/relations/articles-to-ecommerce-module-products/frontend/component";
+import { publicationAccessProductVariant } from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
+import { Component as Product } from "@sps/ecommerce/models/product/frontend/component";
 import { Component as BlogModuleArticle } from "@sps/blog/models/article/frontend/component";
 import { Component as BlogModuleArticlesToWebsiteBuilderModuleWidgets } from "@sps/blog/relations/articles-to-website-builder-module-widgets/frontend/component";
 import { Component as BlogModuleArticlesToFileStorageModuleFiles } from "@sps/blog/relations/articles-to-file-storage-module-files/frontend/component";
@@ -21,7 +26,16 @@ import { PrivateArticleFile } from "./PrivateArticleFile";
 export default function Client(props: IComponentProps) {
   const articleId = props.blogModuleArticle.id;
   const { language } = props;
-  const widgets = <LockedContent language={language} />;
+  const managed =
+    props.blogModuleArticle.variant === privatePublicationArticleVariant;
+  const widgets = (
+    <LockedContent
+      articleId={articleId}
+      language={language}
+      managed={managed}
+      guest
+    />
+  );
   return (
     <Subject
       language={language}
@@ -59,6 +73,7 @@ export default function Client(props: IComponentProps) {
           >
             {({ data: placements }) => (
               <ArticleFiles
+                managed={managed}
                 articleId={articleId}
                 language={language}
                 subjectId={data.id}
@@ -75,6 +90,7 @@ export default function Client(props: IComponentProps) {
 }
 
 interface IArticleFilesProps {
+  managed: boolean;
   articleId: string;
   language: string;
   subjectId: string;
@@ -93,6 +109,7 @@ function ArticleFiles(props: IArticleFilesProps) {
             target: ["files", fileId],
             signal,
           }),
+        meta: { topics: articleAccessTopics },
         gcTime: 0,
         retry: false,
       })),
@@ -124,6 +141,7 @@ function ArticleFiles(props: IArticleFilesProps) {
       files={files}
       widgets={
         <ArticleWidgets
+          managed={props.managed}
           articleId={props.articleId}
           language={props.language}
           showLocked={!files.length && !loading}
@@ -164,24 +182,116 @@ const AuthorizedFile = memo(function AuthorizedFile(
 });
 
 interface IArticleWidgetsProps {
+  managed: boolean;
   articleId: string;
   language: string;
   showLocked: boolean;
 }
 
-function LockedContent({ language }: { language: string }) {
-  return (
+interface ILockedContentProps {
+  managed: boolean;
+  language: string;
+  articleId: string;
+  guest?: boolean;
+}
+
+function LockedContent({
+  articleId,
+  language,
+  guest,
+  managed,
+}: ILockedContentProps) {
+  if (!managed)
+    return (
+      <BlogModuleArticle
+        isServer={false}
+        variant="private-content-default"
+        language={language}
+        access="locked"
+        actionHref={`/${language}/ecommerce`}
+      />
+    );
+  const fallback = (
     <BlogModuleArticle
       isServer={false}
       variant="private-content-default"
       language={language}
-      access="locked"
-      actionHref={`/${language}/ecommerce`}
+      access={guest ? "guest" : "locked"}
+      actionHref={
+        guest
+          ? `/${language}/rbac/subject/authentication/select-method`
+          : undefined
+      }
     />
+  );
+  return (
+    <ArticleProducts
+      variant="find"
+      isServer={false}
+      language={language}
+      apiProps={{
+        params: {
+          filters: {
+            and: [
+              { column: "articleId", method: "eq", value: articleId },
+              {
+                column: "variant",
+                method: "eq",
+                value: publicationAccessProductVariant,
+              },
+            ],
+          },
+        },
+      }}
+    >
+      {({ data }) => {
+        const productId =
+          data?.length === 1 && data[0].ecommerceModuleProductId;
+        if (!productId) return fallback;
+        return (
+          <Product
+            variant="find"
+            isServer={false}
+            language={language}
+            apiProps={{
+              params: {
+                filters: {
+                  and: [{ column: "id", method: "eq", value: productId }],
+                },
+              },
+            }}
+          >
+            {({ data: products }) => {
+              const product = products?.find((item) => item.id === productId);
+              if (!product?.slug) return fallback;
+              return (
+                <BlogModuleArticle
+                  isServer={false}
+                  variant="private-content-default"
+                  language={language}
+                  access="locked"
+                  actionHref={`/${language}/ecommerce/products/${encodeURIComponent(product.slug)}`}
+                  actionLabel={
+                    product.type === "subscription"
+                      ? language === "ru"
+                        ? "Оформить подписку"
+                        : "Subscribe"
+                      : language === "ru"
+                        ? "Купить доступ"
+                        : "Buy access"
+                  }
+                />
+              );
+            }}
+          </Product>
+        );
+      }}
+    </ArticleProducts>
   );
 }
 
 function ArticleWidgets({
+  managed,
   articleId,
   language,
   showLocked,
@@ -200,7 +310,13 @@ function ArticleWidgets({
         ? blocks.error.status
         : undefined;
     if (status === 401 || status === 403 || status === 404)
-      return showLocked ? <LockedContent language={language} /> : null;
+      return showLocked ? (
+        <LockedContent
+          articleId={articleId}
+          language={language}
+          managed={managed}
+        />
+      ) : null;
     return (
       <BlogModuleArticle
         isServer={false}
@@ -213,7 +329,11 @@ function ArticleWidgets({
   }
   if (blocks.data.locked || !blocks.data.widgets.length)
     return blocks.data.locked || showLocked ? (
-      <LockedContent language={language} />
+      <LockedContent
+        articleId={articleId}
+        language={language}
+        managed={managed}
+      />
     ) : null;
   return blocks.data.widgets.map(({ placement, widget }) => (
     <BlogModuleArticlesToWebsiteBuilderModuleWidgets

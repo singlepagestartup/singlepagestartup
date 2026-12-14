@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { route as permissions } from "@sps/rbac/models/permission/sdk/model";
 import { route as grants } from "@sps/rbac/relations/roles-to-permissions/sdk/model";
 import {
+  articleAccessTopics,
   clientHost,
   blogArticlePrivateWidgetsPath,
   blogArticlePrivateWidgetSettingsPath,
@@ -40,14 +41,7 @@ function usePrivateArticleRead<T>(
       refetchOnMount: "always",
       refetchOnWindowFocus: "always",
       meta: {
-        topics: [
-          "blog.articles-to-website-builder-module-widgets",
-          "website-builder.widgets",
-          "rbac.subjects-to-roles",
-          "rbac.roles-to-permissions",
-          "rbac.permissions",
-          "rbac.roles",
-        ],
+        topics: articleAccessTopics,
       },
       queryFn: ({ signal }) => read(signal),
     },

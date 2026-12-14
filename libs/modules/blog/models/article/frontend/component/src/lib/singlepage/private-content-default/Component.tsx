@@ -53,9 +53,17 @@ export function Component(props: IComponentProps) {
                 ? ru
                   ? "Попробуйте проверить доступ ещё раз."
                   : "Try checking your access again."
-                : ru
-                  ? "Чтобы открыть продолжение, войдите в аккаунт с доступом или выберите предложение."
-                  : "Sign in with an account that has access or choose an offer to continue."}
+                : props.access === "guest"
+                  ? ru
+                    ? "Войдите в аккаунт, которому предоставлен доступ."
+                    : "Sign in with an account that has access."
+                  : !props.actionHref
+                    ? ru
+                      ? "Автор ограничил доступ к продолжению."
+                      : "The author has restricted access to this content."
+                    : ru
+                      ? "Чтобы открыть продолжение, войдите в аккаунт с доступом или выберите предложение."
+                      : "Sign in with an account that has access or choose an offer to continue."}
             </p>
             {props.access === "error" ? (
               <button
@@ -65,24 +73,25 @@ export function Component(props: IComponentProps) {
               >
                 {ru ? "Повторить" : "Try again"}
               </button>
-            ) : (
+            ) : props.actionHref ? (
               <a
                 href={props.actionHref}
                 className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
               >
-                {props.access === "guest"
-                  ? ru
-                    ? "Войти"
-                    : "Sign in to continue"
-                  : props.access === "expired"
+                {props.actionLabel ??
+                  (props.access === "guest"
                     ? ru
-                      ? "Продлить подписку"
-                      : "Renew subscription"
-                    : ru
-                      ? "Варианты доступа"
-                      : "View options"}
+                      ? "Войти"
+                      : "Sign in to continue"
+                    : props.access === "expired"
+                      ? ru
+                        ? "Продлить подписку"
+                        : "Renew subscription"
+                      : ru
+                        ? "Варианты доступа"
+                        : "View options")}
               </a>
-            )}
+            ) : null}
           </div>
         </div>
       )}

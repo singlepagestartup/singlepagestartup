@@ -1,4 +1,5 @@
 "use client";
+import * as authorPublications from "./blog-module/publications";
 import {
   customerWork,
   customerWorkAvailability,
@@ -722,6 +723,7 @@ export type IResult = {
 };
 
 export const api = {
+  ...authorPublications,
   customerWork,
   customerWorkAvailability,
   customerWorkForOrder,

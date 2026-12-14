@@ -1,3 +1,5 @@
+import { Handler as AuthorPublications } from "./blog/article/publications";
+import { Handler as AuthorPublicationProducts } from "./ecommerce-module/publication-products";
 import { Handler as BlogArticlePrivateFiles } from "./blog/article/private-files";
 import { Handler as BlogArticlePrivateWidgets } from "./blog/article/private-widgets";
 import { RequestBodyFitsUploadLimit } from "@sps/file-storage/models/file/backend/app/middlewares";
@@ -167,7 +169,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       authenticationMe: (props) => this.service.authenticationMe(props),
       isAdmin: (subjectId) => this.service.isAdmin(subjectId),
     });
-    const crmSignedInSubject = new RequestSignedInSubject().init({
+    const signedInSubject = new RequestSignedInSubject().init({
       getSubjectId: (token) =>
         this.service.isAuthorizedService.getSubjectId(token),
       isAuthenticated: async (subjectId) =>
@@ -175,6 +177,10 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           (await this.service.authenticationMe({ subjectId }))?.authenticated,
         ),
     });
+    const crmSignedInSubject = signedInSubject;
+    const profilePath = "/:id/social-module/profiles/:profileId";
+    const publications = profilePath + "/publications";
+    const publicationProducts = profilePath + "/publication-products";
     const crmStores = {
       method: "GET" as const,
       path: "/:id/crm-module/workspace/stores",
@@ -529,6 +535,59 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
             c,
           ),
         middlewares: [crmSignedInSubject],
+      },
+      {
+        method: "GET",
+        path: "/:id/blog-module/publications",
+        handler: (c) =>
+          new AuthorPublications(this.service.authorPublications).workspace(c),
+        middlewares: [signedInSubject],
+      },
+      {
+        method: "POST",
+        path: publications,
+        handler: (c) =>
+          new AuthorPublications(this.service.authorPublications).create(c),
+        middlewares: [signedInSubject],
+      },
+      {
+        method: "PATCH",
+        path: publications + "/:articleId",
+        handler: (c) =>
+          new AuthorPublications(this.service.authorPublications).update(c),
+        middlewares: [signedInSubject],
+      },
+      {
+        method: "POST",
+        path: publications + "/:articleId/widgets",
+        handler: (c) =>
+          new AuthorPublications(this.service.authorPublications).widget(c),
+        middlewares: [signedInSubject],
+      },
+      {
+        method: "POST",
+        path: publications + "/:articleId/files",
+        handler: (c) =>
+          new AuthorPublications(this.service.authorPublications).file(c),
+        middlewares: [signedInSubject, new RequestBodyFitsUploadLimit().init()],
+      },
+      {
+        method: "GET",
+        path: publicationProducts,
+        handler: (c) =>
+          new AuthorPublicationProducts(
+            this.service.authorPublicationProducts,
+          ).list(c),
+        middlewares: [signedInSubject],
+      },
+      {
+        method: "POST",
+        path: publicationProducts,
+        handler: (c) =>
+          new AuthorPublicationProducts(
+            this.service.authorPublicationProducts,
+          ).create(c),
+        middlewares: [signedInSubject],
       },
       {
         method: "GET",

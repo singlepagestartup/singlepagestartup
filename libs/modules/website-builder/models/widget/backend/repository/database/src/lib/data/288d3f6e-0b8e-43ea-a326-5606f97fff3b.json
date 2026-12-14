@@ -1,0 +1,16 @@
+{
+  "title": {
+    "en": "New article",
+    "ru": "Новая статья"
+  },
+  "subtitle": {},
+  "description": {},
+  "anchor": null,
+  "className": null,
+  "id": "288d3f6e-0b8e-43ea-a326-5606f97fff3b",
+  "createdAt": "2026-12-14T14:51:23.473Z",
+  "updatedAt": "2026-12-14T14:51:23.473Z",
+  "variant": "content-ecommerce-default",
+  "adminTitle": "Author · New article",
+  "slug": "subject-publications-new-presentation"
+}

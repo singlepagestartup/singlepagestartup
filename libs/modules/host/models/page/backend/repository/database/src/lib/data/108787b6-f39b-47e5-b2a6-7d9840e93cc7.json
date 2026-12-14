@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Edit article",
+        "ru": "Редактирование статьи"
+      }
+    }
+  },
+  "id": "108787b6-f39b-47e5-b2a6-7d9840e93cc7",
+  "title": "Edit article",
+  "url": "/rbac/subjects/publications/[social.profiles.id]/edit/[blog.articles.id]",
+  "slug": "subject-publications-edit",
+  "description": "Description",
+  "createdAt": "2026-12-14T14:51:23.877Z",
+  "updatedAt": "2026-12-14T14:51:23.877Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Author · Edit article"
+}

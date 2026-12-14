@@ -71,6 +71,10 @@ import {
 import { Component as SubjectOverviewDefault } from "./subject/overview/default";
 import { Component as SubjectListDefault } from "./subject/list/default";
 
+import { Component as SubjectMeBlogModulePublicationWorkspace } from "./subject/me/blog-module/article/publication/workspace";
+import { Component as SubjectMeBlogModulePublicationEditor } from "./subject/me/blog-module/article/publication/editor";
+import { Component as SubjectMeBlogModulePublicationProducts } from "./subject/me/blog-module/article/publication/products";
+
 export const variants = {
   "subject-me-wallet-accounts": SubjectMeWalletAccounts,
   "subject-ecommerce-module-service-list-default": ServiceListDefault,
@@ -117,6 +121,12 @@ export const variants = {
     SubjectMeEcommerceModuleOfferCreate,
   hidden: Hidden,
   "subject-me-blog-module-article-create": SubjectMeBlogModuleArticleCreate,
+  "subject-me-blog-module-publication-workspace":
+    SubjectMeBlogModulePublicationWorkspace,
+  "subject-me-blog-module-publication-editor":
+    SubjectMeBlogModulePublicationEditor,
+  "subject-me-blog-module-publication-products":
+    SubjectMeBlogModulePublicationProducts,
   "subject-me-crm-module-form-request-create":
     SubjectMeCrmModuleFormRequestCreate,
   "subject-me-social-module-profile-chat-overview-default":

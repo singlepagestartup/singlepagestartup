@@ -4,6 +4,8 @@ import { compileTariffFormula } from "@sps/backend-utils";
 import type { FindServiceProps } from "@sps/shared-backend-api";
 import { internationalization } from "@sps/shared-configuration";
 import { getLocalizedText } from "@sps/shared-utils/localized-text";
+import { publicationProductVariant } from "@sps/social/relations/profiles-to-ecommerce-module-products/sdk/model";
+import type { IPublicationProductInterval } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-publication-products";
 import {
   catalogCreateOfferSchema,
   catalogMutationSchema,
@@ -485,6 +487,22 @@ export class Service {
     }
   }
 
+  private async isPublicationProduct(productId: string) {
+    const links = await this.find("profiles-to-ecommerce-module-products", {
+      ecommerceModuleProductId: productId,
+      variant: publicationProductVariant,
+    });
+    return links.length > 0;
+  }
+
+  private async assertProductSupportsNewOffer(productId: string) {
+    if (await this.isPublicationProduct(productId)) {
+      throw new Error(
+        "Permission error. Publication products only use their original store offer",
+      );
+    }
+  }
+
   protected async attributeOwners(attributeId: string) {
     const scopes: { type: "store" | "product" | "offer"; id: string }[] = [];
     for (const [relation, column, type] of [
@@ -667,6 +685,20 @@ export class Service {
           );
         }
       }
+      if (
+        props.entity === "products" &&
+        previous &&
+        !admin &&
+        (props.method === "DELETE" ||
+          ["slug", "type", "kind"].some(
+            (field) => data[field] !== previous[field],
+          )) &&
+        (await this.isPublicationProduct(previous.id))
+      ) {
+        throw new Error(
+          "Permission error. Publication product identity and payment type are fixed",
+        );
+      }
       return;
     }
     if (props.entity === "attribute-keys") {
@@ -734,6 +766,9 @@ export class Service {
         );
       }
       await this.record("products", String(data.productId));
+      if (creating) {
+        await this.assertProductSupportsNewOffer(String(data.productId));
+      }
       return;
     }
     if (props.entity === "stores-to-products-to-stores-to-products") {
@@ -1485,6 +1520,19 @@ export class Service {
     );
   }
 
+  createProductInterval(
+    productId: string,
+    interval: IPublicationProductInterval,
+  ) {
+    return this.createAttribute(
+      { type: "product", id: productId },
+      "interval",
+      "string",
+      "interval",
+      interval,
+    );
+  }
+
   private catalogName(record: IRecord, language: string) {
     const { title, adminTitle, slug, id } = record;
     const translations =
@@ -1606,6 +1654,22 @@ export class Service {
     );
   }
 
+  private offerCreationKeys(subjectId: string) {
+    return [
+      "ecommerce-catalog",
+      "attribute-keys",
+      "subjects-to-ecommerce-module-stores",
+      `subject:${subjectId}`,
+    ];
+  }
+
+  withOfferCreationLock<T>(subjectId: string, operation: () => Promise<T>) {
+    return this.dependencies.repository.withCatalogLock(
+      this.offerCreationKeys(subjectId),
+      operation,
+    );
+  }
+
   async createOffer(props: {
     subjectId: string;
     data: ICatalogCreateOfferInput;
@@ -1623,12 +1687,7 @@ export class Service {
       );
     }
     return this.dependencies.repository.withCatalogLock(
-      [
-        "ecommerce-catalog",
-        "attribute-keys",
-        "subjects-to-ecommerce-module-stores",
-        `subject:${props.subjectId}`,
-      ],
+      this.offerCreationKeys(props.subjectId),
       async () => {
         const storeId = await this.writableStore(
           props.subjectId,
@@ -1637,6 +1696,7 @@ export class Service {
         let product: IRecord;
         if (input.productId) {
           product = await this.record("products", input.productId);
+          await this.assertProductSupportsNewOffer(product.id);
         } else {
           const { formula, formulaVersion, ...data } = input.product!;
           if (formula) {

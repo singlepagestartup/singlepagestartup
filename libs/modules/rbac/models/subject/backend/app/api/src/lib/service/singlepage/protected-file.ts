@@ -1,5 +1,7 @@
 import type { Service as Subject } from "./index";
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src/lib/protected-file";
+import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
+import { withConsistencySnapshot } from "@sps/shared-backend-api";
 import { Service as ChatAttachments } from "../startup/social-module/chat/attachments";
 
 export interface IContentRequest {
@@ -37,19 +39,31 @@ export class Service {
       }
       return new ChatAttachments(this.subject).canRead(subjectId, fileId);
     }
-    if (current && variant !== "protected") {
-      return false;
+    if (variant === privatePublicationFileVariant) {
+      return withConsistencySnapshot(() =>
+        this.subject.authorPublications.privateFileAccess(
+          subjectId,
+          fileId,
+          request.method,
+          current,
+        ),
+      );
     }
+    if (current && variant !== "protected") return false;
     if (!current && (await this.isOwner(subjectId, fileId))) {
       return true;
     }
     const path = protectedFileContentPath(current ? "me" : subjectId, fileId);
-    return this.subject.protectedContent.hasGrant(
+    const granted = await this.subject.protectedContent.hasGrant(
       subjectId,
       path,
       request.method,
       current,
     );
+    if (!granted || !current) return granted;
+    return !(await this.subject.modules.blog.articlesToFileStorageModuleFiles.isPublicationAttachment(
+      fileId,
+    ));
   }
 
   async content(input: IContentRequest) {

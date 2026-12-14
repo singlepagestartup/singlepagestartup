@@ -103,7 +103,8 @@ it.each([true, false])(
       expect(html).toContain("article:sm:false");
       const view = mockRead.mock.calls
         .map(([props]) => props)
-        .findLast((props) => props.variant !== "find");
+        .reverse()
+        .find((props) => props.variant !== "find");
       expect(view.author).toBeDefined();
       expect(view.renderAuthor).toBeUndefined();
       expect(view.dataSource).toBe("props");
@@ -211,22 +212,26 @@ it.each([PublicContent, PrivateContent])(
  * When the Widget renders the loaded record.
  * Then the scoped stream is supplied without reading private relation metadata.
  */
-it("uses the saved private Article variant on the shared route", () => {
-  mockData = [
-    { id: "article", variant: "overview-with-private-content-default" },
-  ];
-  const html = renderToStaticMarkup(
-    <PublicContent
-      isServer={true}
-      language="ru"
-      articleSlug="existing"
-      renderContent={() => <div>Scoped private stream</div>}
-    />,
-  );
-  expect(html).toContain("Scoped private stream");
-  const view = mockRead.mock.calls
-    .map(([p]) => p)
-    .find((p) => p.variant === "overview-with-private-content-default");
-  expect(view.dataSource).toBe("props");
-  expect(view.isServer).toBe(true);
-});
+it.each([
+  "overview-with-private-content-default",
+  "publication-with-private-content",
+])(
+  "renders the existing protected layout for the saved %s Article variant",
+  (variant) => {
+    mockData = [{ id: "article", variant }];
+    const html = renderToStaticMarkup(
+      <PublicContent
+        isServer={true}
+        language="ru"
+        articleSlug="existing"
+        renderContent={() => <div>Scoped private stream</div>}
+      />,
+    );
+    expect(html).toContain("Scoped private stream");
+    const view = mockRead.mock.calls
+      .map(([p]) => p)
+      .find((p) => p.variant === "overview-with-private-content-default");
+    expect(view.dataSource).toBe("props");
+    expect(view.isServer).toBe(true);
+  },
+);

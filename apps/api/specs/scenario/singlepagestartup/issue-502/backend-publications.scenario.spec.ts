@@ -1,0 +1,304 @@
+/**
+ * A registered author can publish a preview and a private continuation.
+ * A second account, including one using a copied URL, must not receive it.
+ */
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { signJwt } from "@sps/backend-utils";
+import { createAppAssembly } from "@sps/shared-backend-api";
+import {
+  getDrizzle,
+  getPostgresClient,
+  resetPostgresClient,
+} from "@sps/shared-backend-database-config";
+import { Provider as KvProvider } from "@sps/providers-kv";
+import { KV_PROVIDER } from "@sps/shared-utils";
+import { Table as Placement } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
+import { Table as Widget } from "@sps/website-builder/models/widget/backend/repository/database";
+import { Table as FileRecord } from "@sps/file-storage/models/file/backend/repository/database";
+import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { api } from "@sps/rbac/models/subject/sdk/server";
+import {
+  publicationWorkspacePath,
+  publicationsPath,
+  protectedFileContentPath,
+  blogArticlePrivateWidgetsPath,
+} from "@sps/rbac/models/subject/sdk/model";
+import { getApiUrl, getRequiredEnv } from "../issue-152/test-utils/env";
+
+const host = getApiUrl();
+const cleanup: Array<() => Promise<unknown>> = [];
+const subject = createService(createAppAssembly());
+const { blog, social, fileStorage } = subject.modules;
+
+async function author() {
+  const slug = "issue-502-" + randomUUID();
+  const user = await subject.create({ data: { slug, variant: "default" } });
+  cleanup.push(() => subject.delete({ id: user.id }));
+  const identity = await subject.module.identity.create({
+    data: { email: slug + "@example.test" },
+  });
+  cleanup.push(() => subject.module.identity.delete({ id: identity.id }));
+  await subject.module.subjectsToIdentities.create({
+    data: { subjectId: user.id, identityId: identity.id },
+  });
+  const profile = await social.profile.create({
+    data: {
+      slug: "subject-" + user.id,
+      variant: "default",
+      title: { en: slug },
+    },
+  });
+  cleanup.push(() => social.profile.delete({ id: profile.id }));
+  await subject.module.subjectsToSocialModuleProfiles.create({
+    data: {
+      subjectId: user.id,
+      socialModuleProfileId: profile.id,
+      variant: "default",
+    },
+  });
+  const token = await signJwt(
+    { subjectId: user.id, type: "access", lifetimeInSeconds: 300 },
+    getRequiredEnv("RBAC_JWT_SECRET"),
+  );
+  return {
+    host,
+    id: user.id,
+    socialModuleProfileId: profile.id,
+    options: { headers: { Authorization: "Bearer " + token } },
+  };
+}
+
+function rich(text: string) {
+  return {
+    en: JSON.stringify({
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+    }),
+  };
+}
+
+afterEach(async () => {
+  const failures: unknown[] = [];
+  for (const remove of cleanup.splice(0).reverse()) {
+    try {
+      await remove();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length)
+    throw new AggregateError(failures, "Publication fixture cleanup failed");
+});
+
+afterAll(async () => {
+  await getPostgresClient().end();
+  resetPostgresClient();
+  const kv = new KvProvider({ type: KV_PROVIDER }).client;
+  if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
+});
+
+it("isolates managed publication reads, edits and private bytes across accounts and cache hits", async () => {
+  const creator = await author(),
+    other = await author();
+  const db = getDrizzle({});
+  const data = {
+    requestId: randomUUID(),
+    title: { en: "Preview" },
+    description: rich("Free introduction"),
+    visibility: "private" as const,
+  };
+  const marker = "Subscribers-" + randomUUID();
+  const name = "issue-502-" + randomUUID() + ".png";
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  );
+  cleanup.push(async () => {
+    const rows = await blog.article.find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "slug",
+              method: "eq",
+              value: "article-" + data.requestId,
+            },
+          ],
+        },
+      },
+    });
+    for (const row of rows) {
+      const links = await db
+        .select({ id: Placement.websiteBuilderModuleWidgetId })
+        .from(Placement)
+        .where(eq(Placement.articleId, row.id));
+      await blog.article.delete({ id: row.id });
+      for (const link of links)
+        await db.delete(Widget).where(eq(Widget.id, link.id));
+    }
+    const files = await db
+      .select({ id: FileRecord.id })
+      .from(FileRecord)
+      .where(eq(FileRecord.adminTitle, name));
+    for (const file of files)
+      await fileStorage.file.privateContent.delete(file);
+  });
+  const workspace = await api.publicationWorkspace(creator);
+  expect(workspace.profiles).toContainEqual(
+    expect.objectContaining({ id: creator.socialModuleProfileId }),
+  );
+  const products = await api.publicationProducts(creator);
+  expect(products.products).toEqual([]);
+  const publication = await api.createPublication({ ...creator, data });
+  expect((await api.createPublication({ ...creator, data })).id).toBe(
+    publication.id,
+  );
+  const scope = { ...creator, articleId: publication.id };
+  const widget = {
+    title: { en: "Members" },
+    description: rich(marker),
+    orderIndex: 0,
+  };
+  const first = await api.savePublicationWidget({ ...scope, data: widget });
+  expect(first.privateWidgets).toHaveLength(1);
+  const file = new File([new Uint8Array(png)], name, { type: "image/png" });
+  const uploaded = await api.uploadPublicationFile({
+    ...scope,
+    data: { file, orderIndex: 0 },
+  });
+  const path = protectedFileContentPath("me", uploaded.privateFiles[0].id);
+  const detail = publicationWorkspacePath(scope);
+  const widgets = blogArticlePrivateWidgetsPath(publication.id);
+  for (const url of [detail, widgets]) {
+    const own = await fetch(host + url, creator.options);
+    expect(own.headers.get("cache-control")).toBe("private, no-store");
+    expect(await own.text()).toContain(marker);
+    for (const headers of [undefined, other.options.headers]) {
+      const denied = await fetch(host + url, { headers });
+      expect(denied.status).toBe(headers && url === widgets ? 200 : 401);
+      expect(denied.headers.get("cache-control")).toBe("private, no-store");
+      expect(await denied.text()).not.toContain(marker);
+    }
+  }
+  const publicArticle = await fetch(
+    host + "/api/blog/articles/" + publication.id,
+  );
+  expect(publicArticle.status).toBe(200);
+  const publicData = await publicArticle.text();
+  expect(publicData).toContain("Free introduction");
+  expect(publicData).not.toContain(marker);
+  const ownFile = await fetch(host + path, {
+    headers: { ...creator.options.headers, Range: "bytes=0-7" },
+  });
+  expect(ownFile.status).toBe(206);
+  expect(Buffer.from(await ownFile.arrayBuffer())).toEqual(png.subarray(0, 8));
+  for (const method of ["GET", "HEAD"]) {
+    const res = await fetch(host + path, { ...other.options, method });
+    expect(res.status).toBe(404);
+    expect(res.headers.has("content-disposition")).toBe(false);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+  }
+  const wrong = { ...other, articleId: publication.id };
+  for (const target of [
+    wrong,
+    { ...wrong, socialModuleProfileId: creator.socialModuleProfileId },
+  ]) {
+    await expect(api.publicationWorkspace(target)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(
+      api.savePublicationWidget({
+        ...target,
+        data: { ...widget, placementId: first.privateWidgets[0].placementId },
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+  }
+  const illegal = await fetch(host + publicationsPath(creator), {
+    method: "POST",
+    headers: { ...creator.options.headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ data: { ...data, roleId: randomUUID() } }),
+  });
+  expect(illegal.status).toBe(422);
+  const update = { title: data.title, description: data.description };
+  await expect(
+    api.updatePublication({
+      ...scope,
+      data: { ...update, visibility: "public" },
+    }),
+  ).rejects.toMatchObject({ status: 409 });
+  expect(
+    (await api.publicationWorkspace(scope)).article?.privateWidgets,
+  ).toEqual(first.privateWidgets);
+  expect(
+    JSON.stringify((await api.publicationWorkspace(creator)).articles),
+  ).not.toContain(marker);
+});
+
+it("provisions a personal author profile on local account registration without assigning paid roles", async () => {
+  const hostname = new URL(host).hostname;
+  if (!["localhost", "127.0.0.1"].includes(hostname))
+    throw new Error("Local registration test only");
+  const login = "issue-502-" + randomUUID() + "@example.test";
+  const { role, identity, subjectsToIdentities, subjectsToRoles } =
+    subject.module;
+  const { permission, rolesToPermissions } = role.module;
+  const by = (column: string, value: string) => ({
+    params: { filters: { and: [{ column, method: "eq" as const, value }] } },
+  });
+  cleanup.push(async () => {
+    for (const address of await identity.find(by("email", login))) {
+      for (const link of await subjectsToIdentities.find(
+        by("identityId", address.id),
+      )) {
+        const id = link.subjectId;
+        for (const personal of await role.find(
+          by("slug", `subject-${id}-profiles-owner`),
+        )) {
+          const links = await rolesToPermissions.find(
+            by("roleId", personal.id),
+          );
+          await role.delete({ id: personal.id });
+          for (const grant of links) {
+            const row = await permission.findById({ id: grant.permissionId });
+            if (
+              row?.path.startsWith("/api/rbac/subjects/" + id) &&
+              !(await rolesToPermissions.find(by("permissionId", row.id)))
+                .length
+            )
+              await permission.delete({ id: row.id });
+          }
+        }
+        for (const profile of await social.profile.find(
+          by("slug", "subject-" + id),
+        ))
+          await social.profile.delete({ id: profile.id });
+        await subject.delete({ id });
+      }
+      await identity.delete({ id: address.id });
+    }
+  });
+  const { jwt } = await api.authenticationEmailAndPasswordRegistration({
+    host,
+    data: { login, password: randomUUID() + "aA7!" },
+  });
+  const options = { headers: { Authorization: "Bearer " + jwt } };
+  const me = await api.authenticationMe({ host, options });
+  if (!me?.authenticated) throw new Error("New account is not signed in");
+  const id = me.id;
+  const { profiles } = await api.publicationWorkspace({ host, id, options });
+  expect(profiles).toHaveLength(1);
+  const context = await api.publicationProducts({
+    host,
+    id,
+    options,
+    socialModuleProfileId: profiles[0].id,
+  });
+  expect(context.products).toEqual([]);
+  expect(context.stores).toEqual([]);
+  const grants = await subjectsToRoles.find(by("subjectId", id));
+  for (const grant of grants)
+    expect((await role.findById({ id: grant.roleId }))?.slug).not.toMatch(
+      /^publication-product-/,
+    );
+}, 30000);

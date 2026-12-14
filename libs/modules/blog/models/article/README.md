@@ -88,3 +88,9 @@ has no reading-time field.
 
 The comments slot carries a supplied Social composition; Blog does not own a
 comment model or invent persisted discussions. An absent slot stays empty.
+
+The author workspace stores a private article as `publication-with-private-content`.
+The public article renderer uses the existing protected layout. The public
+fields contain the introduction only. The reader loads protected blocks
+through the authenticated Subject SDK. Manage this article through its
+author profile to preserve the audience and file links.

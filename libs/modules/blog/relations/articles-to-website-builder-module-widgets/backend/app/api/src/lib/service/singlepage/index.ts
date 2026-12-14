@@ -75,7 +75,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     orderIndex,
     title,
     description,
-  }: IPrivateTextWidget & { placementId: string }) {
+    exclusive,
+  }: IPrivateTextWidget & { placementId: string; exclusive?: boolean }) {
     return this.repository.inTransaction(async () => {
       const placement = await this.repository.updatePrivatePlacement({
         id: placementId,
@@ -84,6 +85,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       });
       if (!placement) {
         throw new Error("Not Found error. Article Widget not found");
+      }
+      if (
+        exclusive &&
+        !(await this.repository.isExclusivePlacement(
+          placement.websiteBuilderModuleWidgetId,
+        ))
+      ) {
+        throw new Error("Conflict error. Article Widget is shared");
       }
       const widget =
         await this.modules.websiteBuilder.widget.updateProtectedText(

@@ -1,7 +1,9 @@
-import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
+import {
+  isMeteredPaymentMode,
+  deliveredOrderWorkFile,
+} from "@sps/ecommerce/models/order/sdk/model";
 import { addMoney, getHttpErrorType } from "@sps/backend-utils";
 import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
-import { deliveredOrderWorkFile } from "@sps/ecommerce/models/order/sdk/model";
 import {
   orderArtifactPath,
   type ICustomerOrderCheckout,
@@ -27,7 +29,7 @@ interface IConstructorProps {
     | "customerWork"
     | "socialModuleChatLifecycleAssertSubjectOwnsChat"
     | "orderWork"
-    | "protectedFile"
+    | "protectedContent"
   >;
 }
 
@@ -129,7 +131,7 @@ export class Service {
             orderId,
             work.receiptFileId,
           );
-          if (await service.protectedFile.hasGrant(subjectId, path, "GET")) {
+          if (await service.protectedContent.hasGrant(subjectId, path, "GET")) {
             exactCheckout.receipts = [{ id: work.receiptFileId, path }];
           }
         }

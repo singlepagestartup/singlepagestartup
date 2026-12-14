@@ -1,0 +1,206 @@
+const labels = {
+  unavailable: [
+    "Кабинет автора временно недоступен.",
+    "The author workspace is currently unavailable.",
+  ],
+  signInMessage: [
+    "Войдите, чтобы управлять публикациями.",
+    "Sign in to manage your publications.",
+  ],
+  signIn: ["Войти", "Sign in"],
+  register: ["Зарегистрироваться", "Register"],
+  loading: ["Загружаем публикации…", "Loading publications…"],
+  loadError: [
+    "Не удалось загрузить публикации.",
+    "Could not load publications.",
+  ],
+  noProfiles: [
+    "У вашего аккаунта пока нет социального профиля.",
+    "Your account has no social profile yet.",
+  ],
+  profileSettings: ["Настройки профиля", "Profile settings"],
+  profiles: ["Профиль автора", "Author profile"],
+  chooseProfile: ["Выберите профиль", "Choose a profile"],
+  profileUnavailable: [
+    "Этот профиль недоступен.",
+    "This profile is unavailable.",
+  ],
+  articleUnavailable: [
+    "Эта статья недоступна.",
+    "This article is unavailable.",
+  ],
+  chooseAnotherProfile: ["Выбрать другой профиль", "Choose another profile"],
+  retry: ["Повторить", "Retry"],
+  newArticle: ["Новая статья", "New article"],
+  products: ["Продукты для публикаций", "Publication products"],
+  noArticles: [
+    "У этого профиля пока нет публикаций.",
+    "This profile has no publications yet.",
+  ],
+  myPublications: ["Мои публикации", "My publications"],
+  article: ["Статья", "Article"],
+  articleDate: ["Изменена", "Updated"],
+  access: ["Доступ к статье", "Article access"],
+  public: ["Открытая статья", "Public article"],
+  private: ["Закрытое продолжение", "Private continuation"],
+  paid: ["Платное продолжение", "Paid continuation"],
+  publicHelp: [
+    "Читатели видят всю открытую часть.",
+    "Readers can read the entire public section.",
+  ],
+  privateHelp: [
+    "Продолжение доступно только владельцу.",
+    "Only the owner can read the continuation.",
+  ],
+  paidHelp: [
+    "Продолжение доступно покупателям выбранного продукта.",
+    "Readers with access to the selected product can read the continuation.",
+  ],
+  publicSection: ["Открытая часть", "Public section"],
+  publicArticleHelp: [
+    "Заголовок, краткое описание и текст статьи доступны всем после публикации.",
+    "The title, summary and full article are public after publishing.",
+  ],
+  publicSectionHelp: [
+    "Заголовок, краткое описание и введение доступны всем после публикации.",
+    "The title, summary and introduction are public after publishing.",
+  ],
+  publicBody: ["Текст статьи", "Article body"],
+  publicIntroduction: ["Введение", "Introduction"],
+  title: ["Заголовок", "Title"],
+  summary: ["Краткое описание", "Summary"],
+  protectedSection: ["Закрытая часть", "Protected section"],
+  continuation: ["Продолжение статьи", "Article continuation"],
+  protectedHelp: [
+    "Этот текст хранится отдельно от открытой части статьи.",
+    "This text is stored separately from the public section.",
+  ],
+  existingProtected: [
+    "Статья с сохранённым закрытым текстом или файлами может иметь закрытое или платное продолжение.",
+    "Articles with saved protected text or files can have a private or paid continuation.",
+  ],
+  pendingProtected: [
+    "Чтобы открыть статью, очистите введённый закрытый текст и уберите выбранные файлы.",
+    "Clear the unsaved protected text and remove the selected files to make the article public.",
+  ],
+  paidContentRequired: [
+    "Добавьте закрытый текст или приватный файл для платного продолжения.",
+    "Add protected text or a private file for the paid continuation.",
+  ],
+  addBlock: ["Добавить раздел", "Add section"],
+  blockTitle: ["Заголовок раздела", "Section title"],
+  fileHeading: ["Приватные вложения", "Private attachments"],
+  fileLabel: ["Выбрать вложения", "Choose attachments"],
+  fileHelp: [
+    "Файлы будут доступны по тем же правилам, что и закрытая часть.",
+    "Files follow the same access rules as the protected section.",
+  ],
+  fileLoadError: ["Не удалось открыть файл.", "Could not open the file."],
+  fileTooLarge: [
+    "Размер вложения превышает допустимый предел.",
+    "The attachment exceeds the upload limit.",
+  ],
+  removeFile: ["Убрать из загрузки", "Remove from upload"],
+  translation: ["Язык текста", "Content language"],
+  english: ["Английский", "English"],
+  russian: ["Русский", "Russian"],
+  save: ["Сохранить изменения", "Save changes"],
+  publish: ["Опубликовать статью", "Publish article"],
+  saving: ["Сохраняем…", "Saving…"],
+  saved: ["Изменения сохранены.", "Changes saved."],
+  openArticle: ["Открыть статью", "Open article"],
+  saveError: [
+    "Не удалось сохранить статью. Проверьте поля и повторите.",
+    "Could not save the article. Check the fields and try again.",
+  ],
+  partialError: [
+    "Открытая часть сохранена. Повторите сохранение для оставшегося текста или файлов.",
+    "The public section was saved. Retry to finish saving the remaining text or files.",
+  ],
+  uncertainError: [
+    "Не удалось подтвердить сохранение. Повторите тот же запрос.",
+    "Saving could not be confirmed. Retry the same request.",
+  ],
+  articleFieldsInvalid: [
+    "Для каждого языка заполните заголовок и текст статьи. Проверьте формат и длину текста.",
+    "Each language needs a title and body. Check text formatting and length.",
+  ],
+  protectedFieldsInvalid: [
+    "Для каждого языка заполните заголовок и текст закрытого раздела.",
+    "Each language needs a title and body for the protected section.",
+  ],
+  productRequired: [
+    "Выберите продукт для платного продолжения.",
+    "Choose a product for the paid continuation.",
+  ],
+  chooseProduct: ["Выберите продукт", "Choose a product"],
+  linkedProduct: ["Продукт для доступа", "Access product"],
+  createProduct: ["Создать продукт", "Create product"],
+  productList: ["Продукты профиля", "Profile products"],
+  noProducts: [
+    "У этого профиля пока нет продуктов для публикаций.",
+    "This profile has no publication products yet.",
+  ],
+  productLoadError: [
+    "Не удалось загрузить продукты профиля.",
+    "Could not load this profile’s products.",
+  ],
+  productLoading: ["Загружаем продукты…", "Loading products…"],
+  reuseProduct: [
+    "Один продукт может открывать доступ к нескольким статьям этого профиля.",
+    "One product can give access to several articles from this profile.",
+  ],
+  newTab: ["Откроется в новой вкладке", "Opens in a new tab"],
+  noStores: [
+    "Создайте магазин, чтобы продавать доступ к публикациям.",
+    "Create a store to sell access to publications.",
+  ],
+  createStore: ["Создать магазин", "Create store"],
+  refreshStores: ["Обновить список магазинов", "Refresh stores"],
+  store: ["Магазин", "Store"],
+  chooseStore: ["Выберите магазин", "Choose a store"],
+  noCurrencies: [
+    "В магазинах пока нет доступных валют.",
+    "No currencies are available in your stores yet.",
+  ],
+  chooseCurrency: ["Выберите валюту", "Choose a currency"],
+  currency: ["Валюта", "Currency"],
+  price: ["Цена", "Price"],
+  priceInvalid: [
+    "Введите положительную цену с точностью выбранной валюты.",
+    "Enter a positive price within the selected currency’s precision.",
+  ],
+  productTitle: ["Название продукта", "Product name"],
+  productDescription: ["Описание продукта", "Product description"],
+  purchaseType: ["Тип покупки", "Purchase type"],
+  oneOff: ["Разовая покупка", "One-time purchase"],
+  subscription: ["Подписка", "Subscription"],
+  interval: ["Период подписки", "Subscription interval"],
+  week: ["Неделя", "Week"],
+  month: ["Месяц", "Month"],
+  year: ["Год", "Year"],
+  productSaveError: [
+    "Не удалось создать продукт. Проверьте поля и повторите.",
+    "Could not create the product. Check the fields and try again.",
+  ],
+  productSaved: ["Продукт создан.", "Product created."],
+  productInUse: [
+    "Сохранённый продукт недоступен. Выберите другой продукт.",
+    "The saved product is unavailable. Choose a different product.",
+  ],
+  close: ["Закрыть", "Close"],
+} as const;
+
+export function publicationText(language: string) {
+  const index = language === "ru" ? 0 : 1;
+  return Object.fromEntries(
+    Object.entries(labels).map(([key, text]) => [key, text[index]]),
+  ) as { [Key in keyof typeof labels]: string };
+}
+
+export function localizedTitle(
+  value: Partial<Record<string, string>>,
+  language: string,
+) {
+  return value[language] || value.en || value.ru || "";
+}

@@ -154,3 +154,31 @@ The current-Subject request operation retains schema-driven Steps, Inputs,
 Options, submissionId and separate Request/notification results. Host dispatches
 the saved RBAC Widget through its ordinary module bridge. Existing direct CRM
 blocks keep the legacy Host CRM composition for compatibility.
+
+## Publishing from the account menu
+
+The account menu and Profile settings link to **My publications**.
+In Admin, open **Host → Pages** and search for `Author`. These five
+`noindex` records share the site layout. Each has its own Host Widget,
+external RBAC Widget and Website Builder Widget.
+
+| Page URL pattern                                                           | RBAC Widget variant                            |
+| -------------------------------------------------------------------------- | ---------------------------------------------- |
+| `/rbac/subjects/publications`                                              | `subject-me-blog-module-publication-workspace` |
+| `/rbac/subjects/publications/[social.profiles.id]`                         | `subject-me-blog-module-publication-workspace` |
+| `/rbac/subjects/publications/[social.profiles.id]/new`                     | `subject-me-blog-module-publication-editor`    |
+| `/rbac/subjects/publications/[social.profiles.id]/edit/[blog.articles.id]` | `subject-me-blog-module-publication-editor`    |
+| `/rbac/subjects/publications/[social.profiles.id]/products`                | `subject-me-blog-module-publication-products`  |
+
+Follow **Page → Widgets → External Widgets**. Select the RBAC module and
+the functional Widget instance. Its default Website Builder relation must
+point to one presentation Widget with a children slot. The supplied
+`content-ecommerce-default` records carry the localized page headings.
+Edit that instance to change copy for just one page. Host reads the named
+segments and passes the two IDs to the functional component. If a project
+changes these URL patterns, update the Subject SDK's `publicationHref`
+navigation helper to match.
+
+The three Widgets render no private data in public Markdown. The authenticated
+Subject client loads the workspace for the selected profile. See the
+[author access rules](../subject/README.md#author-publications).

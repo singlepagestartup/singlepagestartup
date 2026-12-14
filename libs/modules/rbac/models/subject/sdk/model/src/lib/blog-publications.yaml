@@ -1,0 +1,152 @@
+localized:
+  type: object
+  additionalProperties: false
+  properties:
+    en: { type: string }
+    ru: { type: string }
+content:
+  type: object
+  required: [title, description]
+  properties:
+    title: { $ref: "#/localized" }
+    description:
+      description: Localized serialized TipTap document. Use the same languages as the title.
+      allOf: [{ $ref: "#/localized" }]
+article:
+  allOf:
+    - { $ref: "#/content" }
+    - type: object
+      required: [visibility]
+      properties:
+        subtitle: { $ref: "#/localized" }
+        visibility: { type: string, enum: [public, private] }
+        productId:
+          type: string
+          format: uuid
+          nullable: true
+          description: A product of this author profile. Explicit null removes paid access. Public fields stay public.
+newArticle:
+  allOf:
+    - { $ref: "#/article" }
+    - type: object
+      required: [requestId]
+      properties:
+        requestId: { type: string, format: uuid }
+widget:
+  allOf:
+    - { $ref: "#/content" }
+    - type: object
+      required: [orderIndex]
+      properties:
+        placementId: { type: string, format: uuid }
+        orderIndex: { type: integer, minimum: 0 }
+upload:
+  type: object
+  required: [file, orderIndex]
+  properties:
+    file: { type: string, format: binary }
+    orderIndex: { type: integer, minimum: 0 }
+newProduct:
+  type: object
+  additionalProperties: false
+  required: [requestId, storeId, title, currencyId, amount, type]
+  properties:
+    requestId: { type: string, format: uuid }
+    storeId: { type: string, format: uuid }
+    title: { $ref: "#/localized" }
+    description: { $ref: "#/localized" }
+    currencyId: { type: string, format: uuid }
+    amount:
+      { type: string, description: Positive decimal in the selected currency. }
+    type: { type: string, enum: [one_off, subscription] }
+    interval:
+      type: string
+      enum: [week, month, year]
+      description: Required only for subscriptions. Omit for a single purchase.
+summary:
+  type: object
+  properties:
+    id: { type: string, format: uuid }
+    slug: { type: string }
+    title: { $ref: "#/localized" }
+    subtitle: { $ref: "#/localized" }
+    updatedAt: { type: string, format: date-time }
+    visibility: { type: string, enum: [public, private] }
+    productId: { type: string, format: uuid, nullable: true }
+detail:
+  allOf:
+    - { $ref: "#/summary" }
+    - type: object
+      properties:
+        description: { $ref: "#/localized" }
+        privateWidgets:
+          type: array
+          items: { $ref: "#/widget" }
+        privateFiles:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              mimeType: { type: string }
+              orderIndex: { type: integer }
+profile:
+  type: object
+  properties:
+    id: { type: string, format: uuid }
+    title: { $ref: "#/localized" }
+workspace:
+  type: object
+  properties:
+    profiles:
+      type: array
+      items: { $ref: "#/profile" }
+    articles:
+      type: array
+      items: { $ref: "#/summary" }
+    article:
+      type: object
+      nullable: true
+      allOf: [{ $ref: "#/detail" }]
+product:
+  type: object
+  properties:
+    productId: { type: string, format: uuid }
+    storeId: { type: string, format: uuid }
+    offerId: { type: string, format: uuid }
+    slug: { type: string }
+    title: { $ref: "#/localized" }
+    type: { type: string, enum: [one_off, subscription] }
+    interval: { type: string, enum: [week, month, year] }
+    prices:
+      type: array
+      items:
+        type: object
+        properties:
+          currencyId: { type: string, format: uuid }
+          amount: { type: string }
+context:
+  type: object
+  properties:
+    products:
+      type: array
+      items: { $ref: "#/product" }
+    stores:
+      type: array
+      items:
+        allOf:
+          - { $ref: "#/profile" }
+          - type: object
+            properties:
+              slug: { type: string }
+    currencies:
+      type: array
+      items:
+        type: object
+        properties:
+          id: { type: string, format: uuid }
+          slug: { type: string }
+          symbol: { type: string }
+          title: { type: string }
+          minorUnitDigits: { type: integer }

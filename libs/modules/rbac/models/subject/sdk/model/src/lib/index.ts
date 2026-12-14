@@ -86,3 +86,6 @@ export * from "./customer-order";
 export * from "./order-work";
 export * from "./protected-file";
 export * from "./blog-article-private-widgets";
+export * from "./blog-publication-paths";
+export * from "./blog-publications";
+export * from "./blog-publication-products";

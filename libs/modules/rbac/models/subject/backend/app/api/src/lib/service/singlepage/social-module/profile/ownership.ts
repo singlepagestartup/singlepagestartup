@@ -1,5 +1,6 @@
 import type { Service as SubjectService } from "../../index";
 import type { Repository } from "../../../../repository";
+import type { IModel as IProfile } from "@sps/social/models/profile/sdk/model";
 
 export interface IEnsureProps {
   subjectId: string;
@@ -40,6 +41,55 @@ export class Service {
       { subjectId },
       () => this.ensureLocked({ subjectId }),
     );
+  }
+
+  private async existingPersonalProfile(
+    subjectId: string,
+    roleId: string,
+    candidates: IProfile[],
+  ) {
+    const { permission, rolesToPermissions } = this.service.module.role.module;
+    const prefix = `/api/rbac/subjects/${subjectId}/social-module/profiles/`;
+    const permissions = await permission.find({
+      params: {
+        filters: {
+          and: [
+            { column: "type", method: "eq", value: "HTTP" },
+            { column: "method", method: "eq", value: "PATCH" },
+            {
+              column: "path",
+              method: "inArray",
+              value: candidates.map(({ id }) => prefix + id),
+            },
+          ],
+        },
+      },
+    });
+    if (!permissions.length) return undefined;
+    const grants = await rolesToPermissions.find({
+      params: {
+        filters: {
+          and: [
+            { column: "roleId", method: "eq", value: roleId },
+            {
+              column: "permissionId",
+              method: "inArray",
+              value: permissions.map(({ id }) => id),
+            },
+          ],
+        },
+      },
+    });
+    const granted = new Set(
+      grants
+        .filter(({ condition }) => !condition)
+        .map(({ permissionId }) => permissionId),
+    );
+    const paths = new Set(
+      permissions.filter(({ id }) => granted.has(id)).map(({ path }) => path),
+    );
+    const existing = candidates.filter(({ id }) => paths.has(prefix + id));
+    return existing.length === 1 ? existing[0] : undefined;
   }
 
   private async ensureLocked({ subjectId }: IEnsureProps) {
@@ -198,16 +248,34 @@ export class Service {
     const defaultProfiles = ownedProfiles.filter(
       (profile) => profile.variant === "default",
     );
-    const personal = defaultProfiles.length
+    const registered = defaultProfiles.find(
+      (profile) => profile.slug === `subject-${subjectId}`,
+    );
+    const candidates = defaultProfiles.length
       ? defaultProfiles
       : ownedProfiles.filter((profile) => profile.variant === "telegram");
-    if (personal.length > 1) {
+    const roleSlug = `subject-${subjectId}-profiles-owner`;
+    const existingRole = ownedRoles.find(
+      ({ slug }: { slug: string }) => slug === roleSlug,
+    );
+    const personal =
+      registered ??
+      (candidates.length > 1 && existingRole
+        ? await this.existingPersonalProfile(
+            subjectId,
+            existingRole.id,
+            candidates,
+          )
+        : candidates.length === 1
+          ? candidates[0]
+          : undefined);
+    if (!personal && candidates.length > 1) {
       throw new Error(
         "Data integrity error. A Subject must have one personal profile",
       );
     }
     const profile =
-      personal[0] ??
+      personal ??
       (await this.ensureEntity({
         service: {
           find: (props) => this.service.modules.social.profile.find(props),
@@ -262,11 +330,11 @@ export class Service {
         {
           column: "slug",
           method: "eq",
-          value: `subject-${subjectId}-profiles-owner`,
+          value: roleSlug,
         },
       ],
       data: {
-        slug: `subject-${subjectId}-profiles-owner`,
+        slug: roleSlug,
         title: `Own social profiles for Subject ${subjectId}`,
         variant: "default",
         availableOnRegistration: false,

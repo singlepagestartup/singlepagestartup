@@ -1,0 +1,419 @@
+import { createHash } from "node:crypto";
+import { privatePublicationArticleVariant } from "@sps/blog/models/article/sdk/model";
+import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
+import type { IPublicationCreateInput } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-publications";
+import {
+  publicationCreateSchema,
+  publicationWidgetSchema,
+} from "@sps/rbac/models/subject/sdk/model/src/lib/blog-publications";
+import { Service } from "./publications";
+
+const owner = { subjectId: "owner", profileId: "primary" };
+const second = { subjectId: "owner", profileId: "second" };
+const other = { subjectId: "other", profileId: "foreign" };
+const description = {
+  en: JSON.stringify({
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        content: [{ type: "text", text: "Public introduction" }],
+      },
+    ],
+  }),
+};
+const body = {
+  en: JSON.stringify({
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        content: [{ type: "text", text: "Closed continuation" }],
+      },
+    ],
+  }),
+};
+const initial: IPublicationCreateInput = {
+  requestId: "58b7e5cd-e66c-43f5-b34e-55548fef5b9c",
+  title: { en: "Publication" },
+  description,
+  visibility: "private",
+  productId: "one",
+};
+
+interface IRow {
+  id: string;
+  [key: string]: any;
+}
+
+function repository(name: string, rows: IRow[] = []) {
+  return {
+    rows,
+    find: jest.fn(async ({ params }) =>
+      rows.filter((row) =>
+        params.filters.and.every(
+          (condition: { column: string; value: string | string[] }) =>
+            Array.isArray(condition.value)
+              ? condition.value.includes(row[condition.column])
+              : row[condition.column] === condition.value,
+        ),
+      ),
+    ),
+    findById: jest.fn(async ({ id }) => rows.find((row) => row.id === id)),
+    create: jest.fn(async ({ data }) => {
+      const row = {
+        id: `${name}-${rows.length + 1}`,
+        updatedAt: new Date(),
+        ...data,
+      };
+      rows.push(row);
+      return row;
+    }),
+    update: jest.fn(async ({ id, data }) => {
+      const row = rows.find((entry) => entry.id === id);
+      return row ? Object.assign(row, data) : null;
+    }),
+    delete: jest.fn(async ({ id }) => {
+      const index = rows.findIndex((row) => row.id === id);
+      if (index >= 0) rows.splice(index, 1);
+    }),
+  };
+}
+
+function fixture() {
+  const profile = repository("profile", [
+    { id: "primary", variant: "default", title: { en: "First" } },
+    { id: "second", variant: "default", title: { en: "Second" } },
+    { id: "assistant", variant: "artificial-intelligence" },
+    { id: "foreign", variant: "default", title: { en: "Foreign" } },
+  ]);
+  const profileOwners = repository("profile-owner", [
+    {
+      id: "1",
+      subjectId: "owner",
+      socialModuleProfileId: "primary",
+      variant: "default",
+    },
+    {
+      id: "2",
+      subjectId: "owner",
+      socialModuleProfileId: "second",
+      variant: "default",
+    },
+    {
+      id: "3",
+      subjectId: "owner",
+      socialModuleProfileId: "assistant",
+      variant: "assistant",
+    },
+    {
+      id: "4",
+      subjectId: "other",
+      socialModuleProfileId: "foreign",
+      variant: "default",
+    },
+  ]);
+  const articles = {
+    ...repository("article"),
+    withArticleWriteLock: jest.fn((_id, run) => run()),
+  };
+  const owners = repository("owner");
+  const authors = repository("author");
+  const products = repository("article-product");
+  const files = repository("file");
+  const fileOwners = repository("file-owner");
+  const filePlacements = repository("file-placement");
+  const widgets = {
+    ...repository("widget"),
+    privatePlacements: jest.fn(async (articleId) =>
+      widgets.rows.filter((row) => row.articleId === articleId),
+    ),
+    privateWidgets: jest.fn(async (placements: IRow[]) =>
+      placements.map((placement) => ({ placement, widget: placement })),
+    ),
+    createPrivateTextWidget: jest.fn(async (data) => widgets.create({ data })),
+    updatePrivateTextWidget: jest.fn(
+      async ({ articleId, placementId, ...data }) => {
+        if (
+          !widgets.rows.some(
+            (row) => row.id === placementId && row.articleId === articleId,
+          )
+        ) {
+          throw new Error("Not Found error. Article Widget not found");
+        }
+        return widgets.update({ id: placementId, data });
+      },
+    ),
+  };
+  const createAttachment = jest.fn(
+    async (articleId: string, upload: File, orderIndex: number) => {
+      const privateDigest = createHash("sha256")
+        .update(new Uint8Array(await upload.arrayBuffer()))
+        .digest("hex");
+      const file = await files.create({
+        data: {
+          variant: privatePublicationFileVariant,
+          adminTitle: upload.name.trim(),
+          mimeType: upload.type,
+          privateDigest,
+        },
+      });
+      await filePlacements.create({
+        data: {
+          articleId,
+          fileStorageModuleFileId: file.id,
+          orderIndex,
+          variant: "private",
+        },
+      });
+      return file;
+    },
+  );
+  const resolveRole = jest.fn(async ({ subjectId, profileId, productId }) => {
+    if (
+      subjectId !== owner.subjectId ||
+      profileId !== owner.profileId ||
+      !["one", "two"].includes(productId)
+    ) {
+      throw new Error("Not Found error. Access product is unavailable");
+    }
+    return `role-${productId}`;
+  });
+  const grants = new Set<string>();
+  const setRole = jest.fn(
+    async (path: string, methods: string[], roleId: string, grant: boolean) => {
+      for (const method of methods) {
+        const entry = `${method} ${path} ${roleId}`;
+        if (grant) grants.add(entry);
+        else grants.delete(entry);
+      }
+    },
+  );
+  const service = new Service({
+    repository: { withArticleFileLock: jest.fn((_keys, run) => run()) },
+    authenticationMe: jest.fn(async ({ subjectId }) => ({
+      variant: subjectId === "agent" ? "agent" : "default",
+      authenticated: subjectId !== "guest",
+    })),
+    modules: {
+      social: { profile, profilesToBlogModuleArticles: authors },
+      blog: {
+        article: articles,
+        articlesToEcommerceModuleProducts: products,
+        articlesToFileStorageModuleFiles: filePlacements,
+        articlesToWebsiteBuilderModuleWidgets: widgets,
+      },
+      fileStorage: {
+        file: {
+          privateContent: {
+            metadataByIds: async (ids: string[]) =>
+              files.rows.filter(({ id }) => ids.includes(id)),
+          },
+        },
+      },
+    },
+    module: {
+      subjectsToSocialModuleProfiles: profileOwners,
+      subjectsToBlogModuleArticles: owners,
+      subjectsToFileStorageModuleFiles: fileOwners,
+    },
+    authorPublicationProducts: { resolveRole },
+    blogArticlePrivateFiles: { createAttachment },
+    protectedContent: { setRole, hasGrant: jest.fn().mockResolvedValue(false) },
+  } as unknown as ConstructorParameters<typeof Service>[0]);
+
+  return {
+    service,
+    profileOwners,
+    articles,
+    owners,
+    authors,
+    products,
+    files,
+    fileOwners,
+    filePlacements,
+    widgets,
+    createAttachment,
+    resolveRole,
+    setRole,
+    grants,
+  };
+}
+
+it("lists multiple owned author profiles and limits every edit to both ownership links", async () => {
+  const f = fixture();
+  const first = await f.service.create(owner, initial);
+  const ownSecond = await f.service.create(second, {
+    ...initial,
+    visibility: "public",
+    productId: null,
+    requestId: "8a564d49-1683-4201-a3e2-763881e66683",
+  });
+  const workspace = await f.service.workspace(owner);
+  expect(workspace.profiles.map(({ id }) => id)).toEqual(["primary", "second"]);
+  expect(workspace.articles.map(({ id }) => id)).toEqual([first.id]);
+  expect(
+    (await f.service.workspace(second)).articles.map(({ id }) => id),
+  ).toEqual([ownSecond.id]);
+  await expect(
+    f.service.workspace({ ...second, articleId: first.id }),
+  ).rejects.toThrow("Publication is unavailable");
+  await expect(
+    f.service.update({ ...second, articleId: first.id }, initial),
+  ).rejects.toThrow("Publication is unavailable");
+  await expect(
+    f.service.update({ ...other, articleId: first.id }, initial),
+  ).rejects.toThrow("Publication is unavailable");
+  await expect(
+    f.service.assertProfile({ ...owner, profileId: "assistant" }),
+  ).rejects.toThrow("Author profile is unavailable");
+  await expect(f.service.workspace({ subjectId: "guest" })).rejects.toThrow(
+    "registered account",
+  );
+  expect(f.articles.update).not.toHaveBeenCalled();
+
+  f.authors.rows.push({
+    id: "mixed",
+    profileId: "second",
+    blogModuleArticleId: first.id,
+    variant: "default",
+  });
+  expect((await f.service.workspace(owner)).articles).toEqual([]);
+  expect(await f.service.privateArticleAccess(owner.subjectId, first.id)).toBe(
+    false,
+  );
+});
+
+it("adds and removes exact grants for article text and owned files when a paid audience changes", async () => {
+  const f = fixture();
+  const saved = await f.service.create(owner, initial);
+  const scope = { ...owner, articleId: saved.id };
+  expect((await f.service.create(owner, initial)).id).toBe(saved.id);
+  expect(f.articles.create).toHaveBeenCalledTimes(1);
+  await expect(
+    f.service.create(other, { ...initial, productId: null }),
+  ).rejects.toThrow("cannot be replayed");
+
+  const widget = {
+    orderIndex: 0,
+    title: { en: "Chapter one" },
+    description: body,
+  };
+  const afterText = await f.service.widget(scope, widget);
+  expect(afterText.description.en).toContain("Public introduction");
+  expect(afterText.description.en).not.toContain("Closed continuation");
+  expect(afterText.privateWidgets[0].description.en).toContain(
+    "Closed continuation",
+  );
+  expect(await f.service.widget(scope, widget)).toEqual(afterText);
+  expect(f.widgets.create).toHaveBeenCalledTimes(1);
+
+  const file = new File(["private bytes"], "notes.txt", { type: "text/plain" });
+  const afterUpload = await f.service.file(scope, { file, orderIndex: 0 });
+  const [savedFile] = afterUpload.privateFiles;
+  expect(
+    (await f.service.file(scope, { file, orderIndex: 0 })).privateFiles,
+  ).toEqual([savedFile]);
+  expect(f.createAttachment).toHaveBeenCalledTimes(1);
+  expect(f.grants).toEqual(
+    new Set([
+      `GET /api/rbac/subjects/me/blog-module/articles/${saved.id}/private-widgets role-one`,
+      `GET /api/rbac/subjects/me/file-storage-module/files/${savedFile.id}/content role-one`,
+      `HEAD /api/rbac/subjects/me/file-storage-module/files/${savedFile.id}/content role-one`,
+    ]),
+  );
+  expect(
+    await f.service.privateFileAccess(
+      owner.subjectId,
+      savedFile.id,
+      "GET",
+      true,
+    ),
+  ).toBe(true);
+  expect(
+    await f.service.privateFileAccess(
+      other.subjectId,
+      savedFile.id,
+      "GET",
+      true,
+    ),
+  ).toBe(false);
+
+  const changed = await f.service.update(scope, {
+    ...initial,
+    productId: "two",
+  });
+  expect(changed.productId).toBe("two");
+  expect([...f.grants]).toHaveLength(3);
+  expect([...f.grants].every((grant) => grant.endsWith("role-two"))).toBe(true);
+  await f.service.update(scope, { ...initial, productId: null });
+  expect(f.grants.size).toBe(0);
+  expect(await f.service.privateArticleAccess(owner.subjectId, saved.id)).toBe(
+    true,
+  );
+  expect(
+    await f.service.privateFileAccess(
+      owner.subjectId,
+      savedFile.id,
+      "GET",
+      true,
+    ),
+  ).toBe(true);
+  expect(await f.service.privateArticleAccess(other.subjectId, saved.id)).toBe(
+    false,
+  );
+
+  f.profileOwners.rows.splice(0, 1);
+  expect(await f.service.privateArticleAccess(owner.subjectId, saved.id)).toBe(
+    false,
+  );
+  expect(
+    await f.service.privateFileAccess(
+      owner.subjectId,
+      savedFile.id,
+      "GET",
+      true,
+    ),
+  ).toBe(false);
+});
+
+it("rejects foreign audiences, reused file placements and disguised publication inputs", async () => {
+  const f = fixture();
+  await expect(f.service.create(second, initial)).rejects.toThrow(
+    "Access product is unavailable",
+  );
+  expect(f.articles.create).not.toHaveBeenCalled();
+
+  const saved = await f.service.create(owner, initial);
+  const scope = { ...owner, articleId: saved.id };
+  const file = await f.service.file(scope, {
+    file: new File(["data"], "file.txt"),
+    orderIndex: 0,
+  });
+  f.filePlacements.rows.push({
+    id: "shared",
+    articleId: "admin-article",
+    fileStorageModuleFileId: file.privateFiles[0].id,
+    variant: "private",
+  });
+  await expect(
+    f.service.update(scope, { ...initial, productId: null }),
+  ).rejects.toThrow("file ownership changed");
+  expect(f.articles.rows[0].variant).toBe(privatePublicationArticleVariant);
+  expect(f.products.rows[0].ecommerceModuleProductId).toBe("one");
+  expect(
+    publicationCreateSchema.safeParse({
+      ...initial,
+      productId: null,
+      roleId: initial.requestId,
+    }).success,
+  ).toBe(false);
+  expect(
+    publicationWidgetSchema.safeParse({
+      orderIndex: 1,
+      title: { en: "text" },
+      description: body,
+      roleId: initial.requestId,
+    }).success,
+  ).toBe(false);
+});

@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "My publications",
+        "ru": "Мои публикации"
+      }
+    }
+  },
+  "id": "16c67900-61af-4512-a772-4db6cfbda11f",
+  "title": "My publications",
+  "url": "/rbac/subjects/publications",
+  "slug": "subject-publications-index",
+  "description": "Description",
+  "createdAt": "2026-12-14T14:51:23.024Z",
+  "updatedAt": "2026-12-14T14:51:23.024Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Author · My publications"
+}

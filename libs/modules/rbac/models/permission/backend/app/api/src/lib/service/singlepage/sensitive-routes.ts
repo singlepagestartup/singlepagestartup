@@ -6,8 +6,32 @@ export const privateArticleWidgetSettingsRoute: IRouteRule = {
   methods: ["GET", "HEAD", "POST"],
 };
 
+export const publicationRoutes: IRouteRule[] = [
+  {
+    regexPath:
+      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/blog-module\/publications\/?$/i,
+    methods: ["GET", "HEAD"],
+  },
+  {
+    regexPath:
+      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/social-module\/profiles\/[0-9a-f-]+\/publication-products\/?$/i,
+    methods: ["GET", "HEAD", "POST"],
+  },
+  {
+    regexPath:
+      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/social-module\/profiles\/[0-9a-f-]+\/publications(?:\/[0-9a-f-]+\/(?:widgets|files))?\/?$/i,
+    methods: ["POST"],
+  },
+  {
+    regexPath:
+      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/social-module\/profiles\/[0-9a-f-]+\/publications\/[0-9a-f-]+\/?$/i,
+    methods: ["PATCH"],
+  },
+];
+
 /** Routes whose controllers authenticate the caller and enforce resource access. */
 export const controllerGuardedRoutes: IRouteRule[] = [
+  ...publicationRoutes,
   privateArticleWidgetSettingsRoute,
   {
     regexPath:
@@ -306,6 +330,12 @@ export const sensitiveRoutes: IRouteRule[] = [
   {
     regexPath: /^\/api\/rbac\/roles(\/.*)?$/i,
     methods: ["GET"],
+  },
+  // These rows establish authorship or grant paid access.
+  {
+    regexPath:
+      /^\/api\/(?:rbac\/(?:subjects-to-blog-module-articles|subjects-to-roles|roles-to-ecommerce-module-products|roles-to-permissions|permissions|roles)|social\/profiles-to-blog-module-articles|blog\/(?:articles|articles-to-ecommerce-module-products|articles-to-website-builder-module-widgets|articles-to-file-storage-module-files))(?:\/.*)?$/i,
+    methods: ["POST", "PATCH", "PUT", "DELETE"],
   },
   ...catalogueWriteRoutes,
 ];

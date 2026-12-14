@@ -135,21 +135,9 @@ export class Service {
       if (!role) throw new Error("Not Found error. Role not found");
       let fileId: string;
       if (data.action === "upload") {
-        const file =
-          await this.subject.modules.fileStorage.file.createPrivateFile(
-            data.file,
-          );
-        fileId = file.id;
-        await this.subject.modules.blog.articlesToFileStorageModuleFiles.create(
-          {
-            data: {
-              articleId,
-              fileStorageModuleFileId: fileId,
-              variant: "private",
-              orderIndex: data.orderIndex,
-            },
-          },
-        );
+        fileId = (
+          await this.createAttachment(articleId, data.file, data.orderIndex)
+        ).id;
       } else {
         const [file] = await this.attachments(articleId, data.fileId);
         if (!file) throw new Error("Not Found error. Article file not found");
@@ -158,6 +146,27 @@ export class Service {
       await this.setRole(fileId, role.id, data.action !== "revoke");
       return this.list(articleId);
     });
+  }
+
+  async createAttachment(
+    articleId: string,
+    input: File,
+    orderIndex: number,
+    variant?: string,
+  ) {
+    const file = await this.subject.modules.fileStorage.file.createPrivateFile(
+      input,
+      variant,
+    );
+    await this.subject.modules.blog.articlesToFileStorageModuleFiles.create({
+      data: {
+        articleId,
+        fileStorageModuleFileId: file.id,
+        variant: "private",
+        orderIndex,
+      },
+    });
+    return file;
   }
 
   protected setRole(fileId: string, roleId: string, grant: boolean) {

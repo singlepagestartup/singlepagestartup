@@ -1,3 +1,4 @@
+import * as authorPublications from "./blog-module/publications";
 import { api as executionApi } from "@sps/rbac/models/execution/sdk/server";
 import {
   customerWorkTelegramCheckout,
@@ -798,6 +799,7 @@ export type IResult = {
 };
 
 export const api = {
+  ...authorPublications,
   customerWorkTelegramCheckout,
   customerWork,
   customerWorkAvailability,

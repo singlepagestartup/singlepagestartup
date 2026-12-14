@@ -23,3 +23,7 @@ Links subjects to blog articles.
 - `admin-select-input`: admin select input for choosing a relation.
 - `admin-table`: admin table listing relations.
 - `admin-table-row`: admin row showing relation fields.
+
+The `publication` variant identifies an article created in My publications.
+Authoring also requires one matching Profile–Article link and current ownership
+of that profile. A default link alone does not grant editor access.

@@ -1,9 +1,9 @@
-import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src/lib/protected-file";
 import { randomUUID } from "node:crypto";
 import type { IModel as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { IFunnelStage } from "@sps/crm/models/stage/sdk/model";
 import {
+  isMeteredPaymentMode,
   deliveredOrderWorkFile,
   isReleasedOrderFile,
   orderStatusLabel,
@@ -604,7 +604,7 @@ export class Service {
         );
       if (
         (!isDelivered && !isReceipt) ||
-        !(await this.subject.protectedFile.hasGrant(
+        !(await this.subject.protectedContent.hasGrant(
           customerId,
           orderArtifactPath(customerId, orderId, fileId),
           method,
@@ -653,7 +653,7 @@ export class Service {
       if (
         !version.originalName ||
         (requireResultGrant &&
-          !(await this.subject.protectedFile.hasGrant(
+          !(await this.subject.protectedContent.hasGrant(
             customerId,
             orderArtifactPath(customerId, work.orderId, version.originalFileId),
             "GET",

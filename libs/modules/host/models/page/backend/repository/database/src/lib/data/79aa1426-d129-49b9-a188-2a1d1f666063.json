@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "New article",
+        "ru": "Новая статья"
+      }
+    }
+  },
+  "id": "79aa1426-d129-49b9-a188-2a1d1f666063",
+  "title": "New article",
+  "url": "/rbac/subjects/publications/[social.profiles.id]/new",
+  "slug": "subject-publications-new",
+  "description": "Description",
+  "createdAt": "2026-12-14T14:51:23.685Z",
+  "updatedAt": "2026-12-14T14:51:23.685Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Author · New article"
+}

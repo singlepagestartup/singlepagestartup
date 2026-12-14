@@ -37,6 +37,8 @@ export function Component(props: IExternalWidgetProps) {
                 data={entity}
                 language={props.language}
                 ecommerceModuleProductListPath={props.url}
+                socialModuleProfileId={routeParams?.["social.profiles.id"]}
+                blogModuleArticleId={routeParams?.["blog.articles.id"]}
                 socialModuleChatId={routeParams?.["social.chats.id"]}
                 socialModuleThreadId={routeParams?.["social.threads.id"]}
                 subjectSlug={routeParams?.["rbac.subjects.slug"]}

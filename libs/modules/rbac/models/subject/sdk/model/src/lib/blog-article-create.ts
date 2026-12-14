@@ -1,11 +1,13 @@
 import { z } from "zod";
 import type { IModel as IArticle } from "@sps/blog/models/article/sdk/model";
 import type { IAuthorSummary } from "@sps/social/models/profile/sdk/model";
-export interface IArticleCreateInput {
-  requestId: string;
+export interface IArticleContentInput {
   title: Partial<Record<"en" | "ru", string>>;
   subtitle?: Partial<Record<"en" | "ru", string>>;
   description: Partial<Record<"en" | "ru", string>>;
+}
+export interface IArticleCreateInput extends IArticleContentInput {
+  requestId: string;
   categoryId?: string;
 }
 export interface IArticleCreateResult {
@@ -75,7 +77,15 @@ function richText(value: string, subtitle: boolean): string {
         )
           invalid("Invalid heading level");
       } else if (node.type === "orderedList") {
-        exact(attributes, ["start"]);
+        exact(attributes, ["start", "type"]);
+        const type = attributes.type;
+        if (
+          type !== undefined &&
+          type !== null &&
+          (typeof type !== "string" ||
+            !["1", "a", "A", "i", "I"].includes(type))
+        )
+          invalid("Invalid ordered list type");
         if (
           !Number.isSafeInteger(attributes.start) ||
           Number(attributes.start) < 1
@@ -106,7 +116,7 @@ function richText(value: string, subtitle: boolean): string {
           invalid("Unsupported Article mark");
         if (mark.type === "link") {
           if (!record(mark.attrs)) invalid("Invalid Article link");
-          exact(mark.attrs, ["href", "target", "rel", "class"]);
+          exact(mark.attrs, ["href", "target", "rel", "class", "title"]);
           const href = mark.attrs.href;
           if (
             typeof href !== "string" ||
@@ -120,6 +130,15 @@ function richText(value: string, subtitle: boolean): string {
             !["_blank", "_self"].includes(String(mark.attrs.target))
           )
             invalid("Unsafe Article link target");
+          const title = mark.attrs.title;
+          if (
+            title !== undefined &&
+            title !== null &&
+            (typeof title !== "string" ||
+              title.length > 100 ||
+              /[<>\u0000-\u001f\u007f]/.test(title))
+          )
+            invalid("Invalid Article link title");
           for (const key of ["rel", "class"])
             if (
               mark.attrs[key] !== undefined &&
@@ -168,12 +187,9 @@ function localeMap(value: unknown, kind: "title" | "subtitle" | "description") {
   }
   return result;
 }
-export function parseArticleCreateInput(value: unknown): IArticleCreateInput {
-  if (!record(value)) invalid("Invalid Article creation payload");
-  if (new TextEncoder().encode(JSON.stringify(value)).byteLength > 256 * 1024)
-    invalid("Article creation payload is too large");
-  exact(value, ["requestId", "title", "subtitle", "description", "categoryId"]);
-  const requestId = uuid.parse(value.requestId).toLowerCase();
+export function parseArticleContent(
+  value: Record<string, unknown>,
+): IArticleContentInput {
   const title = localeMap(value.title, "title");
   const description = localeMap(value.description, "description");
   const subtitle =
@@ -187,10 +203,20 @@ export function parseArticleCreateInput(value: unknown): IArticleCreateInput {
     )
       invalid("Each Article locale needs both title and body");
   return {
-    requestId,
     title,
     description,
     ...(Object.keys(subtitle).length ? { subtitle } : {}),
+  };
+}
+export function parseArticleCreateInput(value: unknown): IArticleCreateInput {
+  if (!record(value)) invalid("Invalid Article creation payload");
+  if (new TextEncoder().encode(JSON.stringify(value)).byteLength > 256 * 1024)
+    invalid("Article creation payload is too large");
+  exact(value, ["requestId", "title", "subtitle", "description", "categoryId"]);
+  const requestId = uuid.parse(value.requestId).toLowerCase();
+  return {
+    requestId,
+    ...parseArticleContent(value),
     ...(value.categoryId !== undefined
       ? { categoryId: uuid.parse(value.categoryId).toLowerCase() }
       : {}),

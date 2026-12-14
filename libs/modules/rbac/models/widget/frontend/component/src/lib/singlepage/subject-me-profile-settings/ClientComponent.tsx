@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { ProfileSettingsPanel } from "@sps/social/models/profile/frontend/component";
 import { Select, Icon } from "@sps/ui-adapter";
 import Link from "next/link";
+import { publicationHref } from "@sps/rbac/models/subject/sdk/model";
 import { usePathname, useRouter } from "next/navigation";
 import { getLocalizedHref } from "@sps/shared-frontend-client-utils";
 import { api } from "@sps/rbac/models/subject/sdk/client";
@@ -50,12 +51,14 @@ function Settings(props: ISettingsProps) {
     Transfers: ru ? "Переводы" : "Transfers",
     Orders: ru ? "Заказы" : "Orders",
     Chats: ru ? "Чаты" : "Chats",
+    Publications: ru ? "Мои публикации" : "My publications",
     Purchases: ru ? "Покупки" : "Purchases",
     "Data and privacy": ru ? "Данные и конфиденциальность" : "Data and privacy",
   };
   const destinations: Partial<Record<string, string>> = {
     Transfers: getLocalizedHref(pathname, "/rbac/subjects/wallets"),
     Orders: getLocalizedHref(pathname, "/rbac/subjects/orders"),
+    Publications: publicationHref({ language: props.language }),
     Chats: getLocalizedHref(pathname, "/social/chats"),
   };
   const sections = [
@@ -64,6 +67,7 @@ function Settings(props: ISettingsProps) {
     "Transfers",
     "Orders",
     "Chats",
+    "Publications",
     "Purchases",
     "Data and privacy",
   ];

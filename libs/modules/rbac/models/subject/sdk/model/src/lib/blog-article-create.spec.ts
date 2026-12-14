@@ -106,3 +106,76 @@ it("allows code blocks and rejects executable links, HTML and excessive nesting"
     }).success,
   ).toBe(false);
 });
+
+it.each([
+  { listType: null, linkTitle: null },
+  { listType: "a", linkTitle: "Release notes" },
+])(
+  "accepts TipTap ordered-list and link attributes (%o)",
+  ({ listType, linkTitle }) => {
+    const description = listWithLink(listType, linkTitle);
+    expect(
+      articleCreateSchema.safeParse({
+        ...input(),
+        description: { en: description },
+      }).success,
+    ).toBe(true);
+  },
+);
+
+it.each([
+  { listType: "decimal", linkTitle: null },
+  { listType: null, linkTitle: "<b>release notes</b>" },
+  { listType: null, linkTitle: "x".repeat(101) },
+])(
+  "rejects unsupported ordered-list type and link title (%o)",
+  ({ listType, linkTitle }) => {
+    const description = listWithLink(listType, linkTitle);
+    expect(
+      articleCreateSchema.safeParse({
+        ...input(),
+        description: { en: description },
+      }).success,
+    ).toBe(false);
+  },
+);
+
+function listWithLink(listType: string | null, linkTitle: string | null) {
+  return JSON.stringify({
+    type: "doc",
+    content: [
+      {
+        type: "orderedList",
+        attrs: { start: 1, type: listType },
+        content: [
+          {
+            type: "listItem",
+            content: [
+              {
+                type: "paragraph",
+                content: [
+                  {
+                    type: "text",
+                    text: "Release notes",
+                    marks: [
+                      {
+                        type: "link",
+                        attrs: {
+                          href: "https://example.com/notes",
+                          target: "_blank",
+                          rel: "noopener noreferrer nofollow",
+                          class: null,
+                          title: linkTitle,
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+}

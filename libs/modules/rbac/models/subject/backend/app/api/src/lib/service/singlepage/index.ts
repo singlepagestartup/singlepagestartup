@@ -68,6 +68,8 @@ import type {
 } from "./social-module/profile/ai/context";
 import { Service as ProfileOwnership } from "../startup/social-module/profile/ownership";
 import { Service as AuthenticationMe } from "../startup/authentication/me";
+import { Service as AuthorPublications } from "../startup/blog/article/publications";
+import { Service as AuthorPublicationProducts } from "../startup/ecommerce/publication-products";
 import { Service as BlogArticlePrivateFiles } from "../startup/blog/article/private-files";
 import { Service as BlogArticlePrivateWidgets } from "../startup/blog/article/private-widgets";
 import { Service as BlogArticleCreate } from "../startup/blog/article/create";
@@ -189,6 +191,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get socialChatSettings() {
     return new ChatSettings(this);
+  }
+
+  get authorPublications() {
+    return new AuthorPublications(this);
+  }
+
+  get authorPublicationProducts() {
+    return new AuthorPublicationProducts(this);
   }
 
   get blogArticlePrivateFiles() {

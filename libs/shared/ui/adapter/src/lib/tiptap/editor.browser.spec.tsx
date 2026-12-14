@@ -116,6 +116,27 @@ describe("rich text editing", () => {
     expect(onValueChange).toHaveBeenCalledWith('{"type":"doc"}', true);
   });
 
+  it.each([
+    { allowCopyButton: undefined, expected: true },
+    { allowCopyButton: false, expected: false },
+  ])(
+    "configures the copy button extension for $allowCopyButton",
+    async ({ allowCopyButton, expected }) => {
+      render(
+        <TipTapEditor
+          value=""
+          allowCopyButton={allowCopyButton}
+          onValueChange={jest.fn()}
+        />,
+      );
+      await waitFor(() => expect(useEditor).toHaveBeenCalled());
+      const [options] = jest.mocked(useEditor).mock.calls[0];
+      expect(
+        options?.extensions?.some(({ name }) => name === "copyButton"),
+      ).toBe(expected);
+    },
+  );
+
   it("preserves the default CopyButton extension at the legacy editor paths", () => {
     const legacy = jest.requireActual("@sps/shared-ui-shadcn/tiptap");
     const editor = jest.requireActual("@sps/shared-ui-shadcn/tiptap/editor");

@@ -420,6 +420,9 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => {
   }
 
   return {
+    privateMediaPath: jest.requireActual(
+      "@sps/rbac/models/subject/sdk/client/src/lib/singlepage/private-media",
+    ).privateMediaPath,
     api: {
       customerWorkForThread: (...args: unknown[]) => mockCustomerWork(...args),
       orderWork: {

@@ -19,27 +19,21 @@ jest.mock("pdfjs-dist/webpack.mjs", () => ({
   getDocument: (...args: unknown[]) => mockPdfDocument(...args),
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
+  privateMediaPath: jest.requireActual(
+    "@sps/rbac/models/subject/sdk/client/src/lib/singlepage/private-media",
+  ).privateMediaPath,
   api: {
-    customerWorkAttachment: (...args: unknown[]) => mockDownload(...args),
+    privateMediaDownload: (...args: unknown[]) => mockDownload(...args),
   },
 }));
 
-it("shows the filename and uses only an authenticated download for a script", async () => {
-  jest.useFakeTimers();
-  const file = new Blob(["const fixture = 1;"], {
-    type: "text/javascript",
-  });
-  mockDownload.mockResolvedValueOnce(file);
-  const original = URL.createObjectURL;
-  const originalRevoke = URL.revokeObjectURL;
-  URL.createObjectURL = jest.fn(() => "blob:fixture");
-  URL.revokeObjectURL = jest.fn();
+it("shows the filename and uses only an authenticated download for a script", () => {
   const download = jest.fn();
-  jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
-    this: HTMLAnchorElement,
-  ) {
-    download(this.href, this.download);
-  });
+  const anchorClick = jest
+    .spyOn(HTMLAnchorElement.prototype, "click")
+    .mockImplementation(function (this: HTMLAnchorElement) {
+      download(this.getAttribute("href"), this.download);
+    });
   try {
     const { container } = render(
       <PrivateMessageAttachments
@@ -52,31 +46,21 @@ it("shows the filename and uses only an authenticated download for a script", as
     );
     expect(container.querySelector("a, iframe, object, embed, img")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Preview preview.js" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.queryByRole("link")).toBeNull();
+    expect(document.querySelector("iframe, object, embed, img")).toBeNull();
     fireEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", {
+      dialog.getByRole("button", {
         name: "Download",
       }),
     );
-    await waitFor(() =>
-      expect(download).toHaveBeenCalledWith("blob:fixture", "preview.js"),
+    expect(download).toHaveBeenCalledWith(
+      "/api/private-media/work/buyer/thread/message/file",
+      "preview.js",
     );
-    expect(URL.createObjectURL).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "application/octet-stream" }),
-    );
-    expect(mockDownload).toHaveBeenCalledWith({
-      id: "buyer",
-      threadId: "thread",
-      messageId: "message",
-      attachmentId: "file",
-      options: { signal: expect.any(AbortSignal) },
-      maxBytes: undefined,
-    });
+    expect(mockDownload).not.toHaveBeenCalled();
   } finally {
-    jest.runOnlyPendingTimers();
-    jest.useRealTimers();
-    URL.createObjectURL = original;
-    URL.revokeObjectURL = originalRevoke;
-    jest.restoreAllMocks();
+    anchorClick.mockRestore();
   }
 });
 
@@ -133,11 +117,14 @@ describe("protected media", () => {
     );
     expect(mockDownload).toHaveBeenCalledWith(
       expect.objectContaining({
-        id: "employee",
-        threadId: "training-thread",
-        messageId: "training-message",
-        attachmentId: "file",
-        options: { signal: expect.any(AbortSignal) },
+        target: [
+          "work",
+          "employee",
+          "training-thread",
+          "training-message",
+          "file",
+        ],
+        signal: expect.any(AbortSignal),
       }),
     );
     fireEvent.click(
@@ -193,6 +180,42 @@ describe("protected media", () => {
     expect(container.querySelector("a[href]")).toBeNull();
   });
 
+  it.each([
+    ["chat", "/api/private-media/files/clip"],
+    [
+      undefined,
+      "/api/private-media/work/employee/training-thread/training-message/clip",
+    ],
+  ] as const)(
+    "plays %s media only through its authenticated stream",
+    (source, path) => {
+      const { container } = render(
+        <PrivateMessageAttachments
+          {...scope}
+          layout="rail"
+          attachments={[
+            {
+              id: "clip",
+              name: "Walkthrough.mp4",
+              mimeType: "video/mp4",
+              source,
+            },
+          ]}
+        />,
+      );
+      expect(container.querySelector("video[src]")).toBeNull();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Play Walkthrough.mp4" }),
+      );
+      expect(
+        container.querySelector("video[controls]")?.getAttribute("src"),
+      ).toBe(path);
+      expect(container.querySelector("a[href]")).toBeNull();
+      expect(mockDownload).not.toHaveBeenCalled();
+      expect(URL.createObjectURL).not.toHaveBeenCalled();
+    },
+  );
+
   it("reads protected HTML only when opened and displays it in the sandboxed viewer", async () => {
     const source = "<h1>Release notes</h1>";
     mockDownload.mockResolvedValue(
@@ -211,8 +234,14 @@ describe("protected media", () => {
     expect(screen.queryByRole("heading", { name: "Release notes" })).toBeNull();
     expect(mockDownload).toHaveBeenCalledWith(
       expect.objectContaining({
-        attachmentId: "notes",
-        options: { signal: expect.any(AbortSignal) },
+        target: [
+          "work",
+          "employee",
+          "training-thread",
+          "training-message",
+          "notes",
+        ],
+        signal: expect.any(AbortSignal),
         maxBytes: 2 * 1024 * 1024,
       }),
     );
@@ -248,7 +277,7 @@ describe("protected media", () => {
     const anchorClick = jest
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(function (this: HTMLAnchorElement) {
-        download(this.href, this.download);
+        download(this.getAttribute("href"), this.download);
       });
     jest.useFakeTimers();
     try {
@@ -280,7 +309,7 @@ describe("protected media", () => {
       fireEvent.click(dialog.getByRole("button", { name: "Download" }));
       await waitFor(() =>
         expect(download).toHaveBeenCalledWith(
-          "blob:authorized-media",
+          "/api/private-media/work/buyer/order-thread/order-document-message/result",
           "business-brief.pdf",
         ),
       );
@@ -290,14 +319,17 @@ describe("protected media", () => {
         expect.objectContaining({ data: new Uint8Array(bytes) }),
       );
       const request = {
-        id: orderScope.subjectId,
-        threadId: orderScope.threadId,
-        messageId: orderScope.messageId,
-        attachmentId: "result",
-        options: { signal: expect.any(AbortSignal) },
+        target: [
+          "work",
+          orderScope.subjectId,
+          orderScope.threadId,
+          orderScope.messageId,
+          "result",
+        ],
+        signal: expect.any(AbortSignal),
         maxBytes: undefined,
       };
-      expect(mockDownload.mock.calls).toEqual([[request], [request]]);
+      expect(mockDownload.mock.calls).toEqual([[request]]);
     } finally {
       act(() => jest.runOnlyPendingTimers());
       jest.useRealTimers();
@@ -323,11 +355,14 @@ describe("protected media", () => {
     );
     expect((await screen.findByText(text)).tagName).toBe("PRE");
     expect(mockDownload).toHaveBeenCalledWith({
-      id: orderScope.subjectId,
-      threadId: orderScope.threadId,
-      messageId: orderScope.messageId,
-      attachmentId: "draft",
-      options: { signal: expect.any(AbortSignal) },
+      target: [
+        "work",
+        orderScope.subjectId,
+        orderScope.threadId,
+        orderScope.messageId,
+        "draft",
+      ],
+      signal: expect.any(AbortSignal),
       maxBytes: FILE_PREVIEW_TEXT_MAX_BYTES,
     });
   });
@@ -350,7 +385,7 @@ describe("protected media", () => {
       />,
     );
     await waitFor(() => expect(mockDownload).toHaveBeenCalledTimes(1));
-    const signal = mockDownload.mock.calls[0][0].options.signal as AbortSignal;
+    const signal = mockDownload.mock.calls[0][0].signal as AbortSignal;
     rerender(
       <PrivateMessageAttachments
         {...scope}
@@ -360,6 +395,10 @@ describe("protected media", () => {
       />,
     );
     await waitFor(() => expect(mockDownload).toHaveBeenCalledTimes(2));
+    expect(mockDownload.mock.calls.map(([request]) => request.target)).toEqual([
+      ["work", "employee", "training-thread", "training-message", "file"],
+      ["work", "other", "training-thread", "training-message", "file"],
+    ]);
     expect(signal.aborted).toBe(true);
     await act(async () =>
       resolveFirst(new Blob(["fixture"], { type: "image/png" })),

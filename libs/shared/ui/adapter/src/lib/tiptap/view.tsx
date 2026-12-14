@@ -27,6 +27,7 @@ export interface ITipTapEditorProps {
   language?: string;
   label?: string;
   disabled?: boolean;
+  allowCopyButton?: boolean;
   onValueChange: (value: string, empty: boolean) => void;
 }
 

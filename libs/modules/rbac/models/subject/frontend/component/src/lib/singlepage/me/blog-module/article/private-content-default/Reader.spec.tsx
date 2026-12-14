@@ -1,7 +1,14 @@
 /** @jest-environment jsdom */
 import "@testing-library/jest-dom";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { Component } from "./index";
+jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
+  articleAccessTopics: ["rbac.subjects-to-roles"],
+}));
+jest.mock("@sps/blog/models/article/sdk/model", () => ({
+  privatePublicationArticleVariant: "publication-with-private-content",
+}));
+let mockProduct = false;
 let mockAuthorized = false;
 let mockLocked = false;
 let mockRevoked = false;
@@ -59,7 +66,37 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
   },
 }));
 jest.mock("@sps/blog/models/article/frontend/component", () => ({
-  Component: () => <div>Subscription required</div>,
+  Component: ({ actionHref }: any) => (
+    <a href={actionHref}>Subscription required</a>
+  ),
+}));
+jest.mock(
+  "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model",
+  () => ({ publicationAccessProductVariant: "access" }),
+);
+jest.mock(
+  "@sps/blog/relations/articles-to-ecommerce-module-products/frontend/component",
+  () => ({
+    Component: ({ children, apiProps }: any) => {
+      expect(apiProps.params.filters.and).toEqual([
+        { column: "articleId", method: "eq", value: "article" },
+        { column: "variant", method: "eq", value: "access" },
+      ]);
+      return children({
+        data: mockProduct ? [{ ecommerceModuleProductId: "paid" }] : [],
+      });
+    },
+  }),
+);
+jest.mock("@sps/ecommerce/models/product/frontend/component", () => ({
+  Component: ({ children, apiProps }: any) => {
+    expect(apiProps.params.filters.and).toEqual([
+      { column: "id", method: "eq", value: "paid" },
+    ]);
+    return children({
+      data: [{ id: "paid", slug: "members", type: "subscription" }],
+    });
+  },
 }));
 jest.mock(
   "@sps/blog/relations/articles-to-website-builder-module-widgets/frontend/component",
@@ -102,6 +139,7 @@ const props = {
   blogModuleArticle: { id: "article" },
 } as const;
 beforeEach(() => {
+  mockProduct = false;
   mockAuthorized = false;
   mockRevoked = false;
   mockLocked = false;
@@ -110,6 +148,45 @@ beforeEach(() => {
   mockFileRelationRead.mockClear();
   mockMetadata.mockReset();
   mockQueryClient.clear();
+});
+it("links a guest to the exact access product without loading the protected body", async () => {
+  mockProduct = true;
+  render(
+    <Component
+      {...props}
+      blogModuleArticle={
+        {
+          ...props.blogModuleArticle,
+          variant: "publication-with-private-content",
+        } as any
+      }
+    />,
+  );
+  expect(await screen.findByRole("link")).toHaveAttribute(
+    "href",
+    "/ru/ecommerce/products/members",
+  );
+  expect(mockRelationRead).not.toHaveBeenCalled();
+  expect(mockMetadata).not.toHaveBeenCalled();
+});
+it("retains the catalogue link for an existing role-managed article", async () => {
+  mockSignedIn = true;
+  mockMetadata.mockRejectedValue(new Error("not found", { cause: 404 }));
+  render(
+    <Component
+      {...props}
+      blogModuleArticle={
+        {
+          ...props.blogModuleArticle,
+          variant: "overview-with-private-content-default",
+        } as any
+      }
+    />,
+  );
+  expect(await screen.findByRole("link")).toHaveAttribute(
+    "href",
+    "/ru/ecommerce",
+  );
 });
 it("does not request private text or file metadata for a guest", async () => {
   render(
@@ -163,6 +240,28 @@ it.each([false, true])(
     );
   },
 );
+
+it("drops a file after a role change invalidates its access metadata", async () => {
+  mockSignedIn = true;
+  mockMetadata
+    .mockResolvedValueOnce({ name: "exclusive.mp4", mimeType: "video/mp4" })
+    .mockRejectedValue(new Error("not found", { cause: 404 }));
+  render(
+    <Component {...props} blogModuleArticle={props.blogModuleArticle as any} />,
+  );
+  expect(await screen.findByText("exclusive.mp4")).toBeVisible();
+  await act(async () => {
+    await mockQueryClient.invalidateQueries({
+      predicate: (query: { meta?: Record<string, unknown> }) =>
+        Array.isArray(query.meta?.topics) &&
+        query.meta.topics.includes("rbac.subjects-to-roles"),
+    });
+  });
+  await waitFor(() =>
+    expect(screen.queryByText("exclusive.mp4")).not.toBeInTheDocument(),
+  );
+  expect(await screen.findByText("Subscription required")).toBeVisible();
+});
 
 it("omits file names on denied metadata and retains the locked fallback", async () => {
   mockSignedIn = true;

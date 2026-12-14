@@ -24,6 +24,11 @@ function fixture(owner = false, variant = "protected") {
   const subject = {
     me,
     modules: {
+      blog: {
+        articlesToFileStorageModuleFiles: {
+          isPublicationAttachment: jest.fn().mockResolvedValue(false),
+        },
+      },
       fileStorage: {
         file: {
           privateContent: { metadataByIds },

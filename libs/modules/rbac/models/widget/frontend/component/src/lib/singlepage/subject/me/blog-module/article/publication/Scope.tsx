@@ -1,0 +1,269 @@
+"use client";
+
+import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
+import { api } from "@sps/rbac/models/subject/sdk/client";
+import {
+  publicationHref,
+  type IPublicationProfile,
+  type IPublicationWorkspace,
+} from "@sps/rbac/models/subject/sdk/model";
+import { settingsFormStyles } from "@sps/shared-ui-shadcn";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
+import { localizedTitle, publicationText } from "./dictionary";
+
+export interface IPublicationScope {
+  subjectId: string;
+  profile: IPublicationProfile;
+  workspace: IPublicationWorkspace;
+  profiles: IPublicationProfile[];
+}
+
+interface IScopeProps {
+  language: string;
+  socialModuleProfileId?: string;
+  articleId?: string;
+  view?: "workspace" | "new" | "edit" | "products";
+  children: (scope: IPublicationScope) => ReactNode;
+}
+
+export function Scope(props: IScopeProps) {
+  const text = publicationText(props.language);
+  const localized =
+    "/" + encodeURIComponent(props.language) + "/rbac/subject/authentication";
+  const fallback = (
+    <div className={settingsFormStyles.panel}>
+      <p className="text-sm">{text.signInMessage}</p>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <Link
+          href={localized + "/select-method"}
+          className={settingsFormStyles.primary}
+        >
+          {text.signIn}
+        </Link>
+        <Link
+          href={localized + "/email-and-password/registration"}
+          className={settingsFormStyles.secondary}
+        >
+          {text.register}
+        </Link>
+      </div>
+    </div>
+  );
+
+  return (
+    <Subject
+      language={props.language}
+      isServer={false}
+      variant="authentication-me-default"
+      fallback={fallback}
+    >
+      {({ data, authenticated }) =>
+        data && authenticated ? (
+          <ProfileReader {...props} key={data.id} subjectId={data.id} />
+        ) : (
+          fallback
+        )
+      }
+    </Subject>
+  );
+}
+
+function isAccessError(error: unknown) {
+  return (
+    !!error &&
+    typeof error === "object" &&
+    "status" in error &&
+    (error.status === 401 || error.status === 403 || error.status === 404)
+  );
+}
+
+function ProfileReader(props: IScopeProps & { subjectId: string }) {
+  const {
+    language,
+    socialModuleProfileId,
+    articleId,
+    subjectId,
+    children,
+    view,
+  } = props;
+  const text = publicationText(language);
+  const query = api.publicationWorkspace({
+    id: subjectId,
+    socialModuleProfileId,
+    articleId,
+  });
+  const denied = isAccessError(query.error);
+  const profiles = query.data?.profiles ?? [];
+  const profile = profiles.find(({ id }) => id === socialModuleProfileId);
+  const canRetry = query.isError && !denied;
+
+  if (query.isPending)
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        {text.loading}
+      </p>
+    );
+
+  if (!query.data || denied) {
+    return (
+      <div role="alert" className={settingsFormStyles.panel}>
+        <p>
+          {denied
+            ? articleId
+              ? text.articleUnavailable
+              : text.profileUnavailable
+            : text.loadError}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-3">
+          {canRetry && (
+            <button
+              type="button"
+              className={settingsFormStyles.secondary}
+              onClick={() => void query.refetch()}
+            >
+              {text.retry}
+            </button>
+          )}
+          {socialModuleProfileId && (
+            <Link
+              className={settingsFormStyles.secondary}
+              href={publicationHref({ language })}
+            >
+              {text.chooseAnotherProfile}
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (!socialModuleProfileId && profiles.length === 1 && profiles[0]) {
+    return <ProfileReader {...props} socialModuleProfileId={profiles[0].id} />;
+  }
+
+  if (!profiles.length || !profile) {
+    return (
+      <div className={settingsFormStyles.panel}>
+        {profiles.length ? (
+          <>
+            {socialModuleProfileId && (
+              <p role="alert" className="mb-3 text-sm">
+                {text.profileUnavailable}
+              </p>
+            )}
+            <ProfilePicker
+              language={language}
+              view={view === "edit" ? "workspace" : view}
+              profiles={profiles}
+            />
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-muted-foreground">{text.noProfiles}</p>
+            <Link
+              href={
+                "/" + encodeURIComponent(language) + "/rbac/subjects/settings"
+              }
+              className={settingsFormStyles.secondary + " mt-3"}
+            >
+              {text.profileSettings}
+            </Link>
+          </>
+        )}
+      </div>
+    );
+  }
+
+  if (articleId && !query.data.article) {
+    return (
+      <div role="alert" className={settingsFormStyles.panel}>
+        <p>{text.articleUnavailable}</p>
+        <Link
+          className={settingsFormStyles.secondary + " mt-3"}
+          href={publicationHref({ language, socialModuleProfileId })}
+        >
+          {text.myPublications}
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {canRetry && (
+        <div
+          role="alert"
+          className="mb-3 flex flex-wrap items-center gap-3 text-sm"
+        >
+          {text.loadError}
+          <button
+            type="button"
+            className={settingsFormStyles.secondary}
+            onClick={() => void query.refetch()}
+          >
+            {text.retry}
+          </button>
+        </div>
+      )}
+      {children({ subjectId, profile, workspace: query.data, profiles })}
+    </>
+  );
+}
+
+interface IProfilePickerProps {
+  language: string;
+  view?: "workspace" | "new" | "products";
+  profiles: IPublicationProfile[];
+  socialModuleProfileId?: string;
+}
+
+export function ProfilePicker({
+  language,
+  view,
+  profiles,
+  socialModuleProfileId,
+}: IProfilePickerProps) {
+  const router = useRouter();
+  const text = publicationText(language);
+  const label = (profile: IPublicationProfile) =>
+    localizedTitle(profile.title, language) || profile.id;
+
+  if (profiles.length === 1 && socialModuleProfileId && profiles[0]) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        {text.profiles} ·{" "}
+        <strong className="text-foreground">{label(profiles[0])}</strong>
+      </p>
+    );
+  }
+
+  return (
+    <label className={settingsFormStyles.label + " max-w-full sm:min-w-48"}>
+      {text.profiles}
+      <select
+        className={settingsFormStyles.field}
+        value={socialModuleProfileId ?? ""}
+        onChange={(event) => {
+          router.push(
+            publicationHref({
+              language,
+              socialModuleProfileId: event.currentTarget.value,
+              view,
+            }),
+          );
+        }}
+      >
+        <option value="" disabled>
+          {text.chooseProfile}
+        </option>
+        {profiles.map((profile) => (
+          <option key={profile.id} value={profile.id}>
+            {label(profile)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}

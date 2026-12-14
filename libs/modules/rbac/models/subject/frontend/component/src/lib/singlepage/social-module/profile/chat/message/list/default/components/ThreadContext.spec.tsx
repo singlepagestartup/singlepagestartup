@@ -16,8 +16,11 @@ import { ThreadFilesContent, useThreadHasFiles } from "./ThreadFiles";
 const mockThreadMessages = jest.fn();
 const mockDownload = jest.fn();
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
+  privateMediaPath: jest.requireActual(
+    "@sps/rbac/models/subject/sdk/client/src/lib/singlepage/private-media",
+  ).privateMediaPath,
   api: {
-    customerWorkAttachment: (...args: unknown[]) => mockDownload(...args),
+    privateMediaDownload: (...args: unknown[]) => mockDownload(...args),
   },
 }));
 
@@ -128,12 +131,12 @@ it("opens a four-file gallery, previews an older private upload, and restores fo
   expect(await within(preview).findByText("Four contents")).toBeTruthy();
   expect(mockDownload).toHaveBeenCalledWith(
     expect.objectContaining({
-      id: "buyer",
-      threadId: "thread",
-      messageId: "protected",
-      attachmentId: "four",
+      target: ["work", "buyer", "thread", "protected", "four"],
+      signal: expect.any(AbortSignal),
+      maxBytes: expect.any(Number),
     }),
   );
+  expect(within(preview).queryByRole("link")).toBeNull();
   fireEvent.keyDown(preview, { key: "Escape" });
   await waitFor(() => expect(document.activeElement).toBe(tile));
   expect(screen.getByRole("dialog", { name: "All files" })).toBe(gallery);

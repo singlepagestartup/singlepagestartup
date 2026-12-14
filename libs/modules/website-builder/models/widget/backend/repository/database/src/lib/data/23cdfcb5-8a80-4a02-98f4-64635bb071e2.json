@@ -1,0 +1,16 @@
+{
+  "title": {
+    "en": "My publications",
+    "ru": "Мои публикации"
+  },
+  "subtitle": {},
+  "description": {},
+  "anchor": null,
+  "className": null,
+  "id": "23cdfcb5-8a80-4a02-98f4-64635bb071e2",
+  "createdAt": "2026-12-14T14:51:23.234Z",
+  "updatedAt": "2026-12-14T14:51:23.234Z",
+  "variant": "content-ecommerce-default",
+  "adminTitle": "Author · My publications by profile",
+  "slug": "subject-publications-profile-presentation"
+}

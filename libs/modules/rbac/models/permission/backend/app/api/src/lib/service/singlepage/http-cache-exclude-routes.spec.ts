@@ -97,3 +97,16 @@ it.each(["GET", "HEAD"])("never caches %s of a role or chat file", (method) => {
     ).toBe(true);
   }
 });
+
+it.each(["GET", "HEAD"] as const)(
+  "bypasses shared caches for %s publication reads",
+  (method) => {
+    const profile = "2f0d0a4b-25af-43d6-a6f2-5a425784895c";
+    for (const path of [
+      `${subject}/blog-module/publications`,
+      `${subject}/social-module/profiles/${profile}/publication-products`,
+    ]) {
+      expect(matcher.matches(path, method)).toBe(true);
+    }
+  },
+);

@@ -128,6 +128,7 @@ export default CopyButton;
 
 export function TipTapEditor(props: ITipTapEditorProps) {
   const ru = props.language === "ru";
+  const allowCopyButton = props.allowCopyButton !== false;
   const content = useMemo(() => {
     if (typeof props.value !== "string") return props.value;
     const serialized = getRichTextEditorValue(props.value);
@@ -138,7 +139,7 @@ export function TipTapEditor(props: ITipTapEditorProps) {
     extensions: [
       StarterKit.configure({ link: false }),
       Link.configure({ openOnClick: false, autolink: true }),
-      CopyButton,
+      ...(allowCopyButton ? [CopyButton] : []),
     ],
     content,
     editable: !props.disabled,
@@ -384,22 +385,24 @@ export function TipTapEditor(props: ITipTapEditorProps) {
               </button>
             </Toggle>
           )}
-          <Button
-            type="button"
-            aria-label={ru ? "Кнопка копирования" : "Insert copy button"}
-            onClick={() => {
-              const text = window.prompt(
-                ru ? "Текст для копирования" : "Text to copy",
-              );
-              if (text) {
-                editor.chain().focus().insertCopyButton(text).run();
-              }
-            }}
-            variant="outline"
-            className="w-fit"
-          >
-            <ClipboardCopy className="h-4 w-4" />
-          </Button>
+          {allowCopyButton && (
+            <Button
+              type="button"
+              aria-label={ru ? "Кнопка копирования" : "Insert copy button"}
+              onClick={() => {
+                const text = window.prompt(
+                  ru ? "Текст для копирования" : "Text to copy",
+                );
+                if (text) {
+                  editor.chain().focus().insertCopyButton(text).run();
+                }
+              }}
+              variant="outline"
+              className="w-fit"
+            >
+              <ClipboardCopy className="h-4 w-4" />
+            </Button>
+          )}
         </div>
       ) : null}
       <EditorContent editor={editor} />

@@ -1,4 +1,7 @@
-import { privateContentArticleVariant } from "@sps/blog/models/article/sdk/model";
+import {
+  privateContentArticleVariant,
+  privatePublicationArticleVariant,
+} from "@sps/blog/models/article/sdk/model";
 import {
   blogArticlePrivateWidgetsPath,
   type IArticlePrivateWidgetChange,
@@ -6,21 +9,28 @@ import {
   type IArticlePrivateWidgetSettings,
 } from "@sps/rbac/models/subject/sdk/model";
 import type { SubjectServiceDependencies } from "../../index";
+import { withConsistencySnapshot } from "@sps/shared-backend-api";
 
 export class Service {
   constructor(
-    protected readonly subject: SubjectServiceDependencies<"protectedContent">,
+    protected readonly subject: SubjectServiceDependencies<
+      "authorPublications" | "protectedContent"
+    >,
   ) {}
 
   private get placements() {
     return this.subject.modules.blog.articlesToWebsiteBuilderModuleWidgets;
   }
 
-  protected async article(articleId: string) {
+  protected async article(articleId: string, publicReader = false) {
     const article = await this.subject.modules.blog.article.findById({
       id: articleId,
     });
-    if (article?.variant !== privateContentArticleVariant) {
+    if (
+      !article ||
+      (article.variant !== privateContentArticleVariant &&
+        !(publicReader && article.variant === privatePublicationArticleVariant))
+    ) {
       throw new Error("Not Found error. Article not found");
     }
     return article;
@@ -30,18 +40,33 @@ export class Service {
     articleId: string,
     subjectId: string,
   ): Promise<IArticlePrivateWidgets> {
-    await this.article(articleId);
+    return withConsistencySnapshot(() =>
+      this.readInSnapshot(articleId, subjectId),
+    );
+  }
+
+  private async readInSnapshot(
+    articleId: string,
+    subjectId: string,
+  ): Promise<IArticlePrivateWidgets> {
+    const article = await this.article(articleId, true);
     const placements = await this.placements.privatePlacements(articleId);
     if (placements.length === 0) {
       return { widgets: [], locked: false };
     }
 
-    const granted = await this.subject.protectedContent.hasGrant(
-      subjectId,
-      blogArticlePrivateWidgetsPath(articleId),
-      "GET",
-      true,
-    );
+    const granted =
+      article.variant === privatePublicationArticleVariant
+        ? await this.subject.authorPublications.privateArticleAccess(
+            subjectId,
+            articleId,
+          )
+        : await this.subject.protectedContent.hasGrant(
+            subjectId,
+            blogArticlePrivateWidgetsPath(articleId),
+            "GET",
+            true,
+          );
     if (!granted) {
       return { widgets: [], locked: true };
     }

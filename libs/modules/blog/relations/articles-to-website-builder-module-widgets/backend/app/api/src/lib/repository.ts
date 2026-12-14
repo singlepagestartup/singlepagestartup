@@ -75,6 +75,24 @@ export class Repository extends DatabaseRepository<typeof Table> {
     });
   }
 
+  async isExclusivePlacement(widgetId: string) {
+    const links = await this.withScope("seed").find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "websiteBuilderModuleWidgetId",
+              method: "eq",
+              value: widgetId,
+            },
+          ],
+        },
+        limit: 2,
+      },
+    });
+    return links.length === 1;
+  }
+
   createPrivatePlacement(
     data: Pick<
       typeof Table.$inferInsert,

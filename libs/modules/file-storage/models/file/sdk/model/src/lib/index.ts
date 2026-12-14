@@ -14,6 +14,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/file-storage/files";
+export const privatePublicationFileVariant = "publication-protected";
 export const defaultSocialModulePersonalAssistantVariant =
   "default-social-module-personal-assistant";
 export const isLegacyOrderReceipt = ({ adminTitle }: { adminTitle?: string }) =>

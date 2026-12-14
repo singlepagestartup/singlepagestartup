@@ -261,7 +261,7 @@ it.each([
     });
     const service = new Service({
       ecommerceModuleOrderAssertAccess: async () => undefined,
-      protectedFile: { hasGrant },
+      protectedContent: { hasGrant },
       repository: {
         withSubjectLock: (_scope: unknown, run: () => unknown) => run(),
       },

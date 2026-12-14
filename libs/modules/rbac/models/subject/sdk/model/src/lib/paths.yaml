@@ -3808,3 +3808,268 @@ paths:
         "401": { description: Sign in as the Subject in the URL. }
         "404": { description: File unavailable to this Subject. }
         "422": { description: The file ID is invalid. }
+  /rbac/subjects/{id}/blog-module/publications:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - { name: profileId, in: query, schema: { type: string, format: uuid } }
+      - { name: articleId, in: query, schema: { type: string, format: uuid } }
+    get:
+      tags: [rbac-subject]
+      operationId: publicationWorkspace
+      summary: List owned profiles or read a selected profile and article
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/workspace" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/publications:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: profileId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      tags: [rbac-subject]
+      operationId: createPublication
+      summary: Publish a public article or the public introduction to a protected article
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { $ref: "blog-publications.yaml#/newArticle" }
+      responses:
+        "201":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/detail" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/publications/{articleId}:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: profileId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: articleId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    patch:
+      tags: [rbac-subject]
+      operationId: updatePublication
+      summary: Update public fields or change the audience for protected content
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { $ref: "blog-publications.yaml#/article" }
+      responses:
+        "200":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/detail" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/publications/{articleId}/widgets:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: profileId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: articleId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      tags: [rbac-subject]
+      operationId: savePublicationWidget
+      summary: Create or update a private text block on an owned article
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { $ref: "blog-publications.yaml#/widget" }
+      responses:
+        "200":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/detail" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/publications/{articleId}/files:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: profileId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: articleId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      tags: [rbac-subject]
+      operationId: uploadPublicationFile
+      summary: Upload a private file to an owned article
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "blog-publications.yaml#/upload" }
+      responses:
+        "200":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/detail" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/publication-products:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: profileId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [rbac-subject]
+      operationId: publicationProducts
+      summary: Read products, eligible stores and currencies for the selected profile
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/context" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+    post:
+      tags: [rbac-subject]
+      operationId: createPublicationProduct
+      summary: Create a paid product and a restricted audience for the selected profile
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { $ref: "blog-publications.yaml#/newProduct" }
+      responses:
+        "201":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/product" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }

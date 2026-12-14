@@ -1,0 +1,745 @@
+import { createHash } from "node:crypto";
+import { getHttpErrorType } from "@sps/backend-utils";
+import {
+  privatePublicationArticleVariant,
+  type IModel as IArticle,
+} from "@sps/blog/models/article/sdk/model";
+import { publicationAccessProductVariant } from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
+import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
+import {
+  blogArticlePrivateWidgetsPath,
+  protectedFileContentPath,
+} from "@sps/rbac/models/subject/sdk/model";
+import type {
+  IPublicationCreateInput,
+  IPublicationDetail,
+  IPublicationFileInput,
+  IPublicationSummary,
+  IPublicationUpdateInput,
+  IPublicationWidgetInput,
+  IPublicationWorkspace,
+} from "@sps/rbac/models/subject/sdk/model/src/lib/blog-publications";
+import { publicationArticleOwnerVariant } from "@sps/rbac/relations/subjects-to-blog-module-articles/sdk/model";
+import { publicationFileOwnerVariant } from "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/model";
+import type { Service as Subject } from "../../index";
+
+interface IProfileScope {
+  subjectId: string;
+  profileId: string;
+}
+
+interface IArticleScope extends IProfileScope {
+  articleId: string;
+}
+
+function filter(fields: Record<string, string | string[]>) {
+  return {
+    params: {
+      filters: {
+        and: Object.entries(fields).map(([column, value]) => ({
+          column,
+          method: Array.isArray(value) ? ("inArray" as const) : ("eq" as const),
+          value,
+        })),
+      },
+    },
+  };
+}
+
+function localized(value?: Record<string, string | undefined> | null) {
+  return { en: value?.en ?? "", ru: value?.ru ?? "" };
+}
+
+function sameText(
+  first?: Record<string, string | undefined> | null,
+  second?: Record<string, string | undefined> | null,
+) {
+  return JSON.stringify(localized(first)) === JSON.stringify(localized(second));
+}
+
+function articleUnavailable(): never {
+  throw new Error("Not Found error. Publication is unavailable");
+}
+
+function groupBy<T>(rows: T[], key: (row: T) => string) {
+  const grouped = new Map<string, T[]>();
+  for (const row of rows) {
+    const id = key(row);
+    const current = grouped.get(id);
+    if (current) current.push(row);
+    else grouped.set(id, [row]);
+  }
+  return grouped;
+}
+
+export class Service {
+  constructor(protected readonly subject: Subject) {}
+
+  private get blog() {
+    return this.subject.modules.blog;
+  }
+
+  private get authors() {
+    return this.subject.modules.social.profilesToBlogModuleArticles;
+  }
+
+  protected async isAuthorSubject(subjectId: string) {
+    const actor = await this.subject.authenticationMe({ subjectId });
+    return actor?.variant === "default" && actor.authenticated;
+  }
+
+  private async assertActor(subjectId: string) {
+    if (!(await this.isAuthorSubject(subjectId))) {
+      throw new Error("Permission error. A registered account is required");
+    }
+  }
+
+  protected async ownedProfiles(subjectId: string, profileId?: string) {
+    const ownership = this.subject.module.subjectsToSocialModuleProfiles;
+    const owned = await ownership.find(
+      filter({
+        subjectId,
+        variant: "default",
+        ...(profileId ? { socialModuleProfileId: profileId } : {}),
+      }),
+    );
+    const profileIds = [
+      ...new Set(owned.map((link) => link.socialModuleProfileId)),
+    ];
+    if (!profileIds.length) return [];
+
+    const [links, profiles] = await Promise.all([
+      ownership.find(filter({ socialModuleProfileId: profileIds })),
+      this.subject.modules.social.profile.find(filter({ id: profileIds })),
+    ]);
+    const owners = groupBy(links, (link) => link.socialModuleProfileId);
+    return profiles.filter((profile) => {
+      const entries = owners.get(profile.id);
+      return (
+        ["default", "telegram"].includes(profile.variant) &&
+        entries?.length === 1 &&
+        entries[0].subjectId === subjectId &&
+        entries[0].variant === "default"
+      );
+    });
+  }
+
+  async assertProfile({ subjectId, profileId }: IProfileScope) {
+    await this.assertActor(subjectId);
+    const [profile] = await this.ownedProfiles(subjectId, profileId);
+    if (!profile || profile.id !== profileId) {
+      throw new Error("Not Found error. Author profile is unavailable");
+    }
+    return profile;
+  }
+
+  private async publicationOwner(
+    articleId: string,
+  ): Promise<IProfileScope | null | undefined> {
+    const owners = await this.subject.module.subjectsToBlogModuleArticles.find(
+      filter({ blogModuleArticleId: articleId }),
+    );
+    if (
+      !owners.some(({ variant }) => variant === publicationArticleOwnerVariant)
+    ) {
+      return undefined;
+    }
+    if (owners.length !== 1) return null;
+    const authors = await this.authors.find(
+      filter({ blogModuleArticleId: articleId }),
+    );
+    return authors.length === 1 && authors[0].variant === "default"
+      ? { subjectId: owners[0].subjectId, profileId: authors[0].profileId }
+      : null;
+  }
+
+  private async ownsManagedArticle(scope: IArticleScope) {
+    const owner = await this.publicationOwner(scope.articleId);
+    return (
+      owner?.subjectId === scope.subjectId &&
+      owner.profileId === scope.profileId
+    );
+  }
+
+  private async managedArticle(scope: IArticleScope) {
+    await this.assertProfile(scope);
+    if (!(await this.ownsManagedArticle(scope))) return articleUnavailable();
+    const article = await this.blog.article.findById({ id: scope.articleId });
+    if (
+      !article ||
+      !["default", privatePublicationArticleVariant].includes(article.variant)
+    ) {
+      return articleUnavailable();
+    }
+    return article;
+  }
+
+  private async isActiveOwner(owner: IProfileScope) {
+    if (!(await this.isAuthorSubject(owner.subjectId))) return false;
+    const profiles = await this.ownedProfiles(owner.subjectId, owner.profileId);
+    return profiles.some((profile) => profile.id === owner.profileId);
+  }
+
+  private async readGrant(props: {
+    owner: IProfileScope;
+    articleId: string;
+    readerId: string;
+    path: string;
+    method: string;
+    shared: boolean;
+  }) {
+    if (props.readerId === props.owner.subjectId)
+      return this.isActiveOwner(props.owner);
+    if (!props.shared) return false;
+    try {
+      const access = await this.accessProduct(props.articleId);
+      const role = await this.roleFor(
+        props.owner,
+        access?.ecommerceModuleProductId ?? null,
+      );
+      return Boolean(
+        role &&
+        (await this.subject.protectedContent.hasGrant(
+          props.readerId,
+          props.path,
+          props.method,
+          true,
+          role,
+        )),
+      );
+    } catch (error) {
+      if ([403, 404, 409].includes(getHttpErrorType(error).status))
+        return false;
+      throw error;
+    }
+  }
+
+  async privateArticleAccess(subjectId: string, articleId: string) {
+    const owner = await this.publicationOwner(articleId);
+    if (!owner) return false;
+    return this.readGrant({
+      owner,
+      articleId,
+      readerId: subjectId,
+      path: blogArticlePrivateWidgetsPath(articleId),
+      method: "GET",
+      shared: true,
+    });
+  }
+
+  async privateFileAccess(
+    subjectId: string,
+    fileId: string,
+    method: string,
+    current: boolean,
+  ) {
+    const [owners, placements] = await Promise.all([
+      this.subject.module.subjectsToFileStorageModuleFiles.find(
+        filter({ fileStorageModuleFileId: fileId }),
+      ),
+      this.blog.articlesToFileStorageModuleFiles.find(
+        filter({ fileStorageModuleFileId: fileId }),
+      ),
+    ]);
+    const [placement] = placements;
+    if (
+      owners.length !== 1 ||
+      owners[0].variant !== publicationFileOwnerVariant ||
+      placements.length !== 1 ||
+      placement.variant !== "private"
+    ) {
+      return false;
+    }
+    const [article, owner] = await Promise.all([
+      this.blog.article.findById({ id: placement.articleId }),
+      this.publicationOwner(placement.articleId),
+    ]);
+    if (
+      article?.variant !== privatePublicationArticleVariant ||
+      !owner ||
+      owner.subjectId !== owners[0].subjectId
+    )
+      return false;
+    return this.readGrant({
+      owner,
+      articleId: article.id,
+      readerId: subjectId,
+      path: protectedFileContentPath("me", fileId),
+      method,
+      shared: current,
+    });
+  }
+
+  private async accessProduct(articleId: string) {
+    const links = await this.blog.articlesToEcommerceModuleProducts.find(
+      filter({ articleId, variant: publicationAccessProductVariant }),
+    );
+    if (links.length > 1) {
+      throw new Error(
+        "Conflict error. Publication has multiple access products",
+      );
+    }
+    return links[0];
+  }
+
+  private summary(
+    article: IArticle,
+    productId: string | null,
+  ): IPublicationSummary {
+    return {
+      id: article.id,
+      slug: article.slug,
+      title: localized(article.title),
+      subtitle: localized(article.subtitle),
+      visibility:
+        article.variant === privatePublicationArticleVariant
+          ? "private"
+          : "public",
+      productId,
+      updatedAt: article.updatedAt.toISOString(),
+    };
+  }
+
+  private async files(subjectId: string, articleId: string) {
+    const links = await this.blog.articlesToFileStorageModuleFiles.find(
+      filter({ articleId, variant: "private" }),
+    );
+    if (!links.length) return [];
+    const fileIds = links.map((link) => link.fileStorageModuleFileId);
+    const [owners, allPlacements, files] = await Promise.all([
+      this.subject.module.subjectsToFileStorageModuleFiles.find(
+        filter({ fileStorageModuleFileId: fileIds }),
+      ),
+      this.blog.articlesToFileStorageModuleFiles.find(
+        filter({ fileStorageModuleFileId: fileIds }),
+      ),
+      this.subject.modules.fileStorage.file.privateContent.metadataByIds(
+        fileIds,
+      ),
+    ]);
+    const ownership = groupBy(owners, (owner) => owner.fileStorageModuleFileId);
+    const placements = groupBy(
+      allPlacements,
+      (placement) => placement.fileStorageModuleFileId,
+    );
+    const metadata = new Map(files.map((file) => [file.id, file]));
+    return links
+      .map((link) => {
+        const entries = ownership.get(link.fileStorageModuleFileId);
+        const file = metadata.get(link.fileStorageModuleFileId);
+        if (
+          entries?.length !== 1 ||
+          entries[0].subjectId !== subjectId ||
+          entries[0].variant !== publicationFileOwnerVariant ||
+          placements.get(link.fileStorageModuleFileId)?.length !== 1 ||
+          file?.variant !== privatePublicationFileVariant ||
+          !file.privateDigest
+        ) {
+          throw new Error("Conflict error. Publication file ownership changed");
+        }
+        return { placement: link, file };
+      })
+      .sort(
+        (a, b) =>
+          a.placement.orderIndex - b.placement.orderIndex ||
+          a.placement.id.localeCompare(b.placement.id),
+      );
+  }
+
+  private async detail(
+    subjectId: string,
+    article: IArticle,
+  ): Promise<IPublicationDetail> {
+    const widgetService = this.blog.articlesToWebsiteBuilderModuleWidgets;
+    const [access, placements, files] = await Promise.all([
+      this.accessProduct(article.id),
+      widgetService.privatePlacements(article.id),
+      this.files(subjectId, article.id),
+    ]);
+    const widgets = await widgetService.privateWidgets(placements);
+    return {
+      ...this.summary(article, access?.ecommerceModuleProductId ?? null),
+      description: localized(article.description),
+      privateWidgets: widgets.map(({ placement, widget }) => ({
+        placementId: placement.id,
+        orderIndex: placement.orderIndex,
+        title: localized(widget.title),
+        description: localized(widget.description),
+      })),
+      privateFiles: files.map(({ file, placement }) => ({
+        id: file.id,
+        name: file.adminTitle,
+        mimeType: file.mimeType || "application/octet-stream",
+        orderIndex: placement.orderIndex,
+      })),
+    };
+  }
+
+  async workspace(props: {
+    subjectId: string;
+    profileId?: string;
+    articleId?: string;
+  }): Promise<IPublicationWorkspace> {
+    await this.assertActor(props.subjectId);
+    const profiles = (await this.ownedProfiles(props.subjectId))
+      .map(({ id, title }) => ({ id, title: localized(title) }))
+      .sort(
+        (a, b) =>
+          (a.title.en || a.title.ru).localeCompare(b.title.en || b.title.ru) ||
+          a.id.localeCompare(b.id),
+      );
+    if (!props.profileId) return { profiles, articles: [], article: null };
+    if (!profiles.some(({ id }) => id === props.profileId)) {
+      throw new Error("Not Found error. Author profile is unavailable");
+    }
+    const profileId = props.profileId;
+    const ownership = this.subject.module.subjectsToBlogModuleArticles;
+    const owned = await ownership.find(
+      filter({
+        subjectId: props.subjectId,
+        variant: publicationArticleOwnerVariant,
+      }),
+    );
+    const articleIds = [
+      ...new Set(owned.map((link) => link.blogModuleArticleId)),
+    ];
+    if (!articleIds.length) {
+      if (props.articleId) return articleUnavailable();
+      return { profiles, articles: [], article: null };
+    }
+
+    const [owners, authors, articles, products] = await Promise.all([
+      ownership.find(filter({ blogModuleArticleId: articleIds })),
+      this.authors.find(filter({ blogModuleArticleId: articleIds })),
+      this.blog.article.find(filter({ id: articleIds })),
+      this.blog.articlesToEcommerceModuleProducts.find(
+        filter({
+          articleId: articleIds,
+          variant: publicationAccessProductVariant,
+        }),
+      ),
+    ]);
+    const ownersByArticle = groupBy(
+      owners,
+      (record) => record.blogModuleArticleId,
+    );
+    const authorsByArticle = groupBy(
+      authors,
+      (record) => record.blogModuleArticleId,
+    );
+    const productsByArticle = groupBy(products, (record) => record.articleId);
+    const eligible = articles.filter((article) => {
+      const owner = ownersByArticle.get(article.id);
+      const author = authorsByArticle.get(article.id);
+      return (
+        ["default", privatePublicationArticleVariant].includes(
+          article.variant,
+        ) &&
+        owner?.length === 1 &&
+        owner[0].subjectId === props.subjectId &&
+        owner[0].variant === publicationArticleOwnerVariant &&
+        author?.length === 1 &&
+        author[0].profileId === profileId &&
+        author[0].variant === "default"
+      );
+    });
+    const listing = eligible
+      .map((article) => {
+        const access = productsByArticle.get(article.id);
+        return this.summary(
+          article,
+          access?.length === 1 ? access[0].ecommerceModuleProductId : null,
+        );
+      })
+      .sort(
+        (a, b) =>
+          b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id),
+      );
+    const selected = eligible.find(({ id }) => id === props.articleId);
+    if (props.articleId && !selected) return articleUnavailable();
+    return {
+      profiles,
+      articles: listing,
+      article: selected ? await this.detail(props.subjectId, selected) : null,
+    };
+  }
+
+  private async roleFor(scope: IProfileScope, productId: string | null) {
+    return productId
+      ? this.subject.authorPublicationProducts.resolveRole({
+          ...scope,
+          productId,
+        })
+      : null;
+  }
+
+  private async previousRole(scope: IProfileScope, productId: string | null) {
+    if (!productId) return null;
+    try {
+      return await this.roleFor(scope, productId);
+    } catch (error) {
+      // A stale association cannot grant access. Revoke its own exact grants
+      // before detaching, even if the product no longer belongs to this profile.
+      if (getHttpErrorType(error).status !== 404) throw error;
+      return this.subject.authorPublicationProducts.revocationRole(productId);
+    }
+  }
+
+  private async changeRole(
+    articleId: string,
+    fileIds: string[],
+    roleId: string,
+    grant: boolean,
+  ) {
+    await this.subject.protectedContent.setRole(
+      blogArticlePrivateWidgetsPath(articleId),
+      ["GET"],
+      roleId,
+      grant,
+    );
+    for (const fileId of fileIds) {
+      await this.subject.protectedContent.setRole(
+        protectedFileContentPath("me", fileId),
+        ["GET", "HEAD"],
+        roleId,
+        grant,
+      );
+    }
+  }
+
+  protected articleFields(input: IPublicationUpdateInput) {
+    return {
+      variant:
+        input.visibility === "private"
+          ? privatePublicationArticleVariant
+          : "default",
+      adminTitle: input.title.en || input.title.ru,
+      title: input.title,
+      subtitle: input.subtitle ?? {},
+      description: input.description,
+    };
+  }
+
+  async create(scope: IProfileScope, input: IPublicationCreateInput) {
+    const productId = input.productId ?? null;
+    if (input.visibility === "public" && productId) {
+      throw new Error(
+        "Validation error. Only private publications can use an access product",
+      );
+    }
+    const slug = `article-${input.requestId}`;
+    return this.subject.repository.withArticleFileLock(
+      [`publication-request:${input.requestId}`],
+      async () => {
+        await this.assertProfile(scope);
+        const roleId = await this.roleFor(scope, productId);
+        const [existing] = await this.blog.article.find(filter({ slug }));
+        const fields = this.articleFields(input);
+        if (existing) {
+          const access = await this.accessProduct(existing.id);
+          if (
+            !(await this.ownsManagedArticle({
+              ...scope,
+              articleId: existing.id,
+            })) ||
+            existing.variant !== fields.variant ||
+            (access?.ecommerceModuleProductId ?? null) !== productId ||
+            !sameText(existing.title, fields.title) ||
+            !sameText(existing.subtitle, fields.subtitle) ||
+            !sameText(existing.description, fields.description)
+          ) {
+            throw new Error(
+              "Conflict error. Article creation request cannot be replayed",
+            );
+          }
+          return this.detail(scope.subjectId, existing);
+        }
+        const article = await this.blog.article.create({
+          data: { slug, ...fields },
+        });
+        await this.subject.module.subjectsToBlogModuleArticles.create({
+          data: {
+            subjectId: scope.subjectId,
+            blogModuleArticleId: article.id,
+            variant: publicationArticleOwnerVariant,
+          },
+        });
+        await this.authors.create({
+          data: {
+            profileId: scope.profileId,
+            blogModuleArticleId: article.id,
+            variant: "default",
+          },
+        });
+        if (productId && roleId) {
+          await this.blog.articlesToEcommerceModuleProducts.create({
+            data: {
+              articleId: article.id,
+              ecommerceModuleProductId: productId,
+              variant: publicationAccessProductVariant,
+            },
+          });
+          await this.changeRole(article.id, [], roleId, true);
+        }
+        return this.detail(scope.subjectId, article);
+      },
+    );
+  }
+
+  private withArticleLock<T>(articleId: string, operation: () => Promise<T>) {
+    return this.subject.repository.withArticleFileLock(
+      [`article:${articleId}`],
+      () => this.blog.article.withArticleWriteLock(articleId, operation),
+    );
+  }
+
+  update(scope: IArticleScope, input: IPublicationUpdateInput) {
+    return this.withArticleLock(scope.articleId, async () => {
+      const article = await this.managedArticle(scope);
+      const [access, placements, files] = await Promise.all([
+        this.accessProduct(article.id),
+        this.blog.articlesToWebsiteBuilderModuleWidgets.privatePlacements(
+          article.id,
+        ),
+        this.files(scope.subjectId, article.id),
+      ]);
+      const previousProductId = access?.ecommerceModuleProductId ?? null;
+      const productId =
+        input.productId === undefined ? previousProductId : input.productId;
+      if (
+        input.visibility === "public" &&
+        (productId || placements.length || files.length)
+      ) {
+        throw new Error(
+          "Conflict error. Publications with protected content or an access product must remain private",
+        );
+      }
+      const roleId = await this.roleFor(scope, productId);
+      if (productId !== previousProductId) {
+        const previousRole = await this.previousRole(scope, previousProductId);
+        const fileIds = files.map(({ file }) => file.id);
+        if (previousRole)
+          await this.changeRole(article.id, fileIds, previousRole, false);
+        if (access)
+          await this.blog.articlesToEcommerceModuleProducts.delete({
+            id: access.id,
+          });
+        if (productId && roleId) {
+          await this.blog.articlesToEcommerceModuleProducts.create({
+            data: {
+              articleId: article.id,
+              ecommerceModuleProductId: productId,
+              variant: publicationAccessProductVariant,
+            },
+          });
+          await this.changeRole(article.id, fileIds, roleId, true);
+        }
+      }
+      const updated = await this.blog.article.update({
+        id: article.id,
+        data: this.articleFields(input),
+      });
+      if (!updated) return articleUnavailable();
+      return this.detail(scope.subjectId, updated);
+    });
+  }
+
+  private async privateArticle(scope: IArticleScope) {
+    const article = await this.managedArticle(scope);
+    if (article.variant !== privatePublicationArticleVariant)
+      return articleUnavailable();
+    return article;
+  }
+
+  widget(scope: IArticleScope, input: IPublicationWidgetInput) {
+    return this.withArticleLock(scope.articleId, async () => {
+      const article = await this.privateArticle(scope);
+      const service = this.blog.articlesToWebsiteBuilderModuleWidgets;
+      const placements = await service.privatePlacements(article.id);
+      const slot = placements.find(
+        ({ id, orderIndex }) =>
+          id !== input.placementId && orderIndex === input.orderIndex,
+      );
+      if (slot) {
+        const [saved] = await service.privateWidgets([slot]);
+        if (
+          !input.placementId &&
+          saved &&
+          sameText(saved.widget.title, input.title) &&
+          sameText(saved.widget.description, input.description)
+        ) {
+          return this.detail(scope.subjectId, article);
+        }
+        throw new Error(
+          "Conflict error. Publication text position is already in use",
+        );
+      }
+      const data = {
+        articleId: article.id,
+        orderIndex: input.orderIndex,
+        title: input.title,
+        description: input.description,
+      };
+      if (input.placementId) {
+        await service.updatePrivateTextWidget({
+          ...data,
+          placementId: input.placementId,
+          exclusive: true,
+        });
+      } else {
+        await service.createPrivateTextWidget(data);
+      }
+      return this.detail(scope.subjectId, article);
+    });
+  }
+
+  file(scope: IArticleScope, input: IPublicationFileInput) {
+    return this.withArticleLock(scope.articleId, async () => {
+      const article = await this.privateArticle(scope);
+      const slot = (await this.files(scope.subjectId, article.id)).find(
+        ({ placement }) => placement.orderIndex === input.orderIndex,
+      );
+      if (slot) {
+        const digest = createHash("sha256")
+          .update(new Uint8Array(await input.file.arrayBuffer()))
+          .digest("hex");
+        if (
+          slot.file.adminTitle === input.file.name.trim() &&
+          slot.file.privateDigest === digest
+        ) {
+          return this.detail(scope.subjectId, article);
+        }
+        throw new Error(
+          "Conflict error. Publication file position is already in use",
+        );
+      }
+      const access = await this.accessProduct(article.id);
+      const roleId = await this.roleFor(
+        scope,
+        access?.ecommerceModuleProductId ?? null,
+      );
+      const file = await this.subject.blogArticlePrivateFiles.createAttachment(
+        article.id,
+        input.file,
+        input.orderIndex,
+        privatePublicationFileVariant,
+      );
+      await this.subject.module.subjectsToFileStorageModuleFiles.create({
+        data: {
+          subjectId: scope.subjectId,
+          fileStorageModuleFileId: file.id,
+          variant: publicationFileOwnerVariant,
+        },
+      });
+      if (roleId) {
+        await this.subject.protectedContent.setRole(
+          protectedFileContentPath("me", file.id),
+          ["GET", "HEAD"],
+          roleId,
+          true,
+        );
+      }
+      return this.detail(scope.subjectId, article);
+    });
+  }
+}

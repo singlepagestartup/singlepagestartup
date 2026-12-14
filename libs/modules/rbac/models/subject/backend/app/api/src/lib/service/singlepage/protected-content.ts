@@ -32,6 +32,7 @@ export class Service {
     path: string,
     method: string,
     shared = false,
+    requiredRoleId?: string,
   ) {
     const permission = await this.subject.module.role.module.permission.find({
       params: {
@@ -74,7 +75,10 @@ export class Service {
     // A project-specific condition needs an evaluator in Startup. Never
     // interpret an unknown condition as unconditional access to protected content.
     return links.some(
-      (entry) => roles.has(entry.roleId) && (!shared || !entry.condition),
+      (entry) =>
+        roles.has(entry.roleId) &&
+        (!shared || !entry.condition) &&
+        (!requiredRoleId || entry.roleId === requiredRoleId),
     );
   }
 
