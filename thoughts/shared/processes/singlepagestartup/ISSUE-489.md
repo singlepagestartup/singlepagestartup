@@ -3,7 +3,7 @@ issue_number: 489
 issue_title: "Потоковая выдача приватных файлов по ролям для блога и чатов"
 repository: singlepagestartup
 created_at: 2026-12-13T23:46:44Z
-last_updated: 2026-12-14T00:21:38Z
+last_updated: 2026-12-14T12:23:08Z
 status: complete
 current_phase: complete
 ---
@@ -47,11 +47,11 @@ current_phase: complete
 
 - Summary: File Storage передаёт поток после проверки RBAC. Доступ к курсу задаёт роль, в группе требуется текущее участие.
 - Outputs: https://github.com/singlepagestartup/singlepagestartup/pull/490, thoughts/shared/handoffs/singlepagestartup/ISSUE-489-progress.md
-- Notes: Оба сквозных сценария прошли. Проверены воспроизведение и отзыв роли в браузере. В журнале перечислены ошибки исходной ветки. Финальный код проверяет владелец.
+- Notes: Три сквозных сценария прошли. Добавлены блок загрузки в статью и локальный каталог рядом с public. Проверены воспроизведение и отзыв роли в браузере. В журнале перечислены ошибки исходной ветки. Финальный код проверяет владелец.
 
 ## Incident Log
 
-<!-- incident-count: 8 -->
+<!-- incident-count: 12 -->
 
 ### Incident 1 — Устаревший сценарий #376
 
@@ -132,6 +132,46 @@ current_phase: complete
 - **Fix**: Воспроизведены результаты Jest и TypeScript из исходных файлов Git. Проверены пути импортов. Не меняли исходные данные или посторонние модули.
 - **Preventive Action**: Сравнивать одинаковые тесты и файлы с базовым коммитом до вывода о регрессии.
 - **References**: beba6ef531
+
+### Incident 9 — Статус ошибки в редакторе
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: При повторном запросе список мог показать прошлые данные, а при превышении лимита пользователь видел общую ошибку.
+- **Root Cause**: Компонент читал cause. Клиентский responsePipe передаёт HTTP-код в status.
+- **Fix**: При ошибке чтения блок скрывает прошлые данные. Для отказа в изменении прав SDK сбрасывает запрос. Добавлены проверки 403 и 413.
+- **Preventive Action**: Проверять ответ по контракту клиентского SDK и включать в тест ранее загруженные данные.
+- **References**: libs/shared/utils/src/lib/response-pipe.ts, blog-module-article-private-files/Client.spec.tsx
+
+### Incident 10 — Смена локального каталога
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: После смены пути 208 записей подключённой базы ссылались на приватные файлы в прежнем каталоге.
+- **Root Cause**: Идентификаторы и контрольные суммы хранятся в PostgreSQL, а содержимое находится в файловой системе.
+- **Fix**: Сверили UUID, размер и SHA-256. Скопировали 208 подтверждённых файлов через PrivateDirectory в apps/api/private и проверили копии. Исходники остались на месте.
+- **Preventive Action**: Перед обновлением указать прежний абсолютный путь в FILE_STORAGE_PRIVATE_DIRECTORY или перенести подтверждённые файлы после резервного копирования.
+- **References**: libs/modules/file-storage/models/file/README.md
+
+### Incident 11 — Запуск формы входа на другом домене
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: Форма на 127.0.0.1:3000 оставалась неактивной.
+- **Root Cause**: На сервере localhost:3000 Next.js блокировал запросы ресурсов разработки с другого домена.
+- **Fix**: Проверили форму на localhost во встроенном браузере. Для проверки администратора запустили отдельный Host с адресом 127.0.0.1:3489.
+- **Preventive Action**: Запускать проверку с тем же именем узла, на котором настроен dev-сервер.
+- **References**: apps/host/next.config.js
+
+### Incident 12 — Поиск роли по названию
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: При загрузке материала администратор находил роль только по UUID.
+- **Root Cause**: Селектор показывал title, а для поиска получал только стандартное поле id.
+- **Fix**: В редактор передали renderField со значением title. В Chrome повторили поиск по названию и проверили выбранную роль после перезагрузки.
+- **Preventive Action**: В тестах поля выбора сверять поле запроса с подписью, которую видит администратор.
+- **References**: blog-module-article-private-files/ClientComponent.tsx
 
 ## Reusable Learnings
 
