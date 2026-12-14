@@ -8,6 +8,7 @@ import type {
   IAccountWallet,
   IAccountOffer,
   IAccountReceipt,
+  IWalletCommandResults,
   IStoreSettlementWallet,
   TStoreSettlementWalletRole,
 } from "@sps/rbac/models/subject/sdk/model";
@@ -98,6 +99,38 @@ export class AccountOverview {
       title:
         store.title?.ru || store.title?.en || store.adminTitle || store.slug,
     };
+  }
+
+  async storeAccounts(
+    storeId: string,
+  ): Promise<IWalletCommandResults["storeAccounts"]> {
+    const assignments = this.ecommerce.storesToBillingModuleWallets;
+    const current = (await assignments.current({ storeId })).filter(
+      ({ role }) => role !== "servicing",
+    );
+    const walletIds = [
+      ...new Set(
+        current
+          .filter(({ role }) => role === "revenue")
+          .map(({ walletId }) => walletId),
+      ),
+    ];
+    const revenue = walletIds.length
+      ? await assignments.current({ walletIds, role: "revenue" })
+      : [];
+    const shared = new Set(
+      revenue
+        .filter((row) => row.storeId !== storeId)
+        .map(({ walletId }) => walletId),
+    );
+    return current.map(({ id, walletId, role, currencyId }) => ({
+      id,
+      storeId,
+      walletId,
+      role,
+      currencyId,
+      ...(role === "revenue" ? { sharedRevenue: shared.has(walletId) } : {}),
+    }));
   }
 
   async storeWallets(storeId: string): Promise<IStoreSettlementWallet[]> {

@@ -103,6 +103,7 @@ const readTopics = {
   ],
   storeAccounts: [
     "ecommerce.stores-to-billing-module-wallets",
+    "ecommerce.stores-to-billing-module-wallets-to-billing-module-currencies",
     "rbac.subjects-to-ecommerce-module-stores",
   ],
   storeWallets: [

@@ -2558,6 +2558,48 @@ paths:
             application/json:
               schema:
                 $ref: "../../../../../../../../../libs/modules/billing/models/payment-intent/sdk/model/src/lib/billing-payment-intent.yaml"
+  /rbac/subjects/{id}/billing-module/accounts:
+    parameters:
+      - { name: id, in: path, required: true, description: Authenticated Subject ID, schema: { type: string, format: uuid } }
+    get:
+      tags: [rbac-subject]
+      summary: Read the Subject's wallet overview
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: The Subject's wallets, available currencies, bank offers and payment history }
+        "403": { description: The signed-in Subject must match the path }
+    post:
+      tags: [rbac-subject]
+      summary: Run a wallet account command
+      description: To open a revenue account in a settlement currency, send createStoreRevenueAccount with storeId and currencyId. Only a Store owner can run this command. Its response is the revenue assignment ID. Repeating the command while an assignment is active returns the same ID. The storeAccounts command returns the requested Store's assignments and reports whether a revenue wallet also receives revenue for another Store.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  oneOf:
+                    - type: object
+                      additionalProperties: false
+                      required: [operation, storeId, currencyId]
+                      properties:
+                        operation: { type: string, enum: [createStoreRevenueAccount] }
+                        storeId: { type: string, format: uuid }
+                        currencyId: { type: string, format: uuid, description: A settlement currency other than TOKEN }
+                    - type: object
+                      required: [operation]
+                      properties:
+                        operation:
+                          type: string
+                          enum: [create, policy, assign, endAssignment, quote, confirm, publish, priceHistory, history, storeAccounts, storeWallets, allocate, checkoutOptions, preparePayment, pay, cancelSubscriptionRenewal, orderPayments]
+      responses:
+        "200": { description: Command result in the data property }
+        "400": { description: Invalid command or settlement currency }
+        "403": { description: The signed-in Subject must match the path and hold the required permissions }
   /rbac/subjects/{id}/provider-connections:
     parameters:
       - { name: id, in: path, required: true, description: Authenticated administrator, schema: { type: string, format: uuid } }

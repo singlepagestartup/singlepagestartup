@@ -34,6 +34,8 @@ import { Component as StoreWallets } from "./wallets";
 import { variant as storeWalletsVariant } from "./wallets/interface";
 
 const mockWalletRead = jest.fn();
+const mockWalletAccounts = jest.fn();
+const mockWalletCommand = jest.fn();
 const mockReplace = jest.fn();
 const mockPush = jest.fn();
 const mockRefresh = jest.fn();
@@ -217,7 +219,8 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
     walletRead: (input: unknown) => mockWalletRead(input),
-    walletAccounts: () => ({ data: undefined, isPending: false }),
+    walletAccounts: () => mockWalletAccounts(),
+    walletCommand: (input: unknown) => mockWalletCommand(input),
     crmWorkspace: {
       useStores: jest.fn(),
       useOverview: jest.fn(),
@@ -317,6 +320,8 @@ function useStoresData(store: typeof ownerStore) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockWalletRead.mockReset().mockReturnValue({ data: [], isPending: false });
+  mockWalletAccounts.mockReset().mockReturnValue({ data: undefined });
+  mockWalletCommand.mockReset().mockResolvedValue({ id: "revenue-assignment" });
   mockAuthenticated = true;
   mockStoreDescription = null;
   mockStoreUpdatedAt = undefined;
@@ -516,6 +521,117 @@ it("keeps cached balances during a transient read failure and clears them after 
   expect(screen.queryByText("0,01705561 USD")).toBeNull();
   expect(screen.queryByRole("link", { name: "Пополнить в USD" })).toBeNull();
   expect(mockReplace).toHaveBeenCalledWith(path + "/products");
+});
+
+it("creates a dedicated revenue account from an explicit currency without selecting another store's wallet", async () => {
+  mockWalletAccounts.mockReturnValue({
+    data: {
+      wallets: [
+        {
+          id: "other-shop-wallet",
+          ownerId: "owner",
+          title: "Выручка другого магазина",
+          allowedCurrencyIds: ["usd-id"],
+        },
+      ],
+      currencies: [
+        { id: "usd-id", code: "USD" },
+        { id: "rub-id", code: "RUB" },
+      ],
+    },
+  });
+  render(<Settings variant={settingsVariant} {...props} />);
+
+  const currency = screen.getByRole("combobox", { name: "Валюта выручки" });
+  const create = screen.getByRole("button", {
+    name: "Открыть счёт для выручки",
+  });
+  expect(currency).toHaveTextContent("Выберите валюту");
+  expect(create).toBeDisabled();
+  expect(
+    screen.getByText(
+      "Новый счёт появится в ваших кошельках и будет привязан к этому магазину.",
+    ),
+  ).toBeInTheDocument();
+  expect(
+    within(create.closest("form")!).queryByText("Выручка другого магазина"),
+  ).toBeNull();
+
+  fireEvent.keyDown(currency, { key: "u" });
+  expect(currency).toHaveTextContent("USD");
+  fireEvent.click(create);
+  await waitFor(() =>
+    expect(mockWalletCommand).toHaveBeenCalledWith({
+      id: "owner",
+      data: {
+        operation: "createStoreRevenueAccount",
+        storeId: "store-1",
+        currencyId: "usd-id",
+      },
+    }),
+  );
+});
+
+it("displays an existing revenue assignment and only offers unassigned currencies", () => {
+  mockWalletAccounts.mockReturnValue({
+    data: {
+      wallets: [
+        {
+          id: "legacy-wallet",
+          ownerId: "owner",
+          title: "Действующий счёт в USD",
+          allowedCurrencyIds: ["usd-id"],
+        },
+      ],
+      currencies: [
+        { id: "usd-id", code: "USD" },
+        { id: "rub-id", code: "RUB" },
+      ],
+    },
+  });
+  mockWalletRead.mockReturnValue({
+    data: [
+      {
+        id: "legacy-assignment",
+        storeId: "store-1",
+        walletId: "legacy-wallet",
+        role: "revenue",
+        currencyId: "usd-id",
+        sharedRevenue: true,
+      },
+    ],
+  });
+  const { rerender } = render(
+    <Settings variant={settingsVariant} {...props} />,
+  );
+
+  expect(
+    screen.getByText("Выручка магазина · Действующий счёт в USD"),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText("Этот кошелёк также принимает выручку другого магазина."),
+  ).toBeInTheDocument();
+  const currency = screen.getByRole("combobox", { name: "Валюта выручки" });
+  fireEvent.keyDown(currency, { key: "u" });
+  expect(currency).toHaveTextContent("Выберите валюту");
+
+  const cached = mockWalletRead.mock.results.at(-1)?.value;
+  mockWalletRead.mockReturnValue({
+    ...cached,
+    isError: true,
+    error: { status: 403 },
+  });
+  rerender(<Settings variant={settingsVariant} {...props} />);
+  expect(screen.getByText("Назначения недоступны.")).toBeInTheDocument();
+  expect(screen.queryByText(/Действующий счёт/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Открыть счёт для выручки" }),
+  ).not.toBeInTheDocument();
+  mockWalletRead.mockReturnValue(cached);
+  mockWalletAccounts.mockReturnValue({ data: undefined });
+  rerender(<Settings variant={settingsVariant} {...props} />);
+  expect(screen.getByText("Выручка магазина")).toBeInTheDocument();
+  expect(screen.queryByText(/legacy-wallet|usd-id/)).toBeNull();
 });
 
 it.each([true, false])(

@@ -11,7 +11,11 @@ import { Table } from "@sps/ecommerce/relations/stores-to-billing-module-wallets
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  async withLocks<T>(keys: string[], run: () => Promise<T>): Promise<T> {
+  async withLocks<T>(
+    keys: string[],
+    run: () => Promise<T>,
+    savepoint = false,
+  ): Promise<T> {
     const locked = async () => {
       for (const key of [...new Set(keys)].sort()) {
         await this.db.execute(
@@ -20,7 +24,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       }
       return run();
     };
-    if (consistencyContext.getStore()?.database) {
+    if (consistencyContext.getStore()?.database && !savepoint) {
       return locked();
     }
     return withConsistencyTransaction(this.db, locked);

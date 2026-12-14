@@ -46,6 +46,11 @@ export const walletCommandSchema = z.discriminatedUnion("operation", [
   }),
   z.strictObject({ operation: z.literal("policy"), walletId: id, ...policy }),
   z.strictObject({
+    operation: z.literal("createStoreRevenueAccount"),
+    storeId: id,
+    currencyId: id,
+  }),
+  z.strictObject({
     operation: z.literal("assign"),
     storeId: id,
     walletId: id,
@@ -336,6 +341,7 @@ export interface IWalletCommandResults {
     walletId: string;
     role: z.infer<typeof assignment>;
     currencyId: string | null;
+    sharedRevenue?: boolean;
   }[];
   storeWallets: IStoreSettlementWallet[];
   allocate: { id: string };
@@ -350,6 +356,7 @@ export interface IWalletCommandResults {
     | null;
   create: { id: string };
   policy: { id: string };
+  createStoreRevenueAccount: { id: string };
   assign: { id: string };
   endAssignment: { id: string };
   publish: { id: string };
