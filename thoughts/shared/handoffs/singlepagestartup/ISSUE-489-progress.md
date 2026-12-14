@@ -3,7 +3,8 @@ issue_number: 489
 issue_title: "Потоковая выдача приватных файлов по ролям для блога и чатов"
 start_date: 2026-12-13T23:55:12Z
 plan_file: thoughts/shared/plans/singlepagestartup/ISSUE-489.md
-status: in_progress
+status: complete
+completed_date: 2026-12-14
 ---
 
 # Implementation Progress: ISSUE-489 - Потоковая выдача приватных файлов по ролям для блога и чатов
@@ -130,13 +131,13 @@ status: in_progress
 
 ### Pull Request
 
-- [ ] PR created: —
-- [ ] PR number: —
+- [x] PR created: https://github.com/singlepagestartup/singlepagestartup/pull/490
+- [x] PR number: 490
 
 ### Final Status
 
-- [ ] All phases completed
+- [x] All phases completed
 - [ ] All automated verification passed — известные ошибки перечислены выше
 - [ ] Issue marked as Done
 
-**Last updated**: 2026-12-14T00:19:09Z
+**Last updated**: 2026-12-14T00:21:38Z

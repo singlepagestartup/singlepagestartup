@@ -3,9 +3,9 @@ issue_number: 489
 issue_title: "Потоковая выдача приватных файлов по ролям для блога и чатов"
 repository: singlepagestartup
 created_at: 2026-12-13T23:46:44Z
-last_updated: 2026-12-14T00:19:09Z
-status: active
-current_phase: implement
+last_updated: 2026-12-14T00:21:38Z
+status: complete
+current_phase: complete
 ---
 
 # Process Log: ISSUE-489 - Потоковая выдача приватных файлов по ролям для блога и чатов
@@ -19,9 +19,9 @@ current_phase: implement
 - Create: completed
 - Research: completed
 - Plan: completed
-- Implement: in_progress
-- Current phase: implement
-- Next step: Реализовать потоковую выдачу, проверить и отправить PR на ревью.
+- Implement: completed
+- Current phase: complete
+- Next step: code review / merge
 
 ## Phase Notes
 
@@ -45,9 +45,9 @@ current_phase: implement
 
 ### Implement
 
-- Summary: —
-- Outputs: —
-- Notes: —
+- Summary: File Storage передаёт поток после проверки RBAC. Доступ к курсу задаёт роль, в группе требуется текущее участие.
+- Outputs: https://github.com/singlepagestartup/singlepagestartup/pull/490, thoughts/shared/handoffs/singlepagestartup/ISSUE-489-progress.md
+- Notes: Оба сквозных сценария прошли. Проверены воспроизведение и отзыв роли в браузере. В журнале перечислены ошибки исходной ветки. Финальный код проверяет владелец.
 
 ## Incident Log
 
