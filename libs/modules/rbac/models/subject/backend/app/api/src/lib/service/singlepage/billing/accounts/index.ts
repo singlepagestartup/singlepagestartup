@@ -274,6 +274,7 @@ export class WalletAccounts {
       case "checkoutOptions":
       case "preparePayment":
       case "pay":
+      case "cancelSubscriptionRenewal":
       case "orderPayments":
       case "allocate":
         return this.orders.execute(actorId, command);

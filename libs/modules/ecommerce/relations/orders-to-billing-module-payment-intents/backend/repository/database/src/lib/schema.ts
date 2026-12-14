@@ -1,5 +1,8 @@
 import * as pgCore from "drizzle-orm/pg-core";
-import type { IOfferCharge } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
+import type {
+  IOfferCharge,
+  IOfferDestination,
+} from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as BillingModulePaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
 
@@ -56,6 +59,7 @@ export interface IWalletPurchaseTerms {
   storeTitle: string;
   offerVersion: string;
   expiresAt: string;
+  destination?: IOfferDestination;
   lines: Omit<
     IOfferCharge,
     "lineId" | "offerId" | "productId" | "storeId" | "providerStoreId"

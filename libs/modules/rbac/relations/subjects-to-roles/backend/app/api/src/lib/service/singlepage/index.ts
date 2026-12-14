@@ -106,6 +106,7 @@ export class Service extends CRUDService<IGrant> {
         if (
           !grant ||
           grant.subjectId !== scope.subjectId ||
+          grant.variant === "permanent" ||
           !(await dependencies.canFulfill(grant, scope))
         ) {
           throw new Error(

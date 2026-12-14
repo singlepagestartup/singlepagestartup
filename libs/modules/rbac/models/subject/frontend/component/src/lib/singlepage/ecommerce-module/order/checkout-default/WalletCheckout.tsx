@@ -11,6 +11,16 @@ import type {
   IWalletCommandResults,
 } from "@sps/rbac/models/subject/sdk/model";
 
+const renewalIntervals: Record<string, { en: string; ru: string }> = {
+  minute: { en: "every minute", ru: "каждую минуту" },
+  hour: { en: "every hour", ru: "каждый час" },
+  day: { en: "every day", ru: "каждый день" },
+  week: { en: "every week", ru: "каждую неделю" },
+  four_weeks: { en: "every four weeks", ru: "каждые четыре недели" },
+  month: { en: "every month", ru: "каждый месяц" },
+  year: { en: "every year", ru: "каждый год" },
+};
+
 export function WalletCheckout({
   subjectId,
   orderId,
@@ -199,6 +209,10 @@ export function WalletCheckout({
   const terms = accepted ?? options;
   const walletId = accepted?.walletId ?? account?.walletId;
   if (!terms || !walletId) return null;
+  const interval = terms.interval
+    ? renewalIntervals[terms.interval]?.[ru ? "ru" : "en"]
+    : undefined;
+  const renewalInterval = terms.startsWalletSubscription ? interval : undefined;
   const money = (value: string) => formatCurrencyAmount(value, language);
   const code = (id: string) =>
     accounts.currencies.find((c) => c.id === id)?.code ?? id;
@@ -366,8 +380,14 @@ export function WalletCheckout({
               {money(chosen.netCredit)} {code(currencyId)}
             </div>
             <div className="font-semibold">
-              {ru ? "Итого спишется" : "Total debit"} ·{" "}
-              {money(chosen.totalDebit)} {code(currencyId)}
+              {renewalInterval
+                ? ru
+                  ? "Первое списание"
+                  : "First charge"
+                : ru
+                  ? "Итого спишется"
+                  : "Total debit"}{" "}
+              · {money(chosen.totalDebit)} {code(currencyId)}
             </div>
           </dl>
         ) : (
@@ -379,6 +399,18 @@ export function WalletCheckout({
               : ru
                 ? "Условия для этой услуги недоступны."
                 : "Terms are unavailable for this service."}
+          </p>
+        )}
+        {renewalInterval && (
+          <p>
+            {ru
+              ? `Подписка продлевается автоматически ${renewalInterval}. Оплата за следующий период списывается с этого кошелька в ${code(currencyId)}. Отключить продление можно на странице заказа.`
+              : `This subscription renews automatically ${renewalInterval}. We charge the next period to this wallet in ${code(currencyId)}. You can turn off renewal from the order page.`}
+          </p>
+        )}
+        {interval && !renewalInterval && (
+          <p>
+            {ru ? "Период подписки" : "Subscription interval"} · {interval}
           </p>
         )}
         {insufficient && !retry.current && (

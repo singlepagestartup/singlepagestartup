@@ -14,6 +14,10 @@ import type {
 import { BankPricing } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/bank/pricing";
 import type { IOfferCharge } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import { walletCheckoutVariant } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
+import {
+  isSupportedOrderInterval,
+  isSupportedOrderType,
+} from "./find-by-id/checkout-attributes";
 import type { Service as Order } from "./index";
 
 const Money = Decimal.clone({ precision: 100 });
@@ -99,6 +103,25 @@ export class WalletSettlement {
     const payment = rows.find((row) => row.receiptId);
     return Boolean(payment && (await ownsWallet(payment.terms.payerWalletId)));
   }
+
+  async paidPurchase(orderId: string, invoiceId?: string) {
+    const rows = await this.attempts.walletCheckouts({ orderIds: [orderId] });
+    const [payment, ambiguous] = rows.filter(
+      (row) => row.receiptId && (!invoiceId || row.invoiceId === invoiceId),
+    );
+    if (ambiguous) {
+      throw new Error("Conflict error. Confirmed wallet purchase is ambiguous");
+    }
+    if (payment?.receiptId) {
+      return {
+        terms: payment.terms,
+        invoiceId: payment.invoiceId,
+        receiptId: payment.receiptId,
+      };
+    }
+    return undefined;
+  }
+
   async savedPayment(orderId: string) {
     const rows = await this.allocations.findAllocations({
       orderId,
@@ -182,13 +205,31 @@ export class WalletSettlement {
           (quote.issues[0]?.message ?? "No payable order quote"),
       );
     }
-    const product = await this.order.module.product.findById({
-      id: quote.productId,
-    });
-    if (product?.type !== "one_off") {
+    const [product, order] = await Promise.all([
+      this.order.module.product.findById({ id: quote.productId }),
+      this.order.findById({ id: orderId }),
+    ]);
+    if (!product || !isSupportedOrderType(product.type)) {
       throw new Error(
-        "Conflict error. An external subscription mandate is required for recurring checkout",
+        "Validation error. Checkout product has unsupported payment terms",
       );
+    }
+    let interval: string | undefined;
+    if (order?.subscriptionSourceOrderId || product.type === "subscription") {
+      const current = await this.order.module.storesToProducts.purchaseTerms(
+        selection,
+        false,
+      );
+      if (
+        current.type !== "subscription" ||
+        !current.interval ||
+        !isSupportedOrderInterval(current.interval)
+      ) {
+        throw new Error(
+          "Validation error. Subscription interval is missing or unsupported",
+        );
+      }
+      interval = current.interval;
     }
     const amount = accepted ? accepted.checkout.price : quote.amount;
     let snapshot = accepted ? accepted.checkout : null;
@@ -200,10 +241,25 @@ export class WalletSettlement {
         currencyId,
       });
     }
+    const destination = quote.destination ?? selection.destination;
     return {
       storeId: snapshot?.storeId ?? offer.storeId,
       amount,
       offerVersion: quote.version,
+      ...(interval && {
+        interval,
+        destination: {
+          ...(destination?.address !== undefined && {
+            address: destination.address,
+          }),
+          ...(destination?.region !== undefined && {
+            region: destination.region,
+          }),
+          ...(destination?.coordinates !== undefined && {
+            coordinates: destination.coordinates,
+          }),
+        },
+      }),
       lines: quote.charges,
       work: snapshot,
       expiresAt: quote.expiresAt,
@@ -233,7 +289,8 @@ export class WalletSettlement {
         this.order.module.storesToProducts.findById({ id: main.offerId }),
       ]);
       if (
-        product?.type !== "one_off" ||
+        !product ||
+        !isSupportedOrderType(product.type) ||
         !offer ||
         offer.settings?.walletDeposit ||
         !(await this.assignments.settlement(
@@ -245,7 +302,10 @@ export class WalletSettlement {
         return null;
       }
     }
-    const { amount, storeId } = await this.purchase(orderId, currencyId);
+    const { amount, storeId, interval } = await this.purchase(
+      orderId,
+      currencyId,
+    );
     const [store, settlement] = await Promise.all([
       this.order.module
         .storeService()
@@ -264,6 +324,7 @@ export class WalletSettlement {
       storeTitle,
       currencyId,
       amount,
+      ...(interval && { interval }),
       settlementWalletId: settlement.walletId,
     };
   }
@@ -469,7 +530,12 @@ export class WalletSettlement {
       );
     }
   }
-  async prepare(input: IPrepare) {
+  async prepare(
+    input: IPrepare & {
+      subscriptionSnapshot?:
+        Record<string, unknown> | (() => Promise<Record<string, unknown>>);
+    },
+  ) {
     return this.order.repository.withLifecycleLock(input.orderId, async () => {
       const attempts = await this.attempts.walletCheckouts({
         orderIds: [input.orderId],
@@ -495,6 +561,12 @@ export class WalletSettlement {
         return terms;
       }
       const quote = await this.preview(input);
+      const snapshot = input.subscriptionSnapshot;
+      const subscriptionSnapshot = quote.interval
+        ? typeof snapshot === "function"
+          ? await snapshot()
+          : snapshot
+        : undefined;
       const termsForComparison = (terms: IWalletPurchaseQuote) => {
         const { id, expiresAt, bank, charges, ...purchase } = terms;
         return JSON.parse(
@@ -525,7 +597,21 @@ export class WalletSettlement {
             termsForComparison(quote),
           )
         ) {
-          return terms;
+          if (!terms.interval) {
+            return terms;
+          }
+          const intent = await this.order.paymentIntent.findById({
+            id: terms.id,
+          });
+          if (
+            intent &&
+            isDeepStrictEqual(
+              intent.checkoutMetadata?.walletSubscription,
+              subscriptionSnapshot,
+            )
+          ) {
+            return terms;
+          }
         }
         await this.cancelAttempt(terms, attempt.invoiceId);
       }
@@ -533,6 +619,8 @@ export class WalletSettlement {
         ...(quote.work?.invoiceId && { invoiceId: quote.work.invoiceId }),
         amount: quote.amount,
         currencyId: quote.currencyId,
+        ...(quote.interval && { interval: quote.interval }),
+        ...(subscriptionSnapshot && { subscriptionSnapshot }),
       });
       quote.id = payment.id;
       if (quote.bank) quote.bank.id = payment.id;
@@ -772,6 +860,8 @@ export class WalletSettlement {
           if (
             current.offerVersion !== q.offerVersion ||
             current.storeId !== q.storeId ||
+            current.interval !== q.interval ||
+            !isDeepStrictEqual(current.destination, q.destination) ||
             current.lines.length !== q.lines.length ||
             !current.lines.every((line) =>
               q.lines.some(

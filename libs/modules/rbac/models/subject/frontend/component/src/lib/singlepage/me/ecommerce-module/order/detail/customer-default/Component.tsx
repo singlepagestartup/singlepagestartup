@@ -1,6 +1,7 @@
 import { WalletPayments } from "../../WalletPayments";
 import { OrderCheckoutDetails } from "./OrderCheckoutDetails";
 import { OrderResultKnowledge } from "./OrderResultKnowledge";
+import { WalletRenewal } from "./WalletRenewal";
 import { OrderCard } from "../../OrderCard";
 import type { IComponentPropsExtended } from "./interface";
 export function Component(props: IComponentPropsExtended) {
@@ -23,6 +24,17 @@ export function Component(props: IComponentPropsExtended) {
               subjectId={props.subjectId}
               language={props.language}
             />
+            <WalletRenewal
+              key={order.id}
+              enabled={order.purchaseDetails?.canCancelWalletRenewal === true}
+              scheduled={
+                order.purchaseDetails?.nextPeriod?.automaticWalletPayment
+              }
+              subjectId={props.subjectId}
+              orderId={order.id}
+              language={props.language}
+            />
+            {props.walletRenewalCheckout}
             {result && (
               <OrderResultKnowledge
                 key={result.id}

@@ -213,7 +213,13 @@ describe("durable subscription grant revocation", () => {
     service.modules.ecommerce.order.assertSubscriptionPayment = (props) =>
       period.assertPayment(props);
     mockSubjectsToRolesCreate.mockImplementation(async ({ data }) => {
-      grants = [...grants, { id: "new-grant", ...data }];
+      grants = [...grants, { id: `grant-${data.roleId}`, ...data }];
+    });
+    service.module.subjectsToRoles.update = jest.fn(async ({ id, data }) => {
+      grants = grants.map((grant) =>
+        grant.id === id ? { ...grant, ...data } : grant,
+      );
+      return grants.find((grant) => grant.id === id);
     });
     mockSubjectsToRolesDelete.mockImplementation(async ({ id }) => {
       grants = grants.filter((grant) => grant.id !== id);
@@ -226,6 +232,92 @@ describe("durable subscription grant revocation", () => {
     jest.spyOn(service, "notifyOrderOwner").mockResolvedValue(undefined);
     return { service, accept, order: () => order, grants: () => grants };
   }
+
+  it.each([false, true])(
+    "keeps an opted-in one-off digital Role after delivery (existing grant %s)",
+    async (existing) => {
+      const f = lifecycle("paid", existing, false);
+      f.order().checkoutAttributesByCurrency.type = "one_off";
+      Object.assign(f.order().ordersToProducts[0].product, {
+        type: "one_off",
+        kind: "digital",
+      });
+      f.service.module.role.module.rolesToEcommerceModuleProducts.find = jest
+        .fn()
+        .mockResolvedValue([
+          {
+            ecommerceModuleProductId: "product",
+            roleId: "subscriber",
+            variant: "permanent",
+          },
+          {
+            ecommerceModuleProductId: "product",
+            roleId: "temporary",
+            variant: "default",
+          },
+        ]);
+      await f.service.execute({ subjectId: "subject" });
+      expect(f.order().status).toBe("approving");
+      expect(f.grants()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            roleId: "subscriber",
+            variant: "permanent",
+          }),
+          expect.objectContaining({ roleId: "temporary" }),
+        ]),
+      );
+      expect(
+        f.grants().filter(({ roleId }) => roleId === "subscriber"),
+      ).toHaveLength(1);
+      expect(
+        f.grants().find(({ roleId }) => roleId === "temporary")?.variant,
+      ).toBeUndefined();
+      f.order().status = "delivered";
+      await f.service.execute({ subjectId: "subject" });
+      expect(f.order().status).toBe("completed");
+      expect(f.grants()).toEqual([
+        expect.objectContaining({ roleId: "subscriber", variant: "permanent" }),
+      ]);
+      f.order().status = "delivered";
+      f.order().checkoutAttributesByCurrency.type = "subscription";
+      await f.service.execute({ subjectId: "subject" });
+      expect(f.order().status).toBe("expired");
+      expect(f.grants()).toEqual([
+        expect.objectContaining({ roleId: "subscriber", variant: "permanent" }),
+      ]);
+    },
+  );
+
+  it.each([
+    { type: "one_off", kind: "digital", status: "processing", grants: 0 },
+    { type: "one_off", kind: "physical", status: "succeeded", grants: 1 },
+    { type: "subscription", kind: "digital", status: "succeeded", grants: 1 },
+  ])(
+    "does not persist access for $type $kind with payment $status",
+    ({ type, kind, status, grants }) => {
+      const f = lifecycle("paid", false, false);
+      f.order().checkoutAttributesByCurrency.type = type;
+      Object.assign(f.order().ordersToProducts[0].product, { type, kind });
+      f.order().ordersToBillingModulePaymentIntents[0].billingModulePaymentIntent.status =
+        status;
+      f.service.module.role.module.rolesToEcommerceModuleProducts.find = jest
+        .fn()
+        .mockResolvedValue([
+          {
+            ecommerceModuleProductId: "product",
+            roleId: "subscriber",
+            variant: "permanent",
+          },
+        ]);
+      return f.service.execute({ subjectId: "subject" }).then(() => {
+        expect(f.grants()).toHaveLength(grants);
+        expect(f.grants().map((grant) => grant.variant)).not.toContain(
+          "permanent",
+        );
+      });
+    },
+  );
 
   it.each(["delivering", "requested_cancelation", "paid", "delivered"])(
     "does not regrant or reactivate revoked %s orders even with a new paid invoice",

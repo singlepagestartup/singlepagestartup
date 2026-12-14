@@ -849,14 +849,29 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     props: IOrderRenewalProps,
     internal?: { skipProviderReconciliation?: boolean },
   ) {
-    const renewal = await new OrderRenewal({
-      repository: this.repository,
-      service: this,
-    }).execute(props, internal);
+    const renewal = await this.orderRenewal.execute(props, internal);
     if (renewal.orderId) {
       await this.orderWork.postRenewalInvoice(renewal.orderId, props.subjectId);
     }
     return renewal;
+  }
+
+  private get orderRenewal() {
+    return new OrderRenewal({
+      repository: this.repository,
+      service: this,
+      proceed: this.ecommerceOrderProceedService,
+    });
+  }
+
+  ecommerceModuleOrderCancelWalletRenewal(props: IOrderRenewalProps) {
+    return this.orderRenewal.cancelWalletRenewal(props);
+  }
+
+  ecommerceModuleOrderWalletRenewalStatus(
+    props: Parameters<OrderRenewal["walletStatus"]>[0],
+  ) {
+    return this.orderRenewal.walletStatus(props);
   }
 
   async ecommerceOrderCheckout(

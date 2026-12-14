@@ -1,4 +1,5 @@
 import { Service } from "./renewal";
+import { productRolesDigest } from "./product-roles";
 
 function fixture(provider = "stripe") {
   const source: any = {
@@ -133,18 +134,313 @@ function fixture(provider = "stripe") {
   };
   const repository = {
     withSubjectLock: jest.fn((_scope, operation) => operation()),
+    withWalletLocks: jest.fn((_keys, operation) => operation()),
+  };
+  const proceed = {
+    fulfillPaidOrderInTransaction: jest.fn(),
+    dispatchPaidEffects: jest.fn(),
   };
   return {
     source,
     next,
     intent,
     service,
-    operation: new Service({ service, repository }),
+    proceed,
+    operation: new Service({ service, repository, proceed }),
     setLinks: (links: any[]) => {
       nextLinks = links;
     },
   };
 }
+
+function walletFixture() {
+  const f = fixture("wallet");
+  f.intent.checkoutMetadata.walletSubscription = {
+    digest: productRolesDigest([]),
+    roleIds: [],
+  };
+  f.source.subscriptionPeriodStartsAt = new Date(Date.now() - 86_400_000);
+  f.source.subscriptionPeriodEndsAt = new Date(Date.now() - 1000);
+  f.source.subscriptionScheduledEndsAt = null;
+  f.next.subscriptionSourceInvoiceId = f.source.subscriptionPeriodInvoiceId;
+  const charge = {
+    offerId: "offer",
+    productId: "product",
+    storeId: "merchant",
+    providerStoreId: "merchant",
+    role: "product",
+    recurrence: "each",
+    quantity: 1,
+    amount: "100",
+    formula: "unit_price * quantity",
+    formulaVersion: "1",
+    inputs: { unit_price: "100", quantity: "1" },
+  };
+  const once = {
+    ...charge,
+    offerId: "service",
+    role: "add-on",
+    recurrence: "first",
+    amount: "24",
+  };
+  const recurring = {
+    ...charge,
+    offerId: "recurring",
+    role: "add-on",
+    amount: "10",
+  };
+  const offer = {
+    id: f.intent.id,
+    interval: "day",
+    payerWalletId: "original-wallet",
+    recipientWalletId: "merchant-wallet",
+    storeId: "merchant",
+    currencyId: "usd",
+    amount: "134",
+    debit: "134",
+    credit: "134",
+    destination: {},
+    charges: [] as any[],
+    bank: undefined as any,
+    lines: [charge, once, recurring],
+  };
+  const next = {
+    ...offer,
+    id: "next-intent",
+    amount: "110",
+    debit: "110",
+    credit: "110",
+    lines: [charge, recurring],
+  };
+  const settlement = {
+    paidPurchase: jest.fn().mockResolvedValue({ terms: offer }),
+    preview: jest.fn().mockResolvedValue(next),
+    prepare: jest.fn().mockResolvedValue(next),
+    pay: jest.fn(async (_input, callbacks) => {
+      await callbacks.authorize(next);
+      await callbacks.onPaid();
+    }),
+  };
+  const ecommerce = f.service.modules.ecommerce;
+  ecommerce.order.walletSettlement = settlement;
+  ecommerce.order.deliverConfirmedWork = jest.fn();
+  ecommerce.ordersToProducts.find.mockResolvedValue([
+    { orderId: f.source.id, parentLineId: null, destination: {} },
+    { orderId: f.next.id, parentLineId: null, destination: {} },
+  ]);
+  f.service.module = {
+    role: {
+      module: {
+        rolesToEcommerceModuleProducts: {
+          find: jest.fn().mockResolvedValue([]),
+        },
+      },
+    },
+    subjectsToEcommerceModuleOrders: {
+      find: jest.fn().mockResolvedValue([{ subjectId: "buyer" }]),
+    },
+    subjectsToBillingModuleWallets: {
+      forWallet: jest.fn().mockResolvedValue({ subjectId: "buyer" }),
+    },
+  };
+  f.proceed.fulfillPaidOrderInTransaction.mockResolvedValue({ accepted: true });
+  return { ...f, nextTerms: next, payment: offer, settlement };
+}
+
+it("keeps first-only services out of the automatic debit and reuses the originally paid wallet and currency", async () => {
+  const f = walletFixture();
+  await expect(
+    f.operation.execute({ subjectId: "buyer", orderId: "source" }),
+  ).resolves.toEqual({ orderId: "next" });
+  expect(f.settlement.pay).toHaveBeenCalledWith(
+    {
+      customerId: "buyer",
+      payerWalletId: "original-wallet",
+      currencyId: "usd",
+      operationKey: "subscription-renewal:next",
+      orderId: "next",
+      paymentIntentId: "next-intent",
+    },
+    expect.objectContaining({
+      authorize: expect.any(Function),
+      onPaid: expect.any(Function),
+    }),
+  );
+});
+
+it("requires a fresh confirmation when product access or the configured interval changed", async () => {
+  const f = walletFixture();
+  const currentRoles =
+    f.service.module.role.module.rolesToEcommerceModuleProducts.find;
+  currentRoles.mockResolvedValue([
+    {
+      roleId: "added-role",
+      ecommerceModuleProductId: "product",
+      variant: "default",
+    },
+  ]);
+  const scope = { subjectId: "buyer", orderId: "source" };
+  await expect(f.operation.execute(scope)).resolves.toEqual({
+    orderId: "next",
+    requiresConfirmation: true,
+  });
+  currentRoles.mockResolvedValue([]);
+  f.nextTerms.interval = "month";
+  await expect(f.operation.execute(scope)).resolves.toEqual({
+    orderId: "next",
+    requiresConfirmation: true,
+  });
+  expect(f.settlement.pay).not.toHaveBeenCalled();
+});
+
+it.each([
+  {
+    kind: "fixed",
+    formula: "fixed_price",
+    previous: "5",
+    next: "5",
+    priorDebit: "139",
+    nextDebit: "115",
+  },
+  {
+    kind: "percentage",
+    formula: "quantity * rate / 100",
+    previous: "6.7",
+    next: "5.5",
+    priorDebit: "140.7",
+    nextDebit: "115.5",
+  },
+])(
+  "projects a republished $kind bank fee with unchanged terms onto recurring lines",
+  async (scenario) => {
+    const f = walletFixture();
+    const bank = {
+      versionId: "tariff-version",
+      offerId: "bank-offer",
+      side: "transfer",
+      rate: "1",
+      sourcePrecision: 2,
+      targetPrecision: 2,
+      currencyId: "usd",
+      targetCurrencyId: "usd",
+      senderAssignmentId: "origin",
+      recipientAssignmentId: "destination",
+    };
+    const fee = {
+      kind: scenario.kind,
+      formula: scenario.formula,
+      value: "5",
+      payer: "sender",
+      basis: "source",
+      refundable: false,
+      currencyId: "usd",
+      recipientWalletId: "bank-wallet",
+      recipientAssignmentId: "bank-recipient",
+    };
+    Object.assign(f.payment, {
+      bank: { ...bank, sourceAmount: "134" },
+      debit: scenario.priorDebit,
+      charges: [
+        { ...fee, id: "old-fee", quantity: "134", amount: scenario.previous },
+      ],
+    });
+    const charge = {
+      ...fee,
+      id: "new-fee",
+      quantity: "110",
+      amount: scenario.next,
+    };
+    Object.assign(f.nextTerms, {
+      bank: { ...bank, versionId: "republished-tariff", sourceAmount: "110" },
+      debit: scenario.nextDebit,
+      charges: [charge],
+    });
+    const renew = () =>
+      f.operation.execute({ subjectId: "buyer", orderId: "source" });
+    charge.recipientWalletId = "different-wallet";
+    await expect(renew()).resolves.toEqual({
+      orderId: "next",
+      requiresConfirmation: true,
+    });
+    expect(f.settlement.pay).not.toHaveBeenCalled();
+    charge.recipientWalletId = fee.recipientWalletId;
+    await expect(renew()).resolves.toEqual({ orderId: "next" });
+    expect(f.settlement.pay).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("keeps a changed delivery destination for confirmation even at the same price", async () => {
+  const f = walletFixture();
+  f.payment.destination = { address: "Previously paid address" };
+  f.nextTerms.destination = { address: "New delivery address" };
+  await expect(
+    f.operation.execute({ subjectId: "buyer", orderId: "source" }),
+  ).resolves.toEqual({ orderId: "next", requiresConfirmation: true });
+  expect(f.settlement.pay).not.toHaveBeenCalled();
+});
+
+it("requires confirmation when recurring line terms change at the same gross debit", async () => {
+  const f = walletFixture();
+  f.nextTerms.lines = f.nextTerms.lines.map((line) => ({
+    ...line,
+    quantity: 2,
+  }));
+  await expect(
+    f.operation.execute({ subjectId: "buyer", orderId: "source" }),
+  ).resolves.toEqual({ orderId: "next", requiresConfirmation: true });
+  expect(f.settlement.pay).not.toHaveBeenCalled();
+});
+
+it("does not try to collect an older missed successor automatically", async () => {
+  const f = walletFixture();
+  f.source.subscriptionPeriodEndsAt = new Date(Date.now() - 86_401_000);
+  await expect(
+    f.operation.execute({ subjectId: "buyer", orderId: "source" }),
+  ).resolves.toEqual({ orderId: "next", requiresConfirmation: true });
+  expect(f.settlement.prepare).not.toHaveBeenCalled();
+});
+
+it.each([
+  undefined,
+  { payerWalletId: "different-wallet" },
+  { currencyId: "eur" },
+])(
+  "requires confirmation after a different prior payment method (%j)",
+  async (different) => {
+    const f = walletFixture();
+    const parent = {
+      ...f.source,
+      id: "parent",
+      status: "expired",
+      subscriptionPeriodInvoiceId: "parent-invoice",
+    };
+    f.source.subscriptionSourceOrderId = parent.id;
+    f.source.subscriptionSourceInvoiceId = parent.subscriptionPeriodInvoiceId;
+    f.service.modules.ecommerce.order.findById.mockImplementation(
+      async ({ id }) => {
+        if (id === f.source.id) {
+          return f.source;
+        }
+        if (id === parent.id) {
+          return parent;
+        }
+        return f.next;
+      },
+    );
+    f.settlement.paidPurchase.mockImplementation(async (id) => {
+      if (id === parent.id && !different) {
+        return undefined;
+      }
+      return {
+        terms: { ...f.payment, ...(id === parent.id ? different : {}) },
+      };
+    });
+    await expect(
+      f.operation.execute({ subjectId: "buyer", orderId: "source" }),
+    ).resolves.toEqual({ orderId: "next", requiresConfirmation: true });
+    expect(f.settlement.pay).not.toHaveBeenCalled();
+  },
+);
 
 it("prepares one local Stripe payment and reuses it while reconciling provider receipts", async () => {
   const f = fixture();

@@ -1285,6 +1285,20 @@ an explicit role grant or operator credentials.
 Each subscription period has its own Order, PaymentIntent and Invoice. In the
 last 24 hours of paid coverage, Subject prepares the next order with its
 recurring services. Stripe collects scheduled payments on the original
-provider subscription. Other payment methods use the new order's payment
-instructions. Purchase history includes the prepared period and its payment
-status.
+provider subscription. A buyer who pays for the first period with Billing Wallet
+authorizes payment at the end of the paid period from that same wallet and
+currency. Paying any later period with a different method disables automatic
+wallet renewal for that subscription. A change to the recurring purchase terms,
+billing interval, or product access requires the buyer to review and confirm the
+next order. Purchase history shows whether the next period will charge the wallet
+automatically or requires confirmation.
+
+If the wallet has insufficient funds, access expires at the existing deadline.
+Subject retries payment during the next period's original window. A successful
+retry starts coverage at payment time. Once the window closes, the buyer must
+confirm payment. In the account order detail, **Turn off automatic renewal**
+cancels future wallet debits and preserves the paid period's end date.
+
+For one-off digital products, a `permanent` Role–Product relation keeps its Role
+grant after payment and delivery. Delivery and subscription expiry preserve the
+grant. Administrators can remove it through the usual Subject Role revocation.

@@ -33,10 +33,12 @@ import { Table as OrderLineReceipt } from "@sps/ecommerce/relations/orders-to-pr
 import { Handler as ProviderHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/ecommerce-module/order/payment-intent/provider";
 import { Service as Checkout } from "./checkout";
 import { Service as RetryableIds } from "./retryable-ids";
+import { walletProductRoleScope } from "./product-roles";
 import {
   CRUDService,
   consistencyContext,
   createAppAssembly,
+  withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import { createModule } from "../../../module";
@@ -1473,6 +1475,274 @@ it("posts only one buyer debit when two simultaneous wallet checkouts use distin
 it("retries wallet checkout with the same key after a database abort", () =>
   verifyWalletCheckout(true));
 
+async function privateArticleForProduct(
+  f: Awaited<ReturnType<typeof fixture>>,
+) {
+  const marker = randomUUID();
+  const article = await f.subject.modules.blog.article.create({
+    data: {
+      slug: "private-" + marker,
+      adminTitle: marker,
+      variant: "overview-with-private-content-default",
+    },
+  });
+  const access = f.subject.blogArticlePrivateWidgets;
+  await access.change(article.id, {
+    action: "create",
+    roleId: f.role.id,
+    orderIndex: 0,
+    title: {},
+    description: {
+      en: JSON.stringify({
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: marker }] },
+        ],
+      }),
+    },
+  });
+  const verify = async (allowed: boolean) => {
+    const result = await access.read(article.id, f.buyer.id);
+    expect(result.locked).toBe(!allowed);
+    expect(result.widgets).toHaveLength(allowed ? 1 : 0);
+    if (allowed)
+      expect(result.widgets[0].widget.description?.en).toContain(marker);
+    expect(await access.read(article.id, f.stranger.id)).toEqual({
+      locked: true,
+      widgets: [],
+    });
+  };
+  await verify(false);
+  return verify;
+}
+
+it("renews paid subscriptions once from the original wallet, respects cancellation and rolls back its synthetic records", async () => {
+  const rollback = new Error("rollback wallet subscription fixture");
+  let fixtureIds:
+    | { currencyId: string; originalOrderId: string; walletId: string }
+    | undefined;
+  await expect(
+    withConsistencyTransaction(db, async () => {
+      const f = await fixture("subscription");
+      const verifyAccess = await privateArticleForProduct(f);
+      const source = await f.createCart();
+      const { billing, ecommerce } = f.subject.modules;
+      const wallet = () =>
+        billing.wallet.create({
+          data: { currencyMode: "single", allowedCurrencyIds: [f.money.id] },
+        });
+      const payer = await wallet();
+      const alternative = await wallet();
+      const recipient = await wallet();
+      fixtureIds = {
+        currencyId: f.money.id,
+        originalOrderId: source.id,
+        walletId: payer.id,
+      };
+      for (const [walletId, subjectId] of [
+        [payer.id, f.buyer.id],
+        [alternative.id, f.buyer.id],
+        [recipient.id, f.stranger.id],
+      ]) {
+        await f.subject.module.subjectsToBillingModuleWallets.create({
+          data: {
+            subjectId,
+            billingModuleWalletId: walletId,
+            variant: "secondary",
+          },
+        });
+        await ecommerce.storesToBillingModuleWallets.assign({
+          storeId: f.store.id,
+          walletId,
+          role: "servicing",
+        });
+      }
+      await ecommerce.storesToBillingModuleWallets.assign({
+        storeId: f.store.id,
+        walletId: recipient.id,
+        currencyId: f.money.id,
+        role: "revenue",
+      });
+      await billing.walletsToCurrencies.applyDelta(payer.id, f.money.id, "150");
+      await billing.walletsToCurrencies.applyDelta(
+        alternative.id,
+        f.money.id,
+        "1000",
+      );
+      const input = {
+        customerId: f.buyer.id,
+        payerWalletId: payer.id,
+        orderId: source.id,
+        currencyId: f.money.id,
+      };
+      const quote = await ecommerce.order.walletSettlement.prepare({
+        ...input,
+        subscriptionSnapshot: () =>
+          walletProductRoleScope(f.subject, source.id),
+      });
+      expect(quote).toMatchObject({ interval: "day", debit: "100" });
+      await ecommerce.order.walletSettlement.pay(
+        {
+          ...input,
+          paymentIntentId: quote.id,
+          operationKey: randomUUID(),
+        },
+        {
+          onPaid: async (orderId) => {
+            await expect(
+              f.proceed.fulfillPaidOrderInTransaction({
+                subjectId: f.buyer.id,
+                orderId,
+              }),
+            ).resolves.toMatchObject({ accepted: true });
+          },
+        },
+      );
+      const first = await ecommerce.order.findById({ id: source.id });
+      expect(first).toMatchObject({
+        status: "delivering",
+        subscriptionPeriodInvoiceId: expect.any(String),
+      });
+      expect(await f.grantRows()).toHaveLength(1);
+      await verifyAccess(true);
+      const scope = { subjectId: f.buyer.id, orderId: source.id };
+      const before = await f.subject.ecommerceModuleOrderRenewal(scope);
+      const successorId = before.orderId!;
+      expect(successorId).toBeDefined();
+      expect(await ecommerce.order.findById({ id: successorId })).toMatchObject(
+        { status: "new", subscriptionPeriodInvoiceId: null },
+      );
+      expect(
+        await billing.walletsToCurrencies.total(payer.id, f.money.id),
+      ).toBe("50");
+
+      const transaction = consistencyContext.getStore()!.database!;
+      const due = new Date(Date.now() - 1_000);
+      await transaction
+        .update(Order)
+        .set({
+          subscriptionPeriodStartsAt: new Date(due.getTime() - 86_400_000),
+          subscriptionPeriodEndsAt: due,
+        })
+        .where(eq(Order.id, source.id));
+      await ecommerce.order.expireSubscriptionPeriod({
+        id: source.id,
+        expectedInvoiceId: first!.subscriptionPeriodInvoiceId!,
+        expectedEndsAt: due.toISOString(),
+      });
+      const [oldRoleMapping] = await f.services.productRoles.find(
+        where("ecommerceModuleProductId", f.item.id),
+      );
+      await f.services.productRoles.delete({ id: oldRoleMapping.id });
+      await f.proceed.delivered({
+        order: { id: source.id },
+        subjectToEcommerceModuleOrder: {
+          subjectId: f.buyer.id,
+          ecommerceModuleOrderId: source.id,
+        },
+      });
+      await expect(
+        f.subject.ecommerceModuleOrderRenewal(scope),
+      ).resolves.toMatchObject({ orderId: successorId });
+      expect(await ecommerce.order.findById({ id: source.id })).toMatchObject({
+        status: "expired",
+      });
+      expect(await f.grantRows()).toHaveLength(0);
+      await verifyAccess(false);
+      await f.services.productRoles.create({
+        data: { ecommerceModuleProductId: f.item.id, roleId: f.role.id },
+      });
+      // Restoring the accepted mapping permits renewal, but the original wallet still has too little.
+      await expect(
+        f.subject.ecommerceModuleOrderRenewal(scope),
+      ).resolves.toEqual({ orderId: successorId });
+      await verifyAccess(false);
+      expect(await ecommerce.order.findById({ id: successorId })).toMatchObject(
+        { status: "new", subscriptionPeriodInvoiceId: null },
+      );
+      expect(
+        await billing.walletsToCurrencies.total(payer.id, f.money.id),
+      ).toBe("50");
+      expect(
+        await billing.walletsToCurrencies.total(alternative.id, f.money.id),
+      ).toBe("1000");
+
+      await billing.walletsToCurrencies.applyDelta(payer.id, f.money.id, "160");
+      for (const _ of [1, 2]) {
+        await expect(
+          f.subject.ecommerceModuleOrderRenewal(scope),
+        ).resolves.toMatchObject({ orderId: successorId });
+      }
+      expect(await f.grantRows()).toHaveLength(1);
+      await verifyAccess(true);
+      expect(await ecommerce.order.findById({ id: successorId })).toMatchObject(
+        {
+          status: "delivering",
+          subscriptionSourceOrderId: source.id,
+          subscriptionPeriodInvoiceId: expect.any(String),
+        },
+      );
+      expect(
+        await billing.walletsToCurrencies.total(payer.id, f.money.id),
+      ).toBe("110");
+      expect(
+        await billing.walletsToCurrencies.total(recipient.id, f.money.id),
+      ).toBe("200");
+      expect(
+        (await billing.transaction.listWalletOperations([payer.id])).items,
+      ).toHaveLength(2);
+
+      const successor = { subjectId: f.buyer.id, orderId: successorId };
+      const following = await f.subject.ecommerceModuleOrderRenewal(successor);
+      expect(following.orderId).toBeDefined();
+      await expect(
+        f.subject.ecommerceModuleOrderCancelWalletRenewal({
+          ...successor,
+          subjectId: f.stranger.id,
+        }),
+      ).rejects.toThrow("unavailable to the subject");
+      await expect(
+        f.subject.ecommerceModuleOrderCancelWalletRenewal(successor),
+      ).resolves.toEqual({ orderId: successorId });
+      expect(await f.grantRows()).toHaveLength(1);
+      await verifyAccess(true);
+      expect(
+        await ecommerce.order.findById({ id: following.orderId! }),
+      ).toMatchObject({ status: "canceled" });
+      expect(await ecommerce.order.findById({ id: successorId })).toMatchObject(
+        { status: "requested_cancelation" },
+      );
+      await expect(
+        f.subject.ecommerceModuleOrderRenewal(successor),
+      ).resolves.toEqual({});
+      expect(
+        (await billing.transaction.listWalletOperations([payer.id])).items,
+      ).toHaveLength(2);
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+  expect(fixtureIds).toBeDefined();
+  const { currencyId, originalOrderId, walletId } = fixtureIds!;
+  expect(
+    await db
+      .select({ id: BillingWallet.id })
+      .from(BillingWallet)
+      .where(eq(BillingWallet.id, walletId)),
+  ).toEqual([]);
+  expect(
+    await db
+      .select({ id: Order.id })
+      .from(Order)
+      .where(eq(Order.id, originalOrderId)),
+  ).toEqual([]);
+  expect(
+    await db
+      .select({ id: Denominations.id })
+      .from(Denominations)
+      .where(eq(Denominations.currencyId, currencyId)),
+  ).toEqual([]);
+});
+
 it("recovers a committed unsent reservation through fresh services and sends concurrent retries only once", async () => {
   const f = await fixture();
   const saved = await committedPreparedCheckout(f);
@@ -2365,6 +2635,59 @@ it("does not restore an unpaid subscription revoked before its late payment", as
   await f.proceed.execute({ subjectId: f.buyer.id });
   expect((await f.order.findById({ id: source.id })).status).toBe("canceled");
   expect(await f.grantRows()).toHaveLength(0);
+});
+
+it("keeps opted-in digital purchase access through completion and honors explicit Role revocation", async () => {
+  const rollback = new Error("rollback permanent purchase fixture");
+  let orderId: string | undefined;
+  await expect(
+    withConsistencyTransaction(db, async () => {
+      const f = await fixture();
+      const verifyAccess = await privateArticleForProduct(f);
+      const order = await f.createCart();
+      orderId = order.id;
+      const [mapping] = await f.services.productRoles.find(
+        where("ecommerceModuleProductId", f.item.id),
+      );
+      await f.services.productRoles.update({
+        id: mapping.id,
+        data: { variant: "permanent" },
+      });
+      const payment = await f.attachPayment(order.id);
+      await f.settle(payment.invoice.id);
+      await f.check(order.id);
+      await f.proceed.execute({ subjectId: f.buyer.id });
+      const [grant] = await f.grantRows();
+      expect(grant).toMatchObject({ roleId: f.role.id, variant: "permanent" });
+      await verifyAccess(true);
+      await f.order.update({ id: order.id, data: { status: "delivered" } });
+      await expect(
+        f.services.grants.deleteForOrderFulfillment({
+          id: grant.id,
+          subjectId: f.buyer.id,
+          orderId: order.id,
+        }),
+      ).rejects.toThrow("fulfillment scope could not be verified");
+      await f.proceed.execute({ subjectId: f.buyer.id });
+      expect(await f.order.findById({ id: order.id })).toMatchObject({
+        status: "completed",
+      });
+      expect(await f.grantRows()).toEqual([
+        expect.objectContaining({ id: grant.id, variant: "permanent" }),
+      ]);
+      await verifyAccess(true);
+      await f.services.grants.delete({ id: grant.id });
+      await f.check(order.id);
+      await f.proceed.execute({ subjectId: f.buyer.id });
+      expect(await f.grantRows()).toEqual([]);
+      await verifyAccess(false);
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+  expect(orderId).toBeDefined();
+  expect(
+    await db.select({ id: Order.id }).from(Order).where(eq(Order.id, orderId!)),
+  ).toEqual([]);
 });
 
 it.each([false, true])(

@@ -1,4 +1,5 @@
 import { WorkPayment } from "../work-payment";
+import { isDeepStrictEqual } from "node:util";
 import type {
   IWalletCommand,
   IWalletCommandResults,
@@ -8,6 +9,7 @@ import type {
   Service as Proceed,
 } from "../../ecommerce/order/proceed";
 import { criteria, inIds } from "../../ecommerce/customer-work/utils";
+import { walletProductRoleScope } from "../../ecommerce/order/product-roles";
 import type { WalletAccess, AccountServices } from "./access";
 
 type Command = Extract<
@@ -17,6 +19,7 @@ type Command = Extract<
       | "pay"
       | "preparePayment"
       | "checkoutOptions"
+      | "cancelSubscriptionRenewal"
       | "orderPayments"
       | "allocate";
   }
@@ -33,6 +36,20 @@ export class AccountOrders {
   private get ecommerce() {
     return this.subject.modules.ecommerce;
   }
+
+  private async subscriptionTerms(orderId: string, interval?: string) {
+    if (!interval) {
+      return {};
+    }
+    const order = await this.ecommerce.order.findById({ id: orderId });
+    return {
+      interval,
+      startsWalletSubscription: Boolean(
+        order && !order.subscriptionSourceOrderId,
+      ),
+    };
+  }
+
   private previewRow(
     q: Awaited<
       ReturnType<
@@ -189,12 +206,17 @@ export class AccountOrders {
           });
           prepared.push({ ...this.previewRow(q), bankOffers });
         }
+        const subscription = await this.subscriptionTerms(
+          c.orderId,
+          options.interval,
+        );
         return {
           storeId: options.storeId,
           storeTitle: options.storeTitle,
           currencyId: options.currencyId,
           amount: options.amount,
           wallets: prepared,
+          ...subscription,
         };
       }
       case "preparePayment": {
@@ -206,7 +228,13 @@ export class AccountOrders {
           orderId: c.orderId,
           currencyId: c.currencyId,
           offerId: c.offerId,
+          subscriptionSnapshot: () =>
+            walletProductRoleScope(this.subject, c.orderId),
         });
+        const subscription = await this.subscriptionTerms(
+          c.orderId,
+          q.interval,
+        );
         return {
           ...this.previewRow(q),
           paymentIntentId: q.id,
@@ -215,43 +243,108 @@ export class AccountOrders {
           amount: q.amount,
           storeTitle: q.storeTitle,
           expiresAt: q.expiresAt,
+          ...subscription,
         };
       }
       case "pay": {
         let effect: IPaidFulfillmentEffect | undefined;
         const receipt = await this.subject.repository.withWalletLocks(
           [c.walletId, "operation:" + actorId + ":" + c.operationKey],
-          async () => {
-            await this.access.buyer(actorId, c.orderId);
-            await this.access.wallet(actorId, c.walletId);
-            return settlement.pay(
-              {
-                customerId: actorId,
-                payerWalletId: c.walletId,
-                orderId: c.orderId,
-                currencyId: c.currencyId,
-                operationKey: c.operationKey,
-                paymentIntentId: c.paymentIntentId,
+          () =>
+            this.subject.repository.withSubjectLock(
+              { subjectId: actorId },
+              async () => {
+                await this.access.buyer(actorId, c.orderId);
+                await this.access.wallet(actorId, c.walletId);
+                let subscription = false;
+                return settlement.pay(
+                  {
+                    customerId: actorId,
+                    payerWalletId: c.walletId,
+                    orderId: c.orderId,
+                    currencyId: c.currencyId,
+                    operationKey: c.operationKey,
+                    paymentIntentId: c.paymentIntentId,
+                  },
+                  {
+                    authorize: async (quote) => {
+                      subscription = Boolean(quote.interval);
+                      await this.access.verifyOperationKey(
+                        actorId,
+                        c.walletId,
+                        "checkout",
+                        c.operationKey,
+                      );
+                      await this.access.buyer(actorId, c.orderId);
+                      if (subscription) {
+                        const order = await this.ecommerce.order.findById({
+                          id: c.orderId,
+                        });
+                        if (order?.type === "cart") {
+                          const [intent, scope] = await Promise.all([
+                            this.ecommerce.order.paymentIntent.findById({
+                              id: quote.id,
+                            }),
+                            walletProductRoleScope(this.subject, c.orderId),
+                          ]);
+                          if (
+                            !isDeepStrictEqual(
+                              intent?.checkoutMetadata?.walletSubscription,
+                              scope,
+                            )
+                          ) {
+                            throw new Error(
+                              "Conflict error. Subscription access changed. Prepare payment again",
+                            );
+                          }
+                        }
+                        if (
+                          order?.type === "cart" &&
+                          order.subscriptionSourceOrderId
+                        ) {
+                          await this.ecommerce.order.lockForLifecycle({
+                            id: order.subscriptionSourceOrderId,
+                          });
+                          const source = await this.ecommerce.order.findById({
+                            id: order.subscriptionSourceOrderId,
+                          });
+                          await this.access.buyer(
+                            actorId,
+                            order.subscriptionSourceOrderId,
+                          );
+                          if (
+                            !source ||
+                            source.subscriptionRevokedAt ||
+                            source.subscriptionPeriodInvoiceId !==
+                              order.subscriptionSourceInvoiceId ||
+                            !["delivering", "delivered", "expired"].includes(
+                              source.status,
+                            )
+                          ) {
+                            throw new Error(
+                              "Conflict error. Source subscription no longer permits another paid period",
+                            );
+                          }
+                        }
+                      }
+                    },
+                    onPaid: async (orderId) => {
+                      effect = await this.proceed.fulfillPaidOrderInTransaction(
+                        {
+                          orderId,
+                          subjectId: actorId,
+                        },
+                      );
+                      if (subscription && !effect) {
+                        throw new Error(
+                          "Conflict error. The paid wallet subscription period could not be accepted",
+                        );
+                      }
+                    },
+                  },
+                );
               },
-              {
-                authorize: async () => {
-                  await this.access.verifyOperationKey(
-                    actorId,
-                    c.walletId,
-                    "checkout",
-                    c.operationKey,
-                  );
-                  await this.access.buyer(actorId, c.orderId);
-                },
-                onPaid: async (orderId) => {
-                  effect = await this.proceed.fulfillPaidOrderInTransaction({
-                    orderId,
-                    subjectId: actorId,
-                  });
-                },
-              },
-            );
-          },
+            ),
         );
         await this.ecommerce.order.deliverConfirmedWork(c.orderId);
         if (effect) await this.proceed.dispatchPaidEffects(effect);
@@ -261,6 +354,11 @@ export class AccountOrders {
           paymentIntentId: c.paymentIntentId,
         };
       }
+      case "cancelSubscriptionRenewal":
+        return this.subject.ecommerceModuleOrderCancelWalletRenewal({
+          subjectId: actorId,
+          orderId: c.orderId,
+        });
       case "orderPayments": {
         let soleSeller = false;
         if (c.storeId) {

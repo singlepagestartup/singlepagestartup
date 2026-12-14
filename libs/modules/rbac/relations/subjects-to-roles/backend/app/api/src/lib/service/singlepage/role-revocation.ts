@@ -3,12 +3,69 @@ import type { Service as OrdersService } from "@sps/rbac/relations/subjects-to-e
 import type { Service as ProductsService } from "@sps/rbac/relations/roles-to-ecommerce-module-products/backend/app/api/src/lib/service";
 import type { IRevocationDependencies } from "./index";
 
+type WalletOrder = Pick<OrderService, "walletSettlement" | "paymentIntent">;
+type ExtendedOrder = Awaited<ReturnType<OrderService["findByIdExtended"]>>;
+
+function readWalletProductRoleIds(metadata?: Record<string, unknown> | null) {
+  const snapshot = metadata?.walletSubscription;
+  if (
+    !snapshot ||
+    typeof snapshot !== "object" ||
+    !("roleIds" in snapshot) ||
+    !("digest" in snapshot) ||
+    typeof snapshot.digest !== "string"
+  )
+    return undefined;
+  const ids = snapshot.roleIds;
+  if (
+    Array.isArray(ids) &&
+    ids.every((id): id is string => typeof id === "string" && id.length > 0)
+  ) {
+    return [...new Set(ids)];
+  }
+  return undefined;
+}
+
+export async function paidWalletSubscriptionRoleIds(
+  orderService: WalletOrder,
+  order: ExtendedOrder,
+) {
+  if (
+    !order.subscriptionPeriodInvoiceId ||
+    !order.ordersToBillingModulePaymentIntents?.some(
+      ({ billingModulePaymentIntent }) =>
+        billingModulePaymentIntent.paymentIntentsToInvoices.some(
+          ({ invoice }) =>
+            invoice?.id === order.subscriptionPeriodInvoiceId &&
+            invoice.provider === "wallet",
+        ),
+    )
+  ) {
+    return undefined;
+  }
+  const payment = await orderService.walletSettlement.paidPurchase(
+    order.id,
+    order.subscriptionPeriodInvoiceId,
+  );
+  if (!payment?.terms.interval) {
+    return undefined;
+  }
+  const intent = await orderService.paymentIntent.findById({
+    id: payment.terms.id,
+  });
+  return readWalletProductRoleIds(intent?.checkoutMetadata);
+}
+
 export interface IConstructorProps {
   subjectsToEcommerceModuleOrders: Pick<OrdersService, "find">;
   rolesToEcommerceModuleProducts: Pick<ProductsService, "find">;
   order: Pick<
     OrderService,
-    "findByIdExtended" | "findByIdCheckoutAttributes" | "revokeSubscription"
+    | "findByIdExtended"
+    | "findByIdCheckoutAttributes"
+    | "revokeSubscription"
+    | "walletSettlement"
+    | "paymentIntent"
   >;
 }
 
@@ -40,10 +97,15 @@ export class Service implements IRevocationDependencies {
       const order = await this.service.order.findByIdExtended({
         id: owner.ecommerceModuleOrderId,
       });
+      const saved = order
+        ? await paidWalletSubscriptionRoleIds(this.service.order, order)
+        : undefined;
       if (
-        order?.ordersToProducts?.some((line: { productId: string }) =>
-          products.has(line.productId),
-        )
+        saved
+          ? saved.includes(grant.roleId)
+          : order?.ordersToProducts?.some((line: { productId: string }) =>
+              products.has(line.productId),
+            )
       ) {
         await this.service.order.revokeSubscription({
           id: owner.ecommerceModuleOrderId,
@@ -88,11 +150,18 @@ export class Service implements IRevocationDependencies {
       !order ||
       !["delivered", "completed", "canceling", "canceled"].includes(
         order.status,
-      ) ||
-      !order.ordersToProducts.some((line: { productId: string }) =>
-        products.has(line.productId),
       )
     ) {
+      return false;
+    }
+    const paidRoles = await paidWalletSubscriptionRoleIds(
+      this.service.order,
+      order,
+    );
+    const belongsToOrder = paidRoles
+      ? paidRoles.includes(grant.roleId)
+      : order.ordersToProducts.some((line) => products.has(line.productId));
+    if (!belongsToOrder) {
       return false;
     }
     if (
@@ -112,12 +181,21 @@ export class Service implements IRevocationDependencies {
           ["delivering", "requested_cancelation"].includes(active.status) &&
           !active.subscriptionRevokedAt &&
           active.subscriptionPeriodInvoiceId &&
-          new Date(active.subscriptionPeriodEndsAt ?? 0).getTime() > now &&
-          active.ordersToProducts.some((line: { productId: string }) =>
-            products.has(line.productId),
-          )
+          new Date(active.subscriptionPeriodEndsAt ?? 0).getTime() > now
         ) {
-          return false;
+          const saved = await paidWalletSubscriptionRoleIds(
+            this.service.order,
+            active,
+          );
+          if (
+            saved
+              ? saved.includes(grant.roleId)
+              : active.ordersToProducts.some((line) =>
+                  products.has(line.productId),
+                )
+          ) {
+            return false;
+          }
         }
       }
     }

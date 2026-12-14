@@ -1,9 +1,11 @@
-import type { SubjectServiceDependencies } from "../../index";
-import type { Repository } from "../../../../repository";
+import type { SubjectServiceDependencies } from "../../../index";
+import type { Repository } from "../../../../../repository";
 import type { IModel as IOrder } from "@sps/ecommerce/models/order/sdk/model";
 import type { IModel as IPaymentLink } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import { intervalEnd } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/subscription-period/utils";
 import { moneyMinorUnits } from "@sps/backend-utils";
+import type { Service as Proceed } from "../proceed";
+import { WalletRenewal } from "./wallet";
 
 export interface IExecuteProps {
   subjectId: string;
@@ -16,7 +18,11 @@ export interface IResult {
 }
 export type IRenewal = (props: IExecuteProps) => Promise<IResult>;
 interface IConstructorProps {
-  repository: Pick<Repository, "withSubjectLock">;
+  repository: Pick<Repository, "withSubjectLock" | "withWalletLocks">;
+  proceed: Pick<
+    Proceed,
+    "fulfillPaidOrderInTransaction" | "dispatchPaidEffects"
+  >;
   service: SubjectServiceDependencies<
     | "ecommerceModuleOrderStripePayment"
     | "ecommerceModuleOrderAssertAccess"
@@ -25,9 +31,48 @@ interface IConstructorProps {
   >;
 }
 
-/** Subject-owned preparation; only the payment provider schedules automatic debits. */
 export class Service {
   constructor(private readonly dependencies: IConstructorProps) {}
+
+  private get wallet() {
+    return new WalletRenewal(this.dependencies);
+  }
+
+  walletStatus(props: { subjectId: string; source: IOrder; next?: IOrder }) {
+    return this.wallet.status(props);
+  }
+
+  async cancelWalletRenewal(props: IExecuteProps) {
+    const { repository, service } = this.dependencies;
+    return repository.withSubjectLock(
+      { subjectId: props.subjectId },
+      async () => {
+        const { order } = service.modules.ecommerce;
+        await order.lockForLifecycle({ id: props.orderId });
+        const source = await order.findById({ id: props.orderId });
+        if (
+          !source ||
+          !(await this.wallet.findOwnedPayment(props.subjectId, source))
+        ) {
+          throw new Error(
+            "Permission error. Wallet subscription is unavailable to the subject",
+          );
+        }
+        if (
+          !source.subscriptionRevokedAt &&
+          ["delivering", "delivered", "expired"].includes(source.status)
+        ) {
+          const status =
+            new Date(source.subscriptionPeriodEndsAt!).getTime() <= Date.now()
+              ? "canceling"
+              : "requested_cancelation";
+          await order.update({ id: source.id, data: { status } });
+        }
+        await this.cancelSuccessors(props);
+        return { orderId: source.id };
+      },
+    );
+  }
 
   async execute(
     props: IExecuteProps,
@@ -108,6 +153,30 @@ export class Service {
       .map((link) => link.purchaseSnapshot!);
     if (intent?.status !== "succeeded" || invoice?.status !== "paid") {
       return {};
+    }
+    if (invoice.provider === "wallet") {
+      const deadline = new Date(source.subscriptionPeriodEndsAt).getTime();
+      if (
+        !Number.isFinite(deadline) ||
+        deadline > Date.now() + 24 * 60 * 60 * 1000
+      ) {
+        return {};
+      }
+      const { orderIds } = await service.ecommerceModuleOrderRepeat({
+        subjectId: props.subjectId,
+        orderId: source.id,
+        mode: "next-period",
+      });
+      if (!orderIds[0]) {
+        throw new Error(
+          "Conflict error. Next subscription order was not prepared",
+        );
+      }
+      return this.wallet.execute({
+        source,
+        orderId: orderIds[0],
+        subjectId: props.subjectId,
+      });
     }
     const providerContractId =
       intent.checkoutMetadata?.providerContractPaymentIntentId;

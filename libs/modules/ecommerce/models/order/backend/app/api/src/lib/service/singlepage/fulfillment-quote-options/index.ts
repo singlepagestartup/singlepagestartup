@@ -1,4 +1,5 @@
 import type { IModel as IOrder } from "@sps/ecommerce/models/order/sdk/model";
+import type { IOfferCharge } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { Service as OrderService } from "../index";
 
 export interface IConstructorProps {
@@ -7,6 +8,7 @@ export interface IConstructorProps {
   payments: Pick<OrderService["ordersToBillingModulePaymentIntents"], "find">;
   paymentIntent: Pick<OrderService["paymentIntent"], "findById">;
   invoice: Pick<OrderService["modules"]["billing"]["invoice"], "findById">;
+  paidWalletPurchase: OrderService["walletSettlement"]["paidPurchase"];
   paymentIntentsToInvoices: Pick<
     OrderService["modules"]["billing"]["paymentIntentsToInvoices"],
     "find"
@@ -27,6 +29,7 @@ export class Service {
       payments,
       paymentIntent,
       invoice: invoices,
+      paidWalletPurchase,
       paymentIntentsToInvoices,
     } = this.dependencies;
     const order = await findById(props);
@@ -102,30 +105,45 @@ export class Service {
       if (intent?.type !== "one_off" || intent.status !== "succeeded") {
         break;
       }
-      const snapshots = paymentLinks
-        .filter(
-          (link) =>
-            link.billingModulePaymentIntentId === intent.id &&
-            link.purchaseSnapshot,
-        )
-        .map((link) => link.purchaseSnapshot!);
-      const mains = snapshots.filter(
-        (snapshot) => snapshot.charge.role === "product",
+      let acceptedCharges: Pick<
+        IOfferCharge,
+        "productId" | "role" | "recurrence"
+      >[];
+      if (invoice.provider === "wallet") {
+        const purchase = await paidWalletPurchase(source.id, invoiceId);
+        if (!purchase?.terms.interval || purchase.terms.id !== intent.id) {
+          break;
+        }
+        acceptedCharges = purchase.terms.lines;
+      } else {
+        const snapshots = paymentLinks
+          .filter(
+            (link) =>
+              link.billingModulePaymentIntentId === intent.id &&
+              link.purchaseSnapshot,
+          )
+          .map((link) => link.purchaseSnapshot!);
+        const main = snapshots.find(
+          (snapshot) => snapshot.charge.role === "product",
+        );
+        if (main?.purchaseType !== "subscription") {
+          break;
+        }
+        acceptedCharges = snapshots.map((snapshot) => snapshot.charge);
+      }
+      const mains = acceptedCharges.filter(
+        (charge) => charge.role === "product",
       );
-      if (
-        mains.length !== 1 ||
-        mains[0].purchaseType !== "subscription" ||
-        mains[0].charge.productId !== primary[0].productId
-      ) {
+      if (mains.length !== 1 || mains[0].productId !== primary[0].productId) {
         break;
       }
-      const delivery = snapshots.filter(
-        (snapshot) => snapshot.charge.role === "delivery",
+      const delivery = acceptedCharges.filter(
+        (charge) => charge.role === "delivery",
       );
-      if (delivery.some((snapshot) => snapshot.charge.recurrence === "each")) {
+      if (delivery.some((charge) => charge.recurrence === "each")) {
         break;
       }
-      if (delivery.some((snapshot) => snapshot.charge.recurrence === "first")) {
+      if (delivery.some((charge) => charge.recurrence === "first")) {
         return { fulfilledLineIds: [primary[0].id] };
       }
       sourceId = source.subscriptionSourceOrderId;

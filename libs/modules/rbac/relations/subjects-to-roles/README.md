@@ -31,6 +31,7 @@ set to `schema.ts`. Constraints never own column declarations.
 ## Variants
 
 - `default`: renders the related role using its frontend variant.
+- `permanent`: a confirmed purchase of a one-off digital product can set this variant on its existing Subject Role grant. The grant survives delivery and expiration of an overlapping subscription. An administrator can remove it through the ordinary Role revocation operation.
 - `find`: data-fetch wrapper for querying relations.
 - `admin-form`: admin create/edit form for relation fields and IDs.
 - `admin-select-input`: admin select input for choosing a relation.

@@ -16,4 +16,5 @@ export interface IComponentProps extends ISpsComponentBase {
 export interface IComponentPropsExtended extends IComponentProps {
   subjectId: string;
   ecommerceModuleOrder?: IResult["IEcommerceModuleOrderListResult"][number];
+  walletRenewalCheckout?: ReactNode;
 }

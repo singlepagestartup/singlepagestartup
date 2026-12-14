@@ -1,0 +1,41 @@
+/** @jest-environment jsdom */
+import "@testing-library/jest-dom";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { WalletRenewal } from "./WalletRenewal";
+
+const mockWalletCommand = jest.fn();
+jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
+  api: { walletCommand: (...args: unknown[]) => mockWalletCommand(...args) },
+}));
+
+it("offers cancellation for an eligible subscription and confirms the change", async () => {
+  const props = { subjectId: "buyer", orderId: "order", language: "en" };
+  const { rerender } = render(<WalletRenewal {...props} enabled={false} />);
+  expect(screen.queryByRole("button")).toBeNull();
+
+  mockWalletCommand
+    .mockRejectedValueOnce(new Error("Connection failed"))
+    .mockResolvedValueOnce({ orderId: props.orderId });
+  rerender(<WalletRenewal {...props} enabled scheduled />);
+  expect(
+    screen.getByText(
+      "Automatic wallet payment is scheduled for the next period.",
+    ),
+  ).toBeVisible();
+  const button = screen.getByRole("button", {
+    name: "Turn off automatic renewal",
+  });
+  fireEvent.click(button);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Could not turn off automatic renewal.",
+  );
+  fireEvent.click(button);
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "Automatic renewal is off",
+  );
+  expect(mockWalletCommand).toHaveBeenLastCalledWith({
+    id: props.subjectId,
+    data: { operation: "cancelSubscriptionRenewal", orderId: props.orderId },
+  });
+  expect(screen.queryByRole("button")).toBeNull();
+});

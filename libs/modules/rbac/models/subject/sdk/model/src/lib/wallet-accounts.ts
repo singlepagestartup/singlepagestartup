@@ -140,6 +140,10 @@ export const walletCommandSchema = z.discriminatedUnion("operation", [
     paymentIntentId: id,
   }),
   z.strictObject({
+    operation: z.literal("cancelSubscriptionRenewal"),
+    orderId: id,
+  }),
+  z.strictObject({
     operation: z.literal("orderPayments"),
     orderId: id,
     storeId: id.optional(),
@@ -309,15 +313,22 @@ export interface IAccountPaymentPreview {
   netCredit: string;
   fees: IAccountQuote["fees"];
 }
+
+interface IWalletSubscriptionTerms {
+  interval?: string;
+  startsWalletSubscription?: boolean;
+}
+
 export interface IWalletCommandResults {
-  preparePayment: IAccountPaymentPreview & {
-    paymentIntentId: string;
-    expiresAt: string;
-    orderId: string;
-    currencyId: string;
-    storeTitle: string;
-    amount: string;
-  };
+  preparePayment: IAccountPaymentPreview &
+    IWalletSubscriptionTerms & {
+      paymentIntentId: string;
+      expiresAt: string;
+      orderId: string;
+      currencyId: string;
+      storeTitle: string;
+      amount: string;
+    };
   history: { items: IAccountReceipt[]; nextCursor: string | null };
   storeAccounts: {
     id: string;
@@ -328,13 +339,15 @@ export interface IWalletCommandResults {
   }[];
   storeWallets: IStoreSettlementWallet[];
   allocate: { id: string };
-  checkoutOptions: {
-    storeId: string;
-    storeTitle: string;
-    currencyId: string;
-    amount: string;
-    wallets: IAccountPaymentPreview[];
-  } | null;
+  checkoutOptions:
+    | (IWalletSubscriptionTerms & {
+        storeId: string;
+        storeTitle: string;
+        currencyId: string;
+        amount: string;
+        wallets: IAccountPaymentPreview[];
+      })
+    | null;
   create: { id: string };
   policy: { id: string };
   assign: { id: string };
@@ -343,6 +356,7 @@ export interface IWalletCommandResults {
   quote: IAccountQuote;
   confirm: IAccountPayment;
   pay: IAccountPayment & { paymentIntentId: string };
+  cancelSubscriptionRenewal: { orderId: string };
   orderPayments: IAccountOrderMovement[];
   priceHistory: IAccountOffer[];
 }

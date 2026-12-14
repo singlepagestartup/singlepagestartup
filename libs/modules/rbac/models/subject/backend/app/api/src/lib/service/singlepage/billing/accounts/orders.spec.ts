@@ -15,6 +15,10 @@ it("dispatches paid work after wallet settlement commits, including a payment re
           locked = false;
         }
       },
+      withSubjectLock: async (
+        _scope: { subjectId: string },
+        run: () => Promise<unknown>,
+      ) => run(),
     },
     modules: {
       ecommerce: { order: { walletSettlement: { pay }, deliverConfirmedWork } },

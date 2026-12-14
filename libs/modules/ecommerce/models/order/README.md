@@ -268,6 +268,20 @@ A merchant assigns a revenue wallet for the purchase currency. The buyer's Subje
 
 Confirmation posts the wallet movements, pays the Invoice, succeeds the PaymentIntent, consumes inventory and advances the same Order in one transaction. Repeating a successful confirmation returns the existing receipt. Card checkout retains its provider flow. Wallet and card checkout serialize on the same Order to prevent duplicate collection.
 
+For a subscription, each paid period has its own wallet receipt and Invoice.
+The buyer confirms the period, wallet and currency. The Order saves the
+accepted delivery destination in the existing purchase terms. The calling
+service supplies an immutable snapshot of the subscription terms in
+`checkoutMetadata.walletSubscription`. Billing stores it with the Intent.
+The Subject service compares it with the current Product access before payment
+and reads it again when the paid period ends.
+
+The regular order check can prepare the successor during the final 24 hours.
+Automatic payment waits until the current period expires. A different wallet,
+currency, interval, destination, recurring price, fee or access agreement
+requires another confirmation. First-period-only lines drop out of the renewal.
+The bank calculates the fee on the remaining principal.
+
 The `orderPayments` command returns payment amounts, any refunds recorded previously and the original receipt IDs. Each project handles new product returns under its own policy. Separately authorized sellers can read work expenses for the Order.
 
 [Order payment allocations](../../relations/orders-to-billing-module-transactions/README.md) · [Store wallet assignments](../../relations/stores-to-billing-module-wallets/README.md)
