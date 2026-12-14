@@ -8,7 +8,15 @@ import {
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
-import { and, eq, exists, ne, sql, type SQLWrapper } from "drizzle-orm";
+import {
+  and,
+  eq,
+  exists,
+  inArray,
+  ne,
+  sql,
+  type SQLWrapper,
+} from "drizzle-orm";
 
 type TPlacementScope = "public" | "private" | "seed";
 
@@ -73,6 +81,32 @@ export class Repository extends DatabaseRepository<typeof Table> {
         },
       },
     });
+  }
+
+  private privatePlacementSelection(articleId: string, placementIds: string[]) {
+    return and(
+      eq(Table.articleId, articleId),
+      eq(Table.variant, privateArticleWidgetPlacementVariant),
+      inArray(Table.id, placementIds),
+    );
+  }
+
+  lockPrivatePlacements(articleId: string, placementIds: string[]) {
+    return this.db
+      .select({
+        id: Table.id,
+        websiteBuilderModuleWidgetId: Table.websiteBuilderModuleWidgetId,
+      })
+      .from(Table)
+      .where(this.privatePlacementSelection(articleId, placementIds))
+      .orderBy(Table.id)
+      .for("update");
+  }
+
+  async deletePrivatePlacements(articleId: string, placementIds: string[]) {
+    await this.db
+      .delete(Table)
+      .where(this.privatePlacementSelection(articleId, placementIds));
   }
 
   async isExclusivePlacement(widgetId: string) {

@@ -33,6 +33,16 @@ article:
           nullable: true
           deprecated: true
           description: Legacy single product selection. Cannot be combined with productIds or replace a selection of several products.
+articleUpdate:
+  allOf:
+    - { $ref: "#/article" }
+    - type: object
+      properties:
+        removedPlacementIds:
+          type: array
+          items: { type: string, format: uuid }
+          uniqueItems: true
+          description: Removes matching private continuation placements from this article. Omit or send an empty array to keep the current placements.
 newArticle:
   allOf:
     - { $ref: "#/article" }

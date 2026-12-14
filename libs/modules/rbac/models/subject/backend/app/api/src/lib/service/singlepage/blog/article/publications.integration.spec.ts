@@ -19,6 +19,9 @@ import {
 } from "@sps/shared-backend-database-config";
 import { KV_PROVIDER } from "@sps/shared-utils";
 import { publicationProductVariant } from "@sps/social/relations/profiles-to-ecommerce-module-products/sdk/model";
+import { Table as WidgetTable } from "@sps/website-builder/models/widget/backend/repository/database";
+import { protectedTextWidgetVariant } from "@sps/website-builder/models/widget/sdk/model";
+import { eq } from "drizzle-orm";
 import { createService } from "../../../../bootstrap";
 
 afterAll(async () => {
@@ -33,6 +36,30 @@ function doc(text: string) {
     type: "doc",
     content: [{ type: "paragraph", content: [{ type: "text", text }] }],
   });
+}
+
+async function account(
+  subject: ReturnType<typeof createService>,
+  name: string,
+) {
+  const actor = await subject.create({ data: { variant: "default" } });
+  const identity = await subject.module.identity.create({
+    data: { account: `${randomUUID()}@example.test`, provider: "email" },
+  });
+  await subject.module.subjectsToIdentities.create({
+    data: { subjectId: actor.id, identityId: identity.id },
+  });
+  const profile = await subject.modules.social.profile.create({
+    data: { variant: "default", title: { en: name } },
+  });
+  await subject.module.subjectsToSocialModuleProfiles.create({
+    data: {
+      subjectId: actor.id,
+      socialModuleProfileId: profile.id,
+      variant: "default",
+    },
+  });
+  return { subjectId: actor.id, profileId: profile.id };
 }
 
 it("grants both audiences access to an article's body and files and revokes each grant on that article", async () => {
@@ -51,27 +78,6 @@ it("grants both audiences access to an article's body and files and revokes each
   const articleIds: string[] = [];
   const fileIds: string[] = [];
   const roleIds: string[] = [];
-
-  async function account(name: string) {
-    const actor = await subject.create({ data: { variant: "default" } });
-    const identity = await subject.module.identity.create({
-      data: { account: `${randomUUID()}@example.test`, provider: "email" },
-    });
-    await subject.module.subjectsToIdentities.create({
-      data: { subjectId: actor.id, identityId: identity.id },
-    });
-    const profile = await social.profile.create({
-      data: { variant: "default", title: { en: name } },
-    });
-    await subject.module.subjectsToSocialModuleProfiles.create({
-      data: {
-        subjectId: actor.id,
-        socialModuleProfileId: profile.id,
-        variant: "default",
-      },
-    });
-    return { subjectId: actor.id, profileId: profile.id };
-  }
 
   async function product(
     scope: { subjectId: string; profileId: string },
@@ -136,7 +142,7 @@ it("grants both audiences access to an article's body and files and revokes each
   try {
     await expect(
       withConsistencyTransaction(getDrizzle({}), async () => {
-        const author = await account("Author");
+        const author = await account(subject, "Author");
         const secondProfile = await social.profile.create({
           data: { variant: "default", title: { en: "Another author profile" } },
         });
@@ -151,9 +157,9 @@ it("grants both audiences access to an article's body and files and revokes each
             variant: "default",
           },
         });
-        const buyerA = await account("Buyer A");
-        const buyerB = await account("Buyer B");
-        const unrelated = await account("Unrelated role");
+        const buyerA = await account(subject, "Buyer A");
+        const buyerB = await account(subject, "Buyer B");
+        const unrelated = await account(subject, "Unrelated role");
         const firstProduct = await product(author);
         const nextProduct = await product(author, "subscription");
         const foreignProduct = await product(second);
@@ -527,4 +533,138 @@ it("grants both audiences access to an article's body and files and revokes each
     else process.env.FILE_STORAGE_PRIVATE_DIRECTORY = previousDirectory;
     await rm(privateDirectory, { recursive: true, force: true });
   }
+}, 40_000);
+
+it("removes only matching private placements and preserves protection after unlinking", async () => {
+  const subject = createService(createAppAssembly());
+  const blog = subject.modules.blog;
+  const placements = blog.articlesToWebsiteBuilderModuleWidgets;
+  const widgets = placements.modules.websiteBuilder.widget;
+  placements.configurePrivateWidgetGuard();
+  const publications = subject.authorPublications;
+  const abort = new Error("Rollback removal fixtures");
+  const articleIds: string[] = [];
+
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const author = await account(subject, "Section author");
+      const foreignAuthor = await account(subject, "Another section author");
+      const input = {
+        title: { en: "Publication" },
+        description: { en: doc("Introduction") },
+        visibility: "private" as const,
+      };
+      const article = await publications.create(author, {
+        ...input,
+        requestId: randomUUID(),
+      });
+      const peer = await publications.create(foreignAuthor, {
+        ...input,
+        requestId: randomUUID(),
+      });
+      articleIds.push(article.id, peer.id);
+      const scope = { ...author, articleId: article.id };
+      const section = {
+        orderIndex: 0,
+        title: { en: "Continuation" },
+        description: { en: doc("Protected body") },
+      };
+      const first = await publications.widget(scope, section);
+      const second = await publications.widget(scope, {
+        ...section,
+        orderIndex: 1,
+      });
+      const foreign = await publications.widget(
+        { ...foreignAuthor, articleId: peer.id },
+        section,
+      );
+      const [legacyPlacement, currentPlacement] =
+        await placements.privatePlacements(article.id);
+      const legacyWidgetId = legacyPlacement.websiteBuilderModuleWidgetId;
+      const currentWidgetId = currentPlacement.websiteBuilderModuleWidgetId;
+      await widgets.repository.db
+        .update(WidgetTable)
+        .set({ variant: "default" })
+        .where(eq(WidgetTable.id, legacyWidgetId));
+      expect(await widgets.findById({ id: legacyWidgetId })).toBeUndefined();
+      const ordinaryWidget = await widgets.create({
+        data: { variant: "default" },
+      });
+      const ordinary = await placements.create({
+        data: {
+          articleId: article.id,
+          websiteBuilderModuleWidgetId: ordinaryWidget.id,
+          variant: "default",
+        },
+      });
+      const edit = {
+        ...input,
+        title: { en: "Updated publication" },
+        removedPlacementIds: [
+          first.privateWidgets[0].placementId,
+          second.privateWidgets[1].placementId,
+          foreign.privateWidgets[0].placementId,
+          ordinary.id,
+          randomUUID(),
+        ],
+      };
+      await expect(
+        publications.update(scope, { ...edit, visibility: "public" }),
+      ).rejects.toThrow("must remain private");
+
+      const failure = new Error("Cannot update the article");
+      const failUpdate = jest
+        .spyOn(blog.article, "update")
+        .mockImplementationOnce(async () => {
+          expect(await placements.privatePlacements(article.id)).toEqual([]);
+          throw failure;
+        });
+      try {
+        await expect(publications.update(scope, edit)).rejects.toBe(failure);
+      } finally {
+        failUpdate.mockRestore();
+      }
+      expect(
+        (await publications.workspace(scope)).article?.privateWidgets,
+      ).toEqual(second.privateWidgets);
+      const [legacyAfterFailure] = await widgets.findProtectedByIds([
+        legacyWidgetId,
+      ]);
+      expect(legacyAfterFailure?.variant).toBe("default");
+
+      const updated = await publications.update(scope, edit);
+      expect(updated).toMatchObject({ title: edit.title, privateWidgets: [] });
+      expect(await publications.update(scope, edit)).toMatchObject({
+        privateWidgets: [],
+      });
+      expect(await placements.privatePlacements(article.id)).toEqual([]);
+      expect((await placements.findById({ id: ordinary.id }))?.variant).toBe(
+        "default",
+      );
+      expect(
+        (await placements.privatePlacements(peer.id)).map(({ id }) => id),
+      ).toEqual([foreign.privateWidgets[0].placementId]);
+      const protectedWidgets = await widgets.findProtectedByIds([
+        legacyWidgetId,
+        currentWidgetId,
+      ]);
+      expect(protectedWidgets).toHaveLength(2);
+      expect(protectedWidgets.map(({ variant }) => variant)).toEqual([
+        protectedTextWidgetVariant,
+        protectedTextWidgetVariant,
+      ]);
+      expect(await widgets.findById({ id: legacyWidgetId })).toBeUndefined();
+      expect(await widgets.findById({ id: currentWidgetId })).toBeUndefined();
+      expect(
+        await subject.blogArticlePrivateWidgets.read(
+          article.id,
+          author.subjectId,
+        ),
+      ).toEqual({ widgets: [], locked: false });
+      throw abort;
+    }),
+  ).rejects.toThrow(abort);
+  expect(
+    await Promise.all(articleIds.map((id) => blog.article.findById({ id }))),
+  ).toEqual([undefined, undefined]);
 }, 40_000);

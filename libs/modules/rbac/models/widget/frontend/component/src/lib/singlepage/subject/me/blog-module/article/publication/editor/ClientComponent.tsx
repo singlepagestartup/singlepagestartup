@@ -31,6 +31,7 @@ import {
   ContentFields,
   ProtectedFields,
   type IArticleFields,
+  type ISectionDraft,
   type TPublicationLocale,
 } from "./Fields";
 import { ProductChoice } from "./ProductChoice";
@@ -61,6 +62,15 @@ function emptyWidget(orderIndex: number): IPublicationWidgetInput {
   return { orderIndex, title: {}, description: {} };
 }
 
+function hasSectionContent(widget: IPublicationWidgetInput) {
+  return (
+    Boolean(widget.placementId) ||
+    [...Object.values(widget.title), ...Object.values(widget.description)].some(
+      (value) => value.trim(),
+    )
+  );
+}
+
 function statusOf(error: unknown) {
   return error && typeof error === "object" && "status" in error
     ? error.status
@@ -81,8 +91,10 @@ function Editor({
     initial?.productIds ?? (initial?.productId ? [initial.productId] : []);
   const [detail, setDetail] = useState(initial);
   const [fields, setFields] = useState(() => initialFields(initial));
-  const [widgets, setWidgets] = useState<IPublicationWidgetInput[]>(() =>
-    initial?.privateWidgets.length ? initial.privateWidgets : [emptyWidget(0)],
+  const [widgets, setWidgets] = useState<ISectionDraft[]>(() =>
+    initial?.visibility === "private"
+      ? initial.privateWidgets
+      : [emptyWidget(0)],
   );
   const [files, setFiles] = useState<ISelectedFile[]>([]);
   const [access, setAccess] = useState<TArticleAccess>(
@@ -114,12 +126,7 @@ function Editor({
     detail && (detail.privateWidgets.length || detail.privateFiles.length),
   );
   const preparedWidgets = widgets.filter(
-    (widget) =>
-      widget.placementId ||
-      [
-        ...Object.values(widget.title),
-        ...Object.values(widget.description),
-      ].some((value) => value.trim()),
+    (widget) => !widget.removed && hasSectionContent(widget),
   );
   const hasPendingProtectedContent = Boolean(
     preparedWidgets.length || files.length,
@@ -161,21 +168,39 @@ function Editor({
     }));
   }
 
-  function changeWidget(
-    orderIndex: number,
-    field: "description" | "title",
-    value: string,
-  ) {
+  const changeWidget = useCallback(
+    (
+      sectionId: string | number,
+      field: "description" | "title",
+      value: string,
+    ) => {
+      setWidgets((current) =>
+        current.map((entry) =>
+          (entry.placementId ?? entry.orderIndex) === sectionId
+            ? { ...entry, [field]: { ...entry[field], [locale]: value } }
+            : entry,
+        ),
+      );
+    },
+    [locale],
+  );
+
+  const toggleRemoval = useCallback((sectionId: string | number) => {
+    setSaved(false);
+    setError(undefined);
     setWidgets((current) =>
-      current.map((entry) =>
-        entry.orderIndex === orderIndex
-          ? { ...entry, [field]: { ...entry[field], [locale]: value } }
-          : entry,
-      ),
+      current.flatMap((entry): ISectionDraft[] => {
+        if ((entry.placementId ?? entry.orderIndex) !== sectionId)
+          return [entry];
+        if (!hasSectionContent(entry)) return [];
+        const { removed, ...section } = entry;
+        return [removed ? section : { ...section, removed: true }];
+      }),
     );
-  }
+  }, []);
 
   function addWidget() {
+    setSaved(false);
     setWidgets((current) => [
       ...current,
       emptyWidget(
@@ -232,7 +257,11 @@ function Editor({
       );
       return;
     }
-    if (needsProduct && !publicAccessBlocked) {
+    if (
+      needsProduct &&
+      !hasPendingProtectedContent &&
+      !detail?.privateFiles.length
+    ) {
       report(text.paidContentRequired);
       return;
     }
@@ -261,7 +290,13 @@ function Editor({
         return;
       }
     }
+    // Only send explicitly removed placements. Another editor may have added
+    // sections since this form was opened.
+    const removedPlacementIds = widgets.flatMap((widget) =>
+      widget.removed && widget.placementId ? [widget.placementId] : [],
+    );
     const decoded = publicationUpdateSchema.safeParse({
+      ...(removedPlacementIds.length ? { removedPlacementIds } : {}),
       ...fields,
       visibility: access === "public" ? "public" : "private",
       productIds: access === "paid" ? productIds : [],
@@ -343,6 +378,7 @@ function Editor({
             });
         submission.metadata = undefined;
         setDetail(submission.detail);
+        setWidgets((current) => current.filter((entry) => !entry.removed));
       }
       const articleId = submission.detail?.id;
       if (!articleId) return;
@@ -356,12 +392,18 @@ function Editor({
         submission.detail = updated;
         setDetail(updated);
         const placement = updated.privateWidgets.find(
-          ({ orderIndex }) => orderIndex === widget.orderIndex,
+          ({ placementId, orderIndex }) =>
+            widget.placementId
+              ? placementId === widget.placementId
+              : orderIndex === widget.orderIndex,
         );
         if (placement) {
           setWidgets((current) =>
             current.map((entry) =>
-              entry.orderIndex === placement.orderIndex ? placement : entry,
+              (entry.placementId ?? entry.orderIndex) ===
+              (widget.placementId ?? widget.orderIndex)
+                ? placement
+                : entry,
             ),
           );
         }
@@ -557,6 +599,7 @@ function Editor({
               widgets={widgets}
               onChange={changeWidget}
               onAdd={addWidget}
+              onToggleRemoval={toggleRemoval}
             />
             <Attachments
               language={language}

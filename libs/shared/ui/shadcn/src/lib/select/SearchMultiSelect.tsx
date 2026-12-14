@@ -51,6 +51,7 @@ const Option = memo(function Option({
   return (
     <CommandItem
       value={item.id}
+      aria-label={item.label}
       aria-checked={checked}
       disabled={disabled}
       onSelect={() => onToggle(item)}

@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type { IPublicationDetail } from "@sps/rbac/models/subject/sdk/model";
 import { ClientComponent } from "./ClientComponent";
@@ -77,6 +78,7 @@ const publication: IPublicationDetail = {
 };
 
 beforeAll(() => {
+  HTMLElement.prototype.scrollIntoView = jest.fn();
   globalThis.ResizeObserver = class {
     observe() {}
     unobserve() {}
@@ -213,8 +215,16 @@ it("requires closed material before publishing a paid article", async () => {
   render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
 
   fireEvent.click(screen.getByRole("radio", { name: /Paid continuation/ }));
-  fireEvent.click(screen.getByRole("checkbox", { name: "Series pass" }));
-  expect(screen.getByRole("checkbox", { name: "Series pass" })).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "Choose products" }));
+  const product = screen.getByRole("option", { name: /^Series pass/ });
+  fireEvent.click(product);
+  expect(product).toHaveAttribute("aria-checked", "true");
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Search products" }), {
+    key: "Escape",
+  });
+  expect(
+    screen.getByRole("button", { name: /Remove.*Series pass/ }),
+  ).toBeVisible();
   expect(screen.queryByRole("button", { name: "Create product" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Publish article" }));
 
@@ -222,6 +232,59 @@ it("requires closed material before publishing a paid article", async () => {
     "Add protected text or a private file for the paid continuation.",
   );
   expect(api.createPublication).not.toHaveBeenCalled();
+});
+
+it("filters access products in Russian and supports keyboard selection and removal", async () => {
+  const user = userEvent.setup();
+  jest.mocked(api.publicationProducts).mockReturnValue({
+    data: {
+      products: [
+        {
+          productId: "2b6d59d5-f821-4aeb-98b2-ceedb48610b6",
+          slug: "editing-guide",
+          title: { en: "Editing guide", ru: "Руководство по редактуре" },
+          type: "one_off",
+        },
+        {
+          productId: "2b6d59d5-f821-4aeb-98b2-ceedb48610b7",
+          slug: "studio-pass",
+          title: { en: "Studio subscription", ru: "Абонемент студии" },
+          type: "subscription",
+        },
+      ],
+    },
+  } as unknown as ReturnType<typeof api.publicationProducts>);
+  render(<ClientComponent language="ru" socialModuleProfileId={profileId} />);
+
+  await user.click(screen.getByRole("radio", { name: /Платное продолжение/ }));
+  const trigger = screen.getByRole("button", { name: "Выбрать продукты" });
+  trigger.focus();
+  await user.keyboard("{Enter}");
+  const search = screen.getByRole("combobox", { name: "Поиск продуктов" });
+  expect(search).toHaveFocus();
+  await user.type(search, "нет номера");
+  expect(await screen.findByText("Ничего не найдено.")).toBeVisible();
+  await user.clear(search);
+  await user.type(search, "РЕДАКТУРЕ");
+
+  const product = await screen.findByRole("option", {
+    name: /^Руководство по редактуре/,
+  });
+  expect(screen.queryByRole("option", { name: /Абонемент студии/ })).toBeNull();
+  await user.keyboard("{ArrowDown}{Enter}");
+  expect(product).toHaveAttribute("aria-checked", "true");
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(trigger).toHaveFocus());
+
+  const remove = screen.getByRole("button", {
+    name: /Убрать.*Руководство по редактуре/,
+  });
+  expect(remove).toBeVisible();
+  await user.tab();
+  expect(remove).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(remove).not.toBeInTheDocument();
+  expect(screen.getByText("Выбрано 0")).toBeVisible();
 });
 
 it("loads saved protected titles and edits their text without requiring the title again", async () => {
@@ -293,7 +356,7 @@ it("loads saved protected titles and edits their text without requiring the titl
   );
 });
 
-it("keeps unavailable legacy products checked until the author removes them and saves multiple selected products", async () => {
+it("requires unavailable legacy products to be removed before saving several access products", async () => {
   const firstProduct = "2b6d59d5-f821-4aeb-98b2-ceedb48610b6";
   const secondProduct = "2b6d59d5-f821-4aeb-98b2-ceedb48610b7";
   const staleProduct = "2b6d59d5-f821-4aeb-98b2-ceedb48610b8";
@@ -360,19 +423,20 @@ it("keeps unavailable legacy products checked until the author removes them and 
   expect(
     screen.getByRole("radio", { name: "Paid continuation" }),
   ).toBeChecked();
-  expect(
-    screen.getByRole("checkbox", { name: /Unavailable product/ }),
-  ).toBeChecked();
-  fireEvent.click(screen.getByRole("checkbox", { name: "Series pass" }));
-  fireEvent.click(
-    screen.getByRole("checkbox", { name: "Studio subscription" }),
-  );
+  const removeUnavailable = screen.getByRole("button", {
+    name: /Remove.*Unavailable product/,
+  });
+  expect(removeUnavailable).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Choose products" }));
+  fireEvent.click(screen.getByRole("option", { name: /^Series pass/ }));
+  fireEvent.click(screen.getByRole("option", { name: /^Studio subscription/ }));
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Search products" }), {
+    key: "Escape",
+  });
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   expect(update).not.toHaveBeenCalled();
 
-  fireEvent.click(
-    screen.getByRole("checkbox", { name: /Unavailable product/ }),
-  );
+  fireEvent.click(removeUnavailable);
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() =>
     expect(update).toHaveBeenCalledWith(
@@ -417,4 +481,92 @@ it("points to the failing field in Russian and accepts the corrected single-lang
   expect(
     jest.mocked(api.createPublication).mock.calls[0][0].data.title,
   ).not.toHaveProperty("en");
+});
+
+it("drops empty sections immediately and restores typed ones without changing their neighbours", () => {
+  render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
+  fireEvent.click(screen.getByRole("radio", { name: "Private continuation" }));
+  const add = screen.getByRole("button", { name: "Add section" });
+  fireEvent.click(add);
+  const fields = () =>
+    screen.getAllByRole("textbox", { name: "Section title" });
+  fireEvent.change(fields()[0], { target: { value: "First" } });
+  fireEvent.click(screen.getByRole("button", { name: "Remove section 2" }));
+  expect(fields()).toHaveLength(1);
+  expect(fields()[0]).toHaveValue("First");
+  fireEvent.click(add);
+  fireEvent.change(fields()[1], { target: { value: "Second" } });
+  fireEvent.click(screen.getByRole("button", { name: "Remove section 1" }));
+  expect(fields()[0]).toHaveValue("Second");
+  fireEvent.click(screen.getByRole("button", { name: "Restore section 1" }));
+  expect(fields()[0]).toHaveValue("First");
+  expect(fields()[1]).toHaveValue("Second");
+  expect(api.updatePublication).not.toHaveBeenCalled();
+  expect(api.createPublication).not.toHaveBeenCalled();
+});
+
+it("removes only the requested saved placement, even on a retry", async () => {
+  const rich = JSON.stringify({
+    type: "doc",
+    content: [
+      { type: "paragraph", content: [{ type: "text", text: "Protected" }] },
+    ],
+  });
+  const first = {
+    orderIndex: 2,
+    placementId: "8e18b55c-146a-4f07-841d-461b62f284af",
+    title: { en: "First", ru: "" },
+    description: { en: rich, ru: "" },
+  };
+  const last = {
+    ...first,
+    orderIndex: 9,
+    placementId: "44da4830-3200-4611-a744-884b82940b72",
+    title: { en: "Last", ru: "" },
+  };
+  const old = {
+    ...publication,
+    description: { en: rich, ru: "" },
+    privateWidgets: [first, last],
+  };
+  jest.mocked(api.publicationWorkspace).mockReturnValue({
+    data: {
+      profiles: [{ id: profileId, title: { en: "Writer" } }],
+      articles: [old],
+      article: old,
+    },
+  } as unknown as ReturnType<typeof api.publicationWorkspace>);
+  jest
+    .mocked(api.updatePublication)
+    .mockRejectedValueOnce(new Error("lost response"))
+    .mockResolvedValue({ ...old, privateWidgets: [last] });
+  render(
+    <ClientComponent
+      language="en"
+      socialModuleProfileId={profileId}
+      blogModuleArticleId={articleId}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Remove section 1" }));
+  expect(api.updatePublication).not.toHaveBeenCalled();
+  expect(screen.getByRole("radio", { name: "Public article" })).toBeDisabled();
+  expect(screen.getByRole("textbox", { name: "Section title" })).toHaveValue(
+    "Last",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await screen.findByText("Changes saved.");
+  expect(api.updatePublication).toHaveBeenCalledTimes(2);
+  for (const [request] of jest.mocked(api.updatePublication).mock.calls) {
+    expect(request.data.removedPlacementIds).toEqual([first.placementId]);
+    expect(request.data.visibility).toBe("private");
+  }
+  expect(api.savePublicationWidget).not.toHaveBeenCalled();
+  expect(
+    screen.queryByRole("button", { name: /Restore section/ }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Section title" })).toHaveValue(
+    "Last",
+  );
 });

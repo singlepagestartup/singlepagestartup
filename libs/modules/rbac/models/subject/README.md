@@ -1319,8 +1319,9 @@ existing policies.
    is enough. Fill in a title and body for each translation you start.
    The editor skips blank translations and points to incomplete fields.
 2. Select private access to keep the continuation visible to its author.
-   For paid access select one or more products of the same profile.
-   To create a product, open **Products** in the publications workspace.
+   For paid access, search for one or more products from the same
+   profile by name, slug or type. To create a product, open **Publication
+   products** in the publications workspace.
    A new seller can create a store via **My stores**. A paid product also
    gets an offer, a price, a pricing formula, a subscription interval
    when applicable, and a dedicated role excluded from registration.
@@ -1335,10 +1336,18 @@ existing policies.
    content is never copied into the open fields. Once protected blocks
    or files exist, switching the whole article to public is disabled.
 
-For wallet payments, choose the revenue currency in Store settings and open
-a revenue account. The Store owner gets a dedicated wallet. Repeating the
+To remove a continuation, select **Remove section** in that section.
+An empty draft disappears immediately. For saved or filled sections,
+**Restore section** remains available until you save. The editor sends
+only the selected `removedPlacementIds` with the publication update.
+The server removes private links scoped to this article and keeps the
+detached Website Builder Widgets protected. Other sections and attachments
+remain in place. A paid continuation needs at least one section or file.
+
+For wallet payments, select **Create account** on the Store’s **Accounts**
+tab and choose the revenue currency. The Store owner gets a dedicated wallet. Repeating the
 request preserves the active assignment for that Store and currency.
-Existing assignments remain in place. Settings flag wallets that collect
+Existing assignments remain in place. The account list flags wallets that collect
 revenue for another Store. Disconnecting an assignment leaves the wallet
 and its funds intact. The buyer and Store need active service at the same
 bank. Configure servicing separately in Wallets.

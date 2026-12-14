@@ -3942,7 +3942,7 @@ paths:
     patch:
       tags: [rbac-subject]
       operationId: updatePublication
-      summary: Update public fields or change the audience for protected content
+      summary: Update article fields, change the audience or remove private continuation sections
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -3952,7 +3952,7 @@ paths:
               type: object
               required: [data]
               properties:
-                data: { $ref: "blog-publications.yaml#/article" }
+                data: { $ref: "blog-publications.yaml#/articleUpdate" }
       responses:
         "200":
           description: Private response for this signed-in author.

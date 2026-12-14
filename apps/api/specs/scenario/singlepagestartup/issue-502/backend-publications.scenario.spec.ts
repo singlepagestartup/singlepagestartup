@@ -139,6 +139,7 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     visibility: "private" as const,
   };
   const marker = "Subscribers-" + randomUUID();
+  const detachedWidgetIds = new Set<string>();
   const name = "issue-502-" + randomUUID() + ".png";
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -164,9 +165,10 @@ it("isolates managed publication reads, edits and private bytes across accounts 
         .from(Placement)
         .where(eq(Placement.articleId, row.id));
       await blog.article.delete({ id: row.id });
-      for (const link of links)
-        await db.delete(Widget).where(eq(Widget.id, link.id));
+      for (const link of links) detachedWidgetIds.add(link.id);
     }
+    for (const id of detachedWidgetIds)
+      await db.delete(Widget).where(eq(Widget.id, id));
     const files = await db
       .select({ id: FileRecord.id })
       .from(FileRecord)
@@ -254,6 +256,17 @@ it("isolates managed publication reads, edits and private bytes across accounts 
       status: 404,
     });
     await expect(
+      api.updatePublication({
+        ...target,
+        data: {
+          title: data.title,
+          description: data.description,
+          visibility: "private",
+          removedPlacementIds: [first.privateWidgets[0].placementId],
+        },
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
       api.savePublicationWidget({
         ...target,
         data: { ...widget, placementId: first.privateWidgets[0].placementId },
@@ -279,6 +292,47 @@ it("isolates managed publication reads, edits and private bytes across accounts 
   expect(
     JSON.stringify((await api.publicationWorkspace(creator)).articles),
   ).not.toContain(marker);
+
+  const kept = await api.savePublicationWidget({
+    ...scope,
+    data: {
+      ...widget,
+      orderIndex: 1,
+      description: rich("Kept continuation"),
+      title: { en: "Kept" },
+    },
+  });
+  const placementId = first.privateWidgets[0].placementId;
+  const [unlinked] = await db
+    .select({ id: Placement.websiteBuilderModuleWidgetId })
+    .from(Placement)
+    .where(eq(Placement.id, placementId));
+  detachedWidgetIds.add(unlinked.id);
+  const removal = {
+    ...scope,
+    data: {
+      ...update,
+      visibility: "private" as const,
+      removedPlacementIds: [placementId],
+    },
+  };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const changed = await api.updatePublication(removal);
+    expect(changed.privateWidgets).toEqual(kept.privateWidgets.slice(1));
+    expect(changed.privateFiles).toEqual(uploaded.privateFiles);
+  }
+  for (const url of [detail, widgets]) {
+    const response = await fetch(host + url, creator.options);
+    expect(response.status).toBe(200);
+    const payload = await response.text();
+    expect(payload).toContain("Kept continuation");
+    expect(payload).not.toContain(marker);
+  }
+  const orphan = await fetch(
+    host + "/api/website-builder/widgets/" + unlinked.id,
+  );
+  expect(orphan.status).toBe(404);
+  expect(await orphan.text()).not.toContain(marker);
 });
 
 it("provisions a personal author profile on local account registration without assigning paid roles", async () => {

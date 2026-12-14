@@ -1,9 +1,20 @@
 import { Button } from "@sps/shared-ui-shadcn/button";
-import { Checkbox } from "@sps/shared-ui-shadcn/checkbox";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn/form/styles";
 import { Input } from "@sps/shared-ui-shadcn/input";
+import {
+  SearchMultiSelect,
+  type ISearchSelectOption,
+} from "@sps/shared-ui-shadcn/select/SearchMultiSelect";
 import { Textarea } from "@sps/shared-ui-shadcn/textarea";
-import { ArrowLeft, FileText, FileUp, X } from "lucide-react";
+import {
+  ArrowLeft,
+  FileText,
+  FileUp,
+  Plus,
+  Trash2,
+  Undo2,
+  X,
+} from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
 import { variant, type IComponentProps } from "./interface";
@@ -16,7 +27,7 @@ const products = [
     type: "Разовая покупка",
   },
   { id: "studio-pass", name: "Абонемент студии", type: "Подписка" },
-];
+].map(({ id, name, type }) => ({ id, name, label: `${name} · ${type}` }));
 const accessChoices = [
   {
     id: "public",
@@ -53,10 +64,28 @@ export function Component({ empty }: IComponentProps) {
   const panel = settingsFormStyles.panel + " grid gap-4";
   const editorId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
+  const [sections, setSections] = useState([
+    {
+      id: "initial",
+      removed: false,
+      title: empty ? "" : "Проверка перед выпуском",
+      body: empty
+        ? ""
+        : "Что мы проверяем перед выпуском и как фиксируем изменения в документации.",
+    },
+  ]);
+
+  function patchSection(id: string, patch: Partial<(typeof sections)[number]>) {
+    setSections((current) =>
+      current.map((section) =>
+        section.id === id ? { ...section, ...patch } : section,
+      ),
+    );
+  }
   const [locale, setLocale] = useState("ru");
   const [access, setAccess] = useState(empty ? "public" : "paid");
-  const [selected, setSelected] = useState(
-    empty ? [] : ["design-practice", "editing-guide"],
+  const [selected, setSelected] = useState<ISearchSelectOption[]>(
+    empty ? [] : products.slice(0, 2),
   );
   const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
 
@@ -177,7 +206,7 @@ export function Component({ empty }: IComponentProps) {
                 ))}
               </div>
               {access === "paid" && (
-                <div className="grid gap-3 border-t border-border pt-4">
+                <div className="grid min-w-0 gap-3 border-t border-border pt-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="text-sm font-semibold">
                       Продукты для доступа
@@ -189,31 +218,32 @@ export function Component({ empty }: IComponentProps) {
                       Выбрано {selected.length}
                     </span>
                   </div>
-                  <ul className="grid gap-2">
-                    {products.map((product) => (
-                      <li key={product.id}>
-                        <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border px-3 py-2 text-sm has-data-[state=checked]:border-primary/40 has-data-[state=checked]:bg-primary/5">
-                          <Checkbox
-                            className="mt-0.5"
-                            checked={selected.includes(product.id)}
-                            onCheckedChange={(checked) =>
-                              setSelected((current) =>
-                                checked
-                                  ? [...current, product.id]
-                                  : current.filter((id) => id !== product.id),
-                              )
-                            }
-                          />
-                          <span className="grid gap-0.5">
-                            <span className="font-medium">{product.name}</span>
-                            <span className="text-xs text-muted-foreground">
-                              {product.type}
-                            </span>
-                          </span>
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
+                  <SearchMultiSelect
+                    label="Выбрать продукты"
+                    searchLabel="Поиск продуктов"
+                    language="ru"
+                    selected={selected}
+                    onChange={setSelected}
+                    renderSelected={({ id }) => (
+                      <span className="truncate">
+                        {products.find((product) => product.id === id)?.name}
+                      </span>
+                    )}
+                    usePage={({ offset, limit, search }) => {
+                      const term = search.toLowerCase();
+                      const matches = products.filter(({ id, label }) =>
+                        `${id} ${label}`.toLowerCase().includes(term),
+                      );
+
+                      return {
+                        items: matches.slice(offset, offset + limit),
+                        total: matches.length,
+                        loading: false,
+                        error: false,
+                        retry: () => {},
+                      };
+                    }}
+                  />
                 </div>
               )}
             </fieldset>
@@ -229,18 +259,96 @@ export function Component({ empty }: IComponentProps) {
                   Этот текст хранится отдельно от открытой части статьи.
                 </p>
               </div>
-              <label className={settingsFormStyles.label}>
-                Продолжение статьи
-                <Textarea
-                  className={settingsFormStyles.textarea}
-                  rows={5}
-                  defaultValue={
-                    empty
-                      ? ""
-                      : "Что мы проверяем перед выпуском и как фиксируем изменения в документации."
-                  }
-                />
-              </label>
+              {sections.map((section, index) =>
+                section.removed ? (
+                  <div
+                    key={section.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed px-4 py-2 text-sm text-muted-foreground"
+                  >
+                    <span className="min-w-0 break-words">
+                      Раздел {index + 1} будет удалён при сохранении.
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() =>
+                        patchSection(section.id, { removed: false })
+                      }
+                    >
+                      <Undo2 aria-hidden="true" className="size-4" />
+                      Вернуть раздел
+                    </Button>
+                  </div>
+                ) : (
+                  <fieldset
+                    key={section.id}
+                    className="grid min-w-0 gap-3 rounded-xl border border-border p-3 sm:p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-semibold">
+                        Продолжение статьи
+                        {sections.length > 1 ? " " + (index + 1) : ""}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="text-muted-foreground hover:text-destructive"
+                        onClick={() => {
+                          if (!section.body && !section.title)
+                            setSections((current) =>
+                              current.filter((item) => item.id !== section.id),
+                            );
+                          else patchSection(section.id, { removed: true });
+                        }}
+                      >
+                        <Trash2 aria-hidden="true" className="size-4" />
+                        Удалить раздел
+                      </Button>
+                    </div>
+                    <label className={settingsFormStyles.label}>
+                      Заголовок раздела
+                      <Input
+                        className={settingsFormStyles.field}
+                        value={section.title}
+                        onChange={(event) =>
+                          patchSection(section.id, {
+                            title: event.currentTarget.value,
+                          })
+                        }
+                      />
+                    </label>
+                    <label className={settingsFormStyles.label}>
+                      Продолжение статьи
+                      <Textarea
+                        className={settingsFormStyles.textarea}
+                        rows={5}
+                        value={section.body}
+                        onChange={(event) =>
+                          patchSection(section.id, {
+                            body: event.currentTarget.value,
+                          })
+                        }
+                      />
+                    </label>
+                  </fieldset>
+                ),
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                className={settingsFormStyles.secondary + " justify-self-start"}
+                onClick={() => {
+                  const id = crypto.randomUUID();
+                  setSections((current) => [
+                    ...current,
+                    { id, removed: false, title: "", body: "" },
+                  ]);
+                }}
+              >
+                <Plus aria-hidden="true" className="size-4" />
+                Добавить раздел
+              </Button>
               <section
                 className="grid min-w-0 gap-3"
                 aria-label="Приватные вложения"

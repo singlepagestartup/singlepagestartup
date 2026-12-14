@@ -620,11 +620,10 @@ export class Service {
   update(scope: IArticleScope, input: IPublicationUpdateInput) {
     return this.withArticleLock(scope.articleId, async () => {
       const article = await this.managedArticle(scope);
+      const widgetService = this.blog.articlesToWebsiteBuilderModuleWidgets;
       const [access, placements, files] = await Promise.all([
         this.accessProducts(article.id),
-        this.blog.articlesToWebsiteBuilderModuleWidgets.privatePlacements(
-          article.id,
-        ),
+        widgetService.privatePlacements(article.id),
         this.files(scope.subjectId, article.id),
       ]);
       const previousProductIds = linkedProductIds(access);
@@ -672,6 +671,15 @@ export class Service {
           if (!linksByProduct.has(productId)) {
             await this.attachProduct(article.id, fileIds, productId, roleId);
           }
+        }
+      }
+      if (input.removedPlacementIds?.length) {
+        const requestedIds = new Set(input.removedPlacementIds);
+        const placementIds = placements
+          .filter(({ id }) => requestedIds.has(id))
+          .map(({ id }) => id);
+        if (placementIds.length) {
+          await widgetService.removePrivatePlacements(article.id, placementIds);
         }
       }
       const updated = await this.blog.article.update({

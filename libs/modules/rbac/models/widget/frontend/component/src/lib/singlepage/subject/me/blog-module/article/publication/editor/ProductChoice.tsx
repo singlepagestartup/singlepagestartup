@@ -2,13 +2,13 @@
 
 import type { api } from "@sps/rbac/models/subject/sdk/client";
 import { publicationProductLimit } from "@sps/rbac/models/subject/sdk/model";
+import { Badge, Button, settingsFormStyles } from "@sps/shared-ui-shadcn";
 import {
-  Badge,
-  Button,
-  Checkbox,
-  settingsFormStyles,
-} from "@sps/shared-ui-shadcn";
-import { memo, useId } from "react";
+  SearchMultiSelect,
+  type ISearchSelectOption,
+  type ISearchSelectQuery,
+} from "@sps/shared-ui-shadcn/select";
+import { useCallback, useId } from "react";
 import { localizedTitle, publicationText } from "../dictionary";
 
 interface IProductChoiceProps {
@@ -18,53 +18,6 @@ interface IProductChoiceProps {
   locked: boolean;
   onToggle: (productId: string) => void;
 }
-
-interface IProductOptionProps {
-  productId: string;
-  name: string;
-  description?: string;
-  checked: boolean;
-  disabled: boolean;
-  onToggle: (productId: string) => void;
-}
-
-const ProductOption = memo(function ProductOption({
-  productId,
-  name,
-  description,
-  checked,
-  disabled,
-  onToggle,
-}: IProductOptionProps) {
-  const id = useId();
-  return (
-    <li>
-      <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-border px-3 py-2 text-sm has-disabled:cursor-not-allowed has-disabled:opacity-70 has-data-[state=checked]:border-primary/40 has-data-[state=checked]:bg-primary/5">
-        <Checkbox
-          className="mt-0.5"
-          aria-labelledby={id}
-          aria-describedby={description ? id + "-description" : undefined}
-          checked={checked}
-          disabled={disabled}
-          onCheckedChange={() => onToggle(productId)}
-        />
-        <span className="grid min-w-0 gap-0.5">
-          <span id={id} className="wrap-anywhere font-medium">
-            {name}
-          </span>
-          {description && (
-            <span
-              id={id + "-description"}
-              className="text-xs text-muted-foreground"
-            >
-              {description}
-            </span>
-          )}
-        </span>
-      </label>
-    </li>
-  );
-});
 
 export function ProductChoice({
   language,
@@ -81,12 +34,57 @@ export function ProductChoice({
     "status" in query.error &&
     [401, 403, 404].includes(Number(query.error.status));
   const products = denied ? undefined : query.data?.products;
-  const productIds = new Set(products?.map(({ productId }) => productId));
-  const unavailable = products
-    ? selected.filter((id) => !productIds.has(id))
+  const options = (products ?? []).map((product) => {
+    const name = localizedTitle(product.title, language) || product.slug;
+    const type =
+      product.type === "subscription" ? text.subscription : text.oneOff;
+
+    return {
+      id: product.productId,
+      name,
+      label: `${name} · ${type}`,
+      keywords: [name, product.slug, type, ...Object.values(product.title)]
+        .join(" ")
+        .toLowerCase(),
+    };
+  });
+  const optionsById = new Map(options.map((option) => [option.id, option]));
+  const selectedOptions = products
+    ? selected.map((id) => ({
+        id,
+        label:
+          optionsById.get(id)?.name ??
+          `${text.unavailableProduct} (${id.slice(-8)})`,
+      }))
     : [];
+  const hasUnavailable =
+    products && selected.some((id) => !optionsById.has(id));
   const atLimit = selected.length >= publicationProductLimit;
-  const selectedIds = new Set(selected);
+  const changeSelection = useCallback(
+    (items: ISearchSelectOption[]) => {
+      const changedId =
+        items.find(({ id }) => !selected.includes(id))?.id ??
+        selected.find((id) => !items.some((item) => item.id === id));
+
+      if (changedId) onToggle(changedId);
+    },
+    [onToggle, selected],
+  );
+
+  function getPage({ offset, limit, search }: ISearchSelectQuery) {
+    const searchTerm = search.toLowerCase();
+    const matches = options.filter(({ keywords }) =>
+      keywords.includes(searchTerm),
+    );
+
+    return {
+      items: matches.slice(offset, offset + limit),
+      total: matches.length,
+      loading: false,
+      error: false,
+      retry: () => {},
+    };
+  }
 
   return (
     <div
@@ -127,41 +125,27 @@ export function ProductChoice({
           <p>{text.manageProducts}</p>
         </div>
       )}
-      {unavailable.length > 0 && (
+      {hasUnavailable && (
         <p role="alert" className="text-sm text-destructive">
           {text.unavailableProducts}
         </p>
       )}
-      {!!(products?.length || unavailable.length) && (
-        <ul className="grid max-h-64 gap-2 overflow-auto px-1 py-1">
-          {unavailable.map((productId) => (
-            <ProductOption
-              key={productId}
-              productId={productId}
-              name={`${text.unavailableProduct} (${productId.slice(-8)})`}
-              checked
-              disabled={locked}
-              onToggle={onToggle}
-            />
-          ))}
-          {products?.map((product) => (
-            <ProductOption
-              key={product.productId}
-              productId={product.productId}
-              name={localizedTitle(product.title, language) || product.slug}
-              description={
-                product.type === "subscription"
-                  ? text.subscription
-                  : text.oneOff
-              }
-              checked={selectedIds.has(product.productId)}
-              disabled={
-                locked || (atLimit && !selectedIds.has(product.productId))
-              }
-              onToggle={onToggle}
-            />
-          ))}
-        </ul>
+      {!!(options.length || selectedOptions.length) && (
+        <SearchMultiSelect
+          label={text.chooseProducts}
+          searchLabel={text.searchProducts}
+          language={language}
+          selected={selectedOptions}
+          disabled={locked}
+          maxSelected={publicationProductLimit}
+          onChange={changeSelection}
+          renderSelected={({ label }) => (
+            <span className="truncate" title={label}>
+              {label}
+            </span>
+          )}
+          usePage={getPage}
+        />
       )}
       {atLimit && (
         <p className="text-sm text-muted-foreground">

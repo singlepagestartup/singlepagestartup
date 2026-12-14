@@ -88,6 +88,12 @@ const labels = {
     "Add protected text or a private file for the paid continuation.",
   ],
   addBlock: ["Добавить раздел", "Add section"],
+  removeBlock: ["Удалить раздел", "Remove section"],
+  restoreBlock: ["Вернуть раздел", "Restore section"],
+  removedBlock: [
+    "Раздел {number} будет удалён при сохранении.",
+    "Section {number} will be removed when you save.",
+  ],
   blockTitle: ["Заголовок раздела", "Section title"],
   fileHeading: ["Приватные вложения", "Private attachments"],
   fileLabel: ["Выбрать вложения", "Choose attachments"],
@@ -159,6 +165,8 @@ const labels = {
     "Choose at least one product for the paid continuation.",
   ],
   linkedProducts: ["Продукты для доступа", "Access products"],
+  chooseProducts: ["Выбрать продукты", "Choose products"],
+  searchProducts: ["Поиск продуктов", "Search products"],
   selectedProducts: ["Выбрано", "Selected"],
   productLimit: ["Максимум продуктов", "Product limit"],
   manageProducts: [
@@ -215,8 +223,8 @@ const labels = {
   productSaved: ["Продукт создан.", "Product created."],
   unavailableProduct: ["Недоступный продукт", "Unavailable product"],
   unavailableProducts: [
-    "Снимите отметки с недоступных продуктов перед сохранением платного доступа.",
-    "Uncheck unavailable products before saving paid access.",
+    "Уберите недоступные продукты перед сохранением платного доступа.",
+    "Remove unavailable products before saving paid access.",
   ],
 } as const;
 

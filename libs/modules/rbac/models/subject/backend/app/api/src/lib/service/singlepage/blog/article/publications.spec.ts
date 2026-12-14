@@ -4,6 +4,7 @@ import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk
 import type { IPublicationCreateInput } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-publications";
 import {
   publicationCreateSchema,
+  publicationUpdateSchema,
   publicationWidgetSchema,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-publications";
 import { Service } from "./publications";
@@ -142,6 +143,16 @@ function fixture() {
           throw new Error("Not Found error. Article Widget not found");
         }
         return widgets.update({ id: placementId, data });
+      },
+    ),
+    removePrivatePlacements: jest.fn(
+      async (articleId: string, placementIds: string[]) => {
+        const placements = await widgets.privatePlacements(articleId);
+        for (const { id } of placements) {
+          if (placementIds.includes(id)) {
+            await widgets.delete({ id });
+          }
+        }
       },
     ),
   };
@@ -462,6 +473,83 @@ it("replays the same audience set, preserves omitted edits and requires explicit
     await f.service.update(scope, { ...input, productIds: [] }),
   ).toMatchObject({ productIds: [], productId: null });
   expect(f.grants.size).toBe(0);
+});
+
+it("keeps the existing audience, files and other sections when removing a private continuation", async () => {
+  const f = fixture();
+  const saved = await f.service.create(owner, initial);
+  const scope = { ...owner, articleId: saved.id };
+  const widget = {
+    orderIndex: 0,
+    title: { en: "First section" },
+    description: body,
+  };
+  const firstSection = await f.service.widget(scope, widget);
+  const [{ placementId }] = firstSection.privateWidgets;
+  const withSecondSection = await f.service.widget(scope, {
+    ...widget,
+    orderIndex: 1,
+    title: { en: "Second section" },
+  });
+  const [, secondSection] = withSecondSection.privateWidgets;
+  const { privateFiles } = await f.service.file(scope, {
+    file: new File(["private bytes"], "notes.txt"),
+    orderIndex: 0,
+  });
+  const grants = [...f.grants];
+  const update = {
+    title: initial.title,
+    description,
+    visibility: "private" as const,
+    removedPlacementIds: [placementId],
+  };
+
+  await expect(
+    f.service.update({ ...second, articleId: saved.id }, update),
+  ).rejects.toThrow("Publication is unavailable");
+  expect(f.widgets.removePrivatePlacements).not.toHaveBeenCalled();
+  const updated = await f.service.update(scope, update);
+  expect(updated).toMatchObject({
+    privateWidgets: [secondSection],
+    privateFiles,
+    productIds: ["one"],
+  });
+  expect([...f.grants]).toEqual(grants);
+  expect(await f.service.update(scope, update)).toEqual(updated);
+  expect(f.widgets.removePrivatePlacements).toHaveBeenCalledTimes(1);
+});
+
+it("accepts distinct placement UUIDs only on publication updates", () => {
+  const { requestId, ...fields } = initial;
+  const placementIds = [requestId, "d65c5582-d379-41b8-8bc0-4081014e8096"];
+  expect(
+    publicationUpdateSchema.parse({
+      ...fields,
+      productId: null,
+      removedPlacementIds: placementIds.map((id) => id.toUpperCase()),
+    }).removedPlacementIds,
+  ).toEqual(placementIds);
+  expect(
+    publicationUpdateSchema.safeParse({
+      ...fields,
+      productId: null,
+      removedPlacementIds: [requestId, requestId.toUpperCase()],
+    }).success,
+  ).toBe(false);
+  expect(
+    publicationUpdateSchema.safeParse({
+      ...fields,
+      productId: null,
+      removedPlacementIds: ["*"],
+    }).success,
+  ).toBe(false);
+  expect(
+    publicationCreateSchema.safeParse({
+      ...initial,
+      productId: null,
+      removedPlacementIds: placementIds,
+    }).success,
+  ).toBe(false);
 });
 
 it("rejects foreign audiences, reused file placements and disguised publication inputs", async () => {

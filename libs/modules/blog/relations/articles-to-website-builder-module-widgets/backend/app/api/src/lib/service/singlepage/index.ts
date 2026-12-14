@@ -115,6 +115,28 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     );
   }
 
+  removePrivatePlacements(articleId: string, placementIds: string[]) {
+    return this.repository.inTransaction(async () => {
+      const placements = await this.repository.lockPrivatePlacements(
+        articleId,
+        placementIds,
+      );
+      if (placements.length === 0) {
+        return;
+      }
+      // Older Widgets rely on the placement for protection until their variant is set.
+      await this.modules.websiteBuilder.widget.markProtectedText(
+        placements.map(
+          ({ websiteBuilderModuleWidgetId }) => websiteBuilderModuleWidgetId,
+        ),
+      );
+      await this.repository.deletePrivatePlacements(
+        articleId,
+        placements.map(({ id }) => id),
+      );
+    });
+  }
+
   protected override insert(data: Record<string, unknown>) {
     if (data.variant === privateArticleWidgetPlacementVariant) {
       throw new Error(

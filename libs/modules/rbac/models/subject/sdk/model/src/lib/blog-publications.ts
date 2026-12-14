@@ -50,7 +50,7 @@ export interface IPublicationWorkspace {
   article: IPublicationDetail | null;
 }
 
-export interface IPublicationUpdateInput extends IArticleContentInput {
+interface IPublicationFields extends IArticleContentInput {
   visibility: IPublicationSummary["visibility"];
   /** Omit to keep the current set or send [] for owner-only access. */
   productIds?: string[];
@@ -58,7 +58,12 @@ export interface IPublicationUpdateInput extends IArticleContentInput {
   productId?: string | null;
 }
 
-export interface IPublicationCreateInput extends IPublicationUpdateInput {
+export interface IPublicationUpdateInput extends IPublicationFields {
+  /** Private continuation placement IDs to remove from this article. */
+  removedPlacementIds?: string[];
+}
+
+export interface IPublicationCreateInput extends IPublicationFields {
   requestId: string;
 }
 
@@ -131,14 +136,26 @@ function validateAudience(
 }
 
 export const publicationUpdateSchema = z
-  .strictObject(fields)
+  .strictObject({
+    ...fields,
+    removedPlacementIds: z
+      .array(uuid)
+      .refine((ids) => new Set(ids).size === ids.length, "Duplicate placements")
+      .optional(),
+  })
   .superRefine(validateAudience)
-  .transform(({ visibility, productId, productIds, ...text }, context) => ({
-    ...parseContent(text, context),
-    visibility,
-    productId,
-    productIds,
-  }));
+  .transform(
+    (
+      { visibility, productId, productIds, removedPlacementIds, ...text },
+      context,
+    ) => ({
+      ...parseContent(text, context),
+      visibility,
+      productId,
+      productIds,
+      removedPlacementIds,
+    }),
+  );
 
 export const publicationCreateSchema = z
   .strictObject({ ...fields, requestId: uuid })

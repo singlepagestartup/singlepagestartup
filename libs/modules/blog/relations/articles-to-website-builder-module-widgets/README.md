@@ -37,6 +37,13 @@ The Article fields, ordinary Widgets, embedded public URLs and their descendants
 remain public. Upload sensitive media through **Private files**. A file has
 its own access list wherever it appears.
 
+In **My publications**, each continuation section is a separate
+`content-protected-rich` Website Builder Widget with a `private` placement.
+The author can remove a section and undo the change before saving. Saving
+removes that placement from the selected article and keeps the Widget
+protected, even if this was its last placement. Removing a section leaves
+other placements and private files intact.
+
 The Blog repository excludes `private` placements from ordinary queries.
 It also registers an association check with Website Builder for older Widgets.
 The protected reader passes the placement and Widget together as props.
