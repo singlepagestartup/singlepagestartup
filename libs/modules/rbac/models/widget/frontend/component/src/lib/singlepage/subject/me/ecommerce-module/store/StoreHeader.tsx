@@ -91,7 +91,7 @@ export function StoreHeader({
     },
     {
       section: "wallets",
-      label: ru ? "Кошельки" : "Wallets",
+      label: ru ? "Счета" : "Accounts",
       Icon: Wallet,
       show: access?.canViewStoreWallets,
     },
