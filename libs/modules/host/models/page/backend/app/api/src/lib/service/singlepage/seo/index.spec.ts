@@ -1,4 +1,5 @@
 import { Service as SeoService } from "./index";
+import type { IModel as IMetadata } from "@sps/host/models/metadata/sdk/model";
 import { api as metadata } from "@sps/host/models/metadata/sdk/server";
 import { api as linksApi } from "@sps/host/relations/pages-to-metadata/sdk/server";
 import type { IResolvedPage } from "@sps/host/models/page/sdk/model";
@@ -27,6 +28,34 @@ const page = (extra: object = {}) =>
     routeParams: {},
     ...extra,
   }) as IResolvedPage;
+const metadataFixture = (overrides: Partial<IMetadata> = {}): IMetadata => ({
+  id: "meta",
+  variant: "default",
+  title: "Page title",
+  createdAt: new Date(0),
+  updatedAt: new Date(0),
+  description: null,
+  keywords: null,
+  author: null,
+  viewport: null,
+  opengraphImage: null,
+  twitterImage: null,
+  opengraphTitle: null,
+  opengraphDescription: null,
+  opengraphUrl: null,
+  opengraphType: null,
+  opengraphSiteName: null,
+  opengraphLocale: null,
+  twitterCard: null,
+  twitterSite: null,
+  twitterCreator: null,
+  twitterTitle: null,
+  twitterDescription: null,
+  twitterUrl: null,
+  twitterDomain: null,
+  twitterAppCountry: null,
+  ...overrides,
+});
 const pages = { findByUrl: jest.fn() };
 let seo: SeoService;
 let find: jest.Mock;
@@ -38,6 +67,8 @@ beforeEach(() => {
   all = jest.fn(async () => []);
   seo.routing = {
     resolve: RoutingService.prototype.resolve,
+    usesPublicAuthorRoute: RoutingService.prototype.usesPublicAuthorRoute,
+    publicAuthor: jest.fn(),
     find,
     findById: jest.fn(
       async (name, id) =>
@@ -61,14 +92,14 @@ beforeEach(() => {
       { id: "link", metadataId: "meta", variant: "default" },
     ] as any);
   jest.mocked(metadata.find).mockResolvedValue([
-    {
+    metadataFixture({
       id: "meta",
       variant: "default",
       title: "[custom.items.name]",
       description: "[custom.items.summary]",
       keywords: "[custom.items.metadata.seo.keywords]",
       opengraphImage: "https://example.com/cover.webp",
-    },
+    }),
   ]);
 });
 it("uses related Metadata masks for any registered source without inferring entity SEO", async () => {
@@ -98,16 +129,69 @@ it("uses related Metadata masks for any registered source without inferring enti
   expect(result.metadata.keywords).toEqual(["one", "two"]);
   expect(result.structuredData[0]["@type"]).toBe("WebPage");
 });
+it("resolves public author name, description, and avatar without raw Profile or relation reads", async () => {
+  const id = "61ed455d-8cce-458f-9992-a12e1fcb449a";
+  const avatarMask =
+    "[social.profiles>social.profiles-to-file-storage-module-files>file-storage.files.file]";
+  jest.mocked(metadata.find).mockResolvedValue([
+    metadataFixture({
+      id: "meta",
+      title: "[social.profiles.title]",
+      description: "[social.profiles.description]",
+      opengraphImage: avatarMask,
+      twitterImage: avatarMask,
+    }),
+  ]);
+  jest.mocked(seo.routing.publicAuthor).mockResolvedValue({
+    id,
+    title: { en: "Author name" },
+    description: { ru: "Об авторе" },
+    avatar: {
+      id: "avatar",
+      file: "https://example.com/av.webp",
+      mimeType: "image/webp",
+      extension: "webp",
+      alt: {},
+      width: 400,
+      height: 200,
+    },
+    subtitle: {},
+    articleCount: 0,
+    productCount: 0,
+    articles: [],
+    products: [],
+  });
+
+  const result = await seo.generate({
+    url: `/ru/writers/${id}`,
+    page: page({
+      url: "/writers/[social.profiles.id]",
+      routeParams: { "social.profiles.id": id },
+    }),
+  });
+  expect(result.metadata.title).toBe("Author name");
+  expect(result.metadata.description).toBe("Об авторе");
+  expect(result.metadata.openGraph?.images).toEqual([
+    { url: "https://example.com/av.webp", width: 400, height: 200 },
+  ]);
+  expect(result.metadata.twitter?.images).toEqual(
+    result.metadata.openGraph?.images,
+  );
+  expect(seo.routing.publicAuthor).toHaveBeenCalledTimes(1);
+  expect(seo.routing.publicAuthor).toHaveBeenCalledWith(id);
+  expect(find).not.toHaveBeenCalled();
+  expect(all).not.toHaveBeenCalled();
+});
 it("links every configured locale on a concrete dynamic URL without reading the bound record for SEO", async () => {
   const encoded = "%D1%82%D0%B5%D1%81%D1%82%2Fdetail";
   jest.mocked(metadata.find).mockResolvedValue([
-    {
+    metadataFixture({
       id: "meta",
       variant: "default",
       title: "Literal page",
       description: "Owner's text",
       opengraphImage: "https://example.com/cover.webp",
-    },
+    }),
   ]);
   const result = await seo.generate({
     url: `/en/blog/${encoded}?utm_source=test`,
@@ -127,11 +211,11 @@ it("links every configured locale on a concrete dynamic URL without reading the 
 });
 it("decides indexability only from the Page variant, even under a formerly excluded URL", async () => {
   jest.mocked(metadata.find).mockResolvedValue([
-    {
+    metadataFixture({
       id: "meta",
       title: "Public chat landing",
       opengraphImage: "https://example.com/a.webp",
-    },
+    }),
   ]);
   const result = await seo.generate({
     url: "/ai-chat/features",
@@ -183,7 +267,7 @@ it("resolves explicit Page-local masks and preserves linked Metadata precedence"
   jest.mocked(linksApi.find).mockResolvedValue([{ metadataId: "meta" }] as any);
   jest
     .mocked(metadata.find)
-    .mockResolvedValue([{ id: "meta", title: "Purchases" }] as any);
+    .mockResolvedValue([metadataFixture({ title: "Purchases" })]);
   const override = await seo.generate({
     page: localizedPage,
     url: "/en/orders",
@@ -194,12 +278,12 @@ it("resolves explicit Page-local masks and preserves linked Metadata precedence"
 it("uses primary Metadata when the Page has no meaningful text", async () => {
   jest.mocked(linksApi.find).mockResolvedValue([]);
   jest.mocked(metadata.find).mockResolvedValue([
-    {
+    metadataFixture({
       id: "primary",
       variant: "primary",
       title: "Site fallback",
       opengraphImage: "https://example.com/a.webp",
-    },
+    }),
   ]);
   const result = await seo.generate({
     url: "/",
@@ -221,11 +305,11 @@ it.each([false, true])(
     const mask =
       "[host.metadata>host.metadata-to-file-storage-module-files>file-storage.files.file]";
     jest.mocked(metadata.find).mockResolvedValue([
-      {
+      metadataFixture({
         id: "meta",
         title: "Page title",
         ...(withMasks ? { opengraphImage: mask, twitterImage: mask } : {}),
-      },
+      }),
     ]);
     all.mockResolvedValue([
       { id: "link", metadataId: "meta", fileStorageModuleFileId: "file" },
@@ -283,7 +367,7 @@ it("does not infer visibility from Metadata, association or File presentation va
   jest
     .mocked(metadata.find)
     .mockResolvedValue([
-      { id: "meta", variant: "hidden", title: "Selected Metadata" },
+      metadataFixture({ variant: "hidden", title: "Selected Metadata" }),
     ]);
   all.mockResolvedValue([
     {
@@ -310,12 +394,12 @@ it("does not infer visibility from Metadata, association or File presentation va
 });
 it("preserves pagination and localized concrete URLs", async () => {
   jest.mocked(metadata.find).mockResolvedValue([
-    {
+    metadataFixture({
       id: "meta",
       title: "Новости",
       description: "Статьи",
       opengraphImage: "https://example.com/a.webp",
-    },
+    }),
   ]);
   const result = await seo.generate({
     url: "/ru/news/2?utm_source=test",
@@ -341,11 +425,11 @@ it("propagates source outages instead of caching fallback output", async () => {
 it("preserves an already resolved path identical to its language", async () => {
   jest.mocked(pages.findByUrl).mockResolvedValue(page({ url: "/ru" }));
   jest.mocked(metadata.find).mockResolvedValue([
-    {
+    metadataFixture({
       id: "meta",
       title: "Russian department",
       opengraphImage: "https://example.com/a.webp",
-    },
+    }),
   ]);
   expect((await seo.resolve("/ru/ru")).metadata.alternates?.canonical).toMatch(
     /\/ru\/ru$/,
@@ -385,12 +469,12 @@ it("uses one Page for Russian, English and default-language SEO", async () => {
   });
   pages.findByUrl.mockResolvedValue(shared);
   jest.mocked(metadata.find).mockResolvedValue([
-    {
+    metadataFixture({
       id: "meta",
       title: "[host.pages.metadata.seo.title]",
       description: "[host.pages.metadata.seo.description]",
-    },
-  ] as any);
+    }),
+  ]);
   const implicit = await seo.resolve("/about");
   const russian = await seo.resolve("/ru/about");
   const english = await seo.resolve("/en/about");

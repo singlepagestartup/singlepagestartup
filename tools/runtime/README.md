@@ -77,9 +77,9 @@ variants available alongside the old composition, transfer bindings, then
 remove the Host injection. Rollback after cleanup also restores the compatible
 application version. Repository data snapshots are not migration inputs.
 
-## Framework visual and private content
+## Framework presentation and order maintenance
 
-`framework-widget-links.ts` prepares exact-instance contact and article changes.
+`framework-widget-links.ts` prepares contact changes and fixes order periods.
 Deploy the matching Order schema, fixed-period writer, resource/byte guards,
 SDKs and frontend variants before apply. The CLI requires operator credentials,
 uses the normal server SDKs with no-store and binds its manifest to one API
@@ -97,13 +97,7 @@ Input sections are optional; at least one is required:
     "sharedHeroWidgetId": "4e55875f-1298-4544-a61d-19af05367bef",
     "anchor": "contact"
   },
-  "privateArticles": [
-    {
-      "articleId": "5ade2625-007e-4c90-86bd-989a33e534fa",
-      "articleWidgetLinkIds": ["992b28da-d5a7-4e9a-a0f4-350e0c73cee3"],
-      "subscriptionProductId": "EXACT_CONFIGURED_SUBSCRIPTION_PRODUCT_ID"
-    }
-  ],
+  "privateArticles": [],
   "freezeOrders": [
     {
       "subjectId": "EXACT_LEGACY_ORDER_OWNER_ID",
@@ -116,8 +110,7 @@ Input sections are optional; at least one is required:
 
 The UUIDs describe the researched local demo graph. Supply the actual IDs from
 the deployment being maintained, including the Host external association ID,
-subscription Product and any legacy Orders. Preparation checks exact ownership
-and existing Form links; it does not select a Product by title or variant.
+and any legacy Orders. Preparation checks ownership and existing Form links.
 
 ```sh
 npx dotenv -e apps/api/.env -- bun run --tsconfig-override ./tsconfig.base.json tools/runtime/framework-widget-links.ts prepare /absolute/input.json /absolute/new-framework-manifest.json
@@ -135,15 +128,29 @@ Form fields/options and their order remain unchanged. The existing CRM frame
 association keeps its ID; the active Host link switches last and an inactive
 legacy association preserves its natural key.
 
-Private preparation traverses all thirteen Website Builder relation kinds and
-uses registry metadata to check incoming relations across modules, with SDK
-pagination. Shared roots/descendants, external media and inline unmanaged media
-abort before marking anything private. First create distinct managed records
-and byte copies through the supported content/file SDK flow, relink the exact
-article association, then prepare again. This command does not clone or import
-assets. Backend write guards independently validate the prospective private
-graph when the marker is applied. Subscription Product role links must exist;
-the backend checks the actual paid ownership, period and grant at read time.
+Leave `privateArticles` empty. The old command attempted to change a public
+placement through a generic update. Create protected sections in the Article
+editor or through the Subject SDK. The Article operation saves a protected
+Widget and its private placement together.
+
+Before starting the updated API on an existing installation, run this
+read-only check against the active database. Adjust the table names if the
+project overrides them.
+
+```sql
+SELECT p.id, p.we_br_me_wt_id
+FROM sps_blog_as_to_we_br_me_wt_v5b AS p
+LEFT JOIN sps_w_b_widgets AS w ON w.id = p.we_br_me_wt_id
+WHERE p.variant = 'private'
+  AND w.variant IS DISTINCT FROM 'content-protected-rich';
+```
+
+Proceed only if the query returns zero rows. Otherwise keep the previous
+version in service, review the affected placements and give each private
+section its own protected Widget. Check for shared public placements before
+changing any Widget. Repeat the check and regenerate public snapshots with
+the standard dump. Remove stale copies of both records from older public
+seed sets and invalidate previously cached public responses.
 
 Legacy period freeze uses only the operator Subject SDK
 `ecommerceModuleOrderFreezeSubscriptionPeriod` with expectedUpdatedAt. It runs
@@ -151,10 +158,9 @@ before content writes, records readback and recovers an unknown outcome from
 the fixed start/period fields. The tool never writes period timestamps through
 generic Order CRUD. A nonmatching or unaccepted freeze stops apply.
 
-Apply rechecks private topology and original records, recovers unknown create
-responses by deterministic selectors, persists server-assigned IDs and resumes
-the same manifest. Verify checks managed records, unchanged sources, private
-isolation and frozen Orders. Files use mode 0600 and a per-manifest lock; their
+Apply rechecks original records, recovers unknown create responses by
+deterministic selectors, persists server-assigned IDs and resumes the same
+manifest. Verify checks managed records, unchanged sources and frozen Orders. Files use mode 0600 and a per-manifest lock; their
 before snapshots can contain protected content and must stay out of Git.
 
 Rollback restores contact/Host presentation changes, refuses concurrent edits
@@ -181,8 +187,8 @@ The new curated views use these relations. Their count routes and the other
 Blog relation reads were public in the local demo, but these two list permissions
 were absent. For another deployment, create a missing permission only when its
 saved Blog configuration requires public category content. Preserve an existing
-role-bound policy. The private graph guard still filters Article→Widget reads;
-private marking and later writes reject public reuse of protected WB/File graphs.
+role-bound policy. Blog filters private placements in its own repository.
+Website Builder excludes protected Widgets from ordinary reads independently.
 This configuration repair remains separate from visual rollback.
 
 Run the following in the repository's operator SDK environment with the reviewed

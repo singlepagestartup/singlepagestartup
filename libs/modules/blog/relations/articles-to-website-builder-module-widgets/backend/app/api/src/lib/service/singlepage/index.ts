@@ -1,7 +1,7 @@
 import { createModules } from "@sps/blog/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService, type ISeedResult } from "@sps/shared-backend-api";
+import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import type { Repository } from "../../repository";
@@ -20,15 +20,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
-  }
-
-  configurePrivateWidgetGuard() {
-    this.modules.websiteBuilder.widget.configureProtectedWidgetGuard({
-      predicate: (widgetId) =>
-        this.repository.privateWidgetPlacementExists(widgetId),
-      trackRead: () => this.repository.trackPrivateWidgetPlacements(),
-      protectedSeedWidgetIds: () => this.repository.protectedSeedWidgetIds(),
-    });
   }
 
   privatePlacements(articleId: string) {
@@ -106,35 +97,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  async preservePrivateWidgets(articleId: string) {
-    const placements = await this.privatePlacements(articleId);
-    await this.modules.websiteBuilder.widget.markProtectedText(
-      placements.map(
-        ({ websiteBuilderModuleWidgetId }) => websiteBuilderModuleWidgetId,
-      ),
-    );
-  }
-
   removePrivatePlacements(articleId: string, placementIds: string[]) {
-    return this.repository.inTransaction(async () => {
-      const placements = await this.repository.lockPrivatePlacements(
-        articleId,
-        placementIds,
-      );
-      if (placements.length === 0) {
-        return;
-      }
-      // Older Widgets rely on the placement for protection until their variant is set.
-      await this.modules.websiteBuilder.widget.markProtectedText(
-        placements.map(
-          ({ websiteBuilderModuleWidgetId }) => websiteBuilderModuleWidgetId,
-        ),
-      );
-      await this.repository.deletePrivatePlacements(
-        articleId,
-        placements.map(({ id }) => id),
-      );
-    });
+    return this.repository.inTransaction(() =>
+      this.repository.deletePrivatePlacements(articleId, placementIds),
+    );
   }
 
   protected override insert(data: Record<string, unknown>) {
@@ -156,13 +122,5 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       );
     }
     return super.update(props);
-  }
-
-  override seed(props?: { seeds: ISeedResult[] }) {
-    return this.repository.inTransaction(() =>
-      this.repository.seedPrivatePlacements(props, (ids) =>
-        this.modules.websiteBuilder.widget.markProtectedText(ids),
-      ),
-    );
   }
 }

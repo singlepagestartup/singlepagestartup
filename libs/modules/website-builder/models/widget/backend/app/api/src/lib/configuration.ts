@@ -8,6 +8,7 @@ import {
   selectSchema,
   dataDirectory,
 } from "@sps/website-builder/models/widget/backend/repository/database";
+import { protectedTextWidgetVariant } from "@sps/website-builder/models/widget/sdk/model";
 import { injectable } from "inversify";
 
 @injectable()
@@ -32,6 +33,7 @@ export class Configuration
           module: "website-builder",
           name: "widget",
           type: "model",
+          include: (widget) => widget.variant !== protectedTextWidgetVariant,
           filters: [
             {
               column: "slug",

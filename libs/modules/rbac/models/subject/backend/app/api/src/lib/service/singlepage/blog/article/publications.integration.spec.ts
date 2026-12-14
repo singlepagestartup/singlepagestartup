@@ -22,7 +22,6 @@ import {
 } from "@sps/shared-backend-database-config";
 import { KV_PROVIDER } from "@sps/shared-utils";
 import { publicationProductVariant } from "@sps/social/relations/profiles-to-ecommerce-module-products/sdk/model";
-import { Table as WidgetTable } from "@sps/website-builder/models/widget/backend/repository/database";
 import { protectedTextWidgetVariant } from "@sps/website-builder/models/widget/sdk/model";
 import { eq } from "drizzle-orm";
 import { createService } from "../../../../bootstrap";
@@ -600,7 +599,6 @@ it("removes only matching private placements and preserves protection after unli
   const blog = subject.modules.blog;
   const placements = blog.articlesToWebsiteBuilderModuleWidgets;
   const widgets = placements.modules.websiteBuilder.widget;
-  placements.configurePrivateWidgetGuard();
   const publications = subject.authorPublications;
   const abort = new Error("Rollback removal fixtures");
   const articleIds: string[] = [];
@@ -638,15 +636,27 @@ it("removes only matching private placements and preserves protection after unli
         { ...foreignAuthor, articleId: peer.id },
         section,
       );
-      const [legacyPlacement, currentPlacement] =
+      const [firstPlacement, secondPlacement] =
         await placements.privatePlacements(article.id);
-      const legacyWidgetId = legacyPlacement.websiteBuilderModuleWidgetId;
-      const currentWidgetId = currentPlacement.websiteBuilderModuleWidgetId;
-      await widgets.repository.db
-        .update(WidgetTable)
-        .set({ variant: "default" })
-        .where(eq(WidgetTable.id, legacyWidgetId));
-      expect(await widgets.findById({ id: legacyWidgetId })).toBeUndefined();
+      const firstWidgetId = firstPlacement.websiteBuilderModuleWidgetId;
+      const secondWidgetId = secondPlacement.websiteBuilderModuleWidgetId;
+      const privateIds = [firstWidgetId, secondWidgetId];
+      const byIds = (ids: string[]) => ({
+        params: {
+          filters: {
+            and: [{ column: "id", method: "inArray" as const, value: ids }],
+          },
+        },
+      });
+      expect(await widgets.findById({ id: firstWidgetId })).toBeUndefined();
+      expect(await widgets.find(byIds(privateIds))).toEqual([]);
+      expect(await widgets.count(byIds(privateIds))).toBe(0);
+      expect(
+        await placements.findById({ id: firstPlacement.id }),
+      ).toBeUndefined();
+      expect(
+        await placements.count(byIds([firstPlacement.id, secondPlacement.id])),
+      ).toBe(0);
       const ordinaryWidget = await widgets.create({
         data: { variant: "default" },
       });
@@ -657,6 +667,11 @@ it("removes only matching private placements and preserves protection after unli
           variant: "default",
         },
       });
+      const mixed = byIds([...privateIds, ordinaryWidget.id]);
+      expect((await widgets.find(mixed)).map(({ id }) => id)).toEqual([
+        ordinaryWidget.id,
+      ]);
+      expect(await widgets.count(mixed)).toBe(1);
       const edit = {
         ...input,
         title: { en: "Updated publication" },
@@ -687,10 +702,8 @@ it("removes only matching private placements and preserves protection after unli
       expect(
         (await publications.workspace(scope)).article?.privateWidgets,
       ).toEqual(second.privateWidgets);
-      const [legacyAfterFailure] = await widgets.findProtectedByIds([
-        legacyWidgetId,
-      ]);
-      expect(legacyAfterFailure?.variant).toBe("default");
+      const [afterRollback] = await widgets.findProtectedByIds([firstWidgetId]);
+      expect(afterRollback?.variant).toBe(protectedTextWidgetVariant);
 
       const updated = await publications.update(scope, edit);
       expect(updated).toMatchObject({ title: edit.title, privateWidgets: [] });
@@ -705,16 +718,16 @@ it("removes only matching private placements and preserves protection after unli
         (await placements.privatePlacements(peer.id)).map(({ id }) => id),
       ).toEqual([foreign.privateWidgets[0].placementId]);
       const protectedWidgets = await widgets.findProtectedByIds([
-        legacyWidgetId,
-        currentWidgetId,
+        firstWidgetId,
+        secondWidgetId,
       ]);
       expect(protectedWidgets).toHaveLength(2);
       expect(protectedWidgets.map(({ variant }) => variant)).toEqual([
         protectedTextWidgetVariant,
         protectedTextWidgetVariant,
       ]);
-      expect(await widgets.findById({ id: legacyWidgetId })).toBeUndefined();
-      expect(await widgets.findById({ id: currentWidgetId })).toBeUndefined();
+      expect(await widgets.findById({ id: firstWidgetId })).toBeUndefined();
+      expect(await widgets.findById({ id: secondWidgetId })).toBeUndefined();
       expect(
         await subject.blogArticlePrivateWidgets.read(
           article.id,

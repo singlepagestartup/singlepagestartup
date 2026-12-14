@@ -44,13 +44,17 @@ removes that placement from the selected article and keeps the Widget
 protected, even if this was its last placement. Removing a section leaves
 other placements and private files intact.
 
-The Blog repository excludes `private` placements from ordinary queries.
-It registers `IProtectedWidgetGuard` with Website Builder so that ordinary
-Widget reads also exclude older Widgets linked through a private placement.
-The guard supplies a SQL predicate, tracks relation changes and identifies
-protected seed records. It never receives a user identity. Keep it until
-all such Widgets, including seed records, have a protected variant. Subject
-makes the reader-specific decision before loading protected data.
-The protected reader passes the placement and Widget together as props.
-Do not place private text in a public Widget and then link it here. Previously
-published copies and repository history remain accessible to their readers.
+The Article operation creates the protected Widget and its private placement
+in one transaction. Blog excludes `private` placements from ordinary queries
+and dumps. Standard seeds skip private placements. Subject locates the private
+placements for the Article and checks reader access before loading their
+`content-protected-rich` Widgets. The protected renderer receives each
+placement and its Widget as props.
+
+Before upgrading an older installation, check that every `private` placement
+points to a `content-protected-rich` Widget. Reconcile mismatches under the
+previous release before starting the new API. Generate fresh public seed
+snapshots with the standard dump. Remove both the placement and its Widget
+from any older seed set that paired a `private` placement with a public Widget
+variant. Previously published copies and repository history remain accessible
+to their readers.

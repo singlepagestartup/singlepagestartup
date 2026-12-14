@@ -1,11 +1,14 @@
 import QueryString from "qs";
 import { factory } from "@sps/shared-frontend-server-api";
 import { api as roleApi } from "@sps/rbac/models/role/sdk/server";
+import { api as socialProfileApi } from "@sps/social/models/profile/sdk/server";
 import {
   API_SERVICE_URL,
+  isSeoIndexablePage,
   RBAC_SECRET_KEY,
   responsePipe,
   SEO_SITEMAP_MAX_CANDIDATES,
+  UUID_VALUE_REGEX,
 } from "@sps/shared-utils";
 import type {
   FindServiceProps,
@@ -32,6 +35,15 @@ export interface IRouteRelation {
 }
 
 export type RouteSourceProvider = () => IRouteSource[];
+
+export const authorRouteParam = "social.profiles.id";
+
+const authorRequestOptions = {
+  cache: "no-store",
+  credentials: "omit",
+  redirect: "error",
+  headers: { "Cache-Control": "no-store", "X-SPS-Consistency": "1" },
+} as const;
 
 interface IRouteSourceConfiguration {
   provider?: RouteSourceProvider;
@@ -71,6 +83,49 @@ export class Service {
       );
     }
     return this.resolvedSources;
+  }
+
+  usesPublicAuthorRoute(page: { url: string; variant: string }) {
+    return (
+      isSeoIndexablePage(page) &&
+      page.url.split("/").includes(`[${authorRouteParam}]`)
+    );
+  }
+
+  async publicAuthor(id: string) {
+    if (!UUID_VALUE_REGEX.test(id) || !this.sources.has("social.profiles")) {
+      return null;
+    }
+    return socialProfileApi.authorFindById({
+      id: id.toLowerCase(),
+      options: authorRequestOptions,
+    });
+  }
+
+  async publicAuthorIds(): Promise<string[]> {
+    if (!this.sources.has("social.profiles")) return [];
+
+    const ids: string[] = [];
+    const limit = 100;
+    for (let after: string | undefined; ;) {
+      const authors = await socialProfileApi.authorFind({
+        params: { after, limit },
+        options: authorRequestOptions,
+      });
+      for (const { id } of authors) {
+        if (after && id <= after) {
+          throw new Error("Public authors are out of ID order");
+        }
+        ids.push(id);
+        after = id;
+      }
+      if (ids.length > SEO_SITEMAP_MAX_CANDIDATES) {
+        throw new Error(
+          "Validation error. Route enumeration exceeds the URL limit",
+        );
+      }
+      if (authors.length < limit) return ids;
+    }
   }
 
   relation(name: string, source: string): IRouteRelation {

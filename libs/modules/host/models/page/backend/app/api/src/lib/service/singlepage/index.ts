@@ -16,6 +16,7 @@ import {
 } from "@sps/shared-utils";
 import { Service as RoutingService } from "../startup/routing";
 import {
+  authorRouteParam,
   getPageRouteSourceProvider,
   type IRouteSource,
   type RouteSourceProvider,
@@ -196,6 +197,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           exists = false;
           break;
         }
+        if (
+          key === authorRouteParam &&
+          this.routing.usesPublicAuthorRoute(page)
+        ) {
+          exists = Boolean(await this.routing.publicAuthor(decoded));
+          if (!exists) break;
+          continue;
+        }
         const records = await this.routing.resolve(
           match[1] + "." + match[2],
           match[3],
@@ -254,6 +263,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         throw new Error("Validation error. Unsupported Page URL mask");
       if (token.includes(":pagination:")) {
         segments.push(await this.processPaginationSegment(token, props));
+        continue;
+      }
+      if (
+        token === authorRouteParam &&
+        this.routing.usesPublicAuthorRoute(page)
+      ) {
+        segments.push(await this.routing.publicAuthorIds());
         continue;
       }
       const match =

@@ -27,11 +27,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   override delete(props: { id: string }) {
-    return this.withArticleWriteLock(props.id, async () => {
-      await this.module.articlesToWebsiteBuilderModuleWidgets.preservePrivateWidgets(
-        props.id,
-      );
-      return super.delete(props);
-    });
+    return this.withArticleWriteLock(props.id, () => super.delete(props));
   }
 }

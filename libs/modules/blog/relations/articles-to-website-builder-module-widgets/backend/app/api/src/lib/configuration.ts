@@ -5,6 +5,7 @@ import {
   selectSchema,
   dataDirectory,
 } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
+import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import { injectable } from "inversify";
 
 @injectable()
@@ -26,6 +27,8 @@ export class Configuration extends ParentConfiguration {
           module: "blog",
           name: "articles-to-website-builder-module-widgets",
           type: "relation",
+          include: (placement) =>
+            placement.variant !== privateArticleWidgetPlacementVariant,
           filters: [
             {
               column: "variant",

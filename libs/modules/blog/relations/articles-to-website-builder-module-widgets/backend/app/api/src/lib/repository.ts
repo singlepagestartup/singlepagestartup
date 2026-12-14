@@ -1,24 +1,11 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import {
-  DatabaseRepository,
-  readDump,
-  trackRepositoryRead,
-  type ISeedResult,
-} from "@sps/shared-backend-api";
+import { DatabaseRepository, type ISeedResult } from "@sps/shared-backend-api";
 import { Table } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
-import {
-  and,
-  eq,
-  exists,
-  inArray,
-  ne,
-  sql,
-  type SQLWrapper,
-} from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 
-type TPlacementScope = "public" | "private" | "seed";
+type TPlacementScope = "public" | "private" | "all";
 
 @injectable()
 @injectFromBase()
@@ -35,36 +22,9 @@ export class Repository extends DatabaseRepository<typeof Table> {
         return ne(Table.variant, privateArticleWidgetPlacementVariant);
       case "private":
         return eq(Table.variant, privateArticleWidgetPlacementVariant);
-      case "seed":
+      case "all":
         return undefined;
     }
-  }
-
-  privateWidgetPlacementExists(widgetId: SQLWrapper) {
-    const matches = and(
-      eq(Table.websiteBuilderModuleWidgetId, widgetId),
-      eq(Table.variant, privateArticleWidgetPlacementVariant),
-    );
-    return exists(sql`(select 1 from ${Table} where ${matches})`);
-  }
-
-  trackPrivateWidgetPlacements() {
-    return trackRepositoryRead(Table, this.db);
-  }
-
-  async protectedSeedWidgetIds() {
-    const snapshot = await readDump<typeof Table.$inferSelect>(
-      this.configuration.repository.dump.directory,
-    );
-    return new Set(
-      snapshot
-        .filter(
-          ({ variant }) => variant === privateArticleWidgetPlacementVariant,
-        )
-        .map(
-          ({ websiteBuilderModuleWidgetId }) => websiteBuilderModuleWidgetId,
-        ),
-    );
   }
 
   privatePlacements(articleId: string) {
@@ -83,34 +43,23 @@ export class Repository extends DatabaseRepository<typeof Table> {
     });
   }
 
-  private privatePlacementSelection(articleId: string, placementIds: string[]) {
-    return and(
-      eq(Table.articleId, articleId),
-      eq(Table.variant, privateArticleWidgetPlacementVariant),
-      inArray(Table.id, placementIds),
-    );
-  }
-
-  lockPrivatePlacements(articleId: string, placementIds: string[]) {
-    return this.db
-      .select({
-        id: Table.id,
-        websiteBuilderModuleWidgetId: Table.websiteBuilderModuleWidgetId,
-      })
-      .from(Table)
-      .where(this.privatePlacementSelection(articleId, placementIds))
-      .orderBy(Table.id)
-      .for("update");
-  }
-
   async deletePrivatePlacements(articleId: string, placementIds: string[]) {
+    if (placementIds.length === 0) {
+      return;
+    }
     await this.db
       .delete(Table)
-      .where(this.privatePlacementSelection(articleId, placementIds));
+      .where(
+        and(
+          eq(Table.articleId, articleId),
+          eq(Table.variant, privateArticleWidgetPlacementVariant),
+          inArray(Table.id, placementIds),
+        ),
+      );
   }
 
   async isExclusivePlacement(widgetId: string) {
-    const links = await this.withScope("seed").find({
+    const links = await this.withScope("all").find({
       params: {
         filters: {
           and: [
@@ -152,24 +101,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     );
   }
 
-  seedPrivatePlacements(
-    props: { seeds: ISeedResult[] } | undefined,
-    markProtected: (ids: string[]) => Promise<void>,
-  ) {
-    const seed = this.withScope("seed");
-    return super.seed.call(seed, props, {
-      insert: async (data) => {
-        if (data.variant === privateArticleWidgetPlacementVariant) {
-          await markProtected([data.websiteBuilderModuleWidgetId]);
-        }
-        return seed.insert(data);
-      },
-      update: async (id, data) => {
-        if (data.variant === privateArticleWidgetPlacementVariant) {
-          await markProtected([data.websiteBuilderModuleWidgetId]);
-        }
-        return seed.updateFirstByField("id", id, data);
-      },
-    });
+  override seed(props?: { seeds: ISeedResult[] }) {
+    return this.inTransaction(() => super.seed(props));
   }
 }

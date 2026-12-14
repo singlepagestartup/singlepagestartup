@@ -5,6 +5,11 @@ jest.mock("@sps/rbac/models/role/sdk/server", () => ({
 import { Service as RoutingService } from "./index";
 const sources = [
   {
+    name: "social.profiles",
+    route: "/api/social/profiles",
+    resource: { table: "profiles", columns: ["id"], references: [] },
+  },
+  {
     name: "custom.owners",
     route: "/api/custom/owners",
     resource: { table: "owners", columns: ["id"], references: [] },
@@ -95,6 +100,27 @@ it("preserves denied exact reads and treats a missing ID as absent", async () =>
     await expect(
       routing.findById("custom.items", "missing"),
     ).resolves.toBeUndefined();
+  } finally {
+    request.mockRestore();
+  }
+});
+
+it("reads valid author IDs only from the public Author endpoint", async () => {
+  const routing = new RoutingService(sources);
+  const id = "61ed455d-8cce-458f-9992-a12e1fcb449a";
+  const request = jest.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ data: null }), {
+      headers: { "Content-Type": "application/json" },
+    }),
+  );
+  try {
+    await expect(routing.publicAuthor("private-slug")).resolves.toBeNull();
+    await expect(routing.publicAuthor(id.toUpperCase())).resolves.toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(new URL(String(request.mock.calls[0][0])).pathname).toBe(
+      `/api/social/profiles/authors/${id}`,
+    );
+    expect(request.mock.calls[0][1]?.credentials).toBe("omit");
   } finally {
     request.mockRestore();
   }

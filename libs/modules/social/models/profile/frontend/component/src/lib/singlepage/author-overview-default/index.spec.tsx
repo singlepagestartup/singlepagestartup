@@ -1,10 +1,11 @@
 /** @jest-environment jsdom */
 import { cleanup, render, screen } from "@testing-library/react";
+import { Component as BlogModuleArticle } from "@sps/blog/models/article/frontend/component";
 import { Component as Profile } from "@sps/social/models/profile/frontend/component";
 import { api as profileApi } from "@sps/social/models/profile/sdk/client";
+import type { IAuthorDetail } from "@sps/social/models/profile/sdk/model";
 import { api as serverApi } from "@sps/social/models/profile/sdk/server";
-import { Component as Overview } from ".";
-import { Component as ServerReader } from "@sps/shared-frontend-components/singlepage/default/server";
+import Server from "./server";
 
 jest.mock("server-only", () => ({}));
 jest.mock(
@@ -17,8 +18,18 @@ jest.mock(
   "@sps/social/models/profile/frontend/component/src/lib/startup/variants",
   () => ({
     variants: {
-      "chat-profile-avatar": ({ data }: { data: { id: string } }) => (
-        <span data-testid="startup-avatar">{data.id}</span>
+      "chat-profile-avatar": ({
+        data,
+        dataSource,
+        file,
+      }: {
+        data: { id: string };
+        dataSource: string;
+        file: { file: string };
+      }) => (
+        <span data-testid="startup-avatar" data-source={dataSource}>
+          {data.id} {file.file}
+        </span>
       ),
     },
   }),
@@ -30,78 +41,131 @@ jest.mock("@sps/social/models/profile/sdk/client", () => ({
 jest.mock("@sps/social/models/profile/sdk/server", () => ({
   api: { findById: jest.fn(), authorFindById: jest.fn(), find: jest.fn() },
 }));
-jest.mock(
-  "@sps/social/relations/profiles-to-blog-module-articles/frontend/component",
-  () => ({
-    Component: ({ children }: any) => children?.({ data: [] }),
-  }),
-);
-jest.mock(
-  "@sps/social/relations/profiles-to-ecommerce-module-products/frontend/component",
-  () => ({
-    Component: ({ children }: any) => children?.({ data: [] }),
-  }),
-);
-jest.mock(
-  "@sps/social/relations/profiles-to-file-storage-module-files/frontend/component",
-  () => ({
-    Component: ({ children }: any) => children?.({ data: [] }),
-  }),
-);
-const profile = {
-  id: "public-id",
-  title: { en: "Framework editorial" },
+jest.mock("@sps/blog/models/article/frontend/component", () => ({
+  Component: jest.fn(),
+}));
+jest.mock("@sps/ecommerce/models/product/frontend/component", () => ({
+  Component: () => null,
+}));
+
+const firstArticle = {
+  id: "first",
+  slug: "first-article",
+  title: { en: "First article" },
+  subtitle: {},
+  createdAt: new Date(),
+};
+const secondArticle = {
+  ...firstArticle,
+  id: "second",
+  slug: "second-article",
+  title: { en: "Second article" },
+};
+const author = {
+  id: "61ed455d-8cce-458f-9992-a12e1fcb449a",
+  title: { en: "Public author" },
   subtitle: {},
   description: {},
-} as any;
+  avatar: {
+    id: "avatar",
+    file: "/avatar.webp",
+    mimeType: "image/webp",
+    extension: "webp",
+    alt: {},
+    width: 200,
+    height: 200,
+  },
+  articleCount: 2,
+  productCount: 0,
+  articles: [secondArticle, firstArticle],
+  products: [],
+} satisfies IAuthorDetail;
 const props = {
   isServer: false,
   language: "en",
   variant: "author-overview-default",
-  profileId: profile.id,
+  profileId: author.id,
 } as const;
+
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(profileApi.authorFindById).mockReturnValue({
+    data: author,
+    isPending: false,
+  } as any);
   jest
-    .mocked(profileApi.findById)
-    .mockReturnValue({ data: profile, isLoading: false } as any);
+    .mocked(BlogModuleArticle)
+    .mockImplementation((props: any) =>
+      props.variant === "find" ? (
+        props.children({ data: [firstArticle, secondArticle] })
+      ) : (
+        <a href={"/en/blog/articles/" + props.data.slug}>
+          {props.data.title.en}
+        </a>
+      ),
+    );
 });
 afterEach(cleanup);
-it("loads the exact Profile model through the public variant and ordinary shared reader", () => {
+
+it("uses the public author data, displays its avatar, and keeps its article order", () => {
   render(<Profile {...props} />);
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-    "Framework editorial",
+    "Public author",
   );
-  expect(screen.getByTestId("startup-avatar").textContent).toBe(profile.id);
-  expect(profileApi.findById).toHaveBeenCalledWith({ id: "public-id" });
+  expect(screen.getByTestId("startup-avatar").getAttribute("data-source")).toBe(
+    "props",
+  );
+  expect(screen.getByTestId("startup-avatar").textContent).toContain(
+    "/avatar.webp",
+  );
+  expect(
+    screen.getAllByRole("link").map((link) => link.getAttribute("href")),
+  ).toEqual([
+    "/en/blog/articles/second-article",
+    "/en/blog/articles/first-article",
+  ]);
+  expect(BlogModuleArticle).toHaveBeenCalledWith(
+    expect.objectContaining({
+      variant: "find",
+      apiProps: {
+        params: {
+          filters: {
+            and: [
+              { column: "id", method: "inArray", value: ["second", "first"] },
+              { column: "variant", method: "ne", value: "hidden" },
+            ],
+          },
+        },
+      },
+    }),
+    undefined,
+  );
+  expect(profileApi.authorFindById).toHaveBeenCalledWith(
+    expect.objectContaining({ id: author.id }),
+  );
+  expect(profileApi.findById).not.toHaveBeenCalled();
   expect(profileApi.find).not.toHaveBeenCalled();
-  expect(profileApi.authorFindById).not.toHaveBeenCalled();
 });
-it("uses the same exact-ID server SDK without leaking SDK bindings into view props", async () => {
-  jest.mocked(serverApi.findById).mockResolvedValue(profile);
-  const boundary = Overview({ ...props, isServer: true })!;
-  const view = await ServerReader({
-    ...boundary.props,
-    api: boundary.props.serverApi,
+
+it("loads the public DTO on the server and handles an absent author", async () => {
+  jest.mocked(serverApi.authorFindById).mockResolvedValueOnce(author);
+  const view = await Server({ ...props, isServer: true });
+  expect(serverApi.authorFindById).toHaveBeenCalledWith({
+    id: author.id,
+    options: { credentials: "omit" },
   });
-  expect(serverApi.findById).toHaveBeenCalledWith({ id: "public-id" });
-  expect(view.props.data).toBe(profile);
-  for (const field of [
-    "api",
-    "clientApi",
-    "serverApi",
-    "Provider",
-    "Component",
-  ])
-    expect(view.props).not.toHaveProperty(field);
-  expect(serverApi.authorFindById).not.toHaveBeenCalled();
+  expect(view?.props.data).toBe(author);
+  expect(serverApi.findById).not.toHaveBeenCalled();
+  jest.mocked(serverApi.authorFindById).mockResolvedValueOnce(null);
+  await expect(Server({ ...props, isServer: true })).resolves.toBeNull();
 });
-it("keeps an already loaded model in props mode and avoids reads without an ID", () => {
-  const view = render(<Profile {...props} dataSource="props" data={profile} />);
+
+it("renders an already loaded author in props mode and skips reading without an ID", () => {
+  const view = render(<Profile {...props} dataSource="props" data={author} />);
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-    "Framework editorial",
+    "Public author",
   );
   view.rerender(<Profile {...props} profileId="" />);
   expect(view.container.innerHTML).toBe("");
-  expect(profileApi.findById).not.toHaveBeenCalled();
+  expect(profileApi.authorFindById).not.toHaveBeenCalled();
 });

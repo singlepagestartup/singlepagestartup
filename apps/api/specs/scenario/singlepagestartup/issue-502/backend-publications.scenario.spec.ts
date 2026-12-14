@@ -26,6 +26,12 @@ import {
   articlePrivateFilePlacementsPath,
 } from "@sps/rbac/models/subject/sdk/model";
 import { route as filePlacementsRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+import { route as pageRoute } from "@sps/host/models/page/sdk/model";
+import {
+  authorDirectoryPath,
+  route as profileRoute,
+} from "@sps/social/models/profile/sdk/model";
+import { api as profileApi } from "@sps/social/models/profile/sdk/server";
 import { getApiUrl, getRequiredEnv } from "../issue-152/test-utils/env";
 
 const host = getApiUrl();
@@ -264,6 +270,33 @@ it("isolates managed publication reads, edits and private bytes across accounts 
       expect(await denied.text()).not.toContain(marker);
     }
   }
+  // Author pages resolve independently of access to the private continuation.
+  const profileId = creator.socialModuleProfileId;
+  const authorView = await profileApi.authorFindById({ host, id: profileId });
+  expect(authorView?.articles.map(({ id }) => id)).toEqual([publication.id]);
+  expect(JSON.stringify(authorView)).not.toContain(marker);
+  expect(authorView).not.toHaveProperty("slug");
+  expect(
+    await profileApi.authorFindById({
+      host,
+      id: other.socialModuleProfileId,
+    }),
+  ).toBeNull();
+  const authorQuery = new URLSearchParams({
+    url: "/ru" + authorDirectoryPath + "/" + profileId,
+  });
+  for (const options of [undefined, creator.options, other.options]) {
+    const authorSeo = await fetch(
+      host + pageRoute + "/seo?" + authorQuery,
+      options,
+    );
+    expect(authorSeo.status).toBe(200);
+    const seo = await authorSeo.json();
+    expect(seo.data.page.routeParams["social.profiles.id"]).toBe(profileId);
+    expect(seo.data.metadata.title).toContain(authorView?.title?.en);
+    expect(JSON.stringify(seo)).not.toContain(marker);
+  }
+  expect((await fetch(host + profileRoute + "/" + profileId)).status).toBe(403);
   const publicArticle = await fetch(
     host + "/api/blog/articles/" + publication.id,
   );

@@ -5,16 +5,12 @@ import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/website-builder/models/widget/backend/repository/database";
 import { protectedTextWidgetVariant } from "@sps/website-builder/models/widget/sdk/model";
-import type { IProtectedWidgetGuard, Repository } from "../../repository";
+import type { Repository } from "../../repository";
 
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   declare repository: Repository;
-
-  configureProtectedWidgetGuard(guard: IProtectedWidgetGuard) {
-    this.repository.protectedWidgetGuard = guard;
-  }
 
   findProtectedByIds(ids: string[]) {
     return this.repository.findProtectedByIds(ids);
@@ -31,10 +27,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     data: Pick<typeof Table.$inferInsert, "title" | "description">,
   ) {
     return this.repository.updateProtectedText(id, data);
-  }
-
-  markProtectedText(ids: string[]) {
-    return this.repository.markProtectedText(ids);
   }
 
   protected override insert(data: Record<string, unknown>) {

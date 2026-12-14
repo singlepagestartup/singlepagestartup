@@ -21,11 +21,11 @@ Widgets store reusable content blocks (text, media, structured sections) for bui
 ## Protected text
 
 `content-protected-rich` stores a localized title and rich text for a protected
-placement. Its renderer consumes authorized props. Ordinary Widget reads,
-counts, writes and dumps exclude protected rows. The higher module registers
-a placement predicate for historical rows and marks them before removing a
-private placement during Article deletion. Generic Widget routes cannot
-convert a public Widget to this variant. Create the block in its owning editor.
+placement. Its renderer consumes authorized props. The Widget repository uses
+the saved variant to exclude protected Widgets from ordinary reads, counts,
+writes and dumps. Standard seeds skip snapshots with this variant. Create and
+edit the block through its owning editor. The Widget stays protected after a
+placement is removed or its Article is deleted.
 
 This protection covers the text stored on the Widget. Referenced resources
 keep their own access rules. Use private File Storage for video and downloads.

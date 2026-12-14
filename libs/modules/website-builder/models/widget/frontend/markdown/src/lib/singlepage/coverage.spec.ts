@@ -14,7 +14,10 @@ import { variants as buttonsArrayVariants } from "@sps/website-builder/models/bu
 import { content as feature } from "@sps/website-builder/models/feature/frontend/markdown/src/lib/singlepage/variants";
 import { variants as featureVariants } from "@sps/website-builder/models/feature/sdk/model";
 import { content as widget } from "./variants";
-import { variants as widgetVariants } from "@sps/website-builder/models/widget/sdk/model";
+import {
+  protectedTextWidgetVariant,
+  variants as widgetVariants,
+} from "@sps/website-builder/models/widget/sdk/model";
 import type {
   IContentModel,
   IMarkdownModelOverride,
@@ -108,8 +111,12 @@ const coverage: IModelCoverage[] = [
     model: "widget",
     sdkVariants: widgetVariants,
     markdown: widget,
-    // These screens depend on private account or conversation state.
-    exclusions: ["content-social-chat-default", "content-wallet-accounts"],
+    // These variants require authorized data.
+    exclusions: [
+      protectedTextWidgetVariant,
+      "content-social-chat-default",
+      "content-wallet-accounts",
+    ],
   },
 ];
 
