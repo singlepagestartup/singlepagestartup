@@ -123,7 +123,20 @@ function fixture() {
   const products = repository("article-product");
   const files = repository("file");
   const fileOwners = repository("file-owner");
-  const filePlacements = repository("file-placement");
+  const filePlacementRepository = repository("file-placement");
+  const filePlacements = {
+    ...filePlacementRepository,
+    privatePlacements: jest.fn(async (articleId: string) =>
+      filePlacementRepository.rows.filter(
+        (row) => row.articleId === articleId && row.variant === "private",
+      ),
+    ),
+    placementsForFiles: jest.fn(async (ids: string[]) =>
+      filePlacementRepository.rows.filter((row) =>
+        ids.includes(row.fileStorageModuleFileId),
+      ),
+    ),
+  };
   const widgets = {
     ...repository("widget"),
     privatePlacements: jest.fn(async (articleId) =>

@@ -14,6 +14,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.appAssembly.getOrCreate(createModules);
   }
 
+  privatePlacements(articleId: string, fileId?: string) {
+    return this.repository.privatePlacements(articleId, fileId);
+  }
+
+  placementsForFiles(fileIds: string[]) {
+    return this.repository.placementsForFiles(fileIds);
+  }
+
   isPublicationAttachment(fileId: string) {
     return this.repository.isPublicationAttachment(fileId);
   }

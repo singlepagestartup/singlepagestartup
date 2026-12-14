@@ -23,7 +23,11 @@ interface IMessageReadScope {
 }
 
 export class Service {
-  constructor(readonly service: SubjectServiceDependencies<"repository">) {}
+  constructor(
+    readonly service: SubjectServiceDependencies<
+      "repository" | "placedOrderSupport"
+    >,
+  ) {}
 
   async editable(input: {
     chatId: string;

@@ -29,6 +29,7 @@ interface IConstructorProps {
     | "customerWork"
     | "socialModuleChatLifecycleAssertSubjectOwnsChat"
     | "orderWork"
+    | "placedOrderSupport"
     | "protectedContent"
   >;
 }
@@ -311,6 +312,14 @@ export class Service {
       const discussion = await this.discussion(subjectId, orderId);
       if (discussion) {
         order.discussion = discussion;
+      } else {
+        const scope = { subjectId, orderId };
+        const support = await service.placedOrderSupport.existing(scope);
+        if (support) {
+          order.discussion = support;
+        } else if (await service.placedOrderSupport.canOpen(scope)) {
+          order.canOpenOrderSupport = true;
+        }
       }
     }
     return details;

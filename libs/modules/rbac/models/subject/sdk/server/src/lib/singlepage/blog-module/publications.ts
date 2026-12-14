@@ -37,7 +37,7 @@ async function request<T>(
   data?: unknown,
 ): Promise<T> {
   const headers = new Headers(options?.headers);
-  let body: BodyInit | undefined;
+  let body: FormData | string | undefined;
   if (data instanceof FormData) {
     headers.delete("Content-Type");
     body = data;

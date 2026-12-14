@@ -16,6 +16,7 @@ export interface IExecuteProps {
 interface IConstructorProps {
   service: SubjectServiceDependencies<
     | "ecommerceModuleOrderPurchasePayments"
+    | "ecommerceModuleOrderCanCancelLocalRenewal"
     | "ecommerceModuleOrderWalletRenewalStatus"
     | "orderWork"
   >;
@@ -224,6 +225,14 @@ export class Service {
         });
         canCancelWalletRenewal = status.canCancel;
       }
+      const canCancelSubscriptionRenewal =
+        canCancelWalletRenewal ||
+        (!walletSubscriptions.has(order.id) &&
+          Boolean(order.subscriptionPeriodInvoiceId) &&
+          (await service.ecommerceModuleOrderCanCancelLocalRenewal(
+            subjectId,
+            order,
+          )));
       purchases.push({
         ...order,
         purchaseDetails: {
@@ -236,6 +245,9 @@ export class Service {
             retryableIds.has(order.id) &&
             !closedOfferOrders.has(order.id),
           ...(canCancelWalletRenewal ? { canCancelWalletRenewal: true } : {}),
+          ...(canCancelSubscriptionRenewal
+            ? { canCancelSubscriptionRenewal: true }
+            : {}),
           ...(nextBySource.has(order.id)
             ? { nextPeriod: nextBySource.get(order.id) }
             : {}),

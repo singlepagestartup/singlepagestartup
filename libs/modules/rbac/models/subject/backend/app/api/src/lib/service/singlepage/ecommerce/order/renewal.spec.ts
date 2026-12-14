@@ -107,6 +107,9 @@ function fixture(provider = "stripe") {
             ),
           },
           paymentIntent: {
+            settlesRenewalOnCheckout: jest.fn(
+              ({ provider }: { provider: string }) => provider === "dummy",
+            ),
             schedulesSubscriptionPayments: jest.fn(
               ({ provider }: { provider: string }) => provider === "stripe",
             ),
@@ -145,6 +148,7 @@ function fixture(provider = "stripe") {
     next,
     intent,
     service,
+    repository,
     proceed,
     operation: new Service({ service, repository, proceed }),
     setLinks: (links: any[]) => {
@@ -152,6 +156,199 @@ function fixture(provider = "stripe") {
     },
   };
 }
+
+function localRenewalFixture(provider = "dummy") {
+  const f = fixture(provider);
+  f.source.subscriptionPeriodStartsAt = new Date(Date.now() - 86_400_000);
+  f.source.subscriptionScheduledEndsAt = null;
+  f.next.subscriptionSourceInvoiceId = f.source.subscriptionPeriodInvoiceId;
+  const owners = jest.fn(async ({ params }) => [
+    { subjectId: "buyer", ecommerceModuleOrderId: params.filters.and[0].value },
+  ]);
+  f.service.module = { subjectsToEcommerceModuleOrders: { find: owners } };
+  const order = f.service.modules.ecommerce.order;
+  order.walletSettlement = { paidPurchase: jest.fn().mockResolvedValue(null) };
+  order.update.mockImplementation(async ({ id, data }) => {
+    const target = id === f.source.id ? f.source : f.next;
+    return Object.assign(target, data);
+  });
+  return { ...f, order, owners };
+}
+
+it("cancels the buyer's locally renewed subscription while preserving its paid period", async () => {
+  const f = localRenewalFixture();
+  const props = { subjectId: "buyer", orderId: f.source.id };
+  const paidWindow = [
+    f.source.subscriptionPeriodStartsAt,
+    f.source.subscriptionPeriodEndsAt,
+    f.source.subscriptionPeriodInvoiceId,
+  ];
+  await expect(
+    f.operation.canCancelLocalRenewal("buyer", f.source),
+  ).resolves.toBe(true);
+  await expect(f.operation.cancelRenewal(props)).resolves.toEqual({
+    orderId: props.orderId,
+  });
+  expect(f.repository.withSubjectLock).toHaveBeenCalledWith(
+    { subjectId: "buyer" },
+    expect.any(Function),
+  );
+  expect(f.order.lockForLifecycle.mock.calls).toEqual([
+    [{ id: f.source.id }],
+    [{ id: f.next.id }],
+  ]);
+  expect(f.order.update.mock.calls).toEqual([
+    [{ id: f.source.id, data: { status: "requested_cancelation" } }],
+    [{ id: f.next.id, data: { type: "history", status: "canceled" } }],
+  ]);
+  expect([
+    f.source.subscriptionPeriodStartsAt,
+    f.source.subscriptionPeriodEndsAt,
+    f.source.subscriptionPeriodInvoiceId,
+  ]).toEqual(paidWindow);
+  await expect(
+    f.operation.canCancelLocalRenewal("buyer", f.source),
+  ).resolves.toBe(false);
+  await expect(f.operation.cancelRenewal(props)).resolves.toEqual({
+    orderId: props.orderId,
+  });
+  await expect(f.operation.execute(props)).resolves.toEqual({});
+  expect(f.order.update).toHaveBeenCalledTimes(2);
+  expect(f.service.ecommerceOrderCheckout).not.toHaveBeenCalled();
+});
+
+it.each(["foreign order", "shared order", "managed by Stripe"])(
+  "does not offer or execute local cancellation for a %s",
+  async (scope) => {
+    const f = localRenewalFixture(
+      scope === "managed by Stripe" ? "stripe" : "dummy",
+    );
+    if (scope === "shared order") {
+      f.owners.mockResolvedValue([
+        { subjectId: "buyer", ecommerceModuleOrderId: f.source.id },
+        { subjectId: "another-buyer", ecommerceModuleOrderId: f.source.id },
+      ]);
+    }
+    const subjectId = scope === "foreign order" ? "another-buyer" : "buyer";
+    await expect(
+      f.operation.canCancelLocalRenewal(subjectId, f.source),
+    ).resolves.toBe(false);
+    await expect(
+      f.operation.cancelRenewal({ subjectId, orderId: f.source.id }),
+    ).rejects.toThrow("Subscription renewal is unavailable to the subject");
+    expect(f.order.update).not.toHaveBeenCalled();
+    expect(f.order.stopSubscriptionRenewal).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["stripe", "payselection", "telegram-star", "unknown"])(
+  "does not advertise automatic renewal for a manual %s checkout",
+  async (provider) => {
+    const f = localRenewalFixture(provider);
+    f.intent.type = "one_off";
+    await expect(
+      f.operation.canCancelLocalRenewal("buyer", f.source),
+    ).resolves.toBe(false);
+    await expect(
+      f.operation.cancelRenewal({ subjectId: "buyer", orderId: f.source.id }),
+    ).rejects.toThrow("Subscription renewal is unavailable");
+    expect(f.order.update).not.toHaveBeenCalled();
+  },
+);
+
+it("locks an unpaid successor's payment before canceling it and voiding its invoice", async () => {
+  const f = localRenewalFixture();
+  const attempt = {
+    id: "next-intent",
+    status: "requires_payment_method",
+    checkoutProvider: "dummy",
+    checkoutDispatchState: "prepared",
+  };
+  f.next.status = "paying";
+  f.setLinks([{ billingModulePaymentIntentId: attempt.id }]);
+  const payment = f.order.paymentIntent;
+  payment.findById.mockImplementation(async ({ id }) =>
+    id === attempt.id ? attempt : f.intent,
+  );
+  payment.update = jest.fn();
+  const withPaymentIntentLocks = jest.fn(async (_ids, run) => {
+    expect(f.order.lockForLifecycle).toHaveBeenCalledWith({ id: f.next.id });
+    return run();
+  });
+  payment.repository = { withPaymentIntentLocks };
+  const billing = f.service.modules.billing;
+  billing.paymentIntentsToInvoices.find.mockImplementation(
+    async ({ params }) => {
+      if (params.filters.and[0].value === attempt.id) {
+        return [{ paymentIntentId: attempt.id, invoiceId: "next-invoice" }];
+      }
+      return [{ paymentIntentId: f.intent.id, invoiceId: "paid" }];
+    },
+  );
+  billing.invoice.findById.mockImplementation(async ({ id }) => ({
+    id,
+    status: id === "paid" ? "paid" : "open",
+    provider: "dummy",
+  }));
+  await f.operation.cancelRenewal({ subjectId: "buyer", orderId: f.source.id });
+  expect(withPaymentIntentLocks).toHaveBeenCalledWith(
+    [attempt.id],
+    expect.any(Function),
+  );
+  expect(payment.update).toHaveBeenCalledWith({
+    id: attempt.id,
+    data: { status: "canceled" },
+  });
+  expect(billing.invoice.update).toHaveBeenCalledWith({
+    id: "next-invoice",
+    data: { status: "void" },
+  });
+});
+
+it.each([
+  ["dummy", "requested_cancelation"],
+  ["stripe", "delivering"],
+])("preserves a paid successor period from %s", async (provider, status) => {
+  const f = localRenewalFixture();
+  const attempt = {
+    id: "next-intent",
+    status: "succeeded",
+    type: "subscription",
+    checkoutProvider: provider,
+  };
+  const date = f.source.subscriptionPeriodEndsAt;
+  f.next.type = "history";
+  f.next.status = "delivering";
+  f.next.subscriptionPeriodInvoiceId = "next-invoice";
+  f.next.subscriptionPeriodEndsAt = date;
+  f.setLinks([{ billingModulePaymentIntentId: attempt.id }]);
+  const payment = f.order.paymentIntent;
+  payment.findById.mockImplementation(async ({ id }) =>
+    id === attempt.id ? attempt : f.intent,
+  );
+  const billing = f.service.modules.billing;
+  billing.paymentIntentsToInvoices.find.mockImplementation(
+    async ({ params }) => {
+      if (params.filters.and[0].value === "next-invoice") {
+        return [{ paymentIntentId: attempt.id, invoiceId: "next-invoice" }];
+      }
+      return [{ paymentIntentId: f.intent.id, invoiceId: "paid" }];
+    },
+  );
+  billing.invoice.findById.mockImplementation(async ({ id }) => ({
+    id,
+    status: "paid",
+    provider: id === "paid" ? "dummy" : provider,
+  }));
+  await f.operation.cancelRenewal({ subjectId: "buyer", orderId: f.source.id });
+  expect(f.next).toMatchObject({
+    subscriptionPeriodInvoiceId: "next-invoice",
+    subscriptionPeriodEndsAt: date,
+    status,
+  });
+  expect(billing.invoice.update).not.toHaveBeenCalled();
+  expect(f.order.stopSubscriptionRenewal).not.toHaveBeenCalled();
+});
 
 function walletFixture() {
   const f = fixture("wallet");

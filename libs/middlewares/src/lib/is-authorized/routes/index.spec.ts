@@ -103,6 +103,22 @@ describe("is-authorized allowed routes", () => {
     }
   });
 
+  it("resolves author, private placement and support operations through RBAC Permission", () => {
+    const subjects = "/api/rbac/subjects";
+    const profile = `${subjects}/${uuid}/social-module/profiles/${uuid}`;
+    for (const [path, method] of [
+      [`${subjects}/me/blog-module/articles/${uuid}/private-files`, "GET"],
+      [`${subjects}/blog-module/articles/${uuid}/private-files`, "POST"],
+      [`${subjects}/blog-module/articles/${uuid}/private-widgets`, "POST"],
+      [`${subjects}/${uuid}/blog-module/publications`, "GET"],
+      [`${profile}/publication-products`, "POST"],
+      [`${profile}/publications/${uuid}`, "PATCH"],
+      [`${subjects}/${uuid}/ecommerce-module/orders/${uuid}/support`, "POST"],
+    ]) {
+      expect(matcher.matches(path, method)).toBe(false);
+    }
+  });
+
   it("allows the Host read routes", () => {
     for (const suffix of ["", "/", "/count", `/${uuid}`]) {
       expect(matcher.matches(`/api/host/widgets${suffix}`, "GET")).toBe(true);

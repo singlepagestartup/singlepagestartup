@@ -1,3 +1,4 @@
+import { OrderSupport } from "./OrderSupport";
 import { WalletPayments } from "../../WalletPayments";
 import { OrderCheckoutDetails } from "./OrderCheckoutDetails";
 import { OrderResultKnowledge } from "./OrderResultKnowledge";
@@ -26,7 +27,10 @@ export function Component(props: IComponentPropsExtended) {
             />
             <WalletRenewal
               key={order.id}
-              enabled={order.purchaseDetails?.canCancelWalletRenewal === true}
+              enabled={
+                order.purchaseDetails?.canCancelSubscriptionRenewal === true ||
+                order.purchaseDetails?.canCancelWalletRenewal === true
+              }
               scheduled={
                 order.purchaseDetails?.nextPeriod?.automaticWalletPayment
               }
@@ -53,6 +57,14 @@ export function Component(props: IComponentPropsExtended) {
           />
           {discussion ? (
             props.renderDiscussion(discussion)
+          ) : order.customerDetails?.canOpenOrderSupport ? (
+            <OrderSupport
+              key={order.id}
+              subjectId={props.subjectId}
+              orderId={order.id}
+              language={props.language}
+              renderDiscussion={props.renderDiscussion}
+            />
           ) : (
             <p className="text-sm text-muted-foreground">
               {ru

@@ -1,8 +1,10 @@
+import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 import { TelegramMessageDelivery } from "../../../../../../../../service/singlepage/telegram/message-delivery";
 import { Service as AudioTranscriptionService } from "../../../../../../../../service/startup/social-module/chat/audio-transcription";
 import { Service as ChatAttachments } from "../../../../../../../../service/startup/social-module/chat/attachments";
 import { Service as ChatMessages } from "../../../../../../../../service/startup/social-module/chat/messages";
 import {
+  PRIVATE_RESPONSE_CONTEXT_KEY,
   RBAC_JWT_SECRET,
   RBAC_SECRET_KEY,
   assertSupportedAiChatAttachments,
@@ -258,6 +260,33 @@ export class Handler {
         chatId: socialModuleChatId,
         threadId: socialModuleThreadId,
       };
+      if (chat?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+        c.set(PRIVATE_RESPONSE_CONTEXT_KEY, true);
+        const result = await this.service.placedOrderSupport.send({
+          ...attachmentScope,
+          text: parsedBody.data?.description,
+          sourceSystemId,
+          files,
+          hasUnsupportedOptions: Boolean(attachedProduct || providerSelection),
+        });
+        c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
+        if (!result.privateAttachments) {
+          return this.existingMessageResponse(
+            c,
+            result.message,
+            attachmentScope,
+            chat.variant,
+          );
+        }
+        return c.json({
+          data: {
+            ...result.message,
+            authorProfileIds: [socialModuleProfileId],
+            attachments: [],
+            privateAttachments: result.privateAttachments,
+          },
+        });
+      }
       if (sourceSystemId) {
         const existingMessage = await this.findExistingBySourceSystemId({
           sourceSystemId,
@@ -544,7 +573,10 @@ export class Handler {
     },
     chatVariant?: string,
   ) {
-    if (chatVariant === "default") {
+    if (
+      chatVariant === "default" ||
+      chatVariant === PLACED_ORDER_SUPPORT_CHAT_VARIANT
+    ) {
       const privateAttachments = await new ChatMessages(
         this.service,
       ).privateAttachmentDescriptions(scope, message);

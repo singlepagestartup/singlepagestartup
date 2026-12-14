@@ -355,7 +355,7 @@ export class AccountOrders {
         };
       }
       case "cancelSubscriptionRenewal":
-        return this.subject.ecommerceModuleOrderCancelWalletRenewal({
+        return this.subject.ecommerceModuleOrderCancelSubscriptionRenewal({
           subjectId: actorId,
           orderId: c.orderId,
         });

@@ -3,6 +3,89 @@ import { Service } from "./index";
 import type { Service as Subject } from "../../../index";
 import { Service as PersonalSources } from "../../../social-module/profile/knowledge/personal";
 
+it("reads standard receipts from the private files linked to a solely owned order", async () => {
+  const owners = jest.fn().mockResolvedValue([{ subjectId: "buyer" }]);
+  const receipts = jest
+    .fn()
+    .mockResolvedValue([
+      { fileStorageModuleFileId: "receipt" },
+      { fileStorageModuleFileId: "missing" },
+    ]);
+  const withLifecycleLock = jest.fn();
+  const hasGrant = jest.fn().mockResolvedValue(false);
+  const file = {
+    id: "receipt",
+    privateDigest: "stored-digest",
+    mimeType: "image/png",
+    size: 7,
+  };
+  const metadataByIds = jest.fn().mockResolvedValue([file]);
+  const findById = jest.fn(({ id }) =>
+    Promise.resolve(id === file.id ? file : null),
+  );
+  const service = new Service({
+    ecommerceModuleOrderAssertAccess: jest.fn(),
+    protectedContent: { hasGrant },
+    module: { subjectsToEcommerceModuleOrders: { find: owners } },
+    modules: {
+      ecommerce: {
+        order: {
+          work: { findByOrder: jest.fn().mockResolvedValue(null) },
+          repository: { withLifecycleLock },
+        },
+        ordersToFileStorageModuleFiles: { find: receipts },
+      },
+      fileStorage: { file: { privateContent: { metadataByIds, findById } } },
+    },
+  } as unknown as Subject);
+
+  await expect(service.publishedReceipts("buyer", "order")).resolves.toEqual([
+    {
+      id: "receipt",
+      path: "/api/rbac/subjects/buyer/ecommerce-module/orders/order/work/artifacts/receipt",
+    },
+  ]);
+  expect(metadataByIds).toHaveBeenCalledWith(["receipt", "missing"]);
+  expect(receipts).toHaveBeenCalledWith({
+    params: {
+      filters: {
+        and: [
+          { column: "orderId", method: "eq", value: "order" },
+          { column: "variant", method: "eq", value: "receipt-private" },
+        ],
+      },
+    },
+  });
+  await expect(
+    service.artifact("buyer", "order", "receipt", "GET"),
+  ).resolves.toEqual(file);
+  await expect(
+    service.artifact("buyer", "order", "missing", "HEAD"),
+  ).rejects.toThrow("Order artifact does not exist");
+
+  findById.mockClear();
+  hasGrant.mockResolvedValue(true);
+  await expect(
+    service.publishedReceipts("another-buyer", "order"),
+  ).resolves.toEqual([]);
+  await expect(
+    service.artifact("another-buyer", "order", "receipt", "GET"),
+  ).rejects.toThrow("Order artifact does not exist");
+  owners.mockResolvedValue([
+    { subjectId: "buyer" },
+    { subjectId: "another-buyer" },
+  ]);
+  await expect(service.publishedReceipts("buyer", "order")).resolves.toEqual(
+    [],
+  );
+  await expect(
+    service.artifact("buyer", "order", "receipt", "GET"),
+  ).rejects.toThrow("Order artifact does not exist");
+  expect(findById).not.toHaveBeenCalled();
+  expect(hasGrant).not.toHaveBeenCalled();
+  expect(withLifecycleLock).not.toHaveBeenCalled();
+});
+
 it("links both order result files to the assignee within the order transaction", async () => {
   const task = {
     orderId: "order",

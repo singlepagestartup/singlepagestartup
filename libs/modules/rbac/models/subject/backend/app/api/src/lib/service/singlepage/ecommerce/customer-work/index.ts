@@ -134,6 +134,7 @@ import {
 import { OrderChatCheckout } from "./checkout";
 import { readOrderPdfText } from "../order/work/utils";
 import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
+import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 import {
   Service as CustomerDelivery,
   telegramCustomerWorkDestination,
@@ -1357,6 +1358,17 @@ export class Service {
     >();
     const ordinary: typeof chats = [];
     for (const chat of chats) {
+      if (chat.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+        if (
+          await this.subject.placedOrderSupport.canRead({
+            subjectId,
+            chatId: chat.id,
+          })
+        ) {
+          access.set(chat.id, "ordinary");
+        }
+        continue;
+      }
       if (chat.variant !== STORE_EMPLOYEE_CHAT_VARIANT) {
         ordinary.push(chat);
         continue;
@@ -1442,6 +1454,7 @@ export class Service {
     subjectId,
     chatId,
     threadId,
+    viewerProfileId,
     edit,
     targetProfileId,
     settingsOperation,
@@ -1449,6 +1462,7 @@ export class Service {
     subjectId: string;
     chatId: string;
     threadId?: string;
+    viewerProfileId?: string;
     edit: boolean;
     targetProfileId?: string;
     settingsOperation?: string;
@@ -1456,6 +1470,29 @@ export class Service {
     const chat = await this.social.chat.findById({ id: chatId });
     if (!chat) {
       throw new Error("Not Found error. Chat is unavailable");
+    }
+    if (chat.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+      if (
+        !(await this.subject.placedOrderSupport.canRead({
+          subjectId,
+          chatId,
+          threadId,
+          profileId: viewerProfileId,
+        }))
+      ) {
+        throw new Error("Not Found error. Order support is unavailable");
+      }
+      if (edit || settingsOperation === "members") {
+        throw new Error(
+          "Forbidden error. Order support chat settings cannot be changed",
+        );
+      }
+      if (targetProfileId && targetProfileId !== viewerProfileId) {
+        throw new Error(
+          "Not Found error. This profile is unavailable in order support",
+        );
+      }
+      return { staff: false, taskChatScope: null, isPlacedOrderSupport: true };
     }
     if (threadId) {
       const support = await this.orderSupport.taskForThread(threadId, chatId);

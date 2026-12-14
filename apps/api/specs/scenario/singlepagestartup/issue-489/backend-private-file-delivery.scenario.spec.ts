@@ -201,6 +201,12 @@ function fixtures() {
         if (storedDigest) {
           await files.privateContent.delete({ id });
           expect(await files.privateContent.metadataByIds([id])).toEqual([]);
+          // The File foreign key removes private placements. Public reads hide them even before cleanup.
+          expect(
+            await subject.modules.blog.articlesToFileStorageModuleFiles.placementsForFiles(
+              [id],
+            ),
+          ).toEqual([]);
           await expect(
             new PrivateDirectory().read(id, digest, png.length),
           ).rejects.toMatchObject({ code: "ENOENT" });
@@ -773,11 +779,6 @@ it("lets an active Blog administrator manage private files and exact read permis
     }
   };
   const cleanupArticleFile = async (id: string) => {
-    const byFile = only("fileStorageModuleFileId", id);
-    for (const placement of await placements.find(byFile)) {
-      await removeRow(placements, placement.id);
-    }
-    expect(await placements.find(byFile)).toEqual([]);
     for (const entry of await permissionsForFile(id)) {
       const byPermission = only("permissionId", entry.id);
       for (const assignment of await rolesToPermissions.find(byPermission)) {
@@ -919,7 +920,10 @@ it("lets an active Blog administrator manage private files and exact read permis
         ...adminRequest,
       }),
     ).resolves.toEqual(safeMetadata);
-    expect(await placements.find(only("articleId", savedLesson.id))).toEqual([
+    expect(await placements.find(only("articleId", savedLesson.id))).toEqual(
+      [],
+    );
+    expect(await placements.privatePlacements(savedLesson.id)).toEqual([
       expect.objectContaining({
         fileStorageModuleFileId: id,
         orderIndex,
@@ -1075,9 +1079,9 @@ it("lets an active Blog administrator manage private files and exact read permis
         throw new Error("The transaction did not create its private File");
       rolledBackFileId = saved.id;
       await expectStoredGrants(saved.id, [firstRole.id]);
-      expect(
-        await placements.find(only("fileStorageModuleFileId", saved.id)),
-      ).toEqual([expect.objectContaining({ articleId: first.id })]);
+      expect(await placements.placementsForFiles([saved.id])).toEqual([
+        expect.objectContaining({ articleId: first.id }),
+      ]);
       expect(
         await new PrivateDirectory().read(saved.id, digest, png.length),
       ).toEqual(png);
@@ -1088,9 +1092,7 @@ it("lets an active Blog administrator manage private files and exact read permis
     [],
   );
   expect(await permissionsForFile(rolledBackFileId)).toEqual([]);
-  expect(
-    await placements.find(only("fileStorageModuleFileId", rolledBackFileId)),
-  ).toEqual([]);
+  expect(await placements.placementsForFiles([rolledBackFileId])).toEqual([]);
   await expect(
     new PrivateDirectory().read(rolledBackFileId, digest, png.length),
   ).rejects.toMatchObject({ code: "ENOENT" });

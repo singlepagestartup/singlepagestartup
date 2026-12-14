@@ -92,6 +92,7 @@ import { Handler as EcommerceModuleProductIdCheckout } from "./ecommerce-module/
 import { Handler as EcommerceModuleOrderCheckout } from "./ecommerce-module/order/checkout";
 
 import { Handler as CrmModuleFromRequestCreate } from "./crm-module/from/request/create";
+import { Handler as OrderSupport } from "./ecommerce-module/order/id/support";
 import { Handler as OrderWork } from "./ecommerce-module/order/id/work";
 import { Handler as CrmWorkspace } from "./crm-module/workspace";
 
@@ -176,6 +177,13 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         Boolean(
           (await this.service.authenticationMe({ subjectId }))?.authenticated,
         ),
+    });
+    const signedInCurrentSubject = new RequestSignedInSubject().init({
+      allowCurrentSubject: true,
+      getSubjectId: (token) =>
+        this.service.protectedContent.currentSubjectId(token),
+      isAuthenticated: async (id, current) =>
+        current && this.service.protectedContent.isAuthenticated(id, current),
     });
     const crmSignedInSubject = signedInSubject;
     const profilePath = "/:id/social-module/profiles/:profileId";
@@ -327,6 +335,13 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       "/:id/social-module/chats/:socialModuleChatId/threads/:socialModuleThreadId/read";
     const routes: Parameters<typeof this.bindHttpRoutes>[0] = [
       ...orderWorkRoutes,
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/orders/:orderId/support",
+        handler: (c: Context) =>
+          new OrderSupport(this.service.placedOrderSupport).execute(c),
+        middlewares: [signedInSubject],
+      },
       ...(["GET", "HEAD"] as const).map((method) => ({
         method,
         path: "/:id/file-storage-module/files/:fileId/content",
@@ -624,24 +639,21 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "GET",
+        path: "/:id/blog-module/articles/:articleId/private-files",
+        handler: (c: Context) =>
+          new BlogArticlePrivateFiles(
+            this.service.blogArticlePrivateFiles,
+          ).read(c),
+        middlewares: [signedInCurrentSubject],
+      },
+      {
+        method: "GET",
         path: "/:id/blog-module/articles/:articleId/private-widgets",
         handler: (c: Context) =>
           new BlogArticlePrivateWidgets(
             this.service.blogArticlePrivateWidgets,
           ).read(c),
-        middlewares: [
-          new RequestSignedInSubject().init({
-            allowCurrentSubject: true,
-            getSubjectId: (token) =>
-              this.service.protectedContent.currentSubjectId(token),
-            isAuthenticated: async (id, current) =>
-              current &&
-              (await this.service.protectedContent.isAuthenticated(
-                id,
-                current,
-              )),
-          }),
-        ],
+        middlewares: [signedInCurrentSubject],
       },
       ...(["GET", "POST"] as const).map((method) => ({
         method,

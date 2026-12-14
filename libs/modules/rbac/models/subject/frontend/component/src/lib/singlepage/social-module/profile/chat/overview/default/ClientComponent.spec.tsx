@@ -195,6 +195,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => {
         };
       },
       socialModuleChatFindByIdAgentSubjectSearch: empty,
+      socialModuleChatFindByIdThreadPresence: () => ({ data: undefined }),
       socialModuleChatFindByIdThreadFind: (props: unknown) => {
         mockFindThreads(props);
         return {
@@ -309,10 +310,11 @@ it("keeps the order discussion selected on the chat URL and opens authorized sup
 
 const employeePath = "/en/ecommerce/stores/shop/employees/employee";
 const employee = {
+  ...mockProfile,
   id: "employee-profile",
   title: { en: "Alice" },
   variant: "artificial-intelligence",
-} as IComponentPropsExtended["socialModuleProfile"];
+} satisfies IComponentPropsExtended["socialModuleProfile"];
 const employeeChat = {
   ...mockChat,
   variant: "store-employee",
@@ -441,6 +443,28 @@ it("opens staff thread settings from the Social sidebar and creates a named topi
       scroll: false,
     }),
   );
+});
+
+it("shows the seller conversation without settings or thread creation", () => {
+  render(
+    <Component
+      isServer={false}
+      variant="social-module-profile-chat-overview-default"
+      data={mockSubject}
+      language="en"
+      socialModuleProfile={mockProfile}
+      socialModuleChatId={employeeChat.id}
+      socialModuleChat={{
+        ...employeeChat,
+        variant: "order-support",
+        canManageChat: true,
+      }}
+      socialModuleThreadId={defaultThread.id}
+    />,
+  );
+  expect(screen.getByTestId("conversation").textContent).toBe("General");
+  expect(screen.queryByRole("button", { name: "Chat settings" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "New thread" })).toBeNull();
 });
 
 it("keeps staff chat tools out of customer order conversations", () => {

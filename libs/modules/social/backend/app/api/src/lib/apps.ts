@@ -3,6 +3,7 @@ import { serviceBootstrap as profilesToKnowledgeModuleSourcesToThreadsApp } from
 import { serviceBootstrap as profilesToKnowledgeModuleSourcesToEcommerceModuleStoresToProductsApp } from "@sps/social/relations/profiles-to-knowledge-module-sources-to-ecommerce-module-stores-to-products/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as profilesToKnowledgeModuleSourcesToEcommerceModuleStoresApp } from "@sps/social/relations/profiles-to-knowledge-module-sources-to-ecommerce-module-stores/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as chatsToCrmModuleTasks } from "@sps/social/relations/chats-to-crm-module-tasks/backend/app/api/src/lib/bootstrap";
+import { serviceBootstrap as chatsToEcommerceModuleOrders } from "@sps/social/relations/chats-to-ecommerce-module-orders/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as widgetsToWebsiteBuilderModuleWidgets } from "@sps/social/relations/widgets-to-website-builder-module-widgets/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as skillsToKnowledgeModuleSources } from "@sps/social/relations/skills-to-knowledge-module-sources/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as messagesToKnowledgeModuleSources } from "@sps/social/relations/messages-to-knowledge-module-sources/backend/app/api/src/lib/bootstrap";
@@ -86,6 +87,11 @@ export class Apps {
       type: "relation",
       route: "/chats-to-crm-module-tasks",
       app: createModuleChildApp(chatsToCrmModuleTasks, this.assembly),
+    });
+    this.apps.push({
+      type: "relation",
+      route: "/chats-to-ecommerce-module-orders",
+      app: createModuleChildApp(chatsToEcommerceModuleOrders, this.assembly),
     });
     this.apps.push({
       type: "relation",

@@ -5,7 +5,10 @@ import {
   type FindServiceProps,
   type IParseQueryMiddlewareGeneric,
 } from "@sps/shared-backend-api";
-import { getHttpErrorType } from "@sps/backend-utils";
+import { authorization, getHttpErrorType } from "@sps/backend-utils";
+import { RBAC_SECRET_KEY } from "@sps/shared-utils";
+import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
+import { PLACED_ORDER_SUPPORT_MESSAGE_VARIANT } from "@sps/social/models/message/sdk/model";
 
 export class Handler {
   service: Service;
@@ -24,6 +27,16 @@ export class Handler {
 
       if (!id) {
         throw new Error("Validation error. Invalid id, id is required.");
+      }
+
+      const operator = Boolean(
+        RBAC_SECRET_KEY && authorization(c) === RBAC_SECRET_KEY,
+      );
+      if (!operator) {
+        const chat = await this.service.findById({ id });
+        if (chat?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+          throw new Error("Not Found error. This chat is unavailable");
+        }
       }
 
       const chatsToMessages = await this.service.module.chatsToMessages.find({
@@ -70,7 +83,21 @@ export class Handler {
       };
 
       const messages = await this.service.module.message.find({
-        params: mergedParams,
+        params: operator
+          ? mergedParams
+          : {
+              ...mergedParams,
+              filters: {
+                and: [
+                  ...(mergedParams.filters?.and ?? []),
+                  {
+                    column: "variant",
+                    method: "ne",
+                    value: PLACED_ORDER_SUPPORT_MESSAGE_VARIANT,
+                  },
+                ],
+              },
+            },
       });
 
       return c.json({

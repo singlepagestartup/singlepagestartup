@@ -1,5 +1,8 @@
 {
   "en": {
+    "subscription-paid": "Subscription paid",
+    "subscription-revoked": "Access revoked",
+    "renewal-stopped": "Renewal off",
     "in-progress": "In progress",
     "awaiting-result": "Preparing the result",
     "awaiting-payment": "Awaiting payment",
@@ -26,6 +29,9 @@
     "unknown": "Unknown status"
   },
   "ru": {
+    "subscription-paid": "Подписка оплачена",
+    "subscription-revoked": "Доступ прекращён",
+    "renewal-stopped": "Продление отключено",
     "in-progress": "В работе",
     "awaiting-result": "Готовим результат",
     "awaiting-payment": "Ожидает оплаты",

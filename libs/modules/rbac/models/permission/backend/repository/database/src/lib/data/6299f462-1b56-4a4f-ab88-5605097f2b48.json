@@ -1,0 +1,9 @@
+{
+  "id": "6299f462-1b56-4a4f-ab88-5605097f2b48",
+  "createdAt": "2026-12-14T19:53:15.375Z",
+  "updatedAt": "2026-12-14T19:53:15.375Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "HEAD",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/publication-products"
+}

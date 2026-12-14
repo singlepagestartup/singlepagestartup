@@ -1,14 +1,26 @@
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
-import { DI, RESTController } from "@sps/shared-backend-api";
+import {
+  DI,
+  RESTController,
+  type IQueryBuilderFilter,
+} from "@sps/shared-backend-api";
 import { Table } from "@sps/social/models/chat/backend/repository/database";
 import { Context, Next } from "hono";
 import { Service } from "../../service";
 import { Handler as MessageFind } from "./message/find";
+import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 
 @injectable()
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
   service: Service;
+  protected override nonOperatorReadFilters: IQueryBuilderFilter[] = [
+    {
+      column: "variant",
+      method: "ne",
+      value: PLACED_ORDER_SUPPORT_CHAT_VARIANT,
+    },
+  ];
 
   constructor(@inject(DI.IService) service: Service) {
     super(service);

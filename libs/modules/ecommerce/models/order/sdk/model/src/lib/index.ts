@@ -56,6 +56,7 @@ export interface IPurchaseDetails {
   /** Whether the Subject may retry an unfinished payment by replacing the cart. */
   canRepeatPayment?: boolean;
   canPayNextPeriod?: boolean;
+  canCancelSubscriptionRenewal?: boolean;
   canCancelWalletRenewal?: boolean;
   nextPeriod?: {
     orderId: string;

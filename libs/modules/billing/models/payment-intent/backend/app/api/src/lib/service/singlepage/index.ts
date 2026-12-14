@@ -192,6 +192,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return props.provider === "stripe";
   }
 
+  /** Whether opening the next invoice settles it without another buyer action. */
+  settlesRenewalOnCheckout(props: { provider: string }): boolean {
+    return props.provider === "dummy";
+  }
+
   protected get settlement() {
     return new Settlement({ repository: this.repository, service: this });
   }

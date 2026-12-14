@@ -4,6 +4,7 @@ import type {
   IPrivateChatAttachment,
 } from "@sps/social/models/message/sdk/model";
 import type { IModel as MessageFile } from "@sps/social/relations/messages-to-file-storage-module-files/sdk/model";
+import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 import type { SubjectServiceDependencies } from "../../index";
 import { criteria, inIds } from "../../ecommerce/customer-work/utils";
 
@@ -31,7 +32,9 @@ interface IUpdateInput extends IChatScope {
 
 export class Service {
   constructor(
-    protected readonly subject: SubjectServiceDependencies<"repository">,
+    protected readonly subject: SubjectServiceDependencies<
+      "repository" | "placedOrderSupport"
+    >,
   ) {}
 
   // An unrecognized or missing chat must never switch to a public upload.
@@ -44,6 +47,10 @@ export class Service {
     return this.subject.repository.withChatSettingsLock(
       input.chatId,
       async () => {
+        const chat = await social.chat.findById({ id: input.chatId });
+        if (chat?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+          await this.subject.placedOrderSupport.assertCanSend(input);
+        }
         if (
           !(await this.hasMembership(input)) ||
           !(await this.isOrdinaryThread(input.chatId, input.threadId))
@@ -56,7 +63,13 @@ export class Service {
         }
 
         const { id: _messageId, ...data } = input.data;
-        const message = await social.message.create({ data });
+        const message =
+          chat?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT
+            ? await social.message.createPlacedOrderSupportMessage({
+                description: data.description ?? null,
+                sourceSystemId: data.sourceSystemId ?? undefined,
+              })
+            : await social.message.create({ data });
         await social.chatsToMessages.create({
           data: { messageId: message.id, chatId: input.chatId },
         });
@@ -167,8 +180,17 @@ export class Service {
     return this.hasMembership({ ...scope, subjectId });
   }
 
-  async hasMembership({ subjectId, chatId, profileId }: IChatScope) {
+  async hasMembership({ subjectId, chatId, profileId, threadId }: IChatScope) {
     const social = this.subject.modules.social;
+    const chat = await social.chat.findById({ id: chatId });
+    if (chat?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+      return this.subject.placedOrderSupport.canRead({
+        subjectId,
+        chatId,
+        profileId,
+        threadId,
+      });
+    }
     const owners =
       await this.subject.module.subjectsToSocialModuleProfiles.find(
         criteria({
@@ -206,7 +228,8 @@ export class Service {
     ]);
     const [placement] = placements;
     if (
-      chat?.variant !== "default" ||
+      !chat ||
+      !["default", PLACED_ORDER_SUPPORT_CHAT_VARIANT].includes(chat.variant) ||
       !thread ||
       !["default", "custom"].includes(thread.variant) ||
       placements.length !== 1 ||

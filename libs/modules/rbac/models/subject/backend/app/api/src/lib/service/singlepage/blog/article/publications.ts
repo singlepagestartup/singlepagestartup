@@ -262,9 +262,7 @@ export class Service {
       this.subject.module.subjectsToFileStorageModuleFiles.find(
         filter({ fileStorageModuleFileId: fileId }),
       ),
-      this.blog.articlesToFileStorageModuleFiles.find(
-        filter({ fileStorageModuleFileId: fileId }),
-      ),
+      this.blog.articlesToFileStorageModuleFiles.placementsForFiles([fileId]),
     ]);
     const [placement] = placements;
     if (
@@ -321,18 +319,17 @@ export class Service {
   }
 
   private async files(subjectId: string, articleId: string) {
-    const links = await this.blog.articlesToFileStorageModuleFiles.find(
-      filter({ articleId, variant: "private" }),
-    );
+    const links =
+      await this.blog.articlesToFileStorageModuleFiles.privatePlacements(
+        articleId,
+      );
     if (!links.length) return [];
     const fileIds = links.map((link) => link.fileStorageModuleFileId);
     const [owners, allPlacements, files] = await Promise.all([
       this.subject.module.subjectsToFileStorageModuleFiles.find(
         filter({ fileStorageModuleFileId: fileIds }),
       ),
-      this.blog.articlesToFileStorageModuleFiles.find(
-        filter({ fileStorageModuleFileId: fileIds }),
-      ),
+      this.blog.articlesToFileStorageModuleFiles.placementsForFiles(fileIds),
       this.subject.modules.fileStorage.file.privateContent.metadataByIds(
         fileIds,
       ),

@@ -2,7 +2,10 @@ import {
   localizedFieldHasValue,
   normalizeLocalizedField,
 } from "@sps/backend-utils";
-import type { IModel as Chat } from "@sps/social/models/chat/sdk/model";
+import {
+  type IModel as Chat,
+  PLACED_ORDER_SUPPORT_CHAT_VARIANT,
+} from "@sps/social/models/chat/sdk/model";
 import type { IModel as ChatFile } from "@sps/social/relations/chats-to-file-storage-module-files/sdk/model";
 import type { Service as Subject } from "../../index";
 
@@ -64,10 +67,12 @@ export class Service {
         );
       } else {
         settings = {
-          canManageChat: await this.subject.chatOwnership.isOwner(
-            input.subjectId,
-            chat.id,
-          ),
+          canManageChat:
+            chat.variant !== PLACED_ORDER_SUPPORT_CHAT_VARIANT &&
+            (await this.subject.chatOwnership.isOwner(
+              input.subjectId,
+              chat.id,
+            )),
         };
       }
       if (input.includeParticipants) {

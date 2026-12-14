@@ -7,6 +7,8 @@ import { moneyMinorUnits } from "@sps/backend-utils";
 import type { Service as Proceed } from "../proceed";
 import { WalletRenewal } from "./wallet";
 
+const renewableStatuses = ["delivering", "delivered", "expired"];
+
 export interface IExecuteProps {
   subjectId: string;
   orderId: string;
@@ -17,6 +19,13 @@ export interface IResult {
   requiresConfirmation?: boolean;
 }
 export type IRenewal = (props: IExecuteProps) => Promise<IResult>;
+type IPaymentIntent = NonNullable<
+  Awaited<
+    ReturnType<
+      SubjectServiceDependencies["modules"]["ecommerce"]["order"]["paymentIntent"]["findById"]
+    >
+  >
+>;
 interface IConstructorProps {
   repository: Pick<Repository, "withSubjectLock" | "withWalletLocks">;
   proceed: Pick<
@@ -42,7 +51,136 @@ export class Service {
     return this.wallet.status(props);
   }
 
-  async cancelWalletRenewal(props: IExecuteProps) {
+  async canCancelLocalRenewal(subjectId: string, source: IOrder) {
+    return (
+      !source.subscriptionRevokedAt &&
+      renewableStatuses.includes(source.status) &&
+      (await this.isLocallyRenewed(subjectId, source))
+    );
+  }
+
+  private providerSchedulesRenewal(
+    intent: IPaymentIntent,
+    provider?: string | null,
+  ) {
+    if (!provider) {
+      return false;
+    }
+    return (
+      this.dependencies.service.modules.ecommerce.order.paymentIntent.schedulesSubscriptionPayments(
+        { provider },
+      ) &&
+      (intent.type === "subscription" ||
+        typeof intent.checkoutMetadata?.providerContractPaymentIntentId ===
+          "string")
+    );
+  }
+
+  private async periodPayment(source: IOrder) {
+    if (!source.subscriptionPeriodInvoiceId) {
+      return;
+    }
+    const { ecommerce, billing } = this.dependencies.service.modules;
+    const invoiceId = source.subscriptionPeriodInvoiceId;
+    const [orderLinks, invoiceLinks] = await Promise.all([
+      this.paymentLinks(source.id),
+      billing.paymentIntentsToInvoices.find({
+        params: {
+          filters: {
+            and: [{ column: "invoiceId", method: "eq", value: invoiceId }],
+          },
+        },
+      }),
+    ]);
+    const orderIntentIds = new Set(
+      orderLinks.map((link) => link.billingModulePaymentIntentId),
+    );
+    const anchorIntentIds = new Set(
+      invoiceLinks
+        .map((link) => link.paymentIntentId)
+        .filter((id) => orderIntentIds.has(id)),
+    );
+    const [intentId] = anchorIntentIds;
+    if (anchorIntentIds.size !== 1 || !intentId) {
+      return;
+    }
+    const [intent, invoice] = await Promise.all([
+      ecommerce.order.paymentIntent.findById({ id: intentId }),
+      billing.invoice.findById({ id: invoiceId }),
+    ]);
+    return {
+      intent,
+      invoice,
+      links: orderLinks.filter(
+        (link) => link.billingModulePaymentIntentId === intentId,
+      ),
+    };
+  }
+
+  private paymentLinks(orderId: string): Promise<IPaymentLink[]> {
+    return this.dependencies.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      {
+        params: {
+          filters: {
+            and: [{ column: "orderId", method: "eq", value: orderId }],
+          },
+        },
+      },
+    );
+  }
+
+  private async isSoleOwner(subjectId: string, orderId: string) {
+    const owners =
+      await this.dependencies.service.module.subjectsToEcommerceModuleOrders.find(
+        {
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "ecommerceModuleOrderId",
+                  method: "eq",
+                  value: orderId,
+                },
+              ],
+            },
+          },
+        },
+      );
+    return (
+      owners.length > 0 &&
+      owners.every(
+        (owner) =>
+          owner.ecommerceModuleOrderId === orderId &&
+          owner.subjectId === subjectId,
+      )
+    );
+  }
+
+  private async isLocallyRenewed(subjectId: string, source: IOrder) {
+    if (
+      source.type !== "history" ||
+      !source.subscriptionPeriodInvoiceId ||
+      !source.subscriptionPeriodEndsAt ||
+      !(await this.isSoleOwner(subjectId, source.id))
+    ) {
+      return false;
+    }
+    const period = await this.periodPayment(source);
+    return Boolean(
+      period?.intent?.status === "succeeded" &&
+      period.invoice?.status === "paid" &&
+      period.invoice.provider &&
+      period.invoice.provider !== "wallet" &&
+      this.dependencies.service.modules.ecommerce.order.paymentIntent.settlesRenewalOnCheckout(
+        {
+          provider: period.invoice.provider,
+        },
+      ) &&
+      !this.providerSchedulesRenewal(period.intent, period.invoice.provider),
+    );
+  }
+
+  async cancelRenewal(props: IExecuteProps) {
     const { repository, service } = this.dependencies;
     return repository.withSubjectLock(
       { subjectId: props.subjectId },
@@ -50,17 +188,40 @@ export class Service {
         const { order } = service.modules.ecommerce;
         await order.lockForLifecycle({ id: props.orderId });
         const source = await order.findById({ id: props.orderId });
+        if (!source) {
+          throw new Error(
+            "Permission error. Subscription renewal is unavailable to the subject",
+          );
+        }
+        const walletPayment = await this.wallet.findOwnedPayment(
+          props.subjectId,
+          source,
+        );
+        const locallyRenewed =
+          !walletPayment &&
+          (await this.isLocallyRenewed(props.subjectId, source));
+        if (!walletPayment && !locallyRenewed) {
+          throw new Error(
+            "Permission error. Subscription renewal is unavailable to the subject",
+          );
+        }
         if (
-          !source ||
-          !(await this.wallet.findOwnedPayment(props.subjectId, source))
+          locallyRenewed &&
+          (source.subscriptionRevokedAt ||
+            ![
+              ...renewableStatuses,
+              "requested_cancelation",
+              "canceling",
+              "canceled",
+            ].includes(source.status))
         ) {
           throw new Error(
-            "Permission error. Wallet subscription is unavailable to the subject",
+            "Conflict error. Subscription renewal is no longer available",
           );
         }
         if (
           !source.subscriptionRevokedAt &&
-          ["delivering", "delivered", "expired"].includes(source.status)
+          renewableStatuses.includes(source.status)
         ) {
           const status =
             new Date(source.subscriptionPeriodEndsAt!).getTime() <= Date.now()
@@ -68,7 +229,7 @@ export class Service {
               : "requested_cancelation";
           await order.update({ id: source.id, data: { status } });
         }
-        await this.cancelSuccessors(props);
+        await this.cancelSuccessors(props, locallyRenewed);
         return { orderId: source.id };
       },
     );
@@ -80,13 +241,15 @@ export class Service {
   ): Promise<IResult> {
     const { service } = this.dependencies;
     await service.ecommerceModuleOrderAssertAccess(props);
+    let source: IOrder | null = await service.modules.ecommerce.order.findById({
+      id: props.orderId,
+    });
     if (props.cancel) {
-      await this.cancelSuccessors(props);
+      const locallyRenewed =
+        !!source && (await this.isLocallyRenewed(props.subjectId, source));
+      await this.cancelSuccessors(props, locallyRenewed);
       return {};
     }
-    let source = (await service.modules.ecommerce.order.findById({
-      id: props.orderId,
-    })) as IOrder | null;
     if (
       !source ||
       source.type !== "history" ||
@@ -99,61 +262,19 @@ export class Service {
     ) {
       return {};
     }
-    const links =
-      (await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
-        {
-          params: {
-            filters: {
-              and: [{ column: "orderId", method: "eq", value: source.id }],
-            },
-          },
-        },
-      )) as IPaymentLink[];
-    const anchorLinks =
-      await service.modules.billing.paymentIntentsToInvoices.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "invoiceId",
-                method: "eq",
-                value: source.subscriptionPeriodInvoiceId,
-              },
-            ],
-          },
-        },
-      });
-    const ids = [
-      ...new Set<string>(
-        anchorLinks.map(
-          (link: { paymentIntentId: string }) => link.paymentIntentId,
-        ),
-      ),
-    ].filter((id) =>
-      links.some((link) => link.billingModulePaymentIntentId === id),
-    );
-    if (ids.length !== 1) {
+    const period = await this.periodPayment(source);
+    if (!period) {
       throw new Error(
         "Conflict error. Subscription period payment is ambiguous",
       );
     }
-    const intent = await service.modules.ecommerce.order.paymentIntent.findById(
-      {
-        id: ids[0],
-      },
-    );
-    const invoice = await service.modules.billing.invoice.findById({
-      id: source.subscriptionPeriodInvoiceId,
-    });
-    const snapshots = links
-      .filter(
-        (link) =>
-          link.billingModulePaymentIntentId === ids[0] && link.purchaseSnapshot,
-      )
-      .map((link) => link.purchaseSnapshot!);
+    const { intent, invoice, links } = period;
     if (intent?.status !== "succeeded" || invoice?.status !== "paid") {
       return {};
     }
+    const snapshots = links.flatMap((link) =>
+      link.purchaseSnapshot ? [link.purchaseSnapshot] : [],
+    );
     if (invoice.provider === "wallet") {
       const deadline = new Date(source.subscriptionPeriodEndsAt).getTime();
       if (
@@ -182,14 +303,10 @@ export class Service {
       intent.checkoutMetadata?.providerContractPaymentIntentId;
     const contractId =
       typeof providerContractId === "string" ? providerContractId : intent.id;
-    const providerManagedRenewal =
-      service.modules.ecommerce.order.paymentIntent.schedulesSubscriptionPayments(
-        {
-          provider: invoice.provider ?? "",
-        },
-      ) &&
-      (intent.type === "subscription" ||
-        typeof providerContractId === "string");
+    const providerManagedRenewal = this.providerSchedulesRenewal(
+      intent,
+      invoice.provider,
+    );
     if (
       providerManagedRenewal &&
       !source.subscriptionScheduledEndsAt &&
@@ -438,8 +555,12 @@ export class Service {
     throw error;
   }
 
-  private async cancelSuccessors(props: IExecuteProps) {
+  private async cancelSuccessors(
+    props: IExecuteProps,
+    locallyRenewed: boolean,
+  ) {
     const { service, repository } = this.dependencies;
+    const { order } = service.modules.ecommerce;
     await repository.withSubjectLock(
       { subjectId: props.subjectId },
       async () => {
@@ -451,7 +572,7 @@ export class Service {
             continue;
           }
           seen.add(sourceId);
-          const children = (await service.modules.ecommerce.order.find({
+          const children = await order.find({
             params: {
               filters: {
                 and: [
@@ -463,21 +584,39 @@ export class Service {
                 ],
               },
             },
-          })) as IOrder[];
+          });
           for (const child of children) {
-            await service.ecommerceModuleOrderAssertAccess({
-              subjectId: props.subjectId,
-              orderId: child.id,
-            });
-            await service.modules.ecommerce.order.lockForLifecycle({
-              id: child.id,
-            });
-            queue.push(child.id);
-            const current = (await service.modules.ecommerce.order.findById({
-              id: child.id,
-            })) as IOrder;
+            if (!locallyRenewed) {
+              await service.ecommerceModuleOrderAssertAccess({
+                subjectId: props.subjectId,
+                orderId: child.id,
+              });
+            }
+            await order.lockForLifecycle({ id: child.id });
+            const current = await order.findById({ id: child.id });
+            if (!current || current.subscriptionSourceOrderId !== sourceId) {
+              continue;
+            }
+            if (
+              locallyRenewed &&
+              !(await this.isSoleOwner(props.subjectId, child.id))
+            ) {
+              continue;
+            }
             if (current.subscriptionPeriodInvoiceId) {
               if (
+                locallyRenewed &&
+                !(await this.isLocallyRenewed(props.subjectId, current))
+              ) {
+                continue;
+              }
+              queue.push(child.id);
+              if (locallyRenewed && current.status === "expired") {
+                await order.update({
+                  id: current.id,
+                  data: { status: "canceling" },
+                });
+              } else if (
                 ![
                   "requested_cancelation",
                   "canceled",
@@ -486,87 +625,114 @@ export class Service {
                   "expired",
                 ].includes(current.status)
               ) {
-                await service.modules.ecommerce.order.update({
+                await order.update({
                   id: current.id,
-                  data: { ...current, status: "requested_cancelation" },
+                  data: { status: "requested_cancelation" },
                 });
               }
               continue;
             }
-            const links =
-              await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
-                {
-                  params: {
-                    filters: {
-                      and: [
-                        { column: "orderId", method: "eq", value: child.id },
-                      ],
-                    },
-                  },
-                },
-              );
+            const links = await this.paymentLinks(child.id);
             const intentIds = [
-              ...new Set<string>(
-                links.map(
-                  (link: { billingModulePaymentIntentId: string }) =>
-                    link.billingModulePaymentIntentId,
-                ),
+              ...new Set(
+                links.map((link) => link.billingModulePaymentIntentId),
               ),
             ];
-            for (const id of intentIds) {
-              const intent =
-                await service.modules.ecommerce.order.paymentIntent.findById({
-                  id,
-                });
-              if (
-                intent &&
-                !["succeeded", "requires_reconciliation"].includes(
-                  intent.status,
-                )
-              ) {
-                await service.modules.ecommerce.order.paymentIntent.failUnpaidIntent(
-                  id,
-                  intent.status,
-                );
-                await service.modules.ecommerce.order.paymentIntent.update({
-                  id,
-                  data: { status: "canceled" },
-                });
-                const invoiceLinks =
-                  await service.modules.billing.paymentIntentsToInvoices.find({
-                    params: {
-                      filters: {
-                        and: [
-                          {
-                            column: "paymentIntentId",
-                            method: "eq",
-                            value: id,
-                          },
-                        ],
-                      },
-                    },
-                  });
-                for (const link of invoiceLinks) {
-                  const invoice =
-                    await service.modules.billing.invoice.findById({
-                      id: link.invoiceId,
-                    });
-                  if (invoice && ["open", "draft"].includes(invoice.status)) {
-                    await service.modules.billing.invoice.update({
-                      id: invoice.id,
-                      data: { ...invoice, status: "void" },
-                    });
-                  }
-                }
-              }
+            const cancel = () =>
+              this.cancelUnpaidSuccessor(current, intentIds, locallyRenewed);
+            const canceled =
+              locallyRenewed && intentIds.length
+                ? await order.paymentIntent.repository.withPaymentIntentLocks(
+                    intentIds,
+                    cancel,
+                  )
+                : await cancel();
+            if (canceled) {
+              queue.push(child.id);
             }
-            await service.modules.ecommerce.order.update({
-              id: child.id,
-              data: { ...current, type: "history", status: "canceled" },
-            });
           }
         }
       },
     );
+  }
+
+  private async cancelUnpaidSuccessor(
+    order: IOrder,
+    intentIds: string[],
+    locallyRenewed: boolean,
+  ) {
+    const { ecommerce, billing } = this.dependencies.service.modules;
+    const { paymentIntent } = ecommerce.order;
+    const intents = await Promise.all(
+      intentIds.map((id) => paymentIntent.findById({ id })),
+    );
+    if (
+      locallyRenewed &&
+      intents.some(
+        (intent) =>
+          !intent ||
+          !intent.checkoutProvider ||
+          !paymentIntent.settlesRenewalOnCheckout({
+            provider: intent.checkoutProvider,
+          }) ||
+          this.providerSchedulesRenewal(intent, intent.checkoutProvider),
+      )
+    ) {
+      return false;
+    }
+    if (
+      locallyRenewed &&
+      intents.some(
+        (intent) =>
+          intent &&
+          (["succeeded", "requires_reconciliation"].includes(intent.status) ||
+            (intent.checkoutDispatchState === "dispatching" &&
+              !["failed", "canceled"].includes(intent.status))),
+      )
+    ) {
+      throw new Error(
+        "Conflict error. The next subscription payment is being reconciled",
+      );
+    }
+    for (const intent of intents) {
+      if (
+        !intent ||
+        ["succeeded", "requires_reconciliation"].includes(intent.status)
+      ) {
+        continue;
+      }
+      if (intent.status !== "canceled") {
+        await paymentIntent.failUnpaidIntent(intent.id, intent.status);
+        await paymentIntent.update({
+          id: intent.id,
+          data: { status: "canceled" },
+        });
+      }
+      const invoiceLinks = await billing.paymentIntentsToInvoices.find({
+        params: {
+          filters: {
+            and: [
+              { column: "paymentIntentId", method: "eq", value: intent.id },
+            ],
+          },
+        },
+      });
+      for (const link of invoiceLinks) {
+        const invoice = await billing.invoice.findById({ id: link.invoiceId });
+        if (invoice && ["open", "draft"].includes(invoice.status)) {
+          await billing.invoice.update({
+            id: invoice.id,
+            data: { status: "void" },
+          });
+        }
+      }
+    }
+    if (order.type !== "history" || order.status !== "canceled") {
+      await ecommerce.order.update({
+        id: order.id,
+        data: { type: "history", status: "canceled" },
+      });
+    }
+    return true;
   }
 }

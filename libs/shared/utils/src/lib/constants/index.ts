@@ -56,6 +56,9 @@ export const MUTATION_SKIPPED_CONTEXT_KEY = "mutation.skipped";
 /** A POST handler performs a read and must not publish HTTP mutation effects. */
 export const READ_ONLY_OPERATION_CONTEXT_KEY = "operation.read-only";
 
+/** Suppress response copying to action logs and observer pipelines without suppressing invalidation. */
+export const PRIVATE_RESPONSE_CONTEXT_KEY = "response.private";
+
 export * from "./knowledge";
 export * from "./open-router";
 

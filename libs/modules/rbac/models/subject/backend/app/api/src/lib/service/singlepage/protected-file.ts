@@ -11,6 +11,10 @@ export interface IContentRequest {
   request: Request;
 }
 
+interface IFileAccess extends Omit<IContentRequest, "request"> {
+  method: string;
+}
+
 export class Service {
   constructor(protected readonly subject: Subject) {}
 
@@ -31,8 +35,8 @@ export class Service {
     return Boolean(owner);
   }
 
-  protected async canRead(input: IContentRequest, variant: string) {
-    const { subjectId, fileId, current, request } = input;
+  async canRead(input: IFileAccess, variant: string) {
+    const { subjectId, fileId, current, method } = input;
     if (variant === "chat-attachment") {
       if (!current) {
         return false;
@@ -44,7 +48,7 @@ export class Service {
         this.subject.authorPublications.privateFileAccess(
           subjectId,
           fileId,
-          request.method,
+          method,
           current,
         ),
       );
@@ -57,7 +61,7 @@ export class Service {
     const granted = await this.subject.protectedContent.hasGrant(
       subjectId,
       path,
-      request.method,
+      method,
       current,
     );
     if (!granted || !current) return granted;
@@ -69,7 +73,13 @@ export class Service {
   async content(input: IContentRequest) {
     const storage = this.subject.modules.fileStorage.file;
     const [file] = await storage.privateContent.metadataByIds([input.fileId]);
-    if (!file?.privateDigest || !(await this.canRead(input, file.variant))) {
+    if (
+      !file?.privateDigest ||
+      !(await this.canRead(
+        { ...input, method: input.request.method },
+        file.variant,
+      ))
+    ) {
       throw new Error("Not Found error. File not found");
     }
     return storage.privateContentResponse({

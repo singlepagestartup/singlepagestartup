@@ -23,7 +23,9 @@ import {
   publicationsPath,
   protectedFileContentPath,
   blogArticlePrivateWidgetsPath,
+  articlePrivateFilePlacementsPath,
 } from "@sps/rbac/models/subject/sdk/model";
+import { route as filePlacementsRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import { getApiUrl, getRequiredEnv } from "../issue-152/test-utils/env";
 
 const host = getApiUrl();
@@ -216,6 +218,39 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     data: { file, orderIndex: 0 },
   });
   const path = protectedFileContentPath("me", uploaded.privateFiles[0].id);
+  const filePlacements = articlePrivateFilePlacementsPath(publication.id);
+  const authorized = await api.blogArticlePrivateFilePlacements(scope);
+  expect(authorized.placements).toEqual([
+    expect.objectContaining({
+      articleId: publication.id,
+      fileStorageModuleFileId: uploaded.privateFiles[0].id,
+    }),
+  ]);
+  const denied = await fetch(host + filePlacements, other.options);
+  expect(denied.status).toBe(200);
+  expect(denied.headers.get("cache-control")).toBe("private, no-store");
+  expect(await denied.json()).toEqual({ data: { placements: [] } });
+  expect((await fetch(host + filePlacements)).status).toBe(401);
+  const [privatePlacement] = authorized.placements;
+  const placementFilter = new URLSearchParams({
+    "filters[and][0][column]": "id",
+    "filters[and][0][method]": "eq",
+    "filters[and][0][value]": privatePlacement.id,
+  });
+  const publicPlacements = await fetch(
+    `${host}${filePlacementsRoute}?${placementFilter}`,
+  );
+  expect(publicPlacements.status).toBe(200);
+  expect(await publicPlacements.json()).toEqual({ data: [] });
+  const publicPlacementCount = await fetch(
+    `${host}${filePlacementsRoute}/count?${placementFilter}`,
+  );
+  expect(publicPlacementCount.status).toBe(200);
+  expect(await publicPlacementCount.json()).toEqual({ data: 0 });
+  expect(
+    (await fetch(`${host}${filePlacementsRoute}/${privatePlacement.id}`))
+      .status,
+  ).toBe(404);
   const detail = publicationWorkspacePath(scope);
   const widgets = blogArticlePrivateWidgetsPath(publication.id);
   for (const url of [detail, widgets]) {

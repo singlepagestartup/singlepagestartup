@@ -461,26 +461,36 @@ export class Service {
   }
 
   async publishedReceipts(customerId: string, orderId: string) {
-    const owners = await this.receiptOwner(orderId);
-    if (owners !== customerId) {
+    const links = await this.ownedReceiptLinks(customerId, orderId);
+    const ids = [...new Set(links.map((link) => link.fileStorageModuleFileId))];
+    if (!ids.length) {
       return [];
     }
-    const links = await this.receiptLinks(orderId);
-    const ids = links.map((link) => link.fileStorageModuleFileId);
-    if (ids.length) {
-      await this.subject.modules.ecommerce.order.repository.withLifecycleLock(
-        orderId,
-        async () => {
-          if ((await this.receiptOwner(orderId)) === customerId) {
-            await this.grantFiles({ customerId, orderId }, ids);
-          }
-        },
+    const metadata =
+      await this.subject.modules.fileStorage.file.privateContent.metadataByIds(
+        ids,
       );
+    const privateIds = new Set(
+      metadata
+        .filter(
+          (file) =>
+            file.privateDigest &&
+            file.mimeType &&
+            file.size !== null &&
+            file.size >= 0,
+        )
+        .map(({ id }) => id),
+    );
+    return ids
+      .filter((id) => privateIds.has(id))
+      .map((id) => ({ id, path: orderArtifactPath(customerId, orderId, id) }));
+  }
+
+  private async ownedReceiptLinks(customerId: string, orderId: string) {
+    if ((await this.receiptOwner(orderId)) !== customerId) {
+      return [];
     }
-    return ids.map((id) => ({
-      id,
-      path: orderArtifactPath(customerId, orderId, id),
-    }));
+    return this.receiptLinks(orderId);
   }
 
   private async receiptOwner(orderId: string) {
@@ -598,18 +608,17 @@ export class Service {
         );
       const isReceipt =
         !isDelivered &&
-        (await this.receiptOwner(orderId)) === customerId &&
-        (await this.receiptLinks(orderId)).some(
+        (await this.ownedReceiptLinks(customerId, orderId)).some(
           (link) => link.fileStorageModuleFileId === fileId,
         );
-      if (
-        (!isDelivered && !isReceipt) ||
-        !(await this.subject.protectedContent.hasGrant(
+      const hasWorkGrant =
+        isDelivered &&
+        (await this.subject.protectedContent.hasGrant(
           customerId,
           orderArtifactPath(customerId, orderId, fileId),
           method,
-        ))
-      ) {
+        ));
+      if (!isReceipt && !hasWorkGrant) {
         throw new Error("Not Found error. Order artifact does not exist");
       }
     }

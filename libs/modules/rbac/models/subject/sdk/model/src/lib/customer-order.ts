@@ -41,6 +41,7 @@ export interface ISubjectCustomerOrderDetails {
   }[];
   checkout?: ICustomerOrderCheckout;
   workState?: TWorkFulfillmentState;
+  canOpenOrderSupport?: boolean;
   discussion?: { chatId: string; threadId: string };
   deliveredResult?: {
     id: string;

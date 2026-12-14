@@ -22,3 +22,4 @@ export const options = {
   },
 } as NextRequestOptions;
 export * from "./system-message-metadata";
+export const PLACED_ORDER_SUPPORT_MESSAGE_VARIANT = "order-support";

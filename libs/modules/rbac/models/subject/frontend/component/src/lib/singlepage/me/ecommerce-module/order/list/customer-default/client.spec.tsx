@@ -28,9 +28,15 @@ jest.mock("../../../../../authentication/me-default/client", () => ({
 }));
 let mockAuthenticated = true;
 const mockRead = jest.fn();
+const mockOpen = jest.fn();
+const mockSupport = jest.fn(() => ({
+  mutate: mockOpen,
+  data: undefined as { chatId: string; threadId: string } | undefined,
+}));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
     ecommerceModuleOrderList: (input: unknown) => mockRead(input),
+    ecommerceModuleOrderSupport: () => mockSupport(),
     walletRead: () => ({ data: [], isPending: false }),
     walletAccounts: () => ({ data: undefined, isPending: false }),
   },
@@ -110,6 +116,7 @@ it("uses the exact order and thread, including historical titles and fulfillment
       id: "buyer",
       params: {
         includeCustomerDetails: true,
+        includePurchaseDetails: true,
         limit: 1,
         filters: {
           and: [
@@ -157,6 +164,57 @@ it("uses the exact order and thread, including historical titles and fulfillment
   view.rerender(<Order {...props} ecommerceModuleOrderId="unavailable" />);
   expect(screen.getByText("Order unavailable.")).toBeTruthy();
   expect(screen.queryByText("Original title")).toBeNull();
+});
+
+it("presents a paid subscription and opens seller support only on request", () => {
+  const order = {
+    ...sample,
+    subscriptionPeriodInvoiceId: "invoice",
+    subscriptionPeriodEndsAt: new Date("2027-01-14T19:27:27Z"),
+    purchaseDetails: { canCancelSubscriptionRenewal: true },
+    customerDetails: {
+      lines: sample.customerDetails.lines,
+      canOpenOrderSupport: true,
+    },
+  };
+  mockRead.mockReturnValue({ data: [order] });
+  const renderDiscussion = jest.fn(() => <div>Support thread</div>);
+  const props = {
+    isServer: false,
+    language: "ru",
+    variant: "me-ecommerce-module-order-detail-customer-default",
+    ecommerceModuleOrderId: order.id,
+    renderDiscussion,
+  } as const;
+  const view = render(<Order {...props} />);
+  expect(screen.getByText("Подписка оплачена")).toBeTruthy();
+  expect(screen.queryByText("В пути")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Отключить автопродление" }),
+  ).toBeTruthy();
+  expect(mockOpen).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Написать продавцу" }));
+  expect(mockOpen).toHaveBeenCalledWith({ id: "buyer", orderId: order.id });
+  const discussion = { chatId: "seller", threadId: "support" };
+  mockRead.mockReturnValue({
+    data: [
+      {
+        ...order,
+        status: "requested_cancelation",
+        purchaseDetails: {},
+        customerDetails: { ...order.customerDetails, discussion },
+      },
+    ],
+  });
+  view.rerender(<Order {...props} />);
+  expect(screen.getByText("Продление отключено")).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Отключить автопродление" }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Написать продавцу" }),
+  ).toBeNull();
+  expect(renderDiscussion).toHaveBeenCalledWith(discussion);
 });
 
 it("retains the last page on transient errors, clears restricted data, and offers sign-in for guests without orders", () => {

@@ -28,6 +28,7 @@ export const OrderCard = memo(function OrderCard({
   const displayStatus = orderDisplayStatus(
     order.status,
     order.customerDetails?.workState,
+    order,
   );
   const status = orderStatusLabel(displayStatus, language);
   const lines = order.customerDetails?.lines ?? [];

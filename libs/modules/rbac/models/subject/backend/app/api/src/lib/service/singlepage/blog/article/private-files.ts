@@ -1,9 +1,15 @@
 import type {
   IArticlePrivateFiles,
   IArticlePrivateFileChange,
+  IArticlePrivateFilePlacements,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-private-files";
-import { privateContentArticleVariant } from "@sps/blog/models/article/sdk/model";
+import {
+  privateContentArticleVariant,
+  privatePublicationArticleVariant,
+} from "@sps/blog/models/article/sdk/model";
+import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src/lib/protected-file";
+import { withConsistencySnapshot } from "@sps/shared-backend-api";
 import type { SubjectServiceDependencies } from "../../index";
 
 const methods = ["GET", "HEAD"] as const;
@@ -12,18 +18,68 @@ type IFile = IArticlePrivateFiles["files"][number];
 export class Service {
   constructor(
     protected readonly subject: SubjectServiceDependencies<
-      "repository" | "protectedContent"
+      "repository" | "protectedContent" | "protectedFile"
     >,
   ) {}
 
-  protected async article(articleId: string) {
+  protected async article(articleId: string, reader = false) {
     const article = await this.subject.modules.blog.article.findById({
       id: articleId,
     });
-    if (!article || article.variant !== privateContentArticleVariant) {
+    if (
+      !article ||
+      (article.variant !== privateContentArticleVariant &&
+        !(reader && article.variant === privatePublicationArticleVariant))
+    ) {
       throw new Error("Not Found error. Article not found");
     }
     return article;
+  }
+
+  async readPlacements(
+    articleId: string,
+    subjectId: string,
+  ): Promise<IArticlePrivateFilePlacements> {
+    return withConsistencySnapshot(async () => {
+      const article = await this.article(articleId, true);
+      const placements =
+        await this.subject.modules.blog.articlesToFileStorageModuleFiles.privatePlacements(
+          articleId,
+        );
+      const metadata =
+        await this.subject.modules.fileStorage.file.privateContent.metadataByIds(
+          placements.map(
+            ({ fileStorageModuleFileId }) => fileStorageModuleFileId,
+          ),
+        );
+      const variant =
+        article.variant === privatePublicationArticleVariant
+          ? privatePublicationFileVariant
+          : "protected";
+      const access = new Map(
+        await Promise.all(
+          metadata
+            .filter((file) => file.variant === variant)
+            .map(async (file) => {
+              const allowed = await this.subject.protectedFile.canRead(
+                {
+                  subjectId,
+                  fileId: file.id,
+                  current: true,
+                  method: "HEAD",
+                },
+                file.variant,
+              );
+              return [file.id, allowed] as const;
+            }),
+        ),
+      );
+      return {
+        placements: placements.filter(({ fileStorageModuleFileId }) =>
+          access.get(fileStorageModuleFileId),
+        ),
+      };
+    });
   }
 
   protected async attachments(
@@ -31,31 +87,10 @@ export class Service {
     fileId?: string,
   ): Promise<IFile[]> {
     const placements =
-      await this.subject.modules.blog.articlesToFileStorageModuleFiles.find({
-        params: {
-          filters: {
-            and: [
-              { column: "articleId", method: "eq", value: articleId },
-              { column: "variant", method: "eq", value: "private" },
-              ...(fileId
-                ? [
-                    {
-                      column: "fileStorageModuleFileId",
-                      method: "eq" as const,
-                      value: fileId,
-                    },
-                  ]
-                : []),
-            ],
-          },
-          orderBy: {
-            and: [
-              { column: "orderIndex", method: "asc" },
-              { column: "id", method: "asc" },
-            ],
-          },
-        },
-      });
+      await this.subject.modules.blog.articlesToFileStorageModuleFiles.privatePlacements(
+        articleId,
+        fileId,
+      );
     const files =
       await this.subject.modules.fileStorage.file.privateContent.metadataByIds(
         placements.map((row) => row.fileStorageModuleFileId),

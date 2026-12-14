@@ -1,6 +1,9 @@
 import type { IRouteRule } from "@sps/shared-utils";
 import {
   controllerGuardedRoutes,
+  privateArticleFileSettingsRoute,
+  privateArticleWidgetSettingsRoute,
+  publicationRoutes,
   crmAdminListRoute,
   privateCommerceRoutes,
   privateFileOwnershipRoute,
@@ -9,10 +12,18 @@ import {
 
 export const rbacHttpCacheExcludeRoutes: IRouteRule[] = [
   ...controllerGuardedRoutes,
+  ...publicationRoutes,
+  privateArticleFileSettingsRoute,
+  privateArticleWidgetSettingsRoute,
+  {
+    regexPath:
+      /^\/api\/rbac\/subjects\/me\/blog-module\/articles\/[0-9a-f-]+\/private-files\/?$/i,
+    methods: ["GET", "HEAD"],
+  },
   {
     // Older entries may predate the visibility scopes on these routes.
     regexPath:
-      /^\/api\/(?:website-builder\/widgets|blog\/articles-to-website-builder-module-widgets)(?:\/[^/]+)?\/?$/i,
+      /^\/api\/(?:website-builder\/widgets|blog\/articles-to-(?:website-builder-module-widgets|file-storage-module-files))(?:\/[^/]+)?\/?$/i,
     methods: ["GET", "HEAD"],
   },
   {

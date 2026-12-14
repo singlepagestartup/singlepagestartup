@@ -1,0 +1,9 @@
+{
+  "id": "0ace99d0-f2c9-4977-872d-7934d7acfcba",
+  "createdAt": "2026-12-14T19:53:15.454Z",
+  "updatedAt": "2026-12-14T19:53:15.454Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/blog-module/articles/[blog.articles.id]/private-widgets"
+}

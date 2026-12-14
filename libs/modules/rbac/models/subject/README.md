@@ -86,6 +86,14 @@ grants and other profiles of the same account. Playback can continue from
 bytes already transferred or an existing response. Keep shared caches off
 the Host media route and the API's private reads.
 
+The Subject reader calls
+`GET /api/rbac/subjects/me/blog-module/articles/{articleId}/private-files`.
+The server checks each private placement with the file's `HEAD` policy and
+returns only eligible links. The browser requests metadata and bytes through
+the same Subject file route. Each request gets its own authorization check.
+Ordinary Blog relation reads omit private links, including counts and
+lookups by ID. The public File Storage route only serves public files.
+
 In Admin V2 the Host supplies the Subject file block to the Blog editor.
 The Subject SDK calls `GET` and `POST` on
 `/api/rbac/subjects/blog-module/articles/{articleId}/private-files`.
@@ -1170,8 +1178,10 @@ Membership denial is a permission error, rather than an expired session.
 ### Private Article Widgets
 
 `GET /api/rbac/subjects/me/blog-module/articles/{articleId}/private-widgets`
-checks the signed-in Subject and the exact GET grant for this Article on each
-request. The server returns the ordered placements and their protected Widgets
+checks the signed-in Subject on each request. For an administrator's Article,
+it requires an exact GET grant. For an author's publication, the owner can
+read the continuation. A paying reader needs a current grant from one of
+the selected products. The server returns the ordered placements and their protected Widgets
 together. A reader without the grant receives an empty list and `locked: true`
 if a private section exists. An empty section returns `locked: false`.
 Anonymous requests receive 401. The response uses `no-store`.
@@ -1209,6 +1219,24 @@ The cart drawer uses compact Product rows and totals from the authorized
 through the Subject SDK, then invalidate that Subject’s order collection.
 Pending state and failures remain within the changed line; payment links are
 shown only after checkout returns them.
+
+## Buyer and seller conversations
+
+A customer Order keeps its CRM discussion when one exists. For a paid
+digital purchase or subscription without a discussion, the buyer can open
+a conversation through `POST /api/rbac/subjects/{id}/ecommerce-module/orders/{orderId}/support`.
+The detail reader reports `canOpenOrderSupport` and never creates a chat.
+On the first request the service locks the order and links one chat through
+[Chats to Ecommerce Orders](../../../social/relations/chats-to-ecommerce-module-orders/README.md).
+Further requests reuse it. Each subscription period has its own order.
+
+The purchase must identify a single buyer and store, with a different
+single owner. Both participants need personal profiles. Every read checks
+the current party and its participating profile. Both parties must still
+qualify to send. After a store transfer the old owner loses access and the
+new owner does not inherit the conversation. These messages skip automated
+delivery and AI processing. Projects can specialize the product and party
+selection in [Startup](backend/app/api/src/lib/service/startup/ecommerce/order/support.ts).
 
 ## Order notification recipients
 
@@ -1297,7 +1325,16 @@ If the wallet has insufficient funds, access expires at the existing deadline.
 Subject retries payment during the next period's original window. A successful
 retry starts coverage at payment time. Once the window closes, the buyer must
 confirm payment. In the account order detail, **Turn off automatic renewal**
-cancels future wallet debits and preserves the paid period's end date.
+stops locally scheduled Wallet or test-provider renewal and preserves the paid
+period's end date. The action also closes an eligible unpaid successor.
+`canCancelSubscriptionRenewal` controls the action. `canCancelWalletRenewal`
+identifies the Wallet-specific terms. Manual invoices and externally managed
+provider contracts do not expose this local action.
+
+The order detail reader returns private receipt references only to the sole
+buyer. It performs no permission writes. Downloading a receipt verifies the
+buyer, the exact `receipt-private` relation and the stored file digest.
+Work results retain their separate grant checks.
 
 For one-off digital products, a `permanent` Role–Product relation keeps its Role
 grant after payment and delivery. Delivery and subscription expiry preserve the

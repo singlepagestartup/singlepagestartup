@@ -15,7 +15,6 @@ import { publicationAccessProductVariant } from "@sps/blog/relations/articles-to
 import { Component as Product } from "@sps/ecommerce/models/product/frontend/component";
 import { Component as BlogModuleArticle } from "@sps/blog/models/article/frontend/component";
 import { Component as BlogModuleArticlesToWebsiteBuilderModuleWidgets } from "@sps/blog/relations/articles-to-website-builder-module-widgets/frontend/component";
-import { Component as BlogModuleArticlesToFileStorageModuleFiles } from "@sps/blog/relations/articles-to-file-storage-module-files/frontend/component";
 import type { IModel as IBlogModuleArticlesToFileStorageModuleFiles } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import {
   api,
@@ -48,42 +47,13 @@ export default function Client(props: IComponentProps) {
     >
       {({ data, authenticated }) =>
         data && authenticated ? (
-          <BlogModuleArticlesToFileStorageModuleFiles
+          <ArticleFiles
             key={data.id}
             language={language}
-            isServer={false}
-            variant="find"
-            skeleton={
-              <ChildComponent
-                loading
-                language={language}
-                error={false}
-                files={null}
-                widgets={null}
-              />
-            }
-            apiProps={{
-              params: {
-                filters: {
-                  and: [
-                    { column: "articleId", method: "eq", value: articleId },
-                    { column: "variant", method: "eq", value: "private" },
-                  ],
-                },
-                orderBy: { and: [{ column: "orderIndex", method: "asc" }] },
-              },
-            }}
-          >
-            {({ data: placements }) => (
-              <ArticleFiles
-                managed={managed}
-                articleId={articleId}
-                language={language}
-                subjectId={data.id}
-                placements={placements ?? []}
-              />
-            )}
-          </BlogModuleArticlesToFileStorageModuleFiles>
+            managed={managed}
+            articleId={articleId}
+            subjectId={data.id}
+          />
         ) : (
           widgets
         )
@@ -97,15 +67,18 @@ interface IArticleFilesProps {
   articleId: string;
   language: string;
   subjectId: string;
-  placements: IBlogModuleArticlesToFileStorageModuleFiles[];
 }
 
 type TMediaMetadata = Awaited<ReturnType<typeof api.privateMediaMetadata>>;
 
 function ArticleFiles(props: IArticleFilesProps) {
+  const list = api.blogArticlePrivateFilePlacements({
+    articleId: props.articleId,
+  });
+  const placements = list.isError ? [] : (list.data?.placements ?? []);
   const results = useQueries(
     {
-      queries: props.placements.map(({ fileStorageModuleFileId: fileId }) => ({
+      queries: placements.map(({ fileStorageModuleFileId: fileId }) => ({
         queryKey: [privateMediaPath(["files", fileId]), props.subjectId],
         queryFn: ({ signal }: { signal: AbortSignal }) =>
           api.privateMediaMetadata({
@@ -119,7 +92,7 @@ function ArticleFiles(props: IArticleFilesProps) {
     },
     queryClient,
   );
-  const files = props.placements.flatMap((data, index) => {
+  const files = placements.flatMap((data, index) => {
     const result = results[index];
     if (!result?.data || result.isError) return [];
     return (
@@ -131,11 +104,17 @@ function ArticleFiles(props: IArticleFilesProps) {
       />
     );
   });
-  const loading = results.some((result) => result.isPending);
-  const error = results.some(
-    (result) =>
-      result.isError && ![401, 403, 404].includes(Number(result.error.cause)),
-  );
+  const loading = list.isPending || results.some((result) => result.isPending);
+  const listStatus =
+    list.error && "status" in list.error
+      ? Number(list.error.status)
+      : undefined;
+  const error =
+    (list.isError && ![401, 403, 404].includes(listStatus ?? 0)) ||
+    results.some(
+      (result) =>
+        result.isError && ![401, 403, 404].includes(Number(result.error.cause)),
+    );
   return (
     <ChildComponent
       language={props.language}

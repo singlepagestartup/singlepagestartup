@@ -15,8 +15,9 @@ let mockAuthorized = false;
 let mockLocked = false;
 let mockRevoked = false;
 let mockSignedIn = false;
+let mockFilePlacements: Array<{ id: string; fileStorageModuleFileId: string }>;
 const mockRelationRead = jest.fn();
-const mockFileRelationRead = jest.fn();
+const mockFileListing = jest.fn();
 const mockMetadata = jest.fn();
 const mockFileId = "a0c743fc-39a4-4d85-9b18-d9880e4e6d50";
 const mockQueryClient = new (jest.requireActual(
@@ -30,6 +31,14 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     return mockQueryClient;
   },
   api: {
+    blogArticlePrivateFilePlacements: (props: unknown) => {
+      mockFileListing(props);
+      return {
+        isPending: false,
+        isError: false,
+        data: { placements: mockFilePlacements },
+      };
+    },
     blogArticlePrivateWidgets: (props: unknown) => {
       mockRelationRead(props);
       return {
@@ -145,18 +154,6 @@ jest.mock(
     },
   }),
 );
-jest.mock(
-  "@sps/blog/relations/articles-to-file-storage-module-files/frontend/component",
-  () => ({
-    Component: ({ variant, children, apiProps }: any) => {
-      if (variant !== "find") return <>{children}</>;
-      mockFileRelationRead(apiProps);
-      return children({
-        data: [{ id: "file-link", fileStorageModuleFileId: mockFileId }],
-      });
-    },
-  }),
-);
 jest.mock("@sps/website-builder/models/widget/frontend/component", () => ({
   Component: ({ data, variant, dataSource }: any) => {
     if (variant !== "content-protected-rich" || dataSource !== "props")
@@ -182,8 +179,11 @@ beforeEach(() => {
   mockRevoked = false;
   mockLocked = false;
   mockSignedIn = false;
+  mockFilePlacements = [
+    { id: "file-link", fileStorageModuleFileId: mockFileId },
+  ];
   mockRelationRead.mockClear();
-  mockFileRelationRead.mockClear();
+  mockFileListing.mockClear();
   mockMetadata.mockReset();
   mockQueryClient.clear();
 });
@@ -232,7 +232,7 @@ it("does not request private text or file metadata for a guest", async () => {
   );
   expect(await screen.findByText("Subscription required")).toBeVisible();
   expect(mockRelationRead).not.toHaveBeenCalled();
-  expect(mockFileRelationRead).not.toHaveBeenCalled();
+  expect(mockFileListing).not.toHaveBeenCalled();
   expect(mockMetadata).not.toHaveBeenCalled();
   expect(screen.queryByTestId("article-widget")).not.toBeInTheDocument();
 });
@@ -264,20 +264,21 @@ it.each([false, true])(
     expect(mockMetadata).toHaveBeenCalledWith(
       expect.objectContaining({ target: ["files", mockFileId] }),
     );
-    expect(mockFileRelationRead).toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: expect.objectContaining({
-          filters: {
-            and: [
-              { column: "articleId", method: "eq", value: "article" },
-              { column: "variant", method: "eq", value: "private" },
-            ],
-          },
-        }),
-      }),
-    );
+    expect(mockFileListing).toHaveBeenCalledWith({ articleId: "article" });
   },
 );
+
+it("keeps the offer and requests no file metadata when Subject returns no placements", async () => {
+  mockSignedIn = true;
+  mockFilePlacements = [];
+  render(
+    <Component {...props} blogModuleArticle={props.blogModuleArticle as any} />,
+  );
+
+  expect(await screen.findByText("Subscription required")).toBeVisible();
+  expect(mockFileListing).toHaveBeenCalledWith({ articleId: "article" });
+  expect(mockMetadata).not.toHaveBeenCalled();
+});
 
 it("drops a file after a role change invalidates its access metadata", async () => {
   mockSignedIn = true;

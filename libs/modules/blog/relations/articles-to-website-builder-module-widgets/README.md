@@ -45,7 +45,12 @@ protected, even if this was its last placement. Removing a section leaves
 other placements and private files intact.
 
 The Blog repository excludes `private` placements from ordinary queries.
-It also registers an association check with Website Builder for older Widgets.
+It registers `IProtectedWidgetGuard` with Website Builder so that ordinary
+Widget reads also exclude older Widgets linked through a private placement.
+The guard supplies a SQL predicate, tracks relation changes and identifies
+protected seed records. It never receives a user identity. Keep it until
+all such Widgets, including seed records, have a protected variant. Subject
+makes the reader-specific decision before loading protected data.
 The protected reader passes the placement and Widget together as props.
 Do not place private text in a public Widget and then link it here. Previously
 published copies and repository history remain accessible to their readers.

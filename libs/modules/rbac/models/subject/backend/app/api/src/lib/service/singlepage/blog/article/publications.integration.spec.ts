@@ -3,12 +3,15 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Provider as KvProvider } from "@sps/providers-kv";
+import { Table as FilePlacementTable } from "@sps/blog/relations/articles-to-file-storage-module-files/backend/repository/database";
+import { privateContentArticleVariant } from "@sps/blog/models/article/sdk/model";
 import {
   blogArticlePrivateWidgetsPath,
   protectedFileContentPath,
   type IPublicationCreateInput,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
+  consistencyContext,
   createAppAssembly,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
@@ -220,6 +223,29 @@ it("grants both audiences access to an article's body and files and revokes each
           protectedFileContentPath("me", secondFileId),
         ];
         expect(await privateFiles.findById({ id: fileId })).toBeFalsy();
+        const filesFor = async (subjectId: string) => {
+          const { placements } =
+            await subject.blogArticlePrivateFiles.readPlacements(
+              first.id,
+              subjectId,
+            );
+          return placements.map(
+            ({ fileStorageModuleFileId }) => fileStorageModuleFileId,
+          );
+        };
+        expect(await filesFor(author.subjectId)).toEqual([
+          fileId,
+          secondFileId,
+        ]);
+        expect(await filesFor(buyerA.subjectId)).toEqual([
+          fileId,
+          secondFileId,
+        ]);
+        expect(await filesFor(buyerB.subjectId)).toEqual([
+          fileId,
+          secondFileId,
+        ]);
+        expect(await filesFor(unrelated.subjectId)).toEqual([]);
         expect(
           (await blog.article.findById({ id: first.id }))?.description?.en,
         ).not.toContain("Protected text");
@@ -374,6 +400,11 @@ it("grants both audiences access to an article's body and files and revokes each
           ].sort(),
         );
         expect((await readText(first.id, buyerA.subjectId)).locked).toBe(true);
+        expect(await filesFor(buyerA.subjectId)).toEqual([]);
+        expect(await filesFor(buyerB.subjectId)).toEqual([
+          fileId,
+          secondFileId,
+        ]);
         expect(
           (await readText(peer.id, buyerA.subjectId)).widgets,
         ).toHaveLength(1);
@@ -413,8 +444,37 @@ it("grants both audiences access to an article's body and files and revokes each
         await expect(publications.workspace({ ...edit })).rejects.toThrow(
           "file ownership changed",
         );
-        await blog.articlesToFileStorageModuleFiles.delete({
-          id: placement.id,
+        await consistencyContext
+          .getStore()!
+          .database!.delete(FilePlacementTable)
+          .where(eq(FilePlacementTable.id, placement.id));
+
+        const legacyArticle = await blog.article.create({
+          data: { variant: privateContentArticleVariant },
+        });
+        const legacyPlacement =
+          await blog.articlesToFileStorageModuleFiles.create({
+            data: {
+              articleId: legacyArticle.id,
+              fileStorageModuleFileId: legacy.id,
+              variant: "private",
+            },
+          });
+        expect(
+          await subject.blogArticlePrivateFiles.readPlacements(
+            legacyArticle.id,
+            unrelated.subjectId,
+          ),
+        ).toEqual({
+          placements: [legacyPlacement],
+        });
+        expect(
+          await subject.blogArticlePrivateFiles.readPlacements(
+            legacyArticle.id,
+            buyerA.subjectId,
+          ),
+        ).toEqual({
+          placements: [],
         });
 
         const grants = subject.module.subjectsToRoles;

@@ -51,6 +51,7 @@ import type { IExecuteProps as IEcommerceOrderAccessProps } from "./ecommerce/or
 import { Service as CrmFormRequestCreate } from "../startup/crm/form/request";
 import type { IExecuteProps as ICrmFormRequestCreateProps } from "./crm/form/request";
 import { Service as OrderWork } from "./ecommerce/order/work";
+import { Service as PlacedOrderSupport } from "../startup/ecommerce/order/support";
 import { Service as CrmWorkspace } from "./crm/workspace";
 import { Service as StoreCatalogDirectories } from "./ecommerce/catalog/directories";
 import { Service as StoreProducts } from "./ecommerce/product/store-management";
@@ -257,6 +258,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get customerWork() {
     return new CustomerWork(this, this.customerWorkWakeup);
+  }
+
+  get placedOrderSupport() {
+    return new PlacedOrderSupport(this);
   }
 
   configureCustomerWorkWakeup(wake: (taskId: string) => void) {
@@ -874,8 +879,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  ecommerceModuleOrderCancelWalletRenewal(props: IOrderRenewalProps) {
-    return this.orderRenewal.cancelWalletRenewal(props);
+  ecommerceModuleOrderCancelSubscriptionRenewal(props: IOrderRenewalProps) {
+    return this.orderRenewal.cancelRenewal(props);
+  }
+
+  ecommerceModuleOrderCanCancelLocalRenewal(
+    ...args: Parameters<OrderRenewal["canCancelLocalRenewal"]>
+  ) {
+    return this.orderRenewal.canCancelLocalRenewal(...args);
   }
 
   ecommerceModuleOrderWalletRenewalStatus(

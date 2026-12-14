@@ -6,6 +6,12 @@ export const privateArticleWidgetSettingsRoute: IRouteRule = {
   methods: ["GET", "HEAD", "POST"],
 };
 
+export const privateArticleFileSettingsRoute: IRouteRule = {
+  regexPath:
+    /^\/api\/rbac\/subjects\/blog-module\/articles\/[0-9a-f-]+\/private-files\/?$/i,
+  methods: ["GET", "HEAD", "POST"],
+};
+
 export const publicationRoutes: IRouteRule[] = [
   {
     regexPath:
@@ -31,17 +37,10 @@ export const publicationRoutes: IRouteRule[] = [
 
 /** Routes whose controllers authenticate the caller and enforce resource access. */
 export const controllerGuardedRoutes: IRouteRule[] = [
-  ...publicationRoutes,
-  privateArticleWidgetSettingsRoute,
   {
     regexPath:
       /^\/api\/rbac\/subjects\/me\/blog-module\/articles\/[0-9a-f-]+\/private-widgets\/?$/i,
     methods: ["GET", "HEAD"],
-  },
-  {
-    regexPath:
-      /^\/api\/rbac\/subjects\/blog-module\/articles\/[0-9a-f-]+\/private-files\/?$/i,
-    methods: ["GET", "HEAD", "POST"],
   },
   {
     regexPath:
@@ -299,7 +298,7 @@ export const sensitiveRoutes: IRouteRule[] = [
   },
   {
     regexPath:
-      /^\/api\/social\/(?:messages|messages-to-file-storage-module-files|threads|(?:chats|threads|profiles)-to-messages|profiles-to-chats|chats-to-threads|chats-to-crm-module-tasks|threads-to-ecommerce-module-products|profiles-to-knowledge-module-sources|profiles-to-ecommerce-module-products)(?:\/.*)?$/i,
+      /^\/api\/social\/(?:messages|messages-to-file-storage-module-files|threads|(?:chats|threads|profiles)-to-messages|profiles-to-chats|chats-to-threads|chats-to-crm-module-tasks|chats-to-ecommerce-module-orders|threads-to-ecommerce-module-products|profiles-to-knowledge-module-sources|profiles-to-ecommerce-module-products)(?:\/.*)?$/i,
   },
   {
     regexPath:

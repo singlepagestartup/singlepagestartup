@@ -5,6 +5,7 @@ import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/social/models/message/backend/repository/database";
 import type { Repository } from "../../repository";
+import { PLACED_ORDER_SUPPORT_MESSAGE_VARIANT } from "@sps/social/models/message/sdk/model";
 
 type Message = typeof Table.$inferSelect;
 
@@ -81,6 +82,15 @@ export class Service extends CRUDService<Message> {
     });
   }
 
+  createPlacedOrderSupportMessage(
+    data: Pick<Message, "description"> & { sourceSystemId?: string },
+  ) {
+    return this.persist({
+      ...data,
+      variant: PLACED_ORDER_SUPPORT_MESSAGE_VARIANT,
+    });
+  }
+
   protected override insert(data: Record<string, unknown>) {
     this.assertOrdinary(data);
     return this.persist(data);
@@ -116,7 +126,11 @@ export class Service extends CRUDService<Message> {
   }
 
   private assertOrdinary(data: { variant?: unknown; workReplyKey?: unknown }) {
-    if (data.variant === "customer-work" || data.workReplyKey) {
+    if (
+      data.variant === "customer-work" ||
+      data.variant === PLACED_ORDER_SUPPORT_MESSAGE_VARIANT ||
+      data.workReplyKey
+    ) {
       throw new Error(
         "Forbidden error. Work conversation messages use the assigned workflow",
       );

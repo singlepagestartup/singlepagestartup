@@ -2560,13 +2560,24 @@ paths:
                 $ref: "../../../../../../../../../libs/modules/billing/models/payment-intent/sdk/model/src/lib/billing-payment-intent.yaml"
   /rbac/subjects/{id}/billing-module/accounts:
     parameters:
-      - { name: id, in: path, required: true, description: Authenticated Subject ID, schema: { type: string, format: uuid } }
+      - {
+          name: id,
+          in: path,
+          required: true,
+          description: Authenticated Subject ID,
+          schema: { type: string, format: uuid },
+        }
     get:
       tags: [rbac-subject]
       summary: Read the Subject's wallet overview
       security: [{ bearerAuth: [] }]
       responses:
-        "200": { description: The Subject's wallets, available currencies, bank offers and payment history }
+        "200":
+          {
+            description: The Subject's wallets,
+            available currencies,
+            bank offers and payment history,
+          }
         "403": { description: The signed-in Subject must match the path }
     post:
       tags: [rbac-subject]
@@ -2587,30 +2598,72 @@ paths:
                       additionalProperties: false
                       required: [operation, storeId, currencyId]
                       properties:
-                        operation: { type: string, enum: [createStoreRevenueAccount] }
+                        operation:
+                          { type: string, enum: [createStoreRevenueAccount] }
                         storeId: { type: string, format: uuid }
-                        currencyId: { type: string, format: uuid, description: A settlement currency other than TOKEN }
+                        currencyId:
+                          {
+                            type: string,
+                            format: uuid,
+                            description: A settlement currency other than TOKEN,
+                          }
                     - type: object
                       required: [operation]
                       properties:
                         operation:
                           type: string
-                          enum: [create, policy, assign, endAssignment, quote, confirm, publish, priceHistory, history, storeAccounts, storeWallets, allocate, checkoutOptions, preparePayment, pay, cancelSubscriptionRenewal, orderPayments]
+                          enum:
+                            [
+                              create,
+                              policy,
+                              assign,
+                              endAssignment,
+                              quote,
+                              confirm,
+                              publish,
+                              priceHistory,
+                              history,
+                              storeAccounts,
+                              storeWallets,
+                              allocate,
+                              checkoutOptions,
+                              preparePayment,
+                              pay,
+                              cancelSubscriptionRenewal,
+                              orderPayments,
+                            ]
       responses:
         "200": { description: Command result in the data property }
         "400": { description: Invalid command or settlement currency }
-        "403": { description: The signed-in Subject must match the path and hold the required permissions }
+        "403":
+          {
+            description: The signed-in Subject must match the path and hold the required permissions,
+          }
   /rbac/subjects/{id}/provider-connections:
     parameters:
-      - { name: id, in: path, required: true, description: Authenticated administrator, schema: { type: string, format: uuid } }
+      - {
+          name: id,
+          in: path,
+          required: true,
+          description: Authenticated administrator,
+          schema: { type: string, format: uuid },
+        }
     get:
       tags: [rbac-subject]
       summary: Read the selected agent's provider key status
       security: [{ bearerAuth: [] }]
       parameters:
-        - { name: subjectId, in: query, required: true, schema: { type: string, format: uuid } }
+        - {
+            name: subjectId,
+            in: query,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
       responses:
-        "200": { description: Connection metadata and model rates for this agent. An empty connections array means the agent has no key. }
+        "200":
+          {
+            description: Connection metadata and model rates for this agent. An empty connections array means the agent has no key.,
+          }
         "403": { description: Administrator access required }
     post:
       tags: [rbac-subject]
@@ -2632,19 +2685,49 @@ paths:
         "409": { description: Active key already exists or its version changed }
   /rbac/subjects/{id}/stores/{storeId}/provider-connections:
     parameters:
-      - { name: id, in: path, required: true, description: Authenticated store owner, schema: { type: string, format: uuid } }
-      - { name: storeId, in: path, required: true, description: Store used to check employee membership and owner permission, schema: { type: string, format: uuid } }
+      - {
+          name: id,
+          in: path,
+          required: true,
+          description: Authenticated store owner,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: storeId,
+          in: path,
+          required: true,
+          description: Store used to check employee membership and owner permission,
+          schema: { type: string, format: uuid },
+        }
     get:
       tags: [rbac-subject]
       summary: Read employee connection metadata or store wallet receipts
       security: [{ bearerAuth: [] }]
       parameters:
-        - { name: view, in: query, schema: { type: string, enum: [associations] }, description: Return only connection metadata }
-        - { name: subjectId, in: query, schema: { type: string, format: uuid }, description: Select one employee with view=associations }
-        - { name: before, in: query, schema: { type: string, format: uuid }, description: Last receipt ID on the previous page }
+        - {
+            name: view,
+            in: query,
+            schema: { type: string, enum: [associations] },
+            description: Return only connection metadata,
+          }
+        - {
+            name: subjectId,
+            in: query,
+            schema: { type: string, format: uuid },
+            description: Select one employee with view=associations,
+          }
+        - {
+            name: before,
+            in: query,
+            schema: { type: string, format: uuid },
+            description: Last receipt ID on the previous page,
+          }
       responses:
         "200": { description: Authorized connection metadata or wallet history }
-        "403": { description: Store owner permission and employee membership required }
+        "403":
+          {
+            description: Store owner permission and employee membership required,
+          }
     post:
       tags: [rbac-subject]
       summary: Manage an employee key or settle a recorded charge
@@ -2667,7 +2750,16 @@ paths:
                     - $ref: "provider-key-command.yaml"
                     - type: object
                       additionalProperties: false
-                      required: [operation, connectionId, executionId, currencyId, taskId, operationKey, amount]
+                      required:
+                        [
+                          operation,
+                          connectionId,
+                          executionId,
+                          currencyId,
+                          taskId,
+                          operationKey,
+                          amount,
+                        ]
                       properties:
                         operation: { type: string, enum: [fund] }
                         storeId: { type: string, format: uuid }
@@ -2688,8 +2780,15 @@ paths:
                         resolution: { type: object }
       responses:
         "200": { description: ID of the affected record }
-        "403": { description: Store owner permission and employee membership required }
-        "409": { description: Stale key version, active key already exists or incompatible financial state }
+        "403":
+          {
+            description: Store owner permission and employee membership required,
+          }
+        "409":
+          {
+            description: Stale key version,
+            active key already exists or incompatible financial state,
+          }
   /rbac/subjects/{id}/stores/{storeId}/customer-work:
     parameters:
       - {
@@ -3498,6 +3597,41 @@ paths:
           {
             description: The resource changed or the requested action conflicts with its current state,
           }
+  /rbac/subjects/{id}/ecommerce-module/orders/{orderId}/support:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: orderId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      tags: [rbac-subject]
+      summary: Open or reuse the buyer’s private conversation with the seller
+      responses:
+        "200":
+          description: The conversation for this order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [chatId, threadId]
+                    properties:
+                      chatId: { type: string, format: uuid }
+                      threadId: { type: string, format: uuid }
+        "401": { description: A signed-in buyer is required }
+        "404": { description: The order or seller is unavailable }
+        "422": { description: Invalid order ID }
   /rbac/subjects/{id}/ecommerce-module/orders/{orderId}/work:
     parameters:
       - {
@@ -3727,6 +3861,37 @@ paths:
             description: A conditional grant requires the project’s RBAC policy.,
           }
         "413": { description: The multipart request exceeds the upload limit. }
+  /rbac/subjects/me/blog-module/articles/{articleId}/private-files:
+    parameters:
+      - name: articleId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [rbac-subject]
+      operationId: blogArticlePrivateFilePlacements
+      summary: List private article file placements visible to the signed-in subject
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: The authorized file placements in display order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [placements]
+                    properties:
+                      placements:
+                        type: array
+                        items:
+                          $ref: "../../../../../../../../../libs/modules/blog/relations/articles-to-file-storage-module-files/sdk/model/src/lib/blog-articles-to-file-storage-module-files.yaml"
+        "401": { description: An active registered session is required. }
+        "404": { description: Article unavailable. }
+        "422": { description: Invalid Article ID. }
   /rbac/subjects/me/blog-module/articles/{articleId}/private-widgets:
     parameters:
       - name: articleId

@@ -1,5 +1,7 @@
 "use client";
 
+import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
+
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
 import type {
@@ -400,9 +402,12 @@ function ChatOverview(props: IComponentPropsExtended) {
     props.socialModuleChat.variant === "customer-work";
   const employeeChat =
     props.socialModuleChat.variant === STORE_EMPLOYEE_CHAT_VARIANT;
-  const standardChat = !taskChat && !employeeChat;
+  const orderSupport =
+    props.socialModuleChat.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT;
+  const standardChat = !taskChat && !employeeChat && !orderSupport;
   const scopedThreadId = props.socialModuleChat.taskChatThreadId;
   const canManageChat =
+    !orderSupport &&
     !accessDenied &&
     !scopedThreadId &&
     props.socialModuleChat.canManageChat === true;
@@ -1021,7 +1026,7 @@ function ChatOverview(props: IComponentPropsExtended) {
     setSettingsTab(tab);
     setShowSettings(true);
   };
-  const settingsButton = !accessDenied && (
+  const settingsButton = !accessDenied && !orderSupport && (
     <button
       type="button"
       aria-label={settingsLabel}

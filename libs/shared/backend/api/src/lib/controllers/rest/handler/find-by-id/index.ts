@@ -7,6 +7,7 @@ import { DI } from "../../../../di/constants";
 import { type IService } from "../../../../service";
 import { getHttpErrorType } from "@sps/backend-utils";
 import { applyOutputSchema } from "../../../../output-schema";
+import type { IFilter } from "../../../../query-builder/filters";
 
 @injectable()
 export class Handler<
@@ -15,7 +16,7 @@ export class Handler<
 > {
   constructor(@inject(DI.IService) private service: IService<SCHEMA>) {}
 
-  async execute(c: C, next: Next) {
+  async execute(c: C, next: Next, filters: IFilter[] = []) {
     try {
       const uuid = c.req.param("uuid");
 
@@ -23,7 +24,21 @@ export class Handler<
         throw new Error("Validation error. Invalid id. Got: " + uuid);
       }
 
-      const data = await this.service.findById({ id: uuid });
+      const data = filters.length
+        ? (
+            await this.service.find({
+              params: {
+                filters: {
+                  and: [
+                    { column: "id", method: "eq", value: uuid },
+                    ...filters,
+                  ],
+                },
+                limit: 1,
+              },
+            })
+          )[0]
+        : await this.service.findById({ id: uuid });
 
       if (!data || !Object.keys(data).length) {
         throw new Error("Not Found error. Not Found entity with id: " + uuid);

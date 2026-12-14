@@ -35,6 +35,18 @@ In **Admin v2 → Settings → Public API permissions**, choose a module, select
 
 Use **RBAC → Permissions** and role assignments to configure other routes. Export the intended records with the standard dump and load them in another installation with the standard seed. Project-specific paths need no entry in TypeScript.
 
+Publication management and the private attachment list use HTTP Permission
+templates followed by Subject authentication and ownership or admin checks.
+A role-less template lets a request reach those checks. It never grants
+access to a particular file or text block.
+
+Subject evaluates permission rows for the exact resource and method when it
+reads private widgets and streams files. The controller handles these routes
+because authors and current chat members can also qualify through ownership or
+membership. The `sensitiveRoutes` policy prevents accidental role-less access.
+Observer and HTTP cache exclusions control logging and reuse of responses.
+Neither mechanism provides access to a resource.
+
 The storefront quote and address-suggestion endpoints each have a role-less POST
 permission under `/api/ecommerce/stores-to-products/:uuid`. Assign a role to
 one of these permissions to restrict that operation. Saving a cart selection

@@ -1,0 +1,9 @@
+{
+  "id": "26fe91b5-014f-4c4a-ade7-d60f0b1531d4",
+  "createdAt": "2026-12-14T19:53:15.417Z",
+  "updatedAt": "2026-12-14T19:53:15.417Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/blog-module/articles/[blog.articles.id]/private-files"
+}

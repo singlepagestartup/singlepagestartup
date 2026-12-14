@@ -1,6 +1,9 @@
 import { api as subjectsToSocialModuleProfilesApi } from "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/server";
 import { withConsistencyTransaction } from "@sps/shared-backend-api";
-import { IModel as ISocialModuleChat } from "@sps/social/models/chat/sdk/model";
+import {
+  type IModel as ISocialModuleChat,
+  PLACED_ORDER_SUPPORT_CHAT_VARIANT,
+} from "@sps/social/models/chat/sdk/model";
 import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
 import {
   IModel as ISocialModuleThread,
@@ -30,6 +33,9 @@ export class Service {
     socialModuleProfileId: string;
     socialModuleDefaultThread: ISocialModuleThread;
   }> {
+    if (props.data?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+      throw new Error("Forbidden error. Open order support from the order");
+    }
     if (
       props.data?.variant === STORE_EMPLOYEE_CHAT_VARIANT ||
       (typeof props.data?.slug === "string" &&
@@ -73,6 +79,20 @@ export class Service {
     subjectId: string;
     socialModuleChatId: string;
   }) {
+    const chat = await this.service.modules.social.chat.findById({
+      id: props.socialModuleChatId,
+    });
+    if (chat?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+      if (
+        !(await this.service.placedOrderSupport.canRead({
+          subjectId: props.subjectId,
+          chatId: chat.id,
+        }))
+      ) {
+        throw new Error("Not Found error. Order support is unavailable");
+      }
+      return;
+    }
     if (await this.isSubjectAdmin(props.subjectId)) {
       return;
     }
@@ -113,6 +133,19 @@ export class Service {
     subjectId: string;
     socialModuleChatId: string;
   }): Promise<string> {
+    const chat = await this.service.modules.social.chat.findById({
+      id: props.socialModuleChatId,
+    });
+    if (chat?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+      const profileId = await this.service.placedOrderSupport.profileIdFor({
+        subjectId: props.subjectId,
+        chatId: chat.id,
+      });
+      if (!profileId) {
+        throw new Error("Not Found error. Order support is unavailable");
+      }
+      return profileId;
+    }
     const socialModuleProfileIds = await this.getSubjectLinkedProfileIds({
       subjectId: props.subjectId,
       requireAny: true,

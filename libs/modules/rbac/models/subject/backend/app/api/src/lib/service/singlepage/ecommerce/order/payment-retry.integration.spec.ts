@@ -1696,13 +1696,13 @@ it("renews paid subscriptions once from the original wallet, respects cancellati
       const following = await f.subject.ecommerceModuleOrderRenewal(successor);
       expect(following.orderId).toBeDefined();
       await expect(
-        f.subject.ecommerceModuleOrderCancelWalletRenewal({
+        f.subject.ecommerceModuleOrderCancelSubscriptionRenewal({
           ...successor,
           subjectId: f.stranger.id,
         }),
       ).rejects.toThrow("unavailable to the subject");
       await expect(
-        f.subject.ecommerceModuleOrderCancelWalletRenewal(successor),
+        f.subject.ecommerceModuleOrderCancelSubscriptionRenewal(successor),
       ).resolves.toEqual({ orderId: successorId });
       expect(await f.grantRows()).toHaveLength(1);
       await verifyAccess(true);

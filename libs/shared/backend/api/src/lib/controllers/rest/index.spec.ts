@@ -11,6 +11,8 @@ import { Composer, type Context, type NextFunction } from "grammy";
 import { Controller } from ".";
 import { Handler as CountHandler } from "./handler/count";
 import { type IController } from "../interface";
+import { Hono } from "hono";
+import type { IFilter } from "../../query-builder/filters";
 
 const createService = () =>
   ({
@@ -39,6 +41,60 @@ const findRoute = (controller: Controller<any>, path: string) => {
 };
 
 describe("REST Controller", () => {
+  it("applies operator-only exclusions before finding, counting or loading a registry record", async () => {
+    class PrivateRecordController extends Controller<Record<string, unknown>> {
+      protected override nonOperatorReadFilters: IFilter[] = [
+        { column: "variant", method: "ne", value: "private" },
+      ];
+    }
+
+    const service = createService();
+    service.find.mockResolvedValue([]);
+    service.count.mockResolvedValue(0);
+    const controller = new PrivateRecordController(service);
+    const query = {
+      limit: 2,
+      filters: { or: [{ column: "id", method: "eq", value: "record" }] },
+    };
+    const app = new Hono<{ Variables: { parsedQuery: typeof query } }>();
+    app.use(async (c, next) => {
+      c.set("parsedQuery", query);
+      await next();
+    });
+    for (const route of controller.httpRoutes.filter(
+      ({ method }) => method === "GET",
+    )) {
+      app.get(route.path, route.handler);
+    }
+
+    const filter = { column: "variant", method: "ne", value: "private" };
+    for (const path of ["/", "/count", "/record"]) {
+      await app.request(path);
+    }
+    expect(service.find).toHaveBeenNthCalledWith(1, {
+      params: {
+        limit: 2,
+        filters: {
+          and: [filter],
+          or: [{ column: "id", method: "eq", value: "record" }],
+        },
+      },
+    });
+    expect(service.count).toHaveBeenCalledWith({
+      params: expect.objectContaining({
+        filters: expect.objectContaining({ and: [filter] }),
+      }),
+    });
+    expect(service.find).toHaveBeenNthCalledWith(2, {
+      params: {
+        limit: 1,
+        filters: {
+          and: [{ column: "id", method: "eq", value: "record" }, filter],
+        },
+      },
+    });
+    expect(service.findById).not.toHaveBeenCalled();
+  });
   /**
    * BDD Scenario: default count route ordering.
    *

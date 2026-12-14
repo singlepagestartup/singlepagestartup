@@ -82,6 +82,10 @@ function fixture() {
       profileKnowledgeResult: jest.fn(),
     },
     protectedContent: { hasGrant: jest.fn().mockResolvedValue(true) },
+    placedOrderSupport: {
+      existing: jest.fn().mockResolvedValue(undefined),
+      canOpen: jest.fn().mockResolvedValue(false),
+    },
     customerWork: {
       discussionForOrder: jest.fn().mockResolvedValue({
         taskId: "private",

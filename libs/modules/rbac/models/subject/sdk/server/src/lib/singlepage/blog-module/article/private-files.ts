@@ -1,8 +1,10 @@
 import { serverHost } from "@sps/rbac/models/subject/sdk/model";
 import {
   articlePrivateFilesPath,
+  articlePrivateFilePlacementsPath,
   type IArticlePrivateFiles,
   type IArticlePrivateFileChange,
+  type IArticlePrivateFilePlacements,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-private-files";
 import { type NextRequestOptions, responsePipe } from "@sps/shared-utils";
 
@@ -15,13 +17,14 @@ export interface IChangeProps extends IProps {
   data: IArticlePrivateFileChange;
 }
 
-async function request(
-  { articleId, host = serverHost, options }: IProps,
+async function request<T>(
+  { host = serverHost, options }: IProps,
+  path: string,
   body?: FormData,
-): Promise<IArticlePrivateFiles> {
+): Promise<T> {
   const headers = new Headers(options?.headers);
   headers.delete("Content-Type");
-  const res = await fetch(`${host}${articlePrivateFilesPath(articleId)}`, {
+  const res = await fetch(`${host}${path}`, {
     credentials: "include",
     ...options,
     headers,
@@ -31,13 +34,23 @@ async function request(
     body,
     next: { ...options?.next, revalidate: 0 },
   });
-  const result = await responsePipe<{ data: IArticlePrivateFiles }>({ res });
+  const result = await responsePipe<{ data: T }>({ res });
   if (!result?.data) throw new Error("Missing Article file access response");
   return result.data;
 }
 
 export function blogArticlePrivateFiles(props: IProps) {
-  return request(props);
+  return request<IArticlePrivateFiles>(
+    props,
+    articlePrivateFilesPath(props.articleId),
+  );
+}
+
+export function blogArticlePrivateFilePlacements(props: IProps) {
+  return request<IArticlePrivateFilePlacements>(
+    props,
+    articlePrivateFilePlacementsPath(props.articleId),
+  );
 }
 
 export function blogArticlePrivateFileChange(props: IChangeProps) {
@@ -49,5 +62,9 @@ export function blogArticlePrivateFileChange(props: IChangeProps) {
   } else {
     body.set("data", JSON.stringify(props.data));
   }
-  return request(props, body);
+  return request<IArticlePrivateFiles>(
+    props,
+    articlePrivateFilesPath(props.articleId),
+    body,
+  );
 }

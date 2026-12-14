@@ -18,6 +18,10 @@ export const catalog = [
     { column: "chatId", module: "social", name: "chat", kind: "model", label: "Chat" },
     { column: "crmModuleTaskId", module: "crm", name: "task", kind: "model", label: "Task" },
   ] },
+  { module: "social", name: "chats-to-ecommerce-module-orders", kind: "relation", left: "chatId", right: "ecommerceModuleOrderId", title: "Chats to Orders", roleColumn: "variant", fields: [
+    { column: "chatId", module: "social", name: "chat", kind: "model", label: "Chat" },
+    { column: "ecommerceModuleOrderId", module: "ecommerce", name: "order", kind: "model", label: "Order" },
+  ] },
   { module: "social", name: "chats-to-file-storage-module-files", kind: "relation", left: "chatId", right: "fileStorageModuleFileId", title: "Chats to Files", roleColumn: "variant", fields: [
     { column: "chatId", module: "social", name: "chat", kind: "model", label: "Chat" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },

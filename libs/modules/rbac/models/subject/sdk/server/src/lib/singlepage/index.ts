@@ -64,6 +64,7 @@ import {
 } from "./ecommerce-module/catalog";
 import {
   blogArticlePrivateFiles,
+  blogArticlePrivateFilePlacements,
   blogArticlePrivateFileChange,
   type IProps as IBlogArticlePrivateFilesProps,
   type IChangeProps as IBlogArticlePrivateFileChangeProps,
@@ -178,6 +179,11 @@ import {
   type IProps as IEcommerceModuleOrderRepeatProps,
   type IResult as IEcommerceModuleOrderRepeatResult,
 } from "./ecommerce-module/order/repeat";
+import {
+  action as ecommerceModuleOrderSupport,
+  type IProps as IEcommerceModuleOrderSupportProps,
+  type IResult as IEcommerceModuleOrderSupportResult,
+} from "./ecommerce-module/order/support";
 import {
   action as ecommerceModuleOrderCreate,
   type IProps as IEcommerceModuleOrderCreateProps,
@@ -603,6 +609,7 @@ export type IProps = {
   IEcommerceModuleOrderCreateProps: IEcommerceModuleOrderCreateProps;
   IEcommerceModuleOrderSelectionProps: IEcommerceModuleOrderSelectionProps;
   IEcommerceModuleOrderRepeatProps: IEcommerceModuleOrderRepeatProps;
+  IEcommerceModuleOrderSupportProps: IEcommerceModuleOrderSupportProps;
   IEcommerceModuleOrderUpdateProps: IEcommerceModuleOrderUpdateProps;
   IEcommerceModuleOrderDeleteProps: IEcommerceModuleOrderDeleteProps;
   IEcommerceModuleOrderCheckoutProps: IEcommerceModuleOrderCheckoutProps;
@@ -718,6 +725,7 @@ export type IResult = {
   IEcommerceModuleOrderCreateResult: IEcommerceModuleOrderCreateResult;
   IEcommerceModuleOrderSelectionResult: IEcommerceModuleOrderSelectionResult;
   IEcommerceModuleOrderRepeatResult: IEcommerceModuleOrderRepeatResult;
+  IEcommerceModuleOrderSupportResult: IEcommerceModuleOrderSupportResult;
   IEcommerceModuleOrderUpdateResult: IEcommerceModuleOrderUpdateResult;
   IEcommerceModuleOrderDeleteResult: IEcommerceModuleOrderDeleteResult;
   IEcommerceModuleOrderCheckoutResult: IEcommerceModuleOrderCheckoutResult;
@@ -833,6 +841,7 @@ export const api = {
   permissionDefaults,
   hostCacheRevalidate,
   blogArticlePrivateFiles,
+  blogArticlePrivateFilePlacements,
   blogArticlePrivateFileChange,
   blogArticlePrivateWidgets,
   blogArticlePrivateWidgetSettings,
@@ -859,6 +868,7 @@ export const api = {
   ecommerceModuleOrderCreate,
   ecommerceModuleOrderSelection,
   ecommerceModuleOrderRepeat,
+  ecommerceModuleOrderSupport,
   ecommerceModuleOrderUpdate,
   ecommerceModuleOrderDelete,
   ecommerceModuleOrderCheckout,

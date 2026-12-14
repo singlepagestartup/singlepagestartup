@@ -11,6 +11,7 @@ The Social module manages profiles, chats, messages, and related social interact
 - Stores reusable AI skills for transcript-to-content workflows.
 - Attaches files and widgets to social entities.
 - Links social content to ecommerce products.
+- Links support chats to purchases through [chats-to-ecommerce-module-orders](./relations/chats-to-ecommerce-module-orders/README.md).
 - Links profiles to Blog articles for profile-scoped article lists.
 
 ### Typical use cases:
