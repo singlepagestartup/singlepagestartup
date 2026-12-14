@@ -278,21 +278,17 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
       const saltedPassword = await bcrypt.hash(props.data.password, salt);
 
-      const identity = await api.create({
+      const identity = await this.create({
         data: {
           email: props.data.login.toLowerCase(),
           password: saltedPassword,
           provider: "email_and_password",
           salt,
         },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
       });
 
-      return identity;
+      const { password, salt: storedSalt, code, ...profile } = identity;
+      return profile;
     }
 
     const identity = await this.repository.passwordIdentity(
