@@ -6,20 +6,11 @@ import Decimal from "decimal.js";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import { Select } from "@sps/ui-adapter";
+import { subscriptionIntervalLabel } from "@sps/ecommerce/models/order/sdk/model";
 import type {
   IAccountPayment,
   IWalletCommandResults,
 } from "@sps/rbac/models/subject/sdk/model";
-
-const renewalIntervals: Record<string, { en: string; ru: string }> = {
-  minute: { en: "every minute", ru: "каждую минуту" },
-  hour: { en: "every hour", ru: "каждый час" },
-  day: { en: "every day", ru: "каждый день" },
-  week: { en: "every week", ru: "каждую неделю" },
-  four_weeks: { en: "every four weeks", ru: "каждые четыре недели" },
-  month: { en: "every month", ru: "каждый месяц" },
-  year: { en: "every year", ru: "каждый год" },
-};
 
 export function WalletCheckout({
   subjectId,
@@ -209,9 +200,7 @@ export function WalletCheckout({
   const terms = accepted ?? options;
   const walletId = accepted?.walletId ?? account?.walletId;
   if (!terms || !walletId) return null;
-  const interval = terms.interval
-    ? renewalIntervals[terms.interval]?.[ru ? "ru" : "en"]
-    : undefined;
+  const interval = subscriptionIntervalLabel(terms.interval, language);
   const renewalInterval = terms.startsWalletSubscription ? interval : undefined;
   const money = (value: string) => formatCurrencyAmount(value, language);
   const code = (id: string) =>

@@ -5,6 +5,25 @@ jest.mock(
 
 import { Component } from "./Component";
 
+it.each([
+  ["ru", "каждый месяц"],
+  ["en", "every month"],
+])(
+  "localizes a billing interval stored under en for %s buyers",
+  (language, expected) => {
+    const view = Component({
+      variant: "default",
+      isServer: false,
+      language,
+      data: { id: "attribute-id", string: { en: "month" } },
+      field: "string",
+      attributeType: "interval",
+    } as any);
+
+    expect(view.props.children[0].props.children).toBe(expected);
+  },
+);
+
 describe("attribute number display", () => {
   it.each([
     [769.230769, "769"],

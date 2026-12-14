@@ -8,7 +8,7 @@ import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
 import { Table } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import type { Service as ReservationsService } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/app/api/src/lib/service";
 import { OfferDI } from "../../di";
-import type { Service as Catalog } from "./catalog";
+import { productIntervalAttributes, type Service as Catalog } from "./catalog";
 import type {
   IAddressSuggestionsInput,
   IOfferQuoteInput,
@@ -283,9 +283,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     if (!product) {
       throw new Error("Not Found error. Retail product is unavailable");
     }
-    const intervals = (catalog.productAttributes.get(product.id) ?? []).filter(
-      (attr) => attr.type === "interval",
-    );
+    const intervals = productIntervalAttributes(catalog, product.id);
     if (
       product.type === "subscription" &&
       (intervals.length !== 1 || !intervals[0].text)

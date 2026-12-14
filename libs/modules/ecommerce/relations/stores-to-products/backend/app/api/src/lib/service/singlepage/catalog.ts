@@ -230,3 +230,12 @@ export class Service {
   }
 }
 export type IOfferCatalog = Awaited<ReturnType<Service["catalog"]>>;
+
+export function productIntervalAttributes(
+  catalog: IOfferCatalog,
+  productId: string,
+) {
+  return (catalog.productAttributes.get(productId) ?? []).filter(
+    (attribute) => attribute.type === "interval",
+  );
+}

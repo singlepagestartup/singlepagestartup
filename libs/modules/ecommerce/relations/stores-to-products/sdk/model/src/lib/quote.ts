@@ -72,6 +72,7 @@ export interface IOfferQuote {
   currencyId: string;
   quantity: number;
   singleUnitPerOrder?: boolean;
+  subscriptionInterval?: string;
   amount: string | null;
   availableQuantity: number | null;
   currencyIds: string[];

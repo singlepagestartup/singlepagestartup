@@ -153,6 +153,24 @@ function fixture(digits = 2, fulfillmentAlreadySatisfied = false) {
   return { service, catalog, held, routing, attr, formula, addOption };
 }
 describe("per-offer quote", () => {
+  it("includes the canonical interval only for a subscription product", async () => {
+    const { attr, catalog, service } = fixture();
+    const product = catalog.products.get(input.offerId)!;
+    catalog.productAttributes.get(product.id)!.push({
+      ...attr("interval", "month", undefined, "string"),
+      type: "interval",
+    });
+
+    product.type = "one_off";
+    const oneOff = await service.execute(input);
+    expect(oneOff).not.toHaveProperty("subscriptionInterval");
+
+    product.type = "subscription";
+    const subscription = await service.execute(input);
+    expect(subscription.subscriptionInterval).toBe("month");
+    expect(subscription.amount).toBe(oneOff.amount);
+  });
+
   it("quotes work at zero and preserves the cash offer on the same service", async () => {
     const { attr, catalog, formula, service } = fixture();
     const base = catalog.offers.get("assembly")!;

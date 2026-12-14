@@ -10,6 +10,7 @@ import { Button } from "@sps/shared-ui-shadcn";
 import { Select } from "@sps/ui-adapter";
 import { cn, formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
+import { subscriptionIntervalLabel } from "@sps/ecommerce/models/order/sdk/model";
 import Link from "next/link";
 import {
   attachedProductDraftKey,
@@ -724,6 +725,23 @@ export function Component(props: IComponentPropsExtended) {
   const productCharge = currentQuote?.charges.find(
     (charge) => charge.role === "product",
   );
+  const subscription = props.ecommerceModuleProduct.type === "subscription";
+  const intervalLabel = subscriptionIntervalLabel(
+    currentQuote?.subscriptionInterval,
+    props.language,
+  );
+  const priceLabel = subscription
+    ? ru
+      ? "Цена подписки"
+      : "Subscription price"
+    : ru
+      ? "Цена за 1 шт."
+      : "Unit price";
+  const priceUnit = subscription
+    ? intervalLabel || (ru ? "за период" : "per billing period")
+    : ru
+      ? "за 1 шт."
+      : "per item";
   const changeService = useCallback(
     (offerId: string, checked: boolean) => {
       const option = options.find((option) => option.offerId === offerId);
@@ -839,7 +857,7 @@ export function Component(props: IComponentPropsExtended) {
               {!meteredOffer && !metadata?.walletDeposit && (
                 <div className="col-span-2 flex min-w-0 flex-col items-end justify-center gap-0.5 text-right leading-tight @[420px]:col-span-1 @[420px]:min-h-12">
                   <output
-                    aria-label={ru ? "Цена за 1 шт." : "Unit price"}
+                    aria-label={priceLabel}
                     className="min-w-0 break-words text-sm font-semibold tabular-nums"
                   >
                     {(() => {
@@ -867,7 +885,7 @@ export function Component(props: IComponentPropsExtended) {
                     })()}
                   </output>{" "}
                   <span className="whitespace-nowrap text-xs text-muted-foreground">
-                    {ru ? "за 1 шт." : "per item"}
+                    {priceUnit}
                   </span>
                 </div>
               )}

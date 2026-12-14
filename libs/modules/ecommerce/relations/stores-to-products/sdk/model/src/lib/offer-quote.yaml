@@ -26,6 +26,9 @@ properties:
   singleUnitPerOrder:
     type: boolean
     description: The primary product requires quantity one.
+  subscriptionInterval:
+    type: string
+    description: Canonical billing interval of the primary subscription product.
   amount:
     type: string
     nullable: true

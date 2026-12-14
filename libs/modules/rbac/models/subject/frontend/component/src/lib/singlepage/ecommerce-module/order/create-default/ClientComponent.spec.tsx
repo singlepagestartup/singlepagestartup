@@ -38,6 +38,7 @@ let mockLoading = false;
 let mockIssues: any[] = [];
 let mockAmount = "5000";
 let mockUnitAmount: string | null | undefined;
+let mockSubscriptionInterval: string | undefined;
 let mockUnitInput: string | undefined;
 let mockServices: any[] = [];
 let mockSelectedServices: ((data: any) => any[]) | undefined;
@@ -90,6 +91,7 @@ jest.mock("@sps/ecommerce/relations/stores-to-products/sdk/client", () => ({
               ...data,
               productId: "product",
               singleUnitPerOrder: mockSingleUnitOffers.includes(data.offerId),
+              subscriptionInterval: mockSubscriptionInterval,
               currencyId: mockQuotedCurrency ?? data.currencyId,
               amount,
               currencyIds: mockCurrencyIds,
@@ -317,6 +319,7 @@ beforeEach(() => {
   mockIssues = [];
   mockAmount = "5000";
   mockUnitAmount = undefined;
+  mockSubscriptionInterval = undefined;
   mockUnitInput = undefined;
   mockServices = [];
   mockSelectedServices = undefined;
@@ -695,7 +698,7 @@ it("keeps an explicit store choice when offers refetch or an earlier offer appea
     target: { value: "offer-b" },
   });
   mockOffers = [
-    ...mockOffers.toReversed(),
+    ...mockOffers.slice().reverse(),
     {
       ...mockOffers[0],
       id: "offer-earlier",
@@ -1027,6 +1030,27 @@ it.each(["0", "0.00000001", "123.45678901"])(
     );
   },
 );
+
+it("shows the quoted recurring price before a subscription purchase", async () => {
+  mockUnitAmount = "199";
+  mockAmount = "199";
+  mockSubscriptionInterval = "month";
+  render(
+    <Component
+      {...props}
+      ecommerceModuleProduct={{
+        ...props.ecommerceModuleProduct,
+        type: "subscription",
+      }}
+    />,
+  );
+
+  const price = await screen.findByLabelText("Цена подписки");
+  await waitFor(() =>
+    expect(price.parentElement?.textContent).toBe("199 ₽ каждый месяц"),
+  );
+  expect(screen.queryByLabelText("Цена за 1 шт.")).toBeNull();
+});
 
 it("uses only a quantity-one total for old quotes and never divides an old batch total or shows its coefficient", async () => {
   mockAmount = "10";

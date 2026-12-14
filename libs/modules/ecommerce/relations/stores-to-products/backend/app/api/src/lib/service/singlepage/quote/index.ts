@@ -6,7 +6,11 @@ import {
 } from "@sps/backend-utils";
 import { SINGLE_UNIT_PER_ORDER_MESSAGE } from "@sps/shared-utils";
 import { offerSettingsSchema } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
-import type { IOfferAttribute, IOfferCatalog } from "../catalog";
+import {
+  productIntervalAttributes,
+  type IOfferAttribute,
+  type IOfferCatalog,
+} from "../catalog";
 import type {
   IModel,
   IOfferCharge,
@@ -272,12 +276,19 @@ export class Service {
     );
     const attrs = (id: string) => catalog.offerAttributes.get(id) ?? [];
     const services = [...(input.services ?? [])];
+    const intervals =
+      primaryProduct?.type === "subscription"
+        ? productIntervalAttributes(catalog, main.productId)
+        : [];
+    const subscriptionInterval =
+      intervals.length === 1 ? intervals[0].text : undefined;
     const result: IOfferQuote = {
       offerId: main.id,
       productId: main.productId,
       storeId: main.storeId,
       currencyId: input.currencyId,
       quantity: input.quantity,
+      ...(subscriptionInterval && { subscriptionInterval }),
       ...(primaryProduct?.singleUnitPerOrder && { singleUnitPerOrder: true }),
       ...(main.settings.walletDeposit === true && { walletDeposit: true }),
       amount: null,

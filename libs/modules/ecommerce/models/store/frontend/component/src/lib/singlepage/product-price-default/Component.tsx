@@ -1,9 +1,14 @@
 import { Component as Product } from "@sps/ecommerce/models/product/frontend/component";
 import type { IComponentPropsExtended } from "./interface";
 import { cn, formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
+import { subscriptionIntervalLabel } from "@sps/ecommerce/models/order/sdk/model";
 
 export function Component(props: IComponentPropsExtended) {
   const meter = props.quote?.workMetered;
+  const intervalLabel = subscriptionIntervalLabel(
+    props.quote?.subscriptionInterval,
+    props.language,
+  );
   const amount = props.currencySymbol
     ? props.quote?.charges.find((charge) => charge.role === "product")?.amount
     : undefined;
@@ -53,6 +58,7 @@ export function Component(props: IComponentPropsExtended) {
                 ? undefined
                 : formatCurrencyAmount(amount, props.language),
             currencySymbol: props.currencySymbol,
+            ...(intervalLabel && { intervalLabel }),
             status,
             issues,
           }}

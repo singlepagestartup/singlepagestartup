@@ -80,6 +80,24 @@ it("keeps checkout validation in the interactive price path", () => {
   );
 });
 
+it("labels a quoted subscription price with its billing interval", () => {
+  render(
+    <Component
+      {...props}
+      language="ru"
+      quote={{ ...props.quote!, subscriptionInterval: "month" }}
+    />,
+  );
+
+  expect(mockProduct).toHaveBeenCalledWith(
+    expect.objectContaining({
+      calculatedPrice: expect.objectContaining({
+        intervalLabel: "каждый месяц",
+      }),
+    }),
+  );
+});
+
 it("does not show an unlabelled amount when the current currency has not loaded", () => {
   render(<Component {...props} readOnly currencySymbol={undefined} pending />);
   expect(mockProduct).toHaveBeenCalledWith(

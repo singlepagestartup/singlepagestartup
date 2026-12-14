@@ -38,6 +38,7 @@ export function Component(props: IComponentPropsExtended) {
                 variant="default"
                 data={entity}
                 field={props.attributeField}
+                attributeType={props.attributeType}
                 maximumFractionDigits={props.maximumFractionDigits}
                 language={props.language}
               />

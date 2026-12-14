@@ -15,6 +15,7 @@ import type { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/
 export const STORE_TEST_ORDER_VARIANT = "store-test";
 export * from "./work";
 export { orderDisplayStatus, orderStatusLabel } from "./status";
+export { subscriptionIntervalLabel } from "./subscription-interval";
 
 export interface IStoreOrderRow {
   id: string;

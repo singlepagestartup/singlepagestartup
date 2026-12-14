@@ -136,3 +136,22 @@ it("displays a calculated zero price without loading attribute prices", () => {
   expect(screen.getByText("0 $")).toBeTruthy();
   expect(mockProductAttributes).not.toHaveBeenCalled();
 });
+
+it("keeps the billing period next to the calculated amount", () => {
+  render(
+    <Component
+      {...baseProps}
+      language="ru"
+      calculatedPrice={{
+        status: "ready",
+        amount: "199",
+        currencySymbol: "₽",
+        intervalLabel: "каждый месяц",
+      }}
+    />,
+  );
+
+  expect(screen.getByText("каждый месяц").parentElement?.textContent).toBe(
+    "199 ₽ каждый месяц",
+  );
+});

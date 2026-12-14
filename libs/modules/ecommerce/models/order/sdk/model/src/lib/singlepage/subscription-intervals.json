@@ -1,0 +1,20 @@
+{
+  "en": {
+    "minute": "every minute",
+    "hour": "every hour",
+    "day": "every day",
+    "week": "every week",
+    "four_weeks": "every four weeks",
+    "month": "every month",
+    "year": "every year"
+  },
+  "ru": {
+    "minute": "каждую минуту",
+    "hour": "каждый час",
+    "day": "каждый день",
+    "week": "каждую неделю",
+    "four_weeks": "каждые четыре недели",
+    "month": "каждый месяц",
+    "year": "каждый год"
+  }
+}
