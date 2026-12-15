@@ -3,9 +3,9 @@ issue_number: 502
 issue_title: "Публикации и платный доступ из кабинета автора в профиле"
 repository: singlepagestartup
 created_at: 2026-12-14T14:41:45Z
-last_updated: 2026-12-15T10:15:02Z
-status: complete
-current_phase: complete
+last_updated: 2026-12-15T10:33:36Z
+status: in_review
+current_phase: research
 ---
 
 # Process Log: Публикации и платный доступ из кабинета автора в профиле
@@ -20,8 +20,8 @@ current_phase: complete
 - Research: completed
 - Plan: completed
 - Implement: completed
-- Current phase: complete
-- Next step: code review / merge
+- Current phase: research
+- Next step: human review, then core/20-plan
 
 ## Phase Notes
 
@@ -42,7 +42,7 @@ current_phase: complete
 
 - Автор создаёт статьи, закрытые блоки и вложения из профиля. Пять страниц Host и 35 связанных записей выгружены через штатный dump. Сервер ограничивает выдачу по владельцу и роли продукта.
 - Проверены регистрация, обе покупки, независимость прав, повтор запроса, смена продукта и отзыв доступа. Период подписки виден до оплаты.
-- [PR #503](https://github.com/singlepagestartup/singlepagestartup/pull/503) продолжает #490. [Журнал приёмки](../../handoffs/singlepagestartup/ISSUE-502-progress.md) содержит результаты проверок и исходные ошибки.
+- [PR #503](https://github.com/singlepagestartup/singlepagestartup/pull/503) включает все коммиты #490. [Журнал приёмки](../../handoffs/singlepagestartup/ISSUE-502-progress.md) содержит результаты проверок и исходные ошибки.
 
 ### Повторная проверка редактора и расчётных счетов
 
@@ -366,3 +366,8 @@ current_phase: complete
 - Во встроенном браузере проверены пример Studio и компоненты редактора и читателя с тестовыми данными. При ширине 375 и 1120 пикселей координаты заголовка до и после открытия меню совпали. В гостевом сеансе на локальном сайте доступно одно предложение. В контрольном примере с двумя продуктами читатель показал две ссылки. Данные профиля и статьи не изменялись.
 - Прошли 29 тестов редактора и чтения статьи, 35 проверок изоляции Studio, TypeScript Host и Studio, ESLint и Prettier. Проверка зависимостей показала пять прежних нарушений в Billing Transaction и RBAC Execution.
 - В редакторе публикаций RBAC Widget панель открывает Popover в `editor/ClientComponent.tsx:730`. Кнопка в тексте меняет текущий раздел, а `ProtectedFields` в `editor/Fields.tsx:424` добавляет следующий. В RBAC Subject компонент `LockedContent` в `me/blog-module/article/private-content-default/client.tsx:230` собирает отдельную ссылку для каждого доступного продукта с адресом. Цены не сравниваются.
+
+### 15 декабря. Повторный разбор доступа после ревью
+
+- [Разбор прав на материалы](../../research/singlepagestartup/ISSUE-502.md#точные-права-на-материалы) охватывает восемь замечаний к коду в #503 и четыре в #490. Проверены чтение по ID и через коллекции, вложенные записи, смена ролей, кеш и перенос UUID при установке.
+- Ветка `codex/issue-502-author-publications` включает все девять коммитов #490. Общий [PR #503](https://github.com/singlepagestartup/singlepagestartup/pull/503) направлен в `main`. [Обсуждение #490](https://github.com/singlepagestartup/singlepagestartup/pull/490) сохраняет историю раннего ревью. Переход на единые правила чтения ещё не реализован.
