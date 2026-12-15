@@ -313,7 +313,11 @@ it("filters access products in Russian and supports keyboard selection and remov
   } as unknown as ReturnType<typeof api.publicationProducts>);
   render(<ClientComponent language="ru" socialModuleProfileId={profileId} />);
 
-  await user.click(screen.getByRole("button", { name: "Доступ к статье" }));
+  const access = screen.getByRole("button", { name: "Доступ к статье" });
+  await user.click(access);
+  const panel = screen.getByRole("dialog", { name: "Доступ к статье" });
+  expect(panel.closest("form")).toBeNull();
+  expect(access).toHaveAccessibleDescription("Открытая статья");
   await user.click(screen.getByRole("radio", { name: /Платное продолжение/ }));
   const trigger = screen.getByRole("button", { name: "Выбрать продукты" });
   trigger.focus();
@@ -334,6 +338,14 @@ it("filters access products in Russian and supports keyboard selection and remov
   await user.keyboard("{Escape}");
   await waitFor(() => expect(trigger).toHaveFocus());
 
+  expect(panel).toBeVisible();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(access).toHaveFocus());
+  expect(access).toHaveAttribute("aria-expanded", "false");
+  expect(access).toHaveAccessibleDescription("Платное продолжение");
+  await user.click(access);
+  expect(screen.getByText("Выбрано 1")).toBeVisible();
+  screen.getByRole("button", { name: "Выбрать продукты" }).focus();
   const remove = screen.getByRole("button", {
     name: /Убрать.*Руководство по редактуре/,
   });

@@ -74,3 +74,37 @@ export const PhotoInsertion: Story = {
     ).toBeVisible();
   },
 };
+
+export const ArticleAccess: Story = {
+  args: { empty: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    const title = await canvas.findByRole("textbox", { name: "Заголовок" });
+    const trigger = canvas.getByRole("button", { name: "Доступ к статье" });
+    const top = title.getBoundingClientRect().top;
+    await userEvent.click(trigger);
+    const panel = await page.findByRole("dialog", { name: "Доступ к статье" });
+    await expect(title.getBoundingClientRect().top).toBe(top);
+    await userEvent.click(
+      within(panel).getByRole("radio", { name: "Платное продолжение" }),
+    );
+    const products = within(panel).getByRole("button", {
+      name: "Выбрать продукты",
+    });
+    await userEvent.click(products);
+    await userEvent.click(
+      await page.findByRole("option", { name: /Практика дизайна/ }),
+    );
+    await userEvent.click(
+      page.getByRole("option", { name: /Абонемент студии/ }),
+    );
+    await userEvent.keyboard("{Escape}");
+    await expect(
+      within(panel).getAllByRole("button", { name: /Убрать/ }),
+    ).toHaveLength(2);
+    await expect(title.getBoundingClientRect().top).toBe(top);
+    await userEvent.keyboard("{Escape}");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  },
+};

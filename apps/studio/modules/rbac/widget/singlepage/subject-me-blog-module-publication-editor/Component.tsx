@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@sps/shared-ui-shadcn/popover";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import {
   SearchMultiSelect,
@@ -34,8 +39,8 @@ const products = [
 
 const choices = [
   { id: "public", label: "Открытая статья" },
-  { id: "private", label: "Только автору" },
-  { id: "paid", label: "По продукту" },
+  { id: "private", label: "Закрытое продолжение" },
+  { id: "paid", label: "Платное продолжение" },
 ] as const;
 
 const blockTypes = [
@@ -104,7 +109,6 @@ export function Component({ empty }: IComponentProps) {
     empty ? [] : products.slice(0, 2),
   );
   const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
-  const [settings, setSettings] = useState(false);
   const [chooser, setChooser] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -234,17 +238,76 @@ export function Component({ empty }: IComponentProps) {
               <option value="ru">Русский</option>
               <option value="en">English</option>
             </select>
-            <Button
-              type="button"
-              variant="outline"
-              aria-expanded={settings}
-              className="w-auto gap-2"
-              onClick={() => setSettings(!settings)}
-            >
-              <LockKeyhole className="size-4" aria-hidden="true" />
-              {choices.find((choice) => choice.id === access)?.label}
-              <ChevronDown className="size-3" aria-hidden="true" />
-            </Button>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-label="Доступ к статье"
+                  aria-describedby={choiceName + "-value"}
+                  className="w-60 max-w-full justify-between gap-2"
+                >
+                  <LockKeyhole className="size-4" aria-hidden="true" />
+                  <span id={choiceName + "-value"}>
+                    {choices.find((choice) => choice.id === access)?.label}
+                  </span>
+                  <ChevronDown className="size-3" aria-hidden="true" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                aria-label="Доступ к статье"
+                sideOffset={8}
+                collisionPadding={12}
+                className="grid max-h-[var(--radix-popover-content-available-height)] w-96 max-w-[calc(100vw-1.5rem)] gap-4 overflow-y-auto overscroll-contain rounded-2xl"
+              >
+                <fieldset className="grid gap-2 text-sm">
+                  <legend className="mb-2 font-semibold">
+                    Доступ к статье
+                  </legend>
+                  {choices.map(({ id, label }) => (
+                    <label key={id} className="flex min-h-8 items-center gap-2">
+                      <input
+                        type="radio"
+                        name={choiceName}
+                        checked={access === id}
+                        disabled={!empty && id === "public"}
+                        onChange={() => {
+                          setAccess(id);
+                          setSaved(false);
+                        }}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </fieldset>
+                {access === "paid" && (
+                  <SearchMultiSelect
+                    label="Выбрать продукты"
+                    searchLabel="Поиск продуктов"
+                    language="ru"
+                    selected={selected}
+                    onChange={(next) => {
+                      setSelected(next);
+                      setSaved(false);
+                    }}
+                    usePage={({ offset, limit, search }) => {
+                      const matches = products.filter(({ label }) =>
+                        label
+                          .toLocaleLowerCase()
+                          .includes(search.toLocaleLowerCase()),
+                      );
+                      return {
+                        items: matches.slice(offset, offset + limit),
+                        total: matches.length,
+                        loading: false,
+                        error: false,
+                        retry: () => {},
+                      };
+                    }}
+                  />
+                )}
+              </PopoverContent>
+            </Popover>
             <Button
               type="button"
               variant="outline"
@@ -264,57 +327,7 @@ export function Component({ empty }: IComponentProps) {
             </Button>
           </div>
         </div>
-        {settings && (
-          <section
-            aria-label="Доступ к статье"
-            className="ms-auto mt-3 grid w-full max-w-sm gap-4 rounded-2xl border border-border bg-card p-4"
-          >
-            <fieldset className="grid gap-2 text-sm">
-              <legend className="mb-2 font-semibold">Доступ к статье</legend>
-              {choices.map(({ id, label }) => (
-                <label key={id} className="flex min-h-8 items-center gap-2">
-                  <input
-                    type="radio"
-                    name={choiceName}
-                    checked={access === id}
-                    disabled={!empty && id === "public"}
-                    onChange={() => {
-                      setAccess(id);
-                      setSaved(false);
-                    }}
-                  />
-                  {label}
-                </label>
-              ))}
-            </fieldset>
-            {access === "paid" && (
-              <SearchMultiSelect
-                label="Выбрать продукты"
-                searchLabel="Поиск продуктов"
-                language="ru"
-                selected={selected}
-                onChange={(next) => {
-                  setSelected(next);
-                  setSaved(false);
-                }}
-                usePage={({ offset, limit, search }) => {
-                  const matches = products.filter(({ label }) =>
-                    label
-                      .toLocaleLowerCase()
-                      .includes(search.toLocaleLowerCase()),
-                  );
-                  return {
-                    items: matches.slice(offset, offset + limit),
-                    total: matches.length,
-                    loading: false,
-                    error: false,
-                    retry: () => {},
-                  };
-                }}
-              />
-            )}
-          </section>
-        )}
+
         <div className="mx-auto min-w-0 max-w-[46rem] px-1 pb-20 pt-10 sm:px-8 sm:pt-14">
           {saved && (
             <p role="status" className="mb-4 text-sm text-muted-foreground">

@@ -17,6 +17,9 @@ import {
 } from "@sps/rbac/models/subject/sdk/model";
 import {
   Button,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   RadioGroup,
   RadioGroupItem,
   Tabs,
@@ -150,7 +153,6 @@ function Editor({
   const [locked, setLocked] = useState(false);
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
-  const [settings, setSettings] = useState(false);
   const [preview, setPreview] = useState(false);
   const draftPhotos = useRef(
     new Map<string, IPublicationInlineImageInput & { url: string }>(),
@@ -171,7 +173,6 @@ function Editor({
   const errorRef = useRef<HTMLParagraphElement>(null);
   const accessGroup = useId();
   const accessHelp = useId();
-  const accessPanel = useId();
   const savedFiles = detail?.privateFiles ?? emptyFiles;
   const hasSavedProtectedContent = Boolean(
     detail && (detail.privateWidgets.length || detail.privateFiles.length),
@@ -726,20 +727,87 @@ function Editor({
                 {text.english}
               </TabsTrigger>
             </TabsList>
-            <Button
-              type="button"
-              variant="outline"
-              className="w-auto gap-2"
-              aria-label={text.access}
-              aria-expanded={settings}
-              aria-controls={accessPanel}
-              disabled={locked}
-              onClick={() => setSettings(!settings)}
-            >
-              <LockKeyhole aria-hidden="true" className="size-4" />
-              {text[access]}
-              <ChevronDown aria-hidden="true" className="size-3" />
-            </Button>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-60 max-w-full justify-between gap-2"
+                  aria-label={text.access}
+                  aria-describedby={accessGroup + "-value"}
+                  disabled={locked}
+                >
+                  <LockKeyhole aria-hidden="true" className="size-4" />
+                  <span id={accessGroup + "-value"}>{text[access]}</span>
+                  <ChevronDown aria-hidden="true" className="size-3" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                aria-labelledby={accessGroup}
+                sideOffset={8}
+                collisionPadding={12}
+                className="grid max-h-[var(--radix-popover-content-available-height)] w-96 max-w-[calc(100vw-1.5rem)] gap-4 overflow-y-auto overscroll-contain rounded-2xl"
+              >
+                <h3 id={accessGroup} className="text-sm font-semibold">
+                  {text.access}
+                </h3>
+                <RadioGroup
+                  aria-labelledby={accessGroup}
+                  value={access}
+                  disabled={locked}
+                  onValueChange={(value) => {
+                    setSaved(false);
+                    setAccess(value as TArticleAccess);
+                  }}
+                >
+                  {accessChoices.map((choice) => {
+                    const id = `${accessGroup}-${choice}`;
+                    const blocked = choice === "public" && publicAccessBlocked;
+                    return (
+                      <label
+                        key={choice}
+                        className="flex min-h-9 cursor-pointer items-start gap-3 rounded-lg px-1 py-1 text-sm has-disabled:cursor-not-allowed has-disabled:opacity-70"
+                      >
+                        <RadioGroupItem
+                          className="mt-1"
+                          value={choice}
+                          disabled={blocked}
+                          aria-labelledby={id}
+                          aria-describedby={blocked ? accessHelp : id + "-help"}
+                        />
+                        <span className="grid gap-1">
+                          <span id={id} className="font-medium">
+                            {text[choice]}
+                          </span>
+                          <span
+                            id={id + "-help"}
+                            className="text-muted-foreground"
+                          >
+                            {text[`${choice}Help`]}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </RadioGroup>
+                {needsProduct && (
+                  <ProductChoice
+                    language={language}
+                    selected={productIds}
+                    query={productQuery}
+                    locked={locked}
+                    onToggle={toggleProduct}
+                  />
+                )}
+                {publicAccessBlocked && (
+                  <p id={accessHelp} className="text-sm text-muted-foreground">
+                    {hasSavedProtectedContent
+                      ? text.existingProtected
+                      : text.pendingProtected}
+                  </p>
+                )}
+              </PopoverContent>
+            </Popover>
             <Button
               type="button"
               variant="outline"
@@ -762,70 +830,6 @@ function Editor({
             </Button>
           </div>
         </div>
-
-        {settings && (
-          <section
-            id={accessPanel}
-            aria-labelledby={accessGroup}
-            className="ms-auto mt-3 grid w-full max-w-sm gap-4 rounded-2xl border border-border bg-card p-4"
-          >
-            <h3 id={accessGroup} className="text-sm font-semibold">
-              {text.access}
-            </h3>
-            <RadioGroup
-              aria-labelledby={accessGroup}
-              value={access}
-              disabled={locked}
-              onValueChange={(value) => {
-                setSaved(false);
-                setAccess(value as TArticleAccess);
-              }}
-            >
-              {accessChoices.map((choice) => {
-                const id = `${accessGroup}-${choice}`;
-                const blocked = choice === "public" && publicAccessBlocked;
-                return (
-                  <label
-                    key={choice}
-                    className="flex min-h-9 cursor-pointer items-start gap-3 rounded-lg px-1 py-1 text-sm has-disabled:cursor-not-allowed has-disabled:opacity-70"
-                  >
-                    <RadioGroupItem
-                      className="mt-1"
-                      value={choice}
-                      disabled={blocked}
-                      aria-labelledby={id}
-                      aria-describedby={blocked ? accessHelp : id + "-help"}
-                    />
-                    <span className="grid gap-1">
-                      <span id={id} className="font-medium">
-                        {text[choice]}
-                      </span>
-                      <span id={id + "-help"} className="text-muted-foreground">
-                        {text[`${choice}Help`]}
-                      </span>
-                    </span>
-                  </label>
-                );
-              })}
-            </RadioGroup>
-            {needsProduct && (
-              <ProductChoice
-                language={language}
-                selected={productIds}
-                query={productQuery}
-                locked={locked}
-                onToggle={toggleProduct}
-              />
-            )}
-            {publicAccessBlocked && (
-              <p id={accessHelp} className="text-sm text-muted-foreground">
-                {hasSavedProtectedContent
-                  ? text.existingProtected
-                  : text.pendingProtected}
-              </p>
-            )}
-          </section>
-        )}
 
         {saved && preview && (
           <p
