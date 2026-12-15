@@ -55,6 +55,7 @@ export function DraftFile({
       mimeType={mimeType}
       localFile={local}
       streamSrc={stored ? privateMediaPath(["files", id]) : undefined}
+      videoPlaybackOnly={Boolean(stored)}
       onDownload={stored ? download : undefined}
       layout={image ? "gallery" : "rail"}
       thumbnailClassName={

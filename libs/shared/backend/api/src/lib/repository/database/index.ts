@@ -15,7 +15,8 @@ import {
 } from "drizzle-orm/pg-core";
 import { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import fs from "fs/promises";
-import { inject, injectable } from "inversify";
+import { inject, injectable, optional } from "inversify";
+import type { IAppAssembly } from "../../app/bootstrap";
 import "reflect-metadata";
 import { ZodDate, ZodError, ZodNullable, ZodObject, ZodOptional } from "zod";
 import {
@@ -30,6 +31,8 @@ import { FindServiceProps } from "../../services/interfaces";
 import { type IRepository, type IResourceDescription } from "../interface";
 import {
   registerRecordRoute,
+  recordCreationRouteFor,
+  recordRouteFor,
   recordAccess,
   recordReadRequired,
   recordReadScope,
@@ -106,7 +109,10 @@ export class Database<
   selectSchema: ZodObject<any>;
   configuration: ReturnType<IConfiguration["getConfiguration"]>;
 
-  constructor(@inject(DI.IConfiguration) configuration: IConfiguration) {
+  constructor(
+    @inject(DI.IConfiguration) configuration: IConfiguration,
+    @inject(DI.IAppAssembly) @optional() public appAssembly?: IAppAssembly,
+  ) {
     const config = configuration.getConfiguration();
 
     this.Table = config.repository.Table;
@@ -201,11 +207,12 @@ export class Database<
   /** Search and sorting on detail fields can only match records the reader can open. */
   private collectionReadScope(params?: FindServiceProps["params"]) {
     const config = this.configuration.repository;
-    if (config.recordRoute === undefined) {
+    const route = recordRouteFor(config);
+    if (!route) {
       return;
     }
     if (recordReadRequired()) {
-      return recordReadScope(config.recordRoute, this.Table.id);
+      return recordReadScope(route, this.Table.id);
     }
 
     const metadata = new Set(["id", "createdAt", "updatedAt", "slug"]);
@@ -223,7 +230,7 @@ export class Database<
       (!Array.isArray(order) ||
         order.some((item) => !metadata.has(item?.column)))
     ) {
-      return recordReadScope(config.recordRoute, this.Table.id);
+      return recordReadScope(route, this.Table.id);
     }
 
     // The filter builder has already validated both groups. Only exact endpoint
@@ -255,7 +262,7 @@ export class Database<
           }
         }
       }
-      return recordReadScope(config.recordRoute, this.Table.id);
+      return recordReadScope(route, this.Table.id);
     }
     return undefined;
   }
@@ -279,7 +286,7 @@ export class Database<
       const order = defaultModelOrder
         ? [methods.asc(this.Table.id)]
         : this.prepareOrderBy(props?.params?.orderBy);
-      const scope = this.collectionReadScope(props?.params);
+      const scope = await this.collectionReadScope(props?.params);
       await this.trackRead(props?.params?.filters);
 
       const records = await this.db
@@ -312,7 +319,7 @@ export class Database<
           this.configuration.repository.outputSchema ?? this.selectSchema
         ).shape,
       });
-      const scope = this.collectionReadScope(props?.params);
+      const scope = await this.collectionReadScope(props?.params);
       await this.trackRead(props?.params?.filters);
 
       const [record] = await this.db
@@ -381,11 +388,11 @@ export class Database<
   }
 
   async insert(data: any): Promise<T["$inferSelect"]> {
-    const route = this.configuration?.repository.recordRoute;
+    const route = recordCreationRouteFor(this.configuration?.repository);
     if (!route) return this.insertRow(data);
     return this.inTransaction(async () => {
       const row = await this.insertRow(data);
-      await recordAccess().create(route, row);
+      await recordAccess(this.appAssembly).create(route, row);
       return row;
     });
   }
@@ -433,11 +440,15 @@ export class Database<
   }
 
   async deleteFirstByField(field: string, value: any): Promise<any> {
-    const route = this.configuration?.repository.recordRoute;
-    if (!route) return this.deleteRow(field, value);
+    const route = recordRouteFor(this.configuration?.repository);
+    if (!route) {
+      return this.deleteRow(field, value);
+    }
     return this.inTransaction(async () => {
       const row = await this.deleteRow(field, value);
-      if (row?.id) await recordAccess().remove(`${route}/${row.id}`);
+      if (row?.id) {
+        await recordAccess(this.appAssembly).remove(`${route}/${row.id}`);
+      }
       return row;
     });
   }
@@ -685,7 +696,13 @@ export class Database<
     const { include, directory } = this.configuration.repository.dump;
     const route = this.configuration.repository.recordRoute;
     const records = route
-      ? await withRecordReadScope(route, undefined, () => this.find())
+      ? await withRecordReadScope(
+          route,
+          undefined,
+          () => this.find(),
+          true,
+          this.appAssembly,
+        )
       : await this.find();
     const entities = await this.selectDumpRecords(
       include ? records.filter(include) : records,

@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Private file delivery.
+ * Given: a stored file with a known size and content type.
+ * When: a caller requests metadata, the whole file or a byte range.
+ * Then: the response respects the byte bounds and prevents unsafe inline display.
+ */
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

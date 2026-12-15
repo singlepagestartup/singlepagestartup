@@ -3861,37 +3861,6 @@ paths:
             description: A conditional grant requires the project’s RBAC policy.,
           }
         "413": { description: The multipart request exceeds the upload limit. }
-  /rbac/subjects/me/blog-module/articles/{articleId}/private-files:
-    parameters:
-      - name: articleId
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-    get:
-      tags: [rbac-subject]
-      operationId: blogArticlePrivateFilePlacements
-      summary: List private article file placements visible to the signed-in subject
-      security: [{ bearerAuth: [] }]
-      responses:
-        "200":
-          description: The authorized file placements in display order.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [data]
-                properties:
-                  data:
-                    type: object
-                    required: [placements]
-                    properties:
-                      placements:
-                        type: array
-                        items:
-                          $ref: "../../../../../../../../../libs/modules/blog/relations/articles-to-file-storage-module-files/sdk/model/src/lib/blog-articles-to-file-storage-module-files.yaml"
-        "401": { description: An active registered session is required. }
-        "404": { description: Article unavailable. }
-        "422": { description: Invalid Article ID. }
   /rbac/subjects/{id}/file-storage-module/files/{fileId}/content:
     parameters:
       - name: id
@@ -4088,6 +4057,31 @@ paths:
                   data: { $ref: "blog-publications.yaml#/detail" }
         "401": { description: Sign in as the Subject in the path. }
         "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+    delete:
+      tags: [rbac-subject]
+      operationId: deletePublication
+      summary: Delete an owned publication and revoke the access it granted
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: The ID of the deleted article.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [id]
+                    properties:
+                      id: { type: string, format: uuid }
+        "401": { description: Sign in as the Subject in the path. }
+        "403":
+          { description: The caller lacks permission to delete publications. }
+        "404": { description: Resource unavailable to this author. }
+        "409": { description: Ownership or role grants are ambiguous. }
         "422": { description: Invalid parameters. }
   /rbac/subjects/{id}/social-module/profiles/{profileId}/publications/{articleId}/widgets:
     parameters:

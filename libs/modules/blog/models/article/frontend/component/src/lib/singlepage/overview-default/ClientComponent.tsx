@@ -7,7 +7,9 @@ import { cn } from "@sps/shared-frontend-client-utils";
 import { Icon } from "@sps/ui-adapter";
 import type { IArticleHeading, IClientComponentProps } from "./interface";
 
-/** Public-body headings are observed after TipTap renders; protected children stay outside this scope. */
+// Do not retain headings or offers from a previous reader after a session change.
+const publicHeadings = ":is(h2,h3):not([data-article-reader] *)";
+
 export function Component(props: IClientComponentProps) {
   const body = useRef<HTMLDivElement>(null);
   const [headings, setHeadings] = useState<IArticleHeading[]>([]);
@@ -15,7 +17,7 @@ export function Component(props: IClientComponentProps) {
     const root = body.current;
     if (!root) return;
     function readHeadings() {
-      const entries = [...root!.querySelectorAll<HTMLElement>("h2,h3")]
+      const entries = [...root!.querySelectorAll<HTMLElement>(publicHeadings)]
         .map((heading, index) => {
           const id = `article-${props.articleId}-section-${index}`;
           return { id, title: heading.textContent?.trim() ?? "" };
@@ -44,7 +46,7 @@ export function Component(props: IClientComponentProps) {
   function readSection(id: string) {
     const index = headings.findIndex((heading) => heading.id === id);
     const heading = [
-      ...(body.current?.querySelectorAll<HTMLElement>("h2,h3") ?? []),
+      ...(body.current?.querySelectorAll<HTMLElement>(publicHeadings) ?? []),
     ].filter((element) => element.textContent?.trim())[index];
     if (!heading) return;
     heading.tabIndex = -1;

@@ -17,7 +17,6 @@ export class Configuration extends ParentConfiguration {
         insertSchema,
         selectSchema,
         dump: {
-          include: (row) => row.variant !== "personal",
           active: true,
           type: "json",
           directory: dataDirectory,

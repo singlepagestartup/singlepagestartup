@@ -79,6 +79,8 @@ export class Middleware {
           }
 
           const observerChannels = await channelApi.find({
+            metadataOnly: true,
+            options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },
             params: {
               filters: {
                 and: [

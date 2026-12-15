@@ -1,5 +1,6 @@
 import { ContainerModule } from "inversify";
 import {
+  configureRecordAccess,
   createAppBootstrap,
   DI,
   ExceptionFilter,
@@ -220,3 +221,9 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
 );
 
 export const { bootstrap, createService } = serviceBootstrap;
+
+export function configureSubjectRecordAccess(assembly: IAppAssembly) {
+  const subject = createService(assembly);
+  configureRecordAccess(subject.recordAccess, assembly);
+  return subject;
+}

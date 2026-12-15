@@ -3,36 +3,33 @@ import "client-only";
 
 import { memo, useCallback } from "react";
 import { publicationMaterialFileIds } from "@sps/website-builder/models/widget/sdk/model";
-import { useQueries } from "@tanstack/react-query";
 import { QueryScopeProvider } from "@sps/shared-frontend-client-api";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
-import { privatePublicationArticleVariant } from "@sps/blog/models/article/sdk/model";
 import {
-  articleAccessTopics,
-  publicationProductLimit,
-} from "@sps/rbac/models/subject/sdk/model";
+  privateContentArticleVariant,
+  privatePublicationArticleVariant,
+} from "@sps/blog/models/article/sdk/model";
+import { publicationProductLimit } from "@sps/rbac/models/subject/sdk/model";
 import { Component as ArticleProducts } from "@sps/blog/relations/articles-to-ecommerce-module-products/frontend/component";
 import { publicationAccessProductVariant } from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
 import { Component as Product } from "@sps/ecommerce/models/product/frontend/component";
 import { Component as BlogModuleArticle } from "@sps/blog/models/article/frontend/component";
 import { Component as BlogModuleArticlesToWebsiteBuilderModuleWidgets } from "@sps/blog/relations/articles-to-website-builder-module-widgets/frontend/component";
-import type { IModel as IBlogModuleArticlesToFileStorageModuleFiles } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
-import {
-  api,
-  privateMediaPath,
-  queryClient,
-} from "@sps/rbac/models/subject/sdk/client";
-import type { IComponentProps } from "./interface";
+import { api, privateMediaPath } from "@sps/rbac/models/subject/sdk/client";
+import type { IClientProps } from "./interface";
 import { Component as ChildComponent } from "./Component";
 import { PrivateArticleFile } from "./PrivateArticleFile";
 
-export default function Client(props: IComponentProps) {
+export default function Client(props: IClientProps) {
   const articleId = props.blogModuleArticle.id;
   const { language } = props;
   const managed =
-    props.blogModuleArticle.variant === privatePublicationArticleVariant;
-  const widgets = (
+    props.blogModuleArticle.variant !== privateContentArticleVariant;
+  const hasContinuation =
+    props.blogModuleArticle.variant === privatePublicationArticleVariant ||
+    !managed;
+  const fallback = (
     <LockedContent
       articleId={articleId}
       language={language}
@@ -41,99 +38,47 @@ export default function Client(props: IComponentProps) {
     />
   );
   return (
-    <Subject
-      language={language}
-      isServer={false}
-      variant="authentication-me-default"
-      fallback={widgets}
-    >
-      {({ data, authenticated }) =>
-        data && authenticated ? (
-          <ArticleFiles
-            key={`${data.id}:${articleId}`}
-            language={language}
-            managed={managed}
-            articleId={articleId}
-            subjectId={data.id}
-          />
-        ) : (
-          widgets
-        )
-      }
-    </Subject>
+    <div data-article-reader="" className="min-w-0 space-y-8 empty:hidden">
+      <Subject
+        language={language}
+        isServer={false}
+        variant="authentication-me-default"
+        waitForAuthenticationInit
+        fallback={fallback}
+      >
+        {({ data, authenticated }) =>
+          data ? (
+            <QueryScopeProvider
+              key={`${data.id}:${articleId}`}
+              scopeKey={`article-widgets:${articleId}:${data.id}`}
+            >
+              <ArticleWidgets
+                language={language}
+                managed={managed}
+                articleId={articleId}
+                subjectId={data.id}
+                guest={!authenticated}
+                renderedIds={props.renderedIds}
+                hasContinuation={hasContinuation}
+              />
+            </QueryScopeProvider>
+          ) : (
+            fallback
+          )
+        }
+      </Subject>
+    </div>
   );
 }
 
-interface IArticleFilesProps {
-  managed: boolean;
-  articleId: string;
-  language: string;
-  subjectId: string;
-}
-
-type TMediaMetadata = Awaited<ReturnType<typeof api.privateMediaMetadata>>;
-
-function ArticleFiles(props: IArticleFilesProps) {
-  const list = api.blogArticlePrivateFilePlacements({
-    articleId: props.articleId,
-  });
-  const placements = list.isError ? [] : (list.data?.placements ?? []);
-  const results = useQueries(
-    {
-      queries: placements.map(({ fileStorageModuleFileId: fileId }) => ({
-        queryKey: [privateMediaPath(["files", fileId]), props.subjectId],
-        queryFn: ({ signal }: { signal: AbortSignal }) =>
-          api.privateMediaMetadata({
-            target: ["files", fileId],
-            signal,
-          }),
-        meta: { topics: articleAccessTopics },
-        gcTime: 0,
-        retry: false,
-      })),
-    },
-    queryClient,
-  );
-  const files = placements.flatMap((data, index) => {
-    const result = results[index];
-    if (!result?.data || result.isError) return [];
-    return [{ data, metadata: result.data, language: props.language }];
-  });
-  const loading = list.isPending || results.some((result) => result.isPending);
-  const listStatus =
-    list.error && "status" in list.error
-      ? Number(list.error.status)
-      : undefined;
-  const error =
-    (list.isError && ![401, 403, 404].includes(listStatus ?? 0)) ||
-    results.some(
-      (result) =>
-        result.isError && ![401, 403, 404].includes(Number(result.error.cause)),
-    );
-  return (
-    <QueryScopeProvider
-      scopeKey={`article-widgets:${props.articleId}:${props.subjectId}`}
-    >
-      <ArticleWidgets
-        managed={props.managed}
-        articleId={props.articleId}
-        subjectId={props.subjectId}
-        language={props.language}
-        showLocked={!files.length && !loading}
-        files={files}
-        loadingFiles={loading}
-        fileError={error}
-      />
-    </QueryScopeProvider>
-  );
-}
-
-interface IAuthorizedFileProps {
+interface IAuthorizedFileProps extends TArticleFile {
   inline?: boolean;
-  data: IBlogModuleArticlesToFileStorageModuleFiles;
-  metadata: TMediaMetadata;
   language: string;
 }
+
+type TArticleFile = ReturnType<
+  typeof api.blogArticleWidgetContent
+>["files"][number];
 
 const AuthorizedFile = memo(function AuthorizedFile(
   props: IAuthorizedFileProps,
@@ -160,15 +105,10 @@ const AuthorizedFile = memo(function AuthorizedFile(
   );
 });
 
-interface IArticleWidgetsProps {
-  files: IAuthorizedFileProps[];
-  loadingFiles: boolean;
-  fileError: boolean;
-  managed: boolean;
-  articleId: string;
+interface IArticleWidgetsProps extends ILockedContentProps {
   subjectId: string;
-  language: string;
-  showLocked: boolean;
+  renderedIds?: string[];
+  hasContinuation: boolean;
 }
 
 interface ILockedContentProps {
@@ -300,17 +240,13 @@ function ArticleWidgets({
   managed,
   articleId,
   subjectId,
+  renderedIds,
+  hasContinuation,
   language,
-  showLocked,
-  files,
-  loadingFiles,
-  fileError,
+  guest,
 }: IArticleWidgetsProps) {
-  const { blocks, denied, loading, error, retry } =
-    api.blogArticleWidgetContent({
-      articleId,
-      subjectId,
-    });
+  const { blocks, files, denied, loading, error, retry } =
+    api.blogArticleWidgetContent({ articleId, subjectId, renderedIds });
   const inlineIds = new Set(
     blocks.flatMap(({ widget }) =>
       widget.material ? [...publicationMaterialFileIds(widget.material)] : [],
@@ -328,7 +264,7 @@ function ArticleWidgets({
       />,
     ]),
   );
-  if (loadingFiles) {
+  if (loading) {
     for (const id of inlineIds)
       media[id] ??= <span key={id} aria-busy="true" />;
   }
@@ -337,7 +273,7 @@ function ArticleWidgets({
       {blocks.map(({ placement, widget }) => (
         <BlogModuleArticlesToWebsiteBuilderModuleWidgets
           key={placement.id}
-          variant="private"
+          variant={placement.variant === "default" ? "default" : "private"}
           isServer={false}
           language={language}
           dataSource="props"
@@ -345,7 +281,7 @@ function ArticleWidgets({
         >
           <WebsiteBuilderModuleWidget
             isServer={false}
-            variant="content-protected-rich"
+            variant={widget.variant as any}
             language={language}
             dataSource="props"
             data={widget}
@@ -354,11 +290,6 @@ function ArticleWidgets({
           />
         </BlogModuleArticlesToWebsiteBuilderModuleWidgets>
       ))}
-      {loading && (
-        <p role="status">
-          {language === "ru" ? "Проверяем доступ…" : "Checking access…"}
-        </p>
-      )}
       {error && (
         <BlogModuleArticle
           isServer={false}
@@ -368,11 +299,17 @@ function ArticleWidgets({
           onRetry={() => void retry()}
         />
       )}
-      {(denied || (showLocked && !loading && !error && !blocks.length)) && (
+      {(denied ||
+        (hasContinuation &&
+          !files.length &&
+          !blocks.length &&
+          !loading &&
+          !error)) && (
         <LockedContent
           articleId={articleId}
           language={language}
           managed={managed}
+          guest={guest}
         />
       )}
     </>
@@ -380,8 +317,7 @@ function ArticleWidgets({
   return (
     <ChildComponent
       language={language}
-      loading={loadingFiles}
-      error={fileError}
+      loading={loading}
       files={
         loading
           ? []

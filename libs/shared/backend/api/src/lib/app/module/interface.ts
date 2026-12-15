@@ -1,3 +1,4 @@
+import type { IService } from "../../service";
 import type { Env } from "hono";
 import type { IApp as IDefaultApp } from "../default/interface";
 import type { IContentModule } from "@sps/shared-frontend-api";
@@ -22,6 +23,9 @@ export interface IModuleChildApp extends Pick<
   IDefaultApp,
   "hono" | "describeRoutes" | "dump" | "seed"
 > {
+  controller?: {
+    service: Pick<IService<Record<string, unknown>>, "repository" | "find">;
+  };
   prepare?(): Promise<IModuleChildApp>;
 }
 

@@ -1,10 +1,8 @@
 import { serverHost } from "@sps/rbac/models/subject/sdk/model";
 import {
   articlePrivateFilesPath,
-  articlePrivateFilePlacementsPath,
   type IArticlePrivateFiles,
   type IArticlePrivateFileChange,
-  type IArticlePrivateFilePlacements,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-private-files";
 import { type NextRequestOptions, responsePipe } from "@sps/shared-utils";
 
@@ -43,13 +41,6 @@ export function blogArticlePrivateFiles(props: IProps) {
   return request<IArticlePrivateFiles>(
     props,
     articlePrivateFilesPath(props.articleId),
-  );
-}
-
-export function blogArticlePrivateFilePlacements(props: IProps) {
-  return request<IArticlePrivateFilePlacements>(
-    props,
-    articlePrivateFilePlacementsPath(props.articleId),
   );
 }
 

@@ -1,4 +1,4 @@
-import { type IRouteRule, UUID_PATH_SUFFIX_REGEX } from "@sps/shared-utils";
+import { type IRouteRule } from "@sps/shared-utils";
 
 export const privateArticleFileSettingsRoute: IRouteRule = {
   regexPath:
@@ -25,7 +25,7 @@ export const publicationRoutes: IRouteRule[] = [
   {
     regexPath:
       /^\/api\/rbac\/subjects\/[0-9a-f-]+\/social-module\/profiles\/[0-9a-f-]+\/publications\/[0-9a-f-]+\/?$/i,
-    methods: ["PATCH"],
+    methods: ["PATCH", "DELETE"],
   },
 ];
 
@@ -59,21 +59,6 @@ export const controllerGuardedRoutes: IRouteRule[] = [
   {
     regexPath: /^\/api\/rbac\/executions\/[^/]+\/knowledge-index\/?$/,
     methods: ["POST"],
-  },
-  {
-    regexPath:
-      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/stores\/[0-9a-f-]+\/customer-work\/?$/i,
-    methods: ["GET", "POST"],
-  },
-  {
-    regexPath:
-      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/customer-work\/threads\/[0-9a-f-]+\/?$/i,
-    methods: ["GET"],
-  },
-  {
-    regexPath:
-      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/customer-work\/threads\/[0-9a-f-]+\/messages\/[0-9a-f-]+\/attachments\/[0-9a-f-]+\/?$/i,
-    methods: ["GET", "HEAD"],
   },
   {
     regexPath:
@@ -146,12 +131,6 @@ export const controllerGuardedRoutes: IRouteRule[] = [
   {
     regexPath:
       /^\/api\/rbac\/subjects\/[^/]+\/blog-module\/articles\/[^/]+\/content$/,
-    methods: ["GET"],
-  },
-  {
-    regexPath: new RegExp(
-      `^/api/rbac/subjects${UUID_PATH_SUFFIX_REGEX.source}`,
-    ),
     methods: ["GET"],
   },
 ];

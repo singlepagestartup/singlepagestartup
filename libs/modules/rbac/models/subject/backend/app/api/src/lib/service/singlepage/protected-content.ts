@@ -2,11 +2,21 @@ import type { SubjectServiceDependencies } from "./index";
 
 export class Service {
   constructor(
-    protected readonly subject: SubjectServiceDependencies<"me" | "repository">,
+    protected readonly subject: SubjectServiceDependencies<
+      "me" | "repository" | "isAuthorizedService"
+    >,
   ) {}
 
   personalRoleId(subjectId: string) {
     return this.subject.repository.personalRoleId(subjectId);
+  }
+
+  existingPersonalRoleId(subjectId: string) {
+    return this.subject.repository.personalRoleId(subjectId, false);
+  }
+
+  issueRecordPermissions(paths: readonly string[], roleIds: readonly string[]) {
+    return this.subject.repository.issueRecordPermissions(paths, roleIds);
   }
 
   async currentSubjectId(token: string) {
@@ -33,70 +43,11 @@ export class Service {
     return Boolean(identity);
   }
 
-  async hasGrant(
-    subjectId: string,
-    path: string,
-    method: string,
-    requiredRoles?: string | readonly string[],
-  ) {
-    return this.hasGrants(subjectId, [path], method, requiredRoles);
-  }
-
-  async hasGrants(
-    subjectId: string,
-    paths: readonly string[],
-    method: string,
-    requiredRoles?: string | readonly string[],
-  ) {
-    const roleIds =
-      typeof requiredRoles === "string" ? [requiredRoles] : requiredRoles;
-    if (paths.length === 0 || roleIds?.length === 0) {
-      return false;
-    }
-
-    const { permissions, links } = await this.grants(paths, [method]);
-    if (!links.length) {
-      return false;
-    }
-
-    const grants = await this.subject.module.subjectsToRoles.find({
-      params: {
-        filters: {
-          and: [
-            { column: "subjectId", method: "eq", value: subjectId },
-            ...(roleIds
-              ? [
-                  {
-                    column: "roleId",
-                    method: "inArray" as const,
-                    value: [...roleIds],
-                  },
-                ]
-              : []),
-          ],
-        },
-      },
-    });
-    const roles = new Set(grants.map((entry) => entry.roleId));
-    const pathByPermission = new Map(
-      permissions.map(({ id, path }) => [id, path]),
-    );
-    const pathsByRole = new Map<string, Set<string>>();
-    for (const { roleId, permissionId } of links) {
-      const path = pathByPermission.get(permissionId);
-      if (
-        !path ||
-        !roles.has(roleId) ||
-        (roleIds && !roleIds.includes(roleId))
-      ) {
-        continue;
-      }
-      const grantedPaths = pathsByRole.get(roleId) ?? new Set<string>();
-      grantedPaths.add(path);
-      pathsByRole.set(roleId, grantedPaths);
-    }
-    return [...pathsByRole.values()].some((grantedPaths) =>
-      paths.every((path) => grantedPaths.has(path)),
+  hasGrant(subjectId: string, path: string, method: string) {
+    return this.subject.isAuthorizedService.canReadExact(
+      subjectId,
+      path,
+      method,
     );
   }
 

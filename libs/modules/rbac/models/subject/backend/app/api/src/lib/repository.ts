@@ -8,8 +8,10 @@ import {
   DatabaseRepository,
   consistencyContext,
   trackRepositoryRead,
+  withConsistencySnapshot,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
+import { CONSISTENCY_MAX_DEPENDENCIES } from "@sps/shared-utils";
 import { Table } from "@sps/rbac/models/subject/backend/repository/database";
 import {
   INVITED_CHAT_MEMBER_VARIANT,
@@ -119,10 +121,51 @@ interface INotificationRead {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  async personalRoleId(subjectId: string) {
-    return this.inTransaction(async () => {
+  async personalRoleId(subjectId: string, create = true) {
+    return this.withScopedLocks("rbac.personal-role", [subjectId], async () => {
+      const current = await this.db
+        .select({
+          id: RecordRole.id,
+          availableOnRegistration: RecordRole.availableOnRegistration,
+        })
+        .from(RecordRole)
+        .innerJoin(
+          RecordSubjectRole,
+          eq(RecordSubjectRole.roleId, RecordRole.id),
+        )
+        .where(
+          and(
+            eq(RecordSubjectRole.subjectId, subjectId),
+            eq(RecordRole.variant, "personal"),
+          ),
+        )
+        .orderBy(RecordRole.id)
+        .limit(2)
+        .for("update");
+      if (current.length > 1 || current[0]?.availableOnRegistration) {
+        throw new Error("Conflict error. Personal role is ambiguous");
+      }
+      if (current.length) {
+        const [foreign] = await this.db
+          .select({ id: RecordSubjectRole.id })
+          .from(RecordSubjectRole)
+          .where(
+            and(
+              eq(RecordSubjectRole.roleId, current[0].id),
+              ne(RecordSubjectRole.subjectId, subjectId),
+            ),
+          )
+          .limit(1);
+        if (foreign) {
+          throw new Error("Conflict error. Personal role is shared");
+        }
+        return current[0].id;
+      }
+      if (!create) {
+        throw new Error("Conflict error. Personal role unavailable");
+      }
       const slug = `subject-${subjectId}`;
-      await this.db
+      const [role] = await this.db
         .insert(RecordRole)
         .values({
           slug,
@@ -130,34 +173,14 @@ export class Repository extends DatabaseRepository<typeof Table> {
           variant: "personal",
           availableOnRegistration: false,
         })
-        .onConflictDoNothing();
-      const [role] = await this.db
-        .select({ id: RecordRole.id })
-        .from(RecordRole)
-        .where(
-          and(
-            eq(RecordRole.slug, slug),
-            eq(RecordRole.variant, "personal"),
-            eq(RecordRole.availableOnRegistration, false),
-          ),
-        )
-        .for("update");
-      if (!role) throw new Error("Conflict error. Personal role unavailable");
-      const [foreign] = await this.db
-        .select({ id: RecordSubjectRole.id })
-        .from(RecordSubjectRole)
-        .where(
-          and(
-            eq(RecordSubjectRole.roleId, role.id),
-            ne(RecordSubjectRole.subjectId, subjectId),
-          ),
-        )
-        .limit(1);
-      if (foreign) throw new Error("Conflict error. Personal role is shared");
+        .onConflictDoNothing()
+        .returning({ id: RecordRole.id });
+      if (!role) {
+        throw new Error("Conflict error. Personal role unavailable");
+      }
       await this.db
         .insert(RecordSubjectRole)
-        .values({ subjectId, roleId: role.id })
-        .onConflictDoNothing();
+        .values({ subjectId, roleId: role.id });
       return role.id;
     });
   }
@@ -166,31 +189,52 @@ export class Repository extends DatabaseRepository<typeof Table> {
     paths: readonly string[],
     roleIds: readonly string[] = [],
   ) {
-    const distinct = [...new Set(paths)];
+    const distinct = [...new Set(paths)].sort();
     if (!distinct.length) return;
-    await this.db
-      .insert(RecordPermission)
-      .values(distinct.map((path) => ({ type: "HTTP", method: "GET", path })))
-      .onConflictDoNothing();
-    if (!roleIds.length) return;
-    const rows = await this.db
-      .select({ id: RecordPermission.id })
-      .from(RecordPermission)
-      .where(
-        and(
-          eq(RecordPermission.type, "HTTP"),
-          eq(RecordPermission.method, "GET"),
-          inArray(RecordPermission.path, distinct),
-        ),
-      );
-    await this.db
-      .insert(RecordRolePermission)
-      .values(
-        rows.flatMap(({ id }) =>
-          roleIds.map((roleId) => ({ roleId, permissionId: id })),
-        ),
-      )
-      .onConflictDoNothing();
+    const roles = [...new Set(roleIds)].sort();
+    await this.inTransaction(async () => {
+      await this.db
+        .insert(RecordPermission)
+        .values(distinct.map((path) => ({ type: "HTTP", method: "GET", path })))
+        .onConflictDoNothing({
+          target: [
+            RecordPermission.type,
+            RecordPermission.method,
+            RecordPermission.path,
+          ],
+        });
+      // Replaying the creation default must preserve any existing role restrictions.
+      if (!roles.length) return;
+      const rows = await this.db
+        .select({ id: RecordPermission.id })
+        .from(RecordPermission)
+        .where(
+          and(
+            eq(RecordPermission.type, "HTTP"),
+            eq(RecordPermission.method, "GET"),
+            inArray(RecordPermission.path, distinct),
+          ),
+        )
+        .orderBy(RecordPermission.path)
+        .for("key share");
+      if (rows.length !== distinct.length)
+        throw new Error(
+          "Conflict error. Record permission was removed during grant",
+        );
+      await this.db
+        .insert(RecordRolePermission)
+        .values(
+          rows.flatMap(({ id }) =>
+            roles.map((roleId) => ({ roleId, permissionId: id })),
+          ),
+        )
+        .onConflictDoNothing({
+          target: [
+            RecordRolePermission.roleId,
+            RecordRolePermission.permissionId,
+          ],
+        });
+    });
   }
 
   async removeRecordPermissions(paths: readonly string[]) {
@@ -1525,25 +1569,84 @@ export class Repository extends DatabaseRepository<typeof Table> {
     );
   }
 
-  private async trackChatHistoryAccess() {
+  private async trackChatHistoryAccess({
+    subjectId,
+    profileId,
+    chatIds,
+  }: ISocialActivityScope) {
+    if (!consistencyContext.getStore()?.complete) {
+      return;
+    }
+    const subjectFilter = {
+      and: [{ column: "subjectId", method: "eq" as const, value: subjectId }],
+    };
     await Promise.all([
-      trackRepositoryRead(ProfileChat, this.db),
-      trackRepositoryRead(Profile, this.db),
-      trackRepositoryRead(SubjectProfile, this.db),
-      trackRepositoryRead(SocialChat, this.db),
-      trackRepositoryRead(RecordSubjectRole, this.db),
+      trackRepositoryRead(ProfileChat, this.db, {
+        and: [{ column: "chatId", method: "inArray", value: chatIds }],
+      }),
+      trackRepositoryRead(SubjectProfile, this.db, subjectFilter),
+      trackRepositoryRead(SocialChat, this.db, {
+        and: [{ column: "id", method: "inArray", value: chatIds }],
+      }),
+    ]);
+
+    // Include hidden candidates. A profile can become visible without a
+    // membership change. The two link scopes also cover an empty result.
+    const members = await this.db
+      .select({
+        profileId: ProfileChat.profileId,
+        variant: ProfileChat.variant,
+      })
+      .from(ProfileChat)
+      .innerJoin(
+        SubjectProfile,
+        eq(SubjectProfile.socialModuleProfileId, ProfileChat.profileId),
+      )
+      .where(
+        and(
+          eq(SubjectProfile.subjectId, subjectId),
+          inArray(ProfileChat.chatId, chatIds),
+          profileId ? eq(ProfileChat.profileId, profileId) : undefined,
+        ),
+      )
+      .limit(CONSISTENCY_MAX_DEPENDENCIES);
+    const truncated = members.length === CONSISTENCY_MAX_DEPENDENCIES;
+    const profiles = members.map((member) => member.profileId);
+    await trackRepositoryRead(
+      Profile,
+      this.db,
+      truncated
+        ? undefined
+        : { and: [{ column: "id", method: "inArray", value: profiles }] },
+    );
+    if (
+      !truncated &&
+      !members.some((member) => member.variant === INVITED_CHAT_MEMBER_VARIANT)
+    ) {
+      return;
+    }
+    // Only invited members consult a personal history grant. Keep tracking
+    // grants even when none match yet, including replacement on rejoin.
+    await Promise.all([
+      trackRepositoryRead(RecordSubjectRole, this.db, subjectFilter),
       trackRepositoryRead(RecordRole, this.db),
       trackRepositoryRead(RecordRolePermission, this.db),
       trackRepositoryRead(RecordPermission, this.db),
     ]);
   }
 
-  async chatHistory(input: {
-    subjectId: string;
-    profileId?: string;
-    chatId: string;
-  }) {
-    await this.trackChatHistoryAccess();
+  async chatHistory(input: Omit<ISocialReadScope, "threadId" | "messageId">) {
+    return withConsistencySnapshot(() => this.readChatHistory(input));
+  }
+
+  private async readChatHistory(
+    input: Omit<ISocialReadScope, "threadId" | "messageId">,
+  ) {
+    await this.trackChatHistoryAccess({
+      subjectId: input.subjectId,
+      profileId: input.profileId,
+      chatIds: [input.chatId],
+    });
     const rows = await this.db
       .select({
         joined: ProfileChat.createdAt,
@@ -1620,38 +1723,92 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return new Date(Number(row.time));
   }
 
-  async socialThreadActivity({
-    subjectId,
-    profileId,
-    chatIds,
-    threadIds,
-  }: ISocialActivityScope) {
-    if (!chatIds.length || threadIds?.length === 0) {
+  async socialThreadActivity(scope: ISocialActivityScope) {
+    if (!scope.chatIds.length || scope.threadIds?.length === 0) {
       return [];
     }
 
+    return withConsistencySnapshot(() => this.readThreadActivity(scope));
+  }
+
+  private async trackThreadActivity(scope: ISocialActivityScope) {
+    if (!consistencyContext.getStore()?.complete) {
+      return;
+    }
+    const { subjectId, chatIds, threadIds } = scope;
     const chatFilter = {
       and: [{ column: "chatId", method: "inArray" as const, value: chatIds }],
     };
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "id", method: "eq", value: subjectId }],
-    });
-    await trackRepositoryRead(ChatThread, this.db, chatFilter);
-    await trackRepositoryRead(ChatMessage, this.db, chatFilter);
-    await trackRepositoryRead(
-      ThreadMessage,
-      this.db,
-      threadIds
-        ? { and: [{ column: "threadId", method: "inArray", value: threadIds }] }
-        : undefined,
-    );
-    await trackRepositoryRead(Message, this.db);
-    await trackRepositoryRead(ProfileMessage, this.db);
-    await trackRepositoryRead(SubjectProfile, this.db, {
-      and: [{ column: "subjectId", method: "eq", value: subjectId }],
-    });
     await Promise.all([
-      trackRepositoryRead(SocialThread, this.db),
+      this.trackChatHistoryAccess(scope),
+      trackRepositoryRead(Table, this.db, {
+        and: [{ column: "id", method: "eq", value: subjectId }],
+      }),
+      trackRepositoryRead(ChatThread, this.db, chatFilter),
+      trackRepositoryRead(ChatMessage, this.db, chatFilter),
+    ]);
+
+    // Track the parent first, including empty threads. Read only a bounded
+    // number of link IDs, without filtering out hidden or unread messages.
+    const source = threadIds ? ThreadMessage : ChatMessage;
+    if (threadIds) {
+      await trackRepositoryRead(ThreadMessage, this.db, {
+        and: [{ column: "threadId", method: "inArray", value: threadIds }],
+      });
+    }
+    const links = await this.db
+      .select({ messageId: source.messageId })
+      .from(source)
+      .where(
+        threadIds
+          ? inArray(ThreadMessage.threadId, threadIds)
+          : inArray(ChatMessage.chatId, chatIds),
+      )
+      .limit(CONSISTENCY_MAX_DEPENDENCIES);
+    const messageIds = links.map((link) => link.messageId);
+    const byMessage = (column: "messageId" | "id") => {
+      if (messageIds.length === CONSISTENCY_MAX_DEPENDENCIES) {
+        return undefined;
+      }
+      return {
+        and: [{ column, method: "inArray" as const, value: messageIds }],
+      };
+    };
+    const messageFilter = byMessage("messageId");
+    await Promise.all([
+      trackRepositoryRead(Message, this.db, byMessage("id")),
+      trackRepositoryRead(ProfileMessage, this.db, messageFilter),
+      trackRepositoryRead(
+        threadIds ? MessageFile : ThreadMessage,
+        this.db,
+        messageFilter,
+      ),
+    ]);
+
+    // The additional authorization graph only participates in the support
+    // branch of visibleChatThread. ChatThread covers a change of variant.
+    const [support] = await this.db
+      .select({ id: ChatThread.id })
+      .from(ChatThread)
+      .where(
+        and(
+          inArray(ChatThread.chatId, chatIds),
+          threadIds ? inArray(ChatThread.threadId, threadIds) : undefined,
+          eq(ChatThread.variant, ORDER_SUPPORT_THREAD_VARIANT),
+        ),
+      )
+      .limit(1);
+    if (!support) {
+      return;
+    }
+    await Promise.all([
+      trackRepositoryRead(
+        SocialThread,
+        this.db,
+        threadIds
+          ? { and: [{ column: "id", method: "inArray", value: threadIds }] }
+          : undefined,
+      ),
       trackRepositoryRead(ChatTask, this.db, chatFilter),
       trackRepositoryRead(CrmTask, this.db),
       trackRepositoryRead(SubjectTask, this.db, {
@@ -1663,12 +1820,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
         and: [{ column: "subjectId", method: "eq", value: subjectId }],
       }),
     ]);
+  }
 
-    if (threadIds) {
-      await trackRepositoryRead(MessageFile, this.db);
-    }
-
-    await this.trackChatHistoryAccess();
+  private async readThreadActivity(scope: ISocialActivityScope) {
+    await this.trackThreadActivity(scope);
+    const { subjectId, profileId, chatIds, threadIds } = scope;
     const unread = sql`EXISTS (
       SELECT 1 FROM ${SubjectProfile}
       JOIN ${ProfileChat} ON ${ProfileChat.profileId} = ${SubjectProfile.socialModuleProfileId}

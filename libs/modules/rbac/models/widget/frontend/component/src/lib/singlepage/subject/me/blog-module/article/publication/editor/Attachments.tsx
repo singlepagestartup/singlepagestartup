@@ -1,7 +1,8 @@
 "use client";
 
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api, privateMediaPath } from "@sps/rbac/models/subject/sdk/client";
 import type { IPublicationFile } from "@sps/rbac/models/subject/sdk/model";
+import { getFilePreviewKind } from "@sps/shared-frontend-client-utils";
 import { Button, settingsFormStyles } from "@sps/shared-ui-shadcn";
 import { FilePreview } from "@sps/ui-adapter";
 import { FileUp, X } from "lucide-react";
@@ -51,6 +52,12 @@ const SavedAttachment = memo(function SavedAttachment({
       <FilePreview
         name={file.name}
         mimeType={file.mimeType}
+        streamSrc={
+          getFilePreviewKind(file) === "video"
+            ? privateMediaPath(["files", file.id])
+            : undefined
+        }
+        videoPlaybackOnly
         layout="row"
         language={language}
         onDownload={download}

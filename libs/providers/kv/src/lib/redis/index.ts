@@ -9,6 +9,7 @@ import {
   KV_COMMAND_TIMEOUT_MS,
   KV_CONNECT_TIMEOUT_MS,
   KV_ENABLE_OFFLINE_QUEUE,
+  KV_ENABLE_AUTO_PIPELINING,
   KV_MAX_RETRIES_PER_REQUEST,
   hash,
 } from "@sps/shared-utils";
@@ -44,6 +45,7 @@ export function buildRedisOptions(): RedisOptions {
     commandTimeout: KV_COMMAND_TIMEOUT_MS,
     maxRetriesPerRequest: KV_MAX_RETRIES_PER_REQUEST,
     enableOfflineQueue: KV_ENABLE_OFFLINE_QUEUE,
+    enableAutoPipelining: KV_ENABLE_AUTO_PIPELINING,
     retryStrategy: (times) => Math.min(times * 50, 2000),
     reconnectOnError: () => true,
   };

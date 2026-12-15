@@ -55,6 +55,7 @@ function StepFeatures({ links, language, isServer }: IStepFeaturesProps) {
             variant="default"
             dataSource="props"
             data={link}
+            feature={features.get(link.featureId)}
             language={language}
             className="block min-w-0"
           >

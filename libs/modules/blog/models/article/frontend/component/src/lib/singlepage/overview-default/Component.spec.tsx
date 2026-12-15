@@ -90,3 +90,18 @@ it("loads only exact public Article widget associations", () => {
     { column: "variant", method: "eq", value: "default" },
   ]);
 });
+
+it("renders one composed section list without a second public lookup", () => {
+  mockWidgetLinks.mockClear();
+  const html = renderToStaticMarkup(
+    <Component
+      isServer
+      variant="overview-default"
+      language="ru"
+      data={{ id: "article", title: { ru: "Статья" } } as any}
+      articleWidgets={<div>Permission-scoped blocks</div>}
+    />,
+  );
+  expect(html).toContain("Permission-scoped blocks");
+  expect(mockWidgetLinks).not.toHaveBeenCalled();
+});

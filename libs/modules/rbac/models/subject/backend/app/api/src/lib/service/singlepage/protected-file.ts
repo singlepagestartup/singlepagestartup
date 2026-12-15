@@ -11,7 +11,7 @@ export interface IContentRequest {
   request: Request;
 }
 
-interface IFileAccess extends Omit<IContentRequest, "request"> {
+export interface IFileAccess extends Omit<IContentRequest, "request"> {
   method: string;
 }
 
@@ -35,7 +35,7 @@ export class Service {
     return Boolean(owner);
   }
 
-  async canRead(input: IFileAccess, variant: string) {
+  protected async canRead(input: IFileAccess, variant: string) {
     const { subjectId, fileId, current, method } = input;
     if (variant === "chat-attachment") {
       if (!current) {
@@ -43,30 +43,40 @@ export class Service {
       }
       return new ChatAttachments(this.subject).canRead(subjectId, fileId);
     }
-    if (variant === privatePublicationFileVariant) {
-      return withConsistencySnapshot(() =>
-        this.subject.authorPublications.privateFileAccess(
+    if (current) {
+      if (
+        variant !== privatePublicationFileVariant &&
+        variant !== "protected"
+      ) {
+        return false;
+      }
+      return withConsistencySnapshot(async () => {
+        const path = protectedFileContentPath("me", fileId);
+        const granted = await this.subject.isAuthorizedService.canReadExact(
           subjectId,
-          fileId,
+          path,
           method,
-          current,
-        ),
-      );
+          true,
+        );
+        if (!granted || variant === privatePublicationFileVariant) {
+          return granted;
+        }
+        return !(await this.subject.modules.blog.articlesToFileStorageModuleFiles.isPublicationAttachment(
+          fileId,
+        ));
+      });
     }
-    if (current && variant !== "protected") return false;
-    if (!current && (await this.isOwner(subjectId, fileId))) {
+    if (variant === privatePublicationFileVariant) {
+      return false;
+    }
+    if (await this.isOwner(subjectId, fileId)) {
       return true;
     }
-    const path = protectedFileContentPath(current ? "me" : subjectId, fileId);
-    const granted = await this.subject.protectedContent.hasGrant(
+    return this.subject.protectedContent.hasGrant(
       subjectId,
-      path,
+      protectedFileContentPath(subjectId, fileId),
       method,
     );
-    if (!granted || !current) return granted;
-    return !(await this.subject.modules.blog.articlesToFileStorageModuleFiles.isPublicationAttachment(
-      fileId,
-    ));
   }
 
   async content(input: IContentRequest) {
@@ -78,6 +88,18 @@ export class Service {
         { ...input, method: input.request.method },
         file.variant,
       ))
+    ) {
+      throw new Error("Not Found error. File not found");
+    }
+    // Fetch Metadata distinguishes browser playback from navigation and file saves.
+    // It never authorizes a request. Native SDK clients may omit the header.
+    const destination = input.request.headers.get("Sec-Fetch-Dest");
+    if (
+      input.request.method === "GET" &&
+      file.variant === privatePublicationFileVariant &&
+      file.mimeType?.toLowerCase().startsWith("video/") &&
+      destination &&
+      destination !== "video"
     ) {
       throw new Error("Not Found error. File not found");
     }

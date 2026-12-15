@@ -152,6 +152,7 @@ export function Component(props: IContentProps) {
               size: "sm",
               inverse: false,
             })}
+            articleWidgets={props.renderContent?.({ data: entity })}
             commentsContent={props.renderCommentsContent?.({ data: entity })}
             navigation={
               props.renderNavigation ? (
@@ -164,14 +165,7 @@ export function Component(props: IContentProps) {
                 />
               )
             }
-          >
-            {[
-              privateContentArticleVariant,
-              privatePublicationArticleVariant,
-            ].includes(props.articleVariant ?? entity.variant)
-              ? props.renderContent?.({ data: entity })
-              : undefined}
-          </Article>
+          />
         ));
       }}
     </Article>

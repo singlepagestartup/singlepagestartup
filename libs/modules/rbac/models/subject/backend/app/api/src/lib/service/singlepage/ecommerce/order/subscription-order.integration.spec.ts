@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Paid subscription orders.
+ * Given: a buyer and seller with a paid subscription order.
+ * When: the buyer cancels renewal or either party opens support.
+ * Then: the paid period remains intact and the order has one private support thread.
+ */
 import { strict as assert } from "node:assert";
 import { randomUUID } from "node:crypto";
 import { Table as Currency } from "@sps/billing/models/currency/backend/repository/database";

@@ -153,6 +153,64 @@ try {
   await pg.end();
 }
 `;
+  expect(runPostgres(script)).toContain('"lateCommit":true');
+}, 40000);
+
+it("tracks exact permission paths across insert, rename and delete", () => {
+  const result = runPostgres(String.raw`
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { getDrizzle, getPostgresClient } from "@sps/shared-backend-database-config";
+import { ConsistencyStore } from "@sps/providers-db/consistency";
+import { Table } from "@sps/rbac/models/permission/backend/repository/database";
+import { consistencyContext, trackRepositoryRead } from "./libs/shared/backend/api/src/lib/repository/database/context";
+
+const db = getDrizzle({});
+const store = new ConsistencyStore();
+const rollback = new Error("rollback fixture");
+const path = "/api/fixture/путь|" + randomUUID();
+const nextPath = path + "/changed";
+const grant = {type: "HTTP", method: "GET", path};
+try {
+  await assert.rejects(db.transaction(async (tx) => {
+    const read = async (target) => {
+      const state = {
+        complete: true, dependencies: new Map(), resources: new Set(),
+        isCovered: (resource) => store.covered(resource),
+      };
+      const and = Object.entries({...grant, path:target}).map(([column,value]) => ({
+        column, value, method: "eq",
+      }));
+      await consistencyContext.run(state, () => trackRepositoryRead(Table, tx, {and}));
+      assert.equal(state.complete, true);
+      assert.equal(state.dependencies.size, 2);
+      return state.dependencies;
+    };
+    const missing = await read(path);
+    const [row] = await tx.insert(Table).values(grant).returning({id:Table.id});
+    const present = await read(path);
+    assert.notDeepEqual(present, missing);
+    await tx.insert(Table).values({...grant, path:path+"/unrelated"});
+    assert.deepEqual(await read(path), present);
+    const beforeRename = await read(nextPath);
+    await tx.update(Table).set({path:nextPath}).where(eq(Table.id, row.id));
+    const moved = await read(nextPath);
+    assert.notDeepEqual(await read(path), present);
+    assert.notDeepEqual(moved, beforeRename);
+    await tx.delete(Table).where(eq(Table.id, row.id));
+    assert.notDeepEqual(await read(nextPath), moved);
+    throw rollback;
+  }), (error) => error === rollback);
+  console.log("exact scopes verified");
+} finally {
+  await getPostgresClient().end();
+}
+`);
+  expect(result).toContain("exact scopes verified");
+}, 40000);
+
+function runPostgres(script: string) {
   const result = spawnSync(
     "bun",
     [
@@ -170,5 +228,5 @@ try {
   );
   if (result.status !== 0)
     throw new Error(result.stderr || result.stdout || String(result.error));
-  expect(result.stdout).toContain('"lateCommit":true');
-}, 40000);
+  return result.stdout;
+}

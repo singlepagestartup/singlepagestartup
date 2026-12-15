@@ -91,6 +91,8 @@ comment model or invent persisted discussions. An absent slot stays empty.
 
 The author workspace stores a private article as `publication-with-private-content`.
 The public article renderer uses the existing protected layout. The public
-fields contain the introduction only. The reader loads protected blocks
-through the authenticated Subject SDK. Manage this article through its
+fields contain the introduction only. The server renders the publicly readable blocks in order. The browser
+uses the current session to read remaining placements and widgets by ID.
+A denied read shows the article’s access prompt. Files follow the same
+placement and metadata checks, with a separate authorized stream for bytes. Manage this article through its
 author profile to preserve the audience and file links.

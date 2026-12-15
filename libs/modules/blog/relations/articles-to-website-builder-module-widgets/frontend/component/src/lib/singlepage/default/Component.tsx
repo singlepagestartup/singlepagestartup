@@ -15,39 +15,41 @@ export function Component(props: IComponentPropsExtended) {
         props.className,
       )}
     >
-      <WebsiteBuilderModuleWidget
-        language={props.language}
-        variant="find"
-        isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.websiteBuilderModuleWidgetId,
-                },
-              ],
+      {props.children ?? (
+        <WebsiteBuilderModuleWidget
+          language={props.language}
+          variant="find"
+          isServer={props.isServer}
+          apiProps={{
+            params: {
+              filters: {
+                and: [
+                  {
+                    column: "id",
+                    method: "eq",
+                    value: props.data.websiteBuilderModuleWidgetId,
+                  },
+                ],
+              },
             },
-          },
-        }}
-      >
-        {({ data }) => {
-          return data?.map((entity) => {
-            return (
-              <WebsiteBuilderModuleWidget
-                key={entity.id}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                dataSource="props"
-                data={entity}
-                language={props.language}
-              />
-            );
-          });
-        }}
-      </WebsiteBuilderModuleWidget>
+          }}
+        >
+          {({ data }) => {
+            return data?.map((entity) => {
+              return (
+                <WebsiteBuilderModuleWidget
+                  key={entity.id}
+                  isServer={props.isServer}
+                  variant={entity.variant as any}
+                  dataSource="props"
+                  data={entity}
+                  language={props.language}
+                />
+              );
+            });
+          }}
+        </WebsiteBuilderModuleWidget>
+      )}
     </div>
   );
 }

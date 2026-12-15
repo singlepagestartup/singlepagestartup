@@ -9,6 +9,7 @@ import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
 import { assertKnowledgeAttachmentBytes } from "@sps/backend-utils";
 import { Service as Presentations } from "../../../startup/social-module/chat/presentations";
 import { Service as History } from "../../../startup/social-module/chat/history";
+import type { ChatHistorySubject } from "./history";
 import { Service as Attachments } from "../../../startup/social-module/chat/attachments";
 import {
   customerWorkAttachments,
@@ -25,9 +26,8 @@ interface IMessageReadScope {
 
 export class Service {
   constructor(
-    readonly service: SubjectServiceDependencies<
-      "repository" | "placedOrderSupport"
-    >,
+    readonly service: ChatHistorySubject &
+      SubjectServiceDependencies<"placedOrderSupport">,
   ) {}
 
   async editable(input: {

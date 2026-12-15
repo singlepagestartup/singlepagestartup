@@ -1,4 +1,4 @@
-import { route } from "./index";
+import { route } from "./route";
 
 export interface IPublicationLocation {
   language: string;

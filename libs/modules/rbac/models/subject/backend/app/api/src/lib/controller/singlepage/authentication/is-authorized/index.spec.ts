@@ -53,7 +53,9 @@ describe("Given: the is-authorized controller answers a permission question", ()
     });
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ data: { ok: true } });
+    expect(await response.json()).toEqual({
+      data: { ok: true, public: false },
+    });
     expect(service.isAuthorized).not.toHaveBeenCalled();
   });
 

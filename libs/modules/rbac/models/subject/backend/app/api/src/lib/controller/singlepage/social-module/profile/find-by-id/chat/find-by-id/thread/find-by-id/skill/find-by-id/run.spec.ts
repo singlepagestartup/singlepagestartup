@@ -170,14 +170,7 @@ function createService(
         },
       },
     },
-    module: {
-      subjectsToRoles: {
-        find: jest.fn().mockResolvedValue([]),
-      },
-      role: {
-        find: jest.fn().mockResolvedValue([]),
-      },
-    },
+    socialModuleChatLifecycleIsSubjectAdmin: jest.fn().mockResolvedValue(false),
   } as any;
 }
 
@@ -335,23 +328,40 @@ describe("Given: rbac social skill transcript run", () => {
     expect(userMessage.content).not.toContain('"type":"doc"');
   });
 
+  it("rejects a linked skill outside the selected profile's chat before learning the transcript", async () => {
+    const service = createService();
+    service.modules.social.profilesToChats.find.mockResolvedValue([]);
+
+    await expect(
+      new Handler(service).execute(createContext(), jest.fn()),
+    ).rejects.toThrow(
+      "Requested social-module chat does not belong to profile",
+    );
+    expect(mockKnowledgeLearnContent).not.toHaveBeenCalled();
+    expect(mockLlmComplete).not.toHaveBeenCalled();
+  });
+
   /**
    * BDD Scenario
    * Given: the selected skill is not linked to the profile.
    * When: the subject tries to run that skill.
    * Then: the endpoint rejects the request before Knowledge or LLM calls.
    */
-  it("When: skill is not profile-bound Then: request is rejected", async () => {
-    const handler = new Handler(
-      createService({
-        profilesToSkills: [],
-      }),
-    );
+  it.each(["member", "admin"])(
+    "rejects a skill not linked to the profile even when the %s has chat access",
+    async (actor) => {
+      const service = createService({ profilesToSkills: [] });
+      if (actor === "admin") {
+        service.modules.social.profilesToChats.find.mockResolvedValue([]);
+        service.socialModuleChatLifecycleIsSubjectAdmin.mockResolvedValue(true);
+      }
+      const handler = new Handler(service);
 
-    await expect(handler.execute(createContext(), jest.fn())).rejects.toThrow(
-      "Requested social skill is not linked to profile",
-    );
-    expect(mockKnowledgeLearnContent).not.toHaveBeenCalled();
-    expect(mockLlmComplete).not.toHaveBeenCalled();
-  });
+      await expect(handler.execute(createContext(), jest.fn())).rejects.toThrow(
+        "Requested social skill is not linked to profile",
+      );
+      expect(mockKnowledgeLearnContent).not.toHaveBeenCalled();
+      expect(mockLlmComplete).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -10,7 +10,11 @@ import { api as channelApi } from "@sps/broadcast/models/channel/sdk/server";
 import { api as subjectPaymentApi } from "@sps/rbac/models/subject/sdk/server";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
-import { createService as createSubjectService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { route as widgetRoute } from "@sps/website-builder/models/widget/sdk/model";
+import {
+  configureSubjectRecordAccess,
+  createService as createSubjectService,
+} from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { Handler as ProviderWebhook } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/ecommerce-module/order/payment-intent/provider-webhook";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import {
@@ -181,8 +185,12 @@ async function fixture(type = "one_off", walletDeposit = false) {
       overrideService(storeOrdersBootstrap, services.stores);
     },
   );
+  for (const service of Object.values(services)) {
+    service.withAppAssembly(assembly);
+  }
   services.role = track(assembly.getOrCreate(createModule).role);
   orderAppBootstrap = createOrderBootstrap(createReservationService(assembly));
+  configureSubjectRecordAccess(assembly);
   const { app: orderApp } = await orderAppBootstrap.bootstrap(assembly);
   const order = track(orderApp.controller.service) as any;
   const createNextPeriodCart = order.createNextPeriodCart.bind(order);
@@ -241,7 +249,7 @@ async function fixture(type = "one_off", walletDeposit = false) {
   const offers = track(createOfferService(assembly));
   const offerAttributes = track(
     new CRUDService(
-      new OfferAttributeRepository(new OfferAttributeConfiguration()),
+      new OfferAttributeRepository(new OfferAttributeConfiguration(), assembly),
     ),
   );
   const [ruble] = walletDeposit
@@ -353,7 +361,7 @@ async function fixture(type = "one_off", walletDeposit = false) {
   const subject = new SubjectService(
     subjectRepository,
     {} as any,
-    {} as any,
+    createSubjectService(assembly).isAuthorizedService,
     proceed,
     {} as any,
   ).withAppAssembly(assembly);
@@ -585,6 +593,7 @@ async function freshCheckout() {
     );
   });
   orderAppBootstrap = createOrderBootstrap(createReservationService(assembly));
+  configureSubjectRecordAccess(assembly);
   await orderAppBootstrap.bootstrap(assembly);
   const module = assembly.getOrCreate(createModule);
   const modules = assembly.getOrCreate(createModules);
@@ -819,7 +828,8 @@ it.each([
         ).rejects.toThrow("eligible wallet");
       }
     }
-    const accounts = createSubjectService(createAppAssembly()).walletAccounts;
+    const accounts =
+      configureSubjectRecordAccess(createAppAssembly()).walletAccounts;
     const identity = await track(f.subject.module.identity).create({
       data: { email: randomUUID() + "@example.test" },
     });
@@ -1377,7 +1387,7 @@ async function verifyWalletCheckout(abortFirstAttempt: boolean) {
       data: { subjectId: f.buyer.id, identityId: identity.id },
     });
     const accounts = new WalletAccounts(
-      createSubjectService(createAppAssembly()),
+      configureSubjectRecordAccess(createAppAssembly()),
       f.proceed,
     );
     const token = await accessToken(f.buyer.id);
@@ -1486,10 +1496,10 @@ async function privateArticleForProduct(
       variant: "overview-with-private-content-default",
     },
   });
-  const access = f.subject.blogArticlePrivateWidgets;
-  await access.change(article.id, {
-    action: "create",
-    roleId: f.role.id,
+  const placements =
+    f.subject.modules.blog.articlesToWebsiteBuilderModuleWidgets;
+  const { placement, widget } = await placements.createPrivateTextWidget({
+    articleId: article.id,
     orderIndex: 0,
     title: {},
     description: {
@@ -1501,15 +1511,36 @@ async function privateArticleForProduct(
       }),
     },
   });
-  const [{ widget }] = (await access.settings(article.id)).widgets;
+  await f.subject.publicationGrants.setPlacementRoles(
+    [placement],
+    [f.role.id],
+    true,
+  );
+  const route = `${widgetRoute}/${widget.id}`;
+  const authorize = async (subjectId: string) => {
+    const value = await signJwt(
+      { subjectId, type: "access", lifetimeInSeconds: 300 },
+      RBAC_JWT_SECRET!,
+    );
+    return f.subject.isAuthorizedService.execute({
+      permission: { type: "HTTP", method: "GET", route },
+      authorization: { value },
+    });
+  };
   const verify = async (allowed: boolean) => {
-    const read = (id: string) => access.readProtectedWidget(widget.id, id);
     if (allowed) {
-      expect((await read(f.buyer.id))?.description?.en).toContain(marker);
+      await expect(authorize(f.buyer.id)).resolves.toEqual({
+        ok: true,
+        public: false,
+      });
+      const unlocked = await f.subject.modules.websiteBuilder.widget.findById({
+        id: widget.id,
+      });
+      expect(unlocked?.description?.en).toContain(marker);
     } else {
-      await expect(read(f.buyer.id)).rejects.toThrow(/Permission|Not Found/);
+      await expect(authorize(f.buyer.id)).rejects.toThrow("Permission error");
     }
-    await expect(read(f.stranger.id)).rejects.toThrow(/Permission|Not Found/);
+    await expect(authorize(f.stranger.id)).rejects.toThrow("Permission error");
   };
   await verify(false);
   return verify;

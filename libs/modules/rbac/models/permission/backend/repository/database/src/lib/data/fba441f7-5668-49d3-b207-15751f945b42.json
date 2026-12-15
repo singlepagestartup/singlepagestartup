@@ -1,0 +1,9 @@
+{
+  "id": "fba441f7-5668-49d3-b207-15751f945b42",
+  "createdAt": "2026-12-15T13:13:17.892Z",
+  "updatedAt": "2026-12-15T13:13:17.892Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "HEAD",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/customer-work/threads/[social.threads.id]/messages/[social.messages.id]/attachments/[file-storage.files.id]"
+}

@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: retail offer quotes.
+ * Given: a catalog specifies pricing, fulfillment and subscription terms.
+ * When: a buyer previews an offer and the server checks it again under lock.
+ * Then: the version identifies the accepted terms and changes require a fresh preview.
+ */
 import { Service } from "./index";
 import { Service as Facade } from "../index";
 import type { Repository } from "../../../repository";
@@ -47,6 +53,7 @@ function fixture(digits = 2, fulfillmentAlreadySatisfied = false) {
         {
           id,
           title: { en: id },
+          type: "one_off",
           kind: id === "wardrobe" ? "physical" : "service",
         },
       ] as const,
@@ -152,24 +159,126 @@ function fixture(digits = 2, fulfillmentAlreadySatisfied = false) {
   }
   return { service, catalog, held, routing, attr, formula, addOption };
 }
+
+function quoteFacade(
+  catalog: IOfferCatalog,
+  routing: ReturnType<typeof fixture>["routing"],
+) {
+  const readCatalog = jest.fn(async () => catalog);
+  const facade = new Facade(
+    {} as Repository,
+    {
+      catalog: readCatalog,
+      addressSuggestionsOffer: async () => undefined,
+    },
+    { reservedQuantities },
+  );
+  Object.defineProperty(facade, "resolveDeliveryRouting", {
+    value: () => routing,
+  });
+  return { facade, readCatalog };
+}
+
 describe("per-offer quote", () => {
-  it("includes the canonical interval only for a subscription product", async () => {
-    const { attr, catalog, service } = fixture();
+  it("distinguishes one-off, monthly and weekly terms at the same price and rechecks them under lock", async () => {
+    const { attr, catalog, routing } = fixture();
     const product = catalog.products.get(input.offerId)!;
-    catalog.productAttributes.get(product.id)!.push({
+    const interval = {
       ...attr("interval", "month", undefined, "string"),
       type: "interval",
-    });
+    };
+    catalog.productAttributes.get(product.id)!.push(interval);
+    const { facade } = quoteFacade(catalog, routing);
 
-    product.type = "one_off";
-    const oneOff = await service.execute(input);
+    const oneOff = await facade.quote(input);
     expect(oneOff).not.toHaveProperty("subscriptionInterval");
+    expect(oneOff.version).toBe(
+      "9ce0bbfbdc4c8600f3b46a8fc0154ecfca6badce8ff065fa147efa7e68a94533",
+    );
 
     product.type = "subscription";
-    const subscription = await service.execute(input);
-    expect(subscription.subscriptionInterval).toBe("month");
-    expect(subscription.amount).toBe(oneOff.amount);
+    const monthly = await facade.quote(input);
+    expect(monthly.subscriptionInterval).toBe("month");
+    await expect(facade.quoteUnderLock(input, oneOff)).rejects.toThrow(
+      "Offer conditions changed",
+    );
+
+    interval.text = "week";
+    const weekly = await facade.quote(input);
+    expect(weekly.subscriptionInterval).toBe("week");
+    const quotes = [oneOff, monthly, weekly];
+    for (const quote of quotes) {
+      expect(quote).toMatchObject({ amount: "8000.00", issues: [] });
+    }
+    expect(new Set(quotes.map(({ version }) => version)).size).toBe(3);
+    await expect(facade.quoteUnderLock(input, monthly)).rejects.toThrow(
+      "Offer conditions changed",
+    );
+    await expect(facade.quoteUnderLock(input, weekly)).resolves.toMatchObject({
+      version: weekly.version,
+      subscriptionInterval: "week",
+    });
   });
+
+  it("quotes one canonical interval from Russian-only or repeated attributes with one catalog read per calculation", async () => {
+    const { attr, catalog, routing } = fixture();
+    const product = catalog.products.get(input.offerId)!;
+    product.type = "subscription";
+    const attributes = catalog.productAttributes.get(product.id)!;
+    attributes.push({
+      ...attr("interval", null, undefined, "string"),
+      type: "interval",
+      localizedText: { ru: "month" },
+    });
+    const { facade, readCatalog } = quoteFacade(catalog, routing);
+
+    const quote = await facade.quote(input);
+    expect(quote).toMatchObject({
+      subscriptionInterval: "month",
+      amount: "8000.00",
+      issues: [],
+    });
+    attributes.push({
+      ...attr("interval", "month", undefined, "string"),
+      type: "interval",
+      localizedText: { en: "month", ru: "месяц" },
+    });
+    await expect(facade.quoteUnderLock(input, quote)).resolves.toMatchObject({
+      subscriptionInterval: "month",
+      version: quote.version,
+    });
+    await expect(facade.purchaseTerms(input, true)).resolves.toEqual({
+      amount: 8000,
+      type: "subscription",
+      interval: "month",
+    });
+    await expect(facade.purchaseTerms(input, false)).resolves.toEqual({
+      amount: 0,
+      type: "subscription",
+      interval: "month",
+    });
+    expect(readCatalog).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([[], ["fortnight"], ["month", "week"]].map((terms) => ({ terms })))(
+    "blocks a subscription with missing, unsupported or conflicting intervals $terms",
+    async ({ terms }) => {
+      const { attr, catalog, service } = fixture();
+      const product = catalog.products.get(input.offerId)!;
+      product.type = "subscription";
+      for (const term of terms) {
+        catalog.productAttributes.get(product.id)!.push({
+          ...attr("interval", term, undefined, "string"),
+          type: "interval",
+        });
+      }
+      const quote = await service.execute(input);
+      expect(quote.amount).toBeNull();
+      expect(quote.issues).toContainEqual(
+        expect.objectContaining({ code: "invalid_subscription_interval" }),
+      );
+    },
+  );
 
   it("quotes work at zero and preserves the cash offer on the same service", async () => {
     const { attr, catalog, formula, service } = fixture();
@@ -1481,17 +1590,7 @@ describe("per-offer quote", () => {
   });
   it("revalidates an authoritative default under lock with identical confirmed terms", async () => {
     const { catalog, routing } = fixture();
-    const facade = new Facade(
-      {} as Repository,
-      {
-        catalog: async () => catalog,
-        addressSuggestionsOffer: async () => undefined,
-      },
-      { reservedQuantities },
-    );
-    Object.defineProperty(facade, "resolveDeliveryRouting", {
-      value: () => routing,
-    });
+    const { facade } = quoteFacade(catalog, routing);
     const selection = {
       ...input,
       lineId: "main-line",
@@ -1523,17 +1622,7 @@ describe("per-offer quote", () => {
   it("keeps verified renewal context per line across batch, currency and locked quotes", async () => {
     const { catalog, routing } = fixture();
     catalog.links[0].recurrence = "first";
-    const facade = new Facade(
-      {} as Repository,
-      {
-        catalog: async () => catalog,
-        addressSuggestionsOffer: async () => undefined,
-      },
-      { reservedQuantities },
-    );
-    Object.defineProperty(facade, "resolveDeliveryRouting", {
-      value: () => routing,
-    });
+    const { facade } = quoteFacade(catalog, routing);
     const selections = ["renewal", "ordinary"].map((lineId) => ({
       ...input,
       lineId,
@@ -1613,17 +1702,7 @@ describe("per-offer quote", () => {
       ...catalog.links[0],
       targetStoresToProductsId: "courier-alias",
     });
-    const facade = new Facade(
-      {} as Repository,
-      {
-        catalog: async () => catalog,
-        addressSuggestionsOffer: async () => undefined,
-      },
-      { reservedQuantities },
-    );
-    Object.defineProperty(facade, "resolveDeliveryRouting", {
-      value: () => routing,
-    });
+    const { facade } = quoteFacade(catalog, routing);
     const selection = {
       ...input,
       offerId: "other-seller",
@@ -1818,17 +1897,7 @@ describe("per-offer quote", () => {
       const { catalog, routing, addOption } = fixture();
       addOption("pickup", "delivery", "pickup", { rub: "400" }, "unit_price");
       catalog.offers.get("wardrobe")!.settings.regionIds = ["different-region"];
-      const facade = new Facade(
-        {} as Repository,
-        {
-          catalog: async () => catalog,
-          addressSuggestionsOffer: async () => undefined,
-        },
-        { reservedQuantities },
-      );
-      Object.defineProperty(facade, "resolveDeliveryRouting", {
-        value: () => routing,
-      });
+      const { facade } = quoteFacade(catalog, routing);
       const selection = { ...input, destination, services: [] };
       const automatic = await facade.quote(selection);
       const explicitInput = {

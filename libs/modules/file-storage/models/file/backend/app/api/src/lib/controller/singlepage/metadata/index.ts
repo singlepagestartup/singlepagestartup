@@ -20,18 +20,24 @@ export class Handler {
         const file = await withRecordReadScope(
           route,
           c,
-          () => this.service.findReadableFile(id),
+          () => this.service.findReadableMetadata(id),
           true,
+          this.service.repository.appAssembly,
         );
-        if (!file || (await this.service.isProtectedPublicReceipt(file))) {
+        if (!file) {
           throw new Error("Not Found error. File not found");
         }
         return c.json({ data: file });
       }
-      const data = await withRecordReadScope(route, c, () =>
-        this.service.publicMetadata({
-          params: c.var.parsedQuery,
-        }),
+      const data = await withRecordReadScope(
+        route,
+        c,
+        () =>
+          this.service.publicMetadata({
+            params: c.var.parsedQuery,
+          }),
+        false,
+        this.service.repository.appAssembly,
       );
       return c.json(recordCollectionMetadata(data));
     } catch (error) {

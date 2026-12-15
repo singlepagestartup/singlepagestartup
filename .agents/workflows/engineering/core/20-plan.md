@@ -195,6 +195,11 @@ fi
 
    ## Testing Strategy
 
+   Describe the user's starting state, action and expected result first.
+   Follow the [BDD testing convention](../../../../README.md#testing-convention-bdd-required).
+   Identify an existing scenario to extend, any distinct error or rollback
+   case and the evidence that will show the change works.
+
    ### Unit Tests:
 
    - [What to test]

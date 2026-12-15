@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Private media client.
+ * Given: a protected file or work attachment.
+ * When: the browser requests metadata or downloads the file.
+ * Then: the client preserves the attachment context and hides the filename on denial.
+ */
 import { privateMediaDownload, privateMediaMetadata } from "./private-media";
 
 const fileId = "a0c743fc-39a4-4d85-9b18-d9880e4e6d50";

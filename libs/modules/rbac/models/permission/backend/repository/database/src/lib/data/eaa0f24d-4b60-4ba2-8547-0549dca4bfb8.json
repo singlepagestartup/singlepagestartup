@@ -1,0 +1,9 @@
+{
+  "id": "eaa0f24d-4b60-4ba2-8547-0549dca4bfb8",
+  "createdAt": "2026-12-15T13:19:03.407Z",
+  "updatedAt": "2026-12-15T13:19:03.407Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/host/layouts-to-widgets"
+}

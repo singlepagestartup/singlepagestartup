@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Store revenue accounts.
+ * Given: two stores that accept payments in the same currency.
+ * When: assignments compete or the opening transaction fails.
+ * Then: the stores keep separate wallets and a failed opening leaves no partial assignment.
+ */
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { signJwt } from "@sps/backend-utils";

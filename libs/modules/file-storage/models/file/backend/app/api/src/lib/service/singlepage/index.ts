@@ -28,6 +28,7 @@ import fs from "fs/promises";
 import type { Repository, TCommerceReceiptGuard } from "../../repository";
 import {
   isLegacyOrderReceipt,
+  privatePublicationFileVariant,
   publicationImageDirectory,
   publicationImageFileLimits,
   publicPublicationImageId,
@@ -89,6 +90,24 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.withoutCommerceReceipts(files);
   }
 
+  async findReadableMetadata(id: string) {
+    if (!UUID_VALUE_REGEX.test(id)) {
+      return;
+    }
+    const metadata = await this.repository.metadataById(id, [
+      "protected",
+      privatePublicationFileVariant,
+    ]);
+    if (
+      metadata &&
+      "file" in metadata &&
+      (await this.isProtectedPublicReceipt(metadata))
+    ) {
+      return;
+    }
+    return metadata;
+  }
+
   async findReadableFile(id: string) {
     if (!UUID_VALUE_REGEX.test(id)) return;
     const [file] = await this.find({
@@ -106,8 +125,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       const records = await this.findStoredObjectMetadata(locations);
       if (!records.length || records.some(isLegacyOrderReceipt)) return [];
       // Multiple File records can refer to one object. Every alias must allow guest reads.
-      const allowed = await withRecordReadScope(route, undefined, () =>
-        this.findStoredObjectMetadata(locations),
+      const allowed = await withRecordReadScope(
+        route,
+        undefined,
+        () => this.findStoredObjectMetadata(locations),
+        true,
+        this.repository.appAssembly,
       );
       if (allowed.length !== records.length) return [];
       const visible = await this.repository.withoutCommerceReceipts(records);

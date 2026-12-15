@@ -108,9 +108,12 @@ export class Handler {
     execute: () => Promise<T>,
     created = false,
   ) {
-    if (c.req.method !== "GET") c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
+    if (c.req.method !== "GET") {
+      c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
+    }
     try {
-      return c.json({ data: await execute() }, created ? 201 : 200);
+      const data = await execute();
+      return c.json({ data }, created ? 201 : 200);
     } catch (error) {
       if (error instanceof z.ZodError) {
         throw new HTTPException(422, {
@@ -164,6 +167,12 @@ export class Handler {
       );
       return this.publications.update(this.articleScope(c), data, inlineImages);
     });
+  }
+
+  delete(c: Context) {
+    return this.respond(c, () =>
+      this.publications.delete(this.articleScope(c)),
+    );
   }
 
   widget(c: Context) {

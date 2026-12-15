@@ -1,12 +1,10 @@
-import { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 /**
- * BDD Suite: ecommerce order checkout.
- *
- * Given: suite fixtures and test doubles are prepared for deterministic behavior.
- * When: a scenario action from this suite is executed.
- * Then: assertions verify expected observable behavior and contracts.
+ * BDD Suite: checkout for products and subscriptions.
+ * Given: a buyer has a cart and may already have a pending payment.
+ * When: the buyer confirms terms or retries a payment.
+ * Then: checkout rejects stale quotes and keeps accepted terms on retries.
  */
-
+import { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 const mockCheckoutAttributesByCurrency = jest.fn();
 const mockCheckoutAttributes = jest.fn();
 const mockEcommerceOrderCheck = jest.fn();
@@ -93,6 +91,8 @@ import { Service } from "./checkout";
 function createTestContext(props?: {
   activeOrderProductId?: string;
   productType?: "subscription" | "one_off";
+  quoteVersion?: string;
+  quotedInterval?: string;
   activeOrderStatus?: string;
   activeOrderSettled?: boolean;
   paymentIntentCreateError?: Error;
@@ -221,6 +221,7 @@ function createTestContext(props?: {
                 productId: "product-target",
                 quantity: 1,
                 offerId: "offer-target",
+                quoteVersion: props?.quoteVersion,
                 parentLineId: null,
                 destination: {},
               })),
@@ -338,6 +339,7 @@ function createTestContext(props?: {
             currencyIds: [input.currencyId],
             serviceOptions: [],
             version: "v1",
+            subscriptionInterval: props?.quotedInterval ?? interval,
             expiresAt: new Date(Date.now() + 60_000).toISOString(),
             charges: [
               {
@@ -552,6 +554,62 @@ describe("Given: subject starts checkout for a product", () => {
     expect(mockBillingModulePaymentIntentProvider).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects a stale subscription before creating a payment or reserving stock", async () => {
+    const { service, checkoutOrders } = createTestContext({
+      activeOrderProductId: "another-product",
+      quoteVersion: "previous-monthly-quote",
+      quotedInterval: "week",
+    });
+    await expect(
+      service.execute({
+        id: "subject-1",
+        email: "buyer@example.com",
+        provider: "stripe",
+        ecommerceModule: { orders: [{ id: checkoutOrders[0].id }] },
+      }),
+    ).rejects.toThrow("Checkout price changed");
+    expect(checkoutOrders[0]).toMatchObject({ type: "cart", status: "new" });
+    expect(mockBillingModulePaymentIntentCreate).not.toHaveBeenCalled();
+    expect(mockBillingModulePaymentIntentProvider).not.toHaveBeenCalled();
+    expect(
+      service.modules.ecommerce.order.ordersToBillingModulePaymentIntents
+        .reserveCharges,
+    ).not.toHaveBeenCalled();
+  });
+
+  it("uses the confirmed quote interval for both payment and reservation even if earlier metadata differs", async () => {
+    const { service, checkoutOrders } = createTestContext({
+      activeOrderProductId: "another-product",
+      quoteVersion: "v1",
+      quotedInterval: "week",
+    });
+    await service.execute({
+      id: "subject-1",
+      email: "buyer@example.com",
+      provider: "stripe",
+      ecommerceModule: { orders: [{ id: checkoutOrders[0].id }] },
+    });
+    expect(mockBillingModulePaymentIntentCreate).toHaveBeenCalledWith({
+      data: { amount: 100, type: "subscription", interval: "week" },
+    });
+    expect(
+      service.modules.ecommerce.order.ordersToBillingModulePaymentIntents
+        .reserveCharges,
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lines: [
+          expect.objectContaining({
+            snapshot: expect.objectContaining({
+              purchaseType: "subscription",
+              interval: "week",
+              quoteVersion: "v1",
+            }),
+          }),
+        ],
+      }),
+    );
+  });
+
   it("uses the Billing scheduling capability for another provider's physical subscription", async () => {
     const { service, checkoutOrders } = createTestContext({
       activeOrderProductId: "another-product",
@@ -597,6 +655,7 @@ describe("Given: subject starts checkout for a product", () => {
     const context = createTestContext({
       activeOrderProductId: "product-target",
       activeOrderStatus: "delivering",
+      quotedInterval: "week",
     });
     Object.assign(context.activeSubscriptionOrder, {
       type: "history",
@@ -619,7 +678,9 @@ describe("Given: subject starts checkout for a product", () => {
         ecommerceModule: { orders: [{ id: context.checkoutOrders[0].id }] },
       }),
     ).resolves.toHaveProperty("billingModule.invoices");
-    expect(mockBillingModulePaymentIntentCreate).toHaveBeenCalledTimes(1);
+    expect(mockBillingModulePaymentIntentCreate).toHaveBeenCalledWith({
+      data: { amount: 100, type: "subscription", interval: "month" },
+    });
   });
 
   describe("When: active subscription has the same product", () => {

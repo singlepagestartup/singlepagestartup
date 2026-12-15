@@ -1,8 +1,17 @@
+/**
+ * BDD Suite: Publication access products.
+ * Given: an author offering permanent and subscription access.
+ * When: a buyer selects an access product.
+ * Then: the catalogue sets the price and interval and the purchase unlocks only the selected material.
+ */
 import { randomUUID } from "node:crypto";
+import { signJwt } from "@sps/backend-utils";
 import { Provider as KvProvider } from "@sps/providers-kv";
+import { App as RbacApp } from "@sps/rbac/backend/app/api/src/lib/app";
 import type { IPublicationProductCreateInput } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-publication-products";
 import {
   createAppAssembly,
+  ExceptionFilter,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import {
@@ -10,8 +19,9 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { KV_PROVIDER } from "@sps/shared-utils";
-import { bootstrap } from "../../../bootstrap";
+import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
+import { route as widgetRoute } from "@sps/website-builder/models/widget/sdk/model";
+import { createService } from "../../../bootstrap";
 import { Service as Proceed } from "../../startup/ecommerce/order/proceed";
 import { criteria } from "./customer-work/utils";
 import { walletProductRoleScope } from "./order/product-roles";
@@ -26,7 +36,10 @@ afterAll(async () => {
 });
 
 it("creates independent paid audiences and applies the catalogue's price and interval", async () => {
-  const { service: subject } = await bootstrap(createAppAssembly());
+  const assembly = createAppAssembly();
+  const subject = createService(assembly);
+  subject.configureRoleRevocation();
+  new RbacApp(new ExceptionFilter(), assembly).configureRecordAccess();
   const { billing, ecommerce, social } = subject.modules;
   const rollback = new Error("Rollback publication fixtures");
 
@@ -53,6 +66,14 @@ it("creates independent paid audiences and applies the catalogue's price and int
 
       const scope = await author();
       const otherScope = await author();
+      const value = await signJwt(
+        {
+          subjectId: otherScope.subjectId,
+          type: "access",
+          lifetimeInSeconds: 300,
+        },
+        RBAC_JWT_SECRET!,
+      );
       const channel = await social.profile.create({
         data: { variant: "telegram" },
       });
@@ -296,13 +317,18 @@ it("creates independent paid audiences and applies the catalogue's price and int
           await subject.modules.blog.articlesToWebsiteBuilderModuleWidgets.privatePlacements(
             article.id,
           );
-        const read = () =>
-          subject.blogArticlePrivateWidgets.readProtectedWidget(
-            placement.websiteBuilderModuleWidgetId,
-            otherScope.subjectId,
-          );
+        const id = placement.websiteBuilderModuleWidgetId;
+        const authorize = () =>
+          subject.isAuthorizedService.execute({
+            permission: {
+              type: "HTTP",
+              method: "GET",
+              route: `${widgetRoute}/${id}`,
+            },
+            authorization: { value },
+          });
         // The second purchase must remain locked even after the first one succeeds.
-        await expect(read()).rejects.toThrow(/Permission|Not Found/);
+        await expect(authorize()).rejects.toThrow("Permission error");
         const { orderId } = await subject.ecommerceModuleOrderCreate({
           subjectId: otherScope.subjectId,
           productId: product.productId,
@@ -352,7 +378,10 @@ it("creates independent paid audiences and applies the catalogue's price and int
             variant: product.interval ? "default" : "permanent",
           },
         ]);
-        const unlocked = await read();
+        await expect(authorize()).resolves.toEqual({ ok: true, public: false });
+        const unlocked = await subject.modules.websiteBuilder.widget.findById({
+          id,
+        });
         expect(unlocked?.description?.en).toContain("Paid continuation");
       }
       expect(

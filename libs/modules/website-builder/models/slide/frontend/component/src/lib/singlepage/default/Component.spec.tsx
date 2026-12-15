@@ -9,16 +9,25 @@ jest.mock("@sps/shared-ui-shadcn", () => ({
 }));
 jest.mock(
   "@sps/website-builder/relations/slides-to-file-storage-module-files/frontend/component",
-  () => ({ Component: ({ children }: any) => children?.({ data: [] }) }),
+  () => ({
+    Component: ({ variant, children, data, dataSource }: any) =>
+      variant === "find" ? (
+        children({ data: [{ id: "media", orderIndex: 1, variant: "default" }] })
+      ) : (
+        <i data-link={data.id} data-source={dataSource} />
+      ),
+  }),
 );
 jest.mock(
   "@sps/website-builder/relations/slides-to-buttons-arrays/frontend/component",
   () => ({
-    Component: ({ variant, children }: any) =>
+    Component: ({ variant, children, data, dataSource }: any) =>
       variant === "find" ? (
         children({ data: [{ id: "cta", orderIndex: 1, variant: "default" }] })
       ) : (
-        <a href="/saved-cta">Saved CTA</a>
+        <a href="/saved-cta" data-link={data.id} data-source={dataSource}>
+          Saved CTA
+        </a>
       ),
   }),
 );
@@ -29,6 +38,26 @@ const data = {
   subtitle: {},
   description: {},
 };
+it.each([true, false])(
+  "reuses both loaded slide relations (isServer=%s)",
+  (isServer) => {
+    const { container } = render(
+      <Component
+        isServer={isServer}
+        variant="default"
+        data={data as any}
+        language="en"
+      />,
+    );
+    for (const id of ["cta", "media"]) {
+      expect(
+        container
+          .querySelector(`[data-link="${id}"]`)
+          ?.getAttribute("data-source"),
+      ).toBe("props");
+    }
+  },
+);
 it("keeps a saved destination available without a localized title", () => {
   render(
     <Component

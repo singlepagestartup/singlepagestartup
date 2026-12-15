@@ -9,6 +9,8 @@ export interface IFilePreviewProps {
   src?: string;
   /** Same-origin authorized stream for native playback and downloads. */
   streamSrc?: string;
+  /** Play videos from streamSrc without offering a download or a Blob fallback. */
+  videoPlaybackOnly?: boolean;
   localFile?: File;
   /** A client reader for stored text; mounted only while the dialog is open. */
   textContent?: ReactNode;

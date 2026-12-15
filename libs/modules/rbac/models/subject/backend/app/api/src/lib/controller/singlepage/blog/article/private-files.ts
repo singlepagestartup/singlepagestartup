@@ -22,18 +22,6 @@ const metadata = z.discriminatedUnion("action", [
 export class Handler {
   constructor(readonly service: Service["blogArticlePrivateFiles"]) {}
 
-  async read(c: Context) {
-    const articleId = id.safeParse(c.req.param("articleId"));
-    if (!articleId.success) {
-      throw new HTTPException(422, {
-        message: "Validation error. Invalid Article ID",
-      });
-    }
-    const subjectId = id.parse(c.get("signedInSubjectId"));
-    const data = await this.service.readPlacements(articleId.data, subjectId);
-    return c.json({ data });
-  }
-
   private async parseChange(c: Context): Promise<IArticlePrivateFileChange> {
     if (
       !/^multipart\/form-data\s*;/i.test(c.req.header("content-type") ?? "")

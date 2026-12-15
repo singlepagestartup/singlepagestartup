@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Collection and detail reads.
+ * Given: an ordered collection whose records have individual read permissions.
+ * When: a caller requests the records or just their metadata.
+ * Then: the SDK preserves order, omits denied details and respects cancellation and cache options.
+ */
 import { REACT_QUERY_MAX_CONCURRENT_QUERIES } from "@sps/shared-utils";
 import { action as find } from ".";
 import { action as count } from "../count";
@@ -50,6 +56,35 @@ it.each([401, 403, 404])(
   },
 );
 
+it.each([false, true])(
+  "isolates list cache headers and preserves explicit no-store (%s)",
+  async (explicit) => {
+    const fetch = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        Response.json({ metadataOnly: true, data: [{ id: first }] }),
+      )
+      .mockResolvedValueOnce(Response.json({ data: { id: first } }));
+    const signal = new AbortController().signal;
+    await find({
+      route,
+      host,
+      params: { filters: { and: [{ column: "title", value: "private" }] } },
+      options: {
+        signal,
+        headers: explicit ? { "Cache-Control": "no-store" } : undefined,
+      },
+    });
+    const [list, detail] = fetch.mock.calls.map(([, options]) => options);
+    expect(new Headers(list?.headers).get("Cache-Control")).toBe("no-store");
+    expect(new Headers(detail?.headers).get("Cache-Control")).toBe(
+      explicit ? "no-store" : null,
+    );
+    expect(detail?.cache).toBe("no-store");
+    expect(detail?.signal).toBe(signal);
+  },
+);
+
 it("limits simultaneous detail requests on a large page", async () => {
   const rows = Array.from(
     { length: REACT_QUERY_MAX_CONCURRENT_QUERIES + 2 },
@@ -80,7 +115,7 @@ it("keeps an explicit metadata reader on one request and rejects unmarked data",
     );
   expect(await find({ route, host, metadataOnly: true })).toEqual(metadata);
   expect(fetch).toHaveBeenCalledTimes(1);
-  await expect(find({ route, host })).rejects.toThrow(
+  await expect(find({ route, host, metadataOnly: true })).rejects.toThrow(
     "Missing collection metadata marker",
   );
 });
@@ -144,6 +179,27 @@ it("bypasses Next caching for content details, hidden searches, sorts and counts
   await count({ route: "/api/ecommerce/orders", host, params: query });
   expect(fetch.mock.calls.map(([, options]) => options?.cache)).toEqual([
     undefined,
-    undefined,
+    "no-store",
   ]);
+});
+
+describe("Given: a caller cancels an outstanding collection request", () => {
+  it.each([
+    ["list", find],
+    ["count", count],
+  ] as const)(
+    "When: requesting the %s Then: the transport stops before returning data",
+    async (_, action) => {
+      const controller = new AbortController();
+      const request = action(
+        { host, route, options: { signal: controller.signal } },
+        async (_url, init) => {
+          init?.signal?.throwIfAborted();
+          return Response.json({ data: [] });
+        },
+      );
+      controller.abort();
+      await expect(request).rejects.toMatchObject({ name: "AbortError" });
+    },
+  );
 });

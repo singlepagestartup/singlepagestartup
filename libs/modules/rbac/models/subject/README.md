@@ -36,6 +36,28 @@ supported; a supplied Subject does not establish API authorization.
 
 ### Store consultant and order conversations
 
+A guest can open the consultant and book a service with the access token
+issued at session initialization. Both actions require the current Subject
+to own the session. The account inbox and wallet charges require sign-in.
+The project grants the following Subject operations through HTTP Permissions
+for GET and POST.
+
+- `/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/conversations` accepts a store UUID or `primary`.
+- `/api/rbac/subjects/[rbac.subjects.id]/stores/[ecommerce.stores.id]/customer-work` accepts a store UUID.
+
+Thread details use the Subject's GET permission for
+`customer-work/threads/[social.threads.id]`. A message attachment also
+requires the corresponding GET or HEAD permission for
+`messages/[social.messages.id]/attachments/[file-storage.files.id]`
+under that thread. The API checks the requested thread, message and file
+against the buyer's actual membership.
+
+Opening a service discussion creates or resumes the order and its task
+conversation before payment. Opening the consultant starts or resumes
+the visitor's store conversation. Creating a buyer profile issues a GET
+permission on that Subject’s profile list to the personal role. Chat reads
+use the linked profile and membership. Managing profiles requires sign-in.
+
 The compact store chat sends a `dialog` command through the Subject SDK.
 A turn is a start, a buyer message with optional files, or a button from a
 specific Social message. A stable operation key identifies retries. RBAC
@@ -67,15 +89,23 @@ checks exact permissions and manages Role grants for files and Article text.
 - For a `protected` File, create HTTP Permissions for the exact path above
   with the real File UUID. Link both `GET` and `HEAD` to the chosen Role
   through Roles to Permissions. Assign that Role through Subjects to Roles.
-  For managed publications the same role also needs exact GET permissions
-  on the File and its Article–File link. A role-less permission alone cannot
-  open a protected stream.
+  A publication grants access to the placement, File metadata and byte stream
+  separately. The reader discovers attachment IDs through the Blog relation
+  filtered by article ID. It requests each link and File by its own ID.
+  Protected metadata omits the storage path and digest. To revoke access
+  completely, revoke the product role or remove all four grants, including
+  both stream methods.
+  Each byte request requires the matching method and a role. Removing the
+  last role from a stream grant closes the stream.
   See [article setup](../../../blog/relations/articles-to-file-storage-module-files/README.md#private-article-attachments).
-- For a `chat-attachment`, the current Subject must own an active Profile
-  with a current membership in the ordinary chat. The File must belong to one
-  Message in exactly one Chat and Thread. The server checks these links again
-  when returning the filename and media type. Neither a role nor an uploader
-  grant replaces membership. The personal Subject route rejects group files.
+- For a `chat-attachment`, a member needs an active Profile and access to
+  the Message in the chat history. An observer with the `admin` role and
+  the HTTP wildcard permission (method `*`, path `*`) can read an ordinary
+  chat, its attachment index and its files without joining. This grants no
+  editing rights. A grant for one file alone does not grant chat access.
+  The File must belong to one Message in exactly one Chat and Thread. The
+  server checks these links again when returning the filename and media type.
+  The personal Subject route rejects group files.
 - The personal URL with a Subject UUID still checks that Subject's ownership
   or a role grant on its exact personal path. Customer support, training and
   task conversations keep their own access checks before opening the same stream.
@@ -86,13 +116,11 @@ grants and other profiles of the same account. Playback can continue from
 bytes already transferred or an existing response. Keep shared caches off
 the Host media route and the API's private reads.
 
-The Subject reader calls
-`GET /api/rbac/subjects/me/blog-module/articles/{articleId}/private-files`.
-The server checks each private placement with the file's `HEAD` policy and
-returns only eligible links. The browser requests metadata and bytes through
-the same Subject file route. Each request gets its own authorization check.
-The Blog relation list includes technical metadata. Reading a link by ID
-requires its own permission. The public file route only serves public files.
+The article reader lists placement IDs through the Blog relation SDK.
+Each placement and its File have independent GET permissions. The File
+response contains display metadata only. The Subject content route checks
+each request for bytes, including HEAD and range requests. The public file
+route only serves public files.
 
 In Admin V2 the Host supplies the Subject file block to the Blog editor.
 The Subject SDK calls `GET` and `POST` on
@@ -288,16 +316,16 @@ to calculate against the saved Order currency and current server offer quotes.
 
 ### Reading the current Subject
 
-`GET /api/rbac/subjects/:id` accepts a verified session JWT whose Subject ID
-matches the requested ID. This includes guest sessions without identities or
-roles. The controller registers `RequestSubjectReadAccess` before the existing
-find-by-id handler. A foreign Subject requires an explicit RBAC permission;
-the operator secret retains its existing access. Missing, expired and invalid
-session tokens cannot read a Subject.
+`GET /api/rbac/subjects/:id` goes through `Subject.isAuthorized`. The current
+Subject can read its own record with a valid access token, including a guest
+session without identities or roles. The service verifies the session holder
+still exists and checks token revocation before granting this access.
 
-The exact UUID read delegates authorization to this controller guard. Subject
-collection, count and nested routes keep their existing access rules. The read
-bypasses HTTP response caches so a cached response cannot skip the guard.
+An exact GET permission without roles publishes one Subject. With role
+bindings the caller needs one of those roles. The HTTP wildcard and verified
+operator credential retain access. The response omits token revocation state,
+agent preferences and thread read cursors and bypasses HTTP response caches.
+The collection, count and nested operations keep their own access rules.
 
 ### Social Thread Permission Routes
 
@@ -1128,11 +1156,13 @@ Current-Subject variants are grouped under `singlepage/me/` by module, model
 and operation. Public variant strings remain stable when folders move; callers
 use the public Subject registry.
 
-The `me-blog-module-article-private-content-default` variant accepts an explicit
-blogModuleArticle and language. Its client view reads private text and file metadata
-through separate current-Subject SDK operations. Blog Widgets
-receive the rendered operation through a typed slot; this Subject variant
-receives no routing map.
+The `me-blog-module-article-private-content-default` variant receives the
+article and language. The server loads guest-readable placements and Website
+Builder widgets in order, without credentials. At the first unresolved block,
+the browser resumes with the current session. It reads placements, widgets,
+materials and file metadata by ID through their own SDKs. The article shows
+a subscription prompt on an access denial and a retry action on a read error.
+The Host supplies this reader through the article’s JSX slot.
 
 ### Authorized Chat participants
 
@@ -1197,6 +1227,11 @@ checks every GET independently. The author editor can send the composition
 together when saving a section.
 
 ### Subscription maintenance
+
+Subscription access follows the assigned product role. At the end of the
+paid period, the Order check marks delivery complete. The Subject check
+then removes grants that no other active order or permanent purchase covers.
+If these jobs run late, the reader retains access until RBAC removes the role.
 
 The operator-only maintenance operation
 `POST /api/rbac/subjects/:id/ecommerce-module/orders/:ecommerceModuleOrderId/subscription-period/freeze`
@@ -1416,6 +1451,25 @@ only the selected `removedPlacementIds` with the publication update.
 The server removes private links scoped to this article and keeps the
 detached Website Builder Widgets protected. Other sections and attachments
 remain in place. A paid continuation needs at least one section or file.
+
+To delete the whole article, choose **Delete article** in **My publications**
+and confirm the title. The Subject SDK calls `deletePublication` with the
+signed-in Subject ID, profile ID and article ID. The server verifies both
+ownership links and deletes the article in the same transaction that revokes
+its grants on private sections, nested records, file metadata and streams.
+A role keeps access to a shared Widget and its children if it has an
+explicit GET grant on another surviving placement of that Widget, including
+a `default` placement. Deleting a record through the ordinary admin form
+leaves permissions on surviving records unchanged.
+
+Before revoking access or granting it to new material, the server checks
+the exact GET grants on each private section and file placement. Each must
+match the author’s personal role and the roles of all products linked to
+the article before the edit. The server identifies each role by its
+Role–Product link, even if the role was renamed. An ambiguous assignment,
+a missing grant or an extra role returns HTTP 409 and leaves the article
+and grants unchanged. An administrator can review the links and permissions
+before the author retries.
 
 For wallet payments, select **Create account** on the Store’s **Accounts**
 tab and choose the revenue currency. The Store owner gets a dedicated wallet. Repeating the

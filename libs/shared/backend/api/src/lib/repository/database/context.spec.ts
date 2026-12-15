@@ -1,4 +1,4 @@
-import { pgTable, uuid, integer, text } from "drizzle-orm/pg-core";
+import { pgTable, uuid, integer, text, uniqueIndex } from "drizzle-orm/pg-core";
 jest.mock("@sps/providers-db/consistency", () => ({
   ConsistencyStore: jest.fn(),
 }));
@@ -30,6 +30,79 @@ const context = (): IConsistencyReadContext => ({
 });
 
 describe("automatic repository dependencies", () => {
+  const routes = () =>
+    pgTable(
+      "context_routes",
+      {
+        kind: text("kind").notNull(),
+        method: text("verb").notNull(),
+        path: text("path").notNull(),
+      },
+      (row) => [
+        uniqueIndex("routes_unique").on(row.kind, row.method, row.path),
+      ],
+    );
+  const exact = [
+    { column: "path", method: "eq", value: "/café/a|b" },
+    { column: "kind", method: "eq", value: "HTTP" },
+    { column: "method", method: "eq", value: "GET" },
+  ];
+
+  it("uses physical text keys in index order only for full scalar equalities", () => {
+    const table = routes();
+    const indexes = [["kind", "verb", "path"]];
+    const read = (and: typeof exact) =>
+      readDependencyKeys(table, { and }, indexes);
+    const keys = read(exact);
+    expect(keys).toEqual([
+      "public.context_routes|reset",
+      scopeDependencyKey(
+        "public.context_routes",
+        "=",
+        "kind\0HTTP\0verb\0GET\0path\0/café/a|b",
+      ),
+    ]);
+    expect(read([...exact].reverse())).toEqual(keys);
+    for (const column of exact)
+      expect(
+        read(
+          exact.map((item) =>
+            item === column ? { ...item, value: item.value + "x" } : item,
+          ),
+        ),
+      ).not.toEqual(keys);
+    expect(read(exact.slice(1))).toHaveLength(17);
+    expect(
+      read([{ ...exact[0], method: "like" }, ...exact.slice(1)]),
+    ).toHaveLength(17);
+  });
+
+  it.each([false, true])(
+    "uses only the installed trigger keys (indexed=%s)",
+    async (indexed) => {
+      const table = routes();
+      const database = {
+        execute: jest
+          .fn(async () => [] as unknown[])
+          .mockResolvedValueOnce(
+            indexed
+              ? [{ tgargs: Buffer.from('[]\0[["kind","verb","path"]]\0') }]
+              : [],
+          ),
+      };
+      for (let n = 0; n < 2; n++) {
+        const state = context();
+        await consistencyContext.run(state, () =>
+          trackRepositoryRead(table, database, { and: exact }),
+        );
+        expect(state.complete).toBe(true);
+        expect(state.dependencies.size).toBe(indexed ? 2 : 17);
+      }
+      // One schema lookup and two independent reads of current versions.
+      expect(database.execute).toHaveBeenCalledTimes(3);
+    },
+  );
+
   it("derives a physical equality scope from the existing Table", () => {
     expect(
       readDependencyKeys(table, {

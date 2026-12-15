@@ -31,4 +31,5 @@ export function Provider({
 }
 
 export { QueryScopeProvider, useQueryScope } from "./query-scope";
+export { RecordCreationProvider, useRecordCreation } from "./record-creation";
 export type { IQueryScopeProviderProps } from "./query-scope";

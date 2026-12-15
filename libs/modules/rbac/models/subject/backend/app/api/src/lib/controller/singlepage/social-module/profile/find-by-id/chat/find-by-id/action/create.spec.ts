@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: thread actions.
+ * Given a chat and a selected thread,
+ * When a client posts an action,
+ * Then the action belongs to the correct thread and server-only actions are refused.
+ */
 const mockSocialModuleActionCreate = jest.fn();
 const mockSocialModuleChatsToActionsCreate = jest.fn();
 const mockSocialModuleThreadsToActionsCreate = jest.fn();
@@ -9,6 +15,7 @@ jest.mock("@sps/shared-utils", () => ({
 }));
 
 jest.mock("@sps/backend-utils", () => ({
+  authorization: () => undefined,
   getHttpErrorType: (error: Error) => ({
     status: 400,
     message: error.message,
@@ -63,12 +70,17 @@ describe("Given: thread-scoped social action create", () => {
   it.each([
     [{ variant: "typing" }, "Use the thread typing endpoint"],
     [
+      { payload: { telegram: { callback_query: { data: "command_help" } } } },
+      "Use the Telegram conversation button",
+    ],
+    [
       { variant: "ai-execution", payload: { phase: "reply_generation" } },
       "Only the reply worker",
     ],
   ] as const)("reserves server-managed actions %j", async (data, error) => {
     const handler = new Handler({} as never);
     const context = {
+      header: jest.fn(),
       req: {
         param: () => "id",
         parseBody: async () => ({
@@ -197,18 +209,12 @@ describe("Given: thread-scoped social action create", () => {
   /**
    * BDD Scenario: action create uses body thread id.
    *
-   * Given: Telegram callback action data carries socialModuleThreadId next to payload.
+   * Given: ordinary action data carries socialModuleThreadId next to payload.
    * When: the action create endpoint persists the action.
    * Then: socialModuleThreadId creates threads-to-actions and is not stored in the action payload.
    */
   it("When: creating action with body thread id Then: links action without persisting thread id", async () => {
-    const callbackPayload = {
-      telegram: {
-        callback_query: {
-          data: "command_help",
-        },
-      },
-    };
+    const payload = { type: "update" };
     const service = {
       socialModuleChatLifecycleAssertThreadBelongsToChat: jest
         .fn()
@@ -238,7 +244,7 @@ describe("Given: thread-scoped social action create", () => {
         parseBody: jest.fn().mockResolvedValue({
           data: JSON.stringify({
             socialModuleThreadId: "thread-body",
-            payload: callbackPayload,
+            payload,
           }),
         }),
       },
@@ -258,7 +264,7 @@ describe("Given: thread-scoped social action create", () => {
     ).not.toHaveBeenCalled();
     expect(mockSocialModuleActionCreate).toHaveBeenCalledWith({
       data: {
-        payload: callbackPayload,
+        payload,
       },
       options: {
         headers: {

@@ -210,6 +210,9 @@ export function FilePreview(props: IFilePreviewProps) {
       ? "unsupported"
       : declaredKind;
   const player = kind === "audio" || kind === "video";
+  const playbackOnly =
+    props.videoPlaybackOnly &&
+    (kind === "video" || /^\s*video\//i.test(props.mimeType ?? ""));
   const media = player || kind === "image";
   const text = kind === "text" || kind === "markdown" || kind === "html";
   const publicSrc = getFilePreviewUrl(props.src || "");
@@ -217,7 +220,7 @@ export function FilePreview(props: IFilePreviewProps) {
     ? getFilePreviewUrl(props.streamSrc)
     : undefined;
   const playerSrc =
-    player && props.mimeType?.match(/^(?:audio|video)\//i)
+    playbackOnly || (player && props.mimeType?.match(/^(?:audio|video)\//i))
       ? streamSrc
       : undefined;
   // Chat media uses the owning SDK when available so the bytes go through
@@ -228,7 +231,9 @@ export function FilePreview(props: IFilePreviewProps) {
       ? undefined
       : publicSrc);
   const previewable =
-    kind !== "unsupported" && (props.availability ?? "preview") === "preview";
+    kind !== "unsupported" &&
+    (!playbackOnly || Boolean(streamSrc)) &&
+    (props.availability ?? "preview") === "preview";
   const messagePhoto = message && kind === "image" && previewable;
 
   useEffect(() => {
@@ -268,7 +273,7 @@ export function FilePreview(props: IFilePreviewProps) {
   const resource = usePreviewBlob(props, kind, previewable && needsBlob);
   const src = directSrc || resource?.url;
   const canRead = Boolean(props.onDownload || props.localFile);
-  const canDownload = Boolean(streamSrc || canRead);
+  const canDownload = !playbackOnly && Boolean(streamSrc || canRead);
   const availability =
     props.availability === "unavailable"
       ? "unavailable"
@@ -330,6 +335,7 @@ export function FilePreview(props: IFilePreviewProps) {
   }
 
   async function download() {
+    if (!canDownload) return;
     downloadController.current?.abort();
     if (streamSrc) {
       const link = document.createElement("a");
@@ -367,9 +373,13 @@ export function FilePreview(props: IFilePreviewProps) {
   }
 
   const busy = ru ? "Загрузка предпросмотра…" : "Loading preview…";
-  const cannotPreview = ru
-    ? "Предпросмотр недоступен. Скачайте оригинал."
-    : "Preview is unavailable. Download the original.";
+  const cannotPreview = playbackOnly
+    ? ru
+      ? "Не удалось воспроизвести видео."
+      : "This video could not be played."
+    : ru
+      ? "Предпросмотр недоступен. Скачайте оригинал."
+      : "Preview is unavailable. Download the original.";
   const previewFailed =
     (Boolean(src) && failedSrc === src) ||
     resource?.status === "error" ||
@@ -397,6 +407,11 @@ export function FilePreview(props: IFilePreviewProps) {
       <video
         {...attributes}
         playsInline
+        controlsList={playbackOnly ? "nodownload" : undefined}
+        draggable={playbackOnly ? false : undefined}
+        onContextMenu={
+          playbackOnly ? (event) => event.preventDefault() : undefined
+        }
         className={
           inline
             ? "max-h-80 w-full rounded-t-xl bg-black object-contain"

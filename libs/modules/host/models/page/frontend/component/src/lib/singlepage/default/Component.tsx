@@ -48,6 +48,7 @@ export function Component(props: IComponentPropsExtended) {
                 key={entity.id}
                 isServer={props.isServer}
                 variant={entity.variant as any}
+                dataSource="props"
                 data={entity}
                 language={props.language}
                 before={
@@ -94,6 +95,7 @@ export function Component(props: IComponentPropsExtended) {
                           key={entity.id}
                           isServer={props.isServer}
                           variant={entity.variant as any}
+                          dataSource="props"
                           data={entity}
                           url={props.url}
                           language={props.language}
@@ -134,6 +136,7 @@ function LayoutWidgets(props: ILayoutWidgetsProps) {
             key={link.id}
             isServer={props.isServer}
             variant="default"
+            dataSource="props"
             data={link}
             language={props.language}
           >
@@ -155,6 +158,7 @@ function LayoutWidgets(props: ILayoutWidgetsProps) {
                     key={widget.id}
                     isServer={props.isServer}
                     variant={widget.variant as any}
+                    dataSource="props"
                     data={widget}
                     language={props.language}
                     url={props.url}

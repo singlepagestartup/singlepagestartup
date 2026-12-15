@@ -8,6 +8,7 @@ import { Context } from "hono";
 import { z } from "zod";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../../../../service";
+import { Service as Membership } from "../../../../../../../../service/startup/social-module/chat/membership";
 import { getHttpErrorType } from "@sps/backend-utils";
 import { Service as History } from "../../../../../../../../service/startup/social-module/chat/history";
 import { Service as SocialModuleChatMessages } from "../../../../../../../../service/startup/social-module/chat/messages";
@@ -50,19 +51,14 @@ export class Handler {
 
       const socialModuleThreadId = c.req.param("socialModuleThreadId");
 
-      await this.assertProfileCanAccessChat({
-        subjectId: id,
-        socialModuleProfileId,
-        socialModuleChatId,
-      });
-
       const scope = {
         subjectId: id,
         profileId: socialModuleProfileId,
         chatId: socialModuleChatId,
       };
+      await new Membership(this.service).assertProfileCanAccessChat(scope);
       const history = new History(this.service);
-      const after = await history.start(scope);
+      const after = await history.start(scope, "read");
       const boundary = after
         ? [{ column: "createdAt", method: "gt" as const, value: after }]
         : [];
@@ -244,84 +240,5 @@ export class Handler {
       const { status, message, details } = getHttpErrorType(error);
       throw new HTTPException(status, { message, cause: details });
     }
-  }
-
-  async assertProfileCanAccessChat(props: {
-    subjectId: string;
-    socialModuleProfileId: string;
-    socialModuleChatId: string;
-  }) {
-    const socialModuleProfilesToChats =
-      await this.service.modules.social.profilesToChats.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "profileId",
-                method: "eq",
-                value: props.socialModuleProfileId,
-              },
-              {
-                column: "chatId",
-                method: "eq",
-                value: props.socialModuleChatId,
-              },
-            ],
-          },
-        },
-      });
-
-    if (socialModuleProfilesToChats?.length) {
-      return;
-    }
-
-    if (await this.isSubjectAdmin(props.subjectId)) {
-      return;
-    }
-
-    throw new Error(
-      "Authorization error. Requested social-module chat does not belong to profile",
-    );
-  }
-
-  async isSubjectAdmin(subjectId: string): Promise<boolean> {
-    const subjectsToRoles = await this.service.module.subjectsToRoles.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "subjectId",
-              method: "eq",
-              value: subjectId,
-            },
-          ],
-        },
-      },
-    });
-
-    const roleIds =
-      subjectsToRoles
-        ?.map((subjectToRole) => subjectToRole.roleId)
-        .filter((roleId): roleId is string => Boolean(roleId)) || [];
-
-    if (!roleIds.length) {
-      return false;
-    }
-
-    const roles = await this.service.module.role.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "id",
-              method: "inArray",
-              value: roleIds,
-            },
-          ],
-        },
-      },
-    });
-
-    return Boolean(roles?.find((role) => role.slug === "admin"));
   }
 }

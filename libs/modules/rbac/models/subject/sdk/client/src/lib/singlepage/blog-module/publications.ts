@@ -22,6 +22,7 @@ import {
   consistencyQueryKey,
   invalidateRouteQueries,
   queryClient,
+  removeFromListQueries,
   subscription,
 } from "@sps/shared-frontend-client-api";
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
@@ -121,9 +122,9 @@ export async function createPublicationProduct(
   return result;
 }
 
-async function changeArticle(
+async function changeArticle<T extends IPublicationDetail | { id: string }>(
   scope: IPublicationScope,
-  write: () => Promise<IPublicationDetail>,
+  write: () => Promise<T>,
 ) {
   const root = publicationWorkspacePath({ id: scope.id });
   const selection = publicationWorkspacePath({
@@ -145,6 +146,39 @@ async function changeArticle(
     }
     throw error;
   });
+  const patch = articlePatch(detail);
+  if (!("title" in detail)) {
+    removeFromListQueries(queryClient, articles, detail.id);
+    queryClient.removeQueries({ queryKey: [`${articles}/${detail.id}`] });
+  }
+  queryClient.setQueryData<IPublicationWorkspace>(key, patch);
+  queryClient.setQueryData<IPublicationWorkspace>(
+    [
+      publicationWorkspacePath({ ...scope, articleId: detail.id }),
+      ...key.slice(1),
+    ],
+    patch,
+  );
+  await reconcile([
+    root,
+    articles,
+    articleProducts,
+    articleFiles,
+    articleWidgets,
+    widgets,
+  ]);
+  return detail;
+}
+
+function articlePatch(detail: IPublicationDetail | { id: string }) {
+  if (!("title" in detail)) {
+    return (current?: IPublicationWorkspace) =>
+      current && {
+        ...current,
+        articles: current.articles.filter(({ id }) => id !== detail.id),
+        article: current.article?.id === detail.id ? null : current.article,
+      };
+  }
   const {
     id,
     slug,
@@ -166,7 +200,7 @@ async function changeArticle(
     updatedAt,
   };
   // Keep the protected body exclusively in the selected detail query.
-  const patch = (current?: IPublicationWorkspace) =>
+  return (current?: IPublicationWorkspace) =>
     current && {
       ...current,
       articles: [
@@ -175,20 +209,6 @@ async function changeArticle(
       ],
       article: current.article?.id === id ? detail : current.article,
     };
-  queryClient.setQueryData<IPublicationWorkspace>(key, patch);
-  queryClient.setQueryData<IPublicationWorkspace>(
-    [publicationWorkspacePath({ ...scope, articleId: id }), ...key.slice(1)],
-    patch,
-  );
-  await reconcile([
-    root,
-    articles,
-    articleProducts,
-    articleFiles,
-    articleWidgets,
-    widgets,
-  ]);
-  return detail;
 }
 
 export function createPublication(
@@ -204,6 +224,14 @@ export function updatePublication(
 ) {
   return changeArticle(props, () =>
     api.updatePublication({ ...props, ...options() }),
+  );
+}
+
+export function deletePublication(
+  props: Parameters<typeof api.deletePublication>[0],
+) {
+  return changeArticle(props, () =>
+    api.deletePublication({ ...props, ...options() }),
   );
 }
 

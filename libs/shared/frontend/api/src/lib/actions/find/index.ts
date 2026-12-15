@@ -3,10 +3,10 @@ import {
   REACT_QUERY_MAX_CONCURRENT_QUERIES,
   UUID_VALUE_REGEX,
   consistencyRequestOptions,
-  isContentCollection,
   responsePipe,
   transformResponseItem,
 } from "@sps/shared-utils";
+import type { ReadRequest } from "../find-by-id";
 import QueryString from "qs";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { action as findById } from "../find-by-id";
@@ -29,9 +29,6 @@ export type IResult<T> = T[] | undefined;
 
 /** A predicate or sort on detail data makes even a guest list depend on grants. */
 export function privateCollectionQuery({ route, params }: IProps) {
-  if (!isContentCollection(route)) {
-    return false;
-  }
   const publicFields = ["id", "createdAt", "updatedAt", "slug"];
   if (route.includes("-to-")) publicFields.push("orderIndex");
   return [params?.filters?.and, params?.filters?.or, params?.orderBy?.and].some(
@@ -42,7 +39,11 @@ export function privateCollectionQuery({ route, params }: IProps) {
   );
 }
 
-async function loadRecords<T>(props: IProps, rows: unknown[]) {
+async function loadRecords<T>(
+  props: IProps,
+  rows: unknown[],
+  read?: ReadRequest,
+) {
   const ids = rows.map((row) => {
     if (
       !row ||
@@ -58,21 +59,22 @@ async function loadRecords<T>(props: IProps, rows: unknown[]) {
   const records = new Map<string, T>();
   const unique = [...new Set(ids)];
   const limit = Math.max(1, REACT_QUERY_MAX_CONCURRENT_QUERIES);
-  const options = {
-    ...props.options,
-    cache: "no-store" as const,
-  };
+
   // Keep the list's principal, but never send its filters or pagination to an item.
   for (let offset = 0; offset < unique.length; offset += limit) {
     await Promise.all(
       unique.slice(offset, offset + limit).map(async (id) => {
         try {
-          const record = await findById<T>({
-            id,
-            host: props.host,
-            route: props.route,
-            options,
-          });
+          const record = await findById<T>(
+            {
+              id,
+              host: props.host,
+              route: props.route,
+              options: props.options,
+              revalidate: props.revalidate,
+            },
+            read,
+          );
           if (
             !record ||
             typeof record !== "object" ||
@@ -102,17 +104,13 @@ async function loadRecords<T>(props: IProps, rows: unknown[]) {
   });
 }
 
-export async function action<T>(props: IProps): Promise<IResult<T>> {
-  const productionBuild = process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD;
-
-  const { params, route, options, host } = props;
-
-  const stringifiedQuery = QueryString.stringify(params, {
-    encodeValuesOnly: true,
-  });
-
-  const noCache =
-    productionBuild || props.metadataOnly || privateCollectionQuery(props);
+export async function readCollection(
+  { host, params, options, revalidate }: IProps,
+  path: string,
+  noCache: boolean,
+  read?: ReadRequest,
+) {
+  const url = `${host}${path}?${QueryString.stringify(params, { encodeValuesOnly: true })}`;
   const headers = new Headers(options?.headers);
   if (noCache) headers.set("Cache-Control", "no-store");
 
@@ -122,20 +120,35 @@ export async function action<T>(props: IProps): Promise<IResult<T>> {
     ...(noCache ? { cache: "no-store" } : {}),
     headers,
     next: {
-      tags: [route],
+      tags: read ? [] : [path],
       ...options?.next,
+      ...(revalidate !== undefined ? { revalidate: revalidate } : {}),
     },
     signal: options?.signal ?? AbortSignal.timeout(600000),
   };
 
-  const res = await fetch(
-    `${host}${route}?${stringifiedQuery}`,
-    await consistencyRequestOptions(
-      `${host}${route}?${stringifiedQuery}`,
-      requestOptions,
-    ),
+  const res = await (read ?? fetch)(
+    url,
+    await consistencyRequestOptions(url, requestOptions),
   );
+  return { res, signal: requestOptions.signal };
+}
 
+export async function action<T>(
+  props: IProps,
+  read?: ReadRequest,
+): Promise<IResult<T>> {
+  const productionBuild = process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD;
+
+  const noCache =
+    productionBuild ||
+    (!read && (props.metadataOnly === true || privateCollectionQuery(props)));
+  const { res, signal } = await readCollection(
+    props,
+    props.route,
+    noCache,
+    read,
+  );
   const json = await responsePipe<{ data: IResult<T>; metadataOnly?: boolean }>(
     {
       res,
@@ -148,11 +161,17 @@ export async function action<T>(props: IProps): Promise<IResult<T>> {
   }
 
   const data = transformResponseItem<IResult<T>>(json);
-  if (json.metadataOnly !== true && isContentCollection(route)) {
+  if (json.metadataOnly !== true && props.metadataOnly) {
     throw new Error("Missing collection metadata marker");
   }
   if (json.metadataOnly !== true || props.metadataOnly || !data?.length) {
     return data;
   }
-  return loadRecords<T>({ ...props, options: requestOptions }, data);
+  // A filter can make the list private. Each detail has its own authorization
+  // and cache policy, so only forward headers supplied by the caller.
+  return loadRecords<T>(
+    { ...props, options: { ...props.options, signal } },
+    data,
+    read,
+  );
 }

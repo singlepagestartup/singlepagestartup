@@ -12,9 +12,12 @@ import { Controller } from ".";
 import { Handler as CountHandler } from "./handler/count";
 import { type IController } from "../interface";
 import { Hono } from "hono";
+import { z } from "zod";
 import type { IFilter } from "../../query-builder/filters";
 import {
   configureRecordAccess,
+  isRecordCollection,
+  isRecordRoute,
   registerRecordRoute,
 } from "../../repository/database/record-access";
 
@@ -103,6 +106,31 @@ describe("REST Controller", () => {
     },
   );
 
+  it("returns filtered admin rows without requiring a second detail route", async () => {
+    const route = "/api/billing/transactions-to-currencies";
+    const admin = route + "/admin-records";
+    const service = createService();
+    const config = {
+      seed: { type: "relation" },
+      outputSchema: z.object({ id: z.string(), currencyId: z.string() }),
+    };
+    service.repository = { configuration: { repository: config } };
+    registerRecordRoute(route, service.repository.configuration.repository);
+    const row = { id: "link", currencyId: "currency" };
+    service.find.mockResolvedValue([{ ...row, secret: "hidden" }]);
+    const controller = new Controller(service);
+    const app = new Hono();
+    app.get(admin, controller.find.bind(controller));
+    const response = await app.request(admin);
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
+    expect(await response.json()).toEqual({ data: [row] });
+    expect(isRecordCollection(admin)).toBe(true);
+    expect(isRecordCollection(admin + "/")).toBe(true);
+    const id = "bb9f7fe5-e34e-42a4-983b-ccc8ebcae307";
+    expect(isRecordRoute(admin + "/" + id)).toBe(false);
+    expect(isRecordRoute(route + "/" + id)).toBe(true);
+  });
+
   it("refuses an unregistered collection before reading any data", async () => {
     const service = createService();
     service.repository = {
@@ -118,7 +146,8 @@ describe("REST Controller", () => {
     expect(service.count).not.toHaveBeenCalled();
   });
 
-  it("fails closed when a content route loses its repository policy", async () => {
+  it("fails closed when a registered route loses its repository policy", async () => {
+    registerRecordRoute("/api/blog/articles");
     const service = createService();
     const controller = new Controller(service);
     const app = new Hono();

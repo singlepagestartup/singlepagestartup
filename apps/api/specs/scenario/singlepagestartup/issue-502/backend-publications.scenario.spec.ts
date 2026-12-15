@@ -1,6 +1,8 @@
 /**
- * A registered author can publish a preview and a private continuation.
- * A second account, including one using a copied URL, must not receive it.
+ * BDD Suite: Managed publications.
+ * Given: a registered author with a public preview and private material.
+ * When: a guest or another account opens the article or a copied file URL.
+ * Then: the current grants govern access to the private text and files, even after a cache hit.
  */
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
@@ -23,7 +25,6 @@ import {
   publicationWorkspacePath,
   publicationsPath,
   protectedFileContentPath,
-  articlePrivateFilePlacementsPath,
 } from "@sps/rbac/models/subject/sdk/model";
 import { route as filePlacementsRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import { route as pageRoute } from "@sps/host/models/page/sdk/model";
@@ -247,20 +248,37 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     data: { file, orderIndex: 0 },
   });
   const path = protectedFileContentPath("me", uploaded.privateFiles[0].id);
-  const filePlacements = articlePrivateFilePlacementsPath(publication.id);
-  const authorized = await api.blogArticlePrivateFilePlacements(scope);
-  expect(authorized.placements).toEqual([
-    expect.objectContaining({
-      articleId: publication.id,
-      fileStorageModuleFileId: uploaded.privateFiles[0].id,
-    }),
-  ]);
-  const denied = await fetch(host + filePlacements, other.options);
-  expect(denied.status).toBe(200);
-  expect(denied.headers.get("cache-control")).toBe("private, no-store");
-  expect(await denied.json()).toEqual({ data: { placements: [] } });
-  expect((await fetch(host + filePlacements)).status).toBe(401);
-  const [privatePlacement] = authorized.placements;
+  const fileId = uploaded.privateFiles[0].id;
+  const filter = new URLSearchParams({
+    "filters[and][0][column]": "articleId",
+    "filters[and][0][method]": "eq",
+    "filters[and][0][value]": publication.id,
+  });
+  const result = await fetch(host + filePlacementsRoute + "?" + filter);
+  expect(result.status).toBe(200);
+  const links = await result.json();
+  expect(links.metadataOnly).toBe(true);
+  expect(links.data).toHaveLength(1);
+  const [privatePlacement] = links.data;
+  const linkPath = host + filePlacementsRoute + "/" + privatePlacement.id;
+  const filePath = host + "/api/file-storage/files/" + fileId;
+  const link = await fetch(linkPath, creator.options);
+  expect(link.status).toBe(200);
+  expect((await link.json()).data).toMatchObject({
+    articleId: publication.id,
+    fileStorageModuleFileId: fileId,
+  });
+  const record = await fetch(filePath, creator.options);
+  expect(record.status).toBe(200);
+  expect(record.headers.get("cache-control")).toBe("private, no-store");
+  const metadata = (await record.json()).data;
+  expect(metadata).toMatchObject({ id: fileId, mimeType: "image/png" });
+  expect(metadata).not.toHaveProperty("file");
+  expect(metadata).not.toHaveProperty("privateDigest");
+  for (const options of [other.options, undefined]) {
+    expect((await fetch(linkPath, options)).status).toBe(403);
+    expect((await fetch(filePath, options)).status).toBe(403);
+  }
   const placementFilter = new URLSearchParams({
     "filters[and][0][column]": "id",
     "filters[and][0][method]": "eq",
@@ -520,3 +538,76 @@ it("provisions a personal author profile on local account registration without a
       /^publication-product-/,
     );
 }, 30000);
+
+it("rechecks the exact record grant across guest and signed-in requests", async () => {
+  const account = await author();
+  const guest = await api.authenticationInit({ host });
+  const guestOptions = { headers: { Authorization: "Bearer " + guest.jwt } };
+  const guestSubject = await api.authenticationMe({
+    host,
+    options: guestOptions,
+  });
+  if (!guestSubject?.id) throw new Error("Missing guest session");
+  cleanup.push(() => subject.delete({ id: guestSubject.id }));
+  expect(guestSubject.authenticated).toBe(false);
+
+  const key = "access-" + randomUUID();
+  const { widget } = subject.modules.websiteBuilder;
+  const row = await widget.create({
+    data: {
+      adminTitle: key,
+      slug: key,
+      title: { en: key },
+      variant: "content-rich",
+    },
+  });
+  cleanup.push(() => widget.delete({ id: row.id }));
+  const path = "/api/website-builder/widgets/" + row.id;
+  const { role, subjectsToRoles } = subject.module;
+  const { permission, rolesToPermissions } = role.module;
+  const read = async (expected: number[], policy: string) => {
+    const responses = await Promise.all(
+      [undefined, guestOptions, account.options].map((options) =>
+        fetch(host + path, options),
+      ),
+    );
+    expect(responses.map((res) => res.status)).toEqual(expected);
+    for (const response of responses) {
+      expect(response.headers.get("cache-control")).toBe(policy);
+      if (response.ok) expect((await response.json()).data.id).toBe(row.id);
+      else expect(await response.text()).not.toContain(key);
+    }
+  };
+  const closed = "private, no-store";
+  const [initial] = await permission.find({
+    params: {
+      filters: {
+        and: [
+          { column: "path", method: "eq", value: path },
+          { column: "method", method: "eq", value: "GET" },
+        ],
+      },
+    },
+  });
+  await read([200, 200, 200], "no-cache");
+  await permission.delete({ id: initial.id });
+  await read([403, 403, 403], closed);
+  const grant = await permission.create({
+    data: { path, method: "GET", type: "HTTP" },
+  });
+  await read([200, 200, 200], "no-cache");
+  const subscription = await role.create({ data: { slug: key, title: key } });
+  cleanup.push(() => role.delete({ id: subscription.id }));
+  const binding = await rolesToPermissions.create({
+    data: { roleId: subscription.id, permissionId: grant.id },
+  });
+  await read([403, 403, 403], closed);
+  const member = await subjectsToRoles.create({
+    data: { subjectId: account.id, roleId: subscription.id },
+  });
+  await read([403, 403, 200], closed);
+  await subjectsToRoles.delete({ id: member.id });
+  await read([403, 403, 403], closed);
+  await rolesToPermissions.delete({ id: binding.id });
+  await read([200, 200, 200], "no-cache");
+});

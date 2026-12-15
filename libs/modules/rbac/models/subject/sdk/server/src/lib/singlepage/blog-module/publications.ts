@@ -89,6 +89,16 @@ export function updatePublication(
   );
 }
 
+export function deletePublication(
+  props: IRequest & IPublicationScope & { articleId: string },
+) {
+  return request<{ id: string }>(
+    publicationsPath(props, props.articleId),
+    props,
+    "DELETE",
+  );
+}
+
 export function savePublicationWidget(props: IEdit<IPublicationWidgetInput>) {
   return request<IPublicationDetail>(
     `${publicationsPath(props, props.articleId)}/widgets`,

@@ -189,6 +189,7 @@ jest.mock("@sps/billing/models/currency/sdk/client", () => ({
   },
 }));
 import { Component } from "./ClientComponent";
+import { Component as Checkout } from "./Component";
 import { Component as PublicCheckout } from "./index";
 import { Component as CreateCart } from "../../../../ecommerce-module/order/create-default/ClientComponent";
 const props = {
@@ -1010,3 +1011,23 @@ it.each([
       ).toBeTruthy();
   },
 );
+
+it("keeps a guest deposit out of the account reader", () => {
+  mockAccounts.mockClear();
+  render(
+    <Checkout
+      {...props}
+      data={{ ...props.data, authenticated: false }}
+      purchaseConfiguration={{
+        ...purchaseConfiguration,
+        quote: { ...purchaseConfiguration.quote, walletDeposit: true },
+      }}
+    />,
+  );
+  expect(
+    screen.getByRole("link", {
+      name: "Sign in to choose an account to top up",
+    }),
+  ).toBeTruthy();
+  expect(mockAccounts).not.toHaveBeenCalled();
+});

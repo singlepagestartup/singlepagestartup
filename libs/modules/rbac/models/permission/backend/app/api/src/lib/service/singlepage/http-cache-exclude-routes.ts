@@ -1,4 +1,4 @@
-import type { IRouteRule } from "@sps/shared-utils";
+import { type IRouteRule, UUID_PATH_SUFFIX_REGEX } from "@sps/shared-utils";
 import {
   controllerGuardedRoutes,
   privateArticleFileSettingsRoute,
@@ -12,23 +12,18 @@ import {
 export const rbacHttpCacheExcludeRoutes: IRouteRule[] = [
   ...controllerGuardedRoutes,
   {
+    regexPath: new RegExp(
+      `^/api/rbac/subjects${UUID_PATH_SUFFIX_REGEX.source}`,
+    ),
+    methods: ["GET", "HEAD"],
+  },
+  {
     // The session reader validates token expiry inside its handler.
     regexPath: /^\/api\/rbac\/subjects\/authentication\/me\/?$/i,
     methods: ["GET", "HEAD"],
   },
   ...publicationRoutes,
   privateArticleFileSettingsRoute,
-  {
-    regexPath:
-      /^\/api\/rbac\/subjects\/me\/blog-module\/articles\/[0-9a-f-]+\/private-files\/?$/i,
-    methods: ["GET", "HEAD"],
-  },
-  {
-    // Older entries may predate the visibility scopes on these routes.
-    regexPath:
-      /^\/api\/(?:website-builder\/widgets|blog\/articles-to-(?:website-builder-module-widgets|file-storage-module-files))(?:\/[^/]+)?\/?$/i,
-    methods: ["GET", "HEAD"],
-  },
   {
     regexPath:
       /^\/api\/rbac\/subjects\/[^/]+\/social-module\/profiles\/[^/]+\/chats\/[^/]+\/(?:threads\/[^/]+\/)?messages\/?$/i,

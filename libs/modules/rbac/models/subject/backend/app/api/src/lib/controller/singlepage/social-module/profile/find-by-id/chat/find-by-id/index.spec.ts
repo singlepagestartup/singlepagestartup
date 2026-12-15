@@ -23,6 +23,7 @@ function setup(include: boolean) {
   ]);
   const chat = { id: "chat", title: "QA" };
   const service: any = {
+    socialModuleChatLifecycleIsSubjectAdmin: jest.fn().mockResolvedValue(false),
     chatOwnership: { isOwner: jest.fn().mockResolvedValue(false) },
     socialModuleChatParticipants: participants,
     modules: {
@@ -41,7 +42,6 @@ function setup(include: boolean) {
     },
     module: {
       subjectsToSocialModuleProfiles: { find: profileLinks },
-      subjectsToRoles: { find: jest.fn().mockResolvedValue([]) },
     },
   };
   service.socialChatSettings = new Settings(service);

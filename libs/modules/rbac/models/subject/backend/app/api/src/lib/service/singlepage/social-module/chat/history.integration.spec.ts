@@ -1,9 +1,21 @@
+/**
+ * BDD Suite: Chat history after an invitation.
+ * Given: a chat invitation that limits a participant to future messages.
+ * When: the new participant reads the chat or requests an earlier attachment.
+ * Then: prior messages and their files remain hidden until a new invitation grants full history.
+ */
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { eq } from "drizzle-orm";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
+import { Table as Permission } from "@sps/rbac/models/permission/backend/repository/database";
+import { Table as SubjectRole } from "@sps/rbac/relations/subjects-to-roles/backend/repository/database";
+import { Table as SubjectProfile } from "@sps/rbac/relations/subjects-to-social-module-profiles/backend/repository/database";
 import {
+  consistencyContext,
   createAppAssembly,
+  resourceIdentity,
+  scopeDependencyKey,
   withConsistencyDatabase,
 } from "@sps/shared-backend-api";
 import {
@@ -14,6 +26,8 @@ import {
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { DATABASE_OPTIONS, KV_PROVIDER } from "@sps/shared-utils";
 import { Table as File } from "@sps/file-storage/models/file/backend/repository/database";
+import { Table as Profile } from "@sps/social/models/profile/backend/repository/database";
+import { Table as ProfileChat } from "@sps/social/relations/profiles-to-chats/backend/repository/database";
 import { route as membershipRoute } from "@sps/social/relations/profiles-to-chats/sdk/model";
 import { createService } from "../../../../bootstrap";
 import { Handler } from "../../../../controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/find";
@@ -147,6 +161,59 @@ it("isolates old messages, attachment metadata and bytes, previews and receipts 
           page("/" + thread.id + "?populate=attachment-index");
         const preview = () =>
           activity.forThreads(reader.id, chat.id, [thread], guest.id);
+        const historyKeys = async (input: typeof scope) => {
+          const context = {
+            database: tx,
+            complete: true,
+            resources: new Set<string>(),
+            dependencies: new Map<string, string>(),
+            isCovered: async () => true,
+          };
+          await consistencyContext.run(context, () =>
+            subject.repository.chatHistory(input),
+          );
+          expect(context.complete).toBe(true);
+          return [...context.dependencies.keys()];
+        };
+        const ordinary = await historyKeys(authorScope);
+        expect(ordinary).toContain(
+          scopeDependencyKey(
+            resourceIdentity(Profile),
+            Profile.id.name,
+            author.id,
+          ),
+        );
+        expect(ordinary).toContain(
+          scopeDependencyKey(
+            resourceIdentity(ProfileChat),
+            ProfileChat.chatId.name,
+            chat.id,
+          ),
+        );
+        expect(ordinary).toContain(
+          scopeDependencyKey(
+            resourceIdentity(SubjectProfile),
+            SubjectProfile.subjectId.name,
+            owner.id,
+          ),
+        );
+        expect(ordinary).not.toContain(
+          scopeDependencyKey(
+            resourceIdentity(Profile),
+            Profile.id.name,
+            guest.id,
+          ),
+        );
+        expect(ordinary.some((key) => key.includes("|*|"))).toBe(false);
+        const invited = await historyKeys(scope);
+        expect(invited).toContain(
+          scopeDependencyKey(
+            resourceIdentity(SubjectRole),
+            SubjectRole.subjectId.name,
+            reader.id,
+          ),
+        );
+        expect(invited).toContain(resourceIdentity(Permission) + "|*|0");
         await expect(history.start(authorScope)).resolves.toBeUndefined();
         await expect(history.start(scope)).resolves.toEqual(first.createdAt);
         await expect(page()).resolves.toEqual([]);
@@ -186,6 +253,14 @@ it("isolates old messages, attachment metadata and bytes, previews and receipts 
         expect((await invite("all")).id).toBe(first.id);
         await expect(files.canRead(reader.id, file.id)).resolves.toBe(false);
         await remove();
+        const removed = await historyKeys(scope);
+        expect(removed).toContain(
+          scopeDependencyKey(
+            resourceIdentity(ProfileChat),
+            ProfileChat.chatId.name,
+            chat.id,
+          ),
+        );
         await expect(history.start(scope)).rejects.toThrow("unavailable");
         const second = await invite("all");
         expect(second.id).not.toBe(first.id);

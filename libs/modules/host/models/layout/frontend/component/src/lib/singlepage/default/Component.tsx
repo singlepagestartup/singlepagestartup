@@ -46,6 +46,7 @@ export function Component(props: IComponentPropsExtended) {
                   key={entity.id}
                   isServer={props.isServer}
                   variant={entity.variant as any}
+                  dataSource="props"
                   data={entity}
                   language={props.language}
                 />
@@ -59,6 +60,8 @@ export function Component(props: IComponentPropsExtended) {
       <div
         className={cn(
           "w-full min-w-0 flex-1 pb-12",
+          // A streamed footer can resolve before the first page widget.
+          props.children != null && props.after != null && "min-h-screen",
           "group-[&]/social-chat-layout:mx-auto group-[&]/social-chat-layout:min-h-0 group-[&]/social-chat-layout:max-w-7xl group-[&]/social-chat-layout:[container-type:size]",
           "group-[&]/social-chat-layout:px-4 group-[&]/social-chat-layout:py-3 sm:group-[&]/social-chat-layout:px-6 lg:group-[&]/social-chat-layout:px-8",
         )}
@@ -96,6 +99,7 @@ export function Component(props: IComponentPropsExtended) {
                   key={entity.id}
                   isServer={props.isServer}
                   variant="default"
+                  dataSource="props"
                   data={entity}
                   language={props.language}
                 />

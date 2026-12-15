@@ -2,9 +2,11 @@
  * BDD Suite: Group chat attachment authorization.
  * Given: a private file attached to a message in an ordinary chat.
  * When: a member or outsider reads or edits the message.
- * Then: only current members can read the original and only the author can attach more files.
+ * Then: members and root administrators can read ordinary chat files.
+ * Only a participating author can attach more files.
  */
 import type { IModel as Message } from "@sps/social/models/message/sdk/model";
+import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 import type { IModel as MessageFile } from "@sps/social/relations/messages-to-file-storage-module-files/sdk/model";
 import { Service } from "./attachments";
 
@@ -49,7 +51,19 @@ function fixture() {
     operation(),
   );
   const chatHistory = jest.fn().mockResolvedValue({});
+  const isAdmin = jest.fn().mockResolvedValue(false);
+  const hasRootPermission = jest.fn().mockResolvedValue(false);
+  const chatAccess = jest
+    .fn()
+    .mockResolvedValue(new Map([["chat", "ordinary"]]));
+  const findChat = jest
+    .fn()
+    .mockResolvedValue({ id: "chat", variant: "default" });
   const subject = {
+    socialModuleChatLifecycleIsSubjectAdmin: isAdmin,
+    isAuthorizedService: { hasRootPermission },
+    customerWork: { chatAccess },
+    placedOrderSupport: { canRead: jest.fn().mockResolvedValue(false) },
     module: { subjectsToSocialModuleProfiles: { find: owners } },
     modules: {
       social: {
@@ -59,7 +73,7 @@ function fixture() {
             .fn()
             .mockResolvedValue([{ id: "profile", variant: "default" }]),
         },
-        chat: { findById: jest.fn().mockResolvedValue({ variant: "default" }) },
+        chat: { findById: findChat },
         thread: {
           findById: jest.fn().mockResolvedValue({ variant: "default" }),
         },
@@ -121,6 +135,10 @@ function fixture() {
   );
   return {
     service,
+    isAdmin,
+    hasRootPermission,
+    chatAccess,
+    findChat,
     chatHistory,
     membership,
     owners,
@@ -149,6 +167,80 @@ it("checks the caller's current membership on every byte authorization", async (
   await expect(service.canRead("member", "file")).resolves.toBe(false);
   membership.mockResolvedValue([]);
   await expect(service.canRead("member", "file")).resolves.toBe(false);
+});
+
+it("rechecks the root grant for observation and leaves uploads and edits to members", async () => {
+  const {
+    service,
+    membership,
+    isAdmin,
+    hasRootPermission,
+    createMessage,
+    updateMessage,
+    createFile,
+    files,
+  } = fixture();
+  membership.mockResolvedValue([]);
+  isAdmin.mockResolvedValue(true);
+  hasRootPermission.mockResolvedValue(true);
+  const read = () => service.canRead(scope.subjectId, "file");
+  const describe = () => service.describe(scope, [message], [relation]);
+  await expect(read()).resolves.toBe(true);
+  expect((await describe()).get(message.id)).toHaveLength(1);
+  const input = {
+    ...scope,
+    data: { description: "Observer post" },
+    files: [new File(["notes"], "notes.txt")],
+  };
+  await expect(service.create(input)).rejects.toThrow("unavailable");
+  await expect(
+    service.update({ ...input, messageId: message.id }),
+  ).rejects.toThrow("unavailable");
+  expect(createMessage).not.toHaveBeenCalled();
+  expect(updateMessage).not.toHaveBeenCalled();
+  expect(createFile).not.toHaveBeenCalled();
+  hasRootPermission.mockResolvedValue(false);
+  await expect(read()).resolves.toBe(false);
+  await expect(describe()).resolves.toEqual(new Map());
+  hasRootPermission.mockResolvedValue(true);
+  isAdmin.mockResolvedValue(false);
+  await expect(read()).resolves.toBe(false);
+  isAdmin.mockResolvedValue(true);
+  files.mockResolvedValue([]);
+  await expect(read()).resolves.toBe(false);
+  await expect(describe()).resolves.toEqual(new Map());
+});
+
+it("keeps hidden, task and support conversations outside administrative observation", async () => {
+  const {
+    service,
+    membership,
+    isAdmin,
+    hasRootPermission,
+    findChat,
+    chatAccess,
+  } = fixture();
+  membership.mockResolvedValue([]);
+  isAdmin.mockResolvedValue(true);
+  hasRootPermission.mockResolvedValue(true);
+  for (const variant of [
+    "hidden",
+    "customer-work",
+    PLACED_ORDER_SUPPORT_CHAT_VARIANT,
+    "ai-chat",
+  ]) {
+    findChat.mockResolvedValue({ id: scope.chatId, variant });
+    await expect(service.canRead(scope.subjectId, "file")).resolves.toBe(false);
+    await expect(
+      service.describe(scope, [message], [relation]),
+    ).resolves.toEqual(new Map());
+  }
+  findChat.mockResolvedValue({ id: scope.chatId, variant: "default" });
+  chatAccess.mockResolvedValue(new Map([[scope.chatId, "staff"]]));
+  await expect(service.canRead(scope.subjectId, "file")).resolves.toBe(false);
+  await expect(service.describe(scope, [message], [relation])).resolves.toEqual(
+    new Map(),
+  );
 });
 
 it("ties metadata and bytes to the message placement even for a file added later", async () => {

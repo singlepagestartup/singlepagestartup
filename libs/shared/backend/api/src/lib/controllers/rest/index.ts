@@ -15,8 +15,7 @@ import {
 import { type IService } from "../../service";
 import { DI } from "../../di/constants";
 import type { IController } from "../interface";
-import { authorization } from "@sps/backend-utils";
-import { RBAC_SECRET_KEY } from "@sps/shared-utils";
+import { RBAC_PRIVILEGED_CONTEXT_KEY } from "@sps/shared-utils";
 import type { IFilter } from "../../query-builder/filters";
 
 @injectable()
@@ -104,7 +103,7 @@ export class Controller<
   private registryReadFilters(c: Context) {
     if (
       this.nonOperatorReadFilters.length &&
-      (!RBAC_SECRET_KEY || authorization(c) !== RBAC_SECRET_KEY)
+      !c.get(RBAC_PRIVILEGED_CONTEXT_KEY)
     ) {
       return this.nonOperatorReadFilters;
     }

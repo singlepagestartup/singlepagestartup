@@ -7,12 +7,16 @@ import { DI } from "../../../../di/constants";
 import { type IService } from "../../../../service";
 import { type IParseQueryMiddlewareGeneric } from "../../../../middleware";
 import { getHttpErrorType } from "@sps/backend-utils";
-import { isContentCollection } from "@sps/shared-utils";
 import {
   applyOutputSchema,
   recordCollectionMetadata,
 } from "../../../../output-schema";
-import { withRecordReadScope } from "../../../../repository/database/record-access";
+import {
+  isAdminRecordCollection,
+  isRecordCollection,
+  recordRouteFor,
+  withRecordReadScope,
+} from "../../../../repository/database/record-access";
 
 @injectable()
 export class Handler<
@@ -27,18 +31,28 @@ export class Handler<
   ): Promise<Response> {
     try {
       const config = this.service.repository?.configuration?.repository;
-      if (!config?.recordRoute && isContentCollection(c.req?.path)) {
+      const route = recordRouteFor(config);
+      if (!route && c.req?.path && isRecordCollection(c.req.path)) {
         throw new Error("Configuration error. Missing collection policy");
       }
       const find = () => this.service.find({ params: c.var.parsedQuery });
-      if (config?.recordRoute !== undefined) {
+      if (config && route) {
         c.header("Cache-Control", "private, no-store");
-        const rows = await withRecordReadScope(config.recordRoute, c, find);
-        const result = recordCollectionMetadata(
-          rows,
-          config.seed.type === "relation",
-        );
-        return c.json(result);
+        // Admin lists have their own permission and may have no detail endpoint.
+        if (!isAdminRecordCollection(c.req.path, route)) {
+          const rows = await withRecordReadScope(
+            route,
+            c,
+            find,
+            false,
+            this.service.repository?.appAssembly,
+          );
+          const result = recordCollectionMetadata(
+            rows,
+            config.seed.type === "relation",
+          );
+          return c.json(result);
+        }
       }
       const data = await find();
 

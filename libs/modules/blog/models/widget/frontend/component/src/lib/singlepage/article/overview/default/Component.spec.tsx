@@ -11,7 +11,12 @@ jest.mock("@sps/blog/models/article/frontend/component", () => ({
       mockArticleFind(props.apiProps);
       return props.children({ data: [article] });
     }
-    return <article>{props.children}</article>;
+    return (
+      <article>
+        {props.articleWidgets}
+        {props.children}
+      </article>
+    );
   },
 }));
 jest.mock("@sps/blog/models/category/frontend/component", () => ({

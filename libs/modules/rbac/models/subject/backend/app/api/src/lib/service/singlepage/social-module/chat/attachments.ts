@@ -7,6 +7,7 @@ import type {
 import type { IModel as MessageFile } from "@sps/social/relations/messages-to-file-storage-module-files/sdk/model";
 import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 import { Service as History } from "../../../startup/social-module/chat/history";
+import type { ChatHistorySubject } from "./history";
 import type { SubjectServiceDependencies } from "../../index";
 import { criteria, inIds } from "../../ecommerce/customer-work/utils";
 
@@ -34,9 +35,8 @@ interface IUpdateInput extends IChatScope {
 
 export class Service {
   constructor(
-    protected readonly subject: SubjectServiceDependencies<
-      "repository" | "placedOrderSupport"
-    >,
+    protected readonly subject: ChatHistorySubject &
+      SubjectServiceDependencies<"placedOrderSupport">,
   ) {}
 
   // An unrecognized or missing chat must never switch to a public upload.
@@ -194,14 +194,25 @@ export class Service {
     if (!scope) {
       return false;
     }
-    const reader = { ...scope, subjectId };
-    if (!(await this.hasMembership(reader))) return false;
+    const visible = await this.readableMessages({ ...scope, subjectId }, [
+      { id: link.messageId },
+    ]);
+    return visible.length > 0;
+  }
+
+  protected async readableMessages<T extends { id: string }>(
+    scope: IChatScope,
+    messages: T[],
+  ): Promise<T[]> {
     const history = new History(this.subject);
-    const after = await history.start(reader);
-    return (
-      (await history.visible(scope.chatId, after, [{ id: link.messageId }]))
-        .length > 0
-    );
+    if (await this.hasMembership(scope)) {
+      const after = await history.start(scope);
+      return history.visible(scope.chatId, after, messages);
+    }
+    if (await history.canObserve(scope)) {
+      return messages;
+    }
+    return [];
   }
 
   async hasMembership({ subjectId, chatId, profileId, threadId }: IChatScope) {
@@ -354,16 +365,11 @@ export class Service {
     const privateLinks = links.filter(
       ({ variant }) => variant === "chat-attachment",
     );
-    if (!privateLinks.length || !(await this.hasMembership(scope))) {
+    if (!privateLinks.length) {
       return result;
     }
 
-    const history = new History(this.subject);
-    const visible = await history.visible(
-      scope.chatId,
-      await history.start(scope),
-      messages,
-    );
+    const visible = await this.readableMessages(scope, messages);
     const allowed = new Set(visible.map(({ id }) => id));
     const fileIds = [
       ...new Set(

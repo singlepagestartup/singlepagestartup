@@ -1,4 +1,10 @@
 /** @jest-environment jsdom */
+/**
+ * BDD Suite: Article placement editor.
+ * Given: an article with several Widget placements.
+ * When: an administrator opens either end of a placement.
+ * Then: the table keeps all placements and opens the selected record by its own ID.
+ */
 import { render, screen } from "@testing-library/react";
 import { Component } from "./ClientComponent";
 

@@ -30,6 +30,7 @@ import { z } from "zod";
 import { eq } from "drizzle-orm";
 import type { Context } from "hono";
 import { configureRecordAccess, withRecordReadScope } from "./record-access";
+import { consistencyContext, type IConsistencyReadContext } from "./context";
 
 it("returns no rows for an invalid UUID path before querying PostgreSQL", async () => {
   const Table = pgTable("uuid_only", { id: uuid("id").primaryKey() });
@@ -111,10 +112,11 @@ describe("Database", () => {
     });
 
     function setup(type: "model" | "relation" = "relation") {
+      const visibility = jest.fn(async () => (_route, id) => eq(id, readable));
       configureRecordAccess({
         create: jest.fn(),
         remove: jest.fn(),
-        visibility: async () => (_, id) => eq(id, readable),
+        visibility,
       });
       const repository = new Database(
         new Configuration({
@@ -146,8 +148,61 @@ describe("Database", () => {
         chain.where.mock.calls.map(([where]) =>
           where ? dialect.sqlToQuery(where).params : [],
         );
-      return { repository, chain, queryParams };
+      return { repository, chain, queryParams, visibility };
     }
+
+    it("keeps the empty FK scope but skips detail grants only for tagged lists and counts", async () => {
+      const { repository, visibility, queryParams } = setup();
+      const params = {
+        filters: {
+          and: [{ column: "leftId", method: "eq" as const, value: leftId }],
+        },
+      };
+      const read = async (count: boolean, tagged: boolean, hidden = false) => {
+        const context: IConsistencyReadContext = {
+          complete: true,
+          isCovered: async () => true,
+          dependencies: new Map(),
+          resources: new Set(),
+          publicCollection: "authorized",
+          queryTag: tagged ? "sps:q:" + "a".repeat(64) : undefined,
+        };
+        const c = { req: { path: route + (count ? "/count" : "") } } as Context;
+        await consistencyContext.run(context, () =>
+          withRecordReadScope(route, c, async () => {
+            const query = hidden
+              ? {
+                  ...params,
+                  orderBy: {
+                    and: [{ column: "title", method: "asc" as const }],
+                  },
+                }
+              : params;
+            if (count) await repository.count({ params: query });
+            else await repository.find({ params: query });
+          }),
+        );
+        expect([...context.dependencies.keys()]).toContainEqual(
+          expect.stringContaining("|left_id|"),
+        );
+        return context.publicCollection;
+      };
+      expect(await read(false, true)).toBe("metadata");
+      expect(await read(true, false)).toBe("metadata");
+      expect(visibility).not.toHaveBeenCalled();
+      expect(await read(false, false)).toBe("authorized");
+      expect(visibility).toHaveBeenCalledTimes(1);
+      expect(await read(false, true, true)).toBe("authorized");
+      expect(await read(true, true, true)).toBe("authorized");
+      expect(visibility).toHaveBeenCalledTimes(3);
+      expect(queryParams()).toEqual([
+        [leftId],
+        [leftId],
+        [leftId],
+        [readable, leftId],
+        [readable, leftId],
+      ]);
+    });
 
     it("allows exact lookups by either endpoint and keeps stable order for metadata", async () => {
       const { repository, queryParams, chain } = setup();

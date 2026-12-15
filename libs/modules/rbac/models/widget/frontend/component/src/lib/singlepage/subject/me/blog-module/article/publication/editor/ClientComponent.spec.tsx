@@ -1,9 +1,16 @@
 /** @jest-environment jsdom */
+/**
+ * BDD Suite: Publication editor.
+ * Given: a draft with public text, protected sections and attachments.
+ * When: the author selects access products, edits sections or retries a save.
+ * Then: the editor preserves the draft and keeps protected material out of public article data.
+ */
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type { IPublicationDetail } from "@sps/rbac/models/subject/sdk/model";
+import { Attachments } from "./Attachments";
 import { ClientComponent } from "./ClientComponent";
 
 const mockReplace = jest.fn();
@@ -20,6 +27,9 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
 }));
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
+  privateMediaPath: jest.requireActual(
+    "@sps/rbac/models/subject/sdk/client/src/lib/singlepage/private-media",
+  ).privateMediaPath,
   api: {
     publicationWorkspace: jest.fn(),
     publicationProducts: jest.fn(),
@@ -100,10 +110,6 @@ jest.mock("./PublicationPreview", () => ({
   DraftFile: () => null,
 }));
 
-jest.mock("@sps/ui-adapter", () => ({
-  FilePreview: ({ name }: { name: string }) => <span>{name}</span>,
-}));
-
 const publication: IPublicationDetail = {
   id: articleId,
   title: { en: "Test publication", ru: "" },
@@ -141,6 +147,30 @@ beforeEach(() => {
   jest
     .mocked(api.publicationProducts)
     .mockReturnValue({} as ReturnType<typeof api.publicationProducts>);
+});
+
+it("previews saved private videos through the authorized stream without a download action", () => {
+  const file = {
+    id: "72b31919-637c-4a46-824c-c9f0873201d5",
+    orderIndex: 0,
+    name: "lesson.webm",
+    mimeType: "video/webm",
+  };
+  render(
+    <Attachments
+      language="en"
+      saved={[file]}
+      selected={[]}
+      disabled={false}
+      onSelect={jest.fn()}
+      onRemove={jest.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Preview lesson.webm" }));
+  const video = screen.getByLabelText(file.name, { selector: "video" });
+  expect(video).toHaveAttribute("src", `/api/private-media/files/${file.id}`);
+  expect(video).toHaveAttribute("controlslist", "nodownload");
+  expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
 });
 
 it("keeps the protected body out of public article data and retries an interrupted attachment before saving the text", async () => {
@@ -775,6 +805,7 @@ it("publishes only photos still in the article and retries with the same draft i
     ...publication,
     visibility: "public" as const,
     description: {
+      ...publication.description,
       en: JSON.stringify({
         type: "doc",
         content: [

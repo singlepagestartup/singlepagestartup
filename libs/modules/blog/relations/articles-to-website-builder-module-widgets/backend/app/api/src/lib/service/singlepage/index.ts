@@ -27,8 +27,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.privatePlacements(articleId);
   }
 
-  privatePlacementsForWidget(widgetId: string) {
-    return this.repository.privatePlacementsForWidget(widgetId);
+  placementsForWidget(widgetId: string) {
+    return this.repository.placementsForWidget(widgetId);
   }
 
   async privateWidgets(placements: Array<typeof Table.$inferSelect>) {

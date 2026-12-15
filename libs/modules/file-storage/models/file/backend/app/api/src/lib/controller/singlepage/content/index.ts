@@ -19,6 +19,7 @@ export class Handler {
         c,
         () => this.service.findReadableFile(id),
         true,
+        this.service.repository.appAssembly,
       );
       if (!file || (await this.service.isProtectedPublicReceipt(file))) {
         throw new Error("Not Found error. File not found");

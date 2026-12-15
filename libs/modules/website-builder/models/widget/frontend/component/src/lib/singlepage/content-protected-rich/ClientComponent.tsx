@@ -68,7 +68,10 @@ export function MaterialView({
     return (
       <div className="flex flex-wrap items-start gap-3">
         {links.map((button, i) => (
-          <div key={i} className="grid min-w-0 max-w-full gap-2">
+          <div
+            key={button.relationId ?? i}
+            className="grid min-w-0 max-w-full gap-2"
+          >
             {file(button.fileStorageModuleFileId)}
             {link(
               button,
@@ -129,7 +132,7 @@ export function MaterialView({
       >
         {items.map((item, i) => (
           <div
-            key={i}
+            key={item.relationId ?? i}
             className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card"
           >
             {card(item)}
@@ -144,7 +147,11 @@ export function MaterialView({
       aria-label={ru ? "Слайды" : "Slides"}
       className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card"
     >
-      <div aria-live="polite" aria-atomic="true" key={active}>
+      <div
+        aria-live="polite"
+        aria-atomic="true"
+        key={items[active].relationId ?? active}
+      >
         {card(items[active])}
       </div>
       {items.length > 1 && (

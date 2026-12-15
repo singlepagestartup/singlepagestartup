@@ -22,7 +22,13 @@ named composite unique index is declared in `constraints/singlepage.ts` and is
 retained by the `singlepage -> startup -> index` composition. Startup may add
 indexes, but changing this identity requires coordinated service filters and a generated migration.
 Lookup by permission uses the reverse index on `(permissionId, roleId)`.
-Resolve any legacy conditional grants before upgrading. The preflight stops if a condition is still set.
+Before an upgrade, resolve every nonempty legacy condition on a role grant.
+Both the compatibility repair and the direct relation migration stop if the
+former RolesToActions table or the current RolesToPermissions table still has
+such a condition. Translate it into explicit assignments before retrying.
+Removing the condition alone would broaden access. The temporary duplicate
+repair remains in the deployment flow until [#216](https://github.com/singlepagestartup/singlepagestartup/issues/216)
+is resolved.
 
 Repository columns use the same extension boundary: SPS defaults live in
 `fields/singlepage.ts`, `fields/startup.ts` inherits them and may add or

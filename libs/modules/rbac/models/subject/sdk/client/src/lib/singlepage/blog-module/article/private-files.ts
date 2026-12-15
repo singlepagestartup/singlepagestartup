@@ -6,8 +6,6 @@ import { route as placementsRoute } from "@sps/blog/relations/articles-to-file-s
 import { route as permissionsRoute } from "@sps/rbac/models/permission/sdk/model";
 import { route as grantsRoute } from "@sps/rbac/relations/roles-to-permissions/sdk/model";
 import {
-  articleAccessTopics,
-  articlePrivateFilePlacementsPath,
   articlePrivateFilesPath,
   clientHost,
 } from "@sps/rbac/models/subject/sdk/model";
@@ -66,36 +64,6 @@ export function privateFiles(props: IProps) {
   });
 }
 
-export function privateFilePlacements(props: IProps) {
-  const path = articlePrivateFilePlacementsPath(props.articleId);
-  const host = props.host ?? clientHost;
-  const enabled = Boolean(props.articleId);
-  useEffect(
-    () => (enabled ? subscription(path, queryClient) : undefined),
-    [enabled, path],
-  );
-
-  return useQuery({
-    queryKey: consistencyQueryKey(path, undefined, host),
-    enabled,
-    gcTime: 0,
-    retry: false,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: "always",
-    meta: { topics: [...articleAccessTopics, "file-storage.files"] },
-    queryFn: ({ signal }) =>
-      api.blogArticlePrivateFilePlacements({
-        ...props,
-        host,
-        options: {
-          ...props.options,
-          signal,
-          headers: saturateHeaders(props.options?.headers),
-        },
-      }),
-  });
-}
-
 export async function changePrivateFile(
   props: IChangeProps,
 ): Promise<IChangeResult> {
@@ -126,10 +94,6 @@ export async function changePrivateFile(
   }
   await Promise.all([
     invalidateRouteQueries(queryClient, path),
-    invalidateRouteQueries(
-      queryClient,
-      articlePrivateFilePlacementsPath(props.articleId),
-    ),
     invalidateRouteQueries(queryClient, placementsRoute),
     invalidateRouteQueries(queryClient, permissionsRoute),
     invalidateRouteQueries(queryClient, grantsRoute),

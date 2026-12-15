@@ -56,26 +56,26 @@ schemas remain independent of presentation variants. Administrative reads use
 the same SDK contracts and the caller's credentials.
 
 The API response cache tracks the actual dependencies of Page operations,
-including dynamic URL sources. Public Host routes use on-demand ISR with a one-hour route TTL.
-The locale is a `[language]` route parameter; layouts do not read headers or
-session cookies. The separately routed admin remains request-rendered.
+including dynamic URL sources. Host renders the public document on each request
+so the API can recheck permissions for nested records. Layouts read the locale
+from the `[language]` route parameter. Admin has a separate route.
 
 The `document` Page variant is a server reader for `Page.resolvePageSeo`.
 It resolves existence and SEO before rendering saved Page content or a Suspense
 boundary. The route supplies only the path and locale. Metadata and document
-share one React request cache; this is separate from the persistent ISR cache.
+share one React request cache.
 The root loading boundary is omitted so a missing Page returns HTTP 404.
 Global errors and unmatched routes have standalone fallback documents.
 
-Anonymous Page/Metadata SDK reads use the shared finite Next cache and consistency
-tags. Nested API reads contribute their dependencies to the existing consistency
-context. Committed mutations invalidate those tags before notification delivery;
-this also covers captured direct database writes. Invalidation is asynchronous,
-so public ISR has an eventual propagation window and the TTL is its fallback.
-Authorization/Cookie reads and draft previews use no-store. Current-Subject
-controls remain in client compositions; personalized data must never be added
-to the public document reader. A warm page can serve cached HTML during an API
-outage; a cold failed read remains a server error rather than a false 404.
+Eligible anonymous Page/Metadata SDK reads use the Next data cache and
+consistency tags. The route sets a default revalidation interval of one hour.
+Nested API reads contribute their dependencies to the consistency context.
+Committed mutations invalidate those tags asynchronously before notification
+delivery, including captured direct database writes. Record detail requests,
+Authorization/Cookie reads and draft previews bypass the Next data cache.
+The API can serve a cached public record after authorization. Current-Subject
+controls remain in client compositions. An API outage can prevent rendering
+even a previously visited page.
 
 ## SEO operations
 

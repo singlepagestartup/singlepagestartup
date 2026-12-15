@@ -7,6 +7,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { assertNoConditionalGrants } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database/src/lib/legacy-conditions";
 import type postgres from "postgres";
 import {
   getPostgresClient,
@@ -238,27 +239,47 @@ describe("Given: duplicate RBAC natural keys with equivalent grant semantics", (
   });
 });
 
-describe("Given: a unique legacy role grant with a condition", () => {
-  it("refuses to make the grant unconditional during an upgrade", async () => {
-    const context = await createTestContext();
-    const table = quoteIdentifier(context.tables.rolesToPermissions);
-    try {
-      await insertDuplicateGrant(context, { conflictingCondition: true });
-      await context.sql.unsafe(`DELETE FROM ${table} WHERE condition IS NULL`);
-      await expect(
-        repairRbacNaturalKeys({
-          mode: "apply",
-          sql: context.sql,
-          tables: context.tables,
-        }),
-      ).rejects.toThrow("Resolve conditional role grants");
-      expect(
-        await context.sql.unsafe(`SELECT condition FROM ${table}`),
-      ).toHaveLength(1);
-    } finally {
-      await destroyTestContext(context);
-    }
+describe("Given: an installation with action grants predating permissions", () => {
+  it("When: the upgrade starts Then: it stops before losing any condition", async () => {
+    await getPostgresClient().begin(async (sql) => {
+      await sql`CREATE TEMP TABLE sps_rc_rs_to_as_mz2 ("condition" text) ON COMMIT DROP`;
+      const missing = createTableNames().rolesToPermissions;
+      await sql`INSERT INTO sps_rc_rs_to_as_mz2 VALUES (NULL), ('')`;
+      await assertNoConditionalGrants(sql, missing);
+      await sql`INSERT INTO sps_rc_rs_to_as_mz2 VALUES ('owner = true')`;
+      await expect(assertNoConditionalGrants(sql, missing)).rejects.toThrow(
+        "Resolve conditional role grants",
+      );
+    });
   });
+});
+
+describe("Given: a unique legacy role grant with a condition", () => {
+  it.each(["check", "apply"] as const)(
+    "%s refuses to make the grant unconditional during an upgrade",
+    async (mode) => {
+      const context = await createTestContext();
+      const table = quoteIdentifier(context.tables.rolesToPermissions);
+      try {
+        await insertDuplicateGrant(context, { conflictingCondition: true });
+        await context.sql.unsafe(
+          `DELETE FROM ${table} WHERE condition IS NULL`,
+        );
+        await expect(
+          repairRbacNaturalKeys({
+            mode,
+            sql: context.sql,
+            tables: context.tables,
+          }),
+        ).rejects.toThrow("Resolve conditional role grants");
+        expect(
+          await context.sql.unsafe(`SELECT condition FROM ${table}`),
+        ).toEqual([{ condition: "owner = true" }]);
+      } finally {
+        await destroyTestContext(context);
+      }
+    },
+  );
 });
 
 describe("Given: duplicate role-permission links with conflicting conditions", () => {

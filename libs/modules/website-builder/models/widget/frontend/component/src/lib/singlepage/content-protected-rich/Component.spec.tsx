@@ -1,4 +1,10 @@
 /** @jest-environment jsdom */
+/**
+ * BDD Suite: Protected publication sections.
+ * Given: slides and text cards with localized content and supplied media.
+ * When: an author previews a section or a reader opens it.
+ * Then: both views use the same translations and media and omit unsafe links.
+ */
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { PublicationSection } from "./Component";

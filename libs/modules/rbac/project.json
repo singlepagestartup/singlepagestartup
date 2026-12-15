@@ -448,6 +448,9 @@
         "commands": [
           {
             "command": "bun run ./src/lib/migrate.ts"
+          },
+          {
+            "command": "bun run ./src/lib/install-record-permissions.ts"
           }
         ]
       }

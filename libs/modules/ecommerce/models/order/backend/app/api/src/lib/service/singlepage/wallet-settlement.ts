@@ -184,52 +184,37 @@ export class WalletSettlement {
       lines,
       currencyId,
     );
-    const offer = await this.order.module.storesToProducts.findById({
-      id: selection.offerId,
-    });
-    if (!offer) {
-      throw new Error("Not Found error. The order offer is unavailable");
-    }
-    if (offer.settings?.walletDeposit) {
+    const options = await this.order.fulfillmentQuoteOptions({ id: orderId });
+    const quote = await this.order.module.storesToProducts.quote(
+      selection,
+      options,
+    );
+    if (quote.walletDeposit) {
       throw new Error(
         "Validation error. Wallet deposits require an external payment",
       );
     }
-    const quote = await this.order.module.storesToProducts.quote(
-      selection,
-      await this.order.fulfillmentQuoteOptions({ id: orderId }),
-    );
     if (!quote.amount || quote.issues.length || quote.workMetered) {
       throw new Error(
         "Conflict error. " +
           (quote.issues[0]?.message ?? "No payable order quote"),
       );
     }
-    const [product, order] = await Promise.all([
-      this.order.module.product.findById({ id: quote.productId }),
-      this.order.findById({ id: orderId }),
-    ]);
-    if (!product || !isSupportedOrderType(product.type)) {
+    const main = lines.find((line) => line.id === selection.lineId);
+    if (payerId && main?.quoteVersion && main.quoteVersion !== quote.version) {
       throw new Error(
-        "Validation error. Checkout product has unsupported payment terms",
+        "Conflict error. Offer terms changed after checkout preview. Review the cart before payment",
       );
     }
-    let interval: string | undefined;
-    if (order?.subscriptionSourceOrderId || product.type === "subscription") {
-      const current = await this.order.module.storesToProducts.purchaseTerms(
-        selection,
-        false,
+    const interval = quote.subscriptionInterval;
+    const order = await this.order.findById({ id: orderId });
+    if (
+      (order?.subscriptionSourceOrderId && !interval) ||
+      (interval !== undefined && !isSupportedOrderInterval(interval))
+    ) {
+      throw new Error(
+        "Validation error. Subscription interval is missing or unsupported",
       );
-      if (
-        current.type !== "subscription" ||
-        !current.interval ||
-        !isSupportedOrderInterval(current.interval)
-      ) {
-        throw new Error(
-          "Validation error. Subscription interval is missing or unsupported",
-        );
-      }
-      interval = current.interval;
     }
     const amount = accepted ? accepted.checkout.price : quote.amount;
     let snapshot = accepted ? accepted.checkout : null;
@@ -243,7 +228,7 @@ export class WalletSettlement {
     }
     const destination = quote.destination ?? selection.destination;
     return {
-      storeId: snapshot?.storeId ?? offer.storeId,
+      storeId: snapshot?.storeId ?? quote.storeId,
       amount,
       offerVersion: quote.version,
       ...(interval && {

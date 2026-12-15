@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: publication ownership and audience changes.
+ * Given: an author has multiple profiles, private sections and files.
+ * When: a profile creates or edits an article or changes its paying audience.
+ * Then: ownership limits edits and only the selected audience gains access.
+ */
 import { createHash } from "node:crypto";
 import { privatePublicationArticleVariant } from "@sps/blog/models/article/sdk/model";
 import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
@@ -153,7 +159,7 @@ function fixture() {
     privatePlacements: jest.fn(async (articleId) =>
       widgets.rows.filter((row) => row.articleId === articleId),
     ),
-    privatePlacementsForWidget: jest.fn(async (id) =>
+    placementsForWidget: jest.fn(async (id) =>
       widgets.rows.filter(
         ({ websiteBuilderModuleWidgetId }) =>
           websiteBuilderModuleWidgetId === id,
@@ -234,12 +240,6 @@ function fixture() {
   const revocationRoles = jest.fn(async (productIds: string[]) =>
     productIds.map((id) => `role-${id}`),
   );
-  const hasGrant = jest.fn().mockResolvedValue(false);
-  const hasGrants = jest.fn(
-    async (subjectId: string, paths: string[], method: string) =>
-      subjectId === owner.subjectId &&
-      paths.every((path) => grants.has(`${method} ${path} personal-owner`)),
-  );
   const grants = new Set<string>();
   const materials = new Map<string, IPublicationMaterial>();
   const publicationMaterial = jest.fn(async (id: string) => materials.get(id));
@@ -253,10 +253,11 @@ function fixture() {
     },
   );
   const findGrants = jest.fn(async (paths: string[], methods: string[]) => ({
+    permissions: paths.map((path) => ({ id: path, path })),
     links: [...grants].flatMap((entry) => {
       const [method, path, roleId] = entry.split(" ");
       if (methods.includes(method) && paths.includes(path)) {
-        return [{ roleId }];
+        return [{ roleId, permissionId: path }];
       }
       return [];
     }),
@@ -272,11 +273,6 @@ function fixture() {
   );
   const subject = {
     repository: {
-      issueRecordPermissions: async (paths: string[], roleIds: string[]) => {
-        for (const path of paths)
-          for (const roleId of roleIds)
-            await setRole(path, ["GET"], roleId, true);
-      },
       removeRecordPermissions: async (paths: string[]) => {
         for (const entry of grants)
           if (paths.includes(entry.split(" ")[1])) grants.delete(entry);
@@ -319,10 +315,16 @@ function fixture() {
     authorPublicationProducts: { resolveRoles, revocationRoles },
     blogArticlePrivateFiles: { createAttachment },
     protectedContent: {
+      issueRecordPermissions: async (paths: string[], roleIds: string[]) => {
+        for (const path of paths) {
+          for (const roleId of roleIds) {
+            await setRole(path, ["GET"], roleId, true);
+          }
+        }
+      },
       personalRoleId: async () => "personal-owner",
+      existingPersonalRoleId: async () => "personal-owner",
       setRole,
-      hasGrant,
-      hasGrants,
       grants: findGrants,
     },
   };
@@ -355,8 +357,6 @@ function fixture() {
     createAttachment,
     availableProducts,
     resolveRoles,
-    hasGrant,
-    hasGrants,
     setRole,
     grants,
     replacePublicationMaterial,
@@ -448,23 +448,6 @@ it("adds and removes exact grants for article text and owned files when a paid a
       ]),
     ),
   );
-  expect(
-    await f.service.privateFileAccess(
-      owner.subjectId,
-      savedFile.id,
-      "GET",
-      true,
-    ),
-  ).toBe(true);
-  expect(
-    await f.service.privateFileAccess(
-      other.subjectId,
-      savedFile.id,
-      "GET",
-      true,
-    ),
-  ).toBe(false);
-
   const changed = await f.service.update(scope, {
     ...initial,
     productId: "two",
@@ -482,24 +465,6 @@ it("adds and removes exact grants for article text and owned files when a paid a
   expect([...f.grants].every((row) => row.endsWith("personal-owner"))).toBe(
     true,
   );
-  expect(
-    await f.service.privateFileAccess(
-      owner.subjectId,
-      savedFile.id,
-      "GET",
-      true,
-    ),
-  ).toBe(true);
-
-  f.profileOwners.rows.splice(0, 1);
-  expect(
-    await f.service.privateFileAccess(
-      owner.subjectId,
-      savedFile.id,
-      "GET",
-      true,
-    ),
-  ).toBe(false);
 });
 
 it("replays the same audience set, preserves omitted edits and requires explicit replacements of multiple products", async () => {
@@ -563,6 +528,57 @@ it("replays the same audience set, preserves omitted edits and requires explicit
     await f.service.update(scope, { ...input, productIds: [] }),
   ).toMatchObject({ productIds: [], productId: null });
   expect(f.grants.size).toBe(0);
+});
+
+it("checks all previous grants before removing a section and an unlisted product together", async () => {
+  const f = fixture();
+  const saved = await f.service.create(owner, {
+    ...initial,
+    productId: undefined,
+    productIds: ["one", "two"],
+  });
+  const scope = { ...owner, articleId: saved.id };
+  const section = {
+    orderIndex: 0,
+    title: { en: "Section" },
+    description: body,
+  };
+  await f.service.widget(scope, section);
+  const { privateWidgets } = await f.service.widget(scope, {
+    ...section,
+    orderIndex: 1,
+  });
+  const [removed, retained] = privateWidgets;
+  const edit = {
+    ...initial,
+    productId: undefined,
+    productIds: ["one"],
+    removedPlacementIds: [removed.placementId],
+  };
+  f.availableProducts.delete("two");
+  const [path] = widgetPaths(retained.placementId);
+  await f.setRole(path, ["GET"], "manual", true);
+  const before = new Set(f.grants);
+  await expect(f.service.update(scope, edit)).rejects.toThrow(
+    "Publication role does not match the existing grants",
+  );
+  expect(f.grants).toEqual(before);
+  expect(f.widgets.rows).toHaveLength(2);
+  expect(f.products.rows).toHaveLength(2);
+
+  await f.setRole(path, ["GET"], "manual", false);
+  expect(await f.service.update(scope, edit)).toMatchObject({
+    productIds: ["one"],
+    privateWidgets: [retained],
+  });
+  expect(f.grants).toEqual(
+    new Set(
+      widgetPaths(retained.placementId).flatMap((record) => [
+        `GET ${record} personal-owner`,
+        `GET ${record} role-one`,
+      ]),
+    ),
+  );
 });
 
 it("keeps the existing audience, files and other sections when removing a private continuation", async () => {
@@ -744,6 +760,10 @@ it("rejects foreign audiences, reused file placements and disguised publication 
   await expect(
     f.service.update(scope, { ...initial, productId: null }),
   ).rejects.toThrow("file ownership changed");
+  await expect(f.service.delete(scope)).rejects.toThrow(
+    "file ownership changed",
+  );
+  expect(f.articles.delete).not.toHaveBeenCalled();
   expect(f.articles.rows[0].variant).toBe(privatePublicationArticleVariant);
   expect(f.products.rows[0].ecommerceModuleProductId).toBe("one");
   expect(

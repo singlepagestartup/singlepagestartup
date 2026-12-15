@@ -1,19 +1,17 @@
 import { Hono } from "hono";
 import { sign } from "hono/jwt";
-import type { IModel } from "@sps/rbac/models/subject/sdk/model";
-import { Service as Me } from "../../../service/singlepage/me";
+import { HTTPException } from "hono/http-exception";
+import { registerRecordRoute } from "@sps/shared-backend-api";
+import { route as subjectRoute } from "@sps/rbac/models/subject/sdk/model";
+import { Configuration } from "../../../configuration";
+import { Service as IsAuthorized } from "../../../service/singlepage/is-authorized";
 import { Middleware as IsAuthorizedMiddleware } from "../../../../../../../../../../../../middlewares/src/lib/is-authorized";
 import { Controller } from "..";
 
 const globalAuthorization = jest.fn();
 jest.mock("nanoid", () => ({ nanoid: () => "subject-read-request" }));
 jest.mock("../../../service", () => ({ Service: class {} }));
-jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
-  api: {
-    authenticationIsAuthorized: (...args: unknown[]) =>
-      globalAuthorization(...args),
-  },
-}));
+jest.mock("@sps/providers-kv", () => ({ Provider: jest.fn() }));
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
   RBAC_JWT_SECRET: "subject-read-test-secret",
@@ -30,36 +28,55 @@ interface IFixtureProps {
 }
 
 function fixture(props: IFixtureProps = {}) {
-  const me = new Me({
-    findById: async ({ id }) => {
-      if (props.exists === false) {
-        return null;
-      }
-
-      return {
-        id,
-        variant: "default",
-        tokensValidAfter: props.tokensValidAfter ?? null,
-      } as IModel;
-    },
+  registerRecordRoute(subjectRoute);
+  const subject = (id: string) => ({
+    id,
+    variant: "default",
+    slug: "test-subject",
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+    tokensValidAfter: props.tokensValidAfter ?? null,
+    agentServicesSelections: { private: "selection" },
+    socialThreadReadCursors: { private: "cursor" },
+    socialThreadReadsSince: new Date(),
+  });
+  const repository = {
+    configuration: new Configuration().getConfiguration(),
+    findFirstByField: async (_field: string, id: string) =>
+      props.exists === false ? undefined : subject(id),
+  };
+  const permission = {
+    resolveByRoute: jest.fn().mockResolvedValue({}),
+    isSensitiveRoute: jest.fn().mockResolvedValue(true),
+    resolveRootPermission: jest.fn(),
+  };
+  const grants = { find: jest.fn().mockResolvedValue([]) };
+  const roles = { find: jest.fn().mockResolvedValue([]) };
+  const authorization = new IsAuthorized(repository as never, {
+    permission,
+    rolesToPermissions: grants,
+    subjectsToRoles: roles,
   });
   const service = {
-    me: jest.fn((props: { token: string }) => me.execute(props)),
-    findById: jest.fn(async ({ id }: { id: string }) => ({
-      id,
-      variant: "default",
-    })),
-    update: jest.fn(async ({ id }: { id: string }) => ({
-      id,
-      variant: "default",
-    })),
-    isAuthorized: jest.fn(async (): Promise<{ ok: boolean }> => {
-      throw new Error("Permission error. Subject read denied");
-    }),
+    repository,
+    findById: jest.fn(async ({ id }: { id: string }) => subject(id)),
+    update: jest.fn(async ({ id }: { id: string }) => subject(id)),
+    isAuthorized: jest.fn((input: Parameters<IsAuthorized["execute"]>[0]) =>
+      authorization.execute(input),
+    ),
   };
   const controller = new Controller(service as any);
   const app = new Hono();
-  app.use(new IsAuthorizedMiddleware().init());
+  app.onError((error, c) => {
+    if (!(error instanceof HTTPException)) throw error;
+    return c.json({ error: error.message }, error.status);
+  });
+  globalAuthorization.mockImplementation((url: URL, init: RequestInit) =>
+    app.request(url.pathname + url.search, init),
+  );
+  app.use(
+    new IsAuthorizedMiddleware({ recordRequest: globalAuthorization }).init(),
+  );
   const subjects = new Hono();
   for (const route of controller.httpRoutes) {
     for (const middleware of route.middlewares || []) {
@@ -68,7 +85,7 @@ function fixture(props: IFixtureProps = {}) {
     subjects.on(route.method, route.path, route.handler);
   }
   app.route("/api/rbac/subjects", subjects);
-  return { app, service };
+  return { app, service, permission, grants, roles };
 }
 
 async function token(props: Record<string, unknown> = {}) {
@@ -86,7 +103,6 @@ async function token(props: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  globalAuthorization.mockRejectedValue(new Error("Permission error. Denied"));
 });
 
 it("lets a guest read its own Subject with an access header", async () => {
@@ -100,12 +116,32 @@ it("lets a guest read its own Subject with an access header", async () => {
 
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({
-    data: { id: ownerId, variant: "default" },
+    data: {
+      id: ownerId,
+      variant: "default",
+      slug: "test-subject",
+      createdAt: new Date(0).toISOString(),
+      updatedAt: new Date(0).toISOString(),
+    },
   });
   expect(service.findById).toHaveBeenCalledWith({ id: ownerId });
-  expect(service.isAuthorized).not.toHaveBeenCalled();
-  expect(globalAuthorization).not.toHaveBeenCalled();
+  expect(service.isAuthorized).toHaveBeenCalledTimes(1);
+  expect(globalAuthorization).toHaveBeenCalledTimes(1);
 });
+
+it.each(["PATCH", "DELETE", "HEAD"])(
+  "keeps self-read access out of %s",
+  async (method) => {
+    const { app, service } = fixture();
+    const response = await app.request(subjectRoute + "/" + ownerId, {
+      method,
+      headers: { Authorization: "Bearer " + (await token()) },
+    });
+    expect(response.status).toBe(403);
+    expect(service.update).not.toHaveBeenCalled();
+    expect(service.findById).not.toHaveBeenCalled();
+  },
+);
 
 it("rejects a foreign Subject before reading its data", async () => {
   const { app, service } = fixture();
@@ -126,54 +162,88 @@ it("rejects a foreign Subject before reading its data", async () => {
   });
 });
 
-it("preserves explicit RBAC access to another Subject", async () => {
-  const { app, service } = fixture();
-  service.isAuthorized.mockResolvedValueOnce({ ok: true });
-  const response = await app.request(`/api/rbac/subjects/${otherId}`, {
-    headers: { Authorization: `Bearer ${await token()}` },
+it("serves only the public fields of an explicitly published Subject and closes it after a role is bound", async () => {
+  const { app, permission, grants, roles } = fixture();
+  const path = subjectRoute + "/" + otherId;
+  permission.resolveByRoute.mockResolvedValue({
+    permission: { id: "record", path },
   });
+  const response = await app.request(path);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(await response.json()).toEqual({
+    data: {
+      id: otherId,
+      variant: "default",
+      slug: "test-subject",
+      createdAt: new Date(0).toISOString(),
+      updatedAt: new Date(0).toISOString(),
+    },
+  });
+  grants.find.mockResolvedValue([{ roleId: "reader" }]);
+  expect((await app.request(path)).status).toBe(403);
+  const headers = { Authorization: "Bearer " + (await token()) };
+  expect((await app.request(path, { headers })).status).toBe(403);
+  roles.find.mockResolvedValue([{ roleId: "reader" }]);
+  expect((await app.request(path, { headers })).status).toBe(200);
+  roles.find.mockResolvedValue([]);
+  expect((await app.request(path, { headers })).status).toBe(403);
+});
 
+it("preserves root access to another Subject without a record grant", async () => {
+  const { app, service, permission, grants, roles } = fixture();
+  permission.resolveByRoute.mockResolvedValue({
+    rootPermission: { id: "root", path: "*", method: "*" },
+  });
+  grants.find.mockResolvedValue([{ roleId: "admin" }]);
+  roles.find.mockResolvedValue([{ roleId: "admin" }]);
+  const response = await app.request(subjectRoute + "/" + otherId, {
+    headers: { Authorization: "Bearer " + (await token()) },
+  });
   expect(response.status).toBe(200);
   expect(service.findById).toHaveBeenCalledWith({ id: otherId });
 });
 
 it.each([
-  "missing",
-  "forged",
-  "expired",
-  "no-subject",
-  "wrong-secret",
-  "cookie-jwt",
-  "cookie-secret",
-])("rejects %s credentials before reading a Subject", async (scenario) => {
-  const { app, service } = fixture();
-  const headers: Record<string, string> = {};
-  if (scenario === "cookie-jwt") {
-    headers.Cookie = `rbac.subject.jwt=${await token()}`;
-  }
-  if (scenario === "cookie-secret") {
-    headers.Cookie = "rbac.secret-key=subject-read-operator-secret";
-  }
-  if (scenario === "forged") {
-    headers.Authorization = `Bearer ${await sign({ subject: { id: ownerId } }, "another-secret")}`;
-  }
-  if (scenario === "expired") {
-    headers.Authorization = `Bearer ${await token({ exp: Math.floor(Date.now() / 1000) - 60 })}`;
-  }
-  if (scenario === "no-subject") {
-    headers.Authorization = `Bearer ${await token({ subject: {} })}`;
-  }
-  if (scenario === "wrong-secret") {
-    headers["X-RBAC-SECRET-KEY"] = "wrong-secret";
-  }
-  const response = await app.request(`/api/rbac/subjects/${ownerId}`, {
-    headers,
-  });
+  ["missing", 403],
+  ["forged", 401],
+  ["expired", 401],
+  ["no-subject", 401],
+  ["wrong-secret", 400],
+  ["cookie-jwt", 403],
+  ["cookie-secret", 403],
+] as const)(
+  "rejects %s credentials before reading a Subject",
+  async (scenario, status) => {
+    const { app, service } = fixture();
+    const headers: Record<string, string> = {};
+    if (scenario === "cookie-jwt") {
+      headers.Cookie = `rbac.subject.jwt=${await token()}`;
+    }
+    if (scenario === "cookie-secret") {
+      headers.Cookie = "rbac.secret-key=subject-read-operator-secret";
+    }
+    if (scenario === "forged") {
+      headers.Authorization = `Bearer ${await sign({ subject: { id: ownerId } }, "another-secret")}`;
+    }
+    if (scenario === "expired") {
+      headers.Authorization = `Bearer ${await token({ exp: Math.floor(Date.now() / 1000) - 60 })}`;
+    }
+    if (scenario === "no-subject") {
+      headers.Authorization = `Bearer ${await token({ subject: {} })}`;
+    }
+    if (scenario === "wrong-secret") {
+      headers["X-RBAC-SECRET-KEY"] = "wrong-secret";
+    }
+    const response = await app.request(`/api/rbac/subjects/${ownerId}`, {
+      headers,
+    });
 
-  expect(response.status).toBe(401);
-  expect(service.findById).not.toHaveBeenCalled();
-  expect(service.isAuthorized).not.toHaveBeenCalled();
-});
+    expect(response.status).toBe(status);
+    expect(service.findById).not.toHaveBeenCalled();
+    expect(globalAuthorization).toHaveBeenCalled();
+  },
+);
 
 it.each(["header", "cookie"])(
   "rejects a refresh token in a %s before reading its own Subject",
@@ -189,9 +259,9 @@ it.each(["header", "cookie"])(
       headers,
     });
 
-    expect(response.status).toBe(401);
+    expect(response.status).toBe(transport === "header" ? 401 : 403);
     expect(service.findById).not.toHaveBeenCalled();
-    expect(service.isAuthorized).not.toHaveBeenCalled();
+    expect(globalAuthorization).toHaveBeenCalled();
   },
 );
 
@@ -214,7 +284,7 @@ it("rejects a previously accepted bearer token after logout", async () => {
   expect(revoked.status).toBe(401);
   expect(await revoked.text()).toContain("Token revoked");
   expect(service.findById).not.toHaveBeenCalled();
-  expect(service.isAuthorized).not.toHaveBeenCalled();
+  expect(globalAuthorization).toHaveBeenCalled();
 });
 
 it("rejects an access token whose Subject no longer exists", async () => {
@@ -225,7 +295,7 @@ it("rejects an access token whose Subject no longer exists", async () => {
 
   expect(response.status).toBe(401);
   expect(service.findById).not.toHaveBeenCalled();
-  expect(service.isAuthorized).not.toHaveBeenCalled();
+  expect(globalAuthorization).toHaveBeenCalled();
 });
 
 it("preserves operator reads without a session JWT", async () => {
@@ -252,7 +322,7 @@ it.each(["/", "/count"])(
 
 it("leaves authorized mutations to their existing route handlers", async () => {
   const { app, service } = fixture();
-  globalAuthorization.mockResolvedValueOnce({ ok: true });
+  service.isAuthorized.mockResolvedValueOnce({ ok: true, public: false });
   const body = new FormData();
   body.set("data", JSON.stringify({ slug: "updated-subject" }));
   const response = await app.request(`/api/rbac/subjects/${otherId}`, {
@@ -262,7 +332,7 @@ it("leaves authorized mutations to their existing route handlers", async () => {
   });
   expect(response.status).toBe(200);
   expect(globalAuthorization).toHaveBeenCalled();
-  expect(service.isAuthorized).not.toHaveBeenCalled();
+  expect(service.isAuthorized).toHaveBeenCalledTimes(1);
   expect(service.update).toHaveBeenCalledWith({
     id: otherId,
     data: { slug: "updated-subject" },

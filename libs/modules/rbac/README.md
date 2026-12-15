@@ -29,9 +29,12 @@ The RBAC module defines authentication subjects, identities, roles, permissions,
   roles-to-permissions, and subjects-to-roles services through Subject DI. It
   uses filtered service `find` calls; it must not call the local HTTP API or
   issue handwritten SQL.
-- A bracketed path segment such as `[knowledge.sources.id]` is a dynamic
-  permission mask. A concrete UUID is literal and grants no access to another
-  record id. Permissions without any role relation remain public.
+- Registered record reads require the exact method and UUID path or the
+  HTTP wildcard permission. Administrative lists have their own permissions.
+  Other operations can use dynamic segments such as `[knowledge.sources.id]`.
+  An exact GET permission without roles publishes that record's public fields.
+  The collection retains its own access rules. Specialized operations can
+  require ownership, a session or an operator credential.
 - Manage permissions and role assignments in the database. In **Admin v2 → Settings → Public API permissions**, an administrator can select missing public permissions from the project's RBAC dump. See the [permission model](models/permission/README.md#role-less-permissions).
 - Add route access through `rbac.permissions`; keep resource ownership and module-specific checks in `backend/app/middlewares/src/lib/*` middleware for that module.
 - Controllers should compose exported middleware instances, not define middleware bodies inline.

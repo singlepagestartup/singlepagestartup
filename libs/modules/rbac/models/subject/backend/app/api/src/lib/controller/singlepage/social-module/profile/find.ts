@@ -12,11 +12,15 @@ export class Handler {
       const subjectId = c.req.param("id");
       if (!subjectId)
         throw new Error("Validation error. Subject id is required");
-      await this.service.socialModuleProfileOwnershipEnsure({ subjectId });
+      const socialModuleChatId = c.req.query("socialModuleChatId") || undefined;
+      // A member profile already exists in this chat, even for a guest.
+      if (!socialModuleChatId) {
+        await this.service.socialModuleProfileOwnershipEnsure({ subjectId });
+      }
       const data = await withConsistencySnapshot(() =>
         new Profiles(this.service).find({
           subjectId,
-          socialModuleChatId: c.req.query("socialModuleChatId") || undefined,
+          socialModuleChatId,
           params: c.get("parsedQuery"),
         }),
       );

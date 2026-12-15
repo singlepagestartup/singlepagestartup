@@ -1,4 +1,9 @@
-/** Subject add-to-cart validates the exact retail offer before graph writes. */
+/**
+ * BDD Suite: adding a retail offer to a cart.
+ * Given: a buyer selects an offer, currency and optional services.
+ * When: the Subject route checks ownership and compares the quote under lock.
+ * Then: only a current selection creates lines in the buyer’s cart.
+ */
 const authorizationMock = jest.fn();
 const verifyMock = jest.fn();
 jest.mock("@sps/shared-utils", () => ({
@@ -198,7 +203,12 @@ it.each([
         products: new Map([
           [
             "product",
-            { id: "product", title: { en: "Wardrobe" }, kind: "physical" },
+            {
+              id: "product",
+              title: { en: "Wardrobe" },
+              kind: "physical",
+              type: "one_off",
+            },
           ],
           [
             "delivery-product",

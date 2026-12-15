@@ -1,4 +1,10 @@
 /** @jest-environment jsdom */
+/**
+ * BDD Suite: Renewal checkout.
+ * Given: a renewal with changed terms that need confirmation.
+ * When: the buyer opens the order details.
+ * Then: wallet checkout points to the exact renewal cart.
+ */
 import "@testing-library/jest-dom";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";

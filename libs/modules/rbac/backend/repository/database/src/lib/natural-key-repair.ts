@@ -1,3 +1,4 @@
+import { assertNoConditionalGrants } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database/src/lib/legacy-conditions";
 import type postgres from "postgres";
 import { getPostgresClient } from "@sps/shared-backend-database-config";
 
@@ -209,7 +210,7 @@ function inspectionQuery(tables: INaturalKeyRepairTableNames) {
 }
 
 async function inspectNaturalKeys(
-  sql: postgres.Sql,
+  sql: postgres.TransactionSql,
   tables: INaturalKeyRepairTableNames,
 ): Promise<INaturalKeyDuplicateCounts> {
   const [row] = await sql.unsafe<IInspectionRow[]>(inspectionQuery(tables));
@@ -253,18 +254,7 @@ async function applyRepair(
     );
   }
 
-  // Older installations can have conditions that would become unconditional
-  // grants on upgrade. Never drop one implicitly, even on a unique grant.
-  const legacy = await sql.unsafe(`
-    SELECT 1 FROM ${quoted.rolesToPermissions} relation
-    WHERE NULLIF(to_jsonb(relation)->>'condition', '') IS NOT NULL
-    LIMIT 1
-  `);
-  if (legacy.length) {
-    throw new Error(
-      "Data integrity error. Resolve conditional role grants before upgrading",
-    );
-  }
+  await assertNoConditionalGrants(sql, tables.rolesToPermissions);
 
   const deletedRolePermissions = await sql.unsafe(`
     WITH permission_canonical AS (
@@ -381,7 +371,10 @@ export async function repairRbacNaturalKeys(
   if (props.mode === "check") {
     const before = await sql.begin(
       "isolation level repeatable read read only",
-      async (transaction) => inspectNaturalKeys(transaction, tables),
+      async (transaction) => {
+        await assertNoConditionalGrants(transaction, tables.rolesToPermissions);
+        return inspectNaturalKeys(transaction, tables);
+      },
     );
 
     return {

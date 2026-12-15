@@ -3,7 +3,7 @@ import { DI } from "../di/constants";
 import type { IApp, IAppRouteDescription } from "./default/interface";
 
 const getServiceOverride = Symbol("getServiceOverride");
-const parentAppAssembly = Symbol("parentAppAssembly");
+export const parentAppAssembly = Symbol("parentAppAssembly");
 const constructing = Symbol("constructing");
 export const bindServiceAppAssembly = Symbol("bindServiceAppAssembly");
 

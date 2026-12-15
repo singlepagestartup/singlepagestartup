@@ -556,7 +556,7 @@ describe("exact File reads", () => {
 
   async function fixture() {
     const repository = new Repository(new Configuration());
-    const rows = [file];
+    const rows = [{ ...file }];
     const access = { guest: false, member: true };
     const create = jest.fn();
     configureRecordAccess({
@@ -607,6 +607,35 @@ describe("exact File reads", () => {
     }
     return { request, rows, access, bytes, service, repository, db, create };
   }
+
+  it.each(["protected", "publication-protected"])(
+    "returns presentation metadata only for a granted %s upload",
+    async (variant) => {
+      const { request, rows, access, bytes } = await fixture();
+      Object.assign(rows[0], {
+        variant,
+        privateDigest: "checksum",
+        legacyOriginId: randomUUID(),
+        file: `private:${id}`,
+        slug: "sensitive",
+      });
+      const metadata = await request(`/${id}`, "GET", true);
+      expect(metadata.status).toBe(200);
+      expect(await metadata.json()).toEqual({
+        data: {
+          id,
+          variant,
+          adminTitle: file.adminTitle,
+          mimeType: file.mimeType,
+          createdAt: file.createdAt.toISOString(),
+          updatedAt: file.updatedAt.toISOString(),
+        },
+      });
+      access.member = false;
+      expect((await request(`/${id}`, "GET", true)).status).toBe(404);
+      expect(bytes).not.toHaveBeenCalled();
+    },
+  );
 
   it("keeps list data technical, checks GET and HEAD grants before reading bytes, and honors revocation", async () => {
     const { request, access, bytes } = await fixture();

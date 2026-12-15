@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: settlement of purchases, transfers and currency exchanges.
+ * Given: a buyer has a quote and a funded wallet.
+ * When: the buyer prepares, confirms or retries a payment.
+ * Then: the accepted terms govern the receipt and failed attempts leave balances intact.
+ */
 import { Table as Denominations } from "@sps/billing/relations/transactions-to-currencies/backend/repository/database";
 import { Table as TransactionLinks } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -25,13 +31,23 @@ import {
 import {
   consistencyContext,
   withConsistencyTransaction,
-  defaultAppAssembly,
+  configureRecordAccess,
+  createAppAssembly,
 } from "@sps/shared-backend-api";
 import { createServices } from "@sps/ecommerce/backend/app/api/src/lib/services";
 import { createServices as createBilling } from "@sps/billing/backend/app/api/src/lib/services";
 import type { IBankQuoteRequest } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
-const commerce = createServices(defaultAppAssembly);
-const billing = createBilling(defaultAppAssembly);
+const assembly = createAppAssembly();
+configureRecordAccess(
+  {
+    create: jest.fn(),
+    remove: jest.fn(),
+    visibility: async () => () => undefined,
+  },
+  assembly,
+);
+const commerce = createServices(assembly);
+const billing = createBilling(assembly);
 const rollback = new Error("Roll back the completed test fixture");
 async function isolated(run: () => Promise<void>) {
   try {
@@ -713,6 +729,61 @@ it("stores the exact wallet amount in the Payment Intent, Invoice and ledger", (
         })
       ).items,
     ).toEqual([expect.objectContaining({ source: "wallet", amount })]);
+  }));
+
+it("requires a new cart confirmation before preparing a wallet payment for an equal-priced weekly offer", () =>
+  isolated(async () => {
+    const f = await sale("month");
+    const input = {
+      customerId: f.customerId,
+      payerWalletId: f.client.id,
+      orderId: f.order.id,
+      currencyId: f.base.id,
+    };
+    const settlement = commerce.order.walletSettlement;
+    const monthly = await settlement.preview(input);
+    const lineId = monthly.lines[0].lineId!;
+    await commerce.ordersToProducts.update({
+      id: lineId,
+      data: { quoteVersion: monthly.offerVersion },
+    });
+    await commerce.attribute.update({
+      id: f.intervalAttributeId!,
+      data: { string: { ru: "week" } },
+    });
+    await expect(settlement.prepare(input)).rejects.toThrow(
+      "Offer terms changed",
+    );
+    const attempts =
+      await commerce.ordersToBillingModulePaymentIntents.walletCheckouts({
+        orderIds: [f.order.id],
+      });
+    expect(attempts).toEqual([]);
+
+    const weekly = await commerce.storesToProducts.quote({
+      lineId,
+      offerId: monthly.lines[0].offerId,
+      currencyId: f.base.id,
+      quantity: 1,
+    });
+    expect(weekly.version).not.toBe(monthly.offerVersion);
+    expect(weekly.subscriptionInterval).toBe("week");
+    await commerce.ordersToProducts.update({
+      id: lineId,
+      data: { quoteVersion: weekly.version },
+    });
+    const confirmed = await settlement.prepare(input);
+    expect(confirmed).toMatchObject({
+      interval: "week",
+      amount: monthly.amount,
+      offerVersion: weekly.version,
+    });
+    await expect(
+      billing.paymentIntent.findById({ id: confirmed.id }),
+    ).resolves.toMatchObject({
+      interval: "week",
+      status: "requires_confirmation",
+    });
   }));
 
 it("settles a subscription from its selected wallet and retains its paid interval", () =>

@@ -11,7 +11,6 @@ export interface IServicePriceProps {
 }
 
 export interface IServiceTokenPriceProps {
-  tariffInBooking?: boolean;
   ecommerceModuleProductId: ICustomerWorkOfferScope["productId"];
   ecommerceModuleStoreId: ICustomerWorkOfferScope["storeId"];
   ecommerceModuleOfferId: ICustomerWorkOfferScope["offerId"];

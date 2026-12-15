@@ -12,6 +12,7 @@ export function Component(props: IComponentPropsExtended) {
       author={props.author}
       authorCard={props.authorCard}
       navigation={props.navigation}
+      articleWidgets={props.articleWidgets}
       commentsContent={props.commentsContent}
     >
       {props.children}

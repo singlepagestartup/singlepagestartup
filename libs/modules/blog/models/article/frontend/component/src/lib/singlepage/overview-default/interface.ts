@@ -15,6 +15,7 @@ export interface IComponentProps extends IParentComponentProps<
   author?: ReactNode;
   authorCard?: ReactNode;
   navigation?: ReactNode;
+  articleWidgets?: ReactNode;
   commentsContent?: ReactNode;
 }
 

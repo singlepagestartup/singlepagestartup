@@ -13,7 +13,14 @@ export default function Client(props: IComponentProps) {
       variant="authentication-me-default"
       apiProps={props.apiProps}
       skeleton={props.skeleton}
-      fallback={null}
+      waitForAuthenticationInit
+      fallback={
+        <p role="alert" className="text-sm text-muted-foreground">
+          {props.language === "ru"
+            ? "Не удалось загрузить корзину. Обновите страницу."
+            : "Could not load the cart. Refresh the page."}
+        </p>
+      }
     >
       {({ data }) =>
         data ? <ChildComponent {...props} isServer={false} data={data} /> : null

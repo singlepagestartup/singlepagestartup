@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { Context } from "hono";
 import { recipientSockets, type ISocketPrincipal } from "./recipient-sockets";
 import {
   authorization,
@@ -13,7 +14,13 @@ import {
   CONSISTENCY_CACHE_NAMESPACE,
   CONSISTENCY_CACHE_PREFIX,
   KV_PROVIDER,
+  HOST_SERVICE_REVALIDATION_SECRET,
   HTTP_CACHE_MAX_ENTRY_BYTES,
+  MIDDLEWARE_HTTP_CACHE,
+  PUBLIC_READ_CACHE_TTL_MS,
+  PUBLIC_READ_CACHE_MAX_SIZE,
+  createMemoryCache,
+  type IConsistencyMetadata,
   RouteMatcher,
   type IRouteRule,
   type IConsistencyDelivery,
@@ -24,6 +31,10 @@ import {
   compactDependencies,
   type IConsistencyReadContext,
 } from "../repository/database/context";
+import {
+  isRecordCollection,
+  isRecordRoute,
+} from "../repository/database/record-access";
 
 export const consistencyAuth = (authorization: string) =>
   createHash("sha256")
@@ -43,6 +54,26 @@ interface IClient {
   heartbeat: number;
   busy: boolean;
 }
+interface IPublicResponse {
+  immutable: string;
+  metadata: IConsistencyMetadata;
+}
+interface IResponseRead {
+  identity?: string;
+  cached?: {
+    metadata: IConsistencyMetadata;
+    body: string;
+    contentType: string;
+  };
+  status?: Pick<IConsistencyMetadata, "epoch" | "cursor">;
+  key?: string;
+  immutable?: string;
+  metadata?: IConsistencyMetadata;
+}
+interface IVersionBatch {
+  keys: Set<string>;
+  versions: Promise<Record<string, string>>;
+}
 export interface IConsistencyRuntimeProps {
   store?: ConsistencyStore;
   cache?: Pick<KVProvider, "get" | "set" | "delByPrefix">;
@@ -51,6 +82,7 @@ export interface IConsistencyRuntimeProps {
   ) => Promise<void | ISocketPrincipal>;
   invalidateTags?: (tags: string[]) => Promise<void>;
   publishLegacy?: (topics: string[]) => Promise<void>;
+  publicReads?: boolean;
 }
 
 export function clearHttpResponseCache(
@@ -64,10 +96,43 @@ export function clearHttpResponseCache(
 export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
   const store = props.store || new ConsistencyStore();
   const cache = props.cache || new KVProvider({ type: KV_PROVIDER });
+  const publicReads = props.publicReads ?? MIDDLEWARE_HTTP_CACHE === "true";
+  const publicResponses = createMemoryCache({
+    ttlMs: PUBLIC_READ_CACHE_TTL_MS,
+    maxSize: PUBLIC_READ_CACHE_MAX_SIZE,
+  });
+  const responseReads = new WeakMap<IConsistencyReadContext, IResponseRead>();
+  // Only HTTP cache validation shares a statement. Repository and transaction
+  // reads keep their original connection and snapshot.
+  let batch: IVersionBatch | undefined;
+  const responseVersions = (keys: string[]) => {
+    if (!batch || batch.keys.size + keys.length > 1024) {
+      const requested = new Set<string>();
+      const versions = new Promise<void>((ready) => setImmediate(ready)).then(
+        () => {
+          if (batch?.keys === requested) batch = undefined;
+          return store.versions([...requested]);
+        },
+      );
+      batch = { keys: requested, versions };
+    }
+    for (const key of keys) batch.keys.add(key);
+    return batch.versions;
+  };
+  let deliveryEpoch: string | undefined;
+  let caughtUpAt = 0;
+  let revision = 0;
+  const canReuse = () =>
+    publicReads &&
+    PUBLIC_READ_CACHE_TTL_MS > 0 &&
+    !!timer &&
+    !!caughtUpAt &&
+    Date.now() - caughtUpAt < 3000;
   const clients = new Map<IConnection, IClient>();
   const coverage = new Map<string, Promise<boolean>>();
   let timer: ReturnType<typeof setInterval> | undefined;
   let busy = false;
+  let pending = false;
   let lastError = "";
   let ticks = 0;
   let failures = 0;
@@ -103,6 +168,59 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
       return undefined;
     } finally {
       clearTimeout(timeout!);
+    }
+  }
+  function responseKey(c: Context) {
+    const identity = JSON.stringify([
+      c.req.method,
+      c.req.url,
+      c.req.header("Authorization"),
+      c.req.header("Cookie"),
+      c.req.header("X-RBAC-SECRET-KEY"),
+      c.req.header("Accept-Language"),
+      c.req.header("Accept"),
+    ]);
+    return createHash("sha256").update(identity).digest("hex");
+  }
+  // An old permission may replay only the same previously public bytes.
+  // A new URL, missing body or expiring registration always needs a verified read.
+  async function preparePublicRead(
+    c: Context,
+    context: IConsistencyReadContext,
+  ) {
+    const identity = responseKey(c);
+    const tag = context.queryTag;
+    const key = tag ? identity + ":" + tag : identity;
+    const read: IResponseRead = { identity, key };
+    responseReads.set(context, read);
+    const saved = publicResponses.peek<IPublicResponse>(key);
+    if (
+      !saved ||
+      saved.metadata.epoch !== deliveryEpoch ||
+      Date.parse(saved.metadata.expiresAt) <= Date.now() + 15_000
+    )
+      return;
+    const entry = await disposable(async () => {
+      const raw = await cache.get({
+        prefix: CONSISTENCY_CACHE_PREFIX,
+        key: saved.immutable,
+      });
+      return raw ? JSON.parse(raw) : undefined;
+    });
+    if (
+      entry?.epoch === saved.metadata.epoch &&
+      typeof entry.body === "string" &&
+      typeof entry.contentType === "string" &&
+      canReuse() &&
+      context.isCurrent?.() &&
+      publicResponses.get(key) === saved
+    ) {
+      read.cached = {
+        metadata: saved.metadata,
+        body: entry.body,
+        contentType: entry.contentType,
+      };
+      context.allowPublicCache = c.req.path.toLowerCase();
     }
   }
   const send = (client: IClient, payload: IConsistencyDelivery) => {
@@ -195,6 +313,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
     }
   }
   const recordFailure = (error: unknown) => {
+    caughtUpAt = 0;
     metrics.dispatchFailures++;
     retryAt = Date.now() + Math.min(30000, 1000 * 2 ** Math.min(failures++, 5));
     const message =
@@ -207,17 +326,30 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
     }
   };
   const tick = async () => {
-    if (busy) return;
+    if (busy) {
+      pending = true;
+      return;
+    }
     busy = true;
     try {
-      if (legacyCursor === undefined)
-        legacyCursor = (await store.status()).cursor;
+      const state = await store.status();
+      if (deliveryEpoch !== state.epoch) {
+        invalidateConsistencyMemory();
+        revision++;
+        deliveryEpoch = state.epoch;
+        legacyCursor = state.cursor;
+      }
+      legacyCursor ??= state.cursor;
       if (Date.now() >= retryAt) {
         try {
-          await store.dispatch(async (tags, keys) => {
+          const dispatched = await store.dispatch(async (tags, keys) => {
+            revision++;
             invalidateConsistencyMemory(keys);
             await props.invalidateTags?.(tags);
           });
+          // A single commit may fill several outbox batches. Drain them without
+          // waiting for another external notification or the fallback timer.
+          if (dispatched) pending = true;
           failures = 0;
           retryAt = 0;
           lastError = "";
@@ -226,7 +358,13 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
         }
       }
       const delivered = await store.events(legacyCursor);
+      if (
+        delivered.length &&
+        BigInt(delivered.at(-1)!.sequence) < BigInt(state.cursor)
+      )
+        pending = true;
       if (delivered.length) {
+        revision++;
         const keys = [...new Set(delivered.flatMap((event) => event.keys))];
         invalidateConsistencyMemory(keys);
         const resources = await store.resources();
@@ -245,6 +383,14 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
         await props.publishLegacy?.(topics);
         legacyCursor = delivered.at(-1)!.sequence;
       }
+      caughtUpAt =
+        !pending &&
+        !state.degraded &&
+        !state.lagMs &&
+        !failures &&
+        BigInt(legacyCursor) >= BigInt(state.cursor)
+          ? Date.now()
+          : 0;
       const pumped = await Promise.allSettled(
         [...clients.values()].map(pumpClient),
       );
@@ -256,6 +402,10 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
       recordFailure(error);
     } finally {
       busy = false;
+      if (pending && timer && !stopped) {
+        pending = false;
+        void tick();
+      }
     }
   };
   return {
@@ -277,7 +427,10 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
         stopped = false;
         for (const channel of ["sps_consistency", "sps_consistency_delivery"])
           void store.sql
-            .listen(channel, () => void tick())
+            .listen(channel, () => {
+              caughtUpAt = 0;
+              void tick();
+            })
             .then((listener) => {
               if (stopped) void listener.unlisten();
               else unlisten.push(listener.unlisten);
@@ -290,15 +443,20 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
       return () => {
         if (timer) clearInterval(timer);
         timer = undefined;
+        caughtUpAt = 0;
+        deliveryEpoch = undefined;
+        revision++;
         stopped = true;
         unlisten.splice(0).forEach((close) => void close());
       };
     },
     tick,
     clearCache() {
+      revision++;
+      publicResponses.clear();
       return clearHttpResponseCache(cache);
     },
-    /** Register after authorization. PostgreSQL, never Redis, proves freshness. */
+    /** Only an approved public GET can reuse its body and query registration together. */
     cache(options: { observe?: boolean; excludedRoutes?: IRouteRule[] } = {}) {
       const excludedRoutesMatcher = new RouteMatcher(
         options.excludedRoutes || [],
@@ -310,23 +468,35 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
           !context ||
           !context.complete ||
           excludedRoutesMatcher.matches(c.req.path, c.req.method) ||
-          c.req.header("Cache-Control") === "no-store"
+          c.req.header("Cache-Control") === "no-store" ||
+          /(?:^|,)\s*no-store\s*(?:,|$)/i.test(
+            c.res.headers.get("Cache-Control") ?? "",
+          )
         )
           return next();
-        const identity = JSON.stringify([
-          c.req.method,
-          c.req.url,
-          c.req.header("Authorization"),
-          c.req.header("Cookie"),
-          c.req.header("X-RBAC-SECRET-KEY"),
-          c.req.header("Accept-Language"),
-          c.req.header("Accept"),
-        ]);
-        const key = createHash("sha256").update(identity).digest("hex");
+        const read = responseReads.get(context) ?? {};
+        responseReads.set(context, read);
+        const key = read.identity ?? responseKey(c);
         const prefix = CONSISTENCY_CACHE_PREFIX;
+        if (!options.observe && context.publicRecord && read.key) {
+          if (read.cached) {
+            read.metadata = read.cached.metadata;
+            metrics.cacheHits++;
+            c.header("X-SPS-Cache", "hit");
+            return new Response(read.cached.body, {
+              headers: {
+                "Content-Type": read.cached.contentType,
+                "X-SPS-Cache": "hit",
+              },
+            });
+          }
+        } else {
+          read.key = undefined;
+        }
         let status: Awaited<ReturnType<typeof store.status>>;
         try {
           status = await store.status();
+          read.status = status;
         } catch {
           c.header("Cache-Control", "no-store");
           return next();
@@ -341,7 +511,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
             );
             const entry = raw ? JSON.parse(raw) : undefined;
             if (entry?.epoch === status.epoch) {
-              const current = await store.versions(
+              const current = await responseVersions(
                 Object.keys(entry.dependencies),
               );
               if (
@@ -373,6 +543,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
                   }
                 if (options.observe) candidate = entry;
                 else {
+                  read.immutable = pointer;
                   metrics.cacheHits++;
                   c.header("X-SPS-Cache", "hit");
                   return new Response(entry.body, {
@@ -442,6 +613,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
             value: immutable,
             options: { ttl: 300 },
           });
+          read.immutable = immutable;
         });
       });
     },
@@ -465,7 +637,12 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
           if (queryRequests.size > 1024)
             queryRequests.delete(queryRequests.keys().next().value!);
         }
+        const startedAtRevision = revision;
         const context: IConsistencyReadContext = {
+          queryTag: c.req
+            .header("X-SPS-Query-Tag")
+            ?.match(/^sps:q:[a-f0-9]{64}$/)?.[0],
+          isCurrent: () => startedAtRevision === revision,
           dependencies: new Map(),
           resources: new Set(),
           complete: true,
@@ -479,39 +656,102 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
           },
         };
         return consistencyContext.run(context, async () => {
+          const guest =
+            !c.req.raw.headers.has("Authorization") &&
+            !c.req.raw.headers.has("Cookie") &&
+            !c.req.raw.headers.has("X-RBAC-SECRET-KEY");
+          if (
+            canReuse() &&
+            c.req.method === "GET" &&
+            guest &&
+            c.req.header("Cache-Control") !== "no-store"
+          ) {
+            await preparePublicRead(c, context);
+          }
           await next();
           compactDependencies(context);
           if (!context.complete) c.header("Cache-Control", "no-store");
+          const tag = context.queryTag;
+          const denied = c.res.status === 403;
+          if (denied) {
+            c.header(CONSISTENCY_HEADER, undefined);
+            c.header("Cache-Control", "private, no-store");
+          }
+          const read = responseReads.get(context);
           if (
             c.req.method !== "GET" ||
-            c.res.status < 200 ||
-            (c.res.status >= 300 && c.res.status !== 404) ||
             !context.complete ||
-            !context.dependencies.size
+            (!context.dependencies.size && !read?.metadata)
           )
             return;
+          if (denied) {
+            // A cached parent can be missing this child. Track the grant
+            // lookup without returning a ref or persisting the error body.
+            if (
+              !guest ||
+              !tag ||
+              !(isRecordRoute(c.req.path) || isRecordCollection(c.req.path))
+            )
+              return;
+          } else if (
+            c.res.status < 200 ||
+            (c.res.status >= 300 && c.res.status !== 404)
+          ) {
+            return;
+          }
           const token = authorization(c) || "";
           const secret = readRbacSecret(c);
           const operator = rbacSecretMatches(secret);
           try {
-            const metadata = await store.register({
-              auth: consistencyAuth(operator ? `secret:${secret}` : token),
-              identity: c.req.url,
-              dependencies: Object.fromEntries(context.dependencies),
-              collections: Object.fromEntries(context.collections || []),
-              tags: [
-                c.req.path,
-                ...(c.req
-                  .header("X-SPS-Query-Tag")
-                  ?.match(/^sps:q:[a-f0-9]{64}$/)
-                  ? [c.req.header("X-SPS-Query-Tag")!]
-                  : []),
-              ],
-            });
+            const metadata =
+              read?.metadata ??
+              (await store.register({
+                ...(read?.status ? { status: read.status } : {}),
+                auth: consistencyAuth(operator ? `secret:${secret}` : token),
+                identity: c.req.url,
+                dependencies: Object.fromEntries(context.dependencies),
+                collections: Object.fromEntries(context.collections || []),
+                tags: tag ? [c.req.path, tag] : [c.req.path],
+              }));
+            if (denied) return;
+            if (
+              guest &&
+              tag &&
+              HOST_SERVICE_REVALIDATION_SECRET &&
+              props.invalidateTags &&
+              failures === 0 &&
+              options.metadata !== false &&
+              c.res.status === 200 &&
+              context.isCurrent?.() &&
+              !c.res.headers.has("Set-Cookie") &&
+              c.res.headers.get("Content-Type")?.includes("application/json") &&
+              (context.publicCollection === "metadata" ||
+                (context.publicRecord &&
+                  !/\b(?:private|no-store)\b/i.test(
+                    c.res.headers.get("Cache-Control") ?? "",
+                  )))
+            ) {
+              c.header("X-SPS-Public-Cache", "1");
+            }
             if (operator) {
               metadata.audience = "service";
             } else {
               metadata.session = consistencyAuth(token);
+            }
+            if (
+              context.publicRecord &&
+              read?.key &&
+              read.immutable &&
+              context.isCurrent?.() &&
+              !token &&
+              !secret &&
+              canReuse() &&
+              metadata.epoch === deliveryEpoch
+            ) {
+              publicResponses.set(read.key, {
+                immutable: read.immutable,
+                metadata,
+              });
             }
             if (options.metadata !== false || operator) {
               c.header(

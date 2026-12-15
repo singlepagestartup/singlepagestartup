@@ -10,12 +10,9 @@ import {
   type IModel as IAccessProduct,
 } from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
 import { route as filePlacementRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+import type { IModel as IPlacement } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
 import {
-  route as fileRoute,
-  privatePublicationFileVariant,
-} from "@sps/file-storage/models/file/sdk/model";
-import {
-  protectedFileContentPath,
   publicationInlineImageSources,
   publicationMaterialSchema,
   type IPublicationCreateInput,
@@ -229,43 +226,6 @@ export class Service {
     return article;
   }
 
-  private async isActiveOwner(owner: IProfileScope) {
-    if (!(await this.isAuthorSubject(owner.subjectId))) return false;
-    const profiles = await this.ownedProfiles(owner.subjectId, owner.profileId);
-    return profiles.some((profile) => profile.id === owner.profileId);
-  }
-
-  private async readGrant(props: {
-    owner: IProfileScope;
-    articleId: string;
-    readerId: string;
-    path: string;
-    resources: string[];
-    method: string;
-    shared: boolean;
-  }) {
-    const owner = props.readerId === props.owner.subjectId;
-    if (owner ? !(await this.isActiveOwner(props.owner)) : !props.shared)
-      return false;
-    const roles = owner
-      ? undefined
-      : [...(await this.readProductRoles(props.owner, props.articleId))];
-    const grants = this.subject.protectedContent;
-    if (
-      !(await grants.hasGrants(
-        props.readerId,
-        [...props.resources, props.path],
-        "GET",
-        roles,
-      ))
-    )
-      return false;
-    return (
-      props.method === "GET" ||
-      grants.hasGrant(props.readerId, props.path, props.method, roles)
-    );
-  }
-
   private async readProductRoles(owner: IProfileScope, articleId: string) {
     try {
       const links = await this.accessProducts(articleId);
@@ -288,51 +248,6 @@ export class Service {
       return new Set<string>();
     }
     return this.readProductRoles(owner, articleId);
-  }
-
-  async privateFileAccess(
-    subjectId: string,
-    fileId: string,
-    method: string,
-    current: boolean,
-  ) {
-    const [owners, placements] = await Promise.all([
-      this.subject.module.subjectsToFileStorageModuleFiles.find(
-        filter({ fileStorageModuleFileId: fileId }),
-      ),
-      this.blog.articlesToFileStorageModuleFiles.placementsForFiles([fileId]),
-    ]);
-    const [placement] = placements;
-    if (
-      owners.length !== 1 ||
-      owners[0].variant !== publicationFileOwnerVariant ||
-      placements.length !== 1 ||
-      placement.variant !== "private"
-    ) {
-      return false;
-    }
-    const [article, owner] = await Promise.all([
-      this.blog.article.findById({ id: placement.articleId }),
-      this.publicationOwner(placement.articleId),
-    ]);
-    if (
-      article?.variant !== privatePublicationArticleVariant ||
-      !owner ||
-      owner.subjectId !== owners[0].subjectId
-    )
-      return false;
-    return this.readGrant({
-      owner,
-      articleId: article.id,
-      readerId: subjectId,
-      path: protectedFileContentPath("me", fileId),
-      resources: [
-        `${fileRoute}/${fileId}`,
-        `${filePlacementRoute}/${placement.id}`,
-      ],
-      method,
-      shared: current,
-    });
   }
 
   private accessProducts(articleId: string) {
@@ -690,6 +605,91 @@ export class Service {
     );
   }
 
+  private async existingRoles(
+    subjectId: string,
+    productIds: readonly string[],
+    placements: readonly IPlacement[],
+    filePlacementIds: readonly string[],
+  ) {
+    const productRoles =
+      await this.subject.authorPublicationProducts.revocationRoles(productIds);
+    if (!placements.length && !filePlacementIds.length) {
+      return { roleIds: [], productRoles };
+    }
+    const owner =
+      await this.subject.protectedContent.existingPersonalRoleId(subjectId);
+    const roleIds = [owner, ...productRoles];
+    await this.subject.publicationGrants.assertGrantedRoles(
+      placements,
+      filePlacementIds,
+      roleIds,
+    );
+    return { roleIds, productRoles };
+  }
+
+  private async rolesForNewContent(
+    scope: IArticleScope,
+    placements: readonly IPlacement[],
+    existingFilePlacementIds?: readonly string[],
+  ) {
+    const filePlacementIds =
+      existingFilePlacementIds ??
+      (await this.files(scope.subjectId, scope.articleId)).map(
+        ({ placement }) => placement.id,
+      );
+    const access = await this.accessProducts(scope.articleId);
+    const roles = await this.requireRoles(scope, linkedProductIds(access));
+    const grants = this.subject.protectedContent;
+    if (!placements.length && !filePlacementIds.length) {
+      const owner = await grants.personalRoleId(scope.subjectId);
+      return [owner, ...roles.values()];
+    }
+    const owner = await grants.existingPersonalRoleId(scope.subjectId);
+    const roleIds = [owner, ...roles.values()];
+    await this.subject.publicationGrants.assertGrantedRoles(
+      placements,
+      filePlacementIds,
+      roleIds,
+    );
+    return roleIds;
+  }
+
+  delete(scope: IArticleScope) {
+    return this.withArticleLock(scope.articleId, async () => {
+      const article = await this.managedArticle(scope);
+      const [placements, files, access] = await Promise.all([
+        this.blog.articlesToWebsiteBuilderModuleWidgets.privatePlacements(
+          article.id,
+        ),
+        this.files(scope.subjectId, article.id),
+        this.accessProducts(article.id),
+      ]);
+      if (placements.length || files.length) {
+        const { roleIds } = await this.existingRoles(
+          scope.subjectId,
+          linkedProductIds(access),
+          placements,
+          files.map(({ placement }) => placement.id),
+        );
+        await this.subject.publicationGrants.revokePlacementGrants(
+          placements,
+          roleIds,
+          article.id,
+        );
+        const fileIds = files.map(({ file }) => file.id);
+        for (const roleId of roleIds) {
+          await this.changeFileRole(fileIds, roleId, false);
+        }
+        await this.subject.repository.removeRecordPermissions(
+          files.map(({ placement }) => `${filePlacementRoute}/${placement.id}`),
+        );
+      }
+      await this.publicationImages.remove(article.id);
+      await this.blog.article.delete({ id: article.id });
+      return { id: article.id };
+    });
+  }
+
   update(
     scope: IArticleScope,
     input: IPublicationUpdateInput,
@@ -726,17 +726,47 @@ export class Service {
         inlineImages,
         "update",
       );
+      const requestedIds = new Set(input.removedPlacementIds);
+      const removedPlacements = placements.filter(({ id }) =>
+        requestedIds.has(id),
+      );
+      const retainedPlacements = placements.filter(
+        ({ id }) => !requestedIds.has(id),
+      );
+      let roles: Map<string, string> | undefined;
       if (requested !== undefined) {
-        const roles = await this.requireRoles(scope, requested);
-        const fileIds = files.map(({ file }) => file.id);
-        const removedProductIds = previousProductIds.filter(
-          (id) => !roles.has(id),
+        roles = await this.requireRoles(scope, requested);
+      }
+      const removesProduct = previousProductIds.some(
+        (id) => !productIds.includes(id),
+      );
+      let removedRoles: string[] = [];
+      if (removedPlacements.length || removesProduct) {
+        const { roleIds, productRoles } = await this.existingRoles(
+          scope.subjectId,
+          previousProductIds,
+          placements,
+          files.map(({ placement }) => placement.id),
         );
-        const removedRoles =
-          await this.subject.authorPublicationProducts.revocationRoles(
-            removedProductIds,
+        if (removedPlacements.length) {
+          await widgetGrants.revokePlacementGrants(removedPlacements, roleIds);
+          await widgetService.removePrivatePlacements(
+            article.id,
+            removedPlacements.map(({ id }) => id),
           );
-        await widgetGrants.setPlacementRoles(placements, removedRoles, false);
+        }
+        if (roles) {
+          const retainedRoles = new Set(roles.values());
+          removedRoles = productRoles.filter((id) => !retainedRoles.has(id));
+        }
+      }
+      if (roles) {
+        const fileIds = files.map(({ file }) => file.id);
+        await widgetGrants.setPlacementRoles(
+          retainedPlacements,
+          removedRoles,
+          false,
+        );
         for (const roleId of removedRoles) {
           await this.changeFileRole(fileIds, roleId, false);
         }
@@ -759,20 +789,11 @@ export class Service {
             addedRoleIds.push(roleId);
           }
         }
-        await widgetGrants.setPlacementRoles(placements, addedRoleIds, true);
-      }
-      if (input.removedPlacementIds?.length) {
-        const requestedIds = new Set(input.removedPlacementIds);
-        const removedPlacements = placements.filter(({ id }) =>
-          requestedIds.has(id),
+        await widgetGrants.setPlacementRoles(
+          retainedPlacements,
+          addedRoleIds,
+          true,
         );
-        if (removedPlacements.length) {
-          await widgetGrants.revokePlacementGrants(removedPlacements);
-          await widgetService.removePrivatePlacements(
-            article.id,
-            removedPlacements.map(({ id }) => id),
-          );
-        }
       }
       const updated = await this.blog.article.update({
         id: article.id,
@@ -915,24 +936,24 @@ export class Service {
         );
         await this.subject.repository.removeRecordPermissions(previousPaths);
         if (input.placementId && input.material) {
+          const eligible = await this.rolesForNewContent(scope, placements);
           const { links } = await this.subject.protectedContent.grants(
             [`${widgetRoute}/${widgetId}`],
             ["GET"],
           );
-          const roles = [...new Set(links.map((link) => link.roleId))];
-          if (!roles.length)
+          const current = new Set(links.map((link) => link.roleId));
+          const roles = eligible.filter((id) => current.has(id));
+          if (!roles.length) {
             throw new Error("Conflict error. Missing publication grants");
-          await this.subject.repository.issueRecordPermissions(
+          }
+          await this.subject.protectedContent.issueRecordPermissions(
             await widgetService.publicationRecordPaths(widgetId),
             roles,
           );
         }
       }
       if (!input.placementId) {
-        const roles = await this.privateWidgetProductRoles(article.id);
-        roles.add(
-          await this.subject.protectedContent.personalRoleId(scope.subjectId),
-        );
+        const roles = await this.rolesForNewContent(scope, placements);
         await this.subject.publicationGrants.setPlacementRoles(
           [placement],
           roles,
@@ -946,7 +967,8 @@ export class Service {
   file(scope: IArticleScope, input: IPublicationFileInput) {
     return this.withArticleLock(scope.articleId, async () => {
       const article = await this.privateArticle(scope);
-      const slot = (await this.files(scope.subjectId, article.id)).find(
+      const files = await this.files(scope.subjectId, article.id);
+      const slot = files.find(
         ({ placement }) => placement.orderIndex === input.orderIndex,
       );
       if (slot) {
@@ -963,8 +985,15 @@ export class Service {
           "Conflict error. Publication file position is already in use",
         );
       }
-      const access = await this.accessProducts(article.id);
-      const roles = await this.requireRoles(scope, linkedProductIds(access));
+      const placements =
+        await this.blog.articlesToWebsiteBuilderModuleWidgets.privatePlacements(
+          article.id,
+        );
+      const roles = await this.rolesForNewContent(
+        scope,
+        placements,
+        files.map(({ placement }) => placement.id),
+      );
       const file = await this.subject.blogArticlePrivateFiles.createAttachment(
         article.id,
         input.file,
@@ -978,10 +1007,7 @@ export class Service {
           variant: publicationFileOwnerVariant,
         },
       });
-      const ownerRole = await this.subject.protectedContent.personalRoleId(
-        scope.subjectId,
-      );
-      for (const roleId of [ownerRole, ...roles.values()]) {
+      for (const roleId of roles) {
         await this.changeFileRole([file.id], roleId, true);
       }
       return this.detail(scope.subjectId, article);

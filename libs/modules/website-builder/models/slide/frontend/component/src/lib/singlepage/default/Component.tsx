@@ -79,12 +79,14 @@ export function Component(props: IComponentPropsExtended) {
             data?.length ? (
               <div className="flex flex-wrap gap-3">
                 {data
-                  .toSorted((a, b) => a.orderIndex - b.orderIndex)
+                  .slice()
+                  .sort((a, b) => a.orderIndex - b.orderIndex)
                   .map((entity) => (
                     <SlidesToButtonsArrays
                       key={entity.id}
                       isServer={props.isServer}
                       variant={entity.variant as any}
+                      dataSource="props"
                       data={entity}
                       language={props.language}
                     />
@@ -110,12 +112,14 @@ export function Component(props: IComponentPropsExtended) {
           data?.length ? (
             <div className="grid min-w-0 content-center gap-3 overflow-hidden bg-muted [&_img]:h-full [&_img]:min-h-64 [&_img]:w-full [&_img]:object-cover [&_video]:w-full">
               {data
-                .toSorted((a, b) => a.orderIndex - b.orderIndex)
+                .slice()
+                .sort((a, b) => a.orderIndex - b.orderIndex)
                 .map((entity) => (
                   <SlidesToFileStorageModuleFiles
                     key={entity.id}
                     isServer={props.isServer}
                     variant={entity.variant as any}
+                    dataSource="props"
                     data={entity}
                     language={props.language}
                   />

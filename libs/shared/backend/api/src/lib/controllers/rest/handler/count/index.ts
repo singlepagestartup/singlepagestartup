@@ -7,8 +7,11 @@ import { DI } from "../../../../di/constants";
 import { type IService } from "../../../../service";
 import { type IParseQueryMiddlewareGeneric } from "../../../../middleware";
 import { getHttpErrorType } from "@sps/backend-utils";
-import { isContentCollection } from "@sps/shared-utils";
-import { withRecordReadScope } from "../../../../repository/database/record-access";
+import {
+  isRecordCollection,
+  recordRouteFor,
+  withRecordReadScope,
+} from "../../../../repository/database/record-access";
 
 @injectable()
 export class Handler<
@@ -22,18 +25,22 @@ export class Handler<
     next: Next,
   ): Promise<Response> {
     try {
-      const route =
-        this.service.repository?.configuration?.repository.recordRoute;
-      if (
-        !route &&
-        isContentCollection(c.req?.path?.replace(/\/count\/?$/, ""))
-      ) {
+      const route = recordRouteFor(
+        this.service.repository?.configuration?.repository,
+      );
+      if (!route && c.req?.path && isRecordCollection(c.req.path)) {
         throw new Error("Configuration error. Missing collection policy");
       }
       const count = () => this.service.count({ params: c.var.parsedQuery });
       if (route !== undefined) {
         c.header("Cache-Control", "private, no-store");
-        const data = await withRecordReadScope(route, c, count);
+        const data = await withRecordReadScope(
+          route,
+          c,
+          count,
+          false,
+          this.service.repository?.appAssembly,
+        );
         return c.json({ data });
       }
       const data = await count();

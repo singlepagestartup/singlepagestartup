@@ -37,11 +37,12 @@ set of child rows. Replacing a composition locks the Widget and updates the
 children in the same transaction. Removing its placement leaves the protected
 Widget intact.
 
-The editor uses `publication-private` to identify its children and their
-links. Subject grants the owner and selected product roles access to each
-record. The reader loads the individual records through their SDKs and
-assembles the material in the browser. A reader who can open the Widget
-can still be denied a particular Slide, Button or link.
+The editor and the Widget client SDK use `publication-private` to identify
+children and their links. Subject supplies the session and grants the owner and
+selected product roles access to each record. The Widget SDK checks the parent
+and variant of each link, then reads each distinct target through its own SDK.
+Only matching targets contribute to the section. A reader who can open the
+Widget can still be denied a particular Slide, Button or link.
 
 File references must belong to this publication. File metadata and streaming
 are authorized independently. A file removed from a block remains an attachment

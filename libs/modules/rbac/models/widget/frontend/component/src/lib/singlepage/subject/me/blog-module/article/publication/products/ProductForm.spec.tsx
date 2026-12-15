@@ -1,4 +1,10 @@
 /** @jest-environment jsdom */
+/**
+ * BDD Suite: Publication product form.
+ * Given: an author setting a subscription price and billing interval.
+ * When: the author submits a price in the selected currency.
+ * Then: the form rejects excess precision and sends the accepted decimal amount and interval.
+ */
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { api } from "@sps/rbac/models/subject/sdk/client";

@@ -6,6 +6,10 @@ description: Implement technical plans from thoughts/shared/plans with verificat
 
 You are tasked with implementing an approved technical plan from `thoughts/shared/plans/`. These plans contain phases with specific changes and success criteria.
 
+Use the [BDD testing convention](../../../README.md#testing-convention-bdd-required)
+for acceptance criteria and tests. Apply the [review and verification steps](review_pr.md#before-a-commit-and-before-a-pull-request)
+to staged changes and to the final branch before publication.
+
 ## Getting Started
 
 When given a plan path:

@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Billing interval labels.
+ * Given: a project that supplies its own monthly labels.
+ * When: an order displays the billing interval in the selected language.
+ * Then: Startup translations take precedence and other intervals keep their inherited labels.
+ */
 import { subscriptionIntervalLabel } from "./subscription-interval";
 
 jest.mock("./startup/subscription-intervals.json", () => ({

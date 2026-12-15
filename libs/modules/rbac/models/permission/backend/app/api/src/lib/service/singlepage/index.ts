@@ -4,11 +4,16 @@ import {
 } from "@sps/website-builder/models/widget/sdk/model";
 import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
+import { route as chats } from "@sps/social/models/chat/sdk/model";
 import { createModule } from "../module";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService, isRecordRoute } from "@sps/shared-backend-api";
+import {
+  CRUDService,
+  isAdminRecordCollection,
+  isRecordRoute,
+} from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/permission/backend/repository/database";
 import {
   RouteMatcher,
@@ -41,6 +46,7 @@ export type IResolveByRouteProps = {
     type: string;
   };
   includeBillingRequirements?: boolean;
+  exactOnly?: boolean;
 };
 
 export type IResolveByRouteResult = {
@@ -92,10 +98,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     permissionPath?: string,
   ): Promise<boolean> {
     const path = normalizeRoutePath(route).replace(/\/$/, "");
+    if (isAdminRecordCollection(path)) {
+      return true;
+    }
     if (
       ["GET", "HEAD"].includes(method.toUpperCase()) &&
       permissionPath === path &&
-      isExactResourceGrant("/api/social/chats", path)
+      isExactResourceGrant(chats, path)
     ) {
       return false;
     }
@@ -268,20 +277,23 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return undefined;
   }
 
+  async resolveRootPermission(type: string) {
+    return this.findExactPermission({ path: "*", method: "*", type });
+  }
+
   async resolveByRoute(
     props: IResolveByRouteProps,
   ): Promise<IResolveByRouteResult> {
-    const { route, method, type } = props.permission;
+    const { route, type } = props.permission;
+    const method = props.permission.method.toUpperCase();
     const path = normalizeRoutePath(route).replace(/\/$/, "");
     let matchedPermission: IResolveByRouteResult["permission"];
-    if (["GET", "HEAD"].includes(method) && isRecordRoute(path)) {
-      matchedPermission = await this.findExactPermission({
-        path,
-        method,
-        type,
-      });
-    } else if (relationAdminListMatcher.matches(path, method)) {
-      // A record permission mask can also match the static admin list path.
+    if (
+      props.exactOnly ||
+      relationAdminListMatcher.matches(path, method) ||
+      (["GET", "HEAD"].includes(method) &&
+        (isRecordRoute(path) || isAdminRecordCollection(path)))
+    ) {
       matchedPermission = await this.findExactPermission({
         path,
         method,
@@ -301,7 +313,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         });
       }
     } else {
-      matchedPermission = await this.findRoutePermission(props.permission);
+      matchedPermission = await this.findRoutePermission({
+        route,
+        method,
+        type,
+      });
       if (!matchedPermission) {
         matchedPermission = await this.findExactPermission({
           path: "*",
@@ -310,11 +326,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         });
       }
     }
-    const rootPermission = await this.findExactPermission({
-      path: "*",
-      method: "*",
-      type: props.permission.type,
-    });
+    const rootPermission = await this.resolveRootPermission(type);
 
     let permissionsToBillingModuleCurrencies;
     if (props.includeBillingRequirements && matchedPermission?.id) {

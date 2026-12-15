@@ -8,12 +8,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { api as pageApi } from "@sps/host/models/page/sdk/server";
 import type { Component as HostPage } from "@sps/host/models/page/frontend/component";
 import NotFoundPage from "../not-found";
-import Page, {
-  revalidate,
-  dynamicParams,
-  generateMetadata,
-  generateStaticParams,
-} from "./page";
+import * as pageRoute from "./page";
+const { default: Page, generateMetadata } = pageRoute;
 const mockRootLanguage = jest.fn<Promise<string>, []>();
 jest.mock("next/root-params", () => ({ language: () => mockRootLanguage() }));
 jest.mock("@sps/host/models/page/sdk/server", () => ({
@@ -67,10 +63,18 @@ beforeEach(() => {
     structuredData: [],
   });
 });
-it("enables on-demand ISR without enumerating all user-owned entities", async () => {
-  expect(revalidate).toBe(3600);
-  expect(dynamicParams).toBe(true);
-  expect(await generateStaticParams()).toEqual([]);
+it("keeps request-time record reads out of on-demand static generation", () => {
+  expect(pageRoute).not.toHaveProperty("generateStaticParams");
+  expect(pageRoute).not.toHaveProperty("dynamic", "force-dynamic");
+  expect(pageRoute.revalidate).toBe(3600);
+  expect(pageRoute.dynamicParams).toBe(true);
+});
+it("resolves the locale root for SEO and renders the root document", async () => {
+  await generateMetadata(request("ru"));
+  expect(pageApi.resolvePageSeo).toHaveBeenCalledWith("/ru");
+  const html = renderToStaticMarkup(await Page(request("ru")));
+  expect(html).toContain('lang="ru"');
+  expect(html).toContain(">/</main>");
 });
 it("delegates localized SEO to its model SDK", async () => {
   expect(await generateMetadata(request("ru", ["blog", "example"]))).toEqual({

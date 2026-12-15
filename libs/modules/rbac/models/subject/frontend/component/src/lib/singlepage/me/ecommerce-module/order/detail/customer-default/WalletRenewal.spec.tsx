@@ -1,4 +1,10 @@
 /** @jest-environment jsdom */
+/**
+ * BDD Suite: Wallet renewal cancellation.
+ * Given: an eligible subscription paid from a wallet.
+ * When: the buyer retries cancellation after a connection failure.
+ * Then: the order view confirms the change and removes the cancellation button.
+ */
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { WalletRenewal } from "./WalletRenewal";

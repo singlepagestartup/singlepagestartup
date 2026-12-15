@@ -1,0 +1,9 @@
+{
+  "id": "fccb8ed6-7761-415d-91b8-22aedd587a48",
+  "createdAt": "2026-12-15T13:08:11.428Z",
+  "updatedAt": "2026-12-15T13:08:11.428Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/stores/[ecommerce.stores.id]/customer-work"
+}

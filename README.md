@@ -674,6 +674,35 @@ the [store offer pricing guide](libs/modules/ecommerce/relations/stores-to-produ
 
 All test files in SPS follow a BDD-oriented format (`unit`, `integration`).
 
+Write the expected user outcome before choosing the implementation. Extend
+an existing journey where possible. Keep a second test when it detects a
+distinct failure, such as a denied role, a database rollback or an expired
+session. Consolidate equivalent examples into one parameterized suite.
+Do not assert on source text, import spelling, class names in files or mock
+SQL strings. Verify the returned data, persisted effects or rendered result.
+Reading fixtures and checking exported data formats remain useful.
+
+### Cross-module journeys
+
+Start from a running installation with a registered administrator. Use the
+[API scenarios](apps/api/specs/scenario/singlepagestartup) for persisted
+effects. Pair them with browser checks for rendered content and session changes.
+A passing API assertion alone does not establish that the visitor saw a widget.
+
+For a page-composition change, use this acceptance scenario.
+
+- **Given** a working API and Host and an existing administrator, sign in and
+  create a page, layout, domain widget and external Website Builder placement
+  using their owning SDKs and relations.
+- **When** a visitor opens the URL, check the visible content and order. Close
+  access to one record and reopen the same URL. Verify the remaining public
+  content and absence of the restricted body in the guest response.
+- **Then** verify sign-in, sign-out and sign-in again with the allowed role.
+  Check the resulting page and absence of stale personalized content in a
+  guest session. Remove only the scenario's own data and verify cleanup.
+
+Record the tested steps and remaining gaps in the PR. See the [review workflow](.agents/workflows/engineering/review_pr.md#before-a-commit-and-before-a-pull-request).
+
 ### Required pattern
 
 1. Add a top-level JSDoc block in each test file with `BDD Suite` or `BDD Scenario`.

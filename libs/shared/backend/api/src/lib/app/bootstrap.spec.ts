@@ -1,6 +1,10 @@
 import { ContainerModule } from "inversify";
 import { DI } from "../di/constants";
 import type { IRepository } from "../repository/interface";
+import {
+  configureRecordAccess,
+  recordAccess,
+} from "../repository/database/record-access";
 import { Service as CRUDService } from "../service/crud";
 import {
   createAppAssembly,
@@ -158,6 +162,29 @@ it("binds the assembly to CRUD services and preserves it on transaction copies",
   expect(transactionCopy.readAssembly()).toBe(isolated);
   expect((await owner.bootstrap(overridden)).service).toBe(replacement);
   expect(replacement.readAssembly()).toBe(overridden);
+});
+
+it("inherits record access until a child replaces it on its own repository copy", () => {
+  const parent = createAppAssembly();
+  const child = createChildAppAssembly(parent, () => {});
+  const provider = {
+    create: jest.fn(),
+    remove: jest.fn(),
+    visibility: jest.fn(),
+  };
+  const override = { ...provider, create: jest.fn() };
+  const service = new CRUDService({
+    appAssembly: undefined,
+  } as IRepository).withAppAssembly(parent);
+  const copy = service.withAppAssembly(child);
+  configureRecordAccess(provider, parent);
+  expect(recordAccess(copy.repository.appAssembly)).toBe(provider);
+  configureRecordAccess(override, child);
+  expect(recordAccess(copy.repository.appAssembly)).toBe(override);
+  expect(recordAccess(service.repository.appAssembly)).toBe(provider);
+  expect(() => recordAccess(createAppAssembly())).toThrow(
+    "Record access provider is missing",
+  );
 });
 
 it("resolves a specialized service factory once when HTTP starts first", async () => {

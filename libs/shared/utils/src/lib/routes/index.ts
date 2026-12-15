@@ -216,10 +216,3 @@ export function extractRouteParams(
   });
   return params;
 }
-
-/** Content collections whose public REST representation is a list of record keys. */
-export function isContentCollection(route: string): boolean {
-  return /^\/api\/(?:(?:website-builder|blog)\/[a-z0-9-]+|file-storage\/files)\/?$/.test(
-    normalizeRoutePath(route),
-  );
-}

@@ -1,12 +1,17 @@
 import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { cors } from "hono/cors";
 import { resolveCorsOrigin } from "@sps/backend-utils";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { CONSISTENCY_CACHE_PREFIX } from "@sps/shared-utils";
 const values = new Map<string, string>();
+let mockRevalidationConfigured = true;
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
+  get HOST_SERVICE_REVALIDATION_SECRET() {
+    return mockRevalidationConfigured ? "enabled-in-test" : undefined;
+  },
   RBAC_SECRET_KEY: "operator-test-key",
   API_CORS_ALLOWED_ORIGINS: "https://app.example.com,https://admin.example.com",
 }));
@@ -29,6 +34,243 @@ jest.mock("@sps/providers-db/consistency", () => ({
 }));
 import { createConsistencyRuntime, consistencyAuth } from "./consistency";
 import { consistencyContext } from "../repository/database/context";
+import { registerRecordRoute } from "../repository/database/record-access";
+
+const queryTag = "sps:q:" + "a".repeat(64);
+
+it("tracks a tagged record denial for Next without disclosing a ref or caching its response", async () => {
+  values.clear();
+  const route = "/api/test/grants";
+  registerRecordRoute(route);
+  const path = route + "/00000000-0000-4000-8000-000000000001";
+  const dependencies = {
+    "permissions|=|path": "1",
+    "bindings|permission|id": "2",
+  };
+  const register = jest.fn(async () => ({ ref: "internal" }));
+  const runtime = createConsistencyRuntime({
+    store: { register } as any,
+    verifyAuthorization: async () => {},
+  });
+  const app = new Hono();
+  app.use(runtime.middleware());
+  let status: 401 | 403 | 404 | 500 = 403;
+  app.use(async (c) => {
+    const read = consistencyContext.getStore()!;
+    read.dependencies = new Map(Object.entries(dependencies));
+    if (c.req.query("partial")) read.complete = false;
+    throw new HTTPException(status);
+  });
+  const get = (url = path, tag = queryTag) =>
+    app.request(url, { headers: { "X-SPS-Query-Tag": tag } });
+  const denied = await get();
+  expect(denied.status).toBe(403);
+  expect(denied.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(denied.headers.has("X-SPS-Consistency")).toBe(false);
+  expect(denied.headers.has("X-SPS-Public-Cache")).toBe(false);
+  expect(denied.headers.has("X-SPS-Cache")).toBe(false);
+  expect(await denied.text()).not.toContain("internal");
+  expect(values.size).toBe(0);
+  expect(register).toHaveBeenCalledWith(
+    expect.objectContaining({ dependencies, tags: [path, queryTag] }),
+  );
+  await get(path, "");
+  await get(path, "sps:q:invalid");
+  await get(path + "?partial=1");
+  await get("/api/test/unregistered");
+  status = 401;
+  await get();
+  status = 500;
+  await get();
+  expect(register).toHaveBeenCalledTimes(1);
+  status = 404;
+  const absent = await get();
+  expect(absent.headers.has("X-SPS-Consistency")).toBe(true);
+  expect(absent.headers.has("X-SPS-Public-Cache")).toBe(false);
+  expect(register).toHaveBeenCalledTimes(2);
+});
+
+it("allows only registered anonymous metadata to be reused by Next", async () => {
+  const register = jest.fn(async () => ({ ref: "list" }));
+  const runtime = createConsistencyRuntime({
+    store: { register } as any,
+    invalidateTags: async () => {},
+    verifyAuthorization: async () => {},
+  });
+  const app = new Hono();
+  app.use(runtime.middleware());
+  app.get("/api/test/metadata", (c) => {
+    const read = consistencyContext.getStore()!;
+    read.dependencies.set("list|fk|lookup", "0");
+    read.publicCollection = c.req.query("hidden") ? "authorized" : "metadata";
+    if (c.req.query("session")) c.header("Set-Cookie", "locale=en");
+    c.header("Cache-Control", "private, no-store");
+    return c.json({ metadataOnly: true, data: [] });
+  });
+  const get = (search = "", headers = {}) =>
+    app.request("/api/test/metadata" + search, {
+      headers: { "X-SPS-Query-Tag": queryTag, ...headers },
+    });
+  const guest = await get();
+  expect(guest.headers.get("X-SPS-Public-Cache")).toBe("1");
+  expect(guest.headers.get("Cache-Control")).toBe("private, no-store");
+  for (const header of ["Authorization", "Cookie", "X-RBAC-SECRET-KEY"]) {
+    const response = await get("", { [header]: "test" });
+    expect(response.headers.has("X-SPS-Public-Cache")).toBe(false);
+  }
+  for (const url of ["?hidden=1", "?session=1"]) {
+    expect((await get(url)).headers.has("X-SPS-Public-Cache")).toBe(false);
+  }
+  try {
+    mockRevalidationConfigured = false;
+    expect((await get()).headers.has("X-SPS-Public-Cache")).toBe(false);
+  } finally {
+    mockRevalidationConfigured = true;
+  }
+  register.mockRejectedValueOnce(new Error("offline"));
+  const failure = await get();
+  expect(failure.headers.has("X-SPS-Public-Cache")).toBe(false);
+  expect(failure.headers.get("Cache-Control")).toBe("no-store");
+});
+
+it("reuses the registered public response until a dependency changes or delivery stops", async () => {
+  values.clear();
+  const key = "public.fixture|id|one";
+  const status = { epoch: "test", cursor: "0", degraded: false };
+  let version = "1";
+  let delivered: string[] = [];
+  const store = {
+    sql: { listen: async () => ({ unlisten: jest.fn() }) },
+    status: jest.fn(async () => status),
+    events: async () =>
+      delivered.length ? [{ keys: delivered, sequence: "1" }] : [],
+    dispatch: async () => 0,
+    resources: async () => [],
+    versions: jest.fn(async () => ({ [key]: version })),
+    register: jest.fn(async () => ({
+      ...status,
+      ref: "ref-" + version,
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+    })),
+  };
+  const runtime = createConsistencyRuntime({
+    store: store as any,
+    publicReads: true,
+    invalidateTags: async () => {},
+    verifyAuthorization: async () => {},
+  });
+  const app = new Hono();
+  let allowed = true;
+  app.use(runtime.middleware());
+  const authorize = jest.fn();
+  app.use(async (c, next) => {
+    authorize(consistencyContext.getStore()?.allowPublicCache);
+    if (!allowed) return c.json({ error: "Forbidden" }, 403);
+    consistencyContext.getStore()!.publicRecord = true;
+    return next();
+  });
+  app.use(runtime.cache());
+  app.get("/api/public", (c) => {
+    consistencyContext.getStore()!.dependencies.set(key, version);
+    return c.json({ data: version });
+  });
+  const get = (headers?: Record<string, string>) =>
+    app.request("/api/public", {
+      headers: { "X-SPS-Query-Tag": queryTag, ...headers },
+    });
+  const stop = runtime.start();
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const first = await get();
+    expect(first.headers.get("X-SPS-Public-Cache")).toBe("1");
+    expect(store.register).toHaveBeenCalledTimes(1);
+    store.status.mockClear();
+    store.versions.mockClear();
+    const hit = await get();
+    expect(hit.headers.get("X-SPS-Cache")).toBe("hit");
+    expect(hit.headers.get("X-SPS-Public-Cache")).toBe("1");
+    expect(hit.headers.get("X-SPS-Consistency")).toBe(
+      first.headers.get("X-SPS-Consistency"),
+    );
+    expect(authorize).toHaveBeenCalledTimes(2);
+    expect(authorize).toHaveBeenNthCalledWith(1, undefined);
+    expect(authorize).toHaveBeenNthCalledWith(2, "/api/public");
+    expect(store.status).not.toHaveBeenCalled();
+    expect(store.versions).not.toHaveBeenCalled();
+    expect(store.register).toHaveBeenCalledTimes(1);
+    allowed = false;
+    expect((await get()).status).toBe(403);
+    // Neither another query nor an evicted Redis body can authorize a fresh read.
+    await app.request("/api/public?lang=fr");
+    expect(authorize).toHaveBeenLastCalledWith(undefined);
+    values.clear();
+    expect((await get()).status).toBe(403);
+    expect(authorize).toHaveBeenLastCalledWith(undefined);
+    allowed = true;
+    await get();
+    for (const header of ["Authorization", "Cookie", "X-RBAC-SECRET-KEY"]) {
+      const request = () => get({ [header]: "test" });
+      await request();
+      store.versions.mockClear();
+      await request();
+      expect(store.versions).toHaveBeenCalledTimes(1);
+      expect(authorize).toHaveBeenLastCalledWith(undefined);
+    }
+    delivered = ["public.fixture|id|different"];
+    await runtime.tick();
+    store.versions.mockClear();
+    await get();
+    expect(store.versions).not.toHaveBeenCalled();
+    delivered = [key];
+    version = "2";
+    await runtime.tick();
+    expect(await (await get()).json()).toEqual({ data: "2" });
+    expect(store.versions).toHaveBeenCalled();
+    delivered = [];
+    status.degraded = true;
+    await runtime.tick();
+    version = "3";
+    expect(await (await get()).json()).toEqual({ data: "3" });
+  } finally {
+    stop();
+  }
+  version = "4";
+  expect(await (await get()).json()).toEqual({ data: "4" });
+});
+
+it("batches simultaneous response validations and tests each version independently", async () => {
+  values.clear();
+  const versions: Record<string, string> = { first: "1", second: "1" };
+  const store = {
+    status: async () => ({ epoch: "test", cursor: "0" }),
+    register: async () => ({ ref: "ref" }),
+    versions: jest.fn(async (_keys: string[]) => versions),
+  };
+  const runtime = createConsistencyRuntime({
+    store: store as any,
+    verifyAuthorization: async () => {},
+  });
+  const app = new Hono();
+  app.use(runtime.middleware());
+  app.use(runtime.cache());
+  app.get("/api/:field", (c) => {
+    const field = c.req.param("field");
+    consistencyContext.getStore()!.dependencies.set(field, versions[field]);
+    return c.json({ data: versions[field] });
+  });
+  const pair = () =>
+    Promise.all([app.request("/api/first"), app.request("/api/second")]);
+  await pair();
+  versions.second = "2";
+  const [unchanged, changed] = await pair();
+  expect(store.versions).toHaveBeenCalledTimes(1);
+  expect(new Set(store.versions.mock.calls[0][0])).toEqual(
+    new Set(["first", "second"]),
+  );
+  expect(unchanged.headers.get("X-SPS-Cache")).toBe("hit");
+  expect(changed.headers.has("X-SPS-Cache")).toBe(false);
+  expect(await changed.json()).toEqual({ data: "2" });
+});
 
 it("binds a consistency reference to the API credential that authorized the read", async () => {
   const register = jest.fn(async () => ({ ref: "fixture" }));

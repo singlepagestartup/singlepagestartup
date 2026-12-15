@@ -46,7 +46,6 @@ import {
   RequestSubjectCanManageChatAgentProfile,
   RequestSubjectIdOwner,
   RequestSignedInSubject,
-  RequestSubjectReadAccess,
   RequestOperatorSecret,
   RequestAuthenticatedAdmin,
   RequestSubjectOwnsEcommerceModuleOrder,
@@ -170,6 +169,11 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       activeSubjectId: (token) =>
         this.service.isAuthorizedService.getSubjectId(token),
     });
+    const customerSession = new RequestSubjectIdOwner().init({
+      requireJwt: true,
+      activeSubjectId: (token) =>
+        this.service.isAuthorizedService.getSubjectId(token),
+    });
     const authenticatedAdmin = new RequestAuthenticatedAdmin().init({
       authenticationMe: (props) => this.service.authenticationMe(props),
       isAdmin: (subjectId) => this.service.isAdmin(subjectId),
@@ -181,13 +185,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         Boolean(
           (await this.service.authenticationMe({ subjectId }))?.authenticated,
         ),
-    });
-    const signedInCurrentSubject = new RequestSignedInSubject().init({
-      allowCurrentSubject: true,
-      getSubjectId: (token) =>
-        this.service.protectedContent.currentSubjectId(token),
-      isAuthenticated: async (id, current) =>
-        current && this.service.protectedContent.isAuthenticated(id, current),
     });
     const crmSignedInSubject = signedInSubject;
     const profilePath = "/:id/social-module/profiles/:profileId";
@@ -381,41 +378,19 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "GET",
         path: "/:id/customer-work/threads/:threadId",
         handler: (c: Context) => new CustomerWork(this.service).forThread(c),
-        middlewares: [
-          new RequestSubjectIdOwner().init({
-            requireJwt: true,
-            activeSubjectId: (token) =>
-              this.service.isAuthorizedService.getSubjectId(token),
-          }),
-        ],
+        middlewares: [customerSession],
       },
       ...(["GET", "POST"] as const).map((method) => ({
         method,
         path: "/:id/ecommerce-module/stores/:store/conversations",
         handler: (c: Context) => new CustomerWork(this.service).storefront(c),
-        middlewares: [
-          new RequestSignedInSubject().init({
-            getSubjectId: (token) =>
-              this.service.isAuthorizedService.getSubjectId(token),
-            isAuthenticated: async (id) =>
-              Boolean(
-                (await this.service.authenticationMe({ subjectId: id }))
-                  ?.authenticated,
-              ),
-          }),
-        ],
+        middlewares: [customerSession],
       })),
       ...(["GET", "POST"] as const).map((method) => ({
         method,
         path: "/:id/stores/:storeId/customer-work",
         handler: (c: Context) => new CustomerWork(this.service).execute(c),
-        middlewares: [
-          new RequestSubjectIdOwner().init({
-            requireJwt: true,
-            activeSubjectId: (token) =>
-              this.service.isAuthorizedService.getSubjectId(token),
-          }),
-        ],
+        middlewares: [customerSession],
       })),
       crmStores,
       ...(["GET", "POST"] as const).map((method) => ({
@@ -581,6 +556,13 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         middlewares: [signedInSubject, publicationBodyLimit],
       },
       {
+        method: "DELETE",
+        path: publications + "/:articleId",
+        handler: (c) =>
+          new AuthorPublications(this.service.authorPublications).delete(c),
+        middlewares: [signedInSubject],
+      },
+      {
         method: "POST",
         path: publications + "/:articleId/widgets",
         handler: (c) =>
@@ -644,15 +626,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           authenticatedAdmin,
           new RequestBodyFitsUploadLimit().init(),
         ],
-      },
-      {
-        method: "GET",
-        path: "/:id/blog-module/articles/:articleId/private-files",
-        handler: (c: Context) =>
-          new BlogArticlePrivateFiles(
-            this.service.blogArticlePrivateFiles,
-          ).read(c),
-        middlewares: [signedInCurrentSubject],
       },
       {
         method: "POST",
@@ -812,7 +785,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "GET",
         path: "/:uuid",
         handler: this.findById,
-        middlewares: [new RequestSubjectReadAccess(this.service).init()],
       },
       {
         method: "GET",

@@ -8,23 +8,56 @@ interface IScope {
   chatId: string;
 }
 
-export class Service {
-  constructor(
-    protected readonly subject: SubjectServiceDependencies<"repository">,
-  ) {}
+export type ChatHistorySubject = SubjectServiceDependencies<
+  | "repository"
+  | "isAuthorizedService"
+  | "socialModuleChatLifecycleIsSubjectAdmin"
+  | "customerWork"
+>;
 
-  async start(scope: IScope) {
+export class Service {
+  constructor(protected readonly subject: ChatHistorySubject) {}
+
+  async canObserve({ subjectId, chatId }: IScope) {
+    const admin = await this.subject.socialModuleChatLifecycleIsSubjectAdmin({
+      subjectId,
+    });
+    if (
+      !admin ||
+      !(await this.subject.isAuthorizedService.hasRootPermission(subjectId))
+    ) {
+      return false;
+    }
+    const chat = await this.subject.modules.social.chat.findById({
+      id: chatId,
+    });
+    if (chat?.variant !== "default") {
+      return false;
+    }
+    // A task can own a conversation even when the Chat uses the default variant.
+    const access = await this.subject.customerWork.chatAccess(subjectId, [
+      chat,
+    ]);
+    return access.get(chatId) === "ordinary";
+  }
+
+  async start(scope: IScope, mode: "member" | "read" = "member") {
     const chat = await this.subject.modules.social.chat.findById({
       id: scope.chatId,
     });
-    if (chat && chat.variant !== "default" && chat.variant !== "hidden")
+    if (chat && chat.variant !== "default" && chat.variant !== "hidden") {
       return undefined;
-    const history =
-      chat?.variant === "default"
-        ? await this.subject.repository.chatHistory(scope)
-        : null;
-    if (!history) throw new Error("Not Found error. This chat is unavailable");
-    return history.after;
+    }
+    if (chat?.variant === "default") {
+      const history = await this.subject.repository.chatHistory(scope);
+      if (history) {
+        return history.after;
+      }
+      if (mode === "read" && (await this.canObserve(scope))) {
+        return undefined;
+      }
+    }
+    throw new Error("Not Found error. This chat is unavailable");
   }
 
   // Chat placement is server-owned. Message dates and action payloads can be

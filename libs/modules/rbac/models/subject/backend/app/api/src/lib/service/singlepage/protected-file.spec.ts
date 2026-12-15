@@ -4,6 +4,8 @@
  * When: a reader requests the content, changes method, or loses the grant.
  * Then: only the exact live permission or ownership opens the protected stream.
  */
+import { withConsistencyDatabase } from "@sps/shared-backend-api";
+import { Service as IsAuthorized } from "../startup/is-authorized";
 import { Service as ProtectedContent } from "../startup/protected-content";
 import { Service as ProtectedFile } from "../startup/protected-file";
 import { Service as Attachments } from "../startup/social-module/chat/attachments";
@@ -16,14 +18,15 @@ function fixture(owner = false, variant = "protected") {
   const ownership = jest
     .fn()
     .mockResolvedValue(owner ? [{ id: "owner-link" }] : []);
-  const permission = jest.fn().mockImplementation(({ params }) => [
-    {
+  const permission = jest.fn().mockImplementation(({ permission }) => ({
+    permission: {
       id: "permission",
-      path: params.filters.and.find(
-        (filter: { column: string }) => filter.column === "path",
-      ).value[0],
+      path: permission.route,
+      method: permission.method,
+      type: permission.type,
     },
-  ]);
+    permissionsToBillingModuleCurrencies: [],
+  }));
   const roles = jest.fn().mockResolvedValue([{ roleId: "member" }]);
   const links = jest
     .fn()
@@ -32,6 +35,15 @@ function fixture(owner = false, variant = "protected") {
   const me = jest.fn().mockResolvedValue({ id: "subject", variant: "default" });
   const subject = {
     me,
+    isAuthorizedService: new IsAuthorized({} as never, {
+      permission: {
+        resolveByRoute: permission,
+        resolveRootPermission: jest.fn(),
+        isSensitiveRoute: jest.fn(),
+      },
+      rolesToPermissions: { find: links },
+      subjectsToRoles: { find: roles },
+    }),
     modules: {
       blog: {
         articlesToFileStorageModuleFiles: {
@@ -48,13 +60,6 @@ function fixture(owner = false, variant = "protected") {
     module: {
       subjectsToIdentities: { find: identities },
       subjectsToFileStorageModuleFiles: { find: ownership },
-      role: {
-        module: {
-          permission: { find: permission },
-          rolesToPermissions: { find: links },
-        },
-      },
-      subjectsToRoles: { find: roles },
     },
   } as unknown as ConstructorParameters<typeof ProtectedFile>[0];
   const access = new ProtectedContent(subject);
@@ -62,12 +67,14 @@ function fixture(owner = false, variant = "protected") {
     Object.assign(subject, { protectedContent: access }),
   );
   const read = (subjectId: string, method = "GET", current = false) =>
-    service.content({
-      subjectId,
-      fileId: "file",
-      current,
-      request: new Request("http://localhost/content", { method }),
-    });
+    withConsistencyDatabase({} as never, () =>
+      service.content({
+        subjectId,
+        fileId: "file",
+        current,
+        request: new Request("http://localhost/content", { method }),
+      }),
+    );
   return {
     service,
     access,
@@ -122,7 +129,7 @@ it("refuses a public record and a file without an explicit grant", async () => {
   const f = fixture();
   f.metadataByIds.mockResolvedValueOnce([]);
   await expect(f.read("member")).rejects.toThrow("Not Found");
-  f.permission.mockResolvedValue([]);
+  f.permission.mockResolvedValue({});
   await expect(f.read("member")).rejects.toThrow("Not Found");
   expect(f.stream).not.toHaveBeenCalled();
 });
@@ -134,21 +141,12 @@ it.each(["admin", "agent"])(
     await expect(f.read(id, "HEAD")).rejects.toThrow("Not Found");
     expect(f.stream).not.toHaveBeenCalled();
     expect(f.permission).toHaveBeenCalledWith({
-      params: {
-        filters: {
-          and: [
-            { column: "type", method: "eq", value: "HTTP" },
-            {
-              column: "path",
-              method: "inArray",
-              value: [
-                `/api/rbac/subjects/${id}/file-storage-module/files/file/content`,
-              ],
-            },
-            { column: "method", method: "inArray", value: ["HEAD"] },
-          ],
-        },
+      permission: {
+        type: "HTTP",
+        method: "HEAD",
+        route: `/api/rbac/subjects/${id}/file-storage-module/files/file/content`,
       },
+      exactOnly: true,
     });
     f.roles.mockResolvedValue([{ roleId: "reader" }]);
     await f.read(id, "HEAD");
@@ -162,15 +160,14 @@ it("shares one file path across subjects and rechecks both role edges", async ()
   await f.read("alice", "GET", true);
   await f.read("bob", "GET", true);
   for (const [args] of f.permission.mock.calls) {
-    expect(args.params.filters.and).toEqual([
-      { column: "type", method: "eq", value: "HTTP" },
-      {
-        column: "path",
-        method: "inArray",
-        value: ["/api/rbac/subjects/me/file-storage-module/files/file/content"],
+    expect(args).toEqual({
+      permission: {
+        type: "HTTP",
+        method: "GET",
+        route: "/api/rbac/subjects/me/file-storage-module/files/file/content",
       },
-      { column: "method", method: "inArray", value: ["GET"] },
-    ]);
+      exactOnly: true,
+    });
   }
   f.roles.mockResolvedValueOnce([]);
   await expect(f.read("alice", "GET", true)).rejects.toThrow("Not Found");
@@ -179,15 +176,79 @@ it("shares one file path across subjects and rechecks both role edges", async ()
   expect(f.stream).toHaveBeenCalledTimes(2);
 });
 
-it("requires a selected product role even if the role reader returns a wider set", async () => {
-  const f = fixture();
+it("requires a live, method-specific grant for publication bytes even for the owner", async () => {
+  const f = fixture(true, "publication-protected");
   f.roles.mockResolvedValue([{ roleId: "reader" }]);
-  const check = (roles: string[]) =>
-    f.access.hasGrant("subject", "/content", "GET", roles);
-  await expect(check([])).resolves.toBe(false);
-  expect(f.permission).not.toHaveBeenCalled();
-  await expect(check(["basic", "advanced"])).resolves.toBe(false);
-  await expect(check(["basic", "reader"])).resolves.toBe(true);
+  await expect(f.read("owner", "GET")).rejects.toThrow("Not Found");
+  await f.read("reader", "GET", true);
+  f.permission.mockResolvedValueOnce({});
+  await expect(f.read("reader", "HEAD", true)).rejects.toThrow("Not Found");
+  f.links.mockResolvedValue([]);
+  await expect(f.read("reader", "GET", true)).rejects.toThrow("Not Found");
+  expect(f.stream).toHaveBeenCalledTimes(1);
+});
+
+it("restricts browser GETs of publication videos to playback after checking the live grant", async () => {
+  const f = fixture(false, "publication-protected");
+  f.roles.mockResolvedValue([{ roleId: "reader" }]);
+  const file = {
+    id: "file",
+    variant: "publication-protected",
+    privateDigest: "digest",
+    mimeType: "video/webm",
+  };
+  f.metadataByIds.mockResolvedValue([file]);
+  const read = (destination: string, method = "GET") =>
+    withConsistencyDatabase({} as never, () =>
+      f.service.content({
+        subjectId: "reader",
+        fileId: file.id,
+        current: true,
+        request: new Request("http://localhost/content", {
+          method,
+          headers: { "Sec-Fetch-Dest": destination, Range: "bytes=10-20" },
+        }),
+      }),
+    );
+  for (const destination of ["document", "iframe", "empty"]) {
+    await expect(read(destination)).rejects.toThrow("Not Found");
+  }
+  expect(f.stream).not.toHaveBeenCalled();
+  await read("video");
+  await read("empty", "HEAD");
+  await f.read("reader", "GET", true);
+  f.metadataByIds.mockResolvedValueOnce([
+    { ...file, mimeType: "application/pdf" },
+  ]);
+  await read("empty");
+  expect(f.stream).toHaveBeenCalledTimes(4);
+  f.links.mockResolvedValue([]);
+  await expect(read("video")).rejects.toThrow("Not Found");
+});
+
+it("checks root membership afresh and refuses a missing or role-less private byte permission", async () => {
+  const f = fixture(false, "publication-protected");
+  const rootPermission = { id: "root", path: "*", method: "*" };
+  const permission = {
+    id: "permission",
+    path: "/api/rbac/subjects/me/file-storage-module/files/file/content",
+    method: "GET",
+  };
+  f.permission.mockResolvedValue({ rootPermission, permission });
+  f.links.mockImplementation(({ params }) =>
+    params.filters.and[0].value === "root"
+      ? [{ roleId: "admin" }]
+      : [{ roleId: "reader" }],
+  );
+  f.roles.mockResolvedValue([{ roleId: "admin" }]);
+  await f.read("operator", "GET", true);
+  f.roles.mockResolvedValueOnce([]);
+  await expect(f.read("operator", "GET", true)).rejects.toThrow("Not Found");
+  f.permission.mockResolvedValueOnce({ rootPermission });
+  await expect(f.read("operator", "GET", true)).rejects.toThrow("Not Found");
+  f.links.mockResolvedValueOnce([]);
+  await expect(f.read("operator", "GET", true)).rejects.toThrow("Not Found");
+  expect(f.stream).toHaveBeenCalledTimes(1);
 });
 
 it("requires a registered identity for the shared path and rejects hidden accounts", async () => {

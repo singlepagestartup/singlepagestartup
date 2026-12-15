@@ -51,7 +51,6 @@ import {
 import { blogArticleWidgetContent } from "./blog-module/article/widget-content";
 import {
   privateFiles as blogArticlePrivateFiles,
-  privateFilePlacements as blogArticlePrivateFilePlacements,
   changePrivateFile as blogArticlePrivateFileChange,
   type IProps as IBlogArticlePrivateFilesProps,
   type IResult as IBlogArticlePrivateFilesResult,
@@ -749,7 +748,6 @@ export const api = {
   blogModuleArticleCreate,
   blogArticleWidgetContent,
   blogArticlePrivateFiles,
-  blogArticlePrivateFilePlacements,
   blogArticlePrivateFileChange,
   socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdFilesUpdate,
   socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdFilesFind,

@@ -56,12 +56,14 @@ export const publicationMaterialLimits = {
 type TMaterialText = Partial<Record<"ru" | "en", string>>;
 
 export interface IPublicationMaterialButton {
+  relationId?: string;
   title: TMaterialText;
   url: string;
   fileStorageModuleFileId?: string;
 }
 
 export interface IPublicationMaterialItem {
+  relationId?: string;
   title?: TMaterialText;
   description?: TMaterialText;
   url?: string;

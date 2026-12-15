@@ -1,4 +1,6 @@
 import {
+  PUBLIC_READ_CACHE_MAX_SIZE,
+  PUBLIC_READ_CACHE_TTL_MS,
   RBAC_JWT_SECRET,
   createMemoryCache,
   RouteMatcher,
@@ -6,10 +8,14 @@ import {
 } from "@sps/shared-utils";
 import { operatorOnlyRoutes } from "@sps/rbac/models/permission/backend/app/api/src/lib/service/singlepage/sensitive-routes";
 import {
+  consistencyContext,
   isRecordRoute,
   isRecordCollection,
+  resourceIdentity,
   type IRepository,
 } from "@sps/shared-backend-api";
+import { Table as Permission } from "@sps/rbac/models/permission/backend/repository/database";
+import { Table as RoleGrant } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
 import type { Service as PermissionService } from "@sps/rbac/models/permission/backend/app/api/src/lib/service";
 import type { Service as RolesToPermissionsService } from "@sps/rbac/relations/roles-to-permissions/backend/app/api/src/lib/service";
 import { verifyJwt } from "@sps/backend-utils";
@@ -17,10 +23,13 @@ import type { Service as SubjectsToRolesService } from "@sps/rbac/relations/subj
 import {
   type IModel as ISubject,
   isRbacSubjectTokenRevoked,
+  route as subjectRoute,
 } from "@sps/rbac/models/subject/sdk/model";
 
 const cache = createMemoryCache({ ttlMs: 30_000, maxSize: 10_000 });
 const operatorOnlyOperations = new RouteMatcher(operatorOnlyRoutes);
+const permissionResource = resourceIdentity(Permission);
+const roleGrantResource = resourceIdentity(RoleGrant);
 
 export type IExecuteProps = {
   permission: {
@@ -34,12 +43,20 @@ export type IExecuteProps = {
 };
 
 interface IAuthorizationServices {
-  permission: Pick<PermissionService, "resolveByRoute" | "isSensitiveRoute">;
+  permission: Pick<
+    PermissionService,
+    "resolveByRoute" | "resolveRootPermission" | "isSensitiveRoute"
+  >;
   rolesToPermissions: Pick<RolesToPermissionsService, "find">;
   subjectsToRoles: Pick<SubjectsToRolesService, "find">;
 }
 
 export class Service {
+  private readonly publicReads = createMemoryCache({
+    ttlMs: PUBLIC_READ_CACHE_TTL_MS,
+    maxSize: PUBLIC_READ_CACHE_MAX_SIZE,
+  });
+
   constructor(
     readonly repository: IRepository,
     private readonly services: IAuthorizationServices,
@@ -64,16 +81,19 @@ export class Service {
    * subject no longer exists still resolves to its id, which holds no role.
    * Route billing resolves the subject it charges through this as well.
    */
-  async getSubjectId(authorization: string) {
+  async getSubjectId(authorization: string, requireCurrent = false) {
     const decoded = await verifyJwt(authorization, RBAC_JWT_SECRET as string, {
       type: "access",
     });
     const subjectId = decoded.subject?.["id"];
     if (typeof subjectId !== "string" || !subjectId) {
-      throw new Error("Validation error. No subject provided in the token");
+      throw new Error("Authentication error. No subject provided in the token");
     }
 
-    const tokensValidAfter = await this.getSubjectTokensValidAfter(subjectId);
+    const tokensValidAfter = await this.getSubjectTokensValidAfter(
+      subjectId,
+      requireCurrent,
+    );
 
     if (
       isRbacSubjectTokenRevoked({
@@ -87,11 +107,14 @@ export class Service {
     return subjectId;
   }
 
-  protected async getSubjectTokensValidAfter(subjectId: string) {
+  protected async getSubjectTokensValidAfter(
+    subjectId: string,
+    requireCurrent = false,
+  ) {
     const cacheKey = `subject:tokens-valid-after:${subjectId}`;
-    const cached = await cache.getAsync<{ tokensValidAfter: Date | null }>(
-      cacheKey,
-    );
+    const cached =
+      !requireCurrent &&
+      (await cache.getAsync<{ tokensValidAfter: Date | null }>(cacheKey));
 
     if (cached) {
       return cached.tokensValidAfter;
@@ -99,9 +122,12 @@ export class Service {
 
     const subject: ISubject | undefined =
       await this.repository.findFirstByField("id", subjectId);
+    if (requireCurrent && !subject) {
+      throw new Error("Authentication error. Subject not found");
+    }
     const tokensValidAfter = subject?.tokensValidAfter ?? null;
 
-    cache.set(cacheKey, { tokensValidAfter });
+    if (!requireCurrent) cache.set(cacheKey, { tokensValidAfter });
 
     return tokensValidAfter;
   }
@@ -173,29 +199,58 @@ export class Service {
     );
   }
 
-  async execute(props: IExecuteProps) {
-    let authorized = false;
+  /** Check the live wildcard assignment without accepting a grant for one record. */
+  async hasRootPermission(subjectId: string): Promise<boolean> {
+    const root = await this.services.permission.resolveRootPermission("HTTP");
+    if (!root) {
+      return false;
+    }
+    const roles = new Set(await this.getSubjectRoleIds(subjectId, true));
+    return this.hasRootRole(root.id, roles);
+  }
 
+  protected async hasRootRole(
+    permissionId: string,
+    roles: ReadonlySet<string>,
+  ) {
+    if (!roles.size) {
+      return false;
+    }
+    const rootRoles = await this.getRoleIdsByPermissionId(permissionId);
+    return rootRoles.some((id) => roles.has(id));
+  }
+
+  async execute(props: IExecuteProps) {
     if (!RBAC_JWT_SECRET) {
       throw new Error("Configuration error. RBAC_JWT_SECRET is not defined");
     }
 
-    if (
-      operatorOnlyOperations.matches(
-        normalizeRoutePath(props.permission.route),
-        props.permission.method,
-      )
-    ) {
+    const path = normalizeRoutePath(props.permission.route);
+    if (operatorOnlyOperations.matches(path, props.permission.method)) {
       throw new Error(
         "Permission error. This operation requires the operator credential. Use the current Subject operation",
       );
     }
 
+    const record = isRecordRoute(path);
+    const fresh = record || isRecordCollection(path);
+    const recordRead =
+      record &&
+      props.permission.type === "HTTP" &&
+      props.permission.method === "GET";
+    const subjectRead = recordRead && path.startsWith(subjectRoute + "/");
     let subjectId: string | undefined = undefined;
     const authorization = props.authorization.value;
 
     if (authorization) {
-      subjectId = await this.getSubjectId(authorization);
+      subjectId = await this.getSubjectId(authorization, subjectRead);
+      // Guest sessions can read their own Subject before they have any Role.
+      if (
+        subjectRead &&
+        path.replace(/\/$/, "") === subjectRoute + "/" + subjectId
+      ) {
+        return { ok: true, public: false };
+      }
     }
 
     const permissionResolutionCacheKey = [
@@ -205,14 +260,36 @@ export class Service {
       props.permission.route,
     ].join(":");
 
-    const fresh =
-      isRecordRoute(props.permission.route) ||
-      isRecordCollection(props.permission.route);
-    let permissionResolution = fresh
-      ? undefined
-      : await cache.getAsync<
-          Awaited<ReturnType<PermissionService["resolveByRoute"]>>
-        >(permissionResolutionCacheKey);
+    const context = consistencyContext.getStore();
+    // Untracked callers and transactions must always read their own data.
+    const trackedGuestRead =
+      fresh &&
+      !subjectId &&
+      props.permission.method === "GET" &&
+      context?.complete &&
+      !context.database;
+    type Resolution = Awaited<ReturnType<PermissionService["resolveByRoute"]>>;
+    let permissionResolution: Resolution | undefined;
+    let permissionRoles: string[] | undefined;
+    if (trackedGuestRead) {
+      // The consistency runtime covers only the incoming, credential-free GET.
+      // Nested operations and lists must check PostgreSQL generations.
+      permissionResolution =
+        recordRead &&
+        context.allowPublicCache === path &&
+        context.isCurrent?.() !== false
+          ? this.publicReads.get<Resolution>(permissionResolutionCacheKey)
+          : await this.publicReads.getAsync<Resolution>(
+              permissionResolutionCacheKey,
+            );
+      if (permissionResolution) {
+        permissionRoles = [];
+      }
+    } else if (!fresh) {
+      permissionResolution = await cache.getAsync<Resolution>(
+        permissionResolutionCacheKey,
+      );
+    }
 
     if (!permissionResolution) {
       permissionResolution = await this.services.permission.resolveByRoute({
@@ -226,73 +303,113 @@ export class Service {
       if (permissionResolution && !fresh) {
         cache.set(permissionResolutionCacheKey, permissionResolution);
       }
-    }
-
-    const permission = permissionResolution?.permission;
-    const rootPermission = permissionResolution?.rootPermission;
-
-    let subjectRoleIds: string[] | undefined = undefined;
-    const getSubjectRoleIds = async () => {
-      if (!subjectId) {
-        return [];
-      }
-
-      if (!subjectRoleIds) {
-        subjectRoleIds = await this.getSubjectRoleIds(subjectId, fresh);
-      }
-
-      return subjectRoleIds;
-    };
-
-    if (permission) {
-      const permissionRoleIds = new Set(
-        await this.getRoleIdsByPermissionId(permission.id),
-      );
-
-      /**
-       * Permissions without roles are public, except on the routes the
-       * framework refuses to leave open by omission (issue #270). The rule
-       * only subtracts: every other role-less row keeps its behavior.
-       */
-      if (!permissionRoleIds.size) {
-        authorized = !(await this.services.permission.isSensitiveRoute(
-          props.permission.route,
-          props.permission.method,
-          permission.path,
-        ));
-      }
-
-      if (!authorized && subjectId) {
-        const roles = await getSubjectRoleIds();
-
-        authorized = roles.some((roleId) => {
-          return permissionRoleIds.has(roleId);
-        });
+      if (trackedGuestRead && permissionResolution.permission) {
+        permissionRoles = await this.getRoleIdsByPermissionId(
+          permissionResolution.permission.id,
+        );
+        if (
+          !permissionRoles.length &&
+          context.complete &&
+          context.isCurrent?.() !== false &&
+          context.resources.has(permissionResource) &&
+          context.resources.has(roleGrantResource) &&
+          context.dependencies.size
+        ) {
+          this.publicReads.set(
+            permissionResolutionCacheKey,
+            permissionResolution,
+          );
+        }
       }
     }
 
-    if (!authorized && subjectId) {
-      const rootRoleIds = new Set(
-        await this.getRoleIdsByPermissionId(rootPermission?.id),
-      );
-
-      if (rootRoleIds.size) {
-        const roles = await getSubjectRoleIds();
-
-        authorized = roles.some((roleId) => {
-          return rootRoleIds.has(roleId);
-        });
-      }
-    }
-
-    if (!authorized) {
+    const decision = await this.decide(
+      props.permission,
+      subjectId,
+      permissionResolution,
+      { fresh, permissionRoles, recordRead },
+    );
+    if (!decision) {
       throw new Error(
         `Permission error. You do not have access to this resource: ${JSON.stringify(props.permission)}`,
       );
-    } else {
-      return {
-        ok: true,
-      };
     }
+    return decision;
+  }
+
+  /** For streams the caller already identified. Never reuse a route mask or an old role. */
+  async canReadExact(
+    subjectId: string,
+    route: string,
+    method: string,
+    allowRoot = false,
+  ) {
+    if (method !== "GET" && method !== "HEAD") {
+      return false;
+    }
+    const permission = { type: "HTTP" as const, method, route };
+    const resolution = await this.services.permission.resolveByRoute({
+      permission,
+      exactOnly: true,
+    });
+    if (!resolution.permission) {
+      return false;
+    }
+    const decision = await this.decide(
+      permission,
+      subjectId,
+      allowRoot ? resolution : { ...resolution, rootPermission: undefined },
+      { fresh: true, requireRole: true },
+    );
+    return Boolean(decision);
+  }
+
+  protected async decide(
+    requested: IExecuteProps["permission"],
+    subjectId: string | undefined,
+    resolution: Awaited<ReturnType<PermissionService["resolveByRoute"]>>,
+    {
+      fresh,
+      recordRead,
+      requireRole,
+      permissionRoles: loadedRoles,
+    }: {
+      fresh: boolean;
+      recordRead?: boolean;
+      requireRole?: boolean;
+      permissionRoles?: string[];
+    },
+  ) {
+    const { permission, rootPermission } = resolution;
+    const permissionRoles =
+      loadedRoles ?? (await this.getRoleIdsByPermissionId(permission?.id));
+    if (permission && !permissionRoles.length) {
+      if (requireRole) {
+        return;
+      }
+      // Registered GETs resolve only a concrete UUID grant. Legacy role-less
+      // permissions still need the operation policy on lists and custom routes.
+      if (
+        recordRead ||
+        !(await this.services.permission.isSensitiveRoute(
+          requested.route,
+          requested.method,
+          permission.path,
+        ))
+      ) {
+        return { ok: true, public: true };
+      }
+    }
+    if (!subjectId) {
+      return;
+    }
+    const roles = new Set(await this.getSubjectRoleIds(subjectId, fresh));
+    if (permissionRoles.some((id) => roles.has(id))) {
+      return { ok: true, public: false };
+    }
+    if (rootPermission && (await this.hasRootRole(rootPermission.id, roles))) {
+      return { ok: true, public: false };
+    }
+    return;
   }
 }

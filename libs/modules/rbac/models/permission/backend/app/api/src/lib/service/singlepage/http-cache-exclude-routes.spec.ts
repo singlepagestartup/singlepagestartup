@@ -16,13 +16,6 @@ it.each([
   subject,
   "/api/rbac/subjects/authentication/me",
   "/api/rbac/subjects/blog-module/articles/3f2504e0-4f89-11d3-9a0c-0305e82c3301/private-files",
-  "/api/rbac/subjects/me/blog-module/articles/3f2504e0-4f89-11d3-9a0c-0305e82c3301/private-files",
-  "/api/blog/articles-to-file-storage-module-files",
-  "/api/blog/articles-to-file-storage-module-files/count",
-  "/api/blog/articles-to-file-storage-module-files/3f2504e0-4f89-11d3-9a0c-0305e82c3301",
-  "/api/website-builder/widgets",
-  "/api/website-builder/widgets/3f2504e0-4f89-11d3-9a0c-0305e82c3301",
-  "/api/blog/articles-to-website-builder-module-widgets/count",
   `${subject}/social-module/profiles/profile-id/chats/chat-id/messages`,
   `${subject}/social-module/profiles/profile-id/chats/chat-id/threads/thread-id/messages`,
   `${subject}/social-module/profiles/profile-id/chats/chat-id/openrouter/model-favorites`,
@@ -86,6 +79,8 @@ it.each([
   [`${commerce}/orders`, "POST"],
   ["/api/website-builder/widgets-to-features", "GET"],
   ["/api/blog/articles", "GET"],
+  ["/api/website-builder/widgets", "GET"],
+  ["/api/blog/articles-to-file-storage-module-files/count", "GET"],
 ])("leaves %s (%s) outside the RBAC cache exclusions", (path, method) => {
   expect(matcher.matches(path, method)).toBe(false);
 });

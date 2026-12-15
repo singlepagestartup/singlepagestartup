@@ -46,6 +46,7 @@ async function relay(
       target: target.data,
       accessToken: jwt,
       method,
+      destination: request.headers.get("Sec-Fetch-Dest"),
       range: request.headers.get("Range"),
       ifRange: request.headers.get("If-Range"),
       signal: request.signal,

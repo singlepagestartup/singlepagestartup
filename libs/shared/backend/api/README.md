@@ -25,9 +25,12 @@ changing candidates.
 
 The resource name comes from the effective Drizzle Table. UUID `eq` and
 `inArray` filters use the physical column name and the SHA-256 of PostgreSQL's
-normalized UUID. Within an AND, one bounding equality scope is sufficient.
-Other types, range predicates and unbounded queries use the table's 16
-collection generations. The SQL filter builder currently accepts AND only.
+normalized UUID. A query that supplies every equality in a supported composite
+text key can use a single dependency, such as Permission type, method and path.
+The installed [database triggers](../../../providers/db/README.md) must capture
+that key. Within an AND, one bounding equality scope is sufficient.
+Queries without a supported bound use the table's 16 collection generations.
+The SQL filter builder currently accepts AND only.
 Do not infer support for another SQL predicate from dependency tracking.
 
 A descriptor contains at most 256 keys. Large descriptors collapse to collection
@@ -56,9 +59,11 @@ Nested HTTP requests have separate SQL snapshots; their dependency descriptors
 are merged through the shared `responsePipe` transport observer.
 
 The shared memory cache retains read descriptors. `getAsync` checks authoritative
-versions before reusing authorization decisions. Synchronous caches still
-propagate dependencies and are invalidated by each API process's journal reader.
-A missing descriptor cannot prove a reusable authorization result.
+versions before reusing authorization decisions. For eligible public reads,
+Subject can reuse the local decision synchronously as described below.
+Both paths propagate dependencies. Each API process reads the journal and
+invalidates affected entries. A missing descriptor cannot prove a reusable
+authorization result.
 
 ## API composition
 
@@ -73,16 +78,50 @@ require publisher setters in the API host or CLI.
 `createConsistencyRuntime.cache()`. Read tracking and mutation delivery run
 independently of this switch. There is no alternate path/topic response cache.
 
-Authorization runs before cache lookup. Response identity hashes the complete
-URL, authorization header, cookies, operator credential, language and requested
-representation. Credentials are absent from stored keys and public metadata.
-Every hit verifies the envelope's epoch and captured PostgreSQL generations.
+Only Subject can authorize serving a public record. The response identity hashes
+the complete URL, authorization header, cookies, operator credential, language
+and requested representation. Credentials stay out of keys and public metadata.
 Incomplete dependency capture, no-store requests and excluded controller-guarded
-routes bypass caching. An excluded route still executes its authorization guards.
+routes bypass response caching.
+
+On the first authorized read the runtime registers the query in PostgreSQL.
+For a public record GET without credentials it remembers the immutable Redis
+key and query reference locally. A repeat can prefetch that exact body and
+reuse its registration and anonymous permission while the process consumes
+consistency events. Subject still decides whether the response can be public.
+A different URL or representation, missing Redis body, expiring reference or
+stalled dispatcher requires validation through PostgreSQL. Concurrent HTTP
+validations share a batched generation lookup. Transactions keep their own
+database snapshots.
+
+There is a window between commit and event delivery in which a previously
+public response may still be visible. Each API process invalidates entries
+whose dependency keys changed. An epoch change discards tracked snapshots.
+The runtime also stops taking this shortcut when a notification arrives, until
+the dispatcher catches up. Set `PUBLIC_READ_CACHE_TTL_MS=0` to require database
+verification on every request.
+
+The [Host data cache](../../frontend/server/api/README.md#guest-reads-in-nextjs)
+uses a separate lifetime and requires working tag delivery. For a tagged
+server read of collection metadata, the repository loads the visibility
+rules only if a filter, sort or projection needs them. Exact foreign-key
+filters still record the matching key when the result is empty. The Host
+registers detail reads independently, including denied GETs. Browser lists
+that hydrate multiple records under one React Query key retain their broader
+permission dependencies. A grant change must also update those lists.
+In downstream repositories, await `recordReadScope(route, id)` before using
+its SQL condition. This helper now resolves the current request's visibility
+rules on first use. Apply the result before sorting, pagination and counts.
+
+| Environment variable         | Default | Scope                                                         |
+| ---------------------------- | ------: | ------------------------------------------------------------- |
+| `PUBLIC_READ_CACHE_TTL_MS`   |   30000 | Local permission and public response lifetime in milliseconds |
+| `PUBLIC_READ_CACHE_MAX_SIZE` |   10000 | Maximum entries in each of the two caches per API process     |
+| `KV_ENABLE_AUTO_PIPELINING`  |    true | Group concurrent ioredis commands into fewer socket writes    |
 
 KV operations have a 150 ms request-path deadline. Cache entries expire after
-five minutes and respect `HTTP_CACHE_MAX_ENTRY_BYTES` (default 1 MiB). A cache
-failure becomes a miss; unverifiable generations cannot produce a hit.
+five minutes and respect `HTTP_CACHE_MAX_ENTRY_BYTES` (default 1 MiB).
+An unavailable cache falls back to the regular read.
 
 The operator-guarded `GET /api/http-cache/clear` invokes `clearCache()` on the
 same runtime. It removes only API response envelopes/pointers. PostgreSQL
@@ -128,6 +167,15 @@ In an owner binding, resolve the assembly from `DI.IAppAssembly`. A service
 that extends `CRUDService` can use its protected `appAssembly` in methods
 and getters after construction. Direct construction uses the default
 assembly.
+
+Each independent assembly needs its own record access provider. For an
+RBAC test or a job without HTTP, call [`configureSubjectRecordAccess(assembly)`](../../../modules/rbac/models/subject/backend/app/api/src/lib/bootstrap.ts)
+before creating managed records. It returns the Subject service. A test of
+a lower module can supply a double with `configureRecordAccess(provider, assembly)`.
+Omitting the assembly configures only the default assembly. Child assemblies
+inherit their parent's provider until they register one of their own.
+Custom readers pass `repository.appAssembly` as the fifth argument to
+`withRecordReadScope`. The shared REST handlers already do this.
 
 Use `this.module` for an entity's outgoing relations and child services in
 its own module. For example, Order can call

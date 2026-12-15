@@ -11,6 +11,8 @@ import {
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 
 export interface IProps {
+  /** The API host can dispatch to its mounted RBAC controller in this request. */
+  request?: (url: URL, init: RequestInit) => Promise<Response>;
   host?: string;
   catchErrors?: boolean;
   tag?: string;
@@ -25,7 +27,7 @@ export interface IProps {
   options?: Partial<NextRequestOptions>;
 }
 
-export type IResult = { ok: true } | undefined;
+export type IResult = { ok: true; public: boolean } | undefined;
 
 export async function action(props: IProps): Promise<IResult> {
   const productionBuild = process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD;
@@ -61,7 +63,9 @@ export async function action(props: IProps): Promise<IResult> {
     },
   };
 
-  const res = await fetch(url, requestOptions);
+  const res = props.request
+    ? await props.request(url, requestOptions)
+    : await fetch(url, requestOptions);
 
   const json = await responsePipe<{ data: IResult }>({
     res,

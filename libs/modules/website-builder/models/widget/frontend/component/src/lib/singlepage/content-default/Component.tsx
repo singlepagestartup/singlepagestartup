@@ -61,12 +61,14 @@ export function Component(props: IComponentPropsExtended) {
               data?.length ? (
                 <div className="flex flex-wrap gap-3">
                   {data
-                    .toSorted((a, b) => a.orderIndex - b.orderIndex)
+                    .slice()
+                    .sort((a, b) => a.orderIndex - b.orderIndex)
                     .map((entity) => (
                       <WidgetsToButtonsArrays
                         key={entity.id}
                         isServer={props.isServer}
                         variant={entity.variant as any}
+                        dataSource="props"
                         data={entity}
                         language={props.language}
                       />
@@ -95,12 +97,14 @@ export function Component(props: IComponentPropsExtended) {
             data?.length ? (
               <div className="grid min-w-0 gap-5 overflow-hidden rounded-3xl [&_img]:w-full [&_img]:rounded-2xl [&_video]:w-full">
                 {data
-                  .toSorted((a, b) => a.orderIndex - b.orderIndex)
+                  .slice()
+                  .sort((a, b) => a.orderIndex - b.orderIndex)
                   .map((entity) => (
                     <WidgetsToFileStorageModuleFiles
                       key={entity.id}
                       isServer={props.isServer}
                       variant={entity.variant as any}
+                      dataSource="props"
                       data={entity}
                       language={props.language}
                     />
@@ -127,12 +131,14 @@ export function Component(props: IComponentPropsExtended) {
             data?.length ? (
               <div className="space-y-8">
                 {data
-                  .toSorted((a, b) => a.orderIndex - b.orderIndex)
+                  .slice()
+                  .sort((a, b) => a.orderIndex - b.orderIndex)
                   .map((entity) => (
                     <WidgetsToSliders
                       key={entity.id}
                       isServer={props.isServer}
                       variant={entity.variant as any}
+                      dataSource="props"
                       data={entity}
                       language={props.language}
                     />
@@ -159,12 +165,14 @@ export function Component(props: IComponentPropsExtended) {
             data?.length ? (
               <div className="grid gap-6 md:grid-cols-2">
                 {data
-                  .toSorted((a, b) => a.orderIndex - b.orderIndex)
+                  .slice()
+                  .sort((a, b) => a.orderIndex - b.orderIndex)
                   .map((entity) => (
                     <WidgetsToFeatures
                       key={entity.id}
                       isServer={props.isServer}
                       variant={entity.variant as any}
+                      dataSource="props"
                       data={entity}
                       language={props.language}
                     />

@@ -2,6 +2,7 @@ import { RBAC_JWT_SECRET, RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../../../service";
+import { Service as Membership } from "../../../../../../../service/startup/social-module/chat/membership";
 import { getHttpErrorType } from "@sps/backend-utils";
 import { api as socialModuleActionApi } from "@sps/social/models/action/sdk/server";
 import { api as socialModuleMessageApi } from "@sps/social/models/message/sdk/server";
@@ -217,44 +218,14 @@ export class Handler {
         socialModuleChatId,
       });
 
-      if (!(await this.isSubjectAdmin(id))) {
-        const socialModuleProfilesToChats =
-          await this.service.modules.social.profilesToChats.find({
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "profileId",
-                    method: "eq",
-                    value: socialModuleProfileId,
-                  },
-                  {
-                    column: "chatId",
-                    method: "eq",
-                    value: socialModuleChatId,
-                  },
-                ],
-              },
-            },
-          });
-
-        if (!socialModuleProfilesToChats?.length) {
-          throw new Error(
-            "Not found error. Requested social-module chat not found",
-          );
-        }
-      }
-
-      const socialModuleChat = await this.service.modules.social.chat.findById({
-        id: socialModuleChatId,
-      });
-
-      if (!socialModuleChat) {
-        throw new Error(
-          "Not found error. Requested social-module chat not found",
-        );
-      }
-
+      const socialModuleChat = await new Membership(this.service).findChat(
+        {
+          subjectId: id,
+          profileId: socialModuleProfileId,
+          chatId: socialModuleChatId,
+        },
+        "delete",
+      );
       await this.cleanupChatRecords({
         socialModuleChatId,
       });
@@ -268,52 +239,5 @@ export class Handler {
       const { status, message, details } = getHttpErrorType(error);
       throw new HTTPException(status, { message, cause: details });
     }
-  }
-
-  protected async isSubjectAdmin(subjectId: string): Promise<boolean> {
-    const subjectsToRoles = await this.service.module.subjectsToRoles.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "subjectId",
-              method: "eq",
-              value: subjectId,
-            },
-          ],
-        },
-      },
-    });
-
-    const roleIds =
-      subjectsToRoles
-        ?.map((subjectToRole) => {
-          return subjectToRole.roleId;
-        })
-        .filter((roleId): roleId is string => Boolean(roleId)) || [];
-
-    if (!roleIds.length) {
-      return false;
-    }
-
-    const roles = await this.service.module.role.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "id",
-              method: "inArray",
-              value: roleIds,
-            },
-          ],
-        },
-      },
-    });
-
-    return Boolean(
-      roles?.find((role) => {
-        return role.slug === "admin";
-      }),
-    );
   }
 }

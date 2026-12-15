@@ -4,12 +4,26 @@ import {
   DatabaseRepository,
   consistencyContext,
   recordAccess,
+  recordReadRequired,
+  recordReadScope,
   trackRepositoryRead,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { route } from "@sps/file-storage/models/file/sdk/model";
-import { Table } from "@sps/file-storage/models/file/backend/repository/database";
-import { and, asc, getTableName, inArray, isNull, sql } from "drizzle-orm";
+import {
+  Table,
+  selectSchema,
+} from "@sps/file-storage/models/file/backend/repository/database";
+import {
+  and,
+  asc,
+  eq,
+  getTableName,
+  inArray,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 
 export type TCommerceReceiptGuard = (
   files: Array<Pick<typeof Table.$inferSelect, "id" | "file">>,
@@ -23,6 +37,37 @@ export class Repository extends DatabaseRepository<typeof Table> {
   }
 
   commerceReceiptGuard?: TCommerceReceiptGuard;
+
+  async metadataById(id: string, privateVariants: string[]) {
+    if (!recordReadRequired()) {
+      return;
+    }
+    await this.trackRead({ and: [{ column: "id", method: "eq", value: id }] });
+    const [file] = await this.db
+      .select()
+      .from(Table)
+      .where(
+        and(
+          eq(Table.id, id),
+          await recordReadScope(route, Table.id),
+          or(this.readScope, inArray(Table.variant, privateVariants)),
+        ),
+      )
+      .limit(1)
+      .execute();
+    if (!file) {
+      return;
+    }
+    if (file.privateDigest != null) {
+      // Only presentation metadata may leave private storage through File detail.
+      const { id, adminTitle, mimeType, variant, createdAt, updatedAt } = file;
+      return { id, adminTitle, mimeType, variant, createdAt, updatedAt };
+    }
+    if (file.file.startsWith("private:")) {
+      return;
+    }
+    return selectSchema.parse(file);
+  }
 
   async withoutCommerceReceipts(files: (typeof Table.$inferSelect)[]) {
     const guard = this.commerceReceiptGuard;
@@ -102,7 +147,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.inTransaction(async () => {
       // The URL contains a preallocated UUID. This insert preserves it instead of generating another ID.
       const [file] = await this.db.insert(Table).values(values).returning();
-      await recordAccess().create(route, file);
+      await recordAccess(this.appAssembly).create(route, file);
       return file;
     });
   }

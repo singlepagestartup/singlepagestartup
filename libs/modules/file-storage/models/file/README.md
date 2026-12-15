@@ -119,12 +119,24 @@ keeps mounted media visible. The global action log never stores protected bytes.
 
 ### Reading file content by ID
 
-The File collection returns IDs, slugs and timestamps. Reading the full
-record requires an HTTP GET Permission for `/api/file-storage/files/<id>`.
-The `GET` and `HEAD` routes at `/api/file-storage/files/<id>/content` check
-the same grant in addition to the permission for the content route. Private
-uploads remain available through their owning Subject operations. The
-`content` SDK sends the caller's credentials and supports cancellation.
+The File collection lists IDs, slugs and timestamps of public-storage
+records. A reader needs an exact HTTP GET Permission for
+`/api/file-storage/files/<id>` to open a record. For a `protected` or
+`publication-protected` upload this response contains only `id`, `adminTitle`
+(the original filename), `mimeType`, `variant`, `createdAt` and `updatedAt`.
+File Storage omits the storage path, checksum and source ID. Private chat,
+order and knowledge files use their owning Subject operations.
+
+The `GET` and `HEAD` routes at `/api/file-storage/files/<id>/content`
+serve files from public storage. They check the File read grant in addition
+to the permission for the content route. The `content` SDK sends the caller's
+credentials and supports cancellation.
+
+The Host forwards private article downloads to
+`/api/rbac/subjects/me/file-storage-module/files/<id>/content`. Assign the
+reader's role to each method separately. Removing the stream grant stops the
+next read even if the reader still has metadata access. To revoke the whole
+attachment, revoke the placement, metadata, GET and HEAD grants together.
 
 The local `/public/...` route checks guest access to every File record that
 points to the requested object. A missing record, a restricted alias or a

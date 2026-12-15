@@ -5,6 +5,7 @@ import {
 } from "../configuration";
 import { type IFilter } from "../query-builder/filters";
 import { FindServiceProps } from "../services/interfaces";
+import type { IAppAssembly } from "../app/bootstrap";
 
 export interface IResourceDescription {
   table: string;
@@ -18,6 +19,7 @@ export interface ITransferable {
 }
 
 interface IDefaultRepository extends ITransferable {
+  appAssembly?: IAppAssembly;
   describe?: () => IResourceDescription;
   /**
    * The model configuration the repository was built from. Exposed so the REST

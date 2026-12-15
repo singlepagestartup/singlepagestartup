@@ -4,16 +4,13 @@
  * When a persisted or display variant changes
  * Then it has an explicit Markdown projection or a documented exclusion
  */
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import ts from "typescript";
-import { content as button } from "@sps/website-builder/models/button/frontend/markdown/src/lib/singlepage/variants";
+import { content as button } from "@sps/website-builder/models/button/frontend/markdown";
 import { variants as buttonVariants } from "@sps/website-builder/models/button/sdk/model";
-import { content as buttonsArray } from "@sps/website-builder/models/buttons-array/frontend/markdown/src/lib/singlepage/variants";
+import { content as buttonsArray } from "@sps/website-builder/models/buttons-array/frontend/markdown";
 import { variants as buttonsArrayVariants } from "@sps/website-builder/models/buttons-array/sdk/model";
-import { content as feature } from "@sps/website-builder/models/feature/frontend/markdown/src/lib/singlepage/variants";
+import { content as feature } from "@sps/website-builder/models/feature/frontend/markdown";
 import { variants as featureVariants } from "@sps/website-builder/models/feature/sdk/model";
-import { content as widget } from "./variants";
+import { content as widget } from "@sps/website-builder/models/widget/frontend/markdown";
 import {
   protectedTextWidgetVariant,
   variants as widgetVariants,
@@ -23,6 +20,12 @@ import type {
   IMarkdownModelOverride,
 } from "@sps/shared-frontend-api";
 
+import {
+  ContentDocument,
+  createContentPolicy,
+  defaultContentLimits,
+} from "@sps/shared-frontend-api/markdown";
+
 interface IModelCoverage {
   model: string;
   sdkVariants: readonly string[];
@@ -30,57 +33,23 @@ interface IModelCoverage {
   exclusions: readonly string[];
 }
 
-const modelsDirectory = resolve(__dirname, "../../../../../..");
+jest.mock("server-only", () => ({}), { virtual: true });
+jest.mock("client-only", () => ({}), { virtual: true });
 
-function componentVariants(model: string, layer: "singlepage" | "startup") {
-  const file = resolve(
-    modelsDirectory,
-    model,
-    "frontend/component/src/lib",
-    layer,
-    "variants.ts",
+function componentVariants(model: string) {
+  const { variants } = jest.requireActual(
+    `@sps/website-builder/models/${model}/frontend/component/src/lib/variants`,
   );
-  const source = ts.createSourceFile(
-    file,
-    readFileSync(file, "utf8"),
-    ts.ScriptTarget.Latest,
-  );
-  for (const statement of source.statements) {
-    if (!ts.isVariableStatement(statement)) {
-      continue;
-    }
-
-    for (const { name, initializer } of statement.declarationList
-      .declarations) {
-      if (!ts.isIdentifier(name) || name.text !== "variants") {
-        continue;
-      }
-
-      if (!initializer || !ts.isObjectLiteralExpression(initializer)) {
-        throw new Error(`Expected an explicit variants registry in ${file}`);
-      }
-
-      return initializer.properties.map(({ name: key }) => {
-        if (key && (ts.isIdentifier(key) || ts.isStringLiteral(key))) {
-          return key.text;
-        }
-        throw new Error(`Expected a named variant in ${file}`);
-      });
-    }
-  }
-  throw new Error(`No variants registry found in ${file}`);
+  return Object.keys(variants);
 }
 
-function startupMarkdownVariants(model: string) {
-  const file = resolve(
-    modelsDirectory,
-    model,
-    "frontend/markdown/src/lib/startup/variants.ts",
-  );
+function disabledVariants(model: string) {
   const { content } = jest.requireActual<{ content: IMarkdownModelOverride }>(
-    file,
+    `@sps/website-builder/models/${model}/frontend/markdown/src/lib/startup/variants`,
   );
-  return content.variants ?? {};
+  return Object.entries(content.variants ?? {}).flatMap(([name, value]) =>
+    value === false ? [name] : [],
+  );
 }
 
 function isDisplayVariant(name: string) {
@@ -124,34 +93,50 @@ const coverage: IModelCoverage[] = [
 it.each(coverage)(
   "accounts for every $model display or saved variant",
   ({ model, sdkVariants, markdown, exclusions }) => {
-    const baseViews = componentVariants(model, "singlepage").filter(
-      isDisplayVariant,
-    );
-    const uncoveredBase = baseViews.filter(
-      (name) => !Object.hasOwn(markdown.variants, name),
-    );
-    expect(uncoveredBase.sort()).toEqual([...exclusions].sort());
-
-    const startup = startupMarkdownVariants(model);
-    const additionalVariants = new Set([
-      ...sdkVariants,
-      ...componentVariants(model, "startup"),
-    ]);
-    const uncoveredAdditional = [...additionalVariants]
-      .filter(isDisplayVariant)
-      .filter((name) => !baseViews.includes(name))
-      .filter((name) => !Object.hasOwn(markdown.variants, name))
-      .filter((name) => !Object.hasOwn(startup, name));
-    expect(uncoveredAdditional).toEqual([]);
+    const names = new Set([...sdkVariants, ...componentVariants(model)]);
+    const excluded = new Set([...exclusions, ...disabledVariants(model)]);
+    for (const name of names) {
+      if (!isDisplayVariant(name)) {
+        continue;
+      }
+      expect({
+        name,
+        published: Object.hasOwn(markdown.variants, name),
+      }).toEqual({
+        name,
+        published: !excluded.has(name),
+      });
+    }
     expect(markdown.variants).not.toHaveProperty("hidden");
   },
 );
 
-/** BDD Scenario: The follow-up section publishes the heading and description. */
-it("projects only the visible follow-up fields", () => {
-  expect(feature.variants["landing-followup"]?.fields).toEqual({
-    title: 2,
-    paragraphs: ["description"],
+it("publishes the follow-up text and localizes the footer link", async () => {
+  const policy = createContentPolicy({
+    "website-builder": { models: { feature, button }, relations: {} },
   });
-  expect(button.variants["footer-link"]).toBe(button.variants.default);
+  const document = new ContentDocument(policy, defaultContentLimits, "/", "en");
+  const followup = await document.blocks("website-builder/models/feature", {
+    id: "10000000-0000-4000-8000-000000000001",
+    variant: "landing-followup",
+    title: { en: "Next steps" },
+    description: { en: "Choose a service." },
+    subtitle: { en: "Internal note" },
+  });
+  expect(followup).toEqual({
+    blocks: [
+      { type: "heading", level: 2, text: "Next steps" },
+      { type: "paragraph", text: "Choose a service." },
+    ],
+  });
+  const footer = await document.blocks("website-builder/models/button", {
+    id: "10000000-0000-4000-8000-000000000002",
+    variant: "footer-link",
+    title: { en: "Services" },
+    description: { en: "Unused caption" },
+    url: "/services",
+  });
+  expect(footer).toEqual({
+    blocks: [{ type: "link", text: "Services", href: "/en/services" }],
+  });
 });

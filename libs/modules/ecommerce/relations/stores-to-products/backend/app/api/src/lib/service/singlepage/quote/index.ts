@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isSupportedOrderType } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/subscription-period/utils";
 import Decimal from "decimal.js";
 import {
   compileTariffFormula,
@@ -7,7 +8,7 @@ import {
 import { SINGLE_UNIT_PER_ORDER_MESSAGE } from "@sps/shared-utils";
 import { offerSettingsSchema } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import {
-  productIntervalAttributes,
+  productSubscriptionInterval,
   type IOfferAttribute,
   type IOfferCatalog,
 } from "../catalog";
@@ -266,8 +267,9 @@ export class Service {
     const primaryProduct = main && catalog.products.get(main.productId);
     if (
       !main ||
+      !primaryProduct ||
       !this.retail(main) ||
-      (primaryProduct?.kind === "service" && !main.settings.standalone)
+      (primaryProduct.kind === "service" && !main.settings.standalone)
     ) {
       throw new Error("Not Found error. Retail offer is unavailable");
     }
@@ -276,12 +278,10 @@ export class Service {
     );
     const attrs = (id: string) => catalog.offerAttributes.get(id) ?? [];
     const services = [...(input.services ?? [])];
-    const intervals =
-      primaryProduct?.type === "subscription"
-        ? productIntervalAttributes(catalog, main.productId)
-        : [];
     const subscriptionInterval =
-      intervals.length === 1 ? intervals[0].text : undefined;
+      primaryProduct.type === "subscription"
+        ? productSubscriptionInterval(catalog, main.productId)
+        : undefined;
     const result: IOfferQuote = {
       offerId: main.id,
       productId: main.productId,
@@ -289,7 +289,7 @@ export class Service {
       currencyId: input.currencyId,
       quantity: input.quantity,
       ...(subscriptionInterval && { subscriptionInterval }),
-      ...(primaryProduct?.singleUnitPerOrder && { singleUnitPerOrder: true }),
+      ...(primaryProduct.singleUnitPerOrder && { singleUnitPerOrder: true }),
       ...(main.settings.walletDeposit === true && { walletDeposit: true }),
       amount: null,
       availableQuantity: null,
@@ -317,7 +317,23 @@ export class Service {
       });
       return this.finalize(result, main.settings.quoteMinutes ?? 15);
     }
-    if (primaryProduct?.singleUnitPerOrder && input.quantity !== 1) {
+    if (!isSupportedOrderType(primaryProduct.type)) {
+      result.issues.push({
+        code: "unsupported_payment_terms",
+        offerId: main.id,
+        message: "Checkout product has unsupported payment terms",
+      });
+    } else if (
+      primaryProduct.type === "subscription" &&
+      !subscriptionInterval
+    ) {
+      result.issues.push({
+        code: "invalid_subscription_interval",
+        offerId: main.id,
+        message: "The subscription needs one supported billing interval",
+      });
+    }
+    if (primaryProduct.singleUnitPerOrder && input.quantity !== 1) {
       result.issues.push({
         code: "single_unit_per_order",
         offerId: main.id,
@@ -910,6 +926,9 @@ export class Service {
             .sort((a, b) => a.offerId.localeCompare(b.offerId)),
           result.issues,
           result.currencyIds,
+          ...(result.subscriptionInterval
+            ? ["subscription", result.subscriptionInterval]
+            : []),
           ...(result.walletDeposit ? ["wallet-deposit"] : []),
           ...(result.workTariff ? [result.workTariff] : []),
           ...(result.workPricing?.mode === "fixed-result"

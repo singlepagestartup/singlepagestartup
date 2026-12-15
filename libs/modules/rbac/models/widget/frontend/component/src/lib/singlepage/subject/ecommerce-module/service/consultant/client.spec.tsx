@@ -2,8 +2,8 @@
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
-import type { IModel as ISubject } from "@sps/rbac/models/subject/sdk/model";
-import { Component } from "./client";
+import { Component } from "./ClientComponent";
+import type { IComponentProps as ISubjectProps } from "@sps/rbac/models/subject/frontend/component";
 import type { IConsultantThreadProps } from "./interface";
 
 const mockMutate = jest.fn();
@@ -33,11 +33,16 @@ jest.mock("./Thread", () => ({
   ),
 }));
 
-const subject = { id: "subject" } as ISubject;
+jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
+  Component: (
+    props: Extract<ISubjectProps, { variant: "authentication-me-default" }>,
+  ) =>
+    props.children?.({ data: { id: "guest" } as never, authenticated: false }),
+}));
 
 beforeEach(() => mockMutate.mockReset());
 
-it("starts once on open and selects the returned support discussion in place", async () => {
+it("starts once for a guest and selects the returned support discussion in place", async () => {
   mockMutate
     .mockResolvedValueOnce({
       conversation: { chatId: "chat", threadId: "consultation" },
@@ -55,13 +60,13 @@ it("starts once on open and selects the returned support discussion in place", a
 
   render(
     <StrictMode>
-      <Component language="en" subject={subject} />
+      <Component language="en" />
     </StrictMode>,
   );
   await screen.findByText("consultation");
   expect(mockMutate).toHaveBeenCalledTimes(1);
   expect(mockMutate).toHaveBeenLastCalledWith({
-    id: "subject",
+    id: "guest",
     data: {
       operation: "dialog",
       turn: { kind: "start", language: "en", operationKey: expect.any(String) },
@@ -72,7 +77,7 @@ it("starts once on open and selects the returned support discussion in place", a
   await screen.findByText("support");
   expect(screen.queryByText("consultation")).toBeNull();
   expect(mockMutate).toHaveBeenLastCalledWith({
-    id: "subject",
+    id: "guest",
     data: {
       operation: "dialog",
       turn: {
@@ -89,7 +94,7 @@ it("starts once on open and selects the returned support discussion in place", a
   fireEvent.click(screen.getByRole("button", { name: "Send brief" }));
   await waitFor(() =>
     expect(mockMutate).toHaveBeenLastCalledWith({
-      id: "subject",
+      id: "guest",
       data: {
         operation: "dialog",
         turn: {
@@ -110,7 +115,7 @@ it("retries a failed start with the same operation key", async () => {
   mockMutate.mockResolvedValueOnce({
     conversation: { chatId: "chat", threadId: "consultation" },
   });
-  render(<Component language="en" subject={subject} />);
+  render(<Component language="en" />);
   fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
   await screen.findByText("consultation");
   expect(mockMutate.mock.calls[1]).toEqual(mockMutate.mock.calls[0]);

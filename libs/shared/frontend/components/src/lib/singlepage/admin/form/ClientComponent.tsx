@@ -12,6 +12,7 @@ import { IComponentPropsExtended, IComponentProps } from "./interface";
 import { UseFormReturn } from "react-hook-form";
 import { ReactNode } from "react";
 import { cn } from "@sps/shared-frontend-client-utils";
+import { PublicReadCheckbox } from "./PublicReadCheckbox";
 
 export function Component<M extends { id: string }, V>(
   props: IComponentPropsExtended<M, V, IComponentProps<M, V>> & {
@@ -47,7 +48,12 @@ export function Component<M extends { id: string }, V>(
           <CardContent className="flex flex-col gap-6 pb-10">
             {props.children}
           </CardContent>
-          <CardFooter>
+          <CardFooter className="flex-wrap gap-4">
+            <PublicReadCheckbox
+              language={props.language}
+              id={props.id ?? props.data?.id}
+              disabled={props.status === "pending"}
+            />
             <Button
               variant="primary"
               onClick={props.form.handleSubmit(props.onSubmit)}

@@ -1,4 +1,4 @@
-import { Table as Role } from "@sps/rbac/models/role/backend/repository/database";
+import { Repository as RoleRepository } from "@sps/rbac/models/role/backend/app/api/src/lib/repository";
 import { sql, eq } from "drizzle-orm";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
@@ -15,15 +15,8 @@ export class Repository extends DatabaseRepository<typeof Table> {
   protected override async selectDumpRecords(
     rows: (typeof Table.$inferSelect)[],
   ) {
-    const personal = new Set(
-      (
-        await this.db
-          .select({ id: Role.id })
-          .from(Role)
-          .where(eq(Role.variant, "personal"))
-      ).map((row) => row.id),
-    );
-    return rows.filter((row) => !personal.has(row.roleId));
+    const localRoles = await RoleRepository.installationRoleIds(this.db);
+    return rows.filter((row) => !localRoles.has(row.roleId));
   }
 
   withSubjectGrantTransaction<T>(

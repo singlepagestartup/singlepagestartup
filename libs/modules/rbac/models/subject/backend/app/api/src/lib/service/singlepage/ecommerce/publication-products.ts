@@ -59,22 +59,50 @@ export class Service {
     return this.roles(scope, productIds);
   }
 
-  /** Finds the original roles for removing exact grants, even for unlinked products. */
+  /** A profile link may have been removed since the product was sold. */
   async revocationRoles(productIds: readonly string[]) {
-    if (!productIds.length) {
-      return [];
+    const assignments = await this.productRoleAssignments(productIds);
+    if (assignments.size !== productIds.length) {
+      throw new Error("Conflict error. Publication product role is ambiguous");
     }
-    const roles = await this.subject.module.role.find(
-      inIds(
-        "slug",
-        productIds.map((id) => this.roleSlug(id)),
-        {
+    return [...assignments.values()].map(({ roleId }) => roleId);
+  }
+
+  private async productRoleAssignments(productIds: readonly string[]) {
+    const result = new Map<string, { roleId: string; variant: string }>();
+    if (!productIds.length) {
+      return result;
+    }
+    const assignments = await this.productRoles.find(
+      inIds("ecommerceModuleProductId", productIds),
+    );
+    if (!assignments.length) {
+      return result;
+    }
+    const roleIds = assignments.map(({ roleId }) => roleId);
+    const [roles, roleAssignments] = await Promise.all([
+      this.subject.module.role.find(
+        inIds("id", roleIds, {
           variant: "default",
           availableOnRegistration: false,
-        },
+        }),
       ),
-    );
-    return roles.map(({ id }) => id);
+      this.productRoles.find(inIds("roleId", roleIds)),
+    ]);
+    const eligible = new Set(roles.map(({ id }) => id));
+    for (const assignment of assignments) {
+      const { roleId, ecommerceModuleProductId } = assignment;
+      if (
+        eligible.has(roleId) &&
+        assignments.filter(
+          (row) => row.ecommerceModuleProductId === ecommerceModuleProductId,
+        ).length === 1 &&
+        roleAssignments.filter((row) => row.roleId === roleId).length === 1
+      ) {
+        result.set(ecommerceModuleProductId, assignment);
+      }
+    }
+    return result;
   }
 
   protected async roles(scope: IProfileScope, productIds: readonly string[]) {
@@ -91,15 +119,7 @@ export class Service {
       this.subject.module.subjectsToEcommerceModuleProducts.find(
         inIds(productId, productIds, { variant: "owner" }),
       ),
-      this.productRoles.find(inIds(productId, productIds)),
-    ]);
-    if (!assignments.length) {
-      return result;
-    }
-    const roleIds = assignments.map(({ roleId }) => roleId);
-    const [roles, roleAssignments] = await Promise.all([
-      this.subject.module.role.find(inIds("id", roleIds)),
-      this.productRoles.find(inIds("roleId", roleIds)),
+      this.productRoleAssignments(productIds),
     ]);
     for (const product of products) {
       if (
@@ -112,29 +132,18 @@ export class Service {
       const productOwners = owners.filter(
         (link) => link[productId] === product.id,
       );
-      const links = assignments.filter(
-        (link) => link[productId] === product.id,
-      );
+      const assignment = assignments.get(product.id);
       if (
         authors.length !== 1 ||
         authors[0].profileId !== scope.profileId ||
         productOwners.length !== 1 ||
         productOwners[0].subjectId !== scope.subjectId ||
-        links.length !== 1 ||
-        links[0].variant !==
+        assignment?.variant !==
           (product.type === "one_off" ? "permanent" : "default")
       ) {
         continue;
       }
-      const role = roles.find(({ id }) => id === links[0].roleId);
-      if (
-        role?.slug === this.roleSlug(product.id) &&
-        role.variant === "default" &&
-        role.availableOnRegistration === false &&
-        roleAssignments.filter((link) => link.roleId === role.id).length === 1
-      ) {
-        result.set(product.id, role.id);
-      }
+      result.set(product.id, assignment.roleId);
     }
     return result;
   }

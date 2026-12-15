@@ -68,15 +68,14 @@ explicit port. The path and query parameters remain in the redirect.
 `skipProxyUrlNormalize` prevents Next from rewriting loopback hosts in the
 outgoing Location header; a login on `127.0.0.1` keeps the same cookie origin.
 
-The public `[language]/[[...url]]` page keeps `generateStaticParams()` empty in development and
-production. With `dynamicParams = true`, the Host page reader resolves each
-requested URL on demand and caches its HTML with ISR. Its layout reads the locale
-from route parameters. Admin has a separate request-rendered route. Current-user
-controls load through their client readers and do not personalize cached HTML.
-Expanding every page mask across user-owned entities
-can exceed Next's fixed 5 MiB development static-path cache and repeat that
-expensive enumeration on each request. The URL enumeration API remains available
-for explicit consumers such as the sitemap.
+The public `[language]/[[...url]]` page renders HTML on request. Leave
+`generateStaticParams` unset. Returning an empty array asks Next.js to
+prerender each path on first use, which conflicts with the uncached permission
+checks for nested records. The one-hour `revalidate` setting applies to eligible
+data reads. Each record still passes through API authorization before the API
+can reuse a public response. The layout reads the locale from route parameters.
+Current-user controls load through client readers. Admin has a separate route.
+The sitemap can enumerate URLs through the URL enumeration API.
 
 ## Markdown negotiation and shared caches
 
@@ -97,7 +96,8 @@ response modifier that supports appending header values. [Traefik Headers middle
 If the ingress has a shared cache, bypass lookup and storage for a document
 request whose `Accept` header contains `text/markdown`, matching case-insensitively.
 Forward `Accept` intact so Host still evaluates the media preferences. This keeps
-cached HTML from satisfying a Markdown request and leaves Next.js ISR in place.
+cached HTML from satisfying a Markdown request. Respect the origin's private
+and no-store directives for HTML as well.
 [Next.js CDN caching guide](https://nextjs.org/docs/app/guides/cdn-caching)
 
 Check one public document through the ingress with both requests. Verify that

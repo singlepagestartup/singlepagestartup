@@ -36,6 +36,7 @@ export function configureHostRouting(
 }
 
 export interface IApp extends IModuleApp<Apps> {
+  readonly legacyPublicLists: boolean;
   configureRouting(
     modules: Record<string, Pick<IDefaultApp, "describeRoutes">>,
     contentRegistries?: Readonly<Record<string, IContentModule>>,
@@ -44,6 +45,9 @@ export interface IApp extends IModuleApp<Apps> {
 
 @injectable()
 export class App extends ModuleApp<Apps> implements IApp {
+  // Host list and count routes were public before record permissions.
+  readonly legacyPublicLists = true;
+
   constructor(
     @inject(DI.IExceptionFilter) exceptionFilter: IExceptionFilter,
     @inject(DI.IAppAssembly)

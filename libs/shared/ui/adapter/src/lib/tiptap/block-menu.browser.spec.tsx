@@ -1,4 +1,10 @@
 /** @jest-environment jsdom */
+/**
+ * BDD Suite: TipTap block menu.
+ * Given: an editor configured with optional block actions.
+ * When: a writer opens the menu, selects a block or inserts a photo.
+ * Then: the editor keeps the intended insertion point and offers only enabled actions.
+ */
 import "@testing-library/jest-dom";
 import {
   act,

@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Order support access.
+ * Given: a paid order with a buyer and a current store owner.
+ * When: a participant opens the chat or retries a message.
+ * Then: the same thread and transcript remain available only to eligible participants.
+ */
 import type { Service as Subject } from "../../index";
 import { Service } from "./support";
 

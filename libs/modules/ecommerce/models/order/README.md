@@ -3,8 +3,11 @@
 ## Purpose
 
 Orders store cart and checkout information, including status and metadata.
-The cart quantity counts primary line quantities. Attached service lines do not
-increase the badge; a service bought as its own primary line still counts.
+The cart badge sums quantities on primary lines, including standalone services
+and older lines without a selected offer. Each primary line whose selected
+offer has `settings.walletDeposit === true` counts once. For example, a deposit
+of 500.25 RUB and two products give a badge of 3. Checkout still charges
+50,025 kopecks for that deposit. Attached services add nothing to the badge.
 
 ## Fields
 

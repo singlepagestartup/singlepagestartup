@@ -9,6 +9,12 @@ import {
 import type { Service as Subject } from "../../index";
 import { criteria, inIds } from "../../ecommerce/customer-work/utils";
 
+interface IProfileChatScope {
+  subjectId: string;
+  profileId: string;
+  chatId: string;
+}
+
 interface IInvitation {
   chatId: string;
   subjectId: string;
@@ -19,6 +25,53 @@ interface IInvitation {
 
 export class Service {
   constructor(protected readonly subject: Subject) {}
+
+  protected async isMember({ profileId, chatId }: IProfileChatScope) {
+    const links = await this.subject.modules.social.profilesToChats.find(
+      criteria({ profileId, chatId }),
+    );
+    return Boolean(links?.length);
+  }
+
+  async findChat(input: IProfileChatScope, operation: "read" | "delete") {
+    const admin = await this.subject.socialModuleChatLifecycleIsSubjectAdmin({
+      subjectId: input.subjectId,
+    });
+    if (!admin && !(await this.isMember(input))) {
+      if (operation === "read") {
+        throw new Error(
+          "Permission error. Requested profile cannot access this chat",
+        );
+      }
+      throw new Error(
+        "Not found error. Requested social-module chat not found",
+      );
+    }
+
+    const chat = await this.subject.modules.social.chat.findById({
+      id: input.chatId,
+    });
+    if (!chat) {
+      throw new Error(
+        "Not found error. Requested social-module chat not found",
+      );
+    }
+    return chat;
+  }
+
+  async assertProfileCanAccessChat(input: IProfileChatScope) {
+    if (await this.isMember(input)) {
+      return;
+    }
+    const admin = await this.subject.socialModuleChatLifecycleIsSubjectAdmin({
+      subjectId: input.subjectId,
+    });
+    if (!admin) {
+      throw new Error(
+        "Authorization error. Requested social-module chat does not belong to profile",
+      );
+    }
+  }
 
   async invite(input: IInvitation) {
     const { chatId, subjectId, agentSubjectId, history } = input;

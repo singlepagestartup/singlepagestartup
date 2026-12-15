@@ -2,6 +2,7 @@ import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../../../../../../../service";
+import { Service as Membership } from "../../../../../../../../../../../service/startup/social-module/chat/membership";
 import { Service as ChatAttachments } from "../../../../../../../../../../../service/startup/social-module/chat/attachments";
 import { getHttpErrorType } from "@sps/backend-utils";
 import { Service as KnowledgeService } from "@sps/knowledge/backend/app/api/src/lib/service";
@@ -57,10 +58,10 @@ export class Handler {
         throw new Error("Validation error. transcript is required");
       }
 
-      await this.assertProfileCanAccessChat({
+      await new Membership(this.service).assertProfileCanAccessChat({
         subjectId,
-        socialModuleProfileId,
-        socialModuleChatId,
+        profileId: socialModuleProfileId,
+        chatId: socialModuleChatId,
       });
       await this.assertProfileCanUseSkill({
         socialModuleProfileId,
@@ -218,44 +219,6 @@ export class Handler {
     return value;
   }
 
-  private async assertProfileCanAccessChat(props: {
-    subjectId: string;
-    socialModuleProfileId: string;
-    socialModuleChatId: string;
-  }) {
-    const socialModuleProfilesToChats =
-      await this.service.modules.social.profilesToChats.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "profileId",
-                method: "eq",
-                value: props.socialModuleProfileId,
-              },
-              {
-                column: "chatId",
-                method: "eq",
-                value: props.socialModuleChatId,
-              },
-            ],
-          },
-        },
-      });
-
-    if (socialModuleProfilesToChats?.length) {
-      return;
-    }
-
-    if (await this.isSubjectAdmin(props.subjectId)) {
-      return;
-    }
-
-    throw new Error(
-      "Authorization error. Requested social-module chat does not belong to profile",
-    );
-  }
-
   private async assertProfileCanUseSkill(props: {
     socialModuleProfileId: string;
     socialModuleSkillId: string;
@@ -322,46 +285,6 @@ export class Handler {
         knowledgeModuleSourceId: props.knowledgeModuleSourceId,
       },
     });
-  }
-
-  private async isSubjectAdmin(subjectId: string): Promise<boolean> {
-    const subjectsToRoles = await this.service.module.subjectsToRoles.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "subjectId",
-              method: "eq",
-              value: subjectId,
-            },
-          ],
-        },
-      },
-    });
-    const roleIds =
-      subjectsToRoles
-        ?.map((subjectToRole) => subjectToRole.roleId)
-        .filter((roleId): roleId is string => Boolean(roleId)) || [];
-
-    if (!roleIds.length) {
-      return false;
-    }
-
-    const roles = await this.service.module.role.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "id",
-              method: "inArray",
-              value: roleIds,
-            },
-          ],
-        },
-      },
-    });
-
-    return Boolean(roles?.find((role) => role.slug === "admin"));
   }
 
   private resolveModelSlug(props: { skill: any; requested?: string }) {

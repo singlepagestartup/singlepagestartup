@@ -241,6 +241,24 @@ describe("Given: rbac social message create author relation", () => {
     mockFileStorageFileCreate.mockResolvedValue({});
   });
 
+  it("rejects an outsider before reading the message or storing its files", async () => {
+    const service = createService();
+    service.modules.social.profilesToChats.find.mockResolvedValue([]);
+    service.socialModuleChatLifecycleIsSubjectAdmin = jest
+      .fn()
+      .mockResolvedValue(false);
+    const context = createContext([]);
+
+    await expect(
+      new Handler(service).execute(context, jest.fn()),
+    ).rejects.toThrow(
+      "Requested social-module chat does not belong to profile",
+    );
+    expect(context.req.formData).not.toHaveBeenCalled();
+    expect(mockFileStorageFileCreate).not.toHaveBeenCalled();
+    expect(mockSocialModuleMessageCreate).not.toHaveBeenCalled();
+  });
+
   it("uses human support without starting a workflow or dispatching an AI reaction", async () => {
     const service = createService();
     const context = createContext([]);

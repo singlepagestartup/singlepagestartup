@@ -55,7 +55,7 @@ export interface IRepositoryConfiguration {
   Table: PgTableWithColumns<any>;
   insertSchema: ZodObject<any>;
   selectSchema: ZodObject<any>;
-  /** Enable per-record grants and the metadata-only REST collection contract. */
+  /** Issue initial GET grants for newly published records and restrict public exports. */
   recordRoute?: string;
   /** Applies a model-specific projection to responses. */
   outputSchema?: ZodObject<any>;

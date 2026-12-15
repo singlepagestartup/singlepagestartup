@@ -1,0 +1,9 @@
+{
+  "id": "54600f0e-edd8-4b81-8f89-31bcb55b9a9d",
+  "createdAt": "2026-12-15T13:19:03.407Z",
+  "updatedAt": "2026-12-15T13:19:03.407Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/host/metadata-to-file-storage-module-files/count"
+}

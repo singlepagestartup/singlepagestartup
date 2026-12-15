@@ -1,0 +1,9 @@
+{
+  "id": "369d4809-1293-4f95-9ef4-8b9e7d928af4",
+  "createdAt": "2026-12-15T13:19:03.407Z",
+  "updatedAt": "2026-12-15T13:19:03.407Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/host/pages"
+}

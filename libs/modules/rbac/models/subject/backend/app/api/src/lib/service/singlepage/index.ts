@@ -4,6 +4,8 @@ import { createService as createExecutionTransactions } from "@sps/rbac/relation
 import { createService as createWorkParticipants } from "@sps/rbac/relations/subjects-to-executions/backend/app/api/src/lib/bootstrap";
 import { WorkPayment } from "./billing/work-payment";
 import { Service as ProtectedContent } from "../startup/protected-content";
+import { Service as RecordAccess } from "../startup/record-access";
+import { Service as RecordPermissionsMigration } from "../startup/record-permissions-migration";
 import { Service as ProtectedFile } from "../startup/protected-file";
 import { createModule } from "../module";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
@@ -212,6 +214,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get protectedContent() {
     return new ProtectedContent(this);
+  }
+
+  get recordAccess() {
+    return new RecordAccess(this);
+  }
+
+  get recordPermissionsMigration() {
+    return new RecordPermissionsMigration(this);
   }
 
   get protectedFile() {

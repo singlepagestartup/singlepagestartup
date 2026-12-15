@@ -1,3 +1,4 @@
+import { route as recordRoute } from "@sps/host/relations/pages-to-layouts/sdk/model";
 import {
   Configuration as ParentConfiguration,
   type ISeedResult,
@@ -31,6 +32,7 @@ export class Configuration extends ParentConfiguration {
     super({
       repository: {
         type: "database",
+        recordRoute,
         Table: Table,
         insertSchema,
         selectSchema,

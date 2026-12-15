@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Host private media requests.
+ * Given: a private file target and the visitor's session.
+ * When: the browser requests metadata or a byte range.
+ * Then: Host forwards only the required credentials and preserves range and denial responses.
+ */
 import { NextRequest } from "next/server";
 import { GET, HEAD } from "./route";
 
@@ -41,6 +47,7 @@ it("relays a partial response without buffering it or forwarding other credentia
   const req = request({
     headers: {
       Range: "bytes=4-6",
+      "Sec-Fetch-Dest": "video",
       "If-Range": '"sample"',
       Authorization: "Bearer user-header",
       "X-RBAC-SECRET-KEY": "user-header",
@@ -70,6 +77,7 @@ it("relays a partial response without buffering it or forwarding other credentia
     target: ["files", fileId],
     accessToken: "fixture.jwt",
     method: "GET",
+    destination: "video",
     range: "bytes=4-6",
     ifRange: '"sample"',
     signal: req.signal,

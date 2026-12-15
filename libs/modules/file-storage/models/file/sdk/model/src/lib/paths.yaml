@@ -74,8 +74,12 @@ paths:
     get:
       tags:
         - "file-storage-file"
-      summary: Get by ID
-      description: Retrieve a specific entity by its ID
+      summary: Read file metadata by ID
+      description: |
+        An exact GET permission controls this record. For protected and
+        publication-protected files the response contains only id, adminTitle
+        (the filename), mimeType, variant, createdAt and updatedAt. The Subject
+        content route checks a separate permission for each download or HEAD request.
       parameters:
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/middleware/no-cache.yaml"

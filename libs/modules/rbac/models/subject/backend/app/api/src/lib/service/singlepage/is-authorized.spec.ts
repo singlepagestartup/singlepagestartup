@@ -26,14 +26,24 @@ import { join } from "node:path";
 import { Hono } from "hono";
 import { JwtTokenExpired } from "hono/utils/jwt/types";
 import {
+  consistencyContext,
+  registerRecordRoute,
+  resourceIdentity,
   ParseQueryMiddleware,
   type FindServiceProps,
 } from "@sps/shared-backend-api";
+import { ConsistencyStore } from "@sps/providers-db/consistency";
 import { verify } from "hono/jwt";
 import { Service as PermissionService } from "@sps/rbac/models/permission/backend/app/api/src/lib/service";
 import { dataDirectory as roleDataDirectory } from "@sps/rbac/models/role/backend/repository/database";
-import { dataDirectory as permissionDataDirectory } from "@sps/rbac/models/permission/backend/repository/database";
-import { dataDirectory as rolesToPermissionsDataDirectory } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
+import {
+  dataDirectory as permissionDataDirectory,
+  Table as Permission,
+} from "@sps/rbac/models/permission/backend/repository/database";
+import {
+  dataDirectory as rolesToPermissionsDataDirectory,
+  Table as RoleGrant,
+} from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
 import { Service } from "./is-authorized";
 import { Controller as SubjectTransactionsController } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/controller";
 import { Controller as TransactionCurrenciesController } from "@sps/billing/relations/transactions-to-currencies/backend/app/api/src/lib/controller";
@@ -80,6 +90,114 @@ function createSubjectRepository(subject?: Record<string, unknown> | null) {
 }
 
 describe("Given: injected RBAC services", () => {
+  it("uses runtime invalidation only on the matching guest GET and validates nested reads against PostgreSQL", async () => {
+    const collection = "/api/test/public-cache";
+    registerRecordRoute(collection);
+    const path = collection + "/1bd9d29b-038c-47dd-9c4a-9b18f1737098";
+    const permission = createPermissionService({
+      permission: { id: "p", path },
+    });
+    const links = { find: jest.fn().mockResolvedValue([]) };
+    const service = new Service(createSubjectRepository() as any, {
+      permission,
+      rolesToPermissions: links as any,
+      subjectsToRoles: { find: jest.fn() } as any,
+    });
+    const props = {
+      permission: { type: "HTTP" as const, method: "GET", route: path },
+      authorization: {},
+    };
+    const resources = [
+      resourceIdentity(Permission),
+      resourceIdentity(RoleGrant),
+    ];
+    const versions = { [resources[0]]: "1", [resources[1]]: "1" };
+    const validate = jest
+      .spyOn(ConsistencyStore.prototype, "versions")
+      .mockImplementation(async () => versions);
+    const read = (allowPublicCache?: string, current = true) =>
+      consistencyContext.run(
+        {
+          allowPublicCache,
+          isCurrent: () => current,
+          complete: true,
+          dependencies: new Map(Object.entries(versions)),
+          resources: new Set(resources),
+          isCovered: async () => true,
+        },
+        () => service.execute(props),
+      );
+    try {
+      await expect(read(path, false)).resolves.toEqual({
+        ok: true,
+        public: true,
+      });
+      expect(links.find).toHaveBeenCalledTimes(1);
+      links.find.mockClear();
+      await expect(read()).resolves.toEqual({ ok: true, public: true });
+      expect(links.find).toHaveBeenCalledTimes(1);
+      await expect(read(path)).resolves.toEqual({ ok: true, public: true });
+      expect(validate).not.toHaveBeenCalled();
+      await expect(read(collection)).resolves.toEqual({
+        ok: true,
+        public: true,
+      });
+      expect(validate).toHaveBeenCalledTimes(1);
+      await expect(read()).resolves.toEqual({ ok: true, public: true });
+      expect(validate).toHaveBeenCalledTimes(2);
+      expect(links.find).toHaveBeenCalledTimes(1);
+      versions[resources[1]] = "2";
+      links.find.mockResolvedValue([{ roleId: "member" }]);
+      await expect(read(path, false)).rejects.toThrow("Permission error");
+      expect(validate).toHaveBeenCalledTimes(3);
+      await expect(service.execute(props)).rejects.toThrow("Permission error");
+      expect(links.find).toHaveBeenCalledTimes(3);
+    } finally {
+      validate.mockRestore();
+    }
+  });
+  it("publishes an exact role GET independently of the list and rechecks every role binding", async () => {
+    const collection = "/api/rbac/roles";
+    registerRecordRoute(collection);
+    const path = collection + "/1bd9d29b-038c-47dd-9c4a-9b18f1737098";
+    const permission = createPermissionService({
+      permission: { id: "record", path },
+    });
+    const policy = jest.spyOn(permission, "isSensitiveRoute");
+    const bindings = { find: jest.fn().mockResolvedValue([]) };
+    const memberships = { find: jest.fn().mockResolvedValue([]) };
+    const service = new Service(createSubjectRepository() as any, {
+      permission,
+      rolesToPermissions: bindings as any,
+      subjectsToRoles: memberships as any,
+    });
+    const read = (route: string, token?: string) =>
+      service.execute({
+        permission: { route, method: "GET", type: "HTTP" },
+        authorization: { value: token },
+      });
+    await expect(read(path)).resolves.toEqual({ ok: true, public: true });
+    expect(policy).not.toHaveBeenCalled();
+    bindings.find.mockResolvedValue([{ roleId: "reader" }]);
+    await expect(read(path)).rejects.toThrow("Permission error");
+    await expect(read(path, "role-test")).rejects.toThrow("Permission error");
+    memberships.find.mockResolvedValue([{ roleId: "reader" }]);
+    await expect(read(path, "role-test")).resolves.toEqual({
+      ok: true,
+      public: false,
+    });
+    memberships.find.mockResolvedValue([]);
+    await expect(read(path, "role-test")).rejects.toThrow("Permission error");
+    bindings.find.mockResolvedValue([]);
+    for (const route of [collection, collection + "/count"]) {
+      jest.mocked(permission.resolveByRoute).mockResolvedValue({
+        permission: { id: "legacy", path: route } as any,
+        permissionsToBillingModuleCurrencies: [],
+      });
+      await expect(read(route)).rejects.toThrow("Permission error");
+    }
+    expect(policy).toHaveBeenCalledTimes(2);
+  });
   /**
    * BDD Scenario
    * Given: a route resolves to a permission with no role relations.
@@ -108,7 +226,7 @@ describe("Given: injected RBAC services", () => {
         permission: { route: "/public-route", method: "GET", type: "HTTP" },
         authorization: {},
       }),
-    ).resolves.toEqual({ ok: true });
+    ).resolves.toEqual({ ok: true, public: true });
     expect(permissionService.find).not.toHaveBeenCalled();
     expect(rolesToPermissionsService.find).toHaveBeenCalledTimes(1);
     expect(rolesToPermissionsService.find).toHaveBeenCalledWith({
@@ -168,7 +286,7 @@ describe("Given: injected RBAC services", () => {
         },
         authorization: { value: "subject-jwt-for-service-test" },
       }),
-    ).resolves.toEqual({ ok: true });
+    ).resolves.toEqual({ ok: true, public: false });
     expect(subjectsToRolesService.find).toHaveBeenCalledWith({
       params: {
         filters: {
@@ -313,7 +431,7 @@ describe("Given: a role-less permission on a sensitive route", () => {
         },
         authorization: { value: "jwt-admin" },
       }),
-    ).resolves.toEqual({ ok: true });
+    ).resolves.toEqual({ ok: true, public: false });
   });
 
   /**
@@ -404,7 +522,7 @@ describe("Given: a role-less permission on a sensitive route", () => {
         permission: { route: "/api/rbac/roles", method: "GET", type: "HTTP" },
         authorization: {},
       }),
-    ).resolves.toEqual({ ok: true });
+    ).resolves.toEqual({ ok: true, public: true });
   });
 });
 
@@ -508,7 +626,7 @@ describe("Given: a request that carries a subject token", () => {
         }),
         "jwt-access",
       ),
-    ).resolves.toEqual({ ok: true });
+    ).resolves.toEqual({ ok: true, public: false });
 
     (verify as jest.Mock).mockResolvedValueOnce({
       iat: Math.floor(Date.now() / 1000),
@@ -526,7 +644,7 @@ describe("Given: a request that carries a subject token", () => {
         }),
         "jwt-untyped",
       ),
-    ).resolves.toEqual({ ok: true });
+    ).resolves.toEqual({ ok: true, public: false });
   });
 
   /**
@@ -585,6 +703,7 @@ describe("Given: a request that carries a subject token", () => {
 
     await expect(authorize(service, "jwt-logout")).resolves.toEqual({
       ok: true,
+      public: false,
     });
 
     subjectRepository.findFirstByField.mockResolvedValue({
@@ -616,11 +735,19 @@ describe("framework RBAC snapshots", () => {
   const roles = readSeed<{ id: string; slug: string }>(roleDataDirectory);
   const admin = roles.find((role) => role.slug === "admin");
 
+  it("does not grant GET by ID through a record mask", () => {
+    const masks = permissions.filter(
+      (row) =>
+        row.method === "GET" &&
+        /^\/api\/[^/]+\/[^/]+\/(?:\[[^/]+\]|:uuid|\*)$/.test(row.path),
+    );
+    expect(masks.map((row) => row.path)).toEqual([]);
+  });
+
   it.each([
     "/api/ecommerce/orders",
     "/api/ecommerce/orders-to-products",
     "/api/ecommerce/orders-to-products/count",
-    "/api/ecommerce/orders-to-products/[ecommerce.orders-to-products.id]",
     "/api/ecommerce/orders-to-products/[ecommerce.orders-to-products.id]/total",
     "/api/social/messages/count",
     "/api/notification/templates/count",
@@ -697,7 +824,7 @@ describe("roleless Chat access", () => {
         authorization: {},
       });
       if (allowed) {
-        await expect(check).resolves.toEqual({ ok: true });
+        await expect(check).resolves.toEqual({ ok: true, public: true });
       } else {
         await expect(check).rejects.toThrow("Permission error.");
       }
@@ -760,7 +887,7 @@ it("keeps an ordinary Subject–Identity record grant out of provider associatio
 
   await expect(
     canRead("/00000000-0000-4000-8000-000000000448"),
-  ).resolves.toEqual({ ok: true });
+  ).resolves.toEqual({ ok: true, public: false });
   await expect(canRead("/admin-records?limit=1")).rejects.toThrow(
     "Permission error.",
   );
@@ -912,8 +1039,11 @@ describe.each([
           permission: { type: "HTTP", method, route },
           authorization: { value: actorRole ? "jwt-" + actor : undefined },
         });
-        if (allowed) await expect(check).resolves.toEqual({ ok: true });
-        else await expect(check).rejects.toThrow("Permission error.");
+        if (allowed) {
+          await expect(check).resolves.toEqual({ ok: true, public: false });
+        } else {
+          await expect(check).rejects.toThrow("Permission error.");
+        }
       }
     },
   );
@@ -977,7 +1107,7 @@ describe("catalogue write permissions", () => {
           authorization: { value: actorRole ? `jwt-${actor}` : undefined },
         });
         if (allowed) {
-          await expect(check).resolves.toEqual({ ok: true });
+          await expect(check).resolves.toEqual({ ok: true, public: false });
         } else {
           await expect(check).rejects.toThrow("Permission error.");
         }
@@ -1085,7 +1215,7 @@ describe("catalogue write permissions", () => {
           permission: { type: "HTTP", method, route },
           authorization: { value: "catalogue-admin-allowed-jwt" },
         }),
-      ).resolves.toEqual({ ok: true });
+      ).resolves.toEqual({ ok: true, public: false });
     }
   });
 });
@@ -1114,7 +1244,7 @@ it("leaves provider webhook notifications outside the central operator-only poli
       },
       authorization: {},
     }),
-  ).resolves.toEqual({ ok: true });
+  ).resolves.toEqual({ ok: true, public: true });
   expect(permissionService.resolveByRoute).toHaveBeenCalledWith({
     permission: {
       type: "HTTP",

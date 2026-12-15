@@ -7,12 +7,7 @@ export function Component(props: IComponentPropsExtended) {
       {props.widgets}
       {props.loading && (
         <p role="status" className="text-sm text-muted-foreground">
-          {ru ? "Проверяем доступ к файлам…" : "Checking file access…"}
-        </p>
-      )}
-      {props.error && (
-        <p role="alert" className="text-sm text-muted-foreground">
-          {ru ? "Не удалось загрузить файлы" : "Files could not be loaded"}
+          {ru ? "Проверяем доступ…" : "Checking access…"}
         </p>
       )}
       {props.files}

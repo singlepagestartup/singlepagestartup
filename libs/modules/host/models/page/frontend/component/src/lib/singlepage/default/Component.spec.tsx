@@ -15,6 +15,7 @@ const layoutWidgetProps = jest.fn();
 const slotReads = jest.fn();
 const widgetReads = jest.fn();
 const widgetProps = jest.fn();
+const pageWidgetProps = jest.fn();
 const links = {
   default: [
     { id: "header-link", layoutId: "layout-id", widgetId: "header-widget" },
@@ -92,6 +93,7 @@ jest.mock("@sps/host/relations/pages-to-widgets/frontend/component", () => ({
         ],
       });
     }
+    pageWidgetProps(props);
     if (props.data.id === "content-link")
       return <article>Page content</article>;
 
@@ -116,6 +118,7 @@ beforeEach(() => {
     slotReads,
     widgetReads,
     widgetProps,
+    pageWidgetProps,
   ])
     spy.mockClear();
 });
@@ -149,6 +152,14 @@ it.each([true, false])(
       ["footer-widget"],
     ]);
     expect(slotReads).toHaveBeenCalledTimes(2);
+    for (const [call] of [
+      ...layoutProps.mock.calls,
+      ...layoutLinkProps.mock.calls,
+      ...layoutWidgetProps.mock.calls,
+      ...pageWidgetProps.mock.calls,
+      ...widgetProps.mock.calls,
+    ])
+      expect(call.dataSource).toBe("props");
     for (const [call] of [
       ...layoutProps.mock.calls,
       ...layoutLinkProps.mock.calls,

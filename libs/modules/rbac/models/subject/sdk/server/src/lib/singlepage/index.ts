@@ -64,7 +64,6 @@ import {
 } from "./ecommerce-module/catalog";
 import {
   blogArticlePrivateFiles,
-  blogArticlePrivateFilePlacements,
   blogArticlePrivateFileChange,
   type IProps as IBlogArticlePrivateFilesProps,
   type IChangeProps as IBlogArticlePrivateFileChangeProps,
@@ -836,7 +835,6 @@ export const api = {
   permissionDefaults,
   hostCacheRevalidate,
   blogArticlePrivateFiles,
-  blogArticlePrivateFilePlacements,
   blogArticlePrivateFileChange,
   blogModuleArticleCreate,
   ecommerceModuleOrderFreezeSubscriptionPeriod,

@@ -12,6 +12,8 @@ const mockChatModels = jest.fn();
 const mockSubjectsToSocialModuleProfilesFind = jest.fn();
 const mockSocialModuleProfileFindById = jest.fn();
 
+jest.mock("@sps/providers-kv", () => ({ Provider: jest.fn() }));
+
 jest.mock("@sps/shared-backend-api", () => ({
   ...jest.requireActual("@sps/shared-backend-api"),
   withConsistencySnapshot: (read: () => Promise<unknown>) => read(),
@@ -87,6 +89,33 @@ async function requestCatalog(subjectId?: string) {
   });
 }
 
+it("runs publication deletion only for the authenticated Subject in the path", async () => {
+  const subjectId = "953d7800-7492-42fa-96b2-0cdf07729bdf";
+  const profileId = "522f3c45-1e1e-4d38-acad-872f8abe7c9c";
+  const articleId = "aac22def-781e-4162-9aba-39a2323fb6f5";
+  const remove = jest.fn().mockResolvedValue({ id: articleId });
+  const app = createApp({
+    isAuthorizedService: { getSubjectId: async () => subjectId },
+    authenticationMe: async () => ({ authenticated: true }),
+    authorPublications: { delete: remove },
+  });
+  const path = `/${subjectId}/social-module/profiles/${profileId}/publications/${articleId}`;
+  const method = "DELETE";
+  const headers = await createHeaders(subjectId);
+  expect((await app.request(path, { method })).status).toBe(401);
+  const mismatch = await app.request(path.replace(subjectId, profileId), {
+    method,
+    headers,
+  });
+  expect(mismatch.status).toBe(401);
+  expect(remove).not.toHaveBeenCalled();
+  const result = await app.request(path, { method, headers });
+  expect(result.status).toBe(200);
+  expect(result.headers.get("cache-control")).toContain("no-store");
+  expect(await result.json()).toEqual({ data: { id: articleId } });
+  expect(remove).toHaveBeenCalledWith({ subjectId, profileId, articleId });
+});
+
 describe("Given: the OpenRouter model catalog route of a chat", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -136,6 +165,7 @@ describe("Given: the OpenRouter model catalog route of a chat", () => {
       expect(res.headers.get("cache-control")).toContain("no-store");
       expect(await res.json()).toEqual({ data: { "member-profile": true } });
       expect(assertChatAccess).toHaveBeenCalledWith({
+        viewerProfileId: "profile-owned",
         subjectId: "subject-owner",
         chatId: "chat-1",
         threadId: "thread-1",
@@ -207,6 +237,7 @@ describe("Given: the OpenRouter model catalog route of a chat", () => {
     expect(await response.json()).toEqual({ data: { active: false } });
     expect(checkThread).toHaveBeenCalledWith(thread);
     expect(assertChatAccess).toHaveBeenCalledWith({
+      viewerProfileId: "profile-owned",
       subjectId: "subject-owner",
       chatId: "chat-1",
       threadId: "thread-1",
@@ -216,7 +247,7 @@ describe("Given: the OpenRouter model catalog route of a chat", () => {
 
   it("persists a customer's favorites with read access to the order chat", async () => {
     const assertChatAccess = jest.fn().mockResolvedValue(undefined);
-    let savedValue: string | undefined;
+    let savedValue: string | null = null;
     const kv = {
       get: jest.fn(async () => savedValue),
       set: jest.fn(async ({ value }: { value: string }) => {
@@ -268,6 +299,7 @@ describe("Given: the OpenRouter model catalog route of a chat", () => {
         expect.objectContaining({ key: "subject-owner" }),
       );
       expect(assertChatAccess).toHaveBeenCalledWith({
+        viewerProfileId: "profile-owned",
         subjectId: "subject-owner",
         chatId: "chat-1",
         edit: false,
@@ -401,6 +433,63 @@ describe.each([
   });
 });
 
+const storeId = "15a00e14-8fc7-4720-a368-d1f051130e35";
+const operationKey = "f008f910-9cfd-4995-9dbe-62169b8a19b5";
+describe.each([
+  {
+    path: "/buyer/ecommerce-module/stores/primary/conversations",
+    command: {
+      operation: "dialog",
+      turn: { kind: "start", language: "en", operationKey },
+    },
+  },
+  {
+    path: `/buyer/stores/${storeId}/customer-work`,
+    command: {
+      operation: "add",
+      operationKey,
+      storeId,
+      productId: "cdcb7b47-a9bc-4ac7-a2d9-fa64f42f8160",
+      offerId: "f4b655f5-dbd6-4911-9104-5c0ffcde82f8",
+      selection: { quantity: 1 },
+    },
+  },
+])("Buyer session $path", ({ path, command }) => {
+  it("accepts a guest's own session and rejects missing, mismatched and revoked tokens", async () => {
+    const execute = jest.fn().mockResolvedValue({});
+    const getSubjectId = jest.fn().mockResolvedValue("buyer");
+    const app = createApp({
+      isAuthorizedService: { getSubjectId },
+      storefront: { execute },
+      customerWork: { execute },
+    });
+
+    async function request(subjectId?: string) {
+      return app.request(path, {
+        method: "POST",
+        headers: {
+          ...(await createHeaders(subjectId)),
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(command),
+      });
+    }
+
+    expect((await request()).ok).toBe(false);
+    expect((await request("other")).status).toBe(401);
+    getSubjectId.mockRejectedValueOnce(
+      new Error("Authentication error. Token revoked"),
+    );
+    expect((await request("buyer")).status).toBe(401);
+    expect(execute).not.toHaveBeenCalled();
+
+    const response = await request("buyer");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(execute).toHaveBeenCalledWith("buyer", command, expect.anything());
+  });
+});
+
 const checkoutSubjectId = "subject-owner";
 
 describe.each([
@@ -445,13 +534,13 @@ describe.each([
     return createApp(service).request(route, { method: "POST", headers, body });
   }
 
-  it.each([
+  it.each<{ name: string; headers: Record<string, string> }>([
     { name: "no credential", headers: {} },
     {
       name: "only the operator secret",
       headers: { "X-RBAC-SECRET-KEY": "test-rbac-secret-key" },
     },
-  ] as const)(
+  ])(
     "When: the client sends $name Then: refuses checkout before the handler",
     async ({ headers }) => {
       const service = createService();

@@ -1,7 +1,3 @@
-import type { IModel as IProduct } from "@sps/ecommerce/models/product/sdk/model";
-import type { IModel as IStore } from "@sps/ecommerce/models/store/sdk/model";
-import type { IModel as IOffer } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
-
 import type { IModel } from "@sps/rbac/models/widget/sdk/model";
 import type {
   IComponentProps as IParent,
@@ -20,10 +16,3 @@ export interface IComponentPropsExtended extends IParentExtended<
   typeof variant,
   IComponentProps
 > {}
-
-export interface IBookingProps {
-  language: string;
-  ecommerceModuleProduct: IProduct;
-  ecommerceModuleStore: IStore;
-  ecommerceModuleOfferId: IOffer["id"];
-}

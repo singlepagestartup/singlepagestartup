@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Private media and publication access
+ * Given stored content and scoped roles or chat memberships
+ * When a reader requests metadata, content or a byte range
+ * Then the response reflects the grants and associations at request time.
+ */
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, exists } from "drizzle-orm";
 import { signJwt } from "@sps/backend-utils";
@@ -33,17 +39,6 @@ import { getApiUrl, getRequiredEnv } from "../issue-152/test-utils/env";
 interface IRecordService {
   findById(input: { id: string }): Promise<unknown>;
   delete(input: { id: string }): Promise<unknown>;
-}
-
-interface IChatPost {
-  id: string;
-  attachments: unknown[];
-  privateAttachments: Array<{
-    id: string;
-    name: string;
-    mimeType: string;
-    source: string;
-  }>;
 }
 
 const filesRoute = "/api/file-storage/files";
@@ -135,15 +130,19 @@ async function expectPrivateDenial(
 }
 
 function fixtures() {
-  const subject = createService(createAppAssembly());
+  const assembly = createAppAssembly();
+  const subject = createService(assembly);
   subject.configureRoleRevocation();
   // The local fixtures and the API process each own a service assembly.
-  configureRecordAccess({
-    create: (route, row) =>
-      subject.repository.issueRecordPermissions([`${route}/${row.id}`]),
-    remove: (path) => subject.repository.removeRecordPermissions([path]),
-    visibility: () => subject.repository.recordVisibility(),
-  });
+  configureRecordAccess(
+    {
+      create: (route, row) =>
+        subject.repository.issueRecordPermissions([`${route}/${row.id}`]),
+      remove: (path) => subject.repository.removeRecordPermissions([path]),
+      visibility: () => subject.repository.recordVisibility(),
+    },
+    assembly,
+  );
   const { identity, role, subjectsToIdentities, subjectsToRoles } =
     subject.module;
   const { permission, rolesToPermissions } = role.module;
@@ -443,7 +442,7 @@ it("serves one protected File UUID to two members and applies each role and meth
   );
 
   for (const [key, status] of [
-    [operatorHeaders(), 404],
+    [operatorHeaders(), 200],
     [first.headers, 403],
   ] as const) {
     await expectStatus(`${filesRoute}/${target.id}`, status, { headers: key });
@@ -488,20 +487,12 @@ it("serves one protected File UUID to two members and applies each role and meth
   await expectPrivate(path, second.headers);
 });
 
-it("stores a scoped Social message upload privately and checks current group membership on each request", async () => {
+async function chatUpload() {
   const { subject, actor, newRole, assignRole, grant, uploadFixture } =
     fixtures();
   const { social, broadcast } = subject.modules;
   const author = await actor("chat-author");
-  const reader = await actor("chat-reader");
-  const outsider = await actor("chat-outsider");
   const chat = trackRow(
-    social.chat,
-    await social.chat.create({
-      data: { slug: randomUUID(), variant: "default" },
-    }),
-  );
-  const otherChat = trackRow(
     social.chat,
     await social.chat.create({
       data: { slug: randomUUID(), variant: "default" },
@@ -539,21 +530,12 @@ it("stores a scoped Social message upload privately and checks current group mem
       await social.profilesToChats.create({ data: { profileId, chatId } }),
     );
   const authorProfile = await profileFor(author.id);
-  const readerProfile = await profileFor(reader.id);
   await join(authorProfile, chat.id);
-  await join(await profileFor(outsider.id), otherChat.id);
 
   const postPath = `/api/rbac/subjects/${author.id}/social-module/profiles/${authorProfile}/chats/${chat.id}/threads/${thread.id}/messages`;
   const postingRole = await newRole();
   await grant("POST", postPath, postingRole.id);
   await assignRole(author.id, postingRole.id);
-  const readerPath = `/api/rbac/subjects/${reader.id}/social-module/profiles/${readerProfile}/chats/${chat.id}`;
-  const timeline = `${readerPath}/threads/${thread.id}/messages`;
-  const readingRole = await newRole();
-  await grant("GET", timeline, readingRole.id);
-  await grant("GET", `${readerPath}/messages`, readingRole.id);
-  await assignRole(reader.id, readingRole.id);
-
   const sourceSystemId = `issue-489-${randomUUID()}`;
   const { name, file } = uploadFixture();
   const deliveryChannel = only("slug", "rbac-social-message-delivery");
@@ -648,34 +630,129 @@ it("stores a scoped Social message upload privately and checks current group mem
   });
 
   // At publication the author is the sole member, so no other account receives a notice.
-  const form = new FormData();
-  form.set(
-    "data",
-    JSON.stringify({ description: "Private group upload", sourceSystemId }),
-  );
-  form.append("files", file);
-  const posted = await expectStatus(postPath, 200, {
-    method: "POST",
-    headers: author.headers,
-    body: form,
-  });
-  const { data: message } = JSON.parse(posted.body) as { data: IChatPost };
+  const message =
+    await subjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate(
+      {
+        host: getApiUrl(),
+        id: author.id,
+        socialModuleProfileId: authorProfile,
+        socialModuleChatId: chat.id,
+        socialModuleThreadId: thread.id,
+        options: { headers: author.headers },
+        data: {
+          description: "Private group upload",
+          sourceSystemId,
+          files: [file],
+        },
+      },
+    );
   expect(message.attachments).toEqual([]);
   expect(message.privateAttachments).toEqual([
     { id: expect.any(String), name, mimeType: "image/png", source: "chat" },
   ]);
-  const { id } = message.privateAttachments[0];
-  expect(
-    await social.messagesToFileStorageModuleFiles.find(
-      only("messageId", message.id),
-    ),
-  ).toEqual([
+  const [attachment] = message.privateAttachments ?? [];
+  if (!attachment) {
+    throw new Error("Missing private chat attachment");
+  }
+  const { id } = attachment;
+  const placements = await social.messagesToFileStorageModuleFiles.find(
+    only("messageId", message.id),
+  );
+  expect(placements).toEqual([
     expect.objectContaining({
       fileStorageModuleFileId: id,
       variant: "chat-attachment",
     }),
   ]);
   const path = contentPath(id);
+  const expectHistory = async (chatPath: string, headers: HeadersInit) => {
+    const timeline = `${chatPath}/threads/${thread.id}/messages`;
+    const index = `${timeline}?populate=attachment-index`;
+    const routes = [timeline, `${chatPath}/messages`, index];
+    for (const route of routes) {
+      const response = await expectStatus(route, 200, { headers });
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      const { data } = JSON.parse(response.body);
+      expect(data).toEqual([
+        expect.objectContaining({
+          id: message.id,
+          privateAttachments: message.privateAttachments,
+        }),
+      ]);
+      if (route === index) {
+        expect(data[0]).not.toHaveProperty("description");
+      } else {
+        expect(data[0].description).toBe(message.description);
+      }
+      expect(response.body).not.toContain(digest);
+      expect(response.body).not.toContain(`private:${id}`);
+    }
+    return routes;
+  };
+  return {
+    subject,
+    actor,
+    newRole,
+    assignRole,
+    grant,
+    profileFor,
+    join,
+    social,
+    author,
+    chat,
+    thread,
+    name,
+    expectHistory,
+    message,
+    placement: placements[0],
+    id,
+    path,
+  };
+}
+
+async function expectPrivateRange(path: string, headers: HeadersInit) {
+  const partial = await request(path, { headers });
+  expect(partial.status).toBe(206);
+  expect(partial.headers.get("cache-control")).toBe("private, no-store");
+  expect(partial.headers.get("content-range")).toBe(`bytes 0-7/${png.length}`);
+  expect(Buffer.from(await partial.arrayBuffer())).toEqual(png.subarray(0, 8));
+}
+
+it("stores a scoped Social message upload privately and checks current group membership on each request", async () => {
+  const {
+    actor,
+    newRole,
+    assignRole,
+    grant,
+    profileFor,
+    join,
+    social,
+    author,
+    chat,
+    thread,
+    name,
+    expectHistory,
+    placement,
+    id,
+    path,
+  } = await chatUpload();
+  const reader = await actor("chat-reader");
+  const outsider = await actor("chat-outsider");
+  const readerProfile = await profileFor(reader.id);
+  const otherChat = trackRow(
+    social.chat,
+    await social.chat.create({
+      data: { slug: randomUUID(), variant: "default" },
+    }),
+  );
+  await join(await profileFor(outsider.id), otherChat.id);
+  const readerPath = `/api/rbac/subjects/${reader.id}/social-module/profiles/${readerProfile}/chats/${chat.id}`;
+  const timeline = `${readerPath}/threads/${thread.id}/messages`;
+  const readingRole = await newRole();
+  await grant("GET", timeline, readingRole.id);
+  await grant("GET", `${readerPath}/messages`, readingRole.id);
+  await assignRole(reader.id, readingRole.id);
+
   const unrelatedRole = await newRole();
   await grant("GET", path, unrelatedRole.id);
   await assignRole(outsider.id, unrelatedRole.id);
@@ -683,26 +760,11 @@ it("stores a scoped Social message upload privately and checks current group mem
   await expectPrivate(path, author.headers);
   await expectPrivateDenial(path, 404, reader.headers);
   const membership = await join(readerProfile, chat.id);
-  for (const route of [
-    timeline,
-    `${readerPath}/messages`,
-    `${timeline}?populate=attachment-index`,
-  ]) {
-    const response = await expectStatus(route, 200, {
-      headers: reader.headers,
-    });
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(JSON.parse(response.body).data).toEqual([
-      expect.objectContaining({
-        id: message.id,
-        privateAttachments: message.privateAttachments,
-      }),
-    ]);
-    expect(response.body).not.toContain(digest);
-    expect(response.body).not.toContain(`private:${id}`);
-  }
+  await expectHistory(readerPath, reader.headers);
   await expectPrivate(path, reader.headers);
   await expectPrivate(path, reader.headers, "HEAD");
+  const seek = { ...reader.headers, Range: "bytes=0-7" };
+  await expectPrivateRange(path, seek);
   await expectPrivateDenial(path, 404, outsider.headers);
   await expectPrivateDenial(path, 401);
   await expectPrivateDenial(contentPath(id, author.id), 404, author.headers);
@@ -710,6 +772,10 @@ it("stores a scoped Social message upload privately and checks current group mem
     headers: operatorHeaders(),
   });
   await expectStatus(`/public/${FILE_STORAGE_FOLDER}/${id}`, 404);
+  await expectStatus(`/public/private:${id}`, 404);
+  for (const method of ["GET", "HEAD"]) {
+    await expectStatus(`${filesRoute}/${id}/content`, 404, { method });
+  }
 
   await removeRow(social.profilesToChats, membership.id);
   const revoked = await request(timeline, { headers: reader.headers });
@@ -717,9 +783,74 @@ it("stores a scoped Social message upload privately and checks current group mem
   expect(await revoked.text()).not.toContain(name);
   await expectPrivateDenial(path, 404, reader.headers);
   await expectPrivateDenial(path, 404, reader.headers, "HEAD");
+  await expectPrivateDenial(path, 404, seek);
   await expectPrivate(path, author.headers);
   await join(readerProfile, chat.id);
   await expectPrivate(path, reader.headers);
+  await removeRow(social.messagesToFileStorageModuleFiles, placement.id);
+  await expectPrivateDenial(path, 404, author.headers);
+  await expectPrivateDenial(path, 404, seek);
+});
+
+it("lets a root administrator read an ordinary chat and its files without joining or editing it until the role is revoked", async () => {
+  const {
+    subject,
+    actor,
+    assignRole,
+    profileFor,
+    social,
+    chat,
+    expectHistory,
+    name,
+    message,
+    path,
+  } = await chatUpload();
+  const { role, subjectsToRoles } = subject.module;
+  const [adminRole] = await role.find(only("slug", "admin"));
+  const admin = await actor("chat-admin");
+  const grant = await assignRole(admin.id, adminRole.id);
+  const adminProfile = await profileFor(admin.id);
+  const adminPath = `/api/rbac/subjects/${admin.id}/social-module/profiles/${adminProfile}/chats/${chat.id}`;
+  const options = { headers: admin.headers };
+  const membership = () =>
+    social.profilesToChats.find(only("profileId", adminProfile));
+  expect(await membership()).toEqual([]);
+  expect(await subject.isAuthorizedService.hasRootPermission(admin.id)).toBe(
+    true,
+  );
+  await expectStatus(adminPath, 200, options);
+  await expect(
+    subjectApi.socialModuleProfileFindByIdChatFindByIdMessageUpdate({
+      host: getApiUrl(),
+      id: admin.id,
+      socialModuleProfileId: adminProfile,
+      socialModuleChatId: chat.id,
+      socialModuleMessageId: message.id,
+      data: { description: "Observer edit" },
+      options,
+    }),
+  ).rejects.toMatchObject({ status: 404 });
+  const routes = await expectHistory(adminPath, admin.headers);
+  await expectPrivate(path, admin.headers);
+  await expectPrivate(path, admin.headers, "HEAD");
+  const seek = { ...admin.headers, Range: "bytes=0-7" };
+  await expectPrivateRange(path, seek);
+  expect(await membership()).toEqual([]);
+
+  await removeRow(subjectsToRoles, grant.id);
+  expect(await subject.isAuthorizedService.hasRootPermission(admin.id)).toBe(
+    false,
+  );
+  for (const route of routes) {
+    const response = await request(route, options);
+    expect([401, 403, 404]).toContain(response.status);
+    const body = await response.text();
+    expect(body).not.toContain(name);
+    expect(body).not.toContain(message.id);
+  }
+  await expectPrivateDenial(path, 404, admin.headers);
+  await expectPrivateDenial(path, 404, admin.headers, "HEAD");
+  await expectPrivateDenial(path, 404, seek);
 });
 
 it("lets an active Blog administrator manage private files and exact read permissions for each lesson", async () => {
@@ -956,9 +1087,13 @@ it("lets an active Blog administrator manage private files and exact read permis
       }),
     ]);
     await expectStoredGrants(id, [readerRole.id]);
-    await expectStatus(`${filesRoute}/${id}`, 404, {
+    const response = await expectStatus(filesRoute + "/" + id, 200, {
       headers: operatorHeaders(),
     });
+    const metadata = JSON.parse(response.body).data;
+    expect(metadata.id).toBe(id);
+    expect(metadata).not.toHaveProperty("file");
+    expect(metadata).not.toHaveProperty("privateDigest");
     await expectStatus(`${filesRoute}/${id}/content`, 404, {
       headers: operatorHeaders(),
     });

@@ -1,5 +1,31 @@
 import type { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
 
+export const SUPPORTED_ORDER_INTERVALS = [
+  "minute",
+  "hour",
+  "day",
+  "week",
+  "four_weeks",
+  "month",
+  "year",
+] as const;
+
+export type IOrderInterval = (typeof SUPPORTED_ORDER_INTERVALS)[number];
+
+export function isSupportedOrderInterval(
+  value: string,
+): value is IOrderInterval {
+  return (SUPPORTED_ORDER_INTERVALS as readonly string[]).includes(value);
+}
+
+export const SUPPORTED_ORDER_TYPES = ["one_off", "subscription"] as const;
+
+export type IOrderType = (typeof SUPPORTED_ORDER_TYPES)[number];
+
+export function isSupportedOrderType(value: string): value is IOrderType {
+  return (SUPPORTED_ORDER_TYPES as readonly string[]).includes(value);
+}
+
 export function intervalEnd(startsAt: Date, interval: string): Date {
   const end = new Date(startsAt);
   if (!Number.isFinite(end.getTime()))

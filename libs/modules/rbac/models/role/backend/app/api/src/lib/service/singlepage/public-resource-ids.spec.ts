@@ -5,13 +5,12 @@ function fixture() {
   const dependencies = {
     permission: {
       find: jest.fn(),
-      isSensitiveRoute: jest.fn(async () => false),
     },
     rolesToPermissions: { find: jest.fn(async () => []) },
   };
   return { dependencies, service: new Service(dependencies as any) };
 }
-it("selects only exact roleless GET resource grants and respects the owner's sensitive-route policy", async () => {
+it("selects only exact roleless GET resource grants", async () => {
   const { dependencies, service } = fixture();
   dependencies.permission.find.mockResolvedValue([
     { id: "public", variant: "hidden", path: "/api/custom/items/" + first },
@@ -26,8 +25,17 @@ it("selects only exact roleless GET resource grants and respects the owner's sen
   expect(await service.execute({ resource: "/api/custom/items" })).toEqual([
     first,
   ]);
-  dependencies.permission.isSensitiveRoute.mockResolvedValue(true);
-  expect(await service.execute({ resource: "/api/custom/items" })).toEqual([]);
+});
+it("discovers an explicitly published role without granting access to the collection", async () => {
+  const { dependencies, service } = fixture();
+  dependencies.permission.find.mockResolvedValue([
+    { id: "list", path: "/api/rbac/roles" },
+    { id: "role", path: "/api/rbac/roles/" + first },
+    { id: "count", path: "/api/rbac/roles/count" },
+  ]);
+  expect(await service.execute({ resource: "/api/rbac/roles" })).toEqual([
+    first,
+  ]);
 });
 it("paginates permission candidates and every role binding before publishing an ID", async () => {
   const { dependencies, service } = fixture();

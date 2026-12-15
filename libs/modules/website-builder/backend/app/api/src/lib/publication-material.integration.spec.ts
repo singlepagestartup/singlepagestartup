@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Publication material replacement.
+ * Given: a publication with linked material records and placements.
+ * When: the author replaces the material.
+ * Then: each owned record and link gets an access path, and shared material blocks replacement.
+ */
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import type { PgTableWithColumns } from "drizzle-orm/pg-core";
@@ -28,13 +34,17 @@ afterAll(async () => {
 });
 
 it("lists every material record and relation for exact access and replaces only the owned graph", async () => {
-  configureRecordAccess({
-    create: jest.fn(),
-    remove: jest.fn(),
-    visibility: async () => () => undefined,
-  });
+  const assembly = createAppAssembly();
+  configureRecordAccess(
+    {
+      create: jest.fn(),
+      remove: jest.fn(),
+      visibility: async () => () => undefined,
+    },
+    assembly,
+  );
   const db = getDrizzle({});
-  const services = createServices(createAppAssembly());
+  const services = createServices(assembly);
   const abort = new Error("Roll back publication material fixtures");
   const fileId = randomUUID();
   const publicFileId = randomUUID();
@@ -195,6 +205,21 @@ it("lists every material record and relation for exact access and replaces only 
         services.widget.publicationMaterial(widgets[0]),
       ).resolves.toEqual(materials[0]);
 
+      const [feature] = await services.widgetsToFeatures.find({
+        params: {
+          filters: {
+            and: [{ column: "widgetId", method: "eq", value: widgets[1] }],
+          },
+        },
+      });
+      const sharedFeature = await services.widgetsToFeatures.create({
+        data: { widgetId: publicWidget.id, featureId: feature.featureId },
+      });
+      await expect(
+        services.widget.publicationRecordPaths(widgets[1]),
+      ).rejects.toThrow("invalid association");
+      await services.widgetsToFeatures.delete({ id: sharedFeature.id });
+
       const [slider] = await transaction
         .select()
         .from(WidgetSlider)
@@ -205,9 +230,6 @@ it("lists every material record and relation for exact access and replaces only 
       await expect(
         services.widgetsToSliders.findById({ id: alias.id }),
       ).resolves.toMatchObject({ id: alias.id });
-      await expect(
-        services.widget.publicationRecordPaths(widgets[0]),
-      ).rejects.toThrow("invalid association");
       await expect(
         services.widget.publicationMaterial(widgets[0]),
       ).rejects.toThrow("invalid association");

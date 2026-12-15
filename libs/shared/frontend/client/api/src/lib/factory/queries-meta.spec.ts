@@ -68,7 +68,7 @@ describe("factory query meta.topics derivation", () => {
     expect(options.meta.topics).toEqual(["ecommerce.orders"]);
   });
 
-  it("drops inactive content reads and rechecks access on focus or reconnect", () => {
+  it("drops inactive reads on every model and rechecks access on focus or reconnect", () => {
     const api = factory<{ id: string }>({
       host: "http://api.test",
       queryClient: new QueryClient(),
@@ -78,6 +78,7 @@ describe("factory query meta.topics derivation", () => {
       api.find(),
       api.count(),
       api.findById({ id: ORDER_ID }),
+      makeApi().find(),
     ]) {
       expect(options).toMatchObject({
         gcTime: 0,
@@ -86,7 +87,6 @@ describe("factory query meta.topics derivation", () => {
         refetchOnReconnect: true,
       });
     }
-    expect(makeApi().find()).not.toHaveProperty("gcTime");
   });
 
   it("isolates metadata caches from hydrated records while retaining topics and host", () => {

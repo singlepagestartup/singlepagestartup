@@ -1,4 +1,10 @@
 /** @jest-environment jsdom */
+/**
+ * BDD Suite: Private article attachments.
+ * Given: a saved article and a selected role.
+ * When: an administrator uploads a file or changes the role's access.
+ * Then: the change applies to the selected file and a denied refresh clears its name.
+ */
 import {
   fireEvent,
   render,

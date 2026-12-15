@@ -14,16 +14,23 @@ interface ICaptureStatus {
   rowArgs: Buffer | null;
   hasTruncate: boolean;
   uuidColumns: string[];
+  textIndexes: string[][];
 }
 
 function hasCurrentTriggers(row: ICaptureStatus) {
   if (!row.registered || !row.rowArgs || !row.hasTruncate) {
     return false;
   }
-  // pg_trigger stores the capture function's JSON argument as a null-terminated string.
+  // pg_trigger stores each JSON argument as a null-terminated string.
   // PostgreSQL can return UUID columns in a different order after ALTER TABLE.
   try {
-    const argument = row.rowArgs.subarray(0, -1).toString("utf8");
+    const [argument, indexes] = row.rowArgs.toString("utf8").split("\0");
+    if (
+      JSON.stringify(JSON.parse(indexes || "[]")) !==
+      JSON.stringify(row.textIndexes)
+    ) {
+      return false;
+    }
     const columns: unknown = JSON.parse(argument);
     if (!Array.isArray(columns) || columns.length !== row.uuidColumns.length) {
       return false;
@@ -40,6 +47,12 @@ export async function findMissingCapture(
   catalog: ICaptureResource[],
   options: { includeRegistered?: boolean } = {},
 ) {
+  // Older providers safely track the entire collection for text predicates.
+  const [provider] =
+    await sql`SELECT to_regprocedure('sps_consistency.text_indexes(regclass)') IS NOT NULL AS indexed`;
+  const indexes = provider.indexed
+    ? sql`sps_consistency.text_indexes(to_regclass(d.resource))`
+    : sql`'[]'::jsonb`;
   const statuses = await sql<ICaptureStatus[]>`
     WITH declared AS (
       SELECT * FROM jsonb_to_recordset(${JSON.stringify(catalog)}::text::jsonb)
@@ -61,6 +74,7 @@ export async function findMissingCapture(
         )
       ) IS TRUE AS registered,
       rows.tgargs AS "rowArgs", trunc.oid IS NOT NULL AS "hasTruncate",
+      ${indexes} AS "textIndexes",
       ARRAY(
         SELECT attname::text FROM pg_attribute WHERE attrelid = to_regclass(d.resource)
           AND atttypid = 'uuid'::regtype AND attnum > 0 AND NOT attisdropped
@@ -69,7 +83,7 @@ export async function findMissingCapture(
     LEFT JOIN sps_consistency.resource r USING (resource)
     -- pg_trigger.tgtype 29 is AFTER INSERT/UPDATE/DELETE FOR EACH ROW.
     LEFT JOIN pg_trigger rows ON rows.tgrelid = to_regclass(d.resource)
-      AND rows.tgname = 'sps_consistency_rows' AND rows.tgtype = 29 AND rows.tgnargs = 1
+      AND rows.tgname = 'sps_consistency_rows' AND rows.tgtype = 29 AND rows.tgnargs IN (1,2)
       AND rows.tgenabled IN ('O','A') AND rows.tgfoid = to_regprocedure('sps_consistency.capture()')
     -- Type 32 is AFTER TRUNCATE FOR EACH STATEMENT.
     LEFT JOIN pg_trigger trunc ON trunc.tgrelid = to_regclass(d.resource)

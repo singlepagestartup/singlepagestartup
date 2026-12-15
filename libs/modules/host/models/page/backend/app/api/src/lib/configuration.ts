@@ -1,3 +1,4 @@
+import { route as recordRoute } from "@sps/host/models/page/sdk/model";
 import { createHash } from "node:crypto";
 import { Configuration as ParentConfiguration } from "@sps/shared-backend-api";
 import {
@@ -14,6 +15,7 @@ export class Configuration extends ParentConfiguration {
     super({
       repository: {
         type: "database",
+        recordRoute,
         Table: Table,
         insertSchema,
         selectSchema,

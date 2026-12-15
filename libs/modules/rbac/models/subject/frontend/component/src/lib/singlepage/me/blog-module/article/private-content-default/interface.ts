@@ -7,10 +7,13 @@ export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
   blogModuleArticle: IBlogModuleArticle;
 }
+export interface IClientProps extends IComponentProps {
+  /** Guest-readable placements already present on the cached page. */
+  renderedIds?: string[];
+}
 export interface IComponentPropsExtended {
   language: string;
   loading: boolean;
-  error: boolean;
   files: ReactNode;
   widgets: ReactNode;
 }

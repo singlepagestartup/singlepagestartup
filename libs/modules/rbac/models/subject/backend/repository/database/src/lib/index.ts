@@ -9,6 +9,8 @@ const privateSubjectState = {
 } as const;
 export const insertSchema = createInsertSchema(Table).omit(privateSubjectState);
 export const selectSchema = createSelectSchema(Table).omit(privateSubjectState);
+/** The session service needs the revocation mark. Record readers do not. */
+export const outputSchema = selectSchema.omit({ tokensValidAfter: true });
 export type ISelectSchema = Omit<
   typeof Table.$inferSelect,
   keyof typeof privateSubjectState

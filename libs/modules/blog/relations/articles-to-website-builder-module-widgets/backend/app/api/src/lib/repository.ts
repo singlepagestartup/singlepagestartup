@@ -31,16 +31,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
     });
   }
 
-  privatePlacementsForWidget(widgetId: string) {
+  placementsForWidget(widgetId: string) {
     return this.find({
       params: {
         filters: {
           and: [
-            {
-              column: "variant",
-              method: "eq",
-              value: privateArticleWidgetPlacementVariant,
-            },
             {
               column: "websiteBuilderModuleWidgetId",
               method: "eq",

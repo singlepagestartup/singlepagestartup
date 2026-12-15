@@ -2,6 +2,7 @@
 
 import { cn } from "@sps/shared-frontend-client-utils";
 import { Button, Form } from "@sps/shared-ui-shadcn";
+import { PublicReadCheckbox } from "@sps/shared-frontend-components/singlepage/admin/form/PublicReadCheckbox";
 import { FormRelations } from "./relations";
 import { Save } from "lucide-react";
 import { IComponentProps, IComponentPropsExtended } from "./interface";
@@ -70,7 +71,14 @@ export function Component<M extends { id: string }, V>(
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex-1 overflow-y-auto px-6 py-6">{body}</div>
 
-            <footer className="flex items-center justify-end gap-3 border-t border-border bg-white p-6">
+            <footer className="flex flex-col items-stretch justify-end gap-4 border-t border-border bg-white p-6 sm:flex-row sm:items-center">
+              {props.onSubmit ? (
+                <PublicReadCheckbox
+                  language={props.language}
+                  id={props.id ?? props.data?.id}
+                  disabled={props.status === "pending"}
+                />
+              ) : null}
               <Button
                 type="button"
                 variant="primary"
@@ -80,13 +88,14 @@ export function Component<M extends { id: string }, V>(
                     : undefined
                 }
                 disabled={props.status === "pending"}
-                className={
+                className={cn(
+                  "sm:w-auto",
                   props.status === "success"
                     ? "bg-green-500 hover:bg-green-500/90"
                     : props.status === "error"
                       ? "bg-red-500 hover:bg-red-500/90"
-                      : ""
-                }
+                      : "",
+                )}
               >
                 <Save className="mr-2 h-4 w-4" />
                 {props.status === "pending"

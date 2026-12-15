@@ -40,6 +40,8 @@ type IComponentBaseProps<
   variant: V;
   /** Entity data (optional for create mode). */
   data?: M;
+  /** Initial state of the public GET checkbox on create. */
+  defaultPublicRead?: boolean;
   /** API options used by `findById` loaders. */
   apiProps?: {
     /** Query params for loading the entity. */

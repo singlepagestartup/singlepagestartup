@@ -204,6 +204,11 @@ export class PublicationImages {
     };
   }
 
+  async remove(articleId: string) {
+    const removed = await this.stored(articleId);
+    await this.apply(articleId, { added: [], removed });
+  }
+
   async apply(
     articleId: string,
     { added, removed }: { added: string[]; removed: IStoredPhoto[] },

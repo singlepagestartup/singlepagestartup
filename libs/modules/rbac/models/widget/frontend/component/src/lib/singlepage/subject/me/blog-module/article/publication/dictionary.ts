@@ -32,6 +32,21 @@ const labels = {
   chooseAnotherProfile: ["Выбрать другой профиль", "Choose another profile"],
   retry: ["Повторить", "Retry"],
   newArticle: ["Новая статья", "New article"],
+  deleteArticle: ["Удалить статью", "Delete article"],
+  deleteArticleQuestion: ["Удалить статью «{title}»?", "Delete “{title}”?"],
+  deleteArticleWarning: [
+    "Статья исчезнет с сайта. Читатели потеряют доступ к её закрытым разделам и файлам через эту публикацию. Восстановить статью нельзя.",
+    "This will permanently remove the article from the site. Readers will lose access to private sections and files through this publication.",
+  ],
+  deletingArticle: ["Удаляем…", "Deleting…"],
+  deleteArticleError: [
+    "Не удалось удалить статью. Повторите попытку.",
+    "Could not delete the article. Try again.",
+  ],
+  deleteArticleConflict: [
+    "Не удалось проверить права на материалы статьи. Обратитесь к администратору.",
+    "We could not verify access to this article’s content. Contact an administrator.",
+  ],
   products: ["Продукты для публикаций", "Publication products"],
   noArticles: [
     "У этого профиля пока нет публикаций.",

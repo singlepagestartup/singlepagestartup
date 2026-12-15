@@ -18,6 +18,7 @@ jest.mock("@sps/blog/models/article/frontend/component", () => ({
       <article>
         {props.author}
         {props.authorCard}
+        {props.articleWidgets}
         {props.children}
         {props.commentsContent}
         {props.navigation}
@@ -66,7 +67,7 @@ it("does not issue an unfiltered read for a missing slug or treat pending undefi
   );
   expect(mockNotFound).not.toHaveBeenCalled();
 });
-it("supplies scoped content only for an explicitly private article composition", () => {
+it("lets the article reader resolve permissions independently of the article variant", () => {
   mockData = [{ id: "article" }];
   const slot = () => <div>Scoped ordered stream</div>;
   for (const View of [PublicContent, PrivateContent]) {
@@ -78,9 +79,7 @@ it("supplies scoped content only for an explicitly private article composition",
         renderContent={slot}
       />,
     );
-    if (View === PrivateContent)
-      expect(html).toContain("Scoped ordered stream");
-    else expect(html).not.toContain("Scoped ordered stream");
+    expect(html).toContain("Scoped ordered stream");
   }
 });
 it.each([true, false])(

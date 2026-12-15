@@ -18,6 +18,7 @@ interface IPrivateMediaRequest {
   target: TPrivateMediaTarget;
   method: "GET" | "HEAD";
   accessToken: string;
+  destination?: string | null;
   range: string | null;
   ifRange: string | null;
   signal: AbortSignal;
@@ -35,6 +36,7 @@ export async function privateMediaResponse(
     Authorization: `Bearer ${props.accessToken}`,
     "Accept-Encoding": "identity",
   });
+  if (props.destination) headers.set("Sec-Fetch-Dest", props.destination);
   if (props.range) headers.set("Range", props.range);
   if (props.ifRange) headers.set("If-Range", props.ifRange);
   return fetch(serverHost + path, {

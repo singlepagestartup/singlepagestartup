@@ -59,9 +59,17 @@ function fixture(populate?: string, attachmentMessageId?: string) {
   const readBytes = jest.fn();
   const service = {
     socialModuleChatLifecycleAssertThreadBelongsToChat: threadAccess,
+    socialModuleChatLifecycleIsSubjectAdmin: jest.fn().mockResolvedValue(false),
+    repository: { chatHistory: jest.fn().mockResolvedValue(null) },
+    isAuthorizedService: {
+      hasRootPermission: jest.fn().mockResolvedValue(false),
+    },
+    customerWork: {
+      chatAccess: jest.fn().mockResolvedValue(new Map([["chat", "ordinary"]])),
+    },
     modules: {
       social: {
-        chat: { findById: async () => ({ variant: "ai-chat" }) },
+        chat: { findById: jest.fn().mockResolvedValue({ variant: "ai-chat" }) },
         profilesToChats: { find: membership },
         threadsToMessages: { find: placements },
         message: { find: findMessages },
@@ -84,6 +92,7 @@ function fixture(populate?: string, attachmentMessageId?: string) {
   const handler = new Handler(service as any);
   return {
     run: () => handler.execute(context as any, jest.fn()),
+    service,
     header: context.header,
     received,
     readBytes,
@@ -144,4 +153,25 @@ it("checks thread access before listing anything and binds a requested file's me
     { column: "messageId", method: "eq", value: messageId },
   ]);
   expect(file.findMessages).not.toHaveBeenCalled();
+});
+
+it("requires root permission before an admin outside an ordinary chat can read its messages", async () => {
+  const { service, run, placements, received } = fixture();
+  service.modules.social.chat.findById.mockResolvedValue({
+    id: "chat",
+    variant: "default",
+  });
+  service.modules.social.profilesToChats.find.mockResolvedValue([]);
+  service.socialModuleChatLifecycleIsSubjectAdmin.mockResolvedValue(true);
+
+  await expect(run()).rejects.toMatchObject({ status: 404 });
+  expect(placements).not.toHaveBeenCalled();
+
+  service.isAuthorizedService.hasRootPermission.mockResolvedValue(true);
+  await run();
+  expect(received).toHaveBeenCalledWith(
+    expect.objectContaining({
+      data: expect.arrayContaining([expect.objectContaining({ id: "000" })]),
+    }),
+  );
 });
