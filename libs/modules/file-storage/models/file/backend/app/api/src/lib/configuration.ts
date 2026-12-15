@@ -6,7 +6,10 @@ import {
   dataDirectory,
 } from "@sps/file-storage/models/file/backend/repository/database";
 import { injectable } from "inversify";
-import { isLegacyOrderReceipt } from "@sps/file-storage/models/file/sdk/model";
+import {
+  route as recordRoute,
+  isLegacyOrderReceipt,
+} from "@sps/file-storage/models/file/sdk/model";
 
 const include = (entity: Record<string, unknown>) =>
   !entity.privateDigest &&
@@ -22,6 +25,7 @@ export class Configuration extends ParentConfiguration {
     super({
       repository: {
         type: "database",
+        recordRoute,
         Table: Table,
         insertSchema,
         selectSchema,

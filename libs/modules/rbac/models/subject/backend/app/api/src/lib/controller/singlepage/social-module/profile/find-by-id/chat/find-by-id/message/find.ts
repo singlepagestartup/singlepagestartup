@@ -9,6 +9,7 @@ import { z } from "zod";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../../../../service";
 import { getHttpErrorType } from "@sps/backend-utils";
+import { Service as History } from "../../../../../../../../service/startup/social-module/chat/history";
 import { Service as SocialModuleChatMessages } from "../../../../../../../../service/startup/social-module/chat/messages";
 
 export class Handler {
@@ -55,6 +56,16 @@ export class Handler {
         socialModuleChatId,
       });
 
+      const scope = {
+        subjectId: id,
+        profileId: socialModuleProfileId,
+        chatId: socialModuleChatId,
+      };
+      const history = new History(this.service);
+      const after = await history.start(scope);
+      const boundary = after
+        ? [{ column: "createdAt", method: "gt" as const, value: after }]
+        : [];
       const parsedQuery = c.get("parsedQuery");
       const limit = parsedQuery?.limit || CHAT_THREAD_MESSAGES_PAGE_SIZE;
       const offset = parsedQuery?.offset || 0;
@@ -69,12 +80,16 @@ export class Handler {
         const reader = new SocialModuleChatMessages(this.service);
         if (parsedQuery?.populate === "attachment-index") {
           const data = await withConsistencySnapshot(() =>
-            reader.threadAttachmentIndex(socialModuleThreadId, {
-              subjectId: id,
-              profileId: socialModuleProfileId,
-              chatId: socialModuleChatId,
-              threadId: socialModuleThreadId,
-            }),
+            reader.threadAttachmentIndex(
+              socialModuleThreadId,
+              {
+                subjectId: id,
+                profileId: socialModuleProfileId,
+                chatId: socialModuleChatId,
+                threadId: socialModuleThreadId,
+              },
+              after,
+            ),
           );
           return c.json({ data });
         }
@@ -92,6 +107,7 @@ export class Handler {
                     method: "eq",
                     value: socialModuleThreadId,
                   },
+                  ...boundary,
                   ...(messageId
                     ? [
                         {
@@ -135,12 +151,19 @@ export class Handler {
             },
           });
 
-        const messages = await reader.enrich(socialModuleMessages, {
-          subjectId: id,
-          profileId: socialModuleProfileId,
-          chatId: socialModuleChatId,
-          threadId: socialModuleThreadId,
-        });
+        const messages = await reader.enrich(
+          await history.visible(
+            socialModuleChatId,
+            after,
+            socialModuleMessages,
+          ),
+          {
+            subjectId: id,
+            profileId: socialModuleProfileId,
+            chatId: socialModuleChatId,
+            threadId: socialModuleThreadId,
+          },
+        );
 
         return c.json({
           data: messages,
@@ -161,6 +184,7 @@ export class Handler {
                   method: "eq",
                   value: socialModuleChatId,
                 },
+                ...boundary,
                 ...(supportMessageIds.length
                   ? [
                       {
@@ -205,7 +229,7 @@ export class Handler {
         });
 
       const messages = await new SocialModuleChatMessages(this.service).enrich(
-        socialModuleMessages,
+        await history.visible(socialModuleChatId, after, socialModuleMessages),
         {
           subjectId: id,
           profileId: socialModuleProfileId,

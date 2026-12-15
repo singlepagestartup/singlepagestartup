@@ -25,11 +25,23 @@ export default function Client(props: IComponentProps) {
         { protectedMediaScope: scope },
         props.data.updatedAt,
       ],
-      queryFn: ({ signal }) =>
-        fileApi.content({
-          id: props.data.id,
-          options: { signal, cache: "no-store" },
-        }),
+      queryFn: async ({ signal }) => {
+        try {
+          return await fileApi.content({
+            id: props.data.id,
+            options: { signal, cache: "no-store" },
+          });
+        } catch (error) {
+          if (
+            error instanceof Error &&
+            "status" in error &&
+            [401, 403, 404].includes(Number(error.status))
+          ) {
+            return null;
+          }
+          throw error;
+        }
+      },
       enabled: Boolean(scope && props.data.id),
       retry: false,
       gcTime: 0,
@@ -48,10 +60,7 @@ export default function Client(props: IComponentProps) {
   const retry = useCallback(() => {
     if (scope && props.data.id) void content.refetch();
   }, [content.refetch, scope, props.data.id]);
-  const denied = [401, 403].includes(
-    Number((content.error as { status?: number } | null)?.status),
-  );
-  const blob = scope && !denied ? content.data : undefined;
+  const blob = scope ? (content.data ?? undefined) : undefined;
   return (
     <ChildComponent
       isServer={false}
@@ -63,7 +72,11 @@ export default function Client(props: IComponentProps) {
       containerClassName={props.containerClassName}
       content={blob}
       loading={Boolean(scope) && content.isPending}
-      error={!scope || content.isError ? "Media unavailable" : undefined}
+      error={
+        !scope || content.isError || content.data === null
+          ? "Media unavailable"
+          : undefined
+      }
       onRetry={retry}
     />
   );

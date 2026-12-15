@@ -5,7 +5,11 @@ import {
   normalizeRoutePath,
 } from "@sps/shared-utils";
 import { operatorOnlyRoutes } from "@sps/rbac/models/permission/backend/app/api/src/lib/service/singlepage/sensitive-routes";
-import type { IRepository } from "@sps/shared-backend-api";
+import {
+  isRecordRoute,
+  isRecordCollection,
+  type IRepository,
+} from "@sps/shared-backend-api";
 import type { Service as PermissionService } from "@sps/rbac/models/permission/backend/app/api/src/lib/service";
 import type { Service as RolesToPermissionsService } from "@sps/rbac/relations/roles-to-permissions/backend/app/api/src/lib/service";
 import { verifyJwt } from "@sps/backend-utils";
@@ -102,9 +106,9 @@ export class Service {
     return tokensValidAfter;
   }
 
-  protected async getSubjectRoleIds(subjectId: string) {
+  protected async getSubjectRoleIds(subjectId: string, fresh = false) {
     const cacheKey = `subjects-to-roles:subject:${subjectId}`;
-    const cachedRoleIds = await cache.getAsync<string[]>(cacheKey);
+    const cachedRoleIds = !fresh && (await cache.getAsync<string[]>(cacheKey));
 
     if (cachedRoleIds) {
       return cachedRoleIds;
@@ -136,7 +140,7 @@ export class Service {
         )
       : [];
 
-    cache.set(cacheKey, roleIds);
+    if (!fresh) cache.set(cacheKey, roleIds);
 
     return roleIds;
   }
@@ -201,9 +205,14 @@ export class Service {
       props.permission.route,
     ].join(":");
 
-    let permissionResolution = await cache.getAsync<
-      Awaited<ReturnType<PermissionService["resolveByRoute"]>>
-    >(permissionResolutionCacheKey);
+    const fresh =
+      isRecordRoute(props.permission.route) ||
+      isRecordCollection(props.permission.route);
+    let permissionResolution = fresh
+      ? undefined
+      : await cache.getAsync<
+          Awaited<ReturnType<PermissionService["resolveByRoute"]>>
+        >(permissionResolutionCacheKey);
 
     if (!permissionResolution) {
       permissionResolution = await this.services.permission.resolveByRoute({
@@ -214,7 +223,7 @@ export class Service {
         },
       });
 
-      if (permissionResolution) {
+      if (permissionResolution && !fresh) {
         cache.set(permissionResolutionCacheKey, permissionResolution);
       }
     }
@@ -229,7 +238,7 @@ export class Service {
       }
 
       if (!subjectRoleIds) {
-        subjectRoleIds = await this.getSubjectRoleIds(subjectId);
+        subjectRoleIds = await this.getSubjectRoleIds(subjectId, fresh);
       }
 
       return subjectRoleIds;

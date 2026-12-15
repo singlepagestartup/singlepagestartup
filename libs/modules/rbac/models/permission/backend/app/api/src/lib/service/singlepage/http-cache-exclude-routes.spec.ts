@@ -15,10 +15,7 @@ const crm = `${subject}/crm-module/workspace`;
 it.each([
   subject,
   "/api/rbac/subjects/authentication/me",
-  "/api/rbac/subjects/website-builder-module/protected-widgets",
-  "/api/rbac/subjects/website-builder-module/protected-widgets/3f2504e0-4f89-11d3-9a0c-0305e82c3301",
   "/api/rbac/subjects/blog-module/articles/3f2504e0-4f89-11d3-9a0c-0305e82c3301/private-files",
-  "/api/rbac/subjects/blog-module/articles/3f2504e0-4f89-11d3-9a0c-0305e82c3301/private-widgets",
   "/api/rbac/subjects/me/blog-module/articles/3f2504e0-4f89-11d3-9a0c-0305e82c3301/private-files",
   "/api/blog/articles-to-file-storage-module-files",
   "/api/blog/articles-to-file-storage-module-files/count",

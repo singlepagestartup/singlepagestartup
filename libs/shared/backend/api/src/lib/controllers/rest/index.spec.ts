@@ -13,6 +13,10 @@ import { Handler as CountHandler } from "./handler/count";
 import { type IController } from "../interface";
 import { Hono } from "hono";
 import type { IFilter } from "../../query-builder/filters";
+import {
+  configureRecordAccess,
+  registerRecordRoute,
+} from "../../repository/database/record-access";
 
 const createService = () =>
   ({
@@ -41,20 +45,92 @@ const findRoute = (controller: Controller<any>, path: string) => {
 };
 
 describe("REST Controller", () => {
-  it("only sends identifiers and order for an opt-in metadata list", async () => {
+  it.each(["model", "relation"])(
+    "returns only technical fields in a managed %s list and scopes count",
+    async (type) => {
+      const recordRoute = "/api/blog/records";
+      registerRecordRoute(recordRoute);
+      const visibility = jest.fn().mockResolvedValue(() => undefined);
+      configureRecordAccess({
+        visibility,
+        create: jest.fn(),
+        remove: jest.fn(),
+      });
+      const service = createService();
+      service.repository = {
+        configuration: { repository: { recordRoute, seed: { type } } },
+      };
+      const fields = {
+        id: "link",
+        createdAt: "first",
+        updatedAt: "last",
+        slug: "item",
+      };
+      service.find.mockResolvedValue([
+        {
+          ...fields,
+          orderIndex: 1,
+          title: "hidden",
+          leftId: "left",
+          rightId: "right",
+          variant: "private",
+        },
+      ]);
+      service.count.mockResolvedValue(1);
+      service.findById.mockResolvedValue({ ...fields, title: "detail" });
+      const controller = new Controller(service);
+      const app = new Hono();
+      app.get("/", findRoute(controller, "/")!.handler);
+      app.get("/count", findRoute(controller, "/count")!.handler);
+      app.get("/:uuid", findRoute(controller, "/:uuid")!.handler);
+      const response = await app.request("/");
+      expect(response.headers.get("Cache-Control")).toContain("no-store");
+      expect(await response.json()).toEqual({
+        metadataOnly: true,
+        data: [type === "relation" ? { ...fields, orderIndex: 1 } : fields],
+      });
+      const count = await app.request("/count");
+      expect(count.headers.get("Cache-Control")).toContain("no-store");
+      expect(await count.json()).toEqual({ data: 1 });
+      const detail = await app.request("/link");
+      expect(detail.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await detail.json()).toEqual({
+        data: { ...fields, title: "detail" },
+      });
+      expect(
+        visibility.mock.calls.map(([context]) => context.req.path),
+      ).toEqual(["/", "/count"]);
+    },
+  );
+
+  it("refuses an unregistered collection before reading any data", async () => {
     const service = createService();
-    service.findMetadata = jest
-      .fn()
-      .mockResolvedValue([{ id: "link", orderIndex: 1, title: "hidden" }]);
+    service.repository = {
+      configuration: { repository: { recordRoute: "/api/blog/missing" } },
+    };
     const controller = new Controller(service);
     const app = new Hono();
     app.get("/", findRoute(controller, "/")!.handler);
-    const response = await app.request("/");
-    expect(response.headers.get("Cache-Control")).toContain("no-store");
-    expect(await response.json()).toEqual({
-      data: [{ id: "link", orderIndex: 1 }],
-    });
+    app.get("/count", findRoute(controller, "/count")!.handler);
+    expect((await app.request("/")).ok).toBe(false);
+    expect((await app.request("/count")).ok).toBe(false);
     expect(service.find).not.toHaveBeenCalled();
+    expect(service.count).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when a content route loses its repository policy", async () => {
+    const service = createService();
+    const controller = new Controller(service);
+    const app = new Hono();
+    app.get("/api/blog/articles", findRoute(controller, "/")!.handler);
+    app.get(
+      "/api/blog/articles/count",
+      findRoute(controller, "/count")!.handler,
+    );
+    expect((await app.request("/api/blog/articles")).ok).toBe(false);
+    expect((await app.request("/api/blog/articles/count")).ok).toBe(false);
+    expect(service.find).not.toHaveBeenCalled();
+    expect(service.count).not.toHaveBeenCalled();
   });
 
   it("applies operator-only exclusions before finding, counting or loading a registry record", async () => {

@@ -18,21 +18,13 @@ Widgets store reusable content blocks (text, media, structured sections) for bui
 - `adminTitle`: title shown in admin interface.
 - `slug`: URL-friendly unique identifier.
 
-## Protected text
+## Publication sections
 
-`content-protected-rich` stores a localized title and rich text for a protected
-placement. Its renderer consumes authorized props. The Widget repository uses
-the saved variant to exclude protected Widgets from ordinary reads, counts,
-writes and dumps. Standard seeds skip snapshots with this variant. Create and
-edit the block through its owning editor. The Widget stays protected after a
-placement is removed or its Article is deleted.
-
-In Admin V2, open **Website Builder → Widget → Protected** to find a block by
-title or UUID. The editor shows its Article IDs and lets administrators
-update the title and rich text, including for blocks without a placement.
-The Host supplies the [Subject editor](../../../rbac/models/subject/README.md#protected-widget-administration)
-through a slot. Collections retain their public scope. On a direct GET by ID,
-the API delegates protected records to Subject for a fresh access check.
+The author editor stores a localized title and rich text in a
+`content-protected-rich` Widget. This variant guides creation and rendering.
+Subsequent reads use the exact [Permission](../../../rbac/models/permission/README.md#blog-website-builder-and-file-storage-reads)
+for the Widget ID. Administrators use the regular Widget list and editor.
+Removing the last placement revokes its managed grants.
 
 ### Nested publication materials
 
@@ -45,13 +37,11 @@ set of child rows. Replacing a composition locks the Widget and updates the
 children in the same transaction. Removing its placement leaves the protected
 Widget intact.
 
-Child records and their links use the reserved `publication-private` variant.
-Generic repositories exclude these records and links to protected endpoints
-from collection, detail, count, write and dump operations. After Subject
-authorizes the Widget, its existing detail response includes a bounded
-`material` field. The reader renders that field directly. It never needs a
-recursive API or a public fetch of the nested records. The public page builder
-continues to use ordinary variants and their existing readers.
+The editor uses `publication-private` to identify its children and their
+links. Subject grants the owner and selected product roles access to each
+record. The reader loads the individual records through their SDKs and
+assembles the material in the browser. A reader who can open the Widget
+can still be denied a particular Slide, Button or link.
 
 File references must belong to this publication. File metadata and streaming
 are authorized independently. A file removed from a block remains an attachment

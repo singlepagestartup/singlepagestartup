@@ -4,6 +4,7 @@ const mockSubjectsToSocialModuleProfilesCreate = jest.fn();
 const mockCreateId = jest.fn();
 
 jest.mock("@sps/shared-utils", () => ({
+  ...jest.requireActual("@sps/shared-utils"),
   RBAC_JWT_SECRET: "jwt-secret",
   RBAC_SECRET_KEY: "rbac-secret",
 }));
@@ -28,29 +29,6 @@ jest.mock("@paralleldrive/cuid2", () => ({
   createId: () => mockCreateId(),
 }));
 
-jest.mock("@sps/social/models/profile/sdk/server", () => ({
-  api: {
-    create: (...args: unknown[]) => mockSocialModuleProfileCreate(...args),
-  },
-}));
-
-jest.mock("@sps/social/relations/profiles-to-chats/sdk/server", () => ({
-  api: {
-    create: (...args: unknown[]) =>
-      mockSocialModuleProfilesToChatsCreate(...args),
-  },
-}));
-
-jest.mock(
-  "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/server",
-  () => ({
-    api: {
-      create: (...args: unknown[]) =>
-        mockSubjectsToSocialModuleProfilesCreate(...args),
-    },
-  }),
-);
-
 import { Handler } from "./create";
 
 function createContext(data: Record<string, unknown>, chatId = "chat-1") {
@@ -73,6 +51,16 @@ function createContext(data: Record<string, unknown>, chatId = "chat-1") {
 
 function createService(props: { agentVariant?: string } = {}) {
   return {
+    repository: {
+      withChatSettingsLock: (_id: string, task: () => Promise<unknown>) =>
+        task(),
+      chatPlacementTime: async () => new Date("2026-03-01T10:00:00Z"),
+    },
+    protectedContent: {
+      personalRoleId: jest.fn().mockResolvedValue("personal-role"),
+      setRole: jest.fn(),
+    },
+    chatOwnership: { assertOwner: jest.fn() },
     socialModuleChatLifecycleAssertSubjectOwnsChat: jest
       .fn()
       .mockResolvedValue(undefined),
@@ -83,17 +71,21 @@ function createService(props: { agentVariant?: string } = {}) {
     }),
     modules: {
       social: {
+        chat: { findById: jest.fn().mockResolvedValue({ variant: "ai-chat" }) },
         profile: {
+          create: mockSocialModuleProfileCreate,
           findById: jest.fn(),
           find: jest.fn().mockResolvedValue([]),
         },
         profilesToChats: {
+          create: mockSocialModuleProfilesToChatsCreate,
           find: jest.fn().mockResolvedValue([]),
         },
       },
     },
     module: {
       subjectsToSocialModuleProfiles: {
+        create: mockSubjectsToSocialModuleProfilesCreate,
         find: jest.fn().mockResolvedValue([]),
       },
     },
@@ -117,6 +109,66 @@ describe("Given: Chat-local agent profile creation", () => {
       profileId: "social-profile-1",
       chatId: "chat-1",
     });
+  });
+
+  it.each(["all", "future"] as const)(
+    "grants only the selected %s history to the resolved profile owner",
+    async (history) => {
+      const service = createService();
+      service.modules.social.chat.findById.mockResolvedValue({
+        variant: "default",
+      });
+      service.modules.social.profile.findById.mockResolvedValue({
+        id: "social-profile-1",
+        variant: "default",
+      });
+      service.module.subjectsToSocialModuleProfiles.find.mockResolvedValue([
+        { subjectId: "owner", variant: "default" },
+        { subjectId: "assistant-owner", variant: "assistant" },
+      ]);
+      const handler = new Handler(service);
+      const data = { socialModuleProfileId: "social-profile-1", history };
+      await handler.execute(createContext(data), jest.fn());
+      expect(mockSocialModuleProfilesToChatsCreate).toHaveBeenCalledWith({
+        data: {
+          chatId: "chat-1",
+          profileId: "social-profile-1",
+          variant: "invited",
+          createdAt: new Date("2026-03-01T10:00:00Z"),
+        },
+      });
+      const access = service.protectedContent;
+      if (history === "all") {
+        expect(access.personalRoleId).toHaveBeenCalledWith("owner");
+        expect(access.setRole).toHaveBeenCalledWith(
+          "/api/social/profiles-to-chats/profile-chat-1",
+          ["GET"],
+          "personal-role",
+          true,
+        );
+      } else {
+        expect(access.setRole).not.toHaveBeenCalled();
+      }
+      service.modules.social.profilesToChats.find.mockResolvedValue([
+        { id: "profile-chat-1" },
+      ]);
+      await handler.execute(
+        createContext({ ...data, history: "all" }),
+        jest.fn(),
+      );
+      expect(access.setRole).toHaveBeenCalledTimes(history === "all" ? 1 : 0);
+      expect(mockSocialModuleProfilesToChatsCreate).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("rejects malformed history before inviting a participant", async () => {
+    await expect(
+      new Handler(createService()).execute(
+        createContext({ socialModuleProfileId: "profile", history: true }),
+        jest.fn(),
+      ),
+    ).rejects.toThrow("Choose all messages");
+    expect(mockSocialModuleProfilesToChatsCreate).not.toHaveBeenCalled();
   });
 
   /**
@@ -152,32 +204,17 @@ describe("Given: Chat-local agent profile creation", () => {
         subtitle: {},
         description: {},
       },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": "rbac-secret",
-        },
-      },
     });
     expect(mockSubjectsToSocialModuleProfilesCreate).toHaveBeenCalledWith({
       data: {
         subjectId: "agent-subject-1",
         socialModuleProfileId: "social-profile-1",
       },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": "rbac-secret",
-        },
-      },
     });
     expect(mockSocialModuleProfilesToChatsCreate).toHaveBeenCalledWith({
       data: {
         profileId: "social-profile-1",
         chatId: "chat-1",
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": "rbac-secret",
-        },
       },
     });
     expect(response).toEqual({

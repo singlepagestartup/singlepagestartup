@@ -1,8 +1,14 @@
+import {
+  protectedTextWidgetVariant,
+  publicationPrivateMaterialVariant,
+} from "@sps/website-builder/models/widget/sdk/model";
+import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
 import { createModule } from "../module";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService } from "@sps/shared-backend-api";
+import { CRUDService, isRecordRoute } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/permission/backend/repository/database";
 import {
   RouteMatcher,
@@ -52,6 +58,17 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get module() {
     return this.appAssembly.getOrCreate(createModule);
+  }
+
+  /** Only the initial grant. All subsequent reads use the stored Permission. */
+  startsPublic(row: { variant?: unknown; privateDigest?: unknown }) {
+    return (
+      !row.privateDigest &&
+      row.variant !== privateArticleWidgetPlacementVariant &&
+      row.variant !== protectedTextWidgetVariant &&
+      row.variant !== publicationPrivateMaterialVariant &&
+      row.variant !== privatePublicationFileVariant
+    );
   }
 
   invalidateRouteResolutionCache() {
@@ -257,7 +274,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     const { route, method, type } = props.permission;
     const path = normalizeRoutePath(route).replace(/\/$/, "");
     let matchedPermission: IResolveByRouteResult["permission"];
-    if (relationAdminListMatcher.matches(path, method)) {
+    if (["GET", "HEAD"].includes(method) && isRecordRoute(path)) {
+      matchedPermission = await this.findExactPermission({
+        path,
+        method,
+        type,
+      });
+    } else if (relationAdminListMatcher.matches(path, method)) {
       // A record permission mask can also match the static admin list path.
       matchedPermission = await this.findExactPermission({
         path,

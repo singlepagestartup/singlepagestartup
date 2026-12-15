@@ -29,6 +29,13 @@ import { type IFilter } from "../../query-builder/filters";
 import { FindServiceProps } from "../../services/interfaces";
 import { type IRepository, type IResourceDescription } from "../interface";
 import {
+  registerRecordRoute,
+  recordAccess,
+  recordReadRequired,
+  recordReadScope,
+  withRecordReadScope,
+} from "./record-access";
+import {
   consistencyContext,
   trackRepositoryRead,
   withConsistencyTransaction,
@@ -108,6 +115,8 @@ export class Database<
     this.insertSchema = config.repository.insertSchema;
     this.selectSchema = config.repository.selectSchema;
     this.configuration = config;
+    if (config.repository.recordRoute)
+      registerRecordRoute(config.repository.recordRoute);
   }
 
   describe(): IResourceDescription {
@@ -149,100 +158,16 @@ export class Database<
     filters?: Parameters<typeof trackRepositoryRead>[2],
   ) {
     await trackRepositoryRead(this.Table, this.db, filters);
-    for (const reference of this.scopedReferences) {
-      await trackRepositoryRead(reference.table, this.db);
-    }
-  }
-
-  private get scopedReferences() {
-    const variants = this.configuration.repository.excludedReferenceVariants;
-    if (!variants?.length) {
-      return [];
-    }
-    const columns = methods.getTableColumns(this.Table);
-    return getTableConfig(this.Table).foreignKeys.flatMap((foreignKey) => {
-      const {
-        columns: source,
-        foreignColumns,
-        foreignTable,
-      } = foreignKey.reference();
-      const variant = methods.getTableColumns(foreignTable).variant;
-      const field = Object.keys(columns).find(
-        (key) => columns[key] === source[0],
-      );
-      if (source.length !== 1 || !variant || !field) {
-        return [];
-      }
-      return [
-        {
-          field,
-          column: source[0],
-          target: foreignColumns[0],
-          table: foreignTable,
-          condition: methods.inArray(variant, [...variants]),
-        },
-      ];
-    });
   }
 
   protected get readScope(): methods.SQL | undefined {
-    const variant = this.configuration.repository.excludedVariant;
-    return methods.and(
-      variant === undefined
-        ? undefined
-        : methods.ne(this.Table.variant, variant),
-      ...this.scopedReferences.map((reference) =>
-        methods.notExists(
-          this.db
-            .select({ id: reference.target })
-            .from(reference.table)
-            .where(
-              methods.and(
-                reference.condition,
-                methods.eq(reference.target, reference.column),
-              ),
-            ),
-        ),
-      ),
-    );
+    return undefined;
   }
 
   protected get writeScope(): methods.SQL | undefined {
     return this.readScope;
   }
 
-  private isExcludedVariant(variant: unknown) {
-    const excludedVariant = this.configuration.repository.excludedVariant;
-    return excludedVariant !== undefined && excludedVariant === variant;
-  }
-
-  private async assertWritableScope(data: Record<string, unknown>) {
-    if (this.isExcludedVariant(data.variant)) {
-      throw new Error(
-        "Validation error. Variant is reserved by the owning service",
-      );
-    }
-    for (const reference of this.scopedReferences) {
-      const value = data[reference.field];
-      if (value === undefined || value === null) {
-        continue;
-      }
-      const [restricted] = await this.db
-        .select({ id: reference.target })
-        .from(reference.table)
-        .where(
-          methods.and(reference.condition, methods.eq(reference.target, value)),
-        )
-        .limit(1);
-      if (restricted) {
-        throw new Error(
-          "Validation error. Association endpoint is unavailable",
-        );
-      }
-    }
-  }
-
-  /** Generic reads and RETURNING clauses only select public columns of sensitive models. */
   private get queryColumns(): Record<string, PgColumn> {
     const columns = methods.getTableColumns(this.Table);
     if (!this.configuration.repository.sensitive) return columns;
@@ -273,6 +198,68 @@ export class Database<
     throw error;
   }
 
+  /** Search and sorting on detail fields can only match records the reader can open. */
+  private collectionReadScope(params?: FindServiceProps["params"]) {
+    const config = this.configuration.repository;
+    if (config.recordRoute === undefined) {
+      return;
+    }
+    if (recordReadRequired()) {
+      return recordReadScope(config.recordRoute, this.Table.id);
+    }
+
+    const metadata = new Set(["id", "createdAt", "updatedAt", "slug"]);
+    const endpoints = new Set<string>();
+    if (config.seed.type === "relation") {
+      metadata.add("orderIndex");
+      for (const { column } of this.describe().references) {
+        endpoints.add(column);
+      }
+    }
+
+    const order = params?.orderBy?.and;
+    if (
+      order &&
+      (!Array.isArray(order) ||
+        order.some((item) => !metadata.has(item?.column)))
+    ) {
+      return recordReadScope(config.recordRoute, this.Table.id);
+    }
+
+    // The filter builder has already validated both groups. Only exact endpoint
+    // lookups can include inaccessible links. Prefix searches still require access.
+    for (const { column, method, value } of [
+      ...(params?.filters?.and ?? []),
+      ...(params?.filters?.or ?? []),
+    ]) {
+      if (metadata.has(column)) {
+        continue;
+      }
+      if (endpoints.has(column)) {
+        if (
+          method === "eq" &&
+          typeof value === "string" &&
+          UUID_VALUE_REGEX.test(value)
+        ) {
+          continue;
+        }
+        if (method === "inArray" && value && typeof value === "object") {
+          const ids = Object.values(value);
+          if (
+            ids.length &&
+            ids.every(
+              (id) => typeof id === "string" && UUID_VALUE_REGEX.test(id),
+            )
+          ) {
+            continue;
+          }
+        }
+      }
+      return recordReadScope(config.recordRoute, this.Table.id);
+    }
+    return undefined;
+  }
+
   async find(props?: FindServiceProps): Promise<T["$inferSelect"][]> {
     try {
       const filters = queryBuilder.filters({
@@ -284,13 +271,21 @@ export class Database<
         ).shape,
       });
 
-      const order = this.prepareOrderBy(props?.params?.orderBy);
+      const config = this.configuration.repository;
+      const defaultModelOrder =
+        config.recordRoute !== undefined &&
+        config.seed.type === "model" &&
+        !props?.params?.orderBy?.and;
+      const order = defaultModelOrder
+        ? [methods.asc(this.Table.id)]
+        : this.prepareOrderBy(props?.params?.orderBy);
+      const scope = this.collectionReadScope(props?.params);
       await this.trackRead(props?.params?.filters);
 
       const records = await this.db
         .select(this.queryColumns)
         .from(this.Table as PgTable)
-        .where(methods.and(this.readScope, ...(filters || [])))
+        .where(methods.and(this.readScope, scope, ...(filters || [])))
         .limit(Number(props?.params?.limit) as number)
         .offset(Number(props?.params?.offset) as number)
         .orderBy(...order)
@@ -317,12 +312,13 @@ export class Database<
           this.configuration.repository.outputSchema ?? this.selectSchema
         ).shape,
       });
+      const scope = this.collectionReadScope(props?.params);
       await this.trackRead(props?.params?.filters);
 
       const [record] = await this.db
         .select({ count: methods.count() })
         .from(this.Table as PgTable)
-        .where(methods.and(this.readScope, ...(filters || [])))
+        .where(methods.and(this.readScope, scope, ...(filters || [])))
         .execute();
 
       return Number(record?.count ?? 0);
@@ -385,6 +381,16 @@ export class Database<
   }
 
   async insert(data: any): Promise<T["$inferSelect"]> {
+    const route = this.configuration?.repository.recordRoute;
+    if (!route) return this.insertRow(data);
+    return this.inTransaction(async () => {
+      const row = await this.insertRow(data);
+      await recordAccess().create(route, row);
+      return row;
+    });
+  }
+
+  private async insertRow(data: any): Promise<T["$inferSelect"]> {
     try {
       const shape = this.insertSchema.shape;
 
@@ -411,7 +417,6 @@ export class Database<
       });
 
       const plainData: T["$inferInsert"] = this.insertSchema.parse(data);
-      await this.assertWritableScope(plainData);
 
       const [record] = await this.db
         .insert(this.Table)
@@ -428,6 +433,16 @@ export class Database<
   }
 
   async deleteFirstByField(field: string, value: any): Promise<any> {
+    const route = this.configuration?.repository.recordRoute;
+    if (!route) return this.deleteRow(field, value);
+    return this.inTransaction(async () => {
+      const row = await this.deleteRow(field, value);
+      if (row?.id) await recordAccess().remove(`${route}/${row.id}`);
+      return row;
+    });
+  }
+
+  private async deleteRow(field: string, value: any): Promise<any> {
     try {
       if (!this.Table[field]) {
         throw new Error(
@@ -469,15 +484,11 @@ export class Database<
       }
 
       const [record] = await this.findByField(field, value);
-      if (
-        !record &&
-        this.configuration.repository.excludedVariant !== undefined
-      ) {
+      if (!record) {
         return undefined;
       }
 
       const plainData = this.parseUpdate(data);
-      await this.assertWritableScope(plainData);
 
       const [result] = await this.db
         .update(this.Table)
@@ -529,7 +540,6 @@ export class Database<
       });
 
       const plainData = this.parseUpdate(data);
-      await this.assertWritableScope(plainData);
 
       const [result] = await this.db
         .update(this.Table)
@@ -673,7 +683,10 @@ export class Database<
     }
 
     const { include, directory } = this.configuration.repository.dump;
-    const records = await this.find();
+    const route = this.configuration.repository.recordRoute;
+    const records = route
+      ? await withRecordReadScope(route, undefined, () => this.find())
+      : await this.find();
     const entities = await this.selectDumpRecords(
       include ? records.filter(include) : records,
     );
@@ -732,10 +745,7 @@ export class Database<
     const insertedEntities: ISeedResult["seeds"] = [];
 
     for (const dumpEntity of dumpEntities) {
-      if (
-        this.isExcludedVariant(dumpEntity.variant) ||
-        this.configuration.repository.seed.include?.(dumpEntity) === false
-      ) {
+      if (this.configuration.repository.seed.include?.(dumpEntity) === false) {
         continue;
       }
       const transformers = this.configuration.repository.seed.transformers;

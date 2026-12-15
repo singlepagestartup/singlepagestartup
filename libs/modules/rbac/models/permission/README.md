@@ -40,35 +40,52 @@ templates followed by Subject authentication and ownership or admin checks.
 A role-less template lets a request reach those checks. It never grants
 access to a particular file or text block.
 
-Subject evaluates permission rows for the exact resource and method when it
-reads private widgets and streams files. The controller handles these routes
-because authors and current chat members can also qualify through ownership or
-membership. The `sensitiveRoutes` policy prevents accidental role-less access.
-Observer and HTTP cache exclusions control logging and reuse of responses.
-Neither mechanism provides access to a resource.
+For a content record, RBAC checks the exact HTTP method and path, including
+the UUID. A missing GET permission denies ordinary readers even when a
+template matches. A GET permission with no roles publishes the record.
+Any one of the linked roles grants access. To close a record to everyone
+except its owner, keep the owner's personal role. To close it to all ordinary
+readers, remove the permission itself. Removing just the last role publishes
+the record.
 
 The storefront quote and address-suggestion endpoints each have a role-less POST
 permission under `/api/ecommerce/stores-to-products/:uuid`. Assign a role to
 one of these permissions to restrict that operation. Saving a cart selection
 uses the buyer’s Subject order route.
 
-## Website Builder and File Storage reads
+## Blog, Website Builder and File Storage reads
 
-Run `npx nx run api:db:seed` to load the shipped read permissions from the
-Permission dump. It covers GET for the list, count and records by UUID on 23
-collections, plus GET and HEAD for file content. Running migrations alone leaves
-these defaults out of a new database.
+The collection permission controls discovery. HTTP `find` returns `id`,
+`createdAt`, `updatedAt`, `slug` where present and `orderIndex` for relations.
+Exact endpoint UUID filters (`eq` and `inArray`) can locate relation IDs.
+This exposes existence and can confirm associations. Keep sensitive names
+out of slugs and restrict discovery when even membership is confidential.
 
-The seed matches each permission by type, method and path, preserving its local
-ID and role bindings. To restrict a route, assign a role in **RBAC → Permissions**.
-To keep a permission deleted on future seeds, export the change to the project's
-dump. Custom routes need their own permissions.
+The repository limits text searches, other hidden-field filters and sorts
+to readable records before counting and paging. The standard frontend SDK
+fetches the resulting IDs in bounded groups and omits unavailable records.
+Use `metadataOnly: true` to skip those detail requests. A page of IDs can
+produce fewer visible items. A metadata count measures discoverable records.
 
-For example, `GET /api/website-builder/widgets/:uuid` matches a widget UUID.
-The resolver checks the exact path and project bracket templates first. The
-`:uuid` segment matches a full UUID, so `/widgets/dump` needs its own permission.
-A collection permission also covers filtered and unfiltered reads. To restrict
-discovery of records, review collection access alongside individual record permissions.
+For these collections, `repository.recordRoute` activates permission
+maintenance on creation and removal. Author operations also grant the
+owner and each selected product role access to individual placements,
+child records and links. Review these permissions in **RBAC → Permissions**.
+Record UUIDs and personal roles belong to the installation. Keep a database
+backup for local grants. A shared seed creates initial grants for new public
+rows and preserves local settings on existing records.
+
+### Upgrade an installation
+
+Back up the database and file volumes and pause writes. From `apps/api` run
+`bun src/db/record-permissions.ts` to inspect the proposed conversion inside
+a rolled-back transaction. Review role-bound templates separately. Run
+`bun src/db/record-permissions.ts --apply` before reopening traffic, then
+repeat the dry run. The old templates mark collections awaiting conversion.
+Keep them out of future seeds so a rerun preserves revoked permissions.
+Update API and SDK together. Verify guest metadata, a readable public item,
+a denied item and revocation on a nested record. For rollback, restore the
+matching database backup and application versions before allowing requests.
 
 ## Variants
 

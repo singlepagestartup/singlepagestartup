@@ -128,7 +128,7 @@ app.use(new OperatorSecretAttemptsMiddleware().init());
 app.use(new ObserverMiddleware().init());
 app.use(revalidationMiddleware.init());
 app.use(new ActionLoggerMiddleware().init());
-app.use(rbacApp.protectedContentReader());
+rbacApp.configureRecordAccess();
 app.use(new IsAuthorizedMiddleware().init());
 app.use(new ParseQueryMiddleware().init());
 

@@ -1,4 +1,8 @@
 import "reflect-metadata";
+import { Table as RecordPermission } from "@sps/rbac/models/permission/backend/repository/database";
+import { Table as RecordRole } from "@sps/rbac/models/role/backend/repository/database";
+import { Table as RecordRolePermission } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
+import { Table as RecordSubjectRole } from "@sps/rbac/relations/subjects-to-roles/backend/repository/database";
 import { injectFromBase, injectable } from "inversify";
 import {
   DatabaseRepository,
@@ -7,6 +11,10 @@ import {
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/subject/backend/repository/database";
+import {
+  INVITED_CHAT_MEMBER_VARIANT,
+  route as membershipRoute,
+} from "@sps/social/relations/profiles-to-chats/sdk/model";
 import { Table as SubjectOrder } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/backend/repository/database";
 import { Table as SubjectTask } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/repository/database";
 import { Table as CrmTask } from "@sps/crm/models/task/backend/repository/database";
@@ -111,6 +119,155 @@ interface INotificationRead {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async personalRoleId(subjectId: string) {
+    return this.inTransaction(async () => {
+      const slug = `subject-${subjectId}`;
+      await this.db
+        .insert(RecordRole)
+        .values({
+          slug,
+          title: slug,
+          variant: "personal",
+          availableOnRegistration: false,
+        })
+        .onConflictDoNothing();
+      const [role] = await this.db
+        .select({ id: RecordRole.id })
+        .from(RecordRole)
+        .where(
+          and(
+            eq(RecordRole.slug, slug),
+            eq(RecordRole.variant, "personal"),
+            eq(RecordRole.availableOnRegistration, false),
+          ),
+        )
+        .for("update");
+      if (!role) throw new Error("Conflict error. Personal role unavailable");
+      const [foreign] = await this.db
+        .select({ id: RecordSubjectRole.id })
+        .from(RecordSubjectRole)
+        .where(
+          and(
+            eq(RecordSubjectRole.roleId, role.id),
+            ne(RecordSubjectRole.subjectId, subjectId),
+          ),
+        )
+        .limit(1);
+      if (foreign) throw new Error("Conflict error. Personal role is shared");
+      await this.db
+        .insert(RecordSubjectRole)
+        .values({ subjectId, roleId: role.id })
+        .onConflictDoNothing();
+      return role.id;
+    });
+  }
+
+  async issueRecordPermissions(
+    paths: readonly string[],
+    roleIds: readonly string[] = [],
+  ) {
+    const distinct = [...new Set(paths)];
+    if (!distinct.length) return;
+    await this.db
+      .insert(RecordPermission)
+      .values(distinct.map((path) => ({ type: "HTTP", method: "GET", path })))
+      .onConflictDoNothing();
+    if (!roleIds.length) return;
+    const rows = await this.db
+      .select({ id: RecordPermission.id })
+      .from(RecordPermission)
+      .where(
+        and(
+          eq(RecordPermission.type, "HTTP"),
+          eq(RecordPermission.method, "GET"),
+          inArray(RecordPermission.path, distinct),
+        ),
+      );
+    await this.db
+      .insert(RecordRolePermission)
+      .values(
+        rows.flatMap(({ id }) =>
+          roleIds.map((roleId) => ({ roleId, permissionId: id })),
+        ),
+      )
+      .onConflictDoNothing();
+  }
+
+  async removeRecordPermissions(paths: readonly string[]) {
+    if (!paths.length) return;
+    await this.db
+      .delete(RecordPermission)
+      .where(
+        and(
+          eq(RecordPermission.type, "HTTP"),
+          inArray(RecordPermission.method, ["GET", "HEAD"]),
+          inArray(RecordPermission.path, [...paths]),
+        ),
+      );
+  }
+
+  async recordVisibility(subjectId?: string) {
+    await Promise.all([
+      trackRepositoryRead(RecordPermission, this.db),
+      trackRepositoryRead(RecordRolePermission, this.db),
+      ...(subjectId
+        ? [
+            trackRepositoryRead(RecordSubjectRole, this.db, {
+              and: [{ column: "subjectId", method: "eq", value: subjectId }],
+            }),
+          ]
+        : []),
+    ]);
+    const attached = this.db
+      .select({ id: RecordRolePermission.id })
+      .from(RecordRolePermission)
+      .where(eq(RecordRolePermission.permissionId, RecordPermission.id));
+    const own = subjectId
+      ? exists(
+          this.db
+            .select({ id: RecordRolePermission.id })
+            .from(RecordRolePermission)
+            .innerJoin(
+              RecordSubjectRole,
+              eq(RecordSubjectRole.roleId, RecordRolePermission.roleId),
+            )
+            .where(
+              and(
+                eq(RecordRolePermission.permissionId, RecordPermission.id),
+                eq(RecordSubjectRole.subjectId, subjectId),
+              ),
+            ),
+        )
+      : undefined;
+    return (route: string, id: SQLWrapper) =>
+      exists(
+        this.db
+          .select({ id: RecordPermission.id })
+          .from(RecordPermission)
+          .where(
+            and(
+              eq(RecordPermission.type, "HTTP"),
+              or(
+                and(
+                  eq(RecordPermission.method, "GET"),
+                  eq(
+                    RecordPermission.path,
+                    sql`${route + "/"}::text || ${id}::text`,
+                  ),
+                  or(notExists(attached), own),
+                ),
+                own &&
+                  and(
+                    eq(RecordPermission.method, "*"),
+                    eq(RecordPermission.path, "*"),
+                    own,
+                  ),
+              ),
+            ),
+          ),
+      );
+  }
+
   async workspaceStaffTaskIds(subjectId: string) {
     const subjectFilter = {
       and: [{ column: "subjectId", method: "eq" as const, value: subjectId }],
@@ -1313,6 +1470,156 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return rows;
   }
 
+  // The concrete membership UUID changes on rejoin. A template, a role-less
+  // permission or the role of another Subject cannot unlock old messages.
+  private includesChatHistory() {
+    return or(
+      eq(ProfileChat.variant, "default"),
+      and(
+        eq(ProfileChat.variant, INVITED_CHAT_MEMBER_VARIANT),
+        exists(
+          this.db
+            .select({ id: RecordPermission.id })
+            .from(RecordPermission)
+            .innerJoin(
+              RecordRolePermission,
+              eq(RecordRolePermission.permissionId, RecordPermission.id),
+            )
+            .innerJoin(
+              RecordRole,
+              eq(RecordRole.id, RecordRolePermission.roleId),
+            )
+            .innerJoin(
+              RecordSubjectRole,
+              eq(RecordSubjectRole.roleId, RecordRole.id),
+            )
+            .where(
+              and(
+                eq(RecordSubjectRole.subjectId, SubjectProfile.subjectId),
+                eq(
+                  RecordRole.slug,
+                  sql`'subject-' || ${SubjectProfile.subjectId}::text`,
+                ),
+                eq(RecordRole.variant, "personal"),
+                eq(RecordRole.availableOnRegistration, false),
+                eq(RecordPermission.type, "HTTP"),
+                eq(RecordPermission.method, "GET"),
+                eq(
+                  RecordPermission.path,
+                  sql`${membershipRoute + "/"} || ${ProfileChat.id}::text`,
+                ),
+              ),
+            ),
+        ),
+      ),
+    );
+  }
+
+  private chatHistoryMembers(subjectId: string, profileId?: string) {
+    return and(
+      eq(SubjectProfile.subjectId, subjectId),
+      inArray(SubjectProfile.variant, ["default", "telegram"]),
+      inArray(ProfileChat.variant, ["default", INVITED_CHAT_MEMBER_VARIANT]),
+      ne(Profile.variant, "hidden"),
+      profileId ? eq(ProfileChat.profileId, profileId) : undefined,
+    );
+  }
+
+  private async trackChatHistoryAccess() {
+    await Promise.all([
+      trackRepositoryRead(ProfileChat, this.db),
+      trackRepositoryRead(Profile, this.db),
+      trackRepositoryRead(SubjectProfile, this.db),
+      trackRepositoryRead(SocialChat, this.db),
+      trackRepositoryRead(RecordSubjectRole, this.db),
+      trackRepositoryRead(RecordRole, this.db),
+      trackRepositoryRead(RecordRolePermission, this.db),
+      trackRepositoryRead(RecordPermission, this.db),
+    ]);
+  }
+
+  async chatHistory(input: {
+    subjectId: string;
+    profileId?: string;
+    chatId: string;
+  }) {
+    await this.trackChatHistoryAccess();
+    const rows = await this.db
+      .select({
+        joined: ProfileChat.createdAt,
+        full: sql<boolean>`${this.includesChatHistory()}`,
+      })
+      .from(ProfileChat)
+      .innerJoin(Profile, eq(Profile.id, ProfileChat.profileId))
+      .innerJoin(
+        SubjectProfile,
+        eq(SubjectProfile.socialModuleProfileId, ProfileChat.profileId),
+      )
+      .where(
+        and(
+          eq(ProfileChat.chatId, input.chatId),
+          this.chatHistoryMembers(input.subjectId, input.profileId),
+        ),
+      )
+      .orderBy(ProfileChat.createdAt);
+    if (!rows.length) return null;
+    return {
+      after: rows.some(({ full }) => full) ? undefined : rows[0].joined,
+    };
+  }
+
+  private visibleChatHistory(subjectId: string, profileId?: string) {
+    return or(
+      exists(
+        this.db
+          .select({ id: SocialChat.id })
+          .from(SocialChat)
+          .where(
+            and(
+              eq(SocialChat.id, ChatMessage.chatId),
+              notInArray(SocialChat.variant, ["default", "hidden"]),
+            ),
+          ),
+      ),
+      exists(
+        this.db
+          .select({ id: ProfileChat.id })
+          .from(ProfileChat)
+          .innerJoin(Profile, eq(Profile.id, ProfileChat.profileId))
+          .innerJoin(
+            SubjectProfile,
+            eq(SubjectProfile.socialModuleProfileId, ProfileChat.profileId),
+          )
+          .where(
+            and(
+              eq(ProfileChat.chatId, ChatMessage.chatId),
+              this.chatHistoryMembers(subjectId, profileId),
+              or(
+                sql`${ChatMessage.createdAt} > ${ProfileChat.createdAt}`,
+                this.includesChatHistory(),
+              ),
+            ),
+          ),
+      ),
+    );
+  }
+
+  // Call under withChatSettingsLock. now() is the start of the transaction,
+  // potentially before a competing sender or invitation acquired the lock.
+  async chatPlacementTime(chatId: string, operation: "invite" | "send") {
+    const other = operation === "send" ? ProfileChat : ChatMessage;
+    const [row] = await this.db
+      .select({
+        time: sql<number>`floor(extract(epoch from greatest(
+        clock_timestamp() at time zone 'UTC',
+        max(${other.createdAt}) + interval '1 millisecond'
+      )) * 1000)`,
+      })
+      .from(other)
+      .where(eq(other.chatId, chatId));
+    return new Date(Number(row.time));
+  }
+
   async socialThreadActivity({
     subjectId,
     profileId,
@@ -1361,7 +1668,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       await trackRepositoryRead(MessageFile, this.db);
     }
 
-    await trackRepositoryRead(ProfileChat, this.db, chatFilter);
+    await this.trackChatHistoryAccess();
     const unread = sql`EXISTS (
       SELECT 1 FROM ${SubjectProfile}
       JOIN ${ProfileChat} ON ${ProfileChat.profileId} = ${SubjectProfile.socialModuleProfileId}
@@ -1412,6 +1719,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(
         and(
           inArray(ChatThread.chatId, chatIds),
+          this.visibleChatHistory(subjectId, profileId),
           ne(Message.variant, "hidden"),
           ne(ThreadMessage.variant, "hidden"),
           ne(ChatMessage.variant, "hidden"),
@@ -1505,6 +1813,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
             : eq(SubjectProfile.variant, "default"),
           eq(ProfileChat.chatId, chatId),
           ne(ProfileChat.variant, "hidden"),
+          or(
+            ne(ProfileChat.variant, INVITED_CHAT_MEMBER_VARIANT),
+            sql`${ChatMessage.createdAt} > ${ProfileChat.createdAt}`,
+            this.includesChatHistory(),
+          ),
           profileId ? eq(ProfileChat.profileId, profileId) : undefined,
           eq(ChatThread.threadId, threadId),
           Array.isArray(messageId)

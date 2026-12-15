@@ -1,10 +1,10 @@
 import { createModules } from "@sps/blog/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { z } from "zod";
-import { CRUDService, type FindServiceProps } from "@sps/shared-backend-api";
+
+import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
-import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+
 import type { Repository } from "../../repository";
 
 interface IPrivateTextWidget {
@@ -21,37 +21,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
-  }
-
-  privatePlacementById(id: string) {
-    return this.repository.privatePlacementById(id);
-  }
-
-  async findMetadata({ params }: FindServiceProps) {
-    const and = params?.filters?.and;
-    if (
-      !Array.isArray(and) ||
-      and.length !== 2 ||
-      params?.filters?.or ||
-      !and.some(
-        (filter) =>
-          filter?.column === "variant" &&
-          filter.method === "eq" &&
-          filter.value === privateArticleWidgetPlacementVariant,
-      )
-    ) {
-      return undefined;
-    }
-    const article = and.find(
-      (filter) => filter?.column === "articleId" && filter.method === "eq",
-    );
-    const id = z.uuid().safeParse(article?.value);
-    if (!id.success) return undefined;
-    return this.repository.privateMetadata(
-      id.data,
-      params?.limit,
-      params?.offset,
-    );
   }
 
   privatePlacements(articleId: string) {
@@ -137,26 +106,5 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.inTransaction(() =>
       this.repository.deletePrivatePlacements(articleId, placementIds),
     );
-  }
-
-  protected override insert(data: Record<string, unknown>) {
-    if (data.variant === privateArticleWidgetPlacementVariant) {
-      throw new Error(
-        "Validation error. Create private Article Widgets through the Article operation",
-      );
-    }
-    return super.insert(data);
-  }
-
-  override async update(props: {
-    id: string;
-    data: Partial<typeof Table.$inferSelect>;
-  }) {
-    if (props.data.variant === privateArticleWidgetPlacementVariant) {
-      throw new Error(
-        "Validation error. Update private Article Widgets through the Article operation",
-      );
-    }
-    return super.update(props);
   }
 }

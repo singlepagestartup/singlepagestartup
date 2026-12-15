@@ -4,6 +4,8 @@ import { PrivateContent, type IPrivateContentRequest } from "./private-content";
 import { injectFromBase, injectable } from "inversify";
 import {
   consistencyContext,
+  withConsistencySnapshot,
+  withRecordReadScope,
   CRUDService,
   type FindServiceProps,
 } from "@sps/shared-backend-api";
@@ -19,6 +21,7 @@ import {
   FILE_STORAGE_MAX_UPLOAD_BYTES,
   FILE_STORAGE_PROVIDER,
   HOST_SERVICE_URL,
+  UUID_VALUE_REGEX,
 } from "@sps/shared-utils";
 import { Provider } from "@sps/providers-file-storage";
 import fs from "fs/promises";
@@ -30,6 +33,7 @@ import {
   publicPublicationImageId,
   publicPublicationImagePath,
   publicPublicationImageVariant,
+  route,
 } from "@sps/file-storage/models/file/sdk/model";
 
 @injectable()
@@ -85,6 +89,32 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.withoutCommerceReceipts(files);
   }
 
+  async findReadableFile(id: string) {
+    if (!UUID_VALUE_REGEX.test(id)) return;
+    const [file] = await this.find({
+      params: {
+        filters: { and: [{ column: "id", method: "eq", value: id }] },
+        limit: 1,
+      },
+    });
+    if (!file || file.file.startsWith("private:")) return;
+    return file;
+  }
+
+  private guestAssetRecords(locations: string[]) {
+    return withConsistencySnapshot(async () => {
+      const records = await this.findStoredObjectMetadata(locations);
+      if (!records.length || records.some(isLegacyOrderReceipt)) return [];
+      // Multiple File records can refer to one object. Every alias must allow guest reads.
+      const allowed = await withRecordReadScope(route, undefined, () =>
+        this.findStoredObjectMetadata(locations),
+      );
+      if (allowed.length !== records.length) return [];
+      const visible = await this.repository.withoutCommerceReceipts(records);
+      return visible.length === records.length ? records : [];
+    });
+  }
+
   async openPublicAsset(name: string) {
     const relative = path.normalize(name);
     if (!name || relative.startsWith("..") || path.isAbsolute(relative)) return;
@@ -95,10 +125,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         if (!location.startsWith(directory + path.sep)) return;
         const file = Bun.file(location);
         if (!(await file.exists())) continue;
-        const records = await this.findStoredObjectMetadata([
+        const records = await this.guestAssetRecords([
           relative,
           path.relative(directory, location),
         ]);
+        if (!records.length) return;
         if (relative.startsWith(`${publicationImageDirectory}${path.sep}`)) {
           const publicationImageId = publicPublicationImageId(
             `/public/${relative}`,
@@ -114,9 +145,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
             return undefined;
           }
         }
-        if (records.some(isLegacyOrderReceipt)) return;
-        const visible = await this.repository.withoutCommerceReceipts(records);
-        if (visible.length !== records.length) return;
         return file;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;

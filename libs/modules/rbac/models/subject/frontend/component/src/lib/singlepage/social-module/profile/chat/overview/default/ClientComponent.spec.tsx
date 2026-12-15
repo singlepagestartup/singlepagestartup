@@ -740,6 +740,45 @@ it("requires confirmation and exposes pending only on the selected thread's dele
   expect(remove.getAttribute("aria-busy")).toBe("true");
 });
 
+it("limits invitations to new messages unless the owner explicitly shares history", async () => {
+  mockAddProfile.mockImplementationOnce((_input, options) =>
+    options.onSettled(),
+  );
+  render(
+    <Component
+      {...chatOverview(defaultThread.id).props}
+      socialModuleChat={{
+        ...mockChat,
+        variant: "default",
+        participants: [mockProfile],
+      }}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Chat settings" }));
+  const settings = within(screen.getByRole("dialog"));
+  fireEvent.click(settings.getByRole("button", { name: /Members/ }));
+  fireEvent.change(settings.getByPlaceholderText("Search users..."), {
+    target: { value: "Le" },
+  });
+  const add = await settings.findByRole("button", { name: "Add member" });
+  const share = settings.getByRole("checkbox", {
+    name: /Share earlier messages/,
+  }) as HTMLInputElement;
+  expect(share.checked).toBe(false);
+  fireEvent.click(add);
+  expect(mockAddProfile.mock.lastCall[0].data).toEqual({
+    socialModuleProfileId: "candidate",
+    history: "future",
+  });
+  fireEvent.click(share);
+  fireEvent.click(add);
+  expect(mockAddProfile.mock.lastCall[0].data).toEqual({
+    socialModuleProfileId: "candidate",
+    history: "all",
+  });
+  expect(share.checked).toBe(false);
+});
+
 it("saves task settings and a cover separately, renames primary thread, and manages only unprotected members", async () => {
   const buyer = { ...mockProfile, id: "buyer", slug: "buyer" };
   const visitor = { ...mockProfile, id: "visitor", slug: "visitor" };

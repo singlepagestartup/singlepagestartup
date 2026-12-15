@@ -6,6 +6,7 @@ import {
 } from "@sps/shared-utils";
 import QueryString from "qs";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
+import { privateCollectionQuery } from "../find";
 
 export interface IProps {
   route: string;
@@ -30,18 +31,15 @@ export async function action(props: IProps): Promise<IResult> {
     encodeValuesOnly: true,
   });
 
-  const noCache = process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD;
-  const cacheControlOptions: NextRequestOptions["headers"] = noCache
-    ? { "Cache-Control": "no-store" }
-    : {};
+  const noCache = productionBuild || privateCollectionQuery(props);
+  const headers = new Headers(options?.headers);
+  if (noCache) headers.set("Cache-Control", "no-store");
 
   const requestOptions: NextRequestOptions = {
     credentials: "include",
     ...options,
-    headers: {
-      ...cacheControlOptions,
-      ...options?.headers,
-    },
+    ...(noCache ? { cache: "no-store" } : {}),
+    headers,
     next: {
       tags: [`${route}/count`],
       ...options?.next,

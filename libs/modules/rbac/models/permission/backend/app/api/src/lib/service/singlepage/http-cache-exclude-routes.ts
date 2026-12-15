@@ -2,8 +2,6 @@ import type { IRouteRule } from "@sps/shared-utils";
 import {
   controllerGuardedRoutes,
   privateArticleFileSettingsRoute,
-  privateArticleWidgetSettingsRoute,
-  protectedWidgetAdminRoute,
   publicationRoutes,
   crmAdminListRoute,
   privateCommerceRoutes,
@@ -20,8 +18,6 @@ export const rbacHttpCacheExcludeRoutes: IRouteRule[] = [
   },
   ...publicationRoutes,
   privateArticleFileSettingsRoute,
-  privateArticleWidgetSettingsRoute,
-  protectedWidgetAdminRoute,
   {
     regexPath:
       /^\/api\/rbac\/subjects\/me\/blog-module\/articles\/[0-9a-f-]+\/private-files\/?$/i,

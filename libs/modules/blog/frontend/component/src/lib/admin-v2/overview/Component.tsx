@@ -44,7 +44,6 @@ export function Component(props: IComponentProps) {
           isServer={props.isServer}
           url={props.url}
           renderArticlePrivateFiles={props.renderArticlePrivateFiles}
-          renderArticlePrivateWidgets={props.renderArticlePrivateWidgets}
         />
         <Category
           language={props.language}

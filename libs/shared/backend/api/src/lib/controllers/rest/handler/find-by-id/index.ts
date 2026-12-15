@@ -18,6 +18,9 @@ export class Handler<
 
   async execute(c: C, next: Next, filters: IFilter[] = []) {
     try {
+      if (this.service.repository?.configuration?.repository.recordRoute) {
+        c.header("Cache-Control", "private, no-store");
+      }
       const uuid = c.req.param("uuid");
 
       if (!uuid) {

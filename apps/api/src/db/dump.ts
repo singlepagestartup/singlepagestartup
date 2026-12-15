@@ -17,6 +17,7 @@ import { logger } from "@sps/backend-utils";
 import { exit } from "process";
 
 (async () => {
+  rbacApp.configureRecordAccess();
   await broadcastApp.dump({
     type: "model",
     dumps: [],

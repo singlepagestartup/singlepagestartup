@@ -58,6 +58,7 @@ export class Handler {
       }
       const reader = new ChatMessages(this.service);
       await reader.editable({
+        subjectId: id,
         chatId: socialModuleChatId,
         messageId: socialModuleMessageId,
         profileId: socialModuleProfileId,

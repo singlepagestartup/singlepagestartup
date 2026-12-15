@@ -28,6 +28,21 @@ describe("server api factory", () => {
     jest.clearAllMocks();
   });
 
+  it("can request only metadata while retaining the caller's headers", async () => {
+    const api = factory({
+      route: "/api/blog/articles",
+      host: "http://api.test",
+    });
+    const options = { headers: { Authorization: "Bearer test" } };
+    await api.find({ metadataOnly: true, options });
+    expect(actions.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadataOnly: true,
+        options,
+      }),
+    );
+  });
+
   it("forwards route/host/default params and options to find", async () => {
     const findMock = actions.find as jest.Mock;
     findMock.mockResolvedValue([{ id: "1" }]);

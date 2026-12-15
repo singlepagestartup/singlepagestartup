@@ -161,7 +161,11 @@ function createService() {
     module: {
       identity: { find: jest.fn().mockResolvedValue([{ id: "tg-identity" }]) },
       subjectsToIdentities: {
-        find: jest.fn().mockResolvedValue([{ id: "ownership" }]),
+        find: jest
+          .fn()
+          .mockResolvedValue([
+            { id: "ownership", subjectId: "subject-1", variant: "default" },
+          ]),
       },
     },
     modules: {
@@ -265,6 +269,30 @@ describe("Given: rbac social message create author relation", () => {
     expect(response).toMatchObject({
       data: { id: "support-message", authorProfileIds: ["profile-1"] },
     });
+  });
+
+  it("does not return or requeue a previous message through its retry key", async () => {
+    const service = createService();
+    service.modules.social.chat.findById.mockResolvedValue({
+      id: "chat-1",
+      variant: "default",
+    });
+    service.repository = {
+      chatHistory: async () => ({ after: new Date(1000) }),
+    };
+    service.modules.social.chatsToMessages.find.mockResolvedValue([
+      { variant: "default", messageId: "previous", createdAt: new Date(100) },
+    ]);
+    const handler = new Handler(service);
+    jest
+      .spyOn(handler, "findExistingBySourceSystemId")
+      .mockResolvedValue({ id: "previous", description: "private" } as any);
+    const context = createContext([], { sourceSystemId: "previous-key" });
+    await expect(handler.execute(context, jest.fn())).rejects.toThrow(
+      "unavailable",
+    );
+    expect(context.json).not.toHaveBeenCalled();
+    expect(service.wakeMessage).not.toHaveBeenCalled();
   });
 
   it("uses the linked customer's workflow before writing an ordinary Social message", async () => {

@@ -1,3 +1,4 @@
+import { route as placementsRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import type {
   IArticlePrivateFiles,
   IArticlePrivateFileChange,
@@ -7,7 +8,10 @@ import {
   privateContentArticleVariant,
   privatePublicationArticleVariant,
 } from "@sps/blog/models/article/sdk/model";
-import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
+import {
+  route as filesRoute,
+  privatePublicationFileVariant,
+} from "@sps/file-storage/models/file/sdk/model";
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src/lib/protected-file";
 import { withConsistencySnapshot } from "@sps/shared-backend-api";
 import type { SubjectServiceDependencies } from "../../index";
@@ -203,7 +207,26 @@ export class Service {
     return file;
   }
 
-  protected setRole(fileId: string, roleId: string, grant: boolean) {
+  async setRole(fileId: string, roleId: string, grant: boolean) {
+    const placements =
+      await this.subject.modules.blog.articlesToFileStorageModuleFiles.placementsForFiles(
+        [fileId],
+      );
+    for (const { id, variant } of placements) {
+      if (variant === "private")
+        await this.subject.protectedContent.setRole(
+          `${placementsRoute}/${id}`,
+          ["GET"],
+          roleId,
+          grant,
+        );
+    }
+    await this.subject.protectedContent.setRole(
+      `${filesRoute}/${fileId}`,
+      ["GET"],
+      roleId,
+      grant,
+    );
     return this.subject.protectedContent.setRole(
       protectedFileContentPath("me", fileId),
       methods,

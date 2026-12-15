@@ -151,9 +151,9 @@ describe("UUID read permissions", () => {
     });
   }
 
-  it("matches a record or its content and gives an exact record permission precedence", async () => {
+  it("refuses a masked file GET and checks an exact permission independently of content", async () => {
     const exact = { ...readPermission, path: `${collection}/${id}` };
-    expect((await resolve(exact.path)).permission).toBe(readPermission);
+    expect((await resolve(exact.path)).permission).toBeUndefined();
     expect((await resolve(exact.path + "/content")).permission).toBe(
       contentPermission,
     );
@@ -318,4 +318,35 @@ it("keeps provider relation deletion behind an explicit DELETE grant or root", a
   await expect(resolve(route)).resolves.toMatchObject({
     permission: specificRowDelete,
   });
+});
+
+it("requires the actual GET grant even with a public template and wildcard", async () => {
+  const service = createService();
+  const route =
+    "/api/website-builder/slides/3f2504e0-4f89-11d3-9a0c-0305e82c3301";
+  const paths = [
+    "/api/website-builder/slides/:uuid",
+    "/api/website-builder/slides/[website-builder.slides.id]",
+    "*",
+  ];
+  service.find = jest
+    .fn()
+    .mockImplementation(async ({ params }: FindServiceProps) => {
+      const value = (field: string) =>
+        params?.filters?.and?.find((row) => row.column === field)?.value;
+      return value("method") === "GET"
+        ? paths
+            .filter((path) => path === value("path"))
+            .map((path) => ({ path, method: "GET", type: "HTTP" }))
+        : [];
+    });
+  const read = () =>
+    service.resolveByRoute({
+      permission: { type: "HTTP", method: "GET", route },
+    });
+  expect((await read()).permission).toBeUndefined();
+  paths.push(route);
+  expect((await read()).permission?.path).toBe(route);
+  paths.pop();
+  expect((await read()).permission).toBeUndefined();
 });

@@ -9,7 +9,10 @@ export {
  * a module's hand-written handler can strip the same columns the shared REST
  * handlers do.
  */
-export { applyOutputSchema } from "./lib/output-schema";
+export {
+  applyOutputSchema,
+  recordCollectionMetadata,
+} from "./lib/output-schema";
 
 export { readDump } from "./lib/seeder/read-dump";
 export { Seeder } from "./lib/seeder/Seeder";
@@ -34,6 +37,7 @@ export * from "./lib/app";
 export * from "./lib/di/constants";
 export * from "./lib/service";
 export * from "./lib/repository";
+export * from "./lib/repository/database/record-access";
 export {
   consistencyContext,
   trackRepositoryRead,

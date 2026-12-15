@@ -1,3 +1,4 @@
+import { INVITED_CHAT_MEMBER_VARIANT } from "@sps/social/relations/profiles-to-chats/sdk/model";
 import type {
   IModel as Message,
   IInsertSchema as MessageInsert,
@@ -5,6 +6,7 @@ import type {
 } from "@sps/social/models/message/sdk/model";
 import type { IModel as MessageFile } from "@sps/social/relations/messages-to-file-storage-module-files/sdk/model";
 import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
+import { Service as History } from "../../../startup/social-module/chat/history";
 import type { SubjectServiceDependencies } from "../../index";
 import { criteria, inIds } from "../../ecommerce/customer-work/utils";
 
@@ -59,6 +61,7 @@ export class Service {
         }
         const existing = await input.findExisting?.();
         if (existing) {
+          await new History(this.subject).assertReadable(input, existing.id);
           return { message: existing };
         }
 
@@ -70,11 +73,24 @@ export class Service {
                 sourceSystemId: data.sourceSystemId ?? undefined,
               })
             : await social.message.create({ data });
+        const placement =
+          chat?.variant === "default"
+            ? {
+                createdAt: await this.subject.repository.chatPlacementTime(
+                  input.chatId,
+                  "send",
+                ),
+              }
+            : {};
         await social.chatsToMessages.create({
-          data: { messageId: message.id, chatId: input.chatId },
+          data: { messageId: message.id, chatId: input.chatId, ...placement },
         });
         await social.threadsToMessages.create({
-          data: { messageId: message.id, threadId: input.threadId },
+          data: {
+            messageId: message.id,
+            threadId: input.threadId,
+            ...placement,
+          },
         });
         await social.profilesToMessages.create({
           data: { messageId: message.id, profileId: input.profileId },
@@ -112,6 +128,7 @@ export class Service {
           );
         }
 
+        await new History(this.subject).assertReadable(input, input.messageId);
         const { id: _messageId, ...data } = input.data;
         const message = await social.message.update({
           id: input.messageId,
@@ -177,7 +194,14 @@ export class Service {
     if (!scope) {
       return false;
     }
-    return this.hasMembership({ ...scope, subjectId });
+    const reader = { ...scope, subjectId };
+    if (!(await this.hasMembership(reader))) return false;
+    const history = new History(this.subject);
+    const after = await history.start(reader);
+    return (
+      (await history.visible(scope.chatId, after, [{ id: link.messageId }]))
+        .length > 0
+    );
   }
 
   async hasMembership({ subjectId, chatId, profileId, threadId }: IChatScope) {
@@ -209,7 +233,10 @@ export class Service {
       inIds("profileId", profileIds, { chatId }),
     );
     const activeIds = members
-      .filter(({ variant }) => variant === "default")
+      .filter(
+        ({ variant }) =>
+          variant === "default" || variant === INVITED_CHAT_MEMBER_VARIANT,
+      )
       .map(({ profileId: memberId }) => memberId);
     if (!activeIds.length) {
       return false;
@@ -331,13 +358,21 @@ export class Service {
       return result;
     }
 
+    const history = new History(this.subject);
+    const visible = await history.visible(
+      scope.chatId,
+      await history.start(scope),
+      messages,
+    );
+    const allowed = new Set(visible.map(({ id }) => id));
     const fileIds = [
       ...new Set(
-        privateLinks.map(
-          ({ fileStorageModuleFileId }) => fileStorageModuleFileId,
-        ),
+        privateLinks
+          .filter((link) => allowed.has(link.messageId))
+          .map(({ fileStorageModuleFileId }) => fileStorageModuleFileId),
       ),
     ];
+    if (!fileIds.length) return result;
     const [records, unique] = await Promise.all([
       this.subject.modules.fileStorage.file.privateContent.metadataByIds(
         fileIds,
@@ -361,7 +396,7 @@ export class Service {
       }
     }
     const scopes = await this.messageScopes(
-      messages.filter(({ id }) => attachments.has(id)),
+      visible.filter(({ id }) => attachments.has(id)),
     );
     for (const [messageId, items] of attachments) {
       const placement = scopes.get(messageId);

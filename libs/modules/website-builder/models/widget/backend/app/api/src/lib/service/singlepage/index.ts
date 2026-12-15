@@ -4,10 +4,7 @@ import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/website-builder/models/widget/backend/repository/database";
-import {
-  protectedTextWidgetVariant,
-  type IPublicationMaterial,
-} from "@sps/website-builder/models/widget/sdk/model";
+import type { IPublicationMaterial } from "@sps/website-builder/models/widget/sdk/model";
 import type { Repository } from "../../repository";
 
 @injectable()
@@ -32,8 +29,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.replacePublicationMaterial(widgetId, material);
   }
 
-  listProtectedText(props: { search?: string; offset: number; limit: number }) {
-    return this.repository.listProtectedText(props);
+  publicationRecordPaths(widgetId: string): Promise<string[]> {
+    return this.repository.publicationRecordPaths(widgetId);
   }
 
   createProtectedText(
@@ -45,30 +42,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   updateProtectedText(
     id: string,
     data: Pick<typeof Table.$inferInsert, "title" | "description">,
-    expectedUpdatedAt?: Date,
   ) {
-    return this.repository.updateProtectedText(id, data, expectedUpdatedAt);
-  }
-
-  protected override insert(data: Record<string, unknown>) {
-    if (data.variant === protectedTextWidgetVariant) {
-      throw new Error(
-        "Validation error. Create protected Widgets through the owning placement",
-      );
-    }
-    return super.insert(data);
-  }
-
-  override async update(props: {
-    id: string;
-    data: Partial<typeof Table.$inferSelect>;
-  }) {
-    if (props.data.variant === protectedTextWidgetVariant) {
-      throw new Error(
-        "Validation error. Update protected Widgets through the owning placement",
-      );
-    }
-    return super.update(props);
+    return this.repository.updateProtectedText(id, data);
   }
 
   get modules() {

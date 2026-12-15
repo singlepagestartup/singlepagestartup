@@ -3,6 +3,10 @@ import "@testing-library/jest-dom";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { queryClient as mockQueryClient } from "@sps/shared-frontend-client-api";
 import { Component } from "./index";
+jest.mock("@sps/shared-utils", () => ({
+  ...jest.requireActual("@sps/shared-utils"),
+  NEXT_PUBLIC_API_SERVICE_URL: "http://api.test",
+}));
 jest.mock("@paralleldrive/cuid2", () => ({ createId: () => "article-reader" }));
 jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
   articleAccessTopics: ["rbac.subjects-to-roles"],
@@ -27,7 +31,19 @@ const mockFileId = "a0c743fc-39a4-4d85-9b18-d9880e4e6d50";
 const placementPath = "/api/blog/articles-to-website-builder-module-widgets";
 const widgetPath = "/api/website-builder/widgets";
 const apiHost = "http://api.test";
-const otherPlacementId = "denied-link";
+const wb = "/api/website-builder";
+const fileLinkPath = `${wb}/widgets-to-file-storage-module-files`;
+const rootRelations = [
+  `${wb}/widgets-to-sliders`,
+  `${wb}/widgets-to-features`,
+  `${wb}/widgets-to-buttons-arrays`,
+  fileLinkPath,
+  `${wb}/widgets-to-logotypes`,
+];
+const placementId = "1b68c7f7-e787-41c5-90e8-1bbdeaf1f023";
+const otherPlacementId = "a431c409-d356-4b1f-b4f3-a29feac6158f";
+const widgetId = "26e1db5b-1e9a-456a-93eb-23768a6cee6c";
+const inlineId = "5c451826-331f-41c6-a37d-0afb5b208e97";
 const mockFetch = jest.fn<Promise<Response>, [string, RequestInit]>();
 jest.mock("client-only", () => ({}), { virtual: true });
 jest.mock("server-only", () => ({}), { virtual: true });
@@ -44,7 +60,11 @@ jest.mock("@sps/website-builder/models/widget/sdk/model", () => ({
   route: "/api/website-builder/widgets",
   protectedTextWidgetVariant: "content-protected-rich",
   publicationMaterialFileIds: (material: any) =>
-    new Set([material.items[0].fileStorageModuleFileId]),
+    new Set(
+      material.items.flatMap((item: any) =>
+        item.fileStorageModuleFileId ? [item.fileStorageModuleFileId] : [],
+      ),
+    ),
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   Provider: jest.requireActual("@sps/shared-frontend-client-api").Provider,
@@ -164,7 +184,15 @@ jest.mock("@sps/website-builder/models/widget/frontend/component", () => ({
     return (
       <>
         <p>{data.description.en}</p>
-        {material && media[material.items[0].fileStorageModuleFileId]}
+        {material?.items.map((item: any, i: number) => (
+          <section key={i}>
+            {item.title?.en}
+            {item.buttons?.map((button: any) => (
+              <span key={button.url}>{button.title?.en}</span>
+            ))}
+            {media[item.fileStorageModuleFileId]}
+          </section>
+        ))}
       </>
     );
   },
@@ -195,7 +223,11 @@ function signOut() {
 
 function jsonResponse(data: unknown, status = 200) {
   return new Response(
-    JSON.stringify(status === 200 ? { data } : { message: "Denied" }),
+    JSON.stringify(
+      status === 200
+        ? { data, ...(Array.isArray(data) && { metadataOnly: true }) }
+        : { message: "Denied" },
+    ),
     {
       status,
       headers: { "content-type": "application/json" },
@@ -226,42 +258,53 @@ beforeEach(() => {
       case placementPath:
         return jsonResponse([
           ...(mockAuthorized || mockLocked
-            ? [{ id: "link", orderIndex: 0 }]
+            ? [{ id: placementId, orderIndex: 0 }]
             : []),
           ...(mockDeniedSecondPlacement
             ? [{ id: otherPlacementId, orderIndex: 1 }]
             : []),
         ]);
-      case `${placementPath}/link`:
+      case `${placementPath}/${placementId}`:
         return mockLocked
           ? jsonResponse(null, 403)
           : jsonResponse({
-              id: "link",
+              id: placementId,
               articleId: "article",
               variant: "private",
-              websiteBuilderModuleWidgetId: "widget",
+              websiteBuilderModuleWidgetId: widgetId,
             });
       case `${placementPath}/${otherPlacementId}`:
         return jsonResponse(null, 404);
-      case `${widgetPath}/widget`:
+      case `${widgetPath}/${widgetId}`:
         return mockRevoked || mockWidgetError
           ? jsonResponse(null, mockWidgetError ?? 403)
           : jsonResponse({
-              id: "widget",
+              id: widgetId,
               variant: "content-protected-rich",
               description: { en: "Only paid readers" },
-              ...(mockInline && {
-                material: {
-                  kind: "media",
-                  items: [{ fileStorageModuleFileId: mockFileId }],
-                },
-              }),
+              material: {
+                kind: "slider",
+                items: [{ title: { en: "Unverified aggregate" } }],
+              },
             });
+      case fileLinkPath:
+        return jsonResponse(
+          mockInline ? [{ id: inlineId, orderIndex: 0 }] : [],
+        );
+      case `${fileLinkPath}/${inlineId}`:
+        return jsonResponse({
+          id: inlineId,
+          widgetId,
+          fileStorageModuleFileId: mockFileId,
+          orderIndex: 0,
+        });
       default:
+        if (rootRelations.includes(new URL(request).pathname))
+          return jsonResponse([]);
         throw new Error(`Unexpected request ${request}`);
     }
   });
-  global.fetch = mockFetch;
+  global.fetch = mockFetch as unknown as typeof fetch;
 });
 afterEach(() => {
   global.fetch = originalFetch;
@@ -410,16 +453,14 @@ it("reads placement metadata, the placement and the widget with the current JWT"
   const urls = mockFetch.mock.calls.map(([url]) => new URL(url));
   expect(urls.map(({ pathname }) => pathname)).toEqual([
     placementPath,
-    `${placementPath}/link`,
-    `${widgetPath}/widget`,
+    `${placementPath}/${placementId}`,
+    `${widgetPath}/${widgetId}`,
+    ...rootRelations,
   ]);
   expect(Object.fromEntries(urls[0].searchParams)).toEqual({
     "filters[and][0][column]": "articleId",
     "filters[and][0][method]": "eq",
     "filters[and][0][value]": "article",
-    "filters[and][1][column]": "variant",
-    "filters[and][1][method]": "eq",
-    "filters[and][1][value]": "private",
     "orderBy[and][0][column]": "orderIndex",
     "orderBy[and][0][method]": "asc",
     "orderBy[and][1][column]": "id",
@@ -436,7 +477,15 @@ it("reads placement metadata, the placement and the widget with the current JWT"
     .getQueryCache()
     .getAll()
     .filter((query) => query.meta?.protectedContentScope);
-  expect(scopedQueries).toHaveLength(3);
+  expect(scopedQueries.map((query) => query.queryKey[0])).toEqual(
+    expect.arrayContaining([
+      placementPath,
+      `${placementPath}/${placementId}`,
+      `${widgetPath}/${widgetId}`,
+      ...rootRelations,
+    ]),
+  );
+  expect(screen.queryByText("Unverified aggregate")).not.toBeInTheDocument();
   expect(
     scopedQueries.every(
       ({ queryKey }) => !JSON.stringify(queryKey).includes(jwt),
@@ -455,14 +504,14 @@ it("drops the cached body after a direct widget denial", async () => {
   mockRevoked = true;
   await act(async () => {
     await mockQueryClient.invalidateQueries({
-      queryKey: [`${widgetPath}/widget`],
+      queryKey: [`${widgetPath}/${widgetId}`],
     });
   });
   expect(await screen.findByText("Subscription required")).toBeVisible();
   expect(screen.queryByText("Only paid readers")).not.toBeInTheDocument();
   expect(
     mockQueryClient
-      .getQueriesData({ queryKey: [`${widgetPath}/widget`] })
+      .getQueriesData({ queryKey: [`${widgetPath}/${widgetId}`] })
       .map(([, data]) => data),
   ).toEqual([null]);
 });
@@ -500,9 +549,10 @@ it("renders an authorized placement beside one locked offer for a denied placeme
   expect(screen.getAllByRole("link")).toHaveLength(1);
   expect(mockFetch.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
     placementPath,
-    `${placementPath}/link`,
+    `${placementPath}/${placementId}`,
     `${placementPath}/${otherPlacementId}`,
-    `${widgetPath}/widget`,
+    `${widgetPath}/${widgetId}`,
+    ...rootRelations,
   ]);
 });
 
@@ -539,7 +589,11 @@ it("cleans protected query data after logout and account switching", async () =>
           `article-widgets:article:${subjectId}:`,
         ),
       );
-  expect(firstOwnerCache("reader")).toHaveLength(3);
+  expect(
+    firstOwnerCache("reader").some(
+      (query) => query.queryKey[0] === `${widgetPath}/${widgetId}`,
+    ),
+  ).toBe(true);
 
   const nextJwt = signIn("next-reader");
   mockLocked = true;
@@ -547,7 +601,11 @@ it("cleans protected query data after logout and account switching", async () =>
   expect(screen.queryByText("Only paid readers")).not.toBeInTheDocument();
   expect(await screen.findByText("Subscription required")).toBeVisible();
   await waitFor(() => expect(firstOwnerCache("reader")).toHaveLength(0));
-  expect(firstOwnerCache("next-reader")).toHaveLength(2);
+  expect(
+    firstOwnerCache("next-reader").some(
+      (query) => query.queryKey[0] === `${widgetPath}/${widgetId}`,
+    ),
+  ).toBe(false);
   expect(
     new Headers(mockFetch.mock.lastCall?.[1].headers).get("Authorization"),
   ).toBe(`Bearer ${nextJwt}`);
@@ -566,7 +624,7 @@ it("cancels the pending widget request on logout and discards a late response", 
   let signal: AbortSignal | undefined;
   let resolveWidget: (response: Response) => void = () => undefined;
   mockFetch.mockImplementation((url, options) => {
-    if (new URL(url).pathname !== `${widgetPath}/widget`)
+    if (new URL(url).pathname !== `${widgetPath}/${widgetId}`)
       return defaultFetch(url, options);
     signal = options.signal ?? undefined;
     return new Promise((resolve) => {
@@ -585,7 +643,7 @@ it("cancels the pending widget request on logout and discards a late response", 
   await act(async () => {
     resolveWidget(
       jsonResponse({
-        id: "widget",
+        id: widgetId,
         variant: "content-protected-rich",
         description: { en: "Late private text" },
       }),
@@ -633,7 +691,11 @@ it("renders an inline file only once and withdraws it when the role changes", as
     <Component {...props} blogModuleArticle={props.blogModuleArticle as any} />,
   );
   expect(await screen.findByText("inline.jpg")).toBeVisible();
-  expect(screen.getByTestId("article-widget")).toHaveTextContent("inline.jpg");
+  await waitFor(() =>
+    expect(screen.getByTestId("article-widget")).toHaveTextContent(
+      "inline.jpg",
+    ),
+  );
   expect(screen.getAllByText("inline.jpg")).toHaveLength(1);
   mockRevoked = true;
   await act(async () => {
@@ -647,4 +709,87 @@ it("renders an inline file only once and withdraws it when the role changes", as
     expect(screen.queryByText("inline.jpg")).not.toBeInTheDocument();
     expect(screen.queryByText("Only paid readers")).not.toBeInTheDocument();
   });
+});
+
+it("reads each slider row and association by ID, dropping only denied branches on refresh", async () => {
+  const jwt = signIn();
+  mockAuthorized = true;
+  mockFilePlacements = [];
+  const fallback = mockFetch.getMockImplementation()!;
+  const id = (n: number) =>
+    `1997a911-f45f-4efb-8bdc-${String(n).padStart(12, "0")}`;
+  const rows = new Map<string, unknown>();
+  const denied = new Set<string>();
+  function model(route: string, n: number, fields = {}) {
+    rows.set(`${wb}/${route}/${id(n)}`, { id: id(n), ...fields });
+  }
+  function relation(route: string, links: [number, Record<string, string>][]) {
+    rows.set(
+      `${wb}/${route}`,
+      links.map(([n], orderIndex) => ({ id: id(n), orderIndex })),
+    );
+    links.forEach(([n, fields], orderIndex) =>
+      model(route, n, { orderIndex, ...fields }),
+    );
+  }
+  relation("widgets-to-sliders", [
+    [1, { widgetId, sliderId: id(2) }],
+    [12, { widgetId: id(13), sliderId: id(14) }],
+  ]);
+  model("sliders", 2);
+  relation("sliders-to-slides", [
+    [3, { sliderId: id(2), slideId: id(4) }],
+    [5, { sliderId: id(2), slideId: id(6) }],
+  ]);
+  model("slides", 4, { title: { en: "First slide" } });
+  model("slides", 6, { title: { en: "Second slide" } });
+  relation("slides-to-file-storage-module-files", []);
+  relation("slides-to-buttons-arrays", [
+    [7, { slideId: id(4), buttonsArrayId: id(8) }],
+  ]);
+  model("buttons-arrays", 8);
+  relation("buttons-arrays-to-buttons", [
+    [9, { buttonsArrayId: id(8), buttonId: id(10) }],
+  ]);
+  model("buttons", 10, { title: { en: "Open notes" }, url: "/notes" });
+  relation("buttons-to-file-storage-module-files", []);
+  mockFetch.mockImplementation(async (request, options) => {
+    const { pathname } = new URL(request);
+    if (denied.has(pathname)) return jsonResponse(null, 403);
+    if (rows.has(pathname)) return jsonResponse(rows.get(pathname));
+    return fallback(request, options);
+  });
+  render(
+    <Component {...props} blogModuleArticle={props.blogModuleArticle as any} />,
+  );
+  expect(await screen.findByText("Open notes")).toBeVisible();
+  expect(screen.getByText("First slide")).toBeVisible();
+  expect(screen.getByText("Second slide")).toBeVisible();
+  const requests = mockFetch.mock.calls.map(([url]) => new URL(url).pathname);
+  expect(requests).toEqual(expect.arrayContaining([...rows.keys()]));
+  expect(requests).not.toContain(`${wb}/sliders/${id(14)}`);
+  for (const [, options] of mockFetch.mock.calls) {
+    expect(new Headers(options.headers).get("Authorization")).toBe(
+      `Bearer ${jwt}`,
+    );
+    expect(options.cache).toBe("no-store");
+  }
+  async function revoke(path: string) {
+    denied.add(path);
+    await act(async () => {
+      await mockQueryClient.invalidateQueries({ queryKey: [path] });
+    });
+  }
+  await revoke(`${wb}/slides/${id(4)}`);
+  await waitFor(() =>
+    expect(screen.queryByText("First slide")).not.toBeInTheDocument(),
+  );
+  expect(screen.queryByText("Open notes")).not.toBeInTheDocument();
+  expect(screen.getByText("Second slide")).toBeVisible();
+  expect(screen.getByText("Subscription required")).toBeVisible();
+  await revoke(`${wb}/sliders-to-slides/${id(5)}`);
+  await waitFor(() =>
+    expect(screen.queryByText("Second slide")).not.toBeInTheDocument(),
+  );
+  expect(screen.getByText("Only paid readers")).toBeVisible();
 });

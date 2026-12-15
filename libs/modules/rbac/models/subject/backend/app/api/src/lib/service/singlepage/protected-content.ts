@@ -1,7 +1,13 @@
 import type { SubjectServiceDependencies } from "./index";
 
 export class Service {
-  constructor(protected readonly subject: SubjectServiceDependencies<"me">) {}
+  constructor(
+    protected readonly subject: SubjectServiceDependencies<"me" | "repository">,
+  ) {}
+
+  personalRoleId(subjectId: string) {
+    return this.subject.repository.personalRoleId(subjectId);
+  }
 
   async currentSubjectId(token: string) {
     const actor = await this.subject.me({ token });
@@ -140,6 +146,17 @@ export class Service {
     if (!grant) {
       for (const link of current) {
         await rolesToPermissions.delete({ id: link.id });
+      }
+      // A revoked grant must not become an explicit public Permission.
+      for (const row of permissions) {
+        if (
+          current.some((link) => link.permissionId === row.id) &&
+          !links.some(
+            (link) => link.permissionId === row.id && link.roleId !== roleId,
+          )
+        ) {
+          await permission.delete({ id: row.id });
+        }
       }
       return;
     }

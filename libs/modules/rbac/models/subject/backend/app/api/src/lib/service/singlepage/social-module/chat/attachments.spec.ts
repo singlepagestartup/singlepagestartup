@@ -48,6 +48,7 @@ function fixture() {
   const inChat = jest.fn((_: string, operation: () => Promise<unknown>) =>
     operation(),
   );
+  const chatHistory = jest.fn().mockResolvedValue({});
   const subject = {
     module: { subjectsToSocialModuleProfiles: { find: owners } },
     modules: {
@@ -64,11 +65,14 @@ function fixture() {
         },
         chatsToCrmModuleTasks: { forThread: jest.fn() },
         chatsToMessages: {
-          find: jest
-            .fn()
-            .mockResolvedValue([
-              { chatId: "chat", messageId: message.id, variant: "default" },
-            ]),
+          find: jest.fn().mockResolvedValue([
+            {
+              chatId: "chat",
+              messageId: message.id,
+              variant: "default",
+              createdAt: new Date(100),
+            },
+          ]),
           create: jest.fn(),
         },
         chatsToThreads: { find: placement },
@@ -106,13 +110,18 @@ function fixture() {
         },
       },
     },
-    repository: { withChatSettingsLock: inChat },
+    repository: {
+      withChatSettingsLock: inChat,
+      chatPlacementTime: async () => new Date(),
+      chatHistory,
+    },
   };
   const service = new Service(
     subject as unknown as ConstructorParameters<typeof Service>[0],
   );
   return {
     service,
+    chatHistory,
     membership,
     owners,
     placement,
@@ -140,6 +149,21 @@ it("checks the caller's current membership on every byte authorization", async (
   await expect(service.canRead("member", "file")).resolves.toBe(false);
   membership.mockResolvedValue([]);
   await expect(service.canRead("member", "file")).resolves.toBe(false);
+});
+
+it("ties metadata and bytes to the message placement even for a file added later", async () => {
+  const { service, membership, chatHistory } = fixture();
+  membership.mockResolvedValue([{ profileId: "profile", variant: "invited" }]);
+  chatHistory.mockResolvedValue({ after: new Date(500) });
+  await expect(service.canRead("member", "file")).resolves.toBe(false);
+  await expect(service.describe(scope, [message], [relation])).resolves.toEqual(
+    new Map(),
+  );
+  chatHistory.mockResolvedValue({});
+  await expect(service.canRead("member", "file")).resolves.toBe(true);
+  expect(
+    (await service.describe(scope, [message], [relation])).get(message.id),
+  ).toHaveLength(1);
 });
 
 it("denies files or threads with a second placement", async () => {

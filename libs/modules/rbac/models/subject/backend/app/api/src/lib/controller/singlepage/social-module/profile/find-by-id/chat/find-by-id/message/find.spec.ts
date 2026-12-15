@@ -61,6 +61,7 @@ function fixture(populate?: string, attachmentMessageId?: string) {
     socialModuleChatLifecycleAssertThreadBelongsToChat: threadAccess,
     modules: {
       social: {
+        chat: { findById: async () => ({ variant: "ai-chat" }) },
         profilesToChats: { find: membership },
         threadsToMessages: { find: placements },
         message: { find: findMessages },

@@ -3,9 +3,11 @@ import { injectFromBase, injectable } from "inversify";
 import {
   DatabaseRepository,
   consistencyContext,
+  recordAccess,
   trackRepositoryRead,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
+import { route } from "@sps/file-storage/models/file/sdk/model";
 import { Table } from "@sps/file-storage/models/file/backend/repository/database";
 import { and, asc, getTableName, inArray, isNull, sql } from "drizzle-orm";
 
@@ -97,7 +99,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   async insertPublicationImage(data: typeof Table.$inferInsert) {
     const values = this.insertSchema.parse(data) as typeof Table.$inferInsert;
-    const [file] = await this.db.insert(Table).values(values).returning();
-    return file;
+    return this.inTransaction(async () => {
+      // The URL contains a preallocated UUID. This insert preserves it instead of generating another ID.
+      const [file] = await this.db.insert(Table).values(values).returning();
+      await recordAccess().create(route, file);
+      return file;
+    });
   }
 }

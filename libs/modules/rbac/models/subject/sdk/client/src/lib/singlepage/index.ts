@@ -1,5 +1,4 @@
 "use client";
-import * as protectedWidgetAdmin from "./protected-widget-admin";
 import * as authorPublications from "./blog-module/publications";
 import {
   customerWork,
@@ -50,13 +49,6 @@ import {
   type IResult as IBlogModuleArticleCreateResult,
 } from "./blog-module/article/create";
 import { blogArticleWidgetContent } from "./blog-module/article/widget-content";
-import {
-  blogArticlePrivateWidgetSettings,
-  changeBlogArticlePrivateWidgets,
-  type IProps as IArticleWidgetRead,
-  type IChangeProps as IArticleWidgetChange,
-} from "./blog-module/article/private-widgets";
-import type { IArticlePrivateWidgetSettings } from "@sps/rbac/models/subject/sdk/model";
 import {
   privateFiles as blogArticlePrivateFiles,
   privateFilePlacements as blogArticlePrivateFilePlacements,
@@ -532,8 +524,6 @@ export type IProps = {
   IEcommerceModuleOfferCreateProps: IEcommerceModuleOfferCreateProps;
   IEcommerceModuleCatalogAttributeSetProps: IEcommerceModuleCatalogAttributeSetProps;
   IBlogModuleArticleCreateProps: IBlogModuleArticleCreateProps;
-  IBlogArticlePrivateWidgetSettingsProps: IArticleWidgetRead;
-  IChangeBlogArticlePrivateWidgetsProps: IArticleWidgetChange;
   IBlogArticlePrivateFilesProps: IBlogArticlePrivateFilesProps;
   IBlogArticlePrivateFileChangeProps: IBlogArticlePrivateFileChangeProps;
   IBillingModuleBalanceProps: IBillingModuleBalanceProps;
@@ -631,8 +621,6 @@ export type IResult = {
   IPermissionDefaultsResult: IPermissionDefaultsResult;
   IHostCacheRevalidateResult: IHostCacheRevalidateResult;
   IBlogModuleArticleCreateResult: IBlogModuleArticleCreateResult;
-  IBlogArticlePrivateWidgetSettingsResult: IArticlePrivateWidgetSettings;
-  IChangeBlogArticlePrivateWidgetsResult: IArticlePrivateWidgetSettings;
   IBlogArticlePrivateFilesResult: IBlogArticlePrivateFilesResult;
   IBlogArticlePrivateFileChangeResult: IBlogArticlePrivateFileChangeResult;
   IBillingModuleBalanceResult: IBillingModuleBalanceResult;
@@ -728,7 +716,6 @@ export type IResult = {
 
 export const api = {
   ...authorPublications,
-  ...protectedWidgetAdmin,
   customerWork,
   customerWorkAvailability,
   customerWorkForOrder,
@@ -761,8 +748,6 @@ export const api = {
   hostCacheRevalidate,
   blogModuleArticleCreate,
   blogArticleWidgetContent,
-  blogArticlePrivateWidgetSettings,
-  changeBlogArticlePrivateWidgets,
   blogArticlePrivateFiles,
   blogArticlePrivateFilePlacements,
   blogArticlePrivateFileChange,

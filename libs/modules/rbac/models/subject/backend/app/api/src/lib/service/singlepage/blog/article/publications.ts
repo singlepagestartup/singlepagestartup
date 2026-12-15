@@ -9,7 +9,11 @@ import {
   publicationAccessProductVariant,
   type IModel as IAccessProduct,
 } from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
-import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
+import { route as filePlacementRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+import {
+  route as fileRoute,
+  privatePublicationFileVariant,
+} from "@sps/file-storage/models/file/sdk/model";
 import {
   protectedFileContentPath,
   publicationInlineImageSources,
@@ -26,6 +30,7 @@ import {
 import { publicationArticleOwnerVariant } from "@sps/rbac/relations/subjects-to-blog-module-articles/sdk/model";
 import { publicationFileOwnerVariant } from "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/model";
 import {
+  route as widgetRoute,
   publicationMaterialFileIds,
   type IPublicationMaterial,
 } from "@sps/website-builder/models/widget/sdk/model";
@@ -235,21 +240,29 @@ export class Service {
     articleId: string;
     readerId: string;
     path: string;
+    resources: string[];
     method: string;
     shared: boolean;
   }) {
-    if (props.readerId === props.owner.subjectId) {
-      return this.isActiveOwner(props.owner);
-    }
-    if (!props.shared) {
+    const owner = props.readerId === props.owner.subjectId;
+    if (owner ? !(await this.isActiveOwner(props.owner)) : !props.shared)
       return false;
-    }
-    const roles = await this.readProductRoles(props.owner, props.articleId);
-    return this.subject.protectedContent.hasGrant(
-      props.readerId,
-      props.path,
-      props.method,
-      [...roles],
+    const roles = owner
+      ? undefined
+      : [...(await this.readProductRoles(props.owner, props.articleId))];
+    const grants = this.subject.protectedContent;
+    if (
+      !(await grants.hasGrants(
+        props.readerId,
+        [...props.resources, props.path],
+        "GET",
+        roles,
+      ))
+    )
+      return false;
+    return (
+      props.method === "GET" ||
+      grants.hasGrant(props.readerId, props.path, props.method, roles)
     );
   }
 
@@ -275,24 +288,6 @@ export class Service {
       return new Set<string>();
     }
     return this.readProductRoles(owner, articleId);
-  }
-
-  async privateWidgetAccess(
-    subjectId: string,
-    articleId: string,
-    paths: readonly string[],
-  ) {
-    const owner = await this.publicationOwner(articleId);
-    if (!owner) {
-      return false;
-    }
-    if (subjectId === owner.subjectId) {
-      return this.isActiveOwner(owner);
-    }
-    const roles = await this.readProductRoles(owner, articleId);
-    return this.subject.protectedContent.hasGrants(subjectId, paths, "GET", [
-      ...roles,
-    ]);
   }
 
   async privateFileAccess(
@@ -331,6 +326,10 @@ export class Service {
       articleId: article.id,
       readerId: subjectId,
       path: protectedFileContentPath("me", fileId),
+      resources: [
+        `${fileRoute}/${fileId}`,
+        `${filePlacementRoute}/${placement.id}`,
+      ],
       method,
       shared: current,
     });
@@ -566,12 +565,7 @@ export class Service {
     grant: boolean,
   ) {
     for (const fileId of fileIds) {
-      await this.subject.protectedContent.setRole(
-        protectedFileContentPath("me", fileId),
-        ["GET", "HEAD"],
-        roleId,
-        grant,
-      );
+      await this.subject.blogArticlePrivateFiles.setRole(fileId, roleId, grant);
     }
   }
 
@@ -704,7 +698,7 @@ export class Service {
     return this.withArticleLock(scope.articleId, async () => {
       const article = await this.managedArticle(scope);
       const widgetService = this.blog.articlesToWebsiteBuilderModuleWidgets;
-      const widgetGrants = this.subject.blogArticlePrivateWidgets;
+      const widgetGrants = this.subject.publicationGrants;
       const [access, placements, files] = await Promise.all([
         this.accessProducts(article.id),
         widgetService.privatePlacements(article.id),
@@ -880,18 +874,66 @@ export class Service {
             exclusive: true,
           })
         : await service.createPrivateTextWidget(data);
+      const widgetId = placement.websiteBuilderModuleWidgetId;
       if (
         input.material !== undefined &&
         !sameMaterial(previousMaterial, input.material)
       ) {
+        const previousPaths = previousMaterial
+          ? await widgetService.publicationRecordPaths(widgetId)
+          : [];
+        if (previousPaths.length && input.material) {
+          const root = `${widgetRoute}/${widgetId}`;
+          const { permissions, links } =
+            await this.subject.protectedContent.grants(
+              [root, ...previousPaths],
+              ["GET"],
+            );
+          const rolesFor = (path: string) => {
+            const id = permissions.find((p) => p.path === path)?.id;
+            return new Set(
+              links
+                .filter((link) => link.permissionId === id)
+                .map((link) => link.roleId),
+            );
+          };
+          const expected = rolesFor(root);
+          if (
+            !expected.size ||
+            previousPaths.some(
+              (path) => !isDeepStrictEqual(rolesFor(path), expected),
+            )
+          ) {
+            throw new Error(
+              "Conflict error. Review individual permissions before replacing publication material",
+            );
+          }
+        }
         await widgetService.replacePublicationMaterial(
-          placement.websiteBuilderModuleWidgetId,
+          widgetId,
           input.material,
         );
+        await this.subject.repository.removeRecordPermissions(previousPaths);
+        if (input.placementId && input.material) {
+          const { links } = await this.subject.protectedContent.grants(
+            [`${widgetRoute}/${widgetId}`],
+            ["GET"],
+          );
+          const roles = [...new Set(links.map((link) => link.roleId))];
+          if (!roles.length)
+            throw new Error("Conflict error. Missing publication grants");
+          await this.subject.repository.issueRecordPermissions(
+            await widgetService.publicationRecordPaths(widgetId),
+            roles,
+          );
+        }
       }
       if (!input.placementId) {
         const roles = await this.privateWidgetProductRoles(article.id);
-        await this.subject.blogArticlePrivateWidgets.setPlacementRoles(
+        roles.add(
+          await this.subject.protectedContent.personalRoleId(scope.subjectId),
+        );
+        await this.subject.publicationGrants.setPlacementRoles(
           [placement],
           roles,
           true,
@@ -936,13 +978,11 @@ export class Service {
           variant: publicationFileOwnerVariant,
         },
       });
-      for (const roleId of roles.values()) {
-        await this.subject.protectedContent.setRole(
-          protectedFileContentPath("me", file.id),
-          ["GET", "HEAD"],
-          roleId,
-          true,
-        );
+      const ownerRole = await this.subject.protectedContent.personalRoleId(
+        scope.subjectId,
+      );
+      for (const roleId of [ownerRole, ...roles.values()]) {
+        await this.changeFileRole([file.id], roleId, true);
       }
       return this.detail(scope.subjectId, article);
     });

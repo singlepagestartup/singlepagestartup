@@ -7,8 +7,7 @@ const mockSocialModuleThreadsToMessagesCreate = jest.fn();
 
 jest.mock("@sps/shared-utils", () => {
   return {
-    entityMetadataSchema:
-      jest.requireActual("@sps/shared-utils").entityMetadataSchema,
+    ...jest.requireActual("@sps/shared-utils"),
     RBAC_SECRET_KEY: "rbac-secret",
   };
 });
@@ -120,6 +119,7 @@ function createService(
   return {
     modules: {
       social: {
+        chat: { findById: jest.fn().mockResolvedValue({ variant: "ai-chat" }) },
         profilesToChats: {
           find: jest.fn().mockResolvedValue([
             {

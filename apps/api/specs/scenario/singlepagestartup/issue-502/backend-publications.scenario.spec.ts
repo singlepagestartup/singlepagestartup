@@ -5,7 +5,8 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { signJwt } from "@sps/backend-utils";
-import { createAppAssembly } from "@sps/shared-backend-api";
+import { App as RbacApp } from "@sps/rbac/backend/app/api/src/lib/app";
+import { createAppAssembly, ExceptionFilter } from "@sps/shared-backend-api";
 import {
   getDrizzle,
   getPostgresClient,
@@ -35,13 +36,36 @@ import { getApiUrl, getRequiredEnv } from "../issue-152/test-utils/env";
 
 const host = getApiUrl();
 const cleanup: Array<() => Promise<unknown>> = [];
-const subject = createService(createAppAssembly());
+const assembly = createAppAssembly();
+const subject = createService(assembly);
+new RbacApp(new ExceptionFilter(), assembly).configureRecordAccess();
 const { blog, social, fileStorage } = subject.modules;
 
 async function author() {
   const slug = "issue-502-" + randomUUID();
   const user = await subject.create({ data: { slug, variant: "default" } });
   cleanup.push(() => subject.delete({ id: user.id }));
+  cleanup.push(async () => {
+    const [personal] = await subject.module.role.find({
+      params: {
+        filters: {
+          and: [{ column: "slug", method: "eq", value: "subject-" + user.id }],
+        },
+      },
+    });
+    if (!personal || personal.variant !== "personal") return;
+    const { rolesToPermissions, permission } = subject.module.role.module;
+    const grants = await rolesToPermissions.find({
+      params: {
+        filters: {
+          and: [{ column: "roleId", method: "eq", value: personal.id }],
+        },
+      },
+    });
+    for (const grant of grants)
+      await permission.delete({ id: grant.permissionId });
+    await subject.module.role.delete({ id: personal.id });
+  });
   const identity = await subject.module.identity.create({
     data: { email: slug + "@example.test" },
   });
@@ -246,16 +270,26 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     `${host}${filePlacementsRoute}?${placementFilter}`,
   );
   expect(publicPlacements.status).toBe(200);
-  expect(await publicPlacements.json()).toEqual({ data: [] });
+  expect(await publicPlacements.json()).toEqual({
+    metadataOnly: true,
+    data: [
+      {
+        id: privatePlacement.id,
+        orderIndex: privatePlacement.orderIndex,
+        createdAt: expect.any(String),
+        updatedAt: expect.any(String),
+      },
+    ],
+  });
   const publicPlacementCount = await fetch(
     `${host}${filePlacementsRoute}/count?${placementFilter}`,
   );
   expect(publicPlacementCount.status).toBe(200);
-  expect(await publicPlacementCount.json()).toEqual({ data: 0 });
+  expect(await publicPlacementCount.json()).toEqual({ data: 1 });
   expect(
     (await fetch(`${host}${filePlacementsRoute}/${privatePlacement.id}`))
       .status,
-  ).toBe(404);
+  ).toBe(403);
   const detail = publicationWorkspacePath(scope);
   const widgetUrl = async (placementId: string) => {
     const link =
@@ -277,7 +311,7 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     expect(await own.text()).toContain(marker);
     for (const headers of [undefined, other.options.headers]) {
       const denied = await fetch(host + url, { headers });
-      expect(denied.status).toBe(headers && url === widgets ? 403 : 401);
+      expect(denied.status).toBe(url === widgets ? 403 : 401);
       expect(denied.headers.get("cache-control")).toBe("private, no-store");
       expect(await denied.text()).not.toContain(marker);
     }
@@ -414,7 +448,7 @@ it("isolates managed publication reads, edits and private bytes across accounts 
   const orphan = await fetch(
     host + "/api/website-builder/widgets/" + unlinked.id,
   );
-  expect(orphan.status).toBe(401);
+  expect(orphan.status).toBe(403);
   expect((await fetch(host + widgets, creator.options)).status).toBe(403);
   expect(await orphan.text()).not.toContain(marker);
 });

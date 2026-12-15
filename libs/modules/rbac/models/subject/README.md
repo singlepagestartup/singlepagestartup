@@ -63,13 +63,13 @@ The API validates an access token against the stored Subject on every request.
 The shared route requires a registered identity. The URL carries no credential.
 The [protected content service](backend/app/api/src/lib/service/startup/protected-content.ts)
 checks exact permissions and manages Role grants for files and Article text.
-Override that service in Startup to evaluate project-specific conditions.
 
 - For a `protected` File, create HTTP Permissions for the exact path above
   with the real File UUID. Link both `GET` and `HEAD` to the chosen Role
   through Roles to Permissions. Assign that Role through Subjects to Roles.
-  The default policy ignores conditional grants until a project implements
-  their evaluation. Wildcards and role-less permissions cannot grant access.
+  For managed publications the same role also needs exact GET permissions
+  on the File and its Article–File link. A role-less permission alone cannot
+  open a protected stream.
   See [article setup](../../../blog/relations/articles-to-file-storage-module-files/README.md#private-article-attachments).
 - For a `chat-attachment`, the current Subject must own an active Profile
   with a current membership in the ordinary chat. The File must belong to one
@@ -91,8 +91,8 @@ The Subject reader calls
 The server checks each private placement with the file's `HEAD` policy and
 returns only eligible links. The browser requests metadata and bytes through
 the same Subject file route. Each request gets its own authorization check.
-Ordinary Blog relation reads omit private links, including counts and
-lookups by ID. The public File Storage route only serves public files.
+The Blog relation list includes technical metadata. Reading a link by ID
+requires its own permission. The public file route only serves public files.
 
 In Admin V2 the Host supplies the Subject file block to the Blog editor.
 The Subject SDK calls `GET` and `POST` on
@@ -1175,59 +1175,26 @@ administrative Chat scope may read without joining. The target Profile must
 still belong to that Chat and each Source must belong to the target Profile.
 Membership denial is a permission error, rather than an expired session.
 
-### Protected Widget administration
+### Invitations and message history
 
-In Admin V2, open **Website Builder → Widget → Protected**. The Subject SDK
-lists protected text blocks at `GET /api/rbac/subjects/website-builder-module/protected-widgets`.
-Search by title or UUID. The list includes detached blocks. Open a row to
-load its text and Article IDs with `GET /{widgetId}` under the same route.
-`PATCH /{widgetId}` accepts a localized title, description and the record's
-`updatedAt` as `expectedUpdatedAt`. A stale version returns 409. The editor
-keeps the draft until the administrator chooses to reload or dismiss it.
-Changes preserve visibility, placements and grants. Author publications
-require a title and body for each translation with content.
+Invitations to an ordinary chat default to `history: "future"`. The server
+uses the time it linked each message to the chat and the time it added the
+profile. The invitation dialog can send `history: "all"` to grant the new
+member's personal role GET on that exact Profile–Chat membership. The
+[history service](backend/app/api/src/lib/service/singlepage/social-module/chat/history.ts)
+checks membership and visibility for messages and related actions. The
+same boundary applies to earlier attachments and inbox previews. Work
+chats retain their own participation rules.
 
-The API requires route permission, a live access token and a current admin
-role on every request. An operator secret alone grants no editing access.
-The [Startup service](backend/app/api/src/lib/service/startup/protected-widgets.ts)
-is the project extension point. Website Builder owns the protected data
-queries. Subject checks administration rights and loads placements from Blog.
+### Publication records in Admin v2
 
-The API applies the HTTP response cache between global authorization and
-controller middleware. Subject excludes the session reader, the protected
-Widget editor and private Article reads before any cache lookup or write.
-This also covers routes that delegate authorization to the controller.
-The SDK requests fresh responses and the server sends `private, no-store`.
-Client queries include the current principal in their keys and discard
-inactive Widget results. A change refreshes the list and related Article reads.
-
-### Private Article Widgets
-
-The Subject client lists private placements by Article ID and variant through
-the standard Blog SDK. The list contains only `id` and `orderIndex`. The client
-reads the placement by ID and then its Website Builder Widget by ID with
-the current bearer token. Subject checks these reads before the response cache.
-Each protected response uses `private, no-store`. Missing credentials return 401.
-A signed-in reader without access receives 403. The client hides each denied block.
-
-For a publication, the active owner can read the continuation. A subscriber needs
-one current product Role with exact GET grants for both the placement and Widget.
-An active administrator may inspect protected records by ID. The admin editor
-continues to list detached protected Widgets.
-
-For an active administrator, GET and POST on
-`/api/rbac/subjects/blog-module/articles/{articleId}/private-widgets`
-list settings, create and edit text, or grant and revoke an existing Role.
-The editor maintains an Article audience and individual grants for each
-placement and Widget. The old Article permission key represents the audience
-of an administrator's Article. It no longer exposes a content endpoint. The [Startup service](backend/app/api/src/lib/service/startup/blog/article/private-widgets.ts)
-is the project extension point.
-
-Attach the chosen Role to one or more Products through
-`RolesToEcommerceModuleProducts`. Categories organize Articles. Assign
-the Role to each Article's private section and to individual private files.
-Use different sets of grants for audiences that should see different material.
-Keep subscriber Roles out of registration defaults.
+Open the regular Website Builder Widget table to find and edit sections.
+Manage their links in the Article relations and access through
+[Permission](../permission/README.md#blog-website-builder-and-file-storage-reads).
+The reader uses the current session to find placement IDs and read each
+placement, Widget and nested record through its own SDK by ID. The API
+checks every GET independently. The author editor can send the composition
+together when saving a section.
 
 ### Subscription maintenance
 
@@ -1465,13 +1432,11 @@ to preserve the selection or send `[]` to remove all product grants.
 Legacy clients can send `productId` alone. An edit through that field
 returns HTTP 409 if the article has multiple products. Responses include
 `productIds` and set `productId` to the sole selection or `null`.
-The server resolves each eligible role and updates the exact Article GET
-and File GET/HEAD grants in the same
-transaction as the audience change. The managed Article and File data
-variants preserve their classification if a link is removed. A reader
-needs current author ownership or a selected product role with an exact
-grant. Unrelated grants, including a role for another product of the same
-author, cannot substitute. Revocation affects the next authorized request.
+The server resolves each eligible role and updates grants in the same
+transaction as the audience change. Each placement, Widget, nested model,
+link and File has a separate GET permission. File delivery also checks
+the stream method and the caller's access. The introduction stays public.
+Revocation affects the next authorized request.
 Bytes previously delivered to a reader cannot be recalled.
 
 Use [the Subject SDK](sdk/model/src/lib/blog-publications.ts) for reading

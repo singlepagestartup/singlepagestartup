@@ -1,6 +1,7 @@
 import {
   NextRequestOptions,
   consistencyRequestOptions,
+  isContentCollection,
   responsePipe,
   transformResponseItem,
 } from "@sps/shared-utils";
@@ -28,18 +29,17 @@ export async function action<T>(props: IProps): Promise<IResult<T>> {
     encodeValuesOnly: true,
   });
 
-  const noCache = process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD;
-  const cacheControlOptions: NextRequestOptions["headers"] = noCache
-    ? { "Cache-Control": "no-store" }
-    : {};
+  const noCache =
+    process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD ||
+    isContentCollection(route);
+  const headers = new Headers(options?.headers);
+  if (noCache) headers.set("Cache-Control", "no-store");
 
   const requestOptions: NextRequestOptions = {
     credentials: "include",
     ...options,
-    headers: {
-      ...cacheControlOptions,
-      ...options?.headers,
-    },
+    ...(noCache ? { cache: "no-store" } : {}),
+    headers,
     next: {
       tags: [[route, id].join("/")],
       ...options?.next,

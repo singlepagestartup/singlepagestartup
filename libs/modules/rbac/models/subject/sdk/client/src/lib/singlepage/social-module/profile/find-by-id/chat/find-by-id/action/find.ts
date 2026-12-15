@@ -1,5 +1,7 @@
 "use client";
 
+import { chatHistoryTopics } from "@sps/rbac/models/subject/sdk/model/src/lib/chat-access";
+
 import { route, clientHost } from "@sps/rbac/models/subject/sdk/model";
 import { useQuery, UseQueryOptions } from "@tanstack/react-query";
 import { globalActionsStore } from "@sps/shared-frontend-client-store";
@@ -27,6 +29,7 @@ export function action(props: IProps) {
   const queryParamsKey = JSON.stringify(props.params || {});
   const queryKey = `${route}/${props.id}/social-module/profiles/${props.socialModuleProfileId}/chats/${props.socialModuleChatId}/actions?${queryParamsKey}`;
   const topics = [
+    ...chatHistoryTopics,
     `social.chats.${props.socialModuleChatId}.actions`,
     "social.actions",
     ...(props.params?.socialModuleThreadId

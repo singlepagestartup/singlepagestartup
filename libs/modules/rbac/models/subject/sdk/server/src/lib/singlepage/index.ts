@@ -1,4 +1,3 @@
-import * as protectedWidgetAdmin from "./protected-widget-admin";
 import * as authorPublications from "./blog-module/publications";
 import { api as executionApi } from "@sps/rbac/models/execution/sdk/server";
 import {
@@ -70,10 +69,6 @@ import {
   type IProps as IBlogArticlePrivateFilesProps,
   type IChangeProps as IBlogArticlePrivateFileChangeProps,
 } from "./blog-module/article/private-files";
-import {
-  blogArticlePrivateWidgetSettings,
-  changeBlogArticlePrivateWidgets,
-} from "./blog-module/article/private-widgets";
 import type { IArticlePrivateFiles } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-private-files";
 import {
   action as blogModuleArticleCreate,
@@ -808,7 +803,6 @@ export type IResult = {
 
 export const api = {
   ...authorPublications,
-  ...protectedWidgetAdmin,
   customerWorkTelegramCheckout,
   customerWork,
   customerWorkAvailability,
@@ -844,8 +838,6 @@ export const api = {
   blogArticlePrivateFiles,
   blogArticlePrivateFilePlacements,
   blogArticlePrivateFileChange,
-  blogArticlePrivateWidgetSettings,
-  changeBlogArticlePrivateWidgets,
   blogModuleArticleCreate,
   ecommerceModuleOrderFreezeSubscriptionPeriod,
   socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdFilesUpdate,

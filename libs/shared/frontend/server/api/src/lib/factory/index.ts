@@ -60,6 +60,7 @@ export function factory<T>(params: IFactoryProps) {
     },
     find: async (props?: Omit<IFindProps, "model" | "route" | "host">) => {
       return await actions.find<T>({
+        metadataOnly: props?.metadataOnly,
         params:
           props && Object.hasOwn(props, "params")
             ? props.params

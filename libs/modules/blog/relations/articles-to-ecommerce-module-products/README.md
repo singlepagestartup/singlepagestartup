@@ -32,7 +32,7 @@ The current article example checks access in its RBAC frontend composition.
 
 Each `access` link identifies one product offered for a managed publication.
 An article can offer several products from the same author profile. Each
-product can unlock several articles. Readers see the public offers. For
-each private text or file request, RBAC checks author ownership or an
-active role for any linked product with permission for that resource.
-See [author publications](../../../rbac/models/subject/README.md#author-publications).
+product can unlock several articles. Readers see the public offers. The
+publication service assigns each product role to exact permissions for
+the continuation records. A role for a different product grants no access
+unless the administrator explicitly assigns it to the same resource.

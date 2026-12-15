@@ -1,0 +1,220 @@
+import { randomUUID } from "node:crypto";
+import { Hono } from "hono";
+import { eq } from "drizzle-orm";
+import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
+import {
+  createAppAssembly,
+  withConsistencyDatabase,
+} from "@sps/shared-backend-api";
+import {
+  getDrizzle,
+  getPostgresClient,
+  resetPostgresClient,
+} from "@sps/shared-backend-database-config";
+import { Provider as KvProvider } from "@sps/providers-kv";
+import { DATABASE_OPTIONS, KV_PROVIDER } from "@sps/shared-utils";
+import { Table as File } from "@sps/file-storage/models/file/backend/repository/database";
+import { route as membershipRoute } from "@sps/social/relations/profiles-to-chats/sdk/model";
+import { createService } from "../../../../bootstrap";
+import { Handler } from "../../../../controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/find";
+import { Service as Activity } from "./activity";
+import { Service as Attachments } from "./attachments";
+import { Service as History } from "./history";
+import { Service as Membership } from "./membership";
+
+afterAll(async () => {
+  await getPostgresClient().end();
+  resetPostgresClient();
+  const kv = new KvProvider({ type: KV_PROVIDER }).client;
+  if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
+});
+
+it("isolates old messages, attachment metadata and bytes, previews and receipts across invitations", async () => {
+  expect(["localhost", "127.0.0.1", "::1"]).toContain(DATABASE_OPTIONS.host);
+  const subject = createService(createAppAssembly());
+  const { social } = subject.modules;
+  const membership = new Membership(subject);
+  const files = new Attachments(subject);
+  const history = new History(subject);
+  const activity = new Activity(subject);
+  const rollback = new Error("Rollback ordinary chat invitation fixtures");
+  await expect(
+    getDrizzle({}).transaction((tx) =>
+      withConsistencyDatabase(tx, async () => {
+        const owner = await subject.create({ data: {} });
+        const reader = await subject.create({ data: {} });
+        await tx
+          .update(Subject)
+          .set({ socialThreadReadsSince: new Date(0) })
+          .where(eq(Subject.id, reader.id));
+        const author = await social.profile.create({
+          data: { slug: randomUUID() },
+        });
+        const guest = await social.profile.create({
+          data: { slug: randomUUID() },
+        });
+        for (const [user, profile] of [
+          [owner, author],
+          [reader, guest],
+        ] as const) {
+          await subject.module.subjectsToSocialModuleProfiles.create({
+            data: { subjectId: user.id, socialModuleProfileId: profile.id },
+          });
+        }
+        const chat = await subject.chatOwnership.create(owner.id, {
+          slug: randomUUID(),
+          variant: "default",
+        });
+        const thread = await social.thread.create({
+          data: { slug: randomUUID() },
+        });
+        await social.chatsToThreads.create({
+          data: { chatId: chat.id, threadId: thread.id },
+        });
+        await social.profilesToChats.create({
+          data: { chatId: chat.id, profileId: author.id },
+        });
+        const authorScope = {
+          subjectId: owner.id,
+          profileId: author.id,
+          chatId: chat.id,
+          threadId: thread.id,
+        };
+        const scope = {
+          ...authorScope,
+          subjectId: reader.id,
+          profileId: guest.id,
+        };
+        const invite = (choice: "all" | "future") =>
+          membership.invite({
+            subjectId: owner.id,
+            profileId: guest.id,
+            chatId: chat.id,
+            history: choice,
+          });
+        const remove = () => membership.remove(owner.id, chat.id, guest.id);
+        const send = async (description: string, createdAt: Date) =>
+          (
+            await files.create({
+              ...authorScope,
+              files: [],
+              data: { description, createdAt },
+            })
+          ).message;
+        // The display date alone must neither admit an old message nor hide a new one.
+        const earlier = await send("Previous secret", new Date("2099-01-01"));
+        const old = { ...scope, messageId: earlier.id };
+        const first = await invite("future");
+        expect(first.variant).toBe("invited");
+        const [file] = await tx
+          .insert(File)
+          .values({
+            file: "private:" + randomUUID(),
+            slug: randomUUID(),
+            adminTitle: "history.txt",
+            variant: "chat-attachment",
+            privateDigest: "a".repeat(64),
+            mimeType: "text/plain",
+          })
+          .returning();
+        await social.messagesToFileStorageModuleFiles.create({
+          data: {
+            messageId: earlier.id,
+            fileStorageModuleFileId: file.id,
+            variant: "chat-attachment",
+          },
+        });
+        const list = new Handler(subject);
+        const api = new Hono<{ Variables: { parsedQuery: object } }>().get(
+          "/:id/:socialModuleProfileId/:socialModuleChatId/:socialModuleThreadId?",
+          (c) => {
+            c.set("parsedQuery", {
+              populate: c.req.query("populate"),
+              limit: 1,
+              orderBy: { and: [{ column: "createdAt", method: "asc" }] },
+            });
+            return list.execute(c, undefined);
+          },
+        );
+        const page = async (suffix = "/" + thread.id) => {
+          const response = await api.request(
+            "/" + reader.id + "/" + guest.id + "/" + chat.id + suffix,
+          );
+          expect(response.status).toBe(200);
+          return ((await response.json()) as { data: { id: string }[] }).data;
+        };
+        const attachments = () =>
+          page("/" + thread.id + "?populate=attachment-index");
+        const preview = () =>
+          activity.forThreads(reader.id, chat.id, [thread], guest.id);
+        await expect(history.start(authorScope)).resolves.toBeUndefined();
+        await expect(history.start(scope)).resolves.toEqual(first.createdAt);
+        await expect(page()).resolves.toEqual([]);
+        await expect(preview()).resolves.toMatchObject([
+          { lastMessagePreview: null, unreadCount: 0 },
+        ]);
+        await expect(files.canRead(reader.id, file.id)).resolves.toBe(false);
+        await expect(attachments()).resolves.toEqual([]);
+        await expect(
+          subject.repository.readableMessageProfile(old),
+        ).rejects.toThrow("unavailable");
+        await expect(
+          subject.repository.canNotifyUnread(old, {
+            cutoff: "2100-01-01",
+            profiles: [guest.id],
+            support: false,
+          }),
+        ).resolves.toBe(false);
+        const next = await send("New message", new Date("2025-01-01"));
+        await expect(preview()).resolves.toMatchObject([
+          { lastMessagePreview: "New message", unreadCount: 1 },
+        ]);
+        await expect(page()).resolves.toMatchObject([{ id: next.id }]);
+        await expect(page("")).resolves.toMatchObject([{ id: next.id }]);
+        await expect(
+          page("/" + thread.id + "?attachmentMessageId=" + earlier.id),
+        ).resolves.toEqual([]);
+        await expect(
+          history.actions(scope, [
+            {
+              variant: "default",
+              createdAt: new Date("2100-01-01"),
+              payload: { message: earlier },
+            },
+          ] as any),
+        ).resolves.toEqual([]);
+        expect((await invite("all")).id).toBe(first.id);
+        await expect(files.canRead(reader.id, file.id)).resolves.toBe(false);
+        await remove();
+        await expect(history.start(scope)).rejects.toThrow("unavailable");
+        const second = await invite("all");
+        expect(second.id).not.toBe(first.id);
+        await expect(history.start(scope)).resolves.toBeUndefined();
+        await expect(page()).resolves.toMatchObject([{ id: earlier.id }]);
+        await expect(preview()).resolves.toMatchObject([
+          { lastMessagePreview: "Previous secret" },
+        ]);
+        await expect(attachments()).resolves.toMatchObject([
+          { id: earlier.id, privateAttachments: [{ id: file.id }] },
+        ]);
+        await expect(files.canRead(reader.id, file.id)).resolves.toBe(true);
+        const roleId = await subject.protectedContent.personalRoleId(reader.id);
+        const path = membershipRoute + "/" + second.id;
+        await subject.protectedContent.setRole(path, ["GET"], roleId, false);
+        await expect(files.canRead(reader.id, file.id)).resolves.toBe(false);
+        await expect(preview()).resolves.toMatchObject([
+          { lastMessagePreview: null },
+        ]);
+        await subject.protectedContent.setRole(path, ["GET"], roleId, true);
+        await remove();
+        await expect(
+          subject.protectedContent.hasGrant(reader.id, path, "GET"),
+        ).resolves.toBe(false);
+        await invite("future");
+        await expect(files.canRead(reader.id, file.id)).resolves.toBe(false);
+        await expect(page()).resolves.toEqual([]);
+        throw rollback;
+      }),
+    ),
+  ).rejects.toBe(rollback);
+});

@@ -11,6 +11,7 @@ const transformResponseItemMock = jest.fn();
 const prepareFormDataToSendMock = jest.fn();
 
 jest.mock("@sps/shared-utils", () => ({
+  isContentCollection: () => false,
   consistencyRequestOptions: (_url: string, options: RequestInit) => options,
   responsePipe: (...args: unknown[]) => responsePipeMock(...args),
   transformResponseItem: (...args: unknown[]) =>
@@ -65,11 +66,12 @@ describe("shared frontend api actions", () => {
       "http://localhost:3000/api/ecommerce/products?limit=5",
       expect.objectContaining({
         credentials: "include",
-        headers: { "X-Test": "1" },
+        headers: expect.any(Headers),
         next: { tags: ["/api/ecommerce/products"] },
       }),
     );
 
+    expect(fetchMock.mock.calls[0][1].headers.get("X-Test")).toBe("1");
     expect(responsePipeMock).toHaveBeenCalledWith({
       res: expect.any(Object),
       catchErrors: false,
@@ -146,11 +148,12 @@ describe("shared frontend api actions", () => {
       "http://localhost:3000/api/ecommerce/products/count?filters[and][0][column]=variant&filters[and][0][method]=eq&filters[and][0][value]=default",
       expect.objectContaining({
         credentials: "include",
-        headers: { "X-Test": "1" },
+        headers: expect.any(Headers),
         next: { tags: ["/api/ecommerce/products/count"] },
       }),
     );
 
+    expect(fetchMock.mock.calls[0][1].headers.get("X-Test")).toBe("1");
     expect(responsePipeMock).toHaveBeenCalledWith({
       res: expect.any(Object),
       catchErrors: false,
@@ -180,13 +183,14 @@ describe("shared frontend api actions", () => {
       "http://localhost:3000/api/ecommerce/products/product-1?",
       expect.objectContaining({
         credentials: "include",
-        headers: {
-          "Cache-Control": "no-store",
-          "X-Test": "1",
-        },
+        headers: expect.any(Headers),
         next: { tags: ["/api/ecommerce/products/product-1"] },
       }),
     );
+    expect(fetchMock.mock.calls[0][1].headers.get("Cache-Control")).toBe(
+      "no-store",
+    );
+    expect(fetchMock.mock.calls[0][1].headers.get("X-Test")).toBe("1");
   });
 
   it("create sends form-data payload via POST", async () => {

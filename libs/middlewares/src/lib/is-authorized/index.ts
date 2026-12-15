@@ -8,6 +8,7 @@ import {
   RouteMatcher,
   createMemoryCache,
 } from "@sps/shared-utils";
+import { isRecordRoute, isRecordCollection } from "@sps/shared-backend-api";
 import { Context, MiddlewareHandler } from "hono";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { decode } from "hono/jwt";
@@ -51,6 +52,11 @@ export class Middleware {
 
       const reqMethod = c.req.method.toUpperCase();
       const reqPath = c.req.path.toLowerCase();
+      const cacheable =
+        !isRecordRoute(reqPath) &&
+        !isRecordCollection(reqPath) &&
+        !/^\/api\/file-storage\/files\/[^/]+\/content\/?$/.test(reqPath);
+      if (!cacheable) c.header("Cache-Control", "private, no-store");
       const secretKey = readRbacSecret(c);
       const token = authorization(c);
 
@@ -80,16 +86,17 @@ export class Middleware {
 
         const cacheKey = `${reqMethod}:${reqPath}:${token || ""}:${secretKey || ""}`;
         if (
+          cacheable &&
           (await cache.getAsync<boolean>(cacheKey)) &&
           !this.isAuthorizationInvalidated(token)
         ) {
           return proceed();
         }
 
-        const existing = undefined;
+        const existing = cacheable ? inFlight.get(cacheKey) : undefined;
         if (existing) {
           await existing;
-          cache.set(cacheKey, true);
+          if (cacheable) cache.set(cacheKey, true);
         } else {
           const promise = (async () => {
             try {
@@ -104,13 +111,13 @@ export class Middleware {
                 options: { headers },
               });
             } finally {
-              inFlight.delete(cacheKey);
+              if (cacheable) inFlight.delete(cacheKey);
             }
           })();
 
-          inFlight.set(cacheKey, promise);
+          if (cacheable) inFlight.set(cacheKey, promise);
           await promise;
-          cache.set(cacheKey, true);
+          if (cacheable) cache.set(cacheKey, true);
         }
       } catch (error: any) {
         const { status, message, details } = getHttpErrorType(error);

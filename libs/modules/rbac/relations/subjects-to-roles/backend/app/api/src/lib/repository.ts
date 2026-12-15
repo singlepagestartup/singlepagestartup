@@ -1,3 +1,4 @@
+import { Table as Role } from "@sps/rbac/models/role/backend/repository/database";
 import { sql, eq } from "drizzle-orm";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
@@ -11,6 +12,20 @@ import { Table } from "@sps/rbac/relations/subjects-to-roles/backend/repository/
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  protected override async selectDumpRecords(
+    rows: (typeof Table.$inferSelect)[],
+  ) {
+    const personal = new Set(
+      (
+        await this.db
+          .select({ id: Role.id })
+          .from(Role)
+          .where(eq(Role.variant, "personal"))
+      ).map((row) => row.id),
+    );
+    return rows.filter((row) => !personal.has(row.roleId));
+  }
+
   withSubjectGrantTransaction<T>(
     subjectId: string,
     operation: () => Promise<T>,

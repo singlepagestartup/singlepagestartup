@@ -41,6 +41,19 @@ function seed(qc: QueryClient, key: unknown[], data: Item[]): void {
 // ---------------------------------------------------------------------------
 
 describe("appendToListQueries", () => {
+  it("refetches projected lists without inserting full entity fields", async () => {
+    const qc = makeClient();
+    const key = [ROUTE, undefined, { metadataOnly: true }];
+    await qc.fetchQuery({
+      queryKey: key,
+      queryFn: async () => [{ id: "1" }],
+      meta: { reconcileOnListPatch: true },
+    });
+    appendToListQueries(qc, ROUTE, { id: "2", name: "hidden" });
+    patchInListQueries<Item>(qc, ROUTE, "1", { name: "hidden" });
+    expect(qc.getQueryData(key)).toEqual([{ id: "1" }]);
+    expect(qc.getQueryState(key)?.isInvalidated).toBe(true);
+  });
   it("appends to a paramless URL list and invalidates a filtered URL list", () => {
     const qc = makeClient();
     const plain = [`${ROUTE}?`];

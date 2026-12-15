@@ -1,6 +1,5 @@
 import {
   clearHttpResponseCache,
-  defaultAppAssembly,
   type ISeedResult,
 } from "@sps/shared-backend-api";
 import { app as agentApp } from "@sps/agent/backend/app/api";
@@ -14,7 +13,6 @@ import { app as hostApp } from "@sps/host/backend/app/api";
 import { app as knowledgeApp } from "@sps/knowledge/backend/app/api";
 import { app as notificationApp } from "@sps/notification/backend/app/api";
 import { app as socialApp } from "@sps/social/backend/app/api";
-import { createService as createSubject } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { app as rbacApp } from "@sps/rbac/backend/app/api";
 import { app as startupApp } from "@sps/startup/backend/app/api";
 import { app as websiteBuilderApp } from "@sps/website-builder/backend/app/api";
@@ -28,6 +26,7 @@ import {
 } from "@sps/shared-utils";
 
 (async () => {
+  rbacApp.configureRecordAccess();
   const seeds: ISeedResult[] = [];
   const agentModelsSeeds = await agentApp.seed({
     type: "model",
@@ -368,10 +367,6 @@ import {
   } else {
     seeds.push(startupRelationsSeeds);
   }
-
-  await createSubject(
-    defaultAppAssembly,
-  ).blogArticlePrivateWidgets.migrateWidgetGrants();
 
   if (MIDDLEWARE_HTTP_CACHE === "true") {
     try {

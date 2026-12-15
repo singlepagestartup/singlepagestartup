@@ -109,7 +109,6 @@ describe("is-authorized allowed routes", () => {
     for (const [path, method] of [
       [`${subjects}/me/blog-module/articles/${uuid}/private-files`, "GET"],
       [`${subjects}/blog-module/articles/${uuid}/private-files`, "POST"],
-      [`${subjects}/blog-module/articles/${uuid}/private-widgets`, "POST"],
       [`${subjects}/${uuid}/blog-module/publications`, "GET"],
       [`${profile}/publication-products`, "POST"],
       [`${profile}/publications/${uuid}`, "PATCH"],

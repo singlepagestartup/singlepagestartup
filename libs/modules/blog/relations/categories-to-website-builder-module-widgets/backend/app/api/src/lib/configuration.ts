@@ -1,3 +1,4 @@
+import { route as recordRoute } from "@sps/blog/relations/categories-to-website-builder-module-widgets/sdk/model";
 import { Configuration as ParentConfiguration } from "@sps/shared-backend-api";
 import {
   Table,
@@ -13,6 +14,7 @@ export class Configuration extends ParentConfiguration {
     super({
       repository: {
         type: "database",
+        recordRoute,
         Table: Table,
         insertSchema,
         selectSchema,

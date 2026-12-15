@@ -1,8 +1,6 @@
 import { Handler as AuthorPublications } from "./blog/article/publications";
 import { Handler as AuthorPublicationProducts } from "./ecommerce-module/publication-products";
 import { Handler as BlogArticlePrivateFiles } from "./blog/article/private-files";
-import { Handler as BlogArticlePrivateWidgets } from "./blog/article/private-widgets";
-import { Handler as ProtectedWidgets } from "./protected-widgets";
 import { RequestBodyFitsUploadLimit } from "@sps/file-storage/models/file/backend/app/middlewares";
 import { Handler as ProtectedFile } from "./protected-file";
 import { Handler as OrderPaymentProvider } from "./ecommerce-module/order/payment-intent/provider";
@@ -628,27 +626,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "GET",
-        path: "/website-builder-module/protected-widgets",
-        handler: (c) =>
-          new ProtectedWidgets(this.service.protectedWidgets).list(c),
-        middlewares: [authenticatedAdmin],
-      },
-      {
-        method: "GET",
-        path: "/website-builder-module/protected-widgets/:widgetId",
-        handler: (c) =>
-          new ProtectedWidgets(this.service.protectedWidgets).detail(c),
-        middlewares: [authenticatedAdmin],
-      },
-      {
-        method: "PATCH",
-        path: "/website-builder-module/protected-widgets/:widgetId",
-        handler: (c) =>
-          new ProtectedWidgets(this.service.protectedWidgets).update(c),
-        middlewares: [authenticatedAdmin],
-      },
-      {
-        method: "GET",
         path: "/blog-module/articles/:articleId/private-files",
         handler: (c) =>
           new BlogArticlePrivateFiles(
@@ -677,15 +654,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           ).read(c),
         middlewares: [signedInCurrentSubject],
       },
-      ...(["GET", "POST"] as const).map((method) => ({
-        method,
-        path: "/blog-module/articles/:articleId/private-widgets",
-        handler: (c: Context) =>
-          new BlogArticlePrivateWidgets(
-            this.service.blogArticlePrivateWidgets,
-          ).settings(c),
-        middlewares: [authenticatedAdmin],
-      })),
       {
         method: "POST",
         path: "/:id/blog-module/articles",

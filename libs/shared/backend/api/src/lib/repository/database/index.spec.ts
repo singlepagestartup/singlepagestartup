@@ -27,6 +27,9 @@ import {
   timestamp,
 } from "drizzle-orm/pg-core";
 import { z } from "zod";
+import { eq } from "drizzle-orm";
+import type { Context } from "hono";
+import { configureRecordAccess, withRecordReadScope } from "./record-access";
 
 it("returns no rows for an invalid UUID path before querying PostgreSQL", async () => {
   const Table = pgTable("uuid_only", { id: uuid("id").primaryKey() });
@@ -93,16 +96,156 @@ const baseConfiguration: IConfiguration["repository"] = {
 };
 
 describe("Database", () => {
+  describe("managed collections", () => {
+    const route = "/api/blog/test-links";
+    const leftId = "63d47841-d099-4bfc-b461-4b90a9ac40f2";
+    const rightId = "ab415cac-5c45-46e6-8606-0943a215a943";
+    const readable = "dbc4d954-0b2a-4f4a-9b25-2f1e5dce66ef";
+    const endpoint = pgTable("target", { id: uuid("id").primaryKey() });
+    const Table = pgTable("records", {
+      id: uuid("id").primaryKey(),
+      orderIndex: integer("order_index"),
+      leftId: uuid("left_id").references(() => endpoint.id),
+      rightId: uuid("right_id").references(() => endpoint.id),
+      title: text("title"),
+    });
+
+    function setup(type: "model" | "relation" = "relation") {
+      configureRecordAccess({
+        create: jest.fn(),
+        remove: jest.fn(),
+        visibility: async () => (_, id) => eq(id, readable),
+      });
+      const repository = new Database(
+        new Configuration({
+          repository: {
+            ...baseConfiguration,
+            recordRoute: route,
+            Table,
+            selectSchema: z.object({
+              id: z.string(),
+              leftId: z.string(),
+              rightId: z.string(),
+              title: z.string(),
+            }),
+            seed: { ...baseConfiguration.seed, type },
+          },
+        }),
+      );
+      const chain = {
+        select: jest.fn().mockReturnThis(),
+        from: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockReturnThis(),
+        offset: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        execute: jest.fn().mockResolvedValue([]),
+      };
+      repository.db = chain as any;
+      const queryParams = () =>
+        chain.where.mock.calls.map(([where]) =>
+          where ? dialect.sqlToQuery(where).params : [],
+        );
+      return { repository, chain, queryParams };
+    }
+
+    it("allows exact lookups by either endpoint and keeps stable order for metadata", async () => {
+      const { repository, queryParams, chain } = setup();
+      await withRecordReadScope(route, {} as Context, async () => {
+        await repository.find({
+          params: {
+            filters: {
+              and: [
+                { column: "leftId", method: "eq", value: leftId },
+                { column: "rightId", method: "inArray", value: [rightId] },
+              ],
+            },
+          },
+        });
+        await repository.count({
+          params: {
+            filters: {
+              and: [],
+              or: [
+                { column: "leftId", method: "eq", value: leftId },
+                { column: "rightId", method: "eq", value: leftId },
+              ],
+            },
+          },
+        });
+      });
+      expect(queryParams()).toEqual([
+        [leftId, rightId],
+        [leftId, leftId],
+      ]);
+      expect(
+        chain.orderBy.mock.calls[0].map((x) => dialect.sqlToQuery(x).sql),
+      ).toEqual(['"records"."order_index" asc', '"records"."id" asc']);
+    });
+
+    it("applies detail visibility in SQL before paging, counting, hidden sorting and partial endpoint search", async () => {
+      const { repository, queryParams, chain } = setup();
+      const params = {
+        filters: {
+          and: [
+            { column: "title->>ru", method: "ilike" as const, value: "text" },
+          ],
+        },
+        limit: 3,
+        offset: 2,
+      };
+      await withRecordReadScope(route, {} as Context, async () => {
+        await repository.find({ params });
+        await repository.count({ params });
+        await repository.find({
+          params: { orderBy: { and: [{ column: "title", method: "asc" }] } },
+        });
+        await repository.count({
+          params: {
+            filters: {
+              and: [],
+              or: [{ column: "title", method: "eq", value: leftId }],
+            },
+          },
+        });
+        await repository.find({
+          params: {
+            filters: {
+              and: [{ column: "rightId", method: "like", value: "ab4" }],
+            },
+          },
+        });
+      });
+      expect(chain.limit).toHaveBeenCalledWith(3);
+      expect(chain.offset).toHaveBeenCalledWith(2);
+      expect(queryParams()).toEqual([
+        [readable, "ru", "%text%"],
+        [readable, "ru", "%text%"],
+        [readable],
+        [readable, leftId],
+        [readable, "%ab4%"],
+      ]);
+      await repository.find({ params });
+      expect(queryParams().at(-1)).not.toContain(readable);
+    });
+
+    it("keeps implicit model order public and enforces a guest dump even without filters", async () => {
+      const { repository, queryParams, chain } = setup("model");
+      await withRecordReadScope(route, {} as Context, () => repository.find());
+      await withRecordReadScope(route, undefined, () => repository.find());
+      expect(queryParams()).toEqual([[], [readable]]);
+      expect(
+        chain.orderBy.mock.calls[0].map((x) => dialect.sqlToQuery(x).sql),
+      ).toEqual(['"records"."id" asc']);
+    });
+  });
+
   describe("find", () => {
-    function createFindRepository(
-      Table: any = SortTestTable,
-      excludedVariant?: string,
-    ) {
+    function createFindRepository(Table: any = SortTestTable) {
       const configuration = new Configuration({
         repository: {
           ...baseConfiguration,
           Table,
-          excludedVariant,
         },
       });
       const container = new Container();
@@ -131,17 +274,10 @@ describe("Database", () => {
       );
     }
 
-    it("reserves a variant only for repositories that opt in", async () => {
-      const reserved = "service-owned";
+    it("keeps ordinary collection reads independent of the presentation variant", async () => {
       const regular = createFindRepository(VariantTestTable);
-      const scoped = createFindRepository(VariantTestTable, reserved);
       await regular.repository.find();
-      await scoped.repository.find();
-
       expect(regular.where).toHaveBeenCalledWith(undefined);
-      const restriction = dialect.sqlToQuery(scoped.where.mock.calls[0][0]);
-      expect(restriction.sql).toContain('"variant_test"."variant" <>');
-      expect(restriction.params).toEqual([reserved]);
     });
 
     /**

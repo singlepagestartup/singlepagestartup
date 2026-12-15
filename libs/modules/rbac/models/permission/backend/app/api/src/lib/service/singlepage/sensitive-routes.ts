@@ -1,17 +1,5 @@
 import { type IRouteRule, UUID_PATH_SUFFIX_REGEX } from "@sps/shared-utils";
 
-export const protectedWidgetAdminRoute: IRouteRule = {
-  regexPath:
-    /^\/api\/rbac\/subjects\/website-builder-module\/protected-widgets(?:\/[^/]+)?\/?$/i,
-  methods: ["GET", "HEAD", "PATCH"],
-};
-
-export const privateArticleWidgetSettingsRoute: IRouteRule = {
-  regexPath:
-    /^\/api\/rbac\/subjects\/blog-module\/articles\/[0-9a-f-]+\/private-widgets\/?$/i,
-  methods: ["GET", "HEAD", "POST"],
-};
-
 export const privateArticleFileSettingsRoute: IRouteRule = {
   regexPath:
     /^\/api\/rbac\/subjects\/blog-module\/articles\/[0-9a-f-]+\/private-files\/?$/i,
@@ -285,7 +273,6 @@ export const providerIdentityAdminDeleteRoute: IRouteRule = {
 };
 
 export const sensitiveRoutes: IRouteRule[] = [
-  protectedWidgetAdminRoute,
   privateFileOwnershipRoute,
   crmAdminListRoute,
   relationAdminListRoute,

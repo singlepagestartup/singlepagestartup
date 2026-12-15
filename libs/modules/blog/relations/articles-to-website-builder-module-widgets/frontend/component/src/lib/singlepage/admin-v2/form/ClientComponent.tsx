@@ -16,6 +16,10 @@ import { Component as ParentAdminForm } from "@sps/shared-frontend-components/si
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {
+  const variantOptions = new Set<string>(variants);
+  if (props.data?.variant) {
+    variantOptions.add(props.data.variant);
+  }
   const updateEntity = api.update();
   const createEntity = api.create();
 
@@ -86,12 +90,12 @@ export function Component(props: IComponentPropsExtended) {
           name="variant"
           form={form}
           placeholder="Select variant"
-          options={variants.map((variant) => [variant, variant])}
+          options={Array.from(variantOptions, (value) => [value, value])}
         />
 
         <Article
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="articleId"
           form={form}
@@ -99,8 +103,8 @@ export function Component(props: IComponentPropsExtended) {
 
         <WebsiteBuilderModuleWidget
           language={props.language}
-          isServer={props.isServer}
-          variant="admin-select-input"
+          isServer={false}
+          variant="admin-v2-select-input"
           formFieldName="websiteBuilderModuleWidgetId"
           form={form}
         />

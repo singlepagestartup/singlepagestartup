@@ -27,34 +27,14 @@ Links articles to website-builder widgets for embedding content blocks within ar
 
 ## Mixed articles
 
-Save an Article with variant `overview-with-private-content-default`. In its
-Website Builder Widgets tab, use the normal table for the public introduction.
-Add the paid text in **Private text blocks** and select an existing Role.
-A Role selected here opens every private text block in this Article. Removing
-the last Role closes the section. Each section uses its own `orderIndex`.
+In **My publications**, the introduction stays public. Each continuation
+uses an ordered `private` placement with a Website Builder Widget. The author
+can remove a section and undo the change before saving. Saving removes that
+placement and its grants. Other sections and attachments stay in place.
 
-The Article fields, ordinary Widgets, embedded public URLs and their descendants
-remain public. Upload sensitive media through **Private files**. A file has
-its own access list wherever it appears.
-
-In **My publications**, each continuation section is a separate
-`content-protected-rich` Website Builder Widget with a `private` placement.
-The author can remove a section and undo the change before saving. Saving
-removes that placement from the selected article and keeps the Widget
-protected, even if this was its last placement. Removing a section leaves
-other placements and private files intact.
-
-The Article operation creates the protected Widget and its private placement
-in one transaction. Blog excludes `private` placements from ordinary queries
-and dumps. Standard seeds skip private placements. Finding placements with
-both an exact Article ID and the private variant returns only `id` and
-`orderIndex`. The Subject client requests the placement and its Widget
-separately by ID. The API checks the current reader on each detail request.
-
-Before upgrading an older installation, check that every `private` placement
-points to a `content-protected-rich` Widget. Reconcile mismatches under the
-previous release before starting the new API. Generate fresh public seed
-snapshots with the standard dump. Remove both the placement and its Widget
-from any older seed set that paired a `private` placement with a public Widget
-variant. Previously published copies and repository history remain accessible
-to their readers.
+The reader filters the relation by `articleId`. HTTP `find` returns technical
+metadata including `id` and `orderIndex`. GET by placement ID provides the
+Widget ID. The reader then loads the Widget and each child through its own
+SDK. Every step checks an exact [Permission](../../../rbac/models/permission/README.md#blog-website-builder-and-file-storage-reads).
+A payment grants the role associated with the selected product. Each
+selected role can open the section through its own grants.

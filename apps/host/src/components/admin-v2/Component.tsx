@@ -273,14 +273,6 @@ export function Component(props: IComponentProps) {
                 language={props.language}
                 url={props.url}
                 isServer={props.isServer}
-                renderArticlePrivateWidgets={({ articleId, language }) => (
-                  <RbacModuleSubject
-                    isServer={false}
-                    language={language}
-                    variant="admin-v2-blog-module-article-private-widgets"
-                    blogModuleArticleId={articleId}
-                  />
-                )}
                 renderArticlePrivateFiles={({ articleId, language }) => (
                   <RbacModuleSubject
                     isServer={false}
@@ -344,13 +336,6 @@ export function Component(props: IComponentProps) {
                 language={props.language}
                 url={props.url}
                 isServer={props.isServer}
-                protectedWidgets={
-                  <RbacModuleSubject
-                    variant="admin-v2-protected-widgets"
-                    language={props.language}
-                    isServer={false}
-                  />
-                }
               />
             </>
           )}

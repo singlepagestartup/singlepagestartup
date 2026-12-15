@@ -1,5 +1,6 @@
 import "reflect-metadata";
 import {
+  configureRecordAccess,
   DI,
   ModuleApp,
   recipientSockets,
@@ -8,7 +9,8 @@ import {
   type IModuleApp,
 } from "@sps/shared-backend-api";
 import { inject, injectable } from "inversify";
-import { ProtectedBlogContent } from "@sps/rbac/models/subject/backend/app/middlewares";
+import { authorization } from "@sps/backend-utils";
+import { RBAC_PRIVILEGED_CONTEXT_KEY } from "@sps/shared-utils";
 import { createService as createSubject } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { Apps } from "./apps";
 import { createService as createExecution } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
@@ -16,7 +18,7 @@ import { ProviderConnections } from "@sps/rbac/models/execution/backend/app/api/
 import { MessageNotification } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/chat/message-notification";
 
 export interface IApp extends IModuleApp<Apps> {
-  protectedContentReader(): ReturnType<ProtectedBlogContent["init"]>;
+  configureRecordAccess(): void;
   resolveSubjectId(token: string): Promise<string>;
 }
 
@@ -50,27 +52,26 @@ export class App extends ModuleApp<Apps> implements IApp {
     );
   }
 
-  protectedContentReader() {
+  configureRecordAccess() {
     const subject = createSubject(this.assembly);
-    return new ProtectedBlogContent().init({
-      subjectId: async (token) => {
-        const id = await subject.protectedContent.currentSubjectId(token);
-        return id && (await subject.protectedContent.isAuthenticated(id, true))
-          ? id
-          : undefined;
+    configureRecordAccess({
+      async create(route, record) {
+        if (typeof record.id !== "string")
+          throw new Error("Missing record identifier");
+        if (!subject.module.role.module.permission.startsPublic(record)) return;
+        await subject.repository.issueRecordPermissions([
+          `${route}/${record.id}`,
+        ]);
       },
-      placement: (id, actor, operator) =>
-        subject.blogArticlePrivateWidgets.readProtectedPlacement(
-          id,
-          actor,
-          operator,
-        ),
-      widget: (id, actor, operator) =>
-        subject.blogArticlePrivateWidgets.readProtectedWidget(
-          id,
-          actor,
-          operator,
-        ),
+      remove: (path) => subject.repository.removeRecordPermissions([path]),
+      async visibility(c) {
+        if (c?.get(RBAC_PRIVILEGED_CONTEXT_KEY)) return () => undefined;
+        const token = c && authorization(c);
+        const subjectId = token
+          ? await subject.isAuthorizedService.getSubjectId(token)
+          : undefined;
+        return subject.repository.recordVisibility(subjectId);
+      },
     });
   }
 

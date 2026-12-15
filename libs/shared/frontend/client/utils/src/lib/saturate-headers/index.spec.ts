@@ -42,4 +42,21 @@ describe("saturate-headers", () => {
       "X-Request-Id": "req-1",
     });
   });
+
+  it("preserves Headers and tuple values without mixing session credentials", () => {
+    const auth = jest
+      .spyOn(clientUtils.authorization, "headers")
+      .mockReturnValue({});
+    const explicit = new Headers({
+      Authorization: "Bearer reader",
+      "X-Test": "yes",
+    });
+    expect(new Headers(saturateHeaders(explicit)).get("Authorization")).toBe(
+      "Bearer reader",
+    );
+    auth.mockReturnValue({ Authorization: "Bearer session" });
+    const headers = new Headers(saturateHeaders([...explicit]));
+    expect(headers.get("Authorization")).toBe("Bearer session");
+    expect(headers.get("X-Test")).toBe("yes");
+  });
 });

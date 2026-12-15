@@ -1,8 +1,6 @@
 import { IRouteRule } from "@sps/shared-utils";
 import {
   privateArticleFileSettingsRoute,
-  privateArticleWidgetSettingsRoute,
-  protectedWidgetAdminRoute,
   publicationRoutes,
 } from "@sps/rbac/models/permission/backend/app/api/src/lib/service/singlepage/sensitive-routes";
 
@@ -16,8 +14,6 @@ import {
 export const skippedRoutes: IRouteRule[] = [
   // Mutation responses may contain unpublished text, file names and grants.
   privateArticleFileSettingsRoute,
-  privateArticleWidgetSettingsRoute,
-  protectedWidgetAdminRoute,
   ...publicationRoutes,
   {
     regexPath: /\/api\/broadcast/,

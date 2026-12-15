@@ -68,6 +68,47 @@ describe("factory query meta.topics derivation", () => {
     expect(options.meta.topics).toEqual(["ecommerce.orders"]);
   });
 
+  it("drops inactive content reads and rechecks access on focus or reconnect", () => {
+    const api = factory<{ id: string }>({
+      host: "http://api.test",
+      queryClient: new QueryClient(),
+      route: "/api/website-builder/widgets",
+    });
+    for (const options of [
+      api.find(),
+      api.count(),
+      api.findById({ id: ORDER_ID }),
+    ]) {
+      expect(options).toMatchObject({
+        gcTime: 0,
+        staleTime: 0,
+        refetchOnWindowFocus: true,
+        refetchOnReconnect: true,
+      });
+    }
+    expect(makeApi().find()).not.toHaveProperty("gcTime");
+  });
+
+  it("isolates metadata caches from hydrated records while retaining topics and host", () => {
+    const api = makeApi();
+    const params = { limit: 10 };
+    const full = api.find({ params }) as any;
+    const metadata = api.find({
+      params,
+      metadataOnly: true,
+      reactQueryOptions: { meta: { custom: true } },
+    }) as any;
+    expect(metadata.queryKey).toEqual([
+      ...full.queryKey,
+      { metadataOnly: true },
+    ]);
+    expect(metadata.meta).toEqual({
+      topics: full.meta.topics,
+      custom: true,
+      reconcileOnListPatch: true,
+    });
+  });
+
   /**
    * BDD Scenario: Detail query subscribes to collection + entity topics.
    */

@@ -1,9 +1,0 @@
-{
-  "id": "8b420d22-cc29-4596-8aa6-6f52397403c1",
-  "createdAt": "2026-12-14T19:53:15.436Z",
-  "updatedAt": "2026-12-14T19:53:15.436Z",
-  "variant": "default",
-  "type": "HTTP",
-  "method": "HEAD",
-  "path": "/api/rbac/subjects/blog-module/articles/[blog.articles.id]/private-widgets"
-}

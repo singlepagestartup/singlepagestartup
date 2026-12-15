@@ -25,6 +25,25 @@ import { Table as WidgetsToFeatures } from "@sps/website-builder/relations/widge
 import { Table as WidgetsToFiles } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/backend/repository/database";
 import { Table as WidgetsToLogotypes } from "@sps/website-builder/relations/widgets-to-logotypes/backend/repository/database";
 import { Table as WidgetsToSliders } from "@sps/website-builder/relations/widgets-to-sliders/backend/repository/database";
+import { route as buttonRoute } from "@sps/website-builder/models/button/sdk/model";
+import { route as buttonsArrayRoute } from "@sps/website-builder/models/buttons-array/sdk/model";
+import { route as featureRoute } from "@sps/website-builder/models/feature/sdk/model";
+import { route as logotypeRoute } from "@sps/website-builder/models/logotype/sdk/model";
+import { route as slideRoute } from "@sps/website-builder/models/slide/sdk/model";
+import { route as sliderRoute } from "@sps/website-builder/models/slider/sdk/model";
+import { route as buttonsArraysToButtonsRoute } from "@sps/website-builder/relations/buttons-arrays-to-buttons/sdk/model";
+import { route as buttonsToFilesRoute } from "@sps/website-builder/relations/buttons-to-file-storage-module-files/sdk/model";
+import { route as featuresToButtonsArraysRoute } from "@sps/website-builder/relations/features-to-buttons-arrays/sdk/model";
+import { route as featuresToFilesRoute } from "@sps/website-builder/relations/features-to-file-storage-module-files/sdk/model";
+import { route as logotypesToFilesRoute } from "@sps/website-builder/relations/logotypes-to-file-storage-module-files/sdk/model";
+import { route as slidersToSlidesRoute } from "@sps/website-builder/relations/sliders-to-slides/sdk/model";
+import { route as slidesToButtonsArraysRoute } from "@sps/website-builder/relations/slides-to-buttons-arrays/sdk/model";
+import { route as slidesToFilesRoute } from "@sps/website-builder/relations/slides-to-file-storage-module-files/sdk/model";
+import { route as widgetsToButtonsArraysRoute } from "@sps/website-builder/relations/widgets-to-buttons-arrays/sdk/model";
+import { route as widgetsToFeaturesRoute } from "@sps/website-builder/relations/widgets-to-features/sdk/model";
+import { route as widgetsToFilesRoute } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/sdk/model";
+import { route as widgetsToLogotypesRoute } from "@sps/website-builder/relations/widgets-to-logotypes/sdk/model";
+import { route as widgetsToSlidersRoute } from "@sps/website-builder/relations/widgets-to-sliders/sdk/model";
 import {
   publicationMaterialLimits as limits,
   publicationMaterialFileIds,
@@ -130,6 +149,28 @@ const logotypeFiles = relation(
   "fileStorageModuleFileId",
 );
 
+const recordRoutes = new Map<TMaterialTable, string>([
+  [Button, buttonRoute],
+  [ButtonsArray, buttonsArrayRoute],
+  [Feature, featureRoute],
+  [Logotype, logotypeRoute],
+  [Slide, slideRoute],
+  [Slider, sliderRoute],
+  [ButtonsArraysToButtons, buttonsArraysToButtonsRoute],
+  [ButtonsToFiles, buttonsToFilesRoute],
+  [FeaturesToButtonsArrays, featuresToButtonsArraysRoute],
+  [FeaturesToFiles, featuresToFilesRoute],
+  [LogotypesToFiles, logotypesToFilesRoute],
+  [SlidersToSlides, slidersToSlidesRoute],
+  [SlidesToButtonsArrays, slidesToButtonsArraysRoute],
+  [SlidesToFiles, slidesToFilesRoute],
+  [WidgetsToButtonsArrays, widgetsToButtonsArraysRoute],
+  [WidgetsToFeatures, widgetsToFeaturesRoute],
+  [WidgetsToFiles, widgetsToFilesRoute],
+  [WidgetsToLogotypes, widgetsToLogotypesRoute],
+  [WidgetsToSliders, widgetsToSlidersRoute],
+]);
+
 const buttonsArrayOwners = [widgetButtons, slideButtons, featureButtons];
 
 function unavailable(): never {
@@ -197,6 +238,7 @@ function projectButton(
 /** Each instance reads or replaces one Widget's dedicated rows within its caller's transaction. */
 export class PublicationMaterialRepository {
   private readonly ownedNodes = new Map<TMaterialTable, string[]>();
+  private readonly ownedLinks = new Map<TRelationTable, string[]>();
   private readonly fileIds = new Set<string>();
 
   constructor(private readonly db: PostgresJsDatabase) {}
@@ -223,6 +265,10 @@ export class PublicationMaterialRepository {
     if (links.length > limits.total) {
       return unavailable();
     }
+    this.ownedLinks.set(
+      edge.table,
+      links.map(({ id }) => id),
+    );
     return links;
   }
 
@@ -360,6 +406,20 @@ export class PublicationMaterialRepository {
       return item;
     });
     return items;
+  }
+
+  /** File relations belong to the composition. File records have their own owner. */
+  async recordPaths(widgetId: string): Promise<string[]> {
+    await this.find(widgetId);
+    const paths: string[] = [];
+    for (const [table, ids] of [...this.ownedNodes, ...this.ownedLinks]) {
+      const route = recordRoutes.get(table);
+      if (!route) return unavailable();
+      for (const id of ids) {
+        paths.push(`${route}/${id}`);
+      }
+    }
+    return paths.sort();
   }
 
   async find(widgetId: string): Promise<IPublicationMaterial | undefined> {

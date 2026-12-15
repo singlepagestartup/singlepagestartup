@@ -8,6 +8,7 @@ import { CHAT_THREAD_MESSAGES_PAGE_SIZE } from "@sps/shared-utils";
 import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
 import { assertKnowledgeAttachmentBytes } from "@sps/backend-utils";
 import { Service as Presentations } from "../../../startup/social-module/chat/presentations";
+import { Service as History } from "../../../startup/social-module/chat/history";
 import { Service as Attachments } from "../../../startup/social-module/chat/attachments";
 import {
   customerWorkAttachments,
@@ -30,6 +31,7 @@ export class Service {
   ) {}
 
   async editable(input: {
+    subjectId: string;
     chatId: string;
     messageId: string;
     profileId: string;
@@ -63,6 +65,7 @@ export class Service {
         "Not Found error. The message is unavailable in this chat",
       );
     }
+    await new History(this.service).assertReadable(input, input.messageId);
     const message = await this.service.modules.social.message.findById({
       id: input.messageId,
     });
@@ -136,6 +139,7 @@ export class Service {
   async threadAttachmentIndex(
     threadId: string,
     scope?: IMessageReadScope,
+    after?: Date,
   ): Promise<IChatAttachmentIndexEntry[]> {
     const found = new Map<
       string,
@@ -149,6 +153,9 @@ export class Service {
           filters: {
             and: [
               { column: "threadId", method: "eq", value: threadId },
+              ...(after
+                ? [{ column: "createdAt", method: "gt" as const, value: after }]
+                : []),
               ...(cursor
                 ? [{ column: "id", method: "gt" as const, value: cursor }]
                 : []),
@@ -180,7 +187,10 @@ export class Service {
           new Date(createdAt).getTime(),
         ]),
       );
-      const entries = await this.attachmentIndex(messages, scope);
+      const eligible = scope
+        ? await new History(this.service).visible(scope.chatId, after, messages)
+        : messages;
+      const entries = await this.attachmentIndex(eligible, scope);
       for (const entry of entries) {
         found.set(entry.id, { createdAt: dates.get(entry.id)!, entry });
       }

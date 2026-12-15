@@ -3,8 +3,7 @@ import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../../service";
 import { getHttpErrorType } from "@sps/backend-utils";
-import { api as socialModuleProfilesToChatsApi } from "@sps/social/relations/profiles-to-chats/sdk/server";
-import { IModel as ISocialModuleProfileToChat } from "@sps/social/relations/profiles-to-chats/sdk/model";
+import { Service as Membership } from "../../../../../../service/startup/social-module/chat/membership";
 
 export class Handler {
   service: Service;
@@ -57,69 +56,12 @@ export class Handler {
         return c.json({ data: removed });
       }
 
-      const allSocialModuleProfilesToChats =
-        await this.service.modules.social.profilesToChats.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "chatId",
-                  method: "eq",
-                  value: socialModuleChatId,
-                },
-              ],
-            },
-          },
-        });
-
-      if (!allSocialModuleProfilesToChats?.length) {
-        throw new Error(
-          "Not found error. Requested social-module chat members not found",
-        );
-      }
-
-      const uniqueProfileIds = new Set(
-        allSocialModuleProfilesToChats.map((relation) => {
-          return relation.profileId;
-        }),
+      const removed = await new Membership(this.service).remove(
+        id,
+        socialModuleChatId,
+        socialModuleProfileId,
       );
-
-      if (uniqueProfileIds.size <= 1) {
-        throw new Error(
-          "Validation error. Cannot remove the last profile from a chat",
-        );
-      }
-
-      const relationsToDelete = allSocialModuleProfilesToChats.filter(
-        (relation) => {
-          return relation.profileId === socialModuleProfileId;
-        },
-      );
-
-      if (!relationsToDelete.length) {
-        throw new Error(
-          "Not found error. Requested social-module chat member not found",
-        );
-      }
-
-      const deletedRelations: ISocialModuleProfileToChat[] = [];
-
-      for (const relationToDelete of relationsToDelete) {
-        const deletedRelation = await socialModuleProfilesToChatsApi.delete({
-          id: relationToDelete.id,
-          options: {
-            headers: {
-              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            },
-          },
-        });
-
-        deletedRelations.push(deletedRelation);
-      }
-
-      return c.json({
-        data: deletedRelations,
-      });
+      return c.json({ data: removed });
     } catch (error: any) {
       const { status, message, details } = getHttpErrorType(error);
       throw new HTTPException(status, { message, cause: details });

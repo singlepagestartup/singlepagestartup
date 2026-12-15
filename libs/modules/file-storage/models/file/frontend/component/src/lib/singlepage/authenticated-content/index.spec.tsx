@@ -16,7 +16,7 @@ const mockContent = jest.fn();
 const mockFindById = jest.fn();
 const mockServerFindById = jest.fn();
 const mockProvider = jest.fn(({ children }: any) => children);
-const mockSubscription = jest.fn(() => jest.fn());
+const mockSubscription = jest.fn<jest.Mock, unknown[]>(() => jest.fn());
 jest.mock("@sps/file-storage/models/file/sdk/client", () => ({
   api: {
     content: (...args: any[]) => mockContent(...args),
@@ -280,28 +280,32 @@ it("resets Blob URLs and the previous principal's query cache on scope change", 
   unmount();
 });
 
-it("clears a displayed Blob immediately after a 403 refetch and retains it for transient errors", async () => {
-  const { container, unmount } = render(
-    media({ scope: "subject-a/article/slot" }),
-  );
-  await waitFor(() => expect(container.querySelector("img")).not.toBeNull());
-  mockContent.mockRejectedValueOnce(new Error("Temporary failure"));
-  await act(async () => {
-    await queryClient.refetchQueries();
-  });
-  expect(container.querySelector("img")?.getAttribute("src")).toBe(
-    "blob:protected-1",
-  );
-  mockContent.mockRejectedValueOnce(
-    Object.assign(new Error("Forbidden"), { status: 403 }),
-  );
-  await act(async () => {
-    await queryClient.refetchQueries();
-  });
-  await waitFor(() => expect(container.querySelector("img")).toBeNull());
-  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:protected-1");
-  unmount();
-});
+it.each([401, 403, 404])(
+  "clears a displayed Blob after a %s refetch and retains it for transient errors",
+  async (status) => {
+    const { container, unmount } = render(
+      media({ scope: "subject-a/article/slot" }),
+    );
+    await waitFor(() => expect(container.querySelector("img")).not.toBeNull());
+    mockContent.mockRejectedValueOnce(new Error("Temporary failure"));
+    await act(async () => {
+      await queryClient.refetchQueries();
+    });
+    expect(container.querySelector("img")?.getAttribute("src")).toBe(
+      "blob:protected-1",
+    );
+    mockContent.mockRejectedValueOnce(
+      Object.assign(new Error("Unavailable"), { status }),
+    );
+    await act(async () => {
+      await queryClient.refetchQueries();
+    });
+    await waitFor(() => expect(container.querySelector("img")).toBeNull());
+    expect(queryClient.getQueryCache().getAll()[0].state.data).toBeNull();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:protected-1");
+    unmount();
+  },
+);
 
 it("retains a subscribed scoped query after StrictMode cleanup and remount", async () => {
   const { container, unmount } = render(

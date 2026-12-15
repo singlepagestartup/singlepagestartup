@@ -33,7 +33,7 @@ Links articles to uploaded files (images/documents) for media attachments.
    `overview-with-private-content-default` and open Relations → Files.
 2. In **Private files**, choose the access role and select the file.
    **Upload and grant access** creates one protected File, its private placement
-   and the two exact grants in one transaction. The regular file table below
+   and grants for the placement, File and stream in one transaction. The regular file table below
    still links existing public assets. A private upload leaves any previously
    published copies accessible.
 3. Choose another role and grant it access on a file row, or revoke a listed
@@ -51,6 +51,6 @@ does not assign a role.
 
 1. Upload with the operator File SDK's `createPrivate` operation and keep the returned File ID. [File Storage upload](../../../file-storage/models/file/README.md#private-content)
 2. Save the Article with `overview-with-private-content-default`. Use the Article-to-File relation SDK to create a link with its `articleId`, the returned `fileStorageModuleFileId`, `variant: "private"`, and the desired `orderIndex`. [Article variants](../../models/article/README.md#variants)
-3. Give the readers' role two exact HTTP permissions, one for `HEAD` and another for `GET`, on `/api/rbac/subjects/me/file-storage-module/files/{fileId}/content`. Substitute the File UUID. `HEAD` allows the article to display the filename and media type. `GET` allows playback, range requests and downloads.
+3. Grant the readers’ role GET on the placement and File IDs. Add two exact permissions, one for `HEAD` and another for `GET`, on `/api/rbac/subjects/me/file-storage-module/files/{fileId}/content`. Substitute the File UUID. `HEAD` allows the article to display the filename and media type. `GET` allows playback, range requests and downloads.
 
-The article lists private placements through the current Subject's `GET /api/rbac/subjects/me/blog-module/articles/{articleId}/private-files` route. The list includes files whose exact `HEAD` access check passes. Generic relation reads and public Markdown omit private placements. The browser uses a same-origin URL that carries the file ID and uses the signed-in session. Removing a role assignment or its exact permission applies to the next request, including a new range request during playback.
+The article lists private placements through the current Subject's `GET /api/rbac/subjects/me/blog-module/articles/{articleId}/private-files` route. The list includes files whose exact `HEAD` access check passes. The generic relation list exposes technical metadata. Reading the endpoints requires GET on the placement ID. Public Markdown omits private placements. The browser uses a same-origin URL that carries the file ID and uses the signed-in session. Removing a role assignment or its exact permission applies to the next request, including a new range request during playback.

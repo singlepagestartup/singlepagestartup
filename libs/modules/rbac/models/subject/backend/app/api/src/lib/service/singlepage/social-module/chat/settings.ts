@@ -9,6 +9,7 @@ import {
 import type { IModel as ChatFile } from "@sps/social/relations/chats-to-file-storage-module-files/sdk/model";
 import type { Service as Subject } from "../../index";
 
+import { Service as Membership } from "../../../startup/social-module/chat/membership";
 import { Service as Presentations } from "../../../startup/social-module/chat/presentations";
 import type { IModel as Profile } from "@sps/social/models/profile/sdk/model";
 
@@ -209,6 +210,12 @@ export class Service {
       if (cover) {
         await this.replaceCover(chatId, cover);
       }
+      const members = await this.subject.modules.social.profilesToChats.find({
+        params: {
+          filters: { and: [{ column: "chatId", method: "eq", value: chatId }] },
+        },
+      });
+      await new Membership(this.subject).removeHistoryGrants(members);
       return this.subject.modules.social.chat.delete({ id: chatId });
     });
   }

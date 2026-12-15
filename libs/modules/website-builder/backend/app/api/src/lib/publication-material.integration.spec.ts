@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import type { PgTableWithColumns } from "drizzle-orm/pg-core";
 import {
+  configureRecordAccess,
   createAppAssembly,
   withConsistencyTransaction,
   type DatabaseRepository,
@@ -26,7 +27,12 @@ afterAll(async () => {
   resetPostgresClient();
 });
 
-it("stores all material branches, closes generic reads and writes, and replaces only the owned graph", async () => {
+it("lists every material record and relation for exact access and replaces only the owned graph", async () => {
+  configureRecordAccess({
+    create: jest.fn(),
+    remove: jest.fn(),
+    visibility: async () => () => undefined,
+  });
   const db = getDrizzle({});
   const services = createServices(createAppAssembly());
   const abort = new Error("Roll back publication material fixtures");
@@ -92,15 +98,28 @@ it("stores all material branches, closes generic reads and writes, and replaces 
         },
       ];
       const widgets: string[] = [];
+      const paths: string[] = [];
+      const expected: string[] = [];
       for (const material of materials) {
         const widget = await services.widget.createProtectedText({
           title: { en: `Protected ${material.kind}` },
         });
         widgets.push(widget.id);
+        await expect(
+          services.widget.findById({ id: widget.id }),
+        ).resolves.toMatchObject({
+          id: widget.id,
+          title: widget.title,
+        });
         await services.widget.replacePublicationMaterial(widget.id, material);
         await expect(
           services.widget.publicationMaterial(widget.id),
         ).resolves.toEqual(material);
+        const widgetPaths = await services.widget.publicationRecordPaths(
+          widget.id,
+        );
+        expect(widgetPaths.length).toBeGreaterThan(0);
+        paths.push(...widgetPaths);
       }
 
       const nativeRepositories = Object.entries(services)
@@ -134,20 +153,22 @@ it("stores all material branches, closes generic reads and writes, and replaces 
             },
           },
         };
-        await expect(repository.find(query)).resolves.toEqual([]);
-        await expect(repository.count(query)).resolves.toBe(0);
+        await expect(repository.find(query)).resolves.toHaveLength(
+          created.length,
+        );
+        await expect(repository.count(query)).resolves.toBe(created.length);
         await expect(
           repository.findFirstByField("id", created[0].id),
-        ).resolves.toBeUndefined();
-        await expect(
-          repository.updateFirstByField("id", created[0].id, {
-            variant: "default",
-          }),
-        ).resolves.toBeUndefined();
-        await expect(
-          repository.deleteFirstByField("id", created[0].id),
-        ).resolves.toBeUndefined();
+        ).resolves.toMatchObject({ id: created[0].id });
+        for (const { id } of created) {
+          expected.push(
+            `${repository.configuration.repository.recordRoute}/${id}`,
+          );
+        }
       }
+      expect(paths.sort()).toEqual(expected.sort());
+      expect(new Set(paths).size).toBe(paths.length);
+      expect(paths.some((path) => path.endsWith(fileId))).toBe(false);
 
       const publicWidget = await services.widget.create({
         data: { title: { en: "Public parent" } },
@@ -158,12 +179,6 @@ it("stores all material branches, closes generic reads and writes, and replaces 
       await expect(
         services.slide.findById({ id: publicSlide.id }),
       ).resolves.toMatchObject({ title: { en: "Public slide" } });
-      await expect(
-        services.slide.create({ data: { variant } }),
-      ).rejects.toThrow("Variant is reserved");
-      await expect(
-        services.slide.update({ id: publicSlide.id, data: { variant } }),
-      ).rejects.toThrow("Variant is reserved");
       await expect(
         services.widget.replacePublicationMaterial(
           publicWidget.id,
@@ -184,18 +199,15 @@ it("stores all material branches, closes generic reads and writes, and replaces 
         .select()
         .from(WidgetSlider)
         .where(eq(WidgetSlider.widgetId, widgets[0]));
-      await expect(
-        services.widgetsToSliders.create({
-          data: { widgetId: publicWidget.id, sliderId: slider.sliderId },
-        }),
-      ).rejects.toThrow("Association endpoint is unavailable");
-      const [alias] = await transaction
-        .insert(WidgetSlider)
-        .values({ widgetId: publicWidget.id, sliderId: slider.sliderId })
-        .returning();
+      const alias = await services.widgetsToSliders.create({
+        data: { widgetId: publicWidget.id, sliderId: slider.sliderId },
+      });
       await expect(
         services.widgetsToSliders.findById({ id: alias.id }),
-      ).resolves.toBeUndefined();
+      ).resolves.toMatchObject({ id: alias.id });
+      await expect(
+        services.widget.publicationRecordPaths(widgets[0]),
+      ).rejects.toThrow("invalid association");
       await expect(
         services.widget.publicationMaterial(widgets[0]),
       ).rejects.toThrow("invalid association");
@@ -227,8 +239,16 @@ it("stores all material branches, closes generic reads and writes, and replaces 
       await expect(
         services.widget.publicationMaterial(widgets[0]),
       ).resolves.toEqual(materials[4]);
+      const replacement = await services.widget.publicationRecordPaths(
+        widgets[0],
+      );
+      expect(replacement).toHaveLength(3);
+      expect(replacement.some((path) => paths.includes(path))).toBe(false);
       for (const widgetId of widgets) {
         await services.widget.replacePublicationMaterial(widgetId, null);
+        await expect(
+          services.widget.publicationRecordPaths(widgetId),
+        ).resolves.toEqual([]);
         await expect(
           services.widget.publicationMaterial(widgetId),
         ).resolves.toBeUndefined();

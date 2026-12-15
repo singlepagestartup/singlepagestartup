@@ -9,6 +9,7 @@ import {
 } from "@sps/shared-frontend-client-utils";
 
 export interface IQueryProps<T> {
+  metadataOnly?: IFindProps["metadataOnly"];
   params?: IFindProps["params"];
   options?: IFindProps["options"];
   host: string;
@@ -48,6 +49,7 @@ export function query<T>(
         const res = await actions.find<T>({
           host: props.host,
           route: props.route,
+          metadataOnly: props.metadataOnly,
           params: props.params,
           options: {
             ...props.options,

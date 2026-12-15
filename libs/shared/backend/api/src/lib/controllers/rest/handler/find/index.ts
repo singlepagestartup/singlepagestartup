@@ -7,7 +7,12 @@ import { DI } from "../../../../di/constants";
 import { type IService } from "../../../../service";
 import { type IParseQueryMiddlewareGeneric } from "../../../../middleware";
 import { getHttpErrorType } from "@sps/backend-utils";
-import { applyOutputSchema } from "../../../../output-schema";
+import { isContentCollection } from "@sps/shared-utils";
+import {
+  applyOutputSchema,
+  recordCollectionMetadata,
+} from "../../../../output-schema";
+import { withRecordReadScope } from "../../../../repository/database/record-access";
 
 @injectable()
 export class Handler<
@@ -21,18 +26,21 @@ export class Handler<
     next: Next,
   ): Promise<Response> {
     try {
-      const metadata = await this.service.findMetadata?.({
-        params: c.var.parsedQuery,
-      });
-      if (metadata !== undefined) {
-        c.header("Cache-Control", "private, no-store");
-        return c.json({
-          data: metadata.map(({ id, orderIndex }) => ({ id, orderIndex })),
-        });
+      const config = this.service.repository?.configuration?.repository;
+      if (!config?.recordRoute && isContentCollection(c.req?.path)) {
+        throw new Error("Configuration error. Missing collection policy");
       }
-      const data = await this.service.find({
-        params: c.var.parsedQuery,
-      });
+      const find = () => this.service.find({ params: c.var.parsedQuery });
+      if (config?.recordRoute !== undefined) {
+        c.header("Cache-Control", "private, no-store");
+        const rows = await withRecordReadScope(config.recordRoute, c, find);
+        const result = recordCollectionMetadata(
+          rows,
+          config.seed.type === "relation",
+        );
+        return c.json(result);
+      }
+      const data = await find();
 
       return c.json({
         data: applyOutputSchema({ c, service: this.service, data }),

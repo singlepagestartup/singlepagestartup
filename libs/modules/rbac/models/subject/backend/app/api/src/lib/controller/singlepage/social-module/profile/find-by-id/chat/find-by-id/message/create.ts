@@ -2,6 +2,7 @@ import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/m
 import { TelegramMessageDelivery } from "../../../../../../../../service/singlepage/telegram/message-delivery";
 import { Service as AudioTranscriptionService } from "../../../../../../../../service/startup/social-module/chat/audio-transcription";
 import { Service as ChatAttachments } from "../../../../../../../../service/startup/social-module/chat/attachments";
+import { Service as History } from "../../../../../../../../service/startup/social-module/chat/history";
 import { Service as ChatMessages } from "../../../../../../../../service/startup/social-module/chat/messages";
 import {
   PRIVATE_RESPONSE_CONTEXT_KEY,
@@ -306,6 +307,12 @@ export class Handler {
               authorization(c),
             );
           }
+          if (chat?.variant === "default") {
+            await new History(this.service).assertReadable(
+              attachmentScope,
+              existingMessage.id,
+            );
+          }
           this.service.wakeMessage(existingMessage.id);
           c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
           return this.existingMessageResponse(
@@ -376,7 +383,10 @@ export class Handler {
       }
 
       const attachments = new ChatAttachments(this.service);
-      if (files.length && attachments.usesPrivateStorage(chat?.variant)) {
+      if (
+        chat?.variant === "default" ||
+        (files.length && attachments.usesPrivateStorage(chat?.variant))
+      ) {
         const result = await attachments.create({
           ...attachmentScope,
           data: parsedBody.data ?? {},

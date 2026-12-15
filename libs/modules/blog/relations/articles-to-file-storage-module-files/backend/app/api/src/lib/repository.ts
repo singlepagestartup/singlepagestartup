@@ -7,35 +7,17 @@ import {
 import { Table } from "@sps/blog/relations/articles-to-file-storage-module-files/backend/repository/database";
 import { Table as Article } from "@sps/blog/models/article/backend/repository/database";
 import { privatePublicationArticleVariant } from "@sps/blog/models/article/sdk/model";
-import { and, eq, ne } from "drizzle-orm";
-
-type TPlacementScope = "public" | "private" | "all";
+import { and, eq } from "drizzle-orm";
 
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  private scope: TPlacementScope = "public";
-
-  private withScope(scope: TPlacementScope): Repository {
-    return Object.assign(Object.create(this), { scope });
-  }
-
-  protected override get readScope() {
-    switch (this.scope) {
-      case "public":
-        return ne(Table.variant, "private");
-      case "private":
-        return eq(Table.variant, "private");
-      case "all":
-        return undefined;
-    }
-  }
-
   privatePlacements(articleId: string, fileId?: string) {
-    return this.withScope("private").find({
+    return this.find({
       params: {
         filters: {
           and: [
+            { column: "variant", method: "eq", value: "private" },
             { column: "articleId", method: "eq", value: articleId },
             ...(fileId
               ? [
@@ -62,7 +44,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     if (!fileIds.length) {
       return Promise.resolve([]);
     }
-    return this.withScope("all").find({
+    return this.find({
       params: {
         filters: {
           and: [

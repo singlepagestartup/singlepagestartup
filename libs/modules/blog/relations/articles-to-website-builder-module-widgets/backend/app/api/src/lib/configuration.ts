@@ -5,7 +5,10 @@ import {
   selectSchema,
   dataDirectory,
 } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
-import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+import {
+  route as recordRoute,
+  privateArticleWidgetPlacementVariant,
+} from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import { injectable } from "inversify";
 
 @injectable()
@@ -14,6 +17,7 @@ export class Configuration extends ParentConfiguration {
     super({
       repository: {
         type: "database",
+        recordRoute,
         Table: Table,
         insertSchema,
         selectSchema,

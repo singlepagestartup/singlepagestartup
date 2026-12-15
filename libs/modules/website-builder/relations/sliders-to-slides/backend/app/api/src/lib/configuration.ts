@@ -1,4 +1,4 @@
-import { publicationPrivateMaterialVariant } from "@sps/shared-utils";
+import { route as recordRoute } from "@sps/website-builder/relations/sliders-to-slides/sdk/model";
 import { Configuration as ParentConfiguration } from "@sps/shared-backend-api";
 import {
   Table,
@@ -14,8 +14,7 @@ export class Configuration extends ParentConfiguration {
     super({
       repository: {
         type: "database",
-        excludedVariant: publicationPrivateMaterialVariant,
-        excludedReferenceVariants: [publicationPrivateMaterialVariant],
+        recordRoute,
         Table: Table,
         insertSchema,
         selectSchema,

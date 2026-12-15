@@ -15,6 +15,19 @@ jest.mock("@sps/shared-frontend-client-utils", () => ({
 
 beforeEach(() => jest.clearAllMocks());
 
+it("passes metadata mode to the SDK without adding a server filter", async () => {
+  const params = { limit: 2 };
+  await query({
+    host: "http://api.test",
+    route: "/api/blog/articles",
+    metadataOnly: true,
+    params,
+  })();
+  expect(actions.find).toHaveBeenCalledWith(
+    expect.objectContaining({ params, metadataOnly: true }),
+  );
+});
+
 it("keeps retries of one unreachable endpoint in one notification and preserves the failure for recovery", async () => {
   jest.mocked(actions.find).mockRejectedValue(new TypeError("Failed to fetch"));
   const read = query({ host: "http://api.test", route: "/api/social/chats" });

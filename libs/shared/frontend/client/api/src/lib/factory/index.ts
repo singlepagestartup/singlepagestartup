@@ -35,7 +35,11 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { globalActionsStore, IAction } from "@sps/shared-frontend-client-store";
-import { deriveTopicsFromPath, STALE_TIME } from "@sps/shared-utils";
+import {
+  deriveTopicsFromPath,
+  isContentCollection,
+  STALE_TIME,
+} from "@sps/shared-utils";
 import { createId } from "@paralleldrive/cuid2";
 import QueryString from "qs";
 import { useEffect } from "react";
@@ -326,6 +330,15 @@ export function subscription(route: string, queryClient: QueryClient) {
 }
 
 export function factory<T>(factoryProps: IFactoryProps<T>) {
+  // The same subject can lose a record grant without changing the query key.
+  const readOptions = isContentCollection(factoryProps.route)
+    ? {
+        gcTime: 0,
+        staleTime: factoryProps.staleTime ?? 0,
+        refetchOnWindowFocus: true,
+        refetchOnReconnect: true,
+      }
+    : { staleTime: factoryProps.staleTime ?? STALE_TIME };
   const api = {
     findById: (props: {
       id: IFindByIdQueryProps<T>["id"];
@@ -375,10 +388,7 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
             }))
           : skipToken,
         enabled: props.id ? enabled : false,
-        staleTime:
-          factoryProps.staleTime !== undefined
-            ? factoryProps.staleTime
-            : STALE_TIME,
+        ...readOptions,
         ...restReactQueryOptions,
         ...scopedQueryOptions(
           queryScope,
@@ -390,6 +400,7 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
       });
     },
     find: (props?: {
+      metadataOnly?: IFindQueryProps<T>["metadataOnly"];
       params?: IFindQueryProps<T>["params"];
       options?: IFindQueryProps<T>["options"];
       reactQueryOptions?: any;
@@ -410,19 +421,22 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
       const { meta: userMeta, ...restReactQueryOptions } =
         props?.reactQueryOptions ?? {};
 
+      const baseKey = consistencyQueryKey(
+        factoryProps.route,
+        props?.params,
+        factoryProps.host,
+      );
+      const queryKey = props?.metadataOnly
+        ? [...baseKey, { metadataOnly: true }]
+        : baseKey;
+      const meta = {
+        topics: deriveTopicsFromPath(factoryProps.route),
+        ...(userMeta ?? {}),
+        ...(props?.metadataOnly ? { reconcileOnListPatch: true } : {}),
+      };
       return useQuery<T[] | undefined>({
-        queryKey: consistencyQueryKey(
-          factoryProps.route,
-          props?.params,
-          factoryProps.host,
-        ),
-        // Canonical realtime subscription (issue #195): every factory list
-        // query is topic-invalidated when its collection changes anywhere.
-        // Topics survive even when a project passes reactQueryOptions.meta.
-        meta: {
-          topics: deriveTopicsFromPath(factoryProps.route),
-          ...(userMeta ?? {}),
-        },
+        queryKey,
+        meta,
         queryFn: findQuery({
           ...factoryProps,
           silentErrorStatuses: factoryProps.silentFindErrorStatuses,
@@ -435,23 +449,9 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
           },
           ...props,
         }),
-        staleTime:
-          factoryProps.staleTime !== undefined
-            ? factoryProps.staleTime
-            : STALE_TIME,
+        ...readOptions,
         ...restReactQueryOptions,
-        ...scopedQueryOptions(
-          queryScope,
-          consistencyQueryKey(
-            factoryProps.route,
-            props?.params,
-            factoryProps.host,
-          ),
-          {
-            topics: deriveTopicsFromPath(factoryProps.route),
-            ...(userMeta ?? {}),
-          },
-        ),
+        ...scopedQueryOptions(queryScope, queryKey, meta),
       });
     },
     count: (props?: {
@@ -490,10 +490,7 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
           },
           ...props,
         }),
-        staleTime:
-          factoryProps.staleTime !== undefined
-            ? factoryProps.staleTime
-            : STALE_TIME,
+        ...readOptions,
         ...restReactQueryOptions,
         ...scopedQueryOptions(
           queryScope,

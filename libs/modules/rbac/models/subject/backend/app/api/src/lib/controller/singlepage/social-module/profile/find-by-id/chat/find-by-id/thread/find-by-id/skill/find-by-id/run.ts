@@ -2,6 +2,7 @@ import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../../../../../../../service";
+import { Service as ChatAttachments } from "../../../../../../../../../../../service/startup/social-module/chat/attachments";
 import { getHttpErrorType } from "@sps/backend-utils";
 import { Service as KnowledgeService } from "@sps/knowledge/backend/app/api/src/lib/service";
 import { LlmChatClient } from "@sps/knowledge/backend/app/api/src/lib/generation";
@@ -138,6 +139,7 @@ export class Handler {
         ],
       });
       const userMessage = await this.createThreadMessage({
+        subjectId,
         profileId: socialModuleProfileId,
         chatId: socialModuleChatId,
         threadId: socialModuleThreadId,
@@ -157,6 +159,7 @@ export class Handler {
         },
       });
       const assistantMessage = await this.createThreadMessage({
+        subjectId,
         profileId: socialModuleProfileId,
         chatId: socialModuleChatId,
         threadId: socialModuleThreadId,
@@ -425,6 +428,7 @@ export class Handler {
   }
 
   private async createThreadMessage(props: {
+    subjectId: string;
     profileId: string;
     chatId: string;
     threadId: string;
@@ -439,17 +443,32 @@ export class Handler {
     }
 
     const title = props.content.replace(/\s+/g, " ").trim().slice(0, 120);
-    const message = await socialModuleMessageApi.create({
-      data: {
-        title: title || props.role,
-        description: props.content,
-        sourceSystemId: "social-skill",
-        interaction: {
-          role: props.role,
-          content: props.content,
-        },
-        metadata: props.metadata || {},
+    const data = {
+      title: title || props.role,
+      description: props.content,
+      sourceSystemId: "social-skill",
+      interaction: {
+        role: props.role,
+        content: props.content,
       },
+      metadata: props.metadata || {},
+    };
+    const chat = await this.service.modules.social.chat.findById({
+      id: props.chatId,
+    });
+    if (chat?.variant === "default") {
+      const { message } = await new ChatAttachments(this.service).create({
+        subjectId: props.subjectId,
+        profileId: props.profileId,
+        chatId: props.chatId,
+        threadId: props.threadId,
+        data,
+        files: [],
+      });
+      return message;
+    }
+    const message = await socialModuleMessageApi.create({
+      data,
       options: {
         headers: {
           "X-RBAC-SECRET-KEY": rbacSecretKey,

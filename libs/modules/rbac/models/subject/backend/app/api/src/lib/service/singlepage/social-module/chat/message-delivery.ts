@@ -1,3 +1,4 @@
+import { INVITED_CHAT_MEMBER_VARIANT } from "@sps/social/relations/profiles-to-chats/sdk/model";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { getHttpErrorType, logger } from "@sps/backend-utils";
 import { consistencyContext } from "@sps/shared-backend-api";
@@ -404,7 +405,9 @@ export class MessageDelivery {
             (personal
               ? member.variant === "telegram-personal-ai-agent" &&
                 chat.variant === "telegram"
-              : ["default", "telegram"].includes(member.variant) ||
+              : ["default", "telegram", INVITED_CHAT_MEMBER_VARIANT].includes(
+                  member.variant,
+                ) ||
                 (chat.variant === "telegram" &&
                   variant === "agent" &&
                   member.variant === "telegram-system-agent")),

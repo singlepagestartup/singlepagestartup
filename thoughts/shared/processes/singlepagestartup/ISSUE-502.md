@@ -3,9 +3,9 @@ issue_number: 502
 issue_title: "Публикации и платный доступ из кабинета автора в профиле"
 repository: singlepagestartup
 created_at: 2026-12-14T14:41:45Z
-last_updated: 2026-12-15T10:33:36Z
-status: in_review
-current_phase: research
+last_updated: 2026-12-15T12:13:56Z
+status: complete
+current_phase: complete
 ---
 
 # Process Log: Публикации и платный доступ из кабинета автора в профиле
@@ -20,8 +20,8 @@ current_phase: research
 - Research: completed
 - Plan: completed
 - Implement: completed
-- Current phase: research
-- Next step: human review, then core/20-plan
+- Current phase: complete
+- Next step: code review / merge
 
 ## Phase Notes
 
@@ -370,4 +370,16 @@ current_phase: research
 ### 15 декабря. Повторный разбор доступа после ревью
 
 - [Разбор прав на материалы](../../research/singlepagestartup/ISSUE-502.md#точные-права-на-материалы) охватывает восемь замечаний к коду в #503 и четыре в #490. Проверены чтение по ID и через коллекции, вложенные записи, смена ролей, кеш и перенос UUID при установке.
-- Ветка `codex/issue-502-author-publications` включает все девять коммитов #490. Общий [PR #503](https://github.com/singlepagestartup/singlepagestartup/pull/503) направлен в `main`. [Обсуждение #490](https://github.com/singlepagestartup/singlepagestartup/pull/490) сохраняет историю раннего ревью. Переход на единые правила чтения ещё не реализован.
+- Ветка `codex/issue-502-author-publications` включает все девять коммитов #490. Общий [PR #503](https://github.com/singlepagestartup/singlepagestartup/pull/503) направлен в `main`. [Обсуждение #490](https://github.com/singlepagestartup/singlepagestartup/pull/490) сохраняет историю раннего ревью.
+
+### Договор о коллекциях и доступе к записям
+
+- Сначала создать точные Permission для адресов чтения записей и связей. Только после проверки покрытия включить краткую выдачу. Обычный HTTP find публикует только id, createdAt, updatedAt и slug при наличии. У связей дополнительно orderIndex. В ответе нет title, adminTitle, description, variant, содержимого и UUID конечных записей связи.
+- Поиск по идентификаторам обеих сторон связи сохраняется. Полная запись читается по ID с авторизацией на сервере. Для фильтрации и сортировки по скрытому содержимому учитываются только доступные записи. Те же правила действуют для count. Поиск закрытого текста по числу совпадений не допускается.
+- Открытая запись имеет разрешение без ролей. Закрытая сохраняет личную роль владельца и при необходимости роли продуктов. Права отдельного вложения независимы от вида компонента. Новому участнику обычного чата можно открыть историю или только последующие сообщения.
+
+### Реализация и проверка
+
+[Этап 14](../../handoffs/singlepagestartup/ISSUE-502-progress.md#этап-14-точный-доступ-к-записям) входит в [PR #503](https://github.com/singlepagestartup/singlepagestartup/pull/503). Общий контракт подключён к 32 коллекциям Blog, Website Builder и File Storage. Фильтры по UUID сторон связи допускают точное совпадение и список UUID. В обычных чатах приглашение по умолчанию открывает сообщения после вступления. Личная роль на связи Profile–Chat разрешает читать прежнюю переписку при действующем членстве.
+
+Порядок перехода описан в [Permission](../../../../libs/modules/rbac/models/permission/README.md#upgrade-an-installation). Повторная проверка не нашла прав для переноса. Снимки проекта не содержат локальные роли и права конкретных записей.

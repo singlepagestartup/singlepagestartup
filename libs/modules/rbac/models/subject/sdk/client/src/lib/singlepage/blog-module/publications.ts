@@ -9,7 +9,6 @@ import { route as products } from "@sps/ecommerce/models/product/sdk/model";
 import { route as widgets } from "@sps/website-builder/models/widget/sdk/model";
 import {
   clientHost,
-  protectedWidgetAdminPath,
   publicationProductsPath,
   publicationWorkspacePath,
   type IPublicationScope,
@@ -188,7 +187,6 @@ async function changeArticle(
     articleFiles,
     articleWidgets,
     widgets,
-    protectedWidgetAdminPath(),
   ]);
   return detail;
 }

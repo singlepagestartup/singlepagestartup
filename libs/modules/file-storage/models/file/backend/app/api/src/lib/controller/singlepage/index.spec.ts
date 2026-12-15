@@ -56,6 +56,21 @@ jest.mock("node:dns/promises", () => {
 });
 
 import { HTTPException } from "hono/http-exception";
+import { Hono } from "hono";
+import { sql } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import {
+  configureRecordAccess,
+  withConsistencyDatabase,
+} from "@sps/shared-backend-api";
+import { route } from "@sps/file-storage/models/file/sdk/model";
+import { Configuration } from "../../configuration";
+import { Repository } from "../../repository";
+import { Service } from "../../service";
+import { Handler as PublicAsset } from "./public-asset";
 import { App } from "../../app";
 import { Controller } from ".";
 
@@ -508,5 +523,180 @@ describe("file upload routes", () => {
         mimeType: "image/svg+xml",
       }),
     });
+  });
+});
+
+describe("exact File reads", () => {
+  const id = randomUUID();
+  const file = {
+    id,
+    file: uploadedFileUrl,
+    slug: "logo",
+    adminTitle: "Logo",
+    mimeType: "image/svg+xml",
+    variant: "default",
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    size: svg.length,
+    width: 8,
+    height: 8,
+    containerClassName: null,
+    className: null,
+    extension: "svg",
+    alt: null,
+  };
+  const dialect = new PgDialect();
+  const originalBun = Object.getOwnPropertyDescriptor(globalThis, "Bun");
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    if (originalBun) Object.defineProperty(globalThis, "Bun", originalBun);
+    else Reflect.deleteProperty(globalThis, "Bun");
+  });
+
+  async function fixture() {
+    const repository = new Repository(new Configuration());
+    const rows = [file];
+    const access = { guest: false, member: true };
+    const create = jest.fn();
+    configureRecordAccess({
+      create,
+      remove: jest.fn(),
+      visibility: async (c) => (actual) => {
+        expect(actual).toBe(route);
+        return sql`${c?.req.header("Authorization") === "Bearer member" ? access.member : access.guest}`;
+      },
+    });
+    const db = {
+      select: jest.fn().mockReturnThis(),
+      from: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      offset: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      execute: jest.fn(async () => {
+        const { params, sql: query } = dialect.sqlToQuery(
+          db.where.mock.lastCall[0],
+        );
+        expect(query).toContain('"private_digest" is null');
+        return params.includes(false) ? [] : rows;
+      }),
+    };
+    const service = new Service(repository);
+    const bytes = jest
+      .spyOn(service, "readBytes")
+      .mockResolvedValue(Buffer.from(svg));
+    const app = new App(
+      {
+        catch: async (error, c) => {
+          if (!(error instanceof HTTPException)) throw error;
+          return c.json({ error: error.message }, error.status);
+        },
+      },
+      new Controller(service),
+      {} as any,
+    );
+    await app.init();
+    function request(url: string, method = "GET", member = false) {
+      return withConsistencyDatabase(db, async () =>
+        app.hono.request(url, {
+          method,
+          headers: member ? { Authorization: "Bearer member" } : {},
+        }),
+      );
+    }
+    return { request, rows, access, bytes, service, repository, db, create };
+  }
+
+  it("keeps list data technical, checks GET and HEAD grants before reading bytes, and honors revocation", async () => {
+    const { request, access, bytes } = await fixture();
+    const listed = await request("/");
+    expect(listed.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await listed.json()).toEqual({
+      metadataOnly: true,
+      data: [
+        {
+          id,
+          slug: file.slug,
+          createdAt: file.createdAt.toISOString(),
+          updatedAt: file.updatedAt.toISOString(),
+        },
+      ],
+    });
+    for (const [url, method] of [
+      [`/${id}`, "GET"],
+      [`/${id}/content`, "GET"],
+      [`/${id}/content`, "HEAD"],
+    ]) {
+      const denied = await request(url, method);
+      expect(denied.status).toBe(404);
+      expect(denied.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await denied.text()).not.toContain(file.file);
+    }
+    expect(bytes).not.toHaveBeenCalled();
+    const metadata = await request(`/${id}`, "GET", true);
+    expect(metadata.status).toBe(200);
+    expect(metadata.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await metadata.json()).toMatchObject({
+      data: { id, file: file.file },
+    });
+    const allowed = await request(`/${id}/content`, "GET", true);
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await allowed.text()).toBe(svg);
+    access.member = false;
+    expect((await request(`/${id}`, "GET", true)).status).toBe(404);
+    expect((await request(`/${id}/content`, "HEAD", true)).status).toBe(404);
+    expect(bytes).toHaveBeenCalledTimes(1);
+  });
+
+  it("requires a guest grant for the stored path and rejects revoked or orphaned assets", async () => {
+    const { access, rows, service, db } = await fixture();
+    const local = Object.assign(
+      new File([svg], "logo.svg", { type: file.mimeType }),
+      { exists: async () => true },
+    );
+    Object.defineProperty(globalThis, "Bun", {
+      value: { file: () => local },
+      configurable: true,
+    });
+    jest
+      .spyOn(fs, "realpath")
+      .mockImplementation(async (name) => path.resolve(String(name)));
+    const app = new Hono();
+    const asset = new PublicAsset(service);
+    app.on(["GET", "HEAD"], "/public/:name{.+}", (c) => asset.execute(c));
+    const read = (method: string) =>
+      withConsistencyDatabase(db, async () =>
+        app.request(`/public${file.file}`, {
+          method,
+          headers: { Authorization: "Bearer member" },
+        }),
+      );
+    expect((await read("GET")).status).toBe(404);
+    access.guest = true;
+    const visible = await read("GET");
+    expect(visible.status).toBe(200);
+    expect(visible.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await visible.text()).toBe(svg);
+    access.guest = false;
+    expect((await read("HEAD")).status).toBe(404);
+    access.guest = true;
+    rows.length = 0;
+    expect((await read("GET")).status).toBe(404);
+  });
+
+  it("registers the preallocated ID of an inline publication image during the insert", async () => {
+    const { repository, create } = await fixture();
+    const db = {
+      insert: jest.fn().mockReturnThis(),
+      values: jest.fn().mockReturnThis(),
+      returning: jest.fn().mockResolvedValue([file]),
+    };
+    const created = await withConsistencyDatabase(db, () =>
+      repository.insertPublicationImage(file),
+    );
+    expect(created.id).toBe(id);
+    expect(create).toHaveBeenCalledWith(route, file);
   });
 });

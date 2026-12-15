@@ -28,7 +28,6 @@ export function Component(props: IComponentProps) {
               data={adminProps.data}
               variant="admin-v2-form"
               renderArticlePrivateFiles={props.renderArticlePrivateFiles}
-              renderArticlePrivateWidgets={props.renderArticlePrivateWidgets}
             />
           );
         }}

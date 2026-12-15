@@ -113,24 +113,25 @@ a second record query or SDK Provider. Public `default` rendering is unchanged.
 
 Byte queries belong to React Query, carry File realtime topics and the captured
 API-host/principal scope, and are cancelled and removed when that scope closes.
-Blob URLs are revoked on replacement, denial and unmount. A 401/403 removes the
-previous source immediately; transient failures preserve currently mounted media
-while exposing Retry. No protected Blob enters the global action debug snapshot.
+The reader revokes each Blob URL on replacement or unmount. A 401, 403 or 404
+also clears the cached Blob and revokes its URL immediately. A transient failure
+keeps mounted media visible. The global action log never stores protected bytes.
 
 ### Reading file content by ID
 
-`GET` and `HEAD /api/file-storage/files/:uuid/content` resolve a File record
-by ID and read the original bytes through the File service. The `content`
-SDK operation sends the caller's credentials and supports cancellation.
-Responses carry `Cache-Control: private, no-store`. RBAC checks the corresponding
-GET or HEAD permission. Both are public by default for public File records. Private records never resolve on this route. To restrict the API download,
-bind both permissions to the required role. An exact content path can restrict
-one file. Metadata, collection reads and direct storage URLs have separate access rules.
+The File collection returns IDs, slugs and timestamps. Reading the full
+record requires an HTTP GET Permission for `/api/file-storage/files/<id>`.
+The `GET` and `HEAD` routes at `/api/file-storage/files/<id>/content` check
+the same grant in addition to the permission for the content route. Private
+uploads remain available through their owning Subject operations. The
+`content` SDK sends the caller's credentials and supports cancellation.
 
-The API also serves local files under `/public/...` by path. Anyone with a
-public URL can read those bytes. Both API routes sandbox directly opened
-documents and send HTML as an attachment. Raw object-storage URLs use the
-storage provider's own delivery headers and access rules.
+The local `/public/...` route checks guest access to every File record that
+points to the requested object. A missing record, a restricted alias or a
+protected receipt returns 404. Metadata and bytes use
+`Cache-Control: private, no-store`. Both byte routes sandbox directly opened
+documents and serve HTML as an attachment. The storage provider controls
+access and caching for its own object URLs.
 
 ## Public Markdown
 

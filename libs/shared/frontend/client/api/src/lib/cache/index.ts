@@ -94,6 +94,7 @@ export function appendToListQueries<T extends WithId>(
         ? key[0].slice(route.length + 1)
         : undefined;
     if (
+      query.meta?.reconcileOnListPatch === true ||
       hasMeaningfulParams(serializedParams) ||
       hasMeaningfulParams(urlParams)
     ) {

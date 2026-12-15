@@ -11,7 +11,7 @@
  */
 
 import { act } from "react";
-import { fireEvent, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { createRoot, Root } from "react-dom/client";
 import { Component } from "./Component";
 
@@ -166,36 +166,20 @@ describe("GIVEN: website-builder admin-v2 overview is mounted", () => {
     expect(queryByTestIdPrefix(container, "card:")).toBeNull();
   });
 
-  test("mounts the protected slot only when the widget tab opens", () => {
-    const mounted = jest.fn();
-    function ProtectedWidgets() {
-      mounted();
-      return <div data-testid="protected-widgets" />;
-    }
-
+  test("uses one widget table for every variant on the localized route", () => {
     act(() => {
       root.render(
         <Component
           language="ru"
           isServer={false}
           url="/ru/admin/website-builder/widget"
-          protectedWidgets={<ProtectedWidgets />}
         />,
       );
     });
 
     expect(queryByTestId(container, "table:widget")).not.toBeNull();
-    expect(mounted).not.toHaveBeenCalled();
-
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Защищённые" }), {
-      button: 0,
-    });
-    expect(queryByTestId(container, "protected-widgets")).not.toBeNull();
-
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Публичные" }), {
-      button: 0,
-    });
-    expect(queryByTestId(container, "protected-widgets")).toBeNull();
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
+    expect(screen.getAllByTestId("table:widget")).toHaveLength(1);
   });
 
   /**

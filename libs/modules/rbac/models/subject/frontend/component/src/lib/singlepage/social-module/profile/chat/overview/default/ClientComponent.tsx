@@ -323,6 +323,7 @@ function ChatOverview(props: IComponentPropsExtended) {
   const [selectedSettingsTab, setSettingsTab] =
     useState<SettingsTab>("general");
   const [memberSearch, setMemberSearch] = useState("");
+  const [shareHistory, setShareHistory] = useState(false);
   const [debouncedMemberSearch, setDebouncedMemberSearch] = useState("");
   const [pendingAddProfileId, setPendingAddProfileId] = useState<string | null>(
     null,
@@ -412,6 +413,9 @@ function ChatOverview(props: IComponentPropsExtended) {
     !scopedThreadId &&
     props.socialModuleChat.canManageChat === true;
   const canManageMembers = canManageChat && !employeeChat;
+  const chooseHistory =
+    standardChat && props.socialModuleChat.variant === "default";
+  const history = shareHistory ? ("all" as const) : ("future" as const);
   const settingsTab = canManageChat ? selectedSettingsTab : "members";
   const mainThreadId =
     props.socialModuleChat.mainThreadId ?? props.defaultThreadId;
@@ -789,6 +793,7 @@ function ChatOverview(props: IComponentPropsExtended) {
   const handleAddProfile = (profileItem: ProfileListItem) => {
     if (!canManageMembers) return;
     setPendingAddProfileId(profileItem.profile.id);
+    setShareHistory(false);
 
     socialModuleChatFindByIdProfileCreate.mutate(
       {
@@ -796,6 +801,7 @@ function ChatOverview(props: IComponentPropsExtended) {
         socialModuleChatId: props.socialModuleChat.id,
         data: {
           socialModuleProfileId: profileItem.profile.id,
+          ...(chooseHistory && { history }),
         },
       },
       {
@@ -814,6 +820,7 @@ function ChatOverview(props: IComponentPropsExtended) {
   const handleAddAgentSubject = (agentSubjectItem: AgentSubjectListItem) => {
     if (!canManageMembers) return;
     setPendingAddAgentSubjectId(agentSubjectItem.subject.id);
+    setShareHistory(false);
 
     socialModuleChatFindByIdProfileCreate.mutate(
       {
@@ -821,6 +828,7 @@ function ChatOverview(props: IComponentPropsExtended) {
         socialModuleChatId: props.socialModuleChat.id,
         data: {
           agentSubjectId: agentSubjectItem.subject.id,
+          ...(chooseHistory && { history }),
         },
       },
       {
@@ -1023,6 +1031,7 @@ function ChatOverview(props: IComponentPropsExtended) {
   const navigationButtonClassName =
     "grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2";
   const openSettings = (tab: SettingsTab) => {
+    setShareHistory(false);
     setSettingsTab(tab);
     setShowSettings(true);
   };
@@ -1517,6 +1526,7 @@ function ChatOverview(props: IComponentPropsExtended) {
                       value={memberSearch}
                       onChange={(event) => {
                         setMemberSearch(event.target.value);
+                        setShareHistory(false);
                       }}
                       placeholder={ru ? "Поиск участников" : "Search users..."}
                       className="w-full rounded-md border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-8 text-xs text-slate-700 outline-none placeholder:text-slate-400 focus:border-slate-300 focus:ring-1 focus:ring-slate-200"
@@ -1526,6 +1536,7 @@ function ChatOverview(props: IComponentPropsExtended) {
                         type="button"
                         onClick={() => {
                           setMemberSearch("");
+                          setShareHistory(false);
                         }}
                         className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-slate-600"
                       >
@@ -1657,6 +1668,28 @@ function ChatOverview(props: IComponentPropsExtended) {
                   </div>
                   {canManageMembers && memberSearch.trim() ? (
                     <div className="border-t border-slate-200 pt-3">
+                      {chooseHistory ? (
+                        <label className="mb-3 flex cursor-pointer items-start gap-2 rounded-md bg-slate-50 p-3 text-xs text-slate-700">
+                          <input
+                            type="checkbox"
+                            checked={shareHistory}
+                            onChange={(event) =>
+                              setShareHistory(event.target.checked)
+                            }
+                            className="mt-0.5 size-4 shrink-0"
+                          />
+                          <span>
+                            {ru
+                              ? "Открыть новому участнику прежние сообщения и вложения"
+                              : "Share earlier messages and attachments with the new member"}
+                            <span className="mt-1 block text-slate-500">
+                              {ru
+                                ? "Без этой отметки участник увидит только сообщения и вложения, отправленные после приглашения."
+                                : "Leave unchecked to show only messages and attachments sent after joining."}
+                            </span>
+                          </span>
+                        </label>
+                      ) : null}
                       <h4 className="mb-1.5 text-[11px] text-slate-400">
                         {ru ? "Профили" : "User profiles"}
                       </h4>
