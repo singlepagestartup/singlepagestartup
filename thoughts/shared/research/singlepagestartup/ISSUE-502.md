@@ -54,3 +54,9 @@ last_updated_by: flakecode
 В `libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/blog/article/publications.ts:379,713,761` автор видит заголовок, описание и отдельные файлы. Сервис сверяет владельца, позицию и права. В `private-widgets.ts:135` проверяются разрешения на размещение и виджет. Публичные репозитории Website Builder применяют ограничение закрытого текста только к Widget. У дочерних записей и их связей отдельные обычные CRUD. Общий репозиторий в `libs/shared/backend/api/src/lib/repository/database/index.ts:193,227,251` учитывает readScope до пагинации и подсчёта.
 
 У Website Builder шесть дочерних моделей и тринадцать связей. От Widget идут Slider, Feature, ButtonsArray, Logotype и File. У Slider есть Slide. К Slide и Feature относятся ButtonsArray и File. ButtonsArray связывает Button. Button и Logotype могут иметь File. Поток приватного файла проверяет размещение в статье и собственные права GET/HEAD. Публичные байты обслуживаются отдельно.
+
+## Вставка фотографий в открытый текст · 15 декабря 2026
+
+В 774755a3ee автор начинает статью в открытой части. В `publication/editor/Fields.tsx` для неё есть только TipTap, а выбор вида блока находится ниже границы доступа в ProtectedFields. Публичное фото и закрытое вложение видят разные читатели. Загрузчик закрытых вложений уже учитывает доступ к статье.
+
+В `libs/shared/ui/adapter/src/lib/tiptap` редактор и читатель используют общий формат документа. В `publication/editor/ClientComponent.tsx` сохранение полей статьи предшествует работе с закрытыми вложениями. Предпросмотр получает значения обеих локалей из формы. SDK Subject отправляет только текстовые поля при сохранении публикации. В Blog карточка и обложка используют связь с файлом варианта `default`.

@@ -34,28 +34,64 @@ jest.mock("@sps/shared-ui-shadcn/tiptap", () => ({
   TipTapEditor: ({
     label,
     disabled,
+    blockMenu,
+    blockActions,
+    onInsertPhoto,
     onValueChange,
   }: {
     label: string;
     disabled: boolean;
+    blockMenu?: boolean;
+    blockActions?: { id: string; onSelect: () => void }[];
+    onInsertPhoto?: (file: File) => string | undefined;
     onValueChange: (value: string, empty: boolean) => void;
   }) => (
-    <textarea
-      aria-label={label}
-      disabled={disabled}
-      onChange={(event) => {
-        const value = event.currentTarget.value;
-        onValueChange(
-          JSON.stringify({
-            type: "doc",
-            content: [
-              { type: "paragraph", content: [{ type: "text", text: value }] },
-            ],
-          }),
-          !value,
-        );
-      }}
-    />
+    <>
+      {blockMenu && onInsertPhoto && (
+        <input
+          type="file"
+          aria-label={"Insert in " + label}
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            const src = file && onInsertPhoto(file);
+            if (src)
+              onValueChange(
+                JSON.stringify({
+                  type: "doc",
+                  content: [{ type: "image", attrs: { src, alt: "" } }],
+                }),
+                false,
+              );
+          }}
+        />
+      )}
+      {blockMenu && blockActions && (
+        <button
+          type="button"
+          onClick={
+            blockActions.find((action) => action.id === "media")?.onSelect
+          }
+        >
+          Insert protected media
+        </button>
+      )}
+      <textarea
+        aria-label={label}
+        disabled={disabled}
+        onChange={(event) => {
+          const value = event.currentTarget.value;
+          onValueChange(
+            JSON.stringify({
+              type: "doc",
+              content: [
+                { type: "paragraph", content: [{ type: "text", text: value }] },
+              ],
+            }),
+            !value,
+          );
+        }}
+      />
+    </>
   ),
 }));
 
@@ -83,6 +119,8 @@ const publication: IPublicationDetail = {
 };
 
 beforeAll(() => {
+  URL.createObjectURL = jest.fn(() => "blob:http://localhost/photo");
+  URL.revokeObjectURL = jest.fn();
   HTMLElement.prototype.scrollIntoView = jest.fn();
   globalThis.ResizeObserver = class {
     observe() {}
@@ -718,4 +756,80 @@ it("keeps a slide draft until the author confirms changing the block type", asyn
   );
   expect(api.createPublication).not.toHaveBeenCalled();
   expect(api.savePublicationWidget).not.toHaveBeenCalled();
+});
+
+it("publishes only photos still in the article and retries with the same draft identity", async () => {
+  const saved = {
+    ...publication,
+    visibility: "public" as const,
+    description: {
+      en: JSON.stringify({
+        type: "doc",
+        content: [
+          {
+            type: "image",
+            attrs: {
+              src:
+                "/public/file-storage/dynamic/publication-images/" +
+                articleId +
+                ".webp",
+              alt: "",
+            },
+          },
+        ],
+      }),
+    },
+  };
+  jest
+    .mocked(api.createPublication)
+    .mockRejectedValueOnce(new Error("Lost response"))
+    .mockResolvedValueOnce(saved);
+  jest.mocked(api.updatePublication).mockResolvedValueOnce(saved);
+  render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
+  fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
+    target: { value: "A photo essay" },
+  });
+  const picker = screen.getByLabelText("Insert in Article body");
+  const original = new File(["removed"], "removed.png", { type: "image/png" });
+  const replacement = new File(["retained"], "retained.png", {
+    type: "image/png",
+  });
+  fireEvent.change(picker, { target: { files: [original] } });
+  fireEvent.change(picker, { target: { files: [replacement] } });
+  expect(api.createPublication).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Publish article" }));
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+  const first = jest.mocked(api.createPublication).mock.calls[0][0];
+  expect(first.inlineImages).toHaveLength(1);
+  expect(first.inlineImages?.[0].file).toBe(replacement);
+  expect(first.data.description.en).toContain(
+    "draft:" + first.inlineImages?.[0].id,
+  );
+  expect(JSON.stringify(first.data)).not.toContain("blob:");
+  fireEvent.click(retry);
+  await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2));
+  expect(jest.mocked(api.createPublication).mock.calls[1][0]).toEqual(first);
+  expect(api.uploadPublicationFile).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(api.updatePublication).toHaveBeenCalledTimes(1));
+  const update = jest.mocked(api.updatePublication).mock.calls[0][0];
+  expect(update.inlineImages).toBeUndefined();
+  expect(update.data.description.en).toEqual(saved.description.en);
+});
+
+it("keeps the body photo picker out of private sections and the summary", () => {
+  render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
+  fireEvent.click(screen.getByRole("button", { name: "Article access" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Private continuation" }));
+  expect(screen.getAllByLabelText(/^Insert in /)).toEqual([
+    screen.getByLabelText("Insert in Introduction"),
+  ]);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Insert protected media" }),
+  );
+  expect(
+    screen.getByRole("button", { name: "Change block type" }),
+  ).toHaveTextContent("Image, video, or file");
+  expect(api.createPublication).not.toHaveBeenCalled();
 });

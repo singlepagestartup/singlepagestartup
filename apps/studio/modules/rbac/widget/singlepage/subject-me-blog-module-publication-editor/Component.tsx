@@ -5,32 +5,25 @@ import {
   SearchMultiSelect,
   type ISearchSelectOption,
 } from "@sps/shared-ui-shadcn/select/SearchMultiSelect";
-import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
-import { BubbleMenu } from "@tiptap/react/menus";
-import StarterKit from "@tiptap/starter-kit";
+import type { JSONContent } from "@tiptap/core";
 import {
   ArrowLeft,
-  Bold,
   ChevronDown,
   Eye,
-  Heading2,
   Image,
-  Italic,
   LayoutGrid,
-  Link2,
-  List,
   LockKeyhole,
   PanelsTopLeft,
   Plus,
-  Quote,
   RectangleHorizontal,
   Shapes,
   Trash2,
   Type,
   Undo2,
 } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget";
+import { RichField } from "./ClientComponent";
 import { variant, type IComponentProps } from "./interface";
 
 const products = [
@@ -61,7 +54,7 @@ type TAccess = (typeof choices)[number]["id"];
 interface IText {
   title: string;
   summary: string;
-  body: string;
+  body: string | JSONContent;
 }
 
 interface ISection extends IText {
@@ -98,135 +91,6 @@ const initialSection: ISection = {
 const field =
   "block w-full min-w-0 resize-none border-0 bg-transparent p-0 text-foreground outline-none placeholder:text-muted-foreground/75 focus-visible:ring-0";
 
-interface IRichField {
-  label: string;
-  value: string;
-  onChange?: (value: string) => void;
-}
-
-function RichField({ label, value, onChange }: IRichField) {
-  const toolbarId = useId();
-  const [isEmpty, setIsEmpty] = useState(!value);
-  const editor = useEditor({
-    immediatelyRender: false,
-    editable: Boolean(onChange),
-    extensions: [StarterKit.configure({ link: { openOnClick: false } })],
-    content: value,
-    onUpdate: ({ editor }) => {
-      onChange?.(editor.isEmpty ? "" : editor.getHTML());
-      setIsEmpty(editor.isEmpty);
-    },
-    editorProps: {
-      attributes: {
-        role: "textbox",
-        "aria-label": label,
-        "aria-multiline": "true",
-        class:
-          "prose dark:prose-invert min-h-20 max-w-none text-lg leading-8 text-foreground outline-none [&_p]:my-4 [&_blockquote]:border-primary/40 [&_blockquote]:text-muted-foreground",
-      },
-    },
-  });
-  const active = useEditorState({
-    editor,
-    selector: ({ editor }) => ({
-      bold: editor?.isActive("bold"),
-      italic: editor?.isActive("italic"),
-      heading: editor?.isActive("heading", { level: 2 }),
-      blockquote: editor?.isActive("blockquote"),
-      bulletList: editor?.isActive("bulletList"),
-      link: editor?.isActive("link"),
-    }),
-  });
-  const commands = editor
-    ? [
-        {
-          label: "Полужирный",
-          Icon: Bold,
-          active: active?.bold,
-          run: () => editor.chain().focus().toggleBold().run(),
-        },
-        {
-          label: "Курсив",
-          Icon: Italic,
-          active: active?.italic,
-          run: () => editor.chain().focus().toggleItalic().run(),
-        },
-        {
-          label: "Подзаголовок",
-          Icon: Heading2,
-          active: active?.heading,
-          run: () => editor.chain().focus().toggleHeading({ level: 2 }).run(),
-        },
-        {
-          label: "Цитата",
-          Icon: Quote,
-          active: active?.blockquote,
-          run: () => editor.chain().focus().toggleBlockquote().run(),
-        },
-        {
-          label: "Список",
-          Icon: List,
-          active: active?.bulletList,
-          run: () => editor.chain().focus().toggleBulletList().run(),
-        },
-        {
-          label: "Ссылка",
-          Icon: Link2,
-          active: active?.link,
-          run: () => {
-            const url = window.prompt(
-              "Адрес ссылки",
-              editor.getAttributes("link").href ?? "",
-            );
-            if (url === null) return;
-            const chain = editor.chain().focus().extendMarkRange("link");
-            if (url.trim()) chain.setLink({ href: url.trim() }).run();
-            else chain.unsetLink().run();
-          },
-        },
-      ]
-    : [];
-
-  return (
-    <div className="relative min-w-0">
-      {editor && onChange && (
-        <BubbleMenu
-          editor={editor}
-          pluginKey={toolbarId}
-          options={{ placement: "top", offset: 10 }}
-          role="toolbar"
-          aria-label="Форматирование"
-          className="flex items-center rounded-xl bg-foreground p-1 text-background shadow-lg"
-        >
-          {commands.map(({ label, Icon, active, run }) => (
-            <button
-              type="button"
-              key={label}
-              aria-label={label}
-              aria-pressed={active}
-              title={label}
-              className="grid size-9 place-items-center rounded-lg hover:bg-background/15 aria-pressed:bg-background/25"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={run}
-            >
-              <Icon className="size-4" aria-hidden="true" />
-            </button>
-          ))}
-        </BubbleMenu>
-      )}
-      {onChange && isEmpty && (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute start-0 top-0 text-lg leading-8 text-muted-foreground/75"
-        >
-          {label}
-        </span>
-      )}
-      <EditorContent editor={editor} />
-    </div>
-  );
-}
-
 export function Component({ empty }: IComponentProps) {
   const [locale, setLocale] = useState<TLocale>("ru");
   const [draft, setDraft] = useState<Record<TLocale, IText>>(
@@ -245,9 +109,28 @@ export function Component({ empty }: IComponentProps) {
   const [preview, setPreview] = useState(false);
   const [saved, setSaved] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const photoUrls = useRef(new Map<string, string>());
   const choiceName = useId();
   const languageId = useId();
   const title = draft[locale].title;
+
+  useEffect(() => {
+    const urls = photoUrls.current;
+    return () => {
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+    };
+  }, []);
+
+  function addPhoto(file: File) {
+    const id = `draft:${crypto.randomUUID()}`;
+    photoUrls.current.set(id, URL.createObjectURL(file));
+    return id;
+  }
+
+  function resolvePhotoSrc(id: string) {
+    return photoUrls.current.get(id);
+  }
 
   function patchDraft(patch: Partial<IText>) {
     setSaved(false);
@@ -266,17 +149,19 @@ export function Component({ empty }: IComponentProps) {
     );
   }
 
-  function selectBlock(id: string, kind: TKind) {
+  function selectBlock(id: string, kind: TKind, after?: string) {
     if (id === "new") {
-      setSections((current) => [
-        ...current,
-        {
-          ...blank,
-          id: crypto.randomUUID(),
-          kind,
-          items: kind === "text" ? [] : [""],
-        },
-      ]);
+      const section = {
+        ...blank,
+        id: crypto.randomUUID(),
+        kind,
+        items: kind === "text" ? [] : [""],
+      };
+      setSections((current) => {
+        const index = current.findIndex(({ id }) => id === after);
+        const at = index < 0 ? current.length : index + 1;
+        return [...current.slice(0, at), section, ...current.slice(at)];
+      });
       setSaved(false);
     } else {
       const current = sections.find((section) => section.id === id);
@@ -449,6 +334,7 @@ export function Component({ empty }: IComponentProps) {
                   key={locale}
                   label="Текст статьи"
                   value={draft[locale].body}
+                  resolvePhotoSrc={resolvePhotoSrc}
                 />
               )}
             </article>
@@ -489,6 +375,8 @@ export function Component({ empty }: IComponentProps) {
                 }
                 value={draft[locale].body}
                 onChange={(body) => patchDraft({ body })}
+                onInsertPhoto={addPhoto}
+                resolvePhotoSrc={resolvePhotoSrc}
               />
             </section>
           )}
@@ -600,6 +488,13 @@ export function Component({ empty }: IComponentProps) {
                         label="Текст продолжения…"
                         value={section.body}
                         onChange={(body) => patchSection(section.id, { body })}
+                        blockActions={blockTypes
+                          .filter(({ id }) => id !== "text")
+                          .map(({ id, label, Icon }) => ({
+                            Icon,
+                            label,
+                            run: () => selectBlock("new", id, section.id),
+                          }))}
                       />
                       {section.kind !== "text" && (
                         <div className="grid gap-2 border-s-2 border-border ps-4">

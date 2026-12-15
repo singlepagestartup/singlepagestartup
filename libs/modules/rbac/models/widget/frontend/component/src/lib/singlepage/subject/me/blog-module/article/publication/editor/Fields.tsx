@@ -56,7 +56,11 @@ interface IContentFieldsProps {
   language: string;
   locale: TPublicationLocale;
   locked: boolean;
-  bodyLabel: string;
+  introduction: boolean;
+  photoRevision: number;
+  onInsertPhoto: (file: File) => string | undefined;
+  onPhotoError: (message: string) => void;
+  resolvePhotoSrc: (src: string) => string | undefined;
   onChange: (field: keyof IArticleFields, value: string) => void;
 }
 
@@ -65,7 +69,11 @@ export function ContentFields({
   language,
   locale,
   locked,
-  bodyLabel,
+  introduction,
+  photoRevision,
+  onInsertPhoto,
+  onPhotoError,
+  resolvePhotoSrc,
   onChange,
 }: IContentFieldsProps) {
   const text = publicationText(language);
@@ -105,13 +113,22 @@ export function ContentFields({
           onChange("subtitle", empty ? "" : value)
         }
       />
+      {introduction && (
+        <p className="text-sm leading-5 text-muted-foreground">
+          {text.publicPhotoHint}
+        </p>
+      )}
       <TipTapEditor
         appearance="inline"
         allowCopyButton={false}
-        key={locale + "-body"}
+        blockMenu
+        onInsertPhoto={onInsertPhoto}
+        onPhotoError={onPhotoError}
+        resolvePhotoSrc={resolvePhotoSrc}
+        key={locale + "-body-" + photoRevision}
         value={content.description[locale] ?? ""}
-        label={bodyLabel}
-        placeholder={bodyLabel}
+        label={introduction ? text.publicIntroduction : text.publicBody}
+        placeholder={text.bodyPrompt}
         language={language}
         disabled={locked}
         onValueChange={(value, empty) =>
@@ -355,10 +372,19 @@ const SectionFields = memo(function SectionFields({
         <TipTapEditor
           appearance="inline"
           allowCopyButton={false}
+          blockMenu
+          blockActions={kinds
+            .filter(({ id }) => id !== "text" && id !== kind)
+            .map(({ id, label, Icon }) => ({
+              id,
+              Icon,
+              label: text[label],
+              onSelect: () => select(id),
+            }))}
           key={locale}
           value={widget.description[locale] ?? ""}
           label={label}
-          placeholder={text.continuation}
+          placeholder={text.protectedPrompt}
           language={language}
           disabled={locked}
           onValueChange={(value, empty) =>

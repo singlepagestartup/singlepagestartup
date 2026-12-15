@@ -1,9 +1,11 @@
 "use client";
 
 import type { JSONContent } from "@tiptap/core";
+import type { LucideIcon } from "lucide-react";
 import { forwardRef, lazy, Suspense, type ChangeEventHandler } from "react";
 import type { ControllerRenderProps, UseFormReturn } from "react-hook-form";
 import { TipTapContent, type ITipTapContentProps } from "./content";
+import type { TResolvePhotoSrc } from "./photo-source";
 
 export type ITipTapEditableProps = {
   value: string;
@@ -21,6 +23,13 @@ export type ITipTapEditableProps = {
 
 export type ITipTapProps = ITipTapEditableProps | ITipTapContentProps;
 
+export interface ITipTapBlockAction {
+  id: string;
+  label: string;
+  Icon?: LucideIcon;
+  onSelect: () => void;
+}
+
 export interface ITipTapEditorProps {
   value: string | JSONContent | JSONContent[];
   className?: string;
@@ -31,6 +40,11 @@ export interface ITipTapEditorProps {
   placeholder?: string;
   disabled?: boolean;
   allowCopyButton?: boolean;
+  blockMenu?: boolean;
+  onInsertPhoto?: (file: File) => string | undefined;
+  onPhotoError?: (message: string) => void;
+  blockActions?: ITipTapBlockAction[];
+  resolvePhotoSrc?: TResolvePhotoSrc;
   onValueChange: (value: string, empty: boolean) => void;
 }
 
@@ -73,6 +87,7 @@ export const TipTap = forwardRef<HTMLInputElement, ITipTapProps>(
         className={props.className}
         typography={props.typography}
         value={props.value}
+        resolvePhotoSrc={props.resolvePhotoSrc}
         ref={ref}
       />
     );

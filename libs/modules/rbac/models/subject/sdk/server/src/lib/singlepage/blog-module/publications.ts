@@ -8,6 +8,7 @@ import {
   type IPublicationUpdateInput,
   type IPublicationWidgetInput,
   type IPublicationFileInput,
+  type IPublicationInlineImageInput,
   type IPublicationProductCreateInput,
   type IPublicationWorkspace,
   type IPublicationDetail,
@@ -23,6 +24,25 @@ export interface ICreate<T> extends IRequest, IPublicationScope {
 
 export interface IEdit<T> extends ICreate<T> {
   articleId: string;
+}
+
+export interface IInlineImageUploads {
+  inlineImages?: IPublicationInlineImageInput[];
+}
+
+function publicationBody<T>(
+  data: T,
+  inlineImages?: IPublicationInlineImageInput[],
+) {
+  if (!inlineImages?.length) {
+    return data;
+  }
+  const body = new FormData();
+  body.set("data", JSON.stringify(data));
+  for (const { id, file } of inlineImages) {
+    body.append(`inlineImage:${id}`, file);
+  }
+  return body;
 }
 
 export function publicationWorkspace(props: IRequest & IPublicationSelection) {
@@ -47,21 +67,25 @@ export function createPublicationProduct(
   );
 }
 
-export function createPublication(props: ICreate<IPublicationCreateInput>) {
+export function createPublication(
+  props: ICreate<IPublicationCreateInput> & IInlineImageUploads,
+) {
   return request<IPublicationDetail>(
     publicationsPath(props),
     props,
     "POST",
-    props.data,
+    publicationBody(props.data, props.inlineImages),
   );
 }
 
-export function updatePublication(props: IEdit<IPublicationUpdateInput>) {
+export function updatePublication(
+  props: IEdit<IPublicationUpdateInput> & IInlineImageUploads,
+) {
   return request<IPublicationDetail>(
     publicationsPath(props, props.articleId),
     props,
     "PATCH",
-    props.data,
+    publicationBody(props.data, props.inlineImages),
   );
 }
 

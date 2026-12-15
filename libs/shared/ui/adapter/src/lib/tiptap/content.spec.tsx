@@ -268,6 +268,27 @@ describe("server-rendered rich text", () => {
     expect(markup(value)).toContain('aria-label="Copy text"');
   });
 
+  it("renders only stored publication photo paths before hydration", () => {
+    const uuid = "72b31919-637c-4a46-824c-c9f0873201d5";
+    const stored = `/public/file-storage/dynamic/publication-images/${uuid}.webp`;
+    const html = markup({
+      type: "doc",
+      content: [
+        stored,
+        `draft:${uuid}`,
+        `https://example.com${stored}`,
+        `//example.com${stored}`,
+        `${stored}?url=elsewhere`,
+        stored.replace("publication-images/", "publication-images/../"),
+        "data:image/svg+xml,<svg/>",
+      ].map((src) => ({ type: "image", attrs: { src, alt: "The workspace" } })),
+    });
+
+    expect(html.match(/<img\b/g)).toHaveLength(1);
+    expect(html).toContain(stored);
+    expect(html).toContain('alt="The workspace"');
+  });
+
   it("preserves block and inline markup with inherited text styling", () => {
     const html = renderToStaticMarkup(
       <TipTapContent

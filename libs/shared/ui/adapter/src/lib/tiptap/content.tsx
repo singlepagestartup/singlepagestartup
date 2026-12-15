@@ -15,11 +15,13 @@ import { toast } from "sonner";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { readRichTextContent } from "@sps/shared-frontend-client-utils/rich-text";
 import { Button } from "@sps/shared-ui-shadcn/button";
+import { photoSource, type TResolvePhotoSrc } from "./photo-source";
 
 export interface ITipTapContentProps {
   value: string | JSONContent | JSONContent[];
   className?: string;
   typography?: "prose" | "inherit";
+  resolvePhotoSrc?: TResolvePhotoSrc;
 }
 
 function CopyTextButton({ text }: { text: string }) {
@@ -129,13 +131,19 @@ function renderMarks(node: JSONContent): ReactNode {
   return content;
 }
 
-function renderNode(node: JSONContent, depth = 0): ReactNode {
+function renderNode(
+  node: JSONContent,
+  resolvePhotoSrc?: TResolvePhotoSrc,
+  depth = 0,
+): ReactNode {
   if (!node || typeof node !== "object" || depth > 100) return null;
   if (node.type === "text") return renderMarks(node);
 
   const children = Array.isArray(node.content)
     ? node.content.map((child, index) => (
-        <Fragment key={index}>{renderNode(child, depth + 1)}</Fragment>
+        <Fragment key={index}>
+          {renderNode(child, resolvePhotoSrc, depth + 1)}
+        </Fragment>
       ))
     : null;
 
@@ -188,6 +196,18 @@ function renderNode(node: JSONContent, depth = 0): ReactNode {
       return <br />;
     case "horizontalRule":
       return <hr />;
+    case "image": {
+      const src = photoSource(node.attrs?.src, resolvePhotoSrc);
+      return src ? (
+        <img
+          src={src}
+          alt={typeof node.attrs?.alt === "string" ? node.attrs.alt : ""}
+          loading="lazy"
+          decoding="async"
+          className="not-prose mx-auto my-5 max-h-[60vh] w-full rounded-xl object-contain"
+        />
+      ) : null;
+    }
     case "copyButton":
       return (
         <CopyTextButton
@@ -201,7 +221,10 @@ function renderNode(node: JSONContent, depth = 0): ReactNode {
 
 /** Read-only content is identical on the server and during hydration. */
 export const TipTapContent = forwardRef<HTMLDivElement, ITipTapContentProps>(
-  function TipTapContent({ value, className, typography = "prose" }, ref) {
+  function TipTapContent(
+    { value, className, typography = "prose", resolvePhotoSrc },
+    ref,
+  ) {
     const content =
       typeof value === "string" ? (readRichTextContent(value) ?? value) : value;
 
@@ -219,10 +242,10 @@ export const TipTapContent = forwardRef<HTMLDivElement, ITipTapContentProps>(
           <p>{content}</p>
         ) : Array.isArray(content) ? (
           content.map((node, index) => (
-            <Fragment key={index}>{renderNode(node)}</Fragment>
+            <Fragment key={index}>{renderNode(node, resolvePhotoSrc)}</Fragment>
           ))
         ) : (
-          renderNode(content)
+          renderNode(content, resolvePhotoSrc)
         )}
       </div>
     );

@@ -12,10 +12,12 @@ import {
 import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
 import {
   protectedFileContentPath,
+  publicationInlineImageSources,
   publicationMaterialSchema,
   type IPublicationCreateInput,
   type IPublicationDetail,
   type IPublicationFileInput,
+  type IPublicationInlineImageInput,
   type IPublicationSummary,
   type IPublicationUpdateInput,
   type IPublicationWidgetInput,
@@ -28,6 +30,7 @@ import {
   type IPublicationMaterial,
 } from "@sps/website-builder/models/widget/sdk/model";
 import type { Service as Subject } from "../../index";
+import { PublicationImages } from "./publication-images";
 
 interface IProfileScope {
   subjectId: string;
@@ -120,6 +123,10 @@ export class Service {
 
   private get blog() {
     return this.subject.modules.blog;
+  }
+
+  private get publicationImages() {
+    return new PublicationImages(this.subject);
   }
 
   private get authors() {
@@ -581,7 +588,11 @@ export class Service {
     };
   }
 
-  async create(scope: IProfileScope, input: IPublicationCreateInput) {
+  async create(
+    scope: IProfileScope,
+    input: IPublicationCreateInput,
+    inlineImages: IPublicationInlineImageInput[] = [],
+  ) {
     const productIds = requestedProductIds(input) ?? [];
     if (input.visibility === "public" && productIds.length) {
       throw new Error(
@@ -608,9 +619,19 @@ export class Service {
               article.variant !== fields.variant ||
               !isDeepStrictEqual(linkedProductIds(access), productIds) ||
               !sameText(article.title, fields.title) ||
-              !sameText(article.subtitle, fields.subtitle) ||
-              !sameText(article.description, fields.description)
+              !sameText(article.subtitle, fields.subtitle)
             ) {
+              throw new Error(
+                "Conflict error. Article creation request cannot be replayed",
+              );
+            }
+            const resolved = await this.publicationImages.resolve(
+              article.id,
+              input,
+              inlineImages,
+              "replay",
+            );
+            if (!sameText(article.description, resolved.description)) {
               throw new Error(
                 "Conflict error. Article creation request cannot be replayed",
               );
@@ -619,9 +640,30 @@ export class Service {
           });
         }
         const roles = await this.requireRoles(scope, productIds);
+        const hasPhotos =
+          publicationInlineImageSources(input.description).length > 0;
         const article = await this.blog.article.create({
-          data: { slug, ...fields },
+          data: {
+            slug,
+            ...fields,
+            description: hasPhotos ? {} : fields.description,
+          },
         });
+        const resolved = await this.publicationImages.resolve(
+          article.id,
+          input,
+          inlineImages,
+          "create",
+        );
+        const saved = hasPhotos
+          ? await this.blog.article.update({
+              id: article.id,
+              data: { description: resolved.description },
+            })
+          : article;
+        if (!saved) {
+          return articleUnavailable();
+        }
         await this.subject.module.subjectsToBlogModuleArticles.create({
           data: {
             subjectId: scope.subjectId,
@@ -639,7 +681,8 @@ export class Service {
         for (const [productId, roleId] of roles) {
           await this.attachProduct(article.id, [], productId, roleId);
         }
-        return this.detail(scope.subjectId, article);
+        await this.publicationImages.apply(article.id, resolved);
+        return this.detail(scope.subjectId, saved);
       },
       true,
     );
@@ -653,7 +696,11 @@ export class Service {
     );
   }
 
-  update(scope: IArticleScope, input: IPublicationUpdateInput) {
+  update(
+    scope: IArticleScope,
+    input: IPublicationUpdateInput,
+    inlineImages: IPublicationInlineImageInput[] = [],
+  ) {
     return this.withArticleLock(scope.articleId, async () => {
       const article = await this.managedArticle(scope);
       const widgetService = this.blog.articlesToWebsiteBuilderModuleWidgets;
@@ -679,6 +726,12 @@ export class Service {
           "Conflict error. Publications with protected content or an access product must remain private",
         );
       }
+      const resolved = await this.publicationImages.resolve(
+        article.id,
+        input,
+        inlineImages,
+        "update",
+      );
       if (requested !== undefined) {
         const roles = await this.requireRoles(scope, requested);
         const fileIds = files.map(({ file }) => file.id);
@@ -729,9 +782,13 @@ export class Service {
       }
       const updated = await this.blog.article.update({
         id: article.id,
-        data: this.articleFields(input),
+        data: this.articleFields({
+          ...input,
+          description: resolved.description,
+        }),
       });
       if (!updated) return articleUnavailable();
+      await this.publicationImages.apply(article.id, resolved);
       return this.detail(scope.subjectId, updated);
     });
   }

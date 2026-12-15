@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { Table as FilePlacementTable } from "@sps/blog/relations/articles-to-file-storage-module-files/backend/repository/database";
 import { privateContentArticleVariant } from "@sps/blog/models/article/sdk/model";
+import { publicationInlineImagePlacementVariant } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+import { publicPublicationImageId } from "@sps/file-storage/models/file/sdk/model";
+import { Handler as PublicationHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/blog/article/publications";
 import {
   route as placementRoute,
   type IModel as IPlacement,
@@ -13,8 +16,10 @@ import { ProtectedBlogContent } from "@sps/rbac/models/subject/backend/app/middl
 import {
   blogArticlePrivateWidgetsPath,
   protectedFileContentPath,
+  publicationInlineImageSources,
   type IPublicationCreateInput,
 } from "@sps/rbac/models/subject/sdk/model";
+import { createPublication as publish } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/blog-module/publications";
 import {
   consistencyContext,
   createAppAssembly,
@@ -52,6 +57,13 @@ function doc(text: string) {
   });
 }
 
+function photo(src: string) {
+  return JSON.stringify({
+    type: "doc",
+    content: [{ type: "image", attrs: { src, alt: "Photo" } }],
+  });
+}
+
 async function account(
   subject: ReturnType<typeof createService>,
   name: string,
@@ -75,6 +87,161 @@ async function account(
   });
   return { subjectId: actor.id, profileId: profile.id };
 }
+
+it("publishes a validated photo in either article introduction, replays a save, and protects other file links", async () => {
+  const subject = createService(createAppAssembly());
+  const publications = subject.authorPublications;
+  const storage = subject.modules.fileStorage.file;
+  const { default: sharp } = await import("sharp");
+  const png = await sharp({
+    create: { width: 2, height: 2, channels: 3, background: "red" },
+  })
+    .png()
+    .toBuffer();
+  const file = new File([new Uint8Array(png)], "fixture.png", {
+    type: "image/png",
+  });
+  const rollback = new Error("Rollback inline photo fixtures");
+  const filePaths: string[] = [];
+
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const author = await account(subject, "Photo author");
+      const outsider = await account(subject, "Photo outsider");
+      const id = randomUUID();
+      const input: IPublicationCreateInput = {
+        requestId: randomUUID(),
+        title: { en: "Public photo" },
+        description: { en: photo(`draft:${id}`) },
+        visibility: "public",
+      };
+      await expect(
+        publications.create(
+          author,
+          { ...input, description: { en: doc("Introduction") } },
+          [{ id, file }],
+        ),
+      ).rejects.toThrow("absent from the article body");
+      await expect(
+        publications.create(author, input, [
+          {
+            id,
+            file: new File(["not a PNG"], "invalid.png", { type: "image/png" }),
+          },
+        ]),
+      ).rejects.toThrow("Upload a PNG, JPEG or WebP image");
+      const app = new Hono<{ Variables: { signedInSubjectId: string } }>();
+      app.post(
+        "/api/rbac/subjects/:id/social-module/profiles/:profileId/publications",
+        (c) => {
+          c.set("signedInSubjectId", author.subjectId);
+          return new PublicationHandler(publications).create(c);
+        },
+      );
+      const save = async () => {
+        const fetch = jest
+          .spyOn(globalThis, "fetch")
+          .mockImplementation((url, options) =>
+            app.request(url as string, options),
+          );
+        try {
+          return await publish({
+            id: author.subjectId,
+            socialModuleProfileId: author.profileId,
+            host: "https://publication.test",
+            data: input,
+            inlineImages: [{ id, file }],
+          });
+        } finally {
+          fetch.mockRestore();
+        }
+      };
+      const created = await save();
+      const [src] = publicationInlineImageSources(created.description);
+      const fileId = publicPublicationImageId(src)!;
+      filePaths.push(join(process.cwd(), "apps/api", src));
+      const savedPhoto = await storage.findById({ id: fileId });
+      expect(savedPhoto?.mimeType).toBe("image/webp");
+      expect((await readFile(filePaths[0])).subarray(8, 12).toString()).toBe(
+        "WEBP",
+      );
+      expect(await save()).toEqual(created);
+      await expect(
+        publications.create(author, input, [
+          {
+            id,
+            file: new File([new Uint8Array(png), "changed"], "fixture.png"),
+          },
+        ]),
+      ).rejects.toThrow("upload cannot be replayed");
+      const scope = { ...author, articleId: created.id };
+      await expect(
+        publications.update(
+          { ...outsider, articleId: created.id },
+          { ...input, description: created.description },
+        ),
+      ).rejects.toThrow("Publication is unavailable");
+      await expect(
+        publications.create(author, {
+          ...input,
+          requestId: randomUUID(),
+          description: created.description,
+        }),
+      ).rejects.toThrow("publication photo is unavailable");
+
+      const secondId = randomUUID();
+      const replaced = await publications.update(
+        scope,
+        {
+          ...input,
+          visibility: "private",
+          description: { en: photo(`draft:${secondId}`) },
+        },
+        [{ id: secondId, file }],
+      );
+      const [secondSrc] = publicationInlineImageSources(replaced.description);
+      const secondFileId = publicPublicationImageId(secondSrc)!;
+      filePaths.push(join(process.cwd(), "apps/api", secondSrc));
+      expect(replaced.visibility).toBe("private");
+      expect(replaced.privateFiles).toEqual([]);
+      expect(await storage.findById({ id: fileId })).toBeUndefined();
+      const placements =
+        await subject.modules.blog.articlesToFileStorageModuleFiles.placementsForFiles(
+          [secondFileId],
+        );
+      expect(placements).toMatchObject([
+        {
+          articleId: created.id,
+          variant: publicationInlineImagePlacementVariant,
+        },
+      ]);
+      const widget = await subject.modules.websiteBuilder.widget.create({
+        data: { variant: "default" },
+      });
+      await subject.modules.websiteBuilder.widgetsToFileStorageModuleFiles.create(
+        {
+          data: { widgetId: widget.id, fileStorageModuleFileId: secondFileId },
+        },
+      );
+      await publications.update(scope, {
+        ...input,
+        visibility: "private",
+        description: { en: doc("Introduction") },
+      });
+      expect(await storage.findById({ id: secondFileId })).toBeDefined();
+      expect(
+        await subject.modules.blog.articlesToFileStorageModuleFiles.placementsForFiles(
+          [secondFileId],
+        ),
+      ).toEqual([]);
+      throw rollback;
+    }),
+  ).rejects.toThrow(rollback);
+  expect(filePaths).toHaveLength(2);
+  for (const path of filePaths) {
+    await expect(readFile(path)).rejects.toHaveProperty("code", "ENOENT");
+  }
+}, 40_000);
 
 it("grants both audiences access to an article's body and files and revokes each grant on that article", async () => {
   const subject = createService(createAppAssembly());

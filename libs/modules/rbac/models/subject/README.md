@@ -1397,7 +1397,12 @@ existing policies.
    Basic opens the first two articles. Advanced opens all four. A one-time
    sale grants a permanent role. Subscriptions follow the existing
    paid-period renewal and revocation flow.
-4. Write in place and select text to format it. Under the access boundary,
+4. Write in place and select text to format it. In the article body, use
+   **+**, right-click or type `/` at the start of a line or after a space.
+   Search for **Photo**, choose a JPEG, PNG or WebP file and describe it.
+   The photo appears at the cursor. Photos in the introduction are public
+   even when the continuation requires payment. Below the access boundary,
+   choose **Image, video, or file** for a protected attachment. You can also
    open **Add section** to insert text, slides, cards, buttons, media or a
    logo. Change a section's type from its toolbar. The editor asks before
    replacing existing material. Reorder slides and cards with the arrows.
@@ -1406,12 +1411,29 @@ existing policies.
    uses the article and protected section renderers. It does not publish
    a draft or grant a role. A guest sees only the introduction and the
    notice about the continuation.
-6. Save the article. The editor sends the open fields first, then uploads
-   files and replaces local references with their saved IDs before writing
-   each protected section. A failed upload can leave the public
+6. Save the article. The editor sends the open fields and new public photos
+   together, then uploads private files and replaces local references with
+   their saved IDs before writing each protected section. A failed
+   upload can leave the public
    introduction visible. Retry the pending steps in the editor. Protected
    content is never copied into the open fields. Once protected blocks
    or files exist, switching the whole article to public is disabled.
+
+A new photo stays in the browser until save. The Subject SDK accepts
+`inlineImages` alongside `data` on create and update. The SDK sends multipart
+only when the document needs new files. Each `draft:<uuid>` in a top-level
+TipTap image block identifies one upload across the two translations. Text
+requests and changes to existing descriptions keep the usual JSON format.
+
+The limit is six distinct photos per article, 8 MiB each and 24 MiB per
+upload batch. The API decodes single-frame images up to 24 megapixels and
+8192 pixels per side. It stores WebP files in
+`apps/api/public/file-storage/dynamic/publication-images` and creates an
+`inline-image` Article–File link for each one. Keep that directory on the
+persistent API volume. Updating a publication accepts existing photos only
+from that article. Removing the last use of a photo deletes its file after
+commit if no other relation uses it. Anyone who saw a public photo may
+already have a copy.
 
 The optional `material` field on a section contains a single
 [Website Builder composition](../../../website-builder/models/widget/README.md#nested-publication-materials).

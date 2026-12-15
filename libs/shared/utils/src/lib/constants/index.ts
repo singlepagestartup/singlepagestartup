@@ -1,6 +1,9 @@
 export const TIPTAP_EMPTY_DOC =
   '{"type":"doc","content":[{"type":"paragraph"}]}';
 
+export const publicationImageDirectory =
+  "file-storage/dynamic/publication-images";
+
 /** Browser policy for uploaded bytes served as documents from the API origin. */
 export const FILE_CONTENT_SECURITY_HEADERS = {
   "content-security-policy": "sandbox",

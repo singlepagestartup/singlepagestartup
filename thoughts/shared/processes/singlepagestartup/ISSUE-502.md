@@ -3,7 +3,7 @@ issue_number: 502
 issue_title: "Публикации и платный доступ из кабинета автора в профиле"
 repository: singlepagestartup
 created_at: 2026-12-14T14:41:45Z
-last_updated: 2026-12-15T05:17:03Z
+last_updated: 2026-12-15T08:51:55Z
 status: complete
 current_phase: complete
 ---
@@ -19,9 +19,9 @@ current_phase: complete
 - Create: completed
 - Research: completed
 - Plan: completed
-- Implement: in_progress
-- Current phase: implement
-- Next step: complete the author editor and review access
+- Implement: completed
+- Current phase: complete
+- Next step: code review / merge
 
 ## Phase Notes
 
@@ -86,7 +86,7 @@ current_phase: complete
 
 ## Incident Log
 
-<!-- incident-count: 22 -->
+<!-- incident-count: 24 -->
 
 ### Incident 1 — Расчёт цены цифрового товара
 
@@ -308,6 +308,26 @@ current_phase: complete
 - **Preventive Action**: Проверять сброс кеша с согласованным HOST_SERVICE_REVALIDATION_SECRET при запуске локальной сборки.
 - **References**: apps/host/app/api/revalidate/route.ts
 
+### Incident 23 — Правый клик в пустой строке
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: В браузере правый клик чуть ниже первой строки открывал системное меню.
+- **Root Cause**: Обработчик учитывал только абзац и заголовки. Остальная часть поля принадлежит корневому элементу редактора.
+- **Fix**: Обработчик принимает клик по самому полю и вычисляет позицию в тексте. После загрузки фото кнопка перемещается вместе с текущей строкой.
+- **Preventive Action**: При проверке пустого документа нажимать и на строку, и на свободное место внутри поля.
+- **References**: `libs/shared/ui/adapter/src/lib/tiptap/block-menu.browser.spec.tsx`
+
+### Incident 24 — Сохранение фотографий между обновлениями
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: Первый вариант пути загрузки не попадал на постоянный том API.
+- **Root Cause**: В контейнере смонтирован только каталог динамических файлов.
+- **Fix**: Для фотографий выделен подкаталог `file-storage/dynamic/publication-images`. Сервер и редактор используют одну проверку пути.
+- **Preventive Action**: Сверять путь записи с точкой монтирования до проверки загрузок.
+- **References**: `tools/deployer/api/docker-compose.api.yaml.j2`
+
 ## Reusable Learnings
 
 - Проверять весь путь через HTTP с включённым кешем. Прямой вызов сервиса не обнаруживает повторную сериализацию дат.
@@ -324,3 +344,9 @@ current_phase: complete
 - В рабочем кабинете проверены создание, повторное открытие, смена языка и сохранение полного предпросмотра. Гостевой HTML содержит введение без данных закрытых разделов.
 - В PostgreSQL и по HTTP проверены два продукта, отзыв, собственные и чужие вложения, закрытые дочерние модели. Описание и порядок обновления вынесены в [PR #503](https://github.com/singlepagestartup/singlepagestartup/pull/503).
 - Сборка `npm run host:build -- --skip-nx-cache` прошла. Локально в производственном режиме проверены выбор платной аудитории, логотип, медиа, оба предпросмотра и обновление кеша. Сервер разработки вновь доступен на localhost:3000.
+
+### 15 декабря. Фотографии внутри статьи
+
+- В редакторе 774755a3ee нет вставки фотографий в открытый текст. Проверены адаптер TipTap, форма и маршрут сохранения Subject.
+- Меню в кабинете и Studio открывается по плюсу, правому клику и `/`. Фото в открытом тексте сохраняются вместе со статьёй. Закрытые изображения остаются защищёнными вложениями.
+- На подключённой базе и в браузере проверены создание, редактирование, гостевой просмотр и удаление. Изменения переданы на проверку в [PR #503](https://github.com/singlepagestartup/singlepagestartup/pull/503).

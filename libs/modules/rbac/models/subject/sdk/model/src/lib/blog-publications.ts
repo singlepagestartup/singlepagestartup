@@ -1,3 +1,4 @@
+import { publicationImageFileLimits } from "@sps/file-storage/models/file/sdk/model";
 import {
   publicationMaterialLimits as limits,
   type IPublicationMaterial,
@@ -87,6 +88,74 @@ export interface IPublicationFileInput {
   orderIndex: number;
 }
 
+export interface IPublicationInlineImageInput {
+  id: string;
+  file: File;
+}
+
+export const publicationInlineImageLimits = {
+  ...publicationImageFileLimits,
+  maxCount: 6,
+  maxTotalBytes: 24 * 1024 * 1024,
+} as const;
+
+function mapPublicationInlineImageSources(
+  description: IArticleContentInput["description"],
+  map: (src: string) => string,
+) {
+  const localized: IArticleContentInput["description"] = { ...description };
+  for (const language of ["en", "ru"] as const) {
+    const text = description[language];
+    if (!text) {
+      continue;
+    }
+    let document: {
+      content?: Array<{ type?: string; attrs?: { src?: string } }>;
+    };
+    try {
+      document = JSON.parse(text);
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(document?.content)) {
+      continue;
+    }
+    let changed = false;
+    for (const block of document.content) {
+      if (block?.type === "image" && typeof block.attrs?.src === "string") {
+        const src = map(block.attrs.src);
+        changed ||= block.attrs.src !== src;
+        block.attrs.src = src;
+      }
+    }
+    if (changed) {
+      localized[language] = JSON.stringify(document);
+    }
+  }
+  return localized;
+}
+
+export function publicationInlineImageSources(
+  description: IArticleContentInput["description"],
+): string[] {
+  const sources = new Set<string>();
+  mapPublicationInlineImageSources(description, (src) => {
+    sources.add(src);
+    return src;
+  });
+  return [...sources];
+}
+
+export function resolvePublicationInlineImageSources(
+  description: IArticleContentInput["description"],
+  sources: ReadonlyMap<string, string>,
+) {
+  return mapPublicationInlineImageSources(
+    description,
+    (src) => sources.get(src) ?? src,
+  );
+}
+
 const uuid = z.uuid().toLowerCase();
 export const publicationOrderIndexSchema = z.int().min(0).max(2147483647);
 
@@ -117,7 +186,16 @@ function parseContent(
   context: z.RefinementCtx,
 ) {
   try {
-    return parseArticleContent(input);
+    const content = parseArticleContent(input, true);
+    if (
+      publicationInlineImageSources(content.description).length >
+      publicationInlineImageLimits.maxCount
+    ) {
+      throw new ArticleContentError("Too many publication photos", "too-long", [
+        "description",
+      ]);
+    }
+    return content;
   } catch (error) {
     return contentIssue(error, context);
   }

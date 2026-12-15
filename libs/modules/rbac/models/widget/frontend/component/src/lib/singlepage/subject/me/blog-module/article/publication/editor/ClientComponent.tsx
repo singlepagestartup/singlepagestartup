@@ -3,12 +3,15 @@
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import {
   publicationHref,
+  publicationInlineImageLimits,
+  publicationInlineImageSources,
   publicationMaterialSchema,
   publicationProductLimit,
   publicationUpdateSchema,
   publicationWidgetSchema,
   type IPublicationDetail,
   type IPublicationFile,
+  type IPublicationInlineImageInput,
   type IPublicationUpdateInput,
   type IPublicationWidgetInput,
 } from "@sps/rbac/models/subject/sdk/model";
@@ -28,7 +31,14 @@ import {
 import { ArrowLeft, ChevronDown, Eye, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useId, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { localizedTitle, publicationText } from "../dictionary";
 import { Scope, type IPublicationScope } from "../Scope";
 import { Attachments, type ISelectedFile } from "./Attachments";
@@ -48,6 +58,7 @@ import type { IComponentProps } from "./interface";
 type TArticleAccess = "public" | "private" | "paid";
 
 interface ISubmission {
+  inlineImages: IPublicationInlineImageInput[];
   requestId: string;
   metadata?: IPublicationUpdateInput;
   detail: IPublicationDetail | null;
@@ -141,6 +152,20 @@ function Editor({
   const [saved, setSaved] = useState(false);
   const [settings, setSettings] = useState(false);
   const [preview, setPreview] = useState(false);
+  const draftPhotos = useRef(
+    new Map<string, IPublicationInlineImageInput & { url: string }>(),
+  );
+  const [photoRevision, setPhotoRevision] = useState(0);
+  const clearPhotos = useCallback(() => {
+    for (const { url } of draftPhotos.current.values())
+      URL.revokeObjectURL(url);
+    draftPhotos.current.clear();
+  }, []);
+  useEffect(() => clearPhotos, [clearPhotos]);
+  const resolvePhotoSrc = useCallback(
+    (src: string) => draftPhotos.current.get(src)?.url,
+    [],
+  );
   const attempt = useRef<ISubmission | undefined>(undefined);
   const submitting = useRef(false);
   const errorRef = useRef<HTMLParagraphElement>(null);
@@ -266,6 +291,36 @@ function Editor({
     setError(message);
     requestAnimationFrame(() => errorRef.current?.focus());
   }, []);
+
+  const insertPhoto = useCallback(
+    (file: File) => {
+      if (submitting.current || locked) return;
+      const { maxFileBytes } = publicationInlineImageLimits;
+      if (
+        !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+        !file.size ||
+        file.size > maxFileBytes
+      ) {
+        report(
+          text.photoInvalid.replace(
+            "{size}",
+            String(maxFileBytes / 1024 / 1024),
+          ),
+        );
+        return;
+      }
+      const id = crypto.randomUUID();
+      const src = "draft:" + id;
+      draftPhotos.current.set(src, {
+        id,
+        file,
+        url: URL.createObjectURL(file),
+      });
+      setError(undefined);
+      return src;
+    },
+    [locked, report, text.photoInvalid],
+  );
 
   const removeFile = useCallback(
     (id: string) => {
@@ -393,6 +448,31 @@ function Editor({
       visibility: access === "public" ? "public" : "private",
       productIds: access === "paid" ? productIds : [],
     });
+    // Keep removed photos local for undo. Send only references still present in either translation.
+    const sources = publicationInlineImageSources(fields.description);
+    const inlineImages: IPublicationInlineImageInput[] = [];
+    for (const src of sources) {
+      if (!src.startsWith("draft:")) continue;
+      const photo = draftPhotos.current.get(src);
+      if (!photo) {
+        report(text.photoMissing);
+        return;
+      }
+      inlineImages.push({ id: photo.id, file: photo.file });
+    }
+    const { maxCount, maxTotalBytes } = publicationInlineImageLimits;
+    if (
+      sources.length > maxCount ||
+      inlineImages.reduce((total, { file }) => total + file.size, 0) >
+        maxTotalBytes
+    ) {
+      report(
+        text.photoLimit
+          .replace("{count}", String(maxCount))
+          .replace("{size}", String(maxTotalBytes / 1024 / 1024)),
+      );
+      return;
+    }
     if (!decoded.success) {
       reportContentError(decoded.error.issues[0]);
       return;
@@ -459,6 +539,7 @@ function Editor({
     return {
       requestId: crypto.randomUUID(),
       metadata: decoded.data,
+      inlineImages,
       detail,
       widgets: modified,
       files:
@@ -484,18 +565,34 @@ function Editor({
     setLocked(true);
     try {
       if (submission.metadata) {
+        const request = submission.inlineImages.length
+          ? { ...scope, inlineImages: submission.inlineImages }
+          : scope;
         submission.detail = submission.detail
           ? await api.updatePublication({
-              ...scope,
+              ...request,
               articleId: submission.detail.id,
               data: submission.metadata,
             })
           : await api.createPublication({
-              ...scope,
+              ...request,
               data: { ...submission.metadata, requestId: submission.requestId },
             });
         submission.metadata = undefined;
         setDetail(submission.detail);
+        // Reset undo history when a draft URL or removed photo stops being valid.
+        if (
+          draftPhotos.current.size ||
+          (detail &&
+            publicationInlineImageSources(detail.description).length >
+              publicationInlineImageSources(submission.detail.description)
+                .length)
+        ) {
+          setFields(initialFields(submission.detail));
+          setPhotoRevision((previous) => previous + 1);
+          submission.inlineImages = [];
+          clearPhotos();
+        }
         setWidgets((current) => current.filter((entry) => !entry.removed));
       }
       const articleId = submission.detail?.id;
@@ -745,6 +842,7 @@ function Editor({
               language={language}
               locale={locale}
               fields={fields}
+              resolvePhotoSrc={resolvePhotoSrc}
               widgets={widgets}
               saved={savedFiles}
               selected={files}
@@ -782,11 +880,11 @@ function Editor({
                         locale={entry}
                         language={language}
                         locked={locked}
-                        bodyLabel={
-                          access === "public"
-                            ? text.publicBody
-                            : text.publicIntroduction
-                        }
+                        introduction={access !== "public"}
+                        photoRevision={photoRevision}
+                        onInsertPhoto={insertPhoto}
+                        onPhotoError={report}
+                        resolvePhotoSrc={resolvePhotoSrc}
                         onChange={changeField}
                       />
                     )}

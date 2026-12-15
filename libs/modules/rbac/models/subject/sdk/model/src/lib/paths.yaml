@@ -4027,7 +4027,10 @@ paths:
         "401": { description: An active registered session is required. }
         "403": { description: Administrator role required. }
         "404": { description: Article, placement or role unavailable. }
-        "409": { description: A conditional grant requires the project's RBAC policy. }
+        "409":
+          {
+            description: A conditional grant requires the project's RBAC policy.,
+          }
         "422": { description: Invalid Article ID or Widget fields. }
   /rbac/subjects/{id}/file-storage-module/files/{fileId}/content:
     parameters:
@@ -4142,6 +4145,18 @@ paths:
               required: [data]
               properties:
                 data: { $ref: "blog-publications.yaml#/newArticle" }
+          multipart/form-data:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  type: string
+                  description: Serialized public article fields, including its creation request ID. Reference selected photos in standalone image blocks with a draft UUID as the source.
+              additionalProperties:
+                type: string
+                format: binary
+                description: Send active photos as inlineImage:<uuid> fields matching the draft UUIDs in the article. Accepted formats are PNG, JPEG and WebP.
       responses:
         "201":
           description: Private response for this signed-in author.
@@ -4189,6 +4204,18 @@ paths:
               required: [data]
               properties:
                 data: { $ref: "blog-publications.yaml#/articleUpdate" }
+          multipart/form-data:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  type: string
+                  description: Serialized article updates. Existing photo sources belong to this article. Use a draft UUID for each new photo.
+              additionalProperties:
+                type: string
+                format: binary
+                description: Send active photos as inlineImage:<uuid> fields matching the draft UUIDs in the article. Accepted formats are PNG, JPEG and WebP.
       responses:
         "200":
           description: Private response for this signed-in author.

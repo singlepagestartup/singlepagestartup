@@ -1,9 +1,11 @@
 import { getHttpErrorType } from "@sps/backend-utils";
 import {
   publicationCreateSchema,
+  publicationInlineImageLimits,
   publicationOrderIndexSchema,
   publicationUpdateSchema,
   publicationWidgetSchema,
+  type IPublicationInlineImageInput,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-publications";
 import { withConsistencySnapshot } from "@sps/shared-backend-api";
 import type { Context } from "hono";
@@ -48,16 +50,57 @@ export class Handler {
       throw new Error("Validation error. Expected a JSON publication request");
     }
     const raw = await c.req.text();
+    return z.strictObject({ data: schema }).parse(this.decode(raw)).data;
+  }
+
+  private decode(raw: string): unknown {
     if (new TextEncoder().encode(raw).byteLength > 256 * 1024) {
       throw new Error("Validation error. Publication request is too large");
     }
-    let body: unknown;
     try {
-      body = JSON.parse(raw);
+      return JSON.parse(raw);
     } catch {
       throw new Error("Validation error. Invalid publication JSON");
     }
-    return z.strictObject({ data: schema }).parse(body).data;
+  }
+
+  private async publication<T>(c: Context, schema: z.ZodType<T>) {
+    if (
+      !/^multipart\/form-data\s*;/i.test(c.req.header("content-type") ?? "")
+    ) {
+      return { data: await this.json(c, schema), inlineImages: [] };
+    }
+    let form: FormData;
+    try {
+      form = await c.req.formData();
+    } catch (error) {
+      if (error instanceof HTTPException) {
+        throw error;
+      }
+      throw new Error(
+        "Validation error. Invalid multipart publication request",
+      );
+    }
+    const [raw, ...duplicateData] = form.getAll("data");
+    if (typeof raw !== "string" || duplicateData.length) {
+      throw new Error("Validation error. Expected one publication data field");
+    }
+    const inlineImages: IPublicationInlineImageInput[] = [];
+    for (const [name, value] of form.entries()) {
+      if (name === "data") {
+        continue;
+      }
+      const part: unknown = value;
+      if (!name.startsWith("inlineImage:") || !(part instanceof File)) {
+        throw new Error("Validation error. Invalid publication photo field");
+      }
+      const fileId = id.parse(name.slice("inlineImage:".length));
+      inlineImages.push({ id: fileId, file: part });
+      if (inlineImages.length > publicationInlineImageLimits.maxCount) {
+        throw new Error("Validation error. Too many publication photos");
+      }
+    }
+    return { data: schema.parse(this.decode(raw)), inlineImages };
   }
 
   private async respond<T>(
@@ -98,22 +141,29 @@ export class Handler {
   create(c: Context) {
     return this.respond(
       c,
-      async () =>
-        this.publications.create(
+      async () => {
+        const { data, inlineImages } = await this.publication(
+          c,
+          publicationCreateSchema,
+        );
+        return this.publications.create(
           this.profileScope(c),
-          await this.json(c, publicationCreateSchema),
-        ),
+          data,
+          inlineImages,
+        );
+      },
       true,
     );
   }
 
   update(c: Context) {
-    return this.respond(c, async () =>
-      this.publications.update(
-        this.articleScope(c),
-        await this.json(c, publicationUpdateSchema),
-      ),
-    );
+    return this.respond(c, async () => {
+      const { data, inlineImages } = await this.publication(
+        c,
+        publicationUpdateSchema,
+      );
+      return this.publications.update(this.articleScope(c), data, inlineImages);
+    });
   }
 
   widget(c: Context) {

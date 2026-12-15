@@ -48,6 +48,8 @@ import {
 } from "lucide-react";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { toast } from "sonner";
+import { BlockMenu } from "./block-menu";
+import { DocumentWithPhotos, Image, PhotoContext } from "./image";
 import type { ITipTapEditorProps, ITipTapEditableProps } from "./view";
 
 declare module "@tiptap/core" {
@@ -295,6 +297,7 @@ function InlineToolbar({ editor, language }: IInlineToolbarProps) {
 export function TipTapEditor(props: ITipTapEditorProps) {
   const ru = props.language === "ru";
   const inline = props.appearance === "inline";
+  const blockMenu = inline && props.blockMenu;
   const allowCopyButton = props.allowCopyButton !== false;
   const content = useMemo(() => {
     if (typeof props.value !== "string") return props.value;
@@ -304,8 +307,10 @@ export function TipTapEditor(props: ITipTapEditorProps) {
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
-      StarterKit.configure({ link: false }),
+      StarterKit.configure({ document: false, link: false }),
       Link.configure({ openOnClick: false, autolink: true }),
+      DocumentWithPhotos,
+      Image,
       ...(allowCopyButton ? [CopyButton] : []),
     ],
     content,
@@ -378,7 +383,7 @@ export function TipTapEditor(props: ITipTapEditorProps) {
           {!props.disabled && (
             <InlineToolbar editor={editor} language={props.language} />
           )}
-          {!content && props.placeholder && (
+          {!blockMenu && !content && props.placeholder && (
             <span
               aria-hidden="true"
               className="pointer-events-none absolute start-0 top-0 text-muted-foreground/75"
@@ -589,7 +594,29 @@ export function TipTapEditor(props: ITipTapEditorProps) {
           )}
         </div>
       )}
-      <EditorContent editor={editor} />
+      <PhotoContext.Provider
+        value={{
+          language: props.language,
+          disabled: props.disabled,
+          resolvePhotoSrc: props.resolvePhotoSrc,
+        }}
+      >
+        {blockMenu ? (
+          <BlockMenu
+            editor={editor}
+            language={props.language}
+            disabled={props.disabled}
+            placeholder={props.placeholder}
+            onInsertPhoto={props.onInsertPhoto}
+            onPhotoError={props.onPhotoError}
+            blockActions={props.blockActions}
+          >
+            <EditorContent editor={editor} />
+          </BlockMenu>
+        ) : (
+          <EditorContent editor={editor} />
+        )}
+      </PhotoContext.Provider>
     </div>
   );
 }

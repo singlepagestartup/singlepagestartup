@@ -25,6 +25,7 @@ interface IPreviewProps extends IDraftLibrary {
   author: string;
   locale: TPublicationLocale;
   fields: IArticleFields;
+  resolvePhotoSrc: (src: string) => string | undefined;
   widgets: ISectionDraft[];
   access: "public" | "private" | "paid";
 }
@@ -66,6 +67,7 @@ export function DraftFile({
 export function PublicationPreview({
   author,
   fields,
+  resolvePhotoSrc,
   widgets,
   language,
   locale,
@@ -134,7 +136,11 @@ export function PublicationPreview({
             />
           ) : undefined
         }
-        body={body ? <TipTap value={body} /> : undefined}
+        body={
+          body ? (
+            <TipTap value={body} resolvePhotoSrc={resolvePhotoSrc} />
+          ) : undefined
+        }
         content={
           gated &&
           (audience === "guest" ? (

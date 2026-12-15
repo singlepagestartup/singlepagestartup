@@ -2,7 +2,11 @@ import { createModules } from "@sps/file-storage/backend/app/api/src/lib/modules
 import "reflect-metadata";
 import { PrivateContent, type IPrivateContentRequest } from "./private-content";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService, type FindServiceProps } from "@sps/shared-backend-api";
+import {
+  consistencyContext,
+  CRUDService,
+  type FindServiceProps,
+} from "@sps/shared-backend-api";
 import { fetchOutboundUrl, logger } from "@sps/backend-utils";
 import { createHash, randomUUID } from "node:crypto";
 import { deflate } from "pako";
@@ -19,7 +23,14 @@ import {
 import { Provider } from "@sps/providers-file-storage";
 import fs from "fs/promises";
 import type { Repository, TCommerceReceiptGuard } from "../../repository";
-import { isLegacyOrderReceipt } from "@sps/file-storage/models/file/sdk/model";
+import {
+  isLegacyOrderReceipt,
+  publicationImageDirectory,
+  publicationImageFileLimits,
+  publicPublicationImageId,
+  publicPublicationImagePath,
+  publicPublicationImageVariant,
+} from "@sps/file-storage/models/file/sdk/model";
 
 @injectable()
 @injectFromBase()
@@ -88,6 +99,21 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           relative,
           path.relative(directory, location),
         ]);
+        if (relative.startsWith(`${publicationImageDirectory}${path.sep}`)) {
+          const publicationImageId = publicPublicationImageId(
+            `/public/${relative}`,
+          );
+          if (
+            !publicationImageId ||
+            !records.some(
+              ({ id, variant }) =>
+                id === publicationImageId &&
+                variant === publicPublicationImageVariant,
+            )
+          ) {
+            return undefined;
+          }
+        }
         if (records.some(isLegacyOrderReceipt)) return;
         const visible = await this.repository.withoutCommerceReceipts(records);
         if (visible.length !== records.length) return;
@@ -457,6 +483,127 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       });
       throw error;
     }
+  }
+
+  async storePublicationImage(file: File, slug: string) {
+    const rollback = consistencyContext.getStore()?.rollbackEffects;
+    if (!rollback) {
+      throw new Error(
+        "Internal error. Publication images require a transaction",
+      );
+    }
+    const limits = publicationImageFileLimits;
+    if (!file.size || file.size > limits.maxFileBytes) {
+      throw new Error(
+        "Validation error. Publication image size is out of range",
+      );
+    }
+    const bytes = Buffer.from(await file.arrayBuffer());
+    const { fileTypeFromBuffer } = await import("file-type");
+    const detected = await fileTypeFromBuffer(bytes).catch(() => undefined);
+    if (
+      !detected ||
+      !["image/png", "image/jpeg", "image/webp"].includes(detected.mime)
+    ) {
+      throw new Error("Validation error. Upload a PNG, JPEG or WebP image");
+    }
+    const { default: sharp } = await import("sharp");
+    const image = sharp(bytes, {
+      limitInputPixels: limits.maxPixels,
+      failOn: "warning",
+    });
+    const encoded = await (async () => {
+      try {
+        const { pages, width, height } = await image.metadata();
+        if (
+          (pages ?? 1) !== 1 ||
+          !width ||
+          !height ||
+          width > limits.maxDimension ||
+          height > limits.maxDimension
+        ) {
+          throw new Error("Invalid image dimensions or frames");
+        }
+        return await image
+          .rotate()
+          .webp()
+          .toBuffer({ resolveWithObject: true });
+      } catch {
+        throw new Error(
+          "Validation error. Publication image could not be decoded within the size limits",
+        );
+      }
+    })();
+    if (encoded.data.length > limits.maxFileBytes) {
+      throw new Error(
+        "Validation error. Publication image size is out of range",
+      );
+    }
+    const id = randomUUID();
+    const source = publicPublicationImagePath(id);
+    const filename = await this.publicationImageFilename(source);
+    await fs.mkdir(path.dirname(filename), { recursive: true });
+    await fs.writeFile(filename, encoded.data, { flag: "wx" });
+    rollback.push(() => fs.rm(filename, { force: true }));
+    const entity = await this.repository.insertPublicationImage({
+      id,
+      file: source.slice("/public".length),
+      slug,
+      variant: publicPublicationImageVariant,
+      adminTitle: "Publication photo",
+      size: encoded.data.length,
+      extension: "webp",
+      mimeType: "image/webp",
+      width: encoded.info.width,
+      height: encoded.info.height,
+    });
+    return entity;
+  }
+
+  private async publicationImageFilename(source: string) {
+    let directory = path.resolve("public");
+    try {
+      directory = await fs.realpath("apps/api/public");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        throw error;
+      }
+    }
+    return path.join(directory, source.slice("/public/".length));
+  }
+
+  async removePublicationImage(
+    file: Pick<typeof Table.$inferSelect, "id" | "slug">,
+  ) {
+    const commit = consistencyContext.getStore()?.commitEffects;
+    if (!commit) {
+      throw new Error(
+        "Internal error. Publication images require a transaction",
+      );
+    }
+    const previous = await this.findById({ id: file.id });
+    const source = publicPublicationImagePath(file.id);
+    if (
+      !previous ||
+      previous.variant !== publicPublicationImageVariant ||
+      previous.file !== source.slice("/public".length) ||
+      previous.slug !== file.slug
+    ) {
+      throw new Error("Conflict error. Publication image location changed");
+    }
+    if (await this.repository.hasFileReferences(file.id)) {
+      return;
+    }
+    const filename = await this.publicationImageFilename(source);
+    const deleted = await super.delete({ id: file.id });
+    if (!deleted) {
+      throw new Error("Conflict error. Publication image changed");
+    }
+    commit.push(async () => {
+      await fs.rm(filename, { force: true }).catch((error) => {
+        logger.error("Failed to remove a detached publication image", error);
+      });
+    });
   }
 
   async delete(props: { id: string }): Promise<typeof Table.$inferSelect> {

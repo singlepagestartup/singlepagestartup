@@ -1,5 +1,9 @@
 import { z } from "zod";
 import type { IModel as IArticle } from "@sps/blog/models/article/sdk/model";
+import {
+  publicPublicationImageId,
+  publicationDraftImageId,
+} from "@sps/shared-utils";
 import type { IAuthorSummary } from "@sps/social/models/profile/sdk/model";
 export interface IArticleContentInput {
   title: Partial<Record<"en" | "ru", string>>;
@@ -41,7 +45,11 @@ function exact(value: Record<string, unknown>, fields: string[]) {
   if (Object.keys(value).some((key) => !fields.includes(key)))
     invalid("Unsupported Article data field");
 }
-function richText(value: string, subtitle: boolean): string {
+function richText(
+  value: string,
+  subtitle: boolean,
+  publicationImages = false,
+): string {
   if (value.length > (subtitle ? 20000 : 100000))
     invalid("Article text is too large", "too-long");
   let document: unknown;
@@ -52,6 +60,7 @@ function richText(value: string, subtitle: boolean): string {
   }
   let nodes = 0;
   let visible = "";
+  let hasImage = false;
   const visit = (node: unknown, depth: number) => {
     if (++nodes > 5000 || depth > 20 || !record(node))
       invalid("Invalid or excessive Article rich text");
@@ -69,13 +78,42 @@ function richText(value: string, subtitle: boolean): string {
         "codeBlock",
         "hardBreak",
         "horizontalRule",
-      ].includes(String(node.type))
+      ].includes(String(node.type)) &&
+      !(publicationImages && node.type === "image")
     )
       invalid("Unsupported Article rich text node");
     if (depth === 0 && node.type !== "doc")
       invalid("Article rich text must be a document");
     if (node.type === "doc" && depth !== 0)
       invalid("Nested rich text documents are unsupported");
+    if (node.type === "image") {
+      if (
+        depth !== 1 ||
+        !record(node.attrs) ||
+        node.text !== undefined ||
+        node.content !== undefined ||
+        node.marks !== undefined
+      ) {
+        invalid("Images must be standalone blocks in the publication body");
+      }
+      const { src, alt } = node.attrs;
+      exact(node.attrs, ["src", "alt"]);
+      if (
+        typeof src !== "string" ||
+        (!publicationDraftImageId(src) && !publicPublicationImageId(src))
+      ) {
+        invalid("Select a photo from this publication");
+      }
+      if (
+        typeof alt !== "string" ||
+        alt.length > 300 ||
+        /[\u0000-\u001f\u007f]/.test(alt)
+      ) {
+        invalid("Invalid publication photo description");
+      }
+      hasImage = true;
+      return;
+    }
     if (node.text !== undefined) {
       if (node.type !== "text" || typeof node.text !== "string")
         invalid("Invalid Article text node");
@@ -181,12 +219,16 @@ function richText(value: string, subtitle: boolean): string {
     }
   };
   visit(document, 0);
-  if (!visible.trim()) return "";
+  if (!visible.trim() && !hasImage) return "";
   if (subtitle && visible.length > 500)
     invalid("Article summary is too long", "too-long");
   return JSON.stringify(document);
 }
-function localeMap(value: unknown, kind: "title" | "subtitle" | "description") {
+function localeMap(
+  value: unknown,
+  kind: "title" | "subtitle" | "description",
+  publicationImages = false,
+) {
   if (!record(value)) invalid("Article localized text must be an object");
   exact(value, ["en", "ru"]);
   const result: Partial<Record<"en" | "ru", string>> = {};
@@ -207,7 +249,7 @@ function localeMap(value: unknown, kind: "title" | "subtitle" | "description") {
       result[locale] = trimmed;
     } else {
       try {
-        const rich = richText(trimmed, kind === "subtitle");
+        const rich = richText(trimmed, kind === "subtitle", publicationImages);
         if (rich) result[locale] = rich;
       } catch (error) {
         if (error instanceof ArticleContentError) error.path.push(kind, locale);
@@ -230,9 +272,14 @@ export function parseArticleWidgetText({
 
 export function parseArticleContent(
   value: Record<string, unknown>,
+  publicationImages = false,
 ): IArticleContentInput {
   const title = localeMap(value.title, "title");
-  const description = localeMap(value.description, "description");
+  const description = localeMap(
+    value.description,
+    "description",
+    publicationImages,
+  );
   const subtitle =
     value.subtitle === undefined ? {} : localeMap(value.subtitle, "subtitle");
   for (const locale of ["en", "ru"] as const) {

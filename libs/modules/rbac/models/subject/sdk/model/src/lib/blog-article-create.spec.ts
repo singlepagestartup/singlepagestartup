@@ -191,6 +191,49 @@ describe("author publications", () => {
   const second = "41ddab0f-27dc-4ba3-b42d-f56f1dde9ce9";
   const request = { ...input(), visibility: "private" };
 
+  it("accepts a photo-only public introduction and confines images to that field", () => {
+    const image = {
+      type: "image",
+      attrs: { src: `draft:${product}`, alt: "A lighthouse" },
+    };
+    const photo = JSON.stringify({ type: "doc", content: [image] });
+    for (const visibility of ["public", "private"]) {
+      expect(
+        publicationCreateSchema.parse({
+          ...request,
+          visibility,
+          title: { en: "Lighthouse" },
+          description: { en: photo },
+        }).description,
+      ).toEqual({ en: photo });
+    }
+    expect(
+      publicationCreateSchema.safeParse({ ...request, subtitle: { en: photo } })
+        .success,
+    ).toBe(false);
+    expect(
+      publicationWidgetSchema.safeParse({
+        orderIndex: 0,
+        description: { en: photo },
+      }).success,
+    ).toBe(false);
+    const external = JSON.stringify({
+      type: "doc",
+      content: [
+        {
+          ...image,
+          attrs: { src: "https://example.test/photo", alt: "External" },
+        },
+      ],
+    });
+    expect(
+      publicationCreateSchema.safeParse({
+        ...request,
+        description: { en: external },
+      }).success,
+    ).toBe(false);
+  });
+
   it("accepts title-less rich text and a slider with private files and buttons", () => {
     const root = publicationWidgetSchema.parse({
       orderIndex: 0,

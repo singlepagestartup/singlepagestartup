@@ -24,9 +24,14 @@ import { Handler as IdentityChangeEmail } from "./identity/change-email";
 import { Handler as KnowledgeSourceFiles } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find-by-id/files";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
-import { DI, RESTController } from "@sps/shared-backend-api";
+import {
+  DI,
+  RequestBodyFitsLimitMiddleware,
+  RESTController,
+} from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/subject/backend/repository/database";
 import { customerWorkTelegramCheckoutPath } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
+import { publicationInlineImageLimits } from "@sps/rbac/models/subject/sdk/model";
 import { Service } from "../../service";
 import { Context } from "hono";
 import {
@@ -189,6 +194,10 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
     const crmSignedInSubject = signedInSubject;
     const profilePath = "/:id/social-module/profiles/:profileId";
     const publications = profilePath + "/publications";
+    const publicationBodyLimit = new RequestBodyFitsLimitMiddleware({
+      maxBytes: publicationInlineImageLimits.maxTotalBytes + 1024 * 1024,
+      limitName: "publication upload limit",
+    }).init();
     const publicationProducts = profilePath + "/publication-products";
     const crmStores = {
       method: "GET" as const,
@@ -564,14 +573,14 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: publications,
         handler: (c) =>
           new AuthorPublications(this.service.authorPublications).create(c),
-        middlewares: [signedInSubject],
+        middlewares: [signedInSubject, publicationBodyLimit],
       },
       {
         method: "PATCH",
         path: publications + "/:articleId",
         handler: (c) =>
           new AuthorPublications(this.service.authorPublications).update(c),
-        middlewares: [signedInSubject],
+        middlewares: [signedInSubject, publicationBodyLimit],
       },
       {
         method: "POST",

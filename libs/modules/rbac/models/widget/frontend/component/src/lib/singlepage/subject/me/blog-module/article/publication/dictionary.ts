@@ -67,6 +67,24 @@ const labels = {
   ],
   publicBody: ["Текст статьи", "Article body"],
   publicIntroduction: ["Введение", "Introduction"],
+  bodyPrompt: ["Фото и другие блоки по /", "Press / for photos and blocks"],
+  protectedPrompt: ["Закрытые блоки по /", "Press / for private blocks"],
+  publicPhotoHint: [
+    "Введение и фотографии в нём видны всем. Для закрытых фото используйте раздел ниже.",
+    "Everyone can see the introduction and its photos. Add private photos below.",
+  ],
+  photoInvalid: [
+    "Выберите фотографию в формате JPG, PNG или WebP размером до {size} МБ.",
+    "Choose a JPG, PNG or WebP photo up to {size} MB.",
+  ],
+  photoLimit: [
+    "В статье можно разместить до {count} фотографий. За один раз можно загрузить до {size} МБ.",
+    "Use up to {count} photos per article and upload up to {size} MB at a time.",
+  ],
+  photoMissing: [
+    "Не удалось найти выбранное фото. Удалите его из текста и вставьте заново.",
+    "A selected photo is missing. Remove it from the article and insert it again.",
+  ],
   title: ["Заголовок", "Title"],
   summary: ["Краткое описание", "Summary"],
   protectedSection: ["Закрытая часть", "Protected section"],
