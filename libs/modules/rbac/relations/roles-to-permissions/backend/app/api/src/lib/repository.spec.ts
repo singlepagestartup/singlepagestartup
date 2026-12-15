@@ -172,3 +172,11 @@ it("keeps a subscriber's product assignment only while its product exists", asyn
   };
   expect(await dump(Products, [valid, removed])).toEqual([valid]);
 });
+
+it("stops export when a portable permission would lose its last role and become public", async () => {
+  const assignments = [
+    { id: "private", permissionId: "slug", roleId: "personal" },
+    { id: "unrelated", permissionId: "template", roleId: "member" },
+  ];
+  await expect(dump(Grants, assignments)).rejects.toBeInstanceOf(Error);
+});

@@ -15,9 +15,22 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const localPermissions = await PermissionRepository.installationGrantIds(
       this.db,
     );
-    return rows.filter(
+    const grants = rows.filter(
       (row) =>
         !localRoles.has(row.roleId) && !localPermissions.has(row.permissionId),
     );
+    // A grant without roles is public. Omitting the last role changes its audience.
+    const restricted = new Set(grants.map((row) => row.permissionId));
+    for (const { permissionId } of rows) {
+      if (
+        !localPermissions.has(permissionId) &&
+        !restricted.has(permissionId)
+      ) {
+        throw new Error(
+          `Data integrity error. Permission ${permissionId} would lose all roles during export. Review its audience before retrying.`,
+        );
+      }
+    }
+    return grants;
   }
 }

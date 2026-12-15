@@ -130,7 +130,10 @@ Seed allocates new record IDs. A UUID embedded in an HTTP path cannot be
 remapped as a foreign key. The dump omits HTTP permissions with a full UUID
 path segment and their role and currency links. It excludes personal roles
 and generated roles whose slugs refer to a local Subject, Profile, Order or
-Chat. Each exported role-to-product link requires an existing product.
+Chat. If a transferable permission would lose its last role, the dump stops.
+Review its audience, assign a portable role when appropriate and rerun the
+complete dump. Discard partial snapshots from a failed run. Each exported
+role-to-product link requires an existing product.
 Product subscriptions use the role ID. Renaming a role does not change
 membership. Keep a database backup for local grants. A shared seed creates
 initial grants for new public rows and preserves local settings on existing
