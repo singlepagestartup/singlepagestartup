@@ -94,3 +94,6 @@ export {
   securityNotificationTopicSlug,
   securityNotificationTemplateSlugs,
 } from "./security";
+
+/** Reserved for publication-owned Website Builder records and their links. */
+export const publicationPrivateMaterialVariant = "publication-private" as const;

@@ -14,6 +14,7 @@ import {
   protectedTextWidgetVariant,
   route as widgetRoute,
   type IModel as IWidget,
+  type IPublicationMaterial,
 } from "@sps/website-builder/models/widget/sdk/model";
 import { articleAccessTopics } from "@sps/rbac/models/subject/sdk/model";
 import { actions } from "@sps/shared-frontend-api";
@@ -158,7 +159,7 @@ export function blogArticleWidgetContent({
   const widgets = useQueries(
     {
       queries: widgetIds.map((id) =>
-        detailQuery<IWidget>({
+        detailQuery<IWidget & { material?: IPublicationMaterial }>({
           id,
           route: widgetRoute,
           host: widgetHost,

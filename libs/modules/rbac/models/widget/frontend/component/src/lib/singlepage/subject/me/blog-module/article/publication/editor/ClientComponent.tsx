@@ -3,10 +3,12 @@
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import {
   publicationHref,
+  publicationMaterialSchema,
   publicationProductLimit,
   publicationUpdateSchema,
   publicationWidgetSchema,
   type IPublicationDetail,
+  type IPublicationFile,
   type IPublicationUpdateInput,
   type IPublicationWidgetInput,
 } from "@sps/rbac/models/subject/sdk/model";
@@ -14,13 +16,16 @@ import {
   Button,
   RadioGroup,
   RadioGroupItem,
-  settingsFormStyles,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from "@sps/shared-ui-shadcn";
-import { ArrowLeft } from "lucide-react";
+import {
+  publicationMaterialFileIds,
+  type IPublicationMaterial,
+} from "@sps/website-builder/models/widget/sdk/model";
+import { ArrowLeft, ChevronDown, Eye, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useId, useRef, useState, type FormEvent } from "react";
@@ -33,8 +38,11 @@ import {
   type IArticleFields,
   type ISectionDraft,
   type TPublicationLocale,
+  type TSectionKind,
 } from "./Fields";
+import { replaceMaterialFile } from "./MaterialEditor";
 import { ProductChoice } from "./ProductChoice";
+import { PublicationPreview } from "./PublicationPreview";
 import type { IComponentProps } from "./interface";
 
 type TArticleAccess = "public" | "private" | "paid";
@@ -49,6 +57,7 @@ interface ISubmission {
 
 const accessChoices = ["public", "private", "paid"] as const;
 const locales = ["ru", "en"] as const;
+const emptyFiles: IPublicationFile[] = [];
 
 function initialFields(article: IPublicationDetail | null): IArticleFields {
   return {
@@ -58,13 +67,26 @@ function initialFields(article: IPublicationDetail | null): IArticleFields {
   };
 }
 
-function emptyWidget(orderIndex: number): IPublicationWidgetInput {
-  return { orderIndex, title: {}, description: {} };
+function newMaterial(kind: TSectionKind): IPublicationMaterial | undefined {
+  return kind === "text" ? undefined : { kind, items: [{}] };
+}
+
+function emptyWidget(
+  orderIndex: number,
+  kind: TSectionKind = "text",
+): IPublicationWidgetInput {
+  return {
+    orderIndex,
+    title: {},
+    description: {},
+    material: newMaterial(kind),
+  };
 }
 
 function hasSectionContent(widget: IPublicationWidgetInput) {
   return (
     Boolean(widget.placementId) ||
+    Boolean(widget.material) ||
     [...Object.values(widget.title), ...Object.values(widget.description)].some(
       (value) => value.trim(),
     )
@@ -117,11 +139,15 @@ function Editor({
   const [locked, setLocked] = useState(false);
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [preview, setPreview] = useState(false);
   const attempt = useRef<ISubmission | undefined>(undefined);
   const submitting = useRef(false);
   const errorRef = useRef<HTMLParagraphElement>(null);
   const accessGroup = useId();
   const accessHelp = useId();
+  const accessPanel = useId();
+  const savedFiles = detail?.privateFiles ?? emptyFiles;
   const hasSavedProtectedContent = Boolean(
     detail && (detail.privateWidgets.length || detail.privateFiles.length),
   );
@@ -141,6 +167,7 @@ function Editor({
   });
 
   const toggleProduct = useCallback((productId: string) => {
+    setSaved(false);
     setProductIds((current) => {
       if (current.includes(productId))
         return current.filter((id) => id !== productId);
@@ -150,18 +177,13 @@ function Editor({
     });
   }, []);
 
-  const removeFile = useCallback(
-    (id: string) =>
-      setFiles((current) => current.filter((entry) => entry.id !== id)),
-    [],
-  );
-  const selectFiles = useCallback(
-    (selected: ISelectedFile[]) =>
-      setFiles((current) => [...current, ...selected]),
-    [],
-  );
+  const selectFiles = useCallback((selected: ISelectedFile[]) => {
+    setSaved(false);
+    setFiles((current) => [...current, ...selected]);
+  }, []);
 
   function changeField(field: keyof IArticleFields, value: string) {
+    setSaved(false);
     setFields((current) => ({
       ...current,
       [field]: { ...current[field], [locale]: value },
@@ -174,6 +196,7 @@ function Editor({
       field: "description" | "title",
       value: string,
     ) => {
+      setSaved(false);
       setWidgets((current) =>
         current.map((entry) =>
           (entry.placementId ?? entry.orderIndex) === sectionId
@@ -183,6 +206,34 @@ function Editor({
       );
     },
     [locale],
+  );
+
+  const changeMaterial = useCallback(
+    (sectionId: string | number, value: IPublicationMaterial) => {
+      setSaved(false);
+      setWidgets((current) =>
+        current.map((entry) =>
+          (entry.placementId ?? entry.orderIndex) === sectionId
+            ? { ...entry, material: value }
+            : entry,
+        ),
+      );
+    },
+    [],
+  );
+
+  const changeKind = useCallback(
+    (sectionId: string | number, kind: TSectionKind) => {
+      setSaved(false);
+      setWidgets((current) =>
+        current.map((entry) =>
+          (entry.placementId ?? entry.orderIndex) === sectionId
+            ? { ...entry, material: newMaterial(kind) ?? null }
+            : entry,
+        ),
+      );
+    },
+    [],
   );
 
   const toggleRemoval = useCallback((sectionId: string | number) => {
@@ -199,31 +250,72 @@ function Editor({
     );
   }, []);
 
-  function addWidget() {
+  function addWidget(kind: TSectionKind) {
     setSaved(false);
     setWidgets((current) => [
       ...current,
       emptyWidget(
         Math.max(-1, ...current.map(({ orderIndex }) => orderIndex)) + 1,
+        kind,
       ),
     ]);
   }
 
-  function report(message: string) {
+  const report = useCallback((message: string) => {
+    setPreview(false);
     setError(message);
     requestAnimationFrame(() => errorRef.current?.focus());
-  }
+  }, []);
+
+  const removeFile = useCallback(
+    (id: string) => {
+      if (
+        widgets.some(
+          (widget) =>
+            widget.material &&
+            publicationMaterialFileIds(widget.material).has(id),
+        )
+      ) {
+        report(text.materialFileInUse);
+        return;
+      }
+      setSaved(false);
+      setFiles((current) => current.filter((entry) => entry.id !== id));
+    },
+    [report, text.materialFileInUse, widgets],
+  );
 
   function reportContentError(
     issue: { path: PropertyKey[]; params?: Record<string, unknown> },
     section?: number,
   ) {
-    const [field, language] = issue.path;
-    if (language !== "ru" && language !== "en") {
+    const [field] = issue.path;
+    if (section && field === "material") {
+      const [, , item, , button] = issue.path;
+      const ru = language === "ru";
+      const location = [
+        `${text.protectedSection} ${section}`,
+        typeof item === "number" &&
+          (ru ? `элемент ${item + 1}` : `item ${item + 1}`),
+        typeof button === "number" &&
+          (ru ? `кнопка ${button + 1}` : `button ${button + 1}`),
+      ]
+        .filter(Boolean)
+        .join(", ");
+      const message = issue.path.includes("url")
+        ? ru
+          ? "Укажите адрес ссылки, например https://example.org."
+          : "Enter a link URL such as https://example.org."
+        : text.invalidMaterial;
+      report(`${location}. ${message}`);
+      return;
+    }
+    const fieldLanguage = issue.path[1];
+    if (fieldLanguage !== "ru" && fieldLanguage !== "en") {
       report(section ? text.protectedFieldsInvalid : text.articleFieldsInvalid);
       return;
     }
-    setLocale(language);
+    setLocale(fieldLanguage);
     const body =
       access === "public" ? text.publicBody : text.publicIntroduction;
     const fieldNames: Record<string, string> = {
@@ -233,7 +325,7 @@ function Editor({
     };
     const fieldName = fieldNames[String(field)] ?? "";
     const label = [
-      language === "ru" ? text.russian : text.english,
+      fieldLanguage === "ru" ? text.russian : text.english,
       section ? `${text.protectedSection} ${section}` : text.publicSection,
       fieldName,
     ].join(" · ");
@@ -307,20 +399,39 @@ function Editor({
     }
     const modified: IPublicationWidgetInput[] = [];
     if (access !== "public") {
+      const availableFiles = new Set([
+        ...savedFiles.map(({ id }) => id),
+        ...files.map(({ id }) => id),
+      ]);
       for (const widget of preparedWidgets) {
+        const section = widgets.indexOf(widget) + 1;
         const savedWidget = detail?.privateWidgets.find(
           (entry) => entry.placementId === widget.placementId,
         );
         const parsed = publicationWidgetSchema.safeParse(widget);
         if (!parsed.success) {
-          reportContentError(
-            parsed.error.issues[0],
-            widgets.indexOf(widget) + 1,
+          reportContentError(parsed.error.issues[0], section);
+          return;
+        }
+        if (
+          parsed.data.material &&
+          [...publicationMaterialFileIds(parsed.data.material)].some(
+            (id) => !availableFiles.has(id),
+          )
+        ) {
+          report(
+            `${text.protectedSection} ${section}. ${text.materialFileUnavailable}`,
           );
           return;
         }
         if (
           savedWidget &&
+          savedWidget.orderIndex === parsed.data.orderIndex &&
+          (savedWidget.material === widget.material ||
+            JSON.stringify(
+              publicationMaterialSchema.safeParse(savedWidget.material).data ??
+                null,
+            ) === JSON.stringify(parsed.data.material ?? null)) &&
           (["en", "ru"] as const).every(
             (language) =>
               (savedWidget.title[language] ?? "") ===
@@ -330,14 +441,21 @@ function Editor({
           )
         )
           continue;
+        if (
+          !parsed.data.material &&
+          !parsed.data.description.en &&
+          !parsed.data.description.ru
+        ) {
+          report(
+            `${text.protectedSection} ${section}. ${text.protectedFieldsInvalid}`,
+          );
+          return;
+        }
         modified.push(parsed.data);
       }
     }
     const nextOrder =
-      Math.max(
-        -1,
-        ...(detail?.privateFiles ?? []).map(({ orderIndex }) => orderIndex),
-      ) + 1;
+      Math.max(-1, ...savedFiles.map(({ orderIndex }) => orderIndex)) + 1;
     return {
       requestId: crypto.randomUUID(),
       metadata: decoded.data,
@@ -382,6 +500,32 @@ function Editor({
       }
       const articleId = submission.detail?.id;
       if (!articleId) return;
+      for (const { id, file, orderIndex } of submission.files.slice()) {
+        const updated = await api.uploadPublicationFile({
+          ...scope,
+          articleId,
+          data: { file, orderIndex },
+        });
+        const uploaded = updated.privateFiles.find(
+          (entry) => entry.orderIndex === orderIndex,
+        );
+        if (!uploaded)
+          throw new Error("Missing file in publication upload response");
+        submission.widgets = submission.widgets.map((entry) => ({
+          ...entry,
+          material: replaceMaterialFile(entry.material, id, uploaded.id),
+        }));
+        setWidgets((current) =>
+          current.map((entry) => ({
+            ...entry,
+            material: replaceMaterialFile(entry.material, id, uploaded.id),
+          })),
+        );
+        submission.files.shift();
+        submission.detail = updated;
+        setDetail(updated);
+        setFiles((current) => current.filter((entry) => entry.id !== id));
+      }
       for (const widget of submission.widgets.slice()) {
         const updated = await api.savePublicationWidget({
           ...scope,
@@ -407,17 +551,6 @@ function Editor({
             ),
           );
         }
-      }
-      for (const { id, file, orderIndex } of submission.files.slice()) {
-        const updated = await api.uploadPublicationFile({
-          ...scope,
-          articleId,
-          data: { file, orderIndex },
-        });
-        submission.files.shift();
-        submission.detail = updated;
-        setDetail(updated);
-        removeFile(id);
       }
       attempt.current = undefined;
       setLocked(false);
@@ -451,88 +584,105 @@ function Editor({
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          {text.profiles} ·{" "}
-          <strong className="text-foreground">
-            {localizedTitle(profile.title, language) || profile.id}
-          </strong>
-        </p>
-        <Link
-          href={publicationHref(page)}
-          className={settingsFormStyles.secondary}
-        >
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          {text.myPublications}
-        </Link>
-      </div>
-      <fieldset disabled={locked} className="grid gap-5 disabled:opacity-70">
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(17rem,1fr)]">
-          <section
-            aria-label={text.publicSection}
-            className={settingsFormStyles.panel + " grid gap-4"}
-          >
-            <div>
-              <h3 className={settingsFormStyles.title}>{text.publicSection}</h3>
-              <p className={settingsFormStyles.description}>
-                {access === "public"
-                  ? text.publicArticleHelp
-                  : text.publicSectionHelp}
-              </p>
-            </div>
-            <Tabs
-              value={locale}
-              onValueChange={(value) => setLocale(value === "ru" ? "ru" : "en")}
-              className="min-w-0"
+    <Tabs
+      value={locale}
+      onValueChange={(value) => setLocale(value === "ru" ? "ru" : "en")}
+      className="min-w-0"
+    >
+      <form
+        onSubmit={submit}
+        onKeyDown={(event) => {
+          if (
+            event.key === "Enter" &&
+            event.target instanceof HTMLInputElement &&
+            ["text", "url", "search", "email", "number"].includes(
+              event.target.type,
+            )
+          ) {
+            event.preventDefault();
+          }
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-y border-border py-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              asChild
+              size="sm"
+              variant="ghost"
+              className="w-auto gap-2 px-2"
             >
-              <TabsList
-                aria-label={text.translation}
-                className="h-auto max-w-full flex-wrap justify-start"
-              >
-                <TabsTrigger value="ru" disabled={locked}>
-                  {text.russian}
-                </TabsTrigger>
-                <TabsTrigger value="en" disabled={locked}>
-                  {text.english}
-                </TabsTrigger>
-              </TabsList>
-              {locales.map((entry) => (
-                <TabsContent
-                  value={entry}
-                  key={entry}
-                  className="mt-4 grid min-w-0 gap-4"
-                >
-                  {locale === entry && (
-                    <ContentFields
-                      content={fields}
-                      locale={entry}
-                      language={language}
-                      locked={locked}
-                      bodyLabel={
-                        access === "public"
-                          ? text.publicBody
-                          : text.publicIntroduction
-                      }
-                      onChange={changeField}
-                    />
-                  )}
-                </TabsContent>
-              ))}
-            </Tabs>
-          </section>
+              <Link href={publicationHref(page)}>
+                <ArrowLeft aria-hidden="true" className="size-4" />
+                {text.myPublications}
+              </Link>
+            </Button>
+            <span className="border-s border-border ps-3 text-sm text-muted-foreground">
+              {localizedTitle(profile.title, language) || profile.id}
+            </span>
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <TabsList aria-label={text.translation} className="h-10">
+              <TabsTrigger value="ru" disabled={locked}>
+                {text.russian}
+              </TabsTrigger>
+              <TabsTrigger value="en" disabled={locked}>
+                {text.english}
+              </TabsTrigger>
+            </TabsList>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-auto gap-2"
+              aria-label={text.access}
+              aria-expanded={settings}
+              aria-controls={accessPanel}
+              disabled={locked}
+              onClick={() => setSettings(!settings)}
+            >
+              <LockKeyhole aria-hidden="true" className="size-4" />
+              {text[access]}
+              <ChevronDown aria-hidden="true" className="size-3" />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-auto gap-2"
+              aria-pressed={preview}
+              disabled={locked}
+              onClick={() => setPreview(!preview)}
+            >
+              <Eye aria-hidden="true" className="size-4" />
+              {preview ? text.returnToEditor : text.previewArticle}
+            </Button>
+            <Button type="submit" className="w-auto" disabled={pending}>
+              {pending
+                ? text.saving
+                : locked
+                  ? text.retry
+                  : detail
+                    ? text.save
+                    : text.publish}
+            </Button>
+          </div>
+        </div>
+
+        {settings && (
           <section
+            id={accessPanel}
             aria-labelledby={accessGroup}
-            className={settingsFormStyles.panel + " grid gap-3"}
+            className="ms-auto mt-3 grid w-full max-w-sm gap-4 rounded-2xl border border-border bg-card p-4"
           >
-            <h3 id={accessGroup} className={settingsFormStyles.title}>
+            <h3 id={accessGroup} className="text-sm font-semibold">
               {text.access}
             </h3>
             <RadioGroup
               aria-labelledby={accessGroup}
               value={access}
               disabled={locked}
-              onValueChange={(value) => setAccess(value as TArticleAccess)}
+              onValueChange={(value) => {
+                setSaved(false);
+                setAccess(value as TArticleAccess);
+              }}
             >
               {accessChoices.map((choice) => {
                 const id = `${accessGroup}-${choice}`;
@@ -540,17 +690,17 @@ function Editor({
                 return (
                   <label
                     key={choice}
-                    className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border border-border p-3 text-sm has-data-[state=checked]:border-primary/40 has-data-[state=checked]:bg-primary/5 has-disabled:cursor-not-allowed has-disabled:opacity-70"
+                    className="flex min-h-9 cursor-pointer items-start gap-3 rounded-lg px-1 py-1 text-sm has-disabled:cursor-not-allowed has-disabled:opacity-70"
                   >
                     <RadioGroupItem
-                      className="mt-0.5"
+                      className="mt-1"
                       value={choice}
                       disabled={blocked}
                       aria-labelledby={id}
                       aria-describedby={blocked ? accessHelp : id + "-help"}
                     />
                     <span className="grid gap-1">
-                      <span id={id} className="font-semibold">
+                      <span id={id} className="font-medium">
                         {text[choice]}
                       </span>
                       <span id={id + "-help"} className="text-muted-foreground">
@@ -578,84 +728,123 @@ function Editor({
               </p>
             )}
           </section>
-        </div>
-        {access !== "public" && (
-          <section
-            aria-label={text.protectedSection}
-            className={settingsFormStyles.panel + " grid gap-4 lg:max-w-4xl"}
+        )}
+
+        {saved && preview && (
+          <p
+            role="status"
+            className="mx-auto mt-5 max-w-[46rem] text-sm text-muted-foreground"
           >
-            <div>
-              <h3 className={settingsFormStyles.title}>
-                {text.protectedSection}
-              </h3>
-              <p className={settingsFormStyles.description}>
-                {text.protectedHelp}
-              </p>
-            </div>
-            <ProtectedFields
+            {text.saved}
+          </p>
+        )}
+        {preview ? (
+          <div className="pt-8">
+            <PublicationPreview
+              author={localizedTitle(profile.title, language)}
               language={language}
               locale={locale}
-              locked={locked}
+              fields={fields}
               widgets={widgets}
-              onChange={changeWidget}
-              onAdd={addWidget}
-              onToggleRemoval={toggleRemoval}
-            />
-            <Attachments
-              language={language}
-              saved={detail?.privateFiles ?? []}
+              saved={savedFiles}
               selected={files}
-              disabled={locked}
-              onSelect={selectFiles}
-              onRemove={removeFile}
+              access={access}
             />
-          </section>
+          </div>
+        ) : (
+          <div className="mx-auto min-w-0 max-w-[46rem] px-1 pb-20 pt-10 sm:px-8 sm:pt-14">
+            {error && (
+              <p
+                ref={errorRef}
+                tabIndex={-1}
+                role="alert"
+                className="mb-5 text-sm text-destructive"
+              >
+                {error}
+              </p>
+            )}
+            {saved && (
+              <p role="status" className="mb-5 text-sm text-muted-foreground">
+                {text.saved}
+              </p>
+            )}
+            <fieldset disabled={locked} className="min-w-0 disabled:opacity-70">
+              <section aria-label={text.publicSection}>
+                {locales.map((entry) => (
+                  <TabsContent
+                    value={entry}
+                    key={entry}
+                    className="m-0 space-y-5"
+                  >
+                    {locale === entry && (
+                      <ContentFields
+                        content={fields}
+                        locale={entry}
+                        language={language}
+                        locked={locked}
+                        bodyLabel={
+                          access === "public"
+                            ? text.publicBody
+                            : text.publicIntroduction
+                        }
+                        onChange={changeField}
+                      />
+                    )}
+                  </TabsContent>
+                ))}
+              </section>
+              {access !== "public" && (
+                <section aria-label={text.protectedSection} className="mt-10">
+                  <div className="flex items-center gap-3 text-sm font-medium text-muted-foreground">
+                    <span className="h-px flex-1 bg-border" />
+                    <LockKeyhole aria-hidden="true" className="size-4" />
+                    {text[access]}
+                    <span className="h-px flex-1 bg-border" />
+                  </div>
+                  <div className="grid gap-8 pt-8">
+                    <ProtectedFields
+                      language={language}
+                      locale={locale}
+                      locked={locked}
+                      widgets={widgets}
+                      saved={savedFiles}
+                      selected={files}
+                      onSelectFiles={selectFiles}
+                      onChange={changeWidget}
+                      onMaterialChange={changeMaterial}
+                      onKindChange={changeKind}
+                      onAdd={addWidget}
+                      onToggleRemoval={toggleRemoval}
+                    />
+                    <Attachments
+                      language={language}
+                      saved={savedFiles}
+                      selected={files}
+                      disabled={locked}
+                      onSelect={selectFiles}
+                      onRemove={removeFile}
+                    />
+                  </div>
+                </section>
+              )}
+            </fieldset>
+            {detail && (
+              <Link
+                className="mt-8 inline-flex text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                href={
+                  "/" +
+                  encodeURIComponent(language) +
+                  "/blog/articles/" +
+                  encodeURIComponent(detail.slug)
+                }
+              >
+                {text.openArticle}
+              </Link>
+            )}
+          </div>
         )}
-      </fieldset>
-      {error && (
-        <p
-          ref={errorRef}
-          tabIndex={-1}
-          role="alert"
-          className="text-sm text-destructive"
-        >
-          {error}
-        </p>
-      )}
-      {saved && (
-        <p role="status" className="text-sm">
-          {text.saved}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        {detail && (
-          <Link
-            className={settingsFormStyles.secondary}
-            href={
-              "/" +
-              encodeURIComponent(language) +
-              "/blog/articles/" +
-              encodeURIComponent(detail.slug)
-            }
-          >
-            {text.openArticle}
-          </Link>
-        )}
-        <Button
-          type="submit"
-          className={settingsFormStyles.primary}
-          disabled={pending}
-        >
-          {pending
-            ? text.saving
-            : locked
-              ? text.retry
-              : detail
-                ? text.save
-                : text.publish}
-        </Button>
-      </div>
-    </form>
+      </form>
+    </Tabs>
   );
 }
 

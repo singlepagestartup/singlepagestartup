@@ -24,8 +24,11 @@ export type ITipTapProps = ITipTapEditableProps | ITipTapContentProps;
 export interface ITipTapEditorProps {
   value: string | JSONContent | JSONContent[];
   className?: string;
+  appearance?: "inline";
+  contentClassName?: string;
   language?: string;
   label?: string;
+  placeholder?: string;
   disabled?: boolean;
   allowCopyButton?: boolean;
   onValueChange: (value: string, empty: boolean) => void;

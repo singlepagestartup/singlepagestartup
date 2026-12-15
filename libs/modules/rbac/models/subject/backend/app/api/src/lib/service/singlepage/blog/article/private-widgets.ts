@@ -11,7 +11,10 @@ import {
   type IArticlePrivateWidgetChange,
   type IArticlePrivateWidgetSettings,
 } from "@sps/rbac/models/subject/sdk/model";
-import { route as widgetRoute } from "@sps/website-builder/models/widget/sdk/model";
+import {
+  route as widgetRoute,
+  type IModel as IWidget,
+} from "@sps/website-builder/models/widget/sdk/model";
 import type { SubjectServiceDependencies } from "../../index";
 import { withConsistencySnapshot } from "@sps/shared-backend-api";
 import { UUID_VALUE_REGEX } from "@sps/shared-utils";
@@ -189,20 +192,25 @@ export class Service {
         return undefined;
       }
       if (operator) {
-        return widget;
+        return this.widgetContent(widget);
       }
       const readerId = this.requireSubject(subjectId);
       if (await this.subject.isAdmin(readerId)) {
-        return widget;
+        return this.widgetContent(widget);
       }
       const placements = await this.placements.privatePlacementsForWidget(id);
       for (const placement of placements) {
         if (await this.canReadPlacement(placement, readerId)) {
-          return widget;
+          return this.widgetContent(widget);
         }
       }
       throw new Error("Permission error. Protected Widget is unavailable");
     });
+  }
+
+  private async widgetContent(widget: IWidget) {
+    const material = await this.widgets.publicationMaterial(widget.id);
+    return material ? { ...widget, material } : widget;
   }
 
   protected grants(articleId: string) {

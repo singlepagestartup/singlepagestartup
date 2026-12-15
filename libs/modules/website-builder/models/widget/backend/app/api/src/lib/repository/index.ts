@@ -7,9 +7,13 @@ import {
   type ISeedResult,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/website-builder/models/widget/backend/repository/database";
-import { protectedTextWidgetVariant } from "@sps/website-builder/models/widget/sdk/model";
+import {
+  protectedTextWidgetVariant,
+  type IPublicationMaterial,
+} from "@sps/website-builder/models/widget/sdk/model";
 import { and, asc, count, desc, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
+import { PublicationMaterialRepository } from "./publication-material";
 
 type TWidgetText = Pick<typeof Table.$inferInsert, "title" | "description">;
 
@@ -31,7 +35,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   protected override get readScope() {
     return this.scope === "protected"
       ? eq(Table.variant, protectedTextWidgetVariant)
-      : ne(Table.variant, protectedTextWidgetVariant);
+      : and(super.readScope, ne(Table.variant, protectedTextWidgetVariant));
   }
 
   findProtectedByIds(ids: string[]) {
@@ -42,6 +46,41 @@ export class Repository extends DatabaseRepository<typeof Table> {
       params: {
         filters: { and: [{ column: "id", method: "inArray", value: ids }] },
       },
+    });
+  }
+
+  publicationMaterial(widgetId: string) {
+    return withConsistencySnapshot(async () => {
+      const [widget] = await this.findProtectedByIds([widgetId]);
+      if (!widget) {
+        return undefined;
+      }
+      return new PublicationMaterialRepository(this.db).find(widget.id);
+    });
+  }
+
+  replacePublicationMaterial(
+    widgetId: string,
+    material: IPublicationMaterial | null,
+  ) {
+    return this.inTransaction(async () => {
+      const [widget] = await this.db
+        .select({ id: Table.id })
+        .from(Table)
+        .where(
+          and(
+            eq(Table.id, widgetId),
+            eq(Table.variant, protectedTextWidgetVariant),
+          ),
+        )
+        .for("update");
+      if (!widget) {
+        throw new Error("Not Found error. Protected Widget not found");
+      }
+      await new PublicationMaterialRepository(this.db).replace(
+        widget.id,
+        material,
+      );
     });
   }
 

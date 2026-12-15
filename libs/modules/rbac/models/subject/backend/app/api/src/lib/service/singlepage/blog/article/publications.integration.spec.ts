@@ -9,6 +9,7 @@ import {
   route as placementRoute,
   type IModel as IPlacement,
 } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+import { ProtectedBlogContent } from "@sps/rbac/models/subject/backend/app/middlewares";
 import {
   blogArticlePrivateWidgetsPath,
   protectedFileContentPath,
@@ -29,8 +30,12 @@ import { publicationProductVariant } from "@sps/social/relations/profiles-to-eco
 import {
   protectedTextWidgetVariant,
   route as widgetRoute,
+  type IPublicationMaterial,
 } from "@sps/website-builder/models/widget/sdk/model";
+import { Table as SliderSlide } from "@sps/website-builder/relations/sliders-to-slides/backend/repository/database";
+import { Table as WidgetSlider } from "@sps/website-builder/relations/widgets-to-sliders/backend/repository/database";
 import { eq } from "drizzle-orm";
+import { Hono } from "hono";
 import { createService } from "../../../../bootstrap";
 
 afterAll(async () => {
@@ -211,7 +216,7 @@ it("grants both audiences access to an article's body and files and revokes each
         };
         await publications.widget(edit, widget);
         const placements = blog.articlesToWebsiteBuilderModuleWidgets;
-        const [firstPlacement] = await placements.privatePlacements(first.id);
+        let [firstPlacement] = await placements.privatePlacements(first.id);
         const { placement: peerPlacement } =
           await placements.createPrivateTextWidget({
             articleId: peer.id,
@@ -244,6 +249,98 @@ it("grants both audiences access to an article's body and files and revokes each
           })
         ).privateFiles;
         fileIds.push(fileId, secondFileId);
+        const [peerFile] = (
+          await publications.file(
+            { ...author, articleId: peer.id },
+            { file: new File(["another article"], "peer.txt"), orderIndex: 0 },
+          )
+        ).privateFiles;
+        fileIds.push(peerFile.id);
+        const material: IPublicationMaterial = {
+          kind: "slider",
+          items: [
+            {
+              title: { en: "Bonus slide" },
+              description: { en: "Private caption" },
+              fileStorageModuleFileId: secondFileId,
+              buttons: [{ title: { en: "Open notes" }, url: "/notes" }],
+            },
+          ],
+        };
+        await expect(
+          publications.widget(edit, {
+            ...widget,
+            orderIndex: 1,
+            placementId: peerPlacement.id,
+            material,
+          }),
+        ).rejects.toThrow("Article Widget not found");
+        await expect(
+          publications.widget(edit, {
+            ...widget,
+            placementId: firstPlacement.id,
+            material: {
+              kind: "media",
+              items: [{ fileStorageModuleFileId: peerFile.id }],
+            },
+          }),
+        ).rejects.toThrow("Publication material file is unavailable");
+        const addedMaterial = await publications.widget(edit, {
+          ...widget,
+          placementId: firstPlacement.id,
+          material,
+        });
+        expect(addedMaterial.privateWidgets[0].material).toEqual(material);
+        const db = subject.repository.db;
+        const [slider] = await db
+          .select()
+          .from(WidgetSlider)
+          .where(
+            eq(
+              WidgetSlider.widgetId,
+              firstPlacement.websiteBuilderModuleWidgetId,
+            ),
+          );
+        const [slide] = await db
+          .select()
+          .from(SliderSlide)
+          .where(eq(SliderSlide.sliderId, slider.sliderId));
+        expect(
+          await subject.modules.websiteBuilder.slide.findById({
+            id: slide.slideId,
+          }),
+        ).toBeUndefined();
+        expect(
+          await subject.modules.websiteBuilder.widgetsToSliders.findById({
+            id: slider.id,
+          }),
+        ).toBeUndefined();
+        const replacement: IPublicationMaterial = {
+          kind: "features",
+          items: [
+            {
+              title: { en: "Private feature" },
+              fileStorageModuleFileId: secondFileId,
+            },
+          ],
+        };
+        const replace = (material: IPublicationMaterial | null) =>
+          publications.widget(edit, {
+            ...widget,
+            placementId: firstPlacement.id,
+            material,
+          });
+        expect((await replace(replacement)).privateWidgets[0]).toMatchObject({
+          placementId: firstPlacement.id,
+          material: replacement,
+        });
+        expect(
+          (await replace(null)).privateWidgets[0].material,
+        ).toBeUndefined();
+        expect((await replace(material)).privateWidgets[0].material).toEqual(
+          material,
+        );
+        [firstPlacement] = await placements.privatePlacements(first.id);
         const paths = [
           `${placementRoute}/${firstPlacement.id}`,
           `${widgetRoute}/${firstPlacement.websiteBuilderModuleWidgetId}`,
@@ -305,19 +402,42 @@ it("grants both audiences access to an article's body and files and revokes each
         ]);
 
         const reader = subject.blogArticlePrivateWidgets;
+        const protectedApp = new Hono();
+        protectedApp.use(
+          new ProtectedBlogContent().init({
+            subjectId: async (token) =>
+              token === "buyer" ? buyerA.subjectId : undefined,
+            placement: (id, actor, operator) =>
+              reader.readProtectedPlacement(id, actor, operator),
+            widget: (id, actor, operator) =>
+              reader.readProtectedWidget(id, actor, operator),
+          }),
+        );
+        const getWidget = () =>
+          protectedApp.request(paths[1], {
+            headers: { Authorization: "Bearer buyer" },
+          });
+        const authorized = await getWidget();
+        expect(authorized.status).toBe(200);
+        expect(authorized.headers.get("Cache-Control")).toBe(
+          "private, no-store",
+        );
+        expect(await authorized.json()).toMatchObject({ data: { material } });
         async function expectText(placement: IPlacement, subjectId: string) {
           expect(
             await reader.readProtectedPlacement(placement.id, subjectId),
           ).toEqual(placement);
-          expect(
-            await reader.readProtectedWidget(
-              placement.websiteBuilderModuleWidgetId,
-              subjectId,
-            ),
-          ).toMatchObject({
+          const content = await reader.readProtectedWidget(
+            placement.websiteBuilderModuleWidgetId,
+            subjectId,
+          );
+          expect(content).toMatchObject({
             id: placement.websiteBuilderModuleWidgetId,
             description: widget.description,
           });
+          if (placement.id === firstPlacement.id) {
+            expect(content).toHaveProperty("material", material);
+          }
         }
         async function expectDenied(placement: IPlacement, subjectId: string) {
           await expect(
@@ -364,6 +484,12 @@ it("grants both audiences access to an article's body and files and revokes each
           false,
         );
         await expectDenied(firstPlacement, buyerA.subjectId);
+        const forbidden = await getWidget();
+        expect(forbidden.status).toBe(403);
+        expect(forbidden.headers.get("Cache-Control")).toBe(
+          "private, no-store",
+        );
+        expect(await forbidden.text()).not.toContain("Bonus slide");
         await expectText(firstPlacement, buyerB.subjectId);
         await subject.protectedContent.setRole(
           paths[1],

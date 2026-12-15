@@ -59,6 +59,10 @@ export interface IRepositoryConfiguration {
   outputSchema?: ZodObject<any>;
   /** Restrict generic queries, errors and responses to public fields for every caller. */
   sensitive?: boolean;
+  /** Reserve a variant for writes through the owning service. */
+  excludedVariant?: string;
+  /** Hide associations to endpoints whose variant is reserved by their owner. */
+  excludedReferenceVariants?: readonly string[];
   dump: {
     active: boolean;
     type: "json";

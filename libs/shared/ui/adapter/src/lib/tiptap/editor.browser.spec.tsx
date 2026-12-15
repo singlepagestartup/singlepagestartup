@@ -116,6 +116,32 @@ describe("rich text editing", () => {
     expect(onValueChange).toHaveBeenCalledWith('{"type":"doc"}', true);
   });
 
+  it("uses the supplied typography for an inline editor", async () => {
+    render(
+      <TipTapEditor
+        value=""
+        appearance="inline"
+        contentClassName="text-xl"
+        label="Introduction"
+        onValueChange={jest.fn()}
+      />,
+    );
+    await waitFor(() => expect(useEditor).toHaveBeenCalled());
+
+    const [options] = jest.mocked(useEditor).mock.calls[0];
+    expect(options?.editorProps?.attributes).toEqual(
+      expect.objectContaining({
+        "aria-label": "Introduction",
+        class: expect.stringContaining("text-xl"),
+      }),
+    );
+    expect(options?.editorProps?.attributes).not.toEqual(
+      expect.objectContaining({
+        class: expect.stringContaining("border-input"),
+      }),
+    );
+  });
+
   it.each([
     { allowCopyButton: undefined, expected: true },
     { allowCopyButton: false, expected: false },

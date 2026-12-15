@@ -190,6 +190,69 @@ describe("author publications", () => {
   const product = "84171eee-7d39-48b3-9584-8ef562b3d780";
   const second = "41ddab0f-27dc-4ba3-b42d-f56f1dde9ce9";
   const request = { ...input(), visibility: "private" };
+
+  it("accepts title-less rich text and a slider with private files and buttons", () => {
+    const root = publicationWidgetSchema.parse({
+      orderIndex: 0,
+      description: { en: document("Body") },
+    });
+    expect(root.title).toEqual({});
+    expect(root.description.en).toContain("Body");
+
+    const section = publicationWidgetSchema.parse({
+      orderIndex: 1,
+      material: {
+        kind: "slider",
+        items: [
+          {
+            description: { en: "A plain caption" },
+            fileStorageModuleFileId: product.toUpperCase(),
+            buttons: [{ title: { en: "Open" }, url: "/slides" }],
+          },
+        ],
+      },
+    });
+    expect(section.description).toEqual({});
+    expect(section.material).toMatchObject({
+      kind: "slider",
+      items: [
+        {
+          description: { en: "A plain caption" },
+          fileStorageModuleFileId: product,
+        },
+      ],
+    });
+  });
+
+  it.each([
+    {
+      kind: "media",
+      items: [{ fileStorageModuleFileId: product, url: "/link" }],
+    },
+    { kind: "logotype", items: [{ url: "/link" }] },
+    { kind: "slider", items: [{ title: { en: " " }, buttons: [] }] },
+    { kind: "features", items: [{ title: { en: "Feature" }, url: "/link" }] },
+    { kind: "buttons", items: [{ title: {}, url: "/link" }] },
+    {
+      kind: "buttons",
+      items: [{ title: { en: "Link" }, url: "/\\example.com" }],
+    },
+    { kind: "slider", items: [{ url: "javascript:alert(1)" }] },
+    { kind: "slider", items: [{ url: "//example.com" }] },
+    {
+      kind: "features",
+      items: Array.from({ length: 5 }, () => ({
+        buttons: Array.from({ length: 8 }, () => ({
+          title: { en: "Link" },
+          url: "/link",
+        })),
+      })),
+    },
+  ])("rejects unsafe or invalid material %#", (material) => {
+    expect(
+      publicationWidgetSchema.safeParse({ orderIndex: 0, material }).success,
+    ).toBe(false);
+  });
   it.each([["ru"], ["en"], ["ru", "en"]])(
     "accepts independent language selections starting with %s",
     (...languages: string[]) => {

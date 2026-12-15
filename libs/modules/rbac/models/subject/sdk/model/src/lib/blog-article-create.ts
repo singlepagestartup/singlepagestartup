@@ -217,6 +217,17 @@ function localeMap(value: unknown, kind: "title" | "subtitle" | "description") {
   }
   return result;
 }
+
+export function parseArticleWidgetText({
+  title = {},
+  description = {},
+}: Record<string, unknown>) {
+  return {
+    title: localeMap(title, "title"),
+    description: localeMap(description, "description"),
+  };
+}
+
 export function parseArticleContent(
   value: Record<string, unknown>,
 ): IArticleContentInput {

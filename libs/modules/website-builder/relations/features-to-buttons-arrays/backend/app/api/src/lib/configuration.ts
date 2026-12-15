@@ -1,3 +1,4 @@
+import { publicationPrivateMaterialVariant } from "@sps/shared-utils";
 import { Configuration as ParentConfiguration } from "@sps/shared-backend-api";
 import {
   Table,
@@ -13,6 +14,8 @@ export class Configuration extends ParentConfiguration {
     super({
       repository: {
         type: "database",
+        excludedVariant: publicationPrivateMaterialVariant,
+        excludedReferenceVariants: [publicationPrivateMaterialVariant],
         Table: Table,
         insertSchema,
         selectSchema,

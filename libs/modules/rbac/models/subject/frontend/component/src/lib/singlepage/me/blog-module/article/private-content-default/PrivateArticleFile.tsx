@@ -4,6 +4,7 @@ import type { api } from "@sps/rbac/models/subject/sdk/client";
 import { FilePreview } from "@sps/ui-adapter";
 
 interface IProps {
+  inline?: boolean;
   data: IBlogModuleArticlesToFileStorageModuleFiles;
   language: string;
   streamSrc: string;
@@ -12,6 +13,7 @@ interface IProps {
 }
 
 export function PrivateArticleFile(props: IProps) {
+  const image = props.inline && props.metadata.mimeType?.startsWith("image/");
   return (
     <BlogModuleArticlesToFileStorageModuleFiles
       isServer={false}
@@ -24,7 +26,10 @@ export function PrivateArticleFile(props: IProps) {
         name={props.metadata.name}
         mimeType={props.metadata.mimeType}
         language={props.language}
-        layout="rail"
+        layout={image ? "gallery" : "rail"}
+        thumbnailClassName={
+          image ? "aspect-[4/3] min-h-24 max-h-[60vh]" : undefined
+        }
         streamSrc={props.streamSrc}
         onDownload={props.onDownload}
       />

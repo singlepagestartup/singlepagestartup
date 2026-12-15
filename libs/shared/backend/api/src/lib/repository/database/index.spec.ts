@@ -62,6 +62,11 @@ const UnorderedTestTable = pgTable("unordered_test", {
   status: text("status"),
 });
 
+const VariantTestTable = pgTable("variant_test", {
+  id: text("id"),
+  variant: text("variant").notNull().default("default"),
+});
+
 const dialect = new PgDialect();
 
 const ConsumeTestTable = pgTable("consume_test", {
@@ -89,11 +94,15 @@ const baseConfiguration: IConfiguration["repository"] = {
 
 describe("Database", () => {
   describe("find", () => {
-    function createFindRepository(Table: any = SortTestTable) {
+    function createFindRepository(
+      Table: any = SortTestTable,
+      excludedVariant?: string,
+    ) {
       const configuration = new Configuration({
         repository: {
           ...baseConfiguration,
           Table,
+          excludedVariant,
         },
       });
       const container = new Container();
@@ -113,7 +122,7 @@ describe("Database", () => {
 
       (repository as any).db = { select };
 
-      return { repository, select, orderBy };
+      return { repository, select, where, orderBy };
     }
 
     function renderedOrder(orderBy: jest.Mock) {
@@ -121,6 +130,19 @@ describe("Database", () => {
         (expression: any) => dialect.sqlToQuery(expression).sql,
       );
     }
+
+    it("reserves a variant only for repositories that opt in", async () => {
+      const reserved = "service-owned";
+      const regular = createFindRepository(VariantTestTable);
+      const scoped = createFindRepository(VariantTestTable, reserved);
+      await regular.repository.find();
+      await scoped.repository.find();
+
+      expect(regular.where).toHaveBeenCalledWith(undefined);
+      const restriction = dialect.sqlToQuery(scoped.where.mock.calls[0][0]);
+      expect(restriction.sql).toContain('"variant_test"."variant" <>');
+      expect(restriction.params).toEqual([reserved]);
+    });
 
     /**
      * BDD Scenario: a sort in an allowed direction.

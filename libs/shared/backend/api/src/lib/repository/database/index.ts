@@ -149,14 +149,97 @@ export class Database<
     filters?: Parameters<typeof trackRepositoryRead>[2],
   ) {
     await trackRepositoryRead(this.Table, this.db, filters);
+    for (const reference of this.scopedReferences) {
+      await trackRepositoryRead(reference.table, this.db);
+    }
+  }
+
+  private get scopedReferences() {
+    const variants = this.configuration.repository.excludedReferenceVariants;
+    if (!variants?.length) {
+      return [];
+    }
+    const columns = methods.getTableColumns(this.Table);
+    return getTableConfig(this.Table).foreignKeys.flatMap((foreignKey) => {
+      const {
+        columns: source,
+        foreignColumns,
+        foreignTable,
+      } = foreignKey.reference();
+      const variant = methods.getTableColumns(foreignTable).variant;
+      const field = Object.keys(columns).find(
+        (key) => columns[key] === source[0],
+      );
+      if (source.length !== 1 || !variant || !field) {
+        return [];
+      }
+      return [
+        {
+          field,
+          column: source[0],
+          target: foreignColumns[0],
+          table: foreignTable,
+          condition: methods.inArray(variant, [...variants]),
+        },
+      ];
+    });
   }
 
   protected get readScope(): methods.SQL | undefined {
-    return undefined;
+    const variant = this.configuration.repository.excludedVariant;
+    return methods.and(
+      variant === undefined
+        ? undefined
+        : methods.ne(this.Table.variant, variant),
+      ...this.scopedReferences.map((reference) =>
+        methods.notExists(
+          this.db
+            .select({ id: reference.target })
+            .from(reference.table)
+            .where(
+              methods.and(
+                reference.condition,
+                methods.eq(reference.target, reference.column),
+              ),
+            ),
+        ),
+      ),
+    );
   }
 
   protected get writeScope(): methods.SQL | undefined {
     return this.readScope;
+  }
+
+  private isExcludedVariant(variant: unknown) {
+    const excludedVariant = this.configuration.repository.excludedVariant;
+    return excludedVariant !== undefined && excludedVariant === variant;
+  }
+
+  private async assertWritableScope(data: Record<string, unknown>) {
+    if (this.isExcludedVariant(data.variant)) {
+      throw new Error(
+        "Validation error. Variant is reserved by the owning service",
+      );
+    }
+    for (const reference of this.scopedReferences) {
+      const value = data[reference.field];
+      if (value === undefined || value === null) {
+        continue;
+      }
+      const [restricted] = await this.db
+        .select({ id: reference.target })
+        .from(reference.table)
+        .where(
+          methods.and(reference.condition, methods.eq(reference.target, value)),
+        )
+        .limit(1);
+      if (restricted) {
+        throw new Error(
+          "Validation error. Association endpoint is unavailable",
+        );
+      }
+    }
   }
 
   /** Generic reads and RETURNING clauses only select public columns of sensitive models. */
@@ -328,6 +411,7 @@ export class Database<
       });
 
       const plainData: T["$inferInsert"] = this.insertSchema.parse(data);
+      await this.assertWritableScope(plainData);
 
       const [record] = await this.db
         .insert(this.Table)
@@ -385,8 +469,15 @@ export class Database<
       }
 
       const [record] = await this.findByField(field, value);
+      if (
+        !record &&
+        this.configuration.repository.excludedVariant !== undefined
+      ) {
+        return undefined;
+      }
 
       const plainData = this.parseUpdate(data);
+      await this.assertWritableScope(plainData);
 
       const [result] = await this.db
         .update(this.Table)
@@ -438,6 +529,7 @@ export class Database<
       });
 
       const plainData = this.parseUpdate(data);
+      await this.assertWritableScope(plainData);
 
       const [result] = await this.db
         .update(this.Table)
@@ -640,7 +732,10 @@ export class Database<
     const insertedEntities: ISeedResult["seeds"] = [];
 
     for (const dumpEntity of dumpEntities) {
-      if (this.configuration.repository.seed.include?.(dumpEntity) === false) {
+      if (
+        this.isExcludedVariant(dumpEntity.variant) ||
+        this.configuration.repository.seed.include?.(dumpEntity) === false
+      ) {
         continue;
       }
       const transformers = this.configuration.repository.seed.transformers;

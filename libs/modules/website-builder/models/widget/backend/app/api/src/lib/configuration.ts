@@ -1,3 +1,4 @@
+import { publicationPrivateMaterialVariant } from "@sps/shared-utils";
 import {
   IConfiguration,
   Configuration as ParentConfiguration,
@@ -20,6 +21,7 @@ export class Configuration
     super({
       repository: {
         type: "database",
+        excludedVariant: publicationPrivateMaterialVariant,
         Table: Table,
         insertSchema,
         selectSchema,

@@ -64,23 +64,25 @@ export function Component(props: IClientComponentProps) {
       )}
     >
       <header className="min-w-0 max-w-4xl">
-        <nav
-          aria-label={ru ? "Навигация статьи" : "Article breadcrumb"}
-          className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground"
-        >
-          <Link
-            href={saveLanguageContext(
-              "/blog",
-              props.language,
-              internationalization.languages,
-            )}
-            className={`inline-flex min-h-11 items-center gap-2 rounded-lg hover:underline ${focus}`}
+        {!props.preview && (
+          <nav
+            aria-label={ru ? "Навигация статьи" : "Article breadcrumb"}
+            className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground"
           >
-            <Icon name="arrow-right" className="rotate-180" />
-            {ru ? "Блог фреймворка" : "The Framework journal"}
-          </Link>
-          {props.categories}
-        </nav>
+            <Link
+              href={saveLanguageContext(
+                "/blog",
+                props.language,
+                internationalization.languages,
+              )}
+              className={`inline-flex min-h-11 items-center gap-2 rounded-lg hover:underline ${focus}`}
+            >
+              <Icon name="arrow-right" className="rotate-180" />
+              {ru ? "Блог фреймворка" : "The Framework journal"}
+            </Link>
+            {props.categories}
+          </nav>
+        )}
         <h1 className="mt-6 text-balance break-words text-3xl font-semibold leading-tight tracking-normal sm:text-4xl lg:text-5xl">
           {props.title}
         </h1>

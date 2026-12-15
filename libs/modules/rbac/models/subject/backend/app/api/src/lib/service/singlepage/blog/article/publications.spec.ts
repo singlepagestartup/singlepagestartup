@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
 import { privatePublicationArticleVariant } from "@sps/blog/models/article/sdk/model";
 import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
-import type { IPublicationCreateInput } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-publications";
 import {
   publicationCreateSchema,
   publicationUpdateSchema,
   publicationWidgetSchema,
+  type IPublicationCreateInput,
+  type IPublicationWidgetInput,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-publications";
+import type { IPublicationMaterial } from "@sps/website-builder/models/widget/sdk/model";
 import { Service } from "./publications";
 import { Service as PrivateWidgets } from "./private-widgets";
 
@@ -173,7 +175,8 @@ function fixture() {
         ) {
           throw new Error("Not Found error. Article Widget not found");
         }
-        return widgets.update({ id: placementId, data });
+        const placement = await widgets.update({ id: placementId, data });
+        return { placement, widget: placement };
       },
     ),
     removePrivatePlacements: jest.fn(
@@ -233,6 +236,17 @@ function fixture() {
   const hasGrant = jest.fn().mockResolvedValue(false);
   const hasGrants = jest.fn().mockResolvedValue(false);
   const grants = new Set<string>();
+  const materials = new Map<string, IPublicationMaterial>();
+  const publicationMaterial = jest.fn(async (id: string) => materials.get(id));
+  const replacePublicationMaterial = jest.fn(
+    async (id: string, value: IPublicationMaterial | null) => {
+      if (value) {
+        materials.set(id, value);
+      } else {
+        materials.delete(id);
+      }
+    },
+  );
   const findGrants = jest.fn(async (paths: string[], methods: string[]) => ({
     links: [...grants].flatMap((entry) => {
       const [method, path, roleId] = entry.split(" ");
@@ -273,6 +287,9 @@ function fixture() {
           },
         },
       },
+      websiteBuilder: {
+        widget: { publicationMaterial, replacePublicationMaterial },
+      },
     },
     module: {
       subjectsToSocialModuleProfiles: profileOwners,
@@ -309,6 +326,7 @@ function fixture() {
     hasGrants,
     setRole,
     grants,
+    replacePublicationMaterial,
   };
 }
 
@@ -584,6 +602,80 @@ it("keeps the existing audience, files and other sections when removing a privat
   );
   expect(await f.service.update(scope, update)).toEqual(updated);
   expect(f.widgets.removePrivatePlacements).toHaveBeenCalledTimes(1);
+});
+
+it("links only files from the author publication and preserves material across legacy edits and retries", async () => {
+  const f = fixture();
+  const article = await f.service.create(owner, initial);
+  const scope = { ...owner, articleId: article.id };
+  const peer = await f.service.create(owner, {
+    ...initial,
+    requestId: "c88e24cf-69a4-4d62-a94b-1e4bbfa02b6e",
+  });
+  const addFile = async (articleId: string) => {
+    const result = await f.service.file(
+      { ...owner, articleId },
+      { orderIndex: 0, file: new File(["private bytes"], "notes.txt") },
+    );
+    return result.privateFiles[0].id;
+  };
+  const fileId = await addFile(article.id);
+  const peerFileId = await addFile(peer.id);
+  const button = {
+    title: { en: "Open" },
+    url: "/notes",
+    fileStorageModuleFileId: fileId,
+  };
+  const slide = {
+    title: { en: "Private slide" },
+    fileStorageModuleFileId: fileId,
+    buttons: [button],
+  };
+  const input: IPublicationWidgetInput = {
+    orderIndex: 0,
+    title: {},
+    description: {},
+    material: {
+      kind: "slider",
+      items: [slide],
+    },
+  };
+  await expect(
+    f.service.widget(scope, {
+      ...input,
+      material: {
+        kind: "slider",
+        items: [
+          {
+            ...slide,
+            buttons: [{ ...button, fileStorageModuleFileId: peerFileId }],
+          },
+        ],
+      },
+    }),
+  ).rejects.toThrow("material file is unavailable");
+  expect(f.widgets.create).not.toHaveBeenCalled();
+  expect(f.replacePublicationMaterial).not.toHaveBeenCalled();
+
+  const added = await f.service.widget(scope, input);
+  expect(added.privateWidgets[0].material).toEqual(input.material);
+  expect(await f.service.widget(scope, input)).toEqual(added);
+  expect(f.replacePublicationMaterial).toHaveBeenCalledTimes(1);
+
+  const edit = {
+    placementId: added.privateWidgets[0].placementId,
+    orderIndex: 0,
+    title: {},
+    description: body,
+  };
+  expect(
+    (await f.service.widget(scope, edit)).privateWidgets[0].material,
+  ).toEqual(input.material);
+  expect(f.replacePublicationMaterial).toHaveBeenCalledTimes(1);
+  const removed = await f.service.widget(scope, { ...edit, material: null });
+  expect(removed.privateWidgets[0].material).toBeUndefined();
+  expect(removed.privateFiles[0].id).toBe(fileId);
+  expect(f.replacePublicationMaterial).toHaveBeenCalledTimes(2);
 });
 
 it("accepts distinct placement UUIDs only on publication updates", () => {

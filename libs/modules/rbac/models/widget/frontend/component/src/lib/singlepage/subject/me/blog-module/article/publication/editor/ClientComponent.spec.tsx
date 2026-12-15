@@ -59,6 +59,11 @@ jest.mock("@sps/shared-ui-shadcn/tiptap", () => ({
   ),
 }));
 
+jest.mock("./PublicationPreview", () => ({
+  PublicationPreview: () => <article data-testid="publication-preview" />,
+  DraftFile: () => null,
+}));
+
 jest.mock("@sps/ui-adapter", () => ({
   FilePreview: ({ name }: { name: string }) => <span>{name}</span>,
 }));
@@ -100,10 +105,21 @@ beforeEach(() => {
     .mockReturnValue({} as ReturnType<typeof api.publicationProducts>);
 });
 
-it("keeps the protected body out of public article data and retries only the unfinished attachment", async () => {
+it("keeps the protected body out of public article data and retries an interrupted attachment before saving the text", async () => {
+  const withFile = {
+    ...publication,
+    privateFiles: [
+      {
+        id: "72b31919-637c-4a46-824c-c9f0873201d5",
+        orderIndex: 0,
+        name: "notes.txt",
+        mimeType: "text/plain",
+      },
+    ],
+  };
   jest.mocked(api.createPublication).mockResolvedValue(publication);
   jest.mocked(api.savePublicationWidget).mockResolvedValue({
-    ...publication,
+    ...withFile,
     privateWidgets: [
       {
         placementId: "2b6d59d5-f821-4aeb-98b2-ceedb48610b6",
@@ -116,13 +132,14 @@ it("keeps the protected body out of public article data and retries only the unf
   jest
     .mocked(api.uploadPublicationFile)
     .mockRejectedValueOnce(new Error("Connection interrupted"))
-    .mockResolvedValueOnce(publication);
+    .mockResolvedValueOnce(withFile);
 
   render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
 
   fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
     target: { value: "Test publication" },
   });
+  fireEvent.click(screen.getByRole("button", { name: "Article access" }));
   fireEvent.click(screen.getByRole("radio", { name: /Private continuation/ }));
   fireEvent.change(screen.getByRole("textbox", { name: "Introduction" }), {
     target: { value: "Public opening" },
@@ -181,14 +198,7 @@ it("keeps the protected body out of public article data and retries only the unf
     "Protected contents",
   );
   const saveWidget = jest.mocked(api.savePublicationWidget);
-  expect(saveWidget).toHaveBeenCalledWith(
-    expect.objectContaining({
-      articleId,
-      data: expect.objectContaining({
-        description: { en: expect.stringContaining("Protected contents") },
-      }),
-    }),
-  );
+  expect(saveWidget).not.toHaveBeenCalled();
   const upload = jest.mocked(api.uploadPublicationFile);
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
@@ -199,6 +209,14 @@ it("keeps the protected body out of public article data and retries only the unf
   );
   expect(create).toHaveBeenCalledTimes(1);
   expect(saveWidget).toHaveBeenCalledTimes(1);
+  expect(saveWidget).toHaveBeenCalledWith(
+    expect.objectContaining({
+      articleId,
+      data: expect.objectContaining({
+        description: { en: expect.stringContaining("Protected contents") },
+      }),
+    }),
+  );
   expect(upload).toHaveBeenCalledTimes(2);
   expect(upload.mock.calls[0]?.[0]).toEqual(upload.mock.calls[1]?.[0]);
 });
@@ -214,6 +232,7 @@ it("requires closed material before publishing a paid article", async () => {
   } as unknown as ReturnType<typeof api.publicationProducts>);
   render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
 
+  fireEvent.click(screen.getByRole("button", { name: "Article access" }));
   fireEvent.click(screen.getByRole("radio", { name: /Paid continuation/ }));
   fireEvent.click(screen.getByRole("button", { name: "Choose products" }));
   const product = screen.getByRole("option", { name: /^Series pass/ });
@@ -256,6 +275,7 @@ it("filters access products in Russian and supports keyboard selection and remov
   } as unknown as ReturnType<typeof api.publicationProducts>);
   render(<ClientComponent language="ru" socialModuleProfileId={profileId} />);
 
+  await user.click(screen.getByRole("button", { name: "Доступ к статье" }));
   await user.click(screen.getByRole("radio", { name: /Платное продолжение/ }));
   const trigger = screen.getByRole("button", { name: "Выбрать продукты" });
   trigger.focus();
@@ -330,6 +350,7 @@ it("loads saved protected titles and edits their text without requiring the titl
   expect(
     screen.getByRole("tab", { name: "Английский", selected: true }),
   ).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Доступ к статье" }));
   expect(screen.getByRole("radio", { name: "Открытая статья" })).toBeDisabled();
   expect(
     screen.getByRole("textbox", { name: "Заголовок раздела" }),
@@ -420,6 +441,7 @@ it("requires unavailable legacy products to be removed before saving several acc
       blogModuleArticleId={articleId}
     />,
   );
+  fireEvent.click(screen.getByRole("button", { name: "Article access" }));
   expect(
     screen.getByRole("radio", { name: "Paid continuation" }),
   ).toBeChecked();
@@ -485,16 +507,20 @@ it("points to the failing field in Russian and accepts the corrected single-lang
 
 it("drops empty sections immediately and restores typed ones without changing their neighbours", () => {
   render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
+  fireEvent.click(screen.getByRole("button", { name: "Article access" }));
   fireEvent.click(screen.getByRole("radio", { name: "Private continuation" }));
-  const add = screen.getByRole("button", { name: "Add section" });
-  fireEvent.click(add);
+  function addText() {
+    fireEvent.click(screen.getByRole("button", { name: "Add section" }));
+    fireEvent.click(screen.getByRole("button", { name: "Text" }));
+  }
+  addText();
   const fields = () =>
     screen.getAllByRole("textbox", { name: "Section title" });
   fireEvent.change(fields()[0], { target: { value: "First" } });
   fireEvent.click(screen.getByRole("button", { name: "Remove section 2" }));
   expect(fields()).toHaveLength(1);
   expect(fields()[0]).toHaveValue("First");
-  fireEvent.click(add);
+  addText();
   fireEvent.change(fields()[1], { target: { value: "Second" } });
   fireEvent.click(screen.getByRole("button", { name: "Remove section 1" }));
   expect(fields()[0]).toHaveValue("Second");
@@ -549,6 +575,7 @@ it("removes only the requested saved placement, even on a retry", async () => {
   );
   fireEvent.click(screen.getByRole("button", { name: "Remove section 1" }));
   expect(api.updatePublication).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Article access" }));
   expect(screen.getByRole("radio", { name: "Public article" })).toBeDisabled();
   expect(screen.getByRole("textbox", { name: "Section title" })).toHaveValue(
     "Last",
@@ -569,4 +596,126 @@ it("removes only the requested saved placement, even on a retry", async () => {
   expect(screen.getByRole("textbox", { name: "Section title" })).toHaveValue(
     "Last",
   );
+});
+
+it("uploads a slide file before saving and retries with the permanent file ID", async () => {
+  const user = userEvent.setup();
+  const fileId = "72b31919-637c-4a46-824c-c9f0873201d5";
+  const withFile = {
+    ...publication,
+    privateFiles: [
+      {
+        id: fileId,
+        orderIndex: 0,
+        name: "slide.png",
+        mimeType: "image/png",
+      },
+    ],
+  };
+  const upload = jest
+    .mocked(api.uploadPublicationFile)
+    .mockResolvedValue(withFile);
+  const save = jest
+    .mocked(api.savePublicationWidget)
+    .mockRejectedValueOnce(new Error("lost widget response"))
+    .mockResolvedValueOnce(withFile);
+  jest.mocked(api.createPublication).mockResolvedValue(publication);
+
+  render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
+  fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
+    target: { value: "A private slide" },
+  });
+  await user.click(screen.getByRole("button", { name: "Article access" }));
+  await user.click(screen.getByRole("radio", { name: "Private continuation" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Introduction" }), {
+    target: { value: "Public opening" },
+  });
+  await user.click(screen.getByRole("button", { name: "Change block type" }));
+  await user.click(screen.getByRole("button", { name: "Slides" }));
+  const title = screen.getByRole("textbox", { name: "Item title" });
+  await user.type(title, "First slide{Enter}");
+  expect(api.createPublication).not.toHaveBeenCalled();
+
+  const file = new File(["synthetic contents"], "slide.png", {
+    type: "image/png",
+  });
+  await user.upload(screen.getByLabelText("Upload file"), file);
+  await user.click(screen.getByRole("button", { name: "Publish article" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "The public section was saved.",
+  );
+  expect(upload).toHaveBeenCalledTimes(1);
+  expect(upload.mock.invocationCallOrder[0]).toBeLessThan(
+    save.mock.invocationCallOrder[0],
+  );
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      articleId,
+      data: expect.objectContaining({
+        title: {},
+        description: {},
+        material: {
+          kind: "slider",
+          items: [
+            { title: { en: "First slide" }, fileStorageModuleFileId: fileId },
+          ],
+        },
+      }),
+    }),
+  );
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+  await screen.findByText("Changes saved.");
+  expect(upload).toHaveBeenCalledTimes(1);
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(save.mock.calls[0][0]).toEqual(save.mock.calls[1][0]);
+});
+
+it("keeps a slide draft until the author confirms changing the block type", async () => {
+  const user = userEvent.setup();
+  render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
+
+  await user.click(screen.getByRole("button", { name: "Article access" }));
+  await user.click(screen.getByRole("radio", { name: "Private continuation" }));
+  await user.click(screen.getByRole("button", { name: "Change block type" }));
+  await user.click(screen.getByRole("button", { name: "Slides" }));
+  await user.type(
+    screen.getByRole("textbox", { name: "Item title" }),
+    "My slide",
+  );
+
+  await user.click(screen.getByRole("button", { name: "Change block type" }));
+  await user.click(screen.getByRole("button", { name: "Text" }));
+  expect(screen.getByRole("textbox", { name: "Item title" })).toHaveValue(
+    "My slide",
+  );
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+  expect(screen.getByRole("textbox", { name: "Item title" })).toHaveValue(
+    "My slide",
+  );
+  await user.click(screen.getByRole("button", { name: "Change block type" }));
+  await user.click(screen.getByRole("button", { name: "Text" }));
+  await user.click(screen.getByRole("button", { name: "Replace material" }));
+  expect(screen.queryByRole("textbox", { name: "Item title" })).toBeNull();
+  expect(
+    screen.getByRole("textbox", { name: "Article continuation" }),
+  ).toBeVisible();
+  await user.type(
+    screen.getByRole("textbox", { name: "Title" }),
+    "Publication",
+  );
+  await user.type(
+    screen.getByRole("textbox", { name: "Introduction" }),
+    "Public introduction",
+  );
+  await user.type(
+    screen.getByRole("textbox", { name: "Section title" }),
+    "A section without a body",
+  );
+  await user.click(screen.getByRole("button", { name: "Publish article" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Add text or material to the protected section.",
+  );
+  expect(api.createPublication).not.toHaveBeenCalled();
+  expect(api.savePublicationWidget).not.toHaveBeenCalled();
 });

@@ -1,37 +1,71 @@
 import { TipTap } from "@sps/shared-ui-shadcn";
 import { cn } from "@sps/shared-frontend-client-utils";
-import type { IComponentPropsExtended } from "./interface";
+import { MaterialView } from "./ClientComponent";
+import {
+  variant,
+  type IComponentPropsExtended,
+  type IPublicationSectionProps,
+} from "./interface";
 
 export function Component({
   data,
   language,
   className,
-  variant,
+  material,
+  media,
 }: IComponentPropsExtended) {
-  const locale = [language, "en", "ru"].find(
-    (code) => data.description?.[code],
+  const locale =
+    [language, "en", "ru"].find((code) => data.description?.[code]) ??
+    [language, "en", "ru"].find((code) => data.title?.[code]) ??
+    language;
+  return (
+    <PublicationSection
+      language={language}
+      id={data.id}
+      title={data.title?.[locale]}
+      subtitle={data.subtitle?.[locale]}
+      description={data.description?.[locale]}
+      className={cn(data.className, className)}
+      material={material}
+      media={media}
+    />
   );
-  if (!locale) return null;
-  const title = data.title?.[locale];
-  const subtitle = data.subtitle?.[locale];
-  const description = data.description?.[locale];
+}
+
+/** The live reader and an unpublished draft share layout, typography and controls. */
+export function PublicationSection(props: IPublicationSectionProps) {
+  if (!props.title && !props.description && !props.material && !props.subtitle)
+    return null;
   return (
     <section
       data-module="website-builder"
       data-model="widget"
-      data-id={data.id}
+      data-id={props.id}
       data-variant={variant}
       className={cn(
-        "min-w-0 space-y-4 break-words rounded-3xl border border-border bg-card p-5 sm:p-8",
-        data.className,
-        className,
+        "@container min-w-0 space-y-5 break-words [overflow-wrap:anywhere]",
+        props.className,
       )}
     >
-      {title ? <h2 className="text-2xl font-semibold">{title}</h2> : null}
-      {subtitle ? (
-        <TipTap value={subtitle} className="text-muted-foreground" />
-      ) : null}
-      {description ? <TipTap value={description} /> : null}
+      {props.title && (
+        <h2 className="text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">
+          {props.title}
+        </h2>
+      )}
+      {props.subtitle && (
+        <TipTap value={props.subtitle} className="text-muted-foreground" />
+      )}
+      {props.description && (
+        <TipTap value={props.description} className="text-lg leading-8" />
+      )}
+      {props.material && (
+        <MaterialView
+          language={props.language}
+          material={props.material}
+          media={props.media}
+          preview={props.preview}
+        />
+      )}
     </section>
   );
 }

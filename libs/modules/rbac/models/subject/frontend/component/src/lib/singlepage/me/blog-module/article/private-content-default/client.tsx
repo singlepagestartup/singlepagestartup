@@ -2,6 +2,7 @@
 import "client-only";
 
 import { memo, useCallback } from "react";
+import { publicationMaterialFileIds } from "@sps/website-builder/models/widget/sdk/model";
 import { useQueries } from "@tanstack/react-query";
 import { QueryScopeProvider } from "@sps/shared-frontend-client-api";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
@@ -96,14 +97,7 @@ function ArticleFiles(props: IArticleFilesProps) {
   const files = placements.flatMap((data, index) => {
     const result = results[index];
     if (!result?.data || result.isError) return [];
-    return (
-      <AuthorizedFile
-        key={data.id}
-        data={data}
-        metadata={result.data}
-        language={props.language}
-      />
-    );
+    return [{ data, metadata: result.data, language: props.language }];
   });
   const loading = list.isPending || results.some((result) => result.isPending);
   const listStatus =
@@ -117,29 +111,25 @@ function ArticleFiles(props: IArticleFilesProps) {
         result.isError && ![401, 403, 404].includes(Number(result.error.cause)),
     );
   return (
-    <ChildComponent
-      language={props.language}
-      loading={loading}
-      error={error}
-      files={files}
-      widgets={
-        <QueryScopeProvider
-          scopeKey={`article-widgets:${props.articleId}:${props.subjectId}`}
-        >
-          <ArticleWidgets
-            managed={props.managed}
-            articleId={props.articleId}
-            subjectId={props.subjectId}
-            language={props.language}
-            showLocked={!files.length && !loading}
-          />
-        </QueryScopeProvider>
-      }
-    />
+    <QueryScopeProvider
+      scopeKey={`article-widgets:${props.articleId}:${props.subjectId}`}
+    >
+      <ArticleWidgets
+        managed={props.managed}
+        articleId={props.articleId}
+        subjectId={props.subjectId}
+        language={props.language}
+        showLocked={!files.length && !loading}
+        files={files}
+        loadingFiles={loading}
+        fileError={error}
+      />
+    </QueryScopeProvider>
   );
 }
 
 interface IAuthorizedFileProps {
+  inline?: boolean;
   data: IBlogModuleArticlesToFileStorageModuleFiles;
   metadata: TMediaMetadata;
   language: string;
@@ -160,6 +150,7 @@ const AuthorizedFile = memo(function AuthorizedFile(
   );
   return (
     <PrivateArticleFile
+      inline={props.inline}
       data={props.data}
       metadata={props.metadata}
       streamSrc={privateMediaPath(["files", fileId])}
@@ -170,6 +161,9 @@ const AuthorizedFile = memo(function AuthorizedFile(
 });
 
 interface IArticleWidgetsProps {
+  files: IAuthorizedFileProps[];
+  loadingFiles: boolean;
+  fileError: boolean;
   managed: boolean;
   articleId: string;
   subjectId: string;
@@ -308,13 +302,37 @@ function ArticleWidgets({
   subjectId,
   language,
   showLocked,
+  files,
+  loadingFiles,
+  fileError,
 }: IArticleWidgetsProps) {
   const { blocks, denied, loading, error, retry } =
     api.blogArticleWidgetContent({
       articleId,
       subjectId,
     });
-  return (
+  const inlineIds = new Set(
+    blocks.flatMap(({ widget }) =>
+      widget.material ? [...publicationMaterialFileIds(widget.material)] : [],
+    ),
+  );
+  const media = Object.fromEntries(
+    files.map(({ data, metadata }) => [
+      data.fileStorageModuleFileId,
+      <AuthorizedFile
+        key={data.id}
+        data={data}
+        metadata={metadata}
+        language={language}
+        inline={inlineIds.has(data.fileStorageModuleFileId)}
+      />,
+    ]),
+  );
+  if (loadingFiles) {
+    for (const id of inlineIds)
+      media[id] ??= <span key={id} aria-busy="true" />;
+  }
+  const widgets = (
     <>
       {blocks.map(({ placement, widget }) => (
         <BlogModuleArticlesToWebsiteBuilderModuleWidgets
@@ -331,6 +349,8 @@ function ArticleWidgets({
             language={language}
             dataSource="props"
             data={widget}
+            material={widget.material}
+            media={media}
           />
         </BlogModuleArticlesToWebsiteBuilderModuleWidgets>
       ))}
@@ -356,5 +376,20 @@ function ArticleWidgets({
         />
       )}
     </>
+  );
+  return (
+    <ChildComponent
+      language={language}
+      loading={loadingFiles}
+      error={fileError}
+      files={
+        loading
+          ? []
+          : Object.entries(media).flatMap(([id, node]) =>
+              inlineIds.has(id) ? [] : [node],
+            )
+      }
+      widgets={widgets}
+    />
   );
 }

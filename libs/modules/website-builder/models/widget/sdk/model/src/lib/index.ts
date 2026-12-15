@@ -41,3 +41,48 @@ export const variants = [
   "content-default",
   "footer-default",
 ] as const;
+
+export { publicationPrivateMaterialVariant } from "@sps/shared-utils";
+
+export const publicationMaterialLimits = {
+  items: 20,
+  buttonsPerItem: 8,
+  total: 40,
+  title: 160,
+  description: 4000,
+  url: 2048,
+} as const;
+
+type TMaterialText = Partial<Record<"ru" | "en", string>>;
+
+export interface IPublicationMaterialButton {
+  title: TMaterialText;
+  url: string;
+  fileStorageModuleFileId?: string;
+}
+
+export interface IPublicationMaterialItem {
+  title?: TMaterialText;
+  description?: TMaterialText;
+  url?: string;
+  fileStorageModuleFileId?: string;
+  buttons?: IPublicationMaterialButton[];
+}
+
+/** One owned Website Builder composition. File references are authorized separately. */
+export interface IPublicationMaterial {
+  kind: "slider" | "features" | "buttons" | "media" | "logotype";
+  items: IPublicationMaterialItem[];
+}
+
+export function publicationMaterialFileIds(material: IPublicationMaterial) {
+  const ids = new Set<string>();
+  for (const item of material.items) {
+    if (item.fileStorageModuleFileId) ids.add(item.fileStorageModuleFileId);
+    for (const button of item.buttons ?? []) {
+      if (button.fileStorageModuleFileId)
+        ids.add(button.fileStorageModuleFileId);
+    }
+  }
+  return ids;
+}

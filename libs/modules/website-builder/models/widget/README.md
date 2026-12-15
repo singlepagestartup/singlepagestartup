@@ -34,8 +34,33 @@ The Host supplies the [Subject editor](../../../rbac/models/subject/README.md#pr
 through a slot. Collections retain their public scope. On a direct GET by ID,
 the API delegates protected records to Subject for a fresh access check.
 
-This protection covers the text stored on the Widget. Referenced resources
-keep their own access rules. Use private File Storage for video and downloads.
+### Nested publication materials
+
+An author can add one composition to a protected section in **My publications**.
+The [Widget repository](backend/app/api/src/lib/repository/publication-material.ts)
+owns the ordered Slider and Slides, Features, ButtonsArrays and Buttons, or
+Logotype. A single media block links the Widget directly to a private file.
+Cards and slides can include their own buttons. Each placement uses a dedicated
+set of child rows. Replacing a composition locks the Widget and updates the
+children in the same transaction. Removing its placement leaves the protected
+Widget intact.
+
+Child records and their links use the reserved `publication-private` variant.
+Generic repositories exclude these records and links to protected endpoints
+from collection, detail, count, write and dump operations. After Subject
+authorizes the Widget, its existing detail response includes a bounded
+`material` field. The reader renders that field directly. It never needs a
+recursive API or a public fetch of the nested records. The public page builder
+continues to use ordinary variants and their existing readers.
+
+File references must belong to this publication. File metadata and streaming
+are authorized independently. A file removed from a block remains an attachment
+at the end of the article. Removing or replacing a block does not delete bytes.
+
+When updating a deployment, upgrade all API readers before enabling material
+writes. Earlier releases cannot filter the reserved rows. Before rolling back,
+restore a compatible backup or isolate the new records and links from public
+readers, then clear shared caches.
 
 ## Variants
 

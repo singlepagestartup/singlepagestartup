@@ -8,22 +8,24 @@ import {
 
 export const variant = "overview-default" as const;
 
-export interface IComponentProps
-  extends IParentComponentProps<IModel, typeof variant> {
+export interface IComponentProps extends IParentComponentProps<
+  IModel,
+  typeof variant
+> {
   author?: ReactNode;
   authorCard?: ReactNode;
   navigation?: ReactNode;
   commentsContent?: ReactNode;
 }
 
-export interface IComponentPropsExtended
-  extends IParentComponentPropsExtended<
-    IModel,
-    typeof variant,
-    IComponentProps
-  > {}
+export interface IComponentPropsExtended extends IParentComponentPropsExtended<
+  IModel,
+  typeof variant,
+  IComponentProps
+> {}
 
 export interface IClientComponentProps {
+  preview?: boolean;
   articleId: string;
   variant: typeof variant;
   language: string;

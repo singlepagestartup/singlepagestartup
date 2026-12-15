@@ -11,6 +11,7 @@ jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
 jest.mock("@sps/blog/models/article/sdk/model", () => ({
   privatePublicationArticleVariant: "publication-with-private-content",
 }));
+let mockInline = false;
 let mockProduct = false;
 let mockTiers = false;
 let mockAuthorized = false;
@@ -42,6 +43,8 @@ jest.mock("@sps/website-builder/models/widget/sdk/model", () => ({
   clientHost: "http://api.test",
   route: "/api/website-builder/widgets",
   protectedTextWidgetVariant: "content-protected-rich",
+  publicationMaterialFileIds: (material: any) =>
+    new Set([material.items[0].fileStorageModuleFileId]),
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   Provider: jest.requireActual("@sps/shared-frontend-client-api").Provider,
@@ -155,10 +158,15 @@ jest.mock(
   }),
 );
 jest.mock("@sps/website-builder/models/widget/frontend/component", () => ({
-  Component: ({ data, variant, dataSource }: any) => {
+  Component: ({ data, variant, dataSource, material, media }: any) => {
     if (variant !== "content-protected-rich" || dataSource !== "props")
       throw new Error("No public lookup for protected widgets");
-    return <p>{data.description.en}</p>;
+    return (
+      <>
+        <p>{data.description.en}</p>
+        {material && media[material.items[0].fileStorageModuleFileId]}
+      </>
+    );
   },
 }));
 jest.mock("./PrivateArticleFile", () => ({
@@ -197,6 +205,7 @@ function jsonResponse(data: unknown, status = 200) {
 
 const originalFetch = global.fetch;
 beforeEach(() => {
+  mockInline = false;
   mockProduct = false;
   mockTiers = false;
   mockAuthorized = false;
@@ -241,6 +250,12 @@ beforeEach(() => {
               id: "widget",
               variant: "content-protected-rich",
               description: { en: "Only paid readers" },
+              ...(mockInline && {
+                material: {
+                  kind: "media",
+                  items: [{ fileStorageModuleFileId: mockFileId }],
+                },
+              }),
             });
       default:
         throw new Error(`Unexpected request ${request}`);
@@ -606,4 +621,30 @@ it("offers the two linked products once each without requesting protected conten
   );
   expect(mockFetch).not.toHaveBeenCalled();
   expect(mockMetadata).not.toHaveBeenCalled();
+});
+
+it("renders an inline file only once and withdraws it when the role changes", async () => {
+  signIn();
+  mockAuthorized = mockInline = true;
+  mockMetadata
+    .mockResolvedValueOnce({ name: "inline.jpg", mimeType: "image/jpeg" })
+    .mockRejectedValue(new Error("not found", { cause: 404 }));
+  render(
+    <Component {...props} blogModuleArticle={props.blogModuleArticle as any} />,
+  );
+  expect(await screen.findByText("inline.jpg")).toBeVisible();
+  expect(screen.getByTestId("article-widget")).toHaveTextContent("inline.jpg");
+  expect(screen.getAllByText("inline.jpg")).toHaveLength(1);
+  mockRevoked = true;
+  await act(async () => {
+    await mockQueryClient.invalidateQueries({
+      predicate: (query: { meta?: Record<string, unknown> }) =>
+        Array.isArray(query.meta?.topics) &&
+        query.meta.topics.includes("rbac.subjects-to-roles"),
+    });
+  });
+  await waitFor(() => {
+    expect(screen.queryByText("inline.jpg")).not.toBeInTheDocument();
+    expect(screen.queryByText("Only paid readers")).not.toBeInTheDocument();
+  });
 });

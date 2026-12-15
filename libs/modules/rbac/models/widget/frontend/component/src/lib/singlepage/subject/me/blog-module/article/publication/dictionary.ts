@@ -99,8 +99,8 @@ const labels = {
   fileLabel: ["Выбрать вложения", "Choose attachments"],
   fileDrop: ["Перетащите файлы сюда", "Drag files here"],
   fileHelp: [
-    "Файлы будут доступны по тем же правилам, что и закрытая часть.",
-    "Files follow the same access rules as the protected section.",
+    "Файлы видны читателям с доступом. Если убрать файл из блока, он останется в конце статьи.",
+    "Only readers with access see these files. Files removed from a block appear at the end of the article.",
   ],
   fileLoadError: ["Не удалось открыть файл.", "Could not open the file."],
   fileTooLarge: [
@@ -133,9 +133,38 @@ const labels = {
     "Enter a title and body in one language. A translation is optional.",
   ],
   protectedFieldsInvalid: [
-    "Добавьте заголовок и текст закрытого раздела на одном языке.",
-    "Enter the protected section title and text in one language.",
+    "Добавьте текст или материал для закрытого раздела.",
+    "Add text or material to the protected section.",
   ],
+  blockType: ["Тип блока", "Block type"],
+  changeBlock: ["Изменить тип блока", "Change block type"],
+  blockText: ["Текст", "Text"],
+  blockSlider: ["Слайды", "Slides"],
+  blockFeatures: ["Карточки", "Feature cards"],
+  blockButtons: ["Кнопки", "Buttons"],
+  blockMedia: ["Фото, видео или файл", "Image, video, or file"],
+  blockLogotype: ["Логотип", "Logo"],
+  addBlockText: ["Добавить текст", "Add text"],
+  replaceBlockTitle: ["Заменить материал", "Replace material"],
+  replaceBlockQuestion: [
+    "При смене типа материал блока будет удалён.",
+    "Changing the block type will remove its material.",
+  ],
+  cancel: ["Отмена", "Cancel"],
+  invalidMaterial: [
+    "Проверьте поля и вложения этого материала.",
+    "Check the fields and attachments in this material.",
+  ],
+  materialFileUnavailable: [
+    "Выберите доступный файл для материала.",
+    "Choose an available file for this material.",
+  ],
+  materialFileInUse: [
+    "Уберите файл из материала, прежде чем отменить загрузку.",
+    "Remove the file from its block before canceling the upload.",
+  ],
+  previewArticle: ["Предпросмотр", "Preview"],
+  returnToEditor: ["К редактированию", "Back to editing"],
   missingTranslationField: [
     "Заполните поле или очистите незавершённый перевод.",
     "Fill in this field or clear the unfinished translation.",

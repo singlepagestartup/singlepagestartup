@@ -10,18 +10,23 @@ import {
   type IModel as IAccessProduct,
 } from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
 import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
-import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model";
-import type {
-  IPublicationCreateInput,
-  IPublicationDetail,
-  IPublicationFileInput,
-  IPublicationSummary,
-  IPublicationUpdateInput,
-  IPublicationWidgetInput,
-  IPublicationWorkspace,
-} from "@sps/rbac/models/subject/sdk/model/src/lib/blog-publications";
+import {
+  protectedFileContentPath,
+  publicationMaterialSchema,
+  type IPublicationCreateInput,
+  type IPublicationDetail,
+  type IPublicationFileInput,
+  type IPublicationSummary,
+  type IPublicationUpdateInput,
+  type IPublicationWidgetInput,
+  type IPublicationWorkspace,
+} from "@sps/rbac/models/subject/sdk/model";
 import { publicationArticleOwnerVariant } from "@sps/rbac/relations/subjects-to-blog-module-articles/sdk/model";
 import { publicationFileOwnerVariant } from "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/model";
+import {
+  publicationMaterialFileIds,
+  type IPublicationMaterial,
+} from "@sps/website-builder/models/widget/sdk/model";
 import type { Service as Subject } from "../../index";
 
 interface IProfileScope {
@@ -56,6 +61,24 @@ function sameText(
   second?: Record<string, string | undefined> | null,
 ) {
   return JSON.stringify(localized(first)) === JSON.stringify(localized(second));
+}
+
+function normalizedMaterial(material?: IPublicationMaterial | null) {
+  if (!material) {
+    return null;
+  }
+  const parsed = publicationMaterialSchema.safeParse(material);
+  return parsed.success ? parsed.data : material;
+}
+
+function sameMaterial(
+  first?: IPublicationMaterial | null,
+  second?: IPublicationMaterial | null,
+) {
+  return (
+    JSON.stringify(normalizedMaterial(first)) ===
+    JSON.stringify(normalizedMaterial(second))
+  );
 }
 
 function articleUnavailable(): never {
@@ -387,15 +410,25 @@ export class Service {
       this.files(subjectId, article.id),
     ]);
     const widgets = await widgetService.privateWidgets(placements);
+    const privateWidgets = await Promise.all(
+      widgets.map(async ({ placement, widget }) => {
+        const material =
+          await this.subject.modules.websiteBuilder.widget.publicationMaterial(
+            placement.websiteBuilderModuleWidgetId,
+          );
+        return {
+          placementId: placement.id,
+          orderIndex: placement.orderIndex,
+          title: localized(widget.title),
+          description: localized(widget.description),
+          ...(material ? { material } : {}),
+        };
+      }),
+    );
     return {
       ...this.summary(article, linkedProductIds(access)),
       description: localized(article.description),
-      privateWidgets: widgets.map(({ placement, widget }) => ({
-        placementId: placement.id,
-        orderIndex: placement.orderIndex,
-        title: localized(widget.title),
-        description: localized(widget.description),
-      })),
+      privateWidgets,
       privateFiles: files.map(({ file, placement }) => ({
         id: file.id,
         name: file.adminTitle,
@@ -710,10 +743,33 @@ export class Service {
     return article;
   }
 
+  private async assertMaterialFiles(
+    { subjectId, articleId }: IArticleScope,
+    material: IPublicationMaterial,
+  ) {
+    const fileIds = publicationMaterialFileIds(material);
+    if (!fileIds.size) {
+      return;
+    }
+    const files = await this.files(subjectId, articleId);
+    const ownedIds = new Set(files.map(({ file }) => file.id));
+    for (const id of fileIds) {
+      if (!ownedIds.has(id)) {
+        throw new Error(
+          "Not Found error. Publication material file is unavailable",
+        );
+      }
+    }
+  }
+
   widget(scope: IArticleScope, input: IPublicationWidgetInput) {
     return this.withArticleLock(scope.articleId, async () => {
       const article = await this.privateArticle(scope);
       const service = this.blog.articlesToWebsiteBuilderModuleWidgets;
+      const widgetService = this.subject.modules.websiteBuilder.widget;
+      if (input.material) {
+        await this.assertMaterialFiles(scope, input.material);
+      }
       const placements = await service.privatePlacements(article.id);
       const slot = placements.find(
         ({ id, orderIndex }) =>
@@ -727,10 +783,31 @@ export class Service {
           sameText(saved.widget.title, input.title) &&
           sameText(saved.widget.description, input.description)
         ) {
-          return this.detail(scope.subjectId, article);
+          const currentMaterial = await widgetService.publicationMaterial(
+            slot.websiteBuilderModuleWidgetId,
+          );
+          if (sameMaterial(currentMaterial, input.material)) {
+            return this.detail(scope.subjectId, article);
+          }
         }
         throw new Error(
-          "Conflict error. Publication text position is already in use",
+          "Conflict error. Publication widget position is already in use",
+        );
+      }
+      const previous = placements.find(({ id }) => id === input.placementId);
+      if (input.placementId && !previous) {
+        throw new Error("Not Found error. Article Widget not found");
+      }
+      const previousMaterial = previous
+        ? await widgetService.publicationMaterial(
+            previous.websiteBuilderModuleWidgetId,
+          )
+        : undefined;
+      const material =
+        input.material === undefined ? previousMaterial : input.material;
+      if (!material && !input.description.en && !input.description.ru) {
+        throw new Error(
+          "Validation error. Publication widget requires text or material",
         );
       }
       const data = {
@@ -739,14 +816,23 @@ export class Service {
         title: input.title,
         description: input.description,
       };
-      if (input.placementId) {
-        await service.updatePrivateTextWidget({
-          ...data,
-          placementId: input.placementId,
-          exclusive: true,
-        });
-      } else {
-        const { placement } = await service.createPrivateTextWidget(data);
+      const { placement } = input.placementId
+        ? await service.updatePrivateTextWidget({
+            ...data,
+            placementId: input.placementId,
+            exclusive: true,
+          })
+        : await service.createPrivateTextWidget(data);
+      if (
+        input.material !== undefined &&
+        !sameMaterial(previousMaterial, input.material)
+      ) {
+        await widgetService.replacePublicationMaterial(
+          placement.websiteBuilderModuleWidgetId,
+          input.material,
+        );
+      }
+      if (!input.placementId) {
         const roles = await this.privateWidgetProductRoles(article.id);
         await this.subject.blogArticlePrivateWidgets.setPlacementRoles(
           [placement],
