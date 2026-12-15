@@ -1,3 +1,4 @@
+import { UUID_VALUE_REGEX } from "@sps/shared-utils";
 import { readDump } from "../../seeder/read-dump";
 import {
   getHttpErrorType,
@@ -119,11 +120,10 @@ export class Database<
         const targetColumns = methods.getTableColumns(reference.foreignTable);
         if (reference.columns.length !== 1) return [];
         const column = Object.keys(columns).find(
-          (name) => columns[name].name === reference.columns[0].name,
+          (name) => columns[name] === reference.columns[0],
         );
         const targetColumn = Object.keys(targetColumns).find(
-          (name) =>
-            targetColumns[name].name === reference.foreignColumns[0].name,
+          (name) => targetColumns[name] === reference.foreignColumns[0],
         );
         return column && targetColumn
           ? [
@@ -252,6 +252,16 @@ export class Database<
     try {
       if (!Object.hasOwn(this.queryColumns, field)) {
         throw new Error("Validation error. Unknown query field");
+      }
+      // Unknown static paths may reach GET /:uuid. Do not send an invalid
+      // identifier to PostgreSQL or change the contract of text primary keys.
+      if (
+        field === "id" &&
+        this.Table[field]?.columnType === "PgUUID" &&
+        typeof value === "string" &&
+        !UUID_VALUE_REGEX.test(value)
+      ) {
+        return [];
       }
       await this.trackRead({
         and: [{ column: field, method: "eq", value }],

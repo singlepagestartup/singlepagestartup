@@ -1,12 +1,13 @@
 "use client";
 
 import { usePrivateWidgetRead } from "../../private-widget-query";
+import { route as placements } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+import { route as widgets } from "@sps/website-builder/models/widget/sdk/model";
 import { route as permissions } from "@sps/rbac/models/permission/sdk/model";
 import { route as grants } from "@sps/rbac/relations/roles-to-permissions/sdk/model";
 import {
   protectedWidgetAdminPath,
   clientHost,
-  blogArticlePrivateWidgetsPath,
   blogArticlePrivateWidgetSettingsPath,
   type IArticlePrivateWidgetChange,
 } from "@sps/rbac/models/subject/sdk/model";
@@ -32,13 +33,6 @@ function requestProps(articleId: string, signal?: AbortSignal) {
     host: clientHost,
     options: { signal, headers: saturateHeaders() },
   };
-}
-
-export function blogArticlePrivateWidgets({ articleId }: IProps) {
-  return usePrivateWidgetRead(
-    blogArticlePrivateWidgetsPath(articleId),
-    (signal) => api.blogArticlePrivateWidgets(requestProps(articleId, signal)),
-  );
 }
 
 export function blogArticlePrivateWidgetSettings({ articleId }: IProps) {
@@ -72,7 +66,8 @@ export async function changeBlogArticlePrivateWidgets({
   await Promise.all(
     [
       path,
-      blogArticlePrivateWidgetsPath(articleId),
+      placements,
+      ...result.widgets.map(({ widget }) => `${widgets}/${widget.id}`),
       protectedWidgetAdminPath(),
       permissions,
       grants,

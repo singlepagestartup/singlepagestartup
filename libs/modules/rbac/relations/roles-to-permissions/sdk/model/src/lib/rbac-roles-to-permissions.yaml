@@ -10,10 +10,6 @@ allOf:
         type: string
         format: uuid
         description: Related permission id
-      condition:
-        type: string
-        description: Condition
     required:
       - roleId
       - permissionId
-      - condition

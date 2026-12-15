@@ -49,17 +49,14 @@ import {
   type IProps as IBlogModuleArticleCreateProps,
   type IResult as IBlogModuleArticleCreateResult,
 } from "./blog-module/article/create";
+import { blogArticleWidgetContent } from "./blog-module/article/widget-content";
 import {
-  blogArticlePrivateWidgets,
   blogArticlePrivateWidgetSettings,
   changeBlogArticlePrivateWidgets,
   type IProps as IArticleWidgetRead,
   type IChangeProps as IArticleWidgetChange,
 } from "./blog-module/article/private-widgets";
-import type {
-  IArticlePrivateWidgets,
-  IArticlePrivateWidgetSettings,
-} from "@sps/rbac/models/subject/sdk/model";
+import type { IArticlePrivateWidgetSettings } from "@sps/rbac/models/subject/sdk/model";
 import {
   privateFiles as blogArticlePrivateFiles,
   privateFilePlacements as blogArticlePrivateFilePlacements,
@@ -535,7 +532,6 @@ export type IProps = {
   IEcommerceModuleOfferCreateProps: IEcommerceModuleOfferCreateProps;
   IEcommerceModuleCatalogAttributeSetProps: IEcommerceModuleCatalogAttributeSetProps;
   IBlogModuleArticleCreateProps: IBlogModuleArticleCreateProps;
-  IBlogArticlePrivateWidgetsProps: IArticleWidgetRead;
   IBlogArticlePrivateWidgetSettingsProps: IArticleWidgetRead;
   IChangeBlogArticlePrivateWidgetsProps: IArticleWidgetChange;
   IBlogArticlePrivateFilesProps: IBlogArticlePrivateFilesProps;
@@ -635,7 +631,6 @@ export type IResult = {
   IPermissionDefaultsResult: IPermissionDefaultsResult;
   IHostCacheRevalidateResult: IHostCacheRevalidateResult;
   IBlogModuleArticleCreateResult: IBlogModuleArticleCreateResult;
-  IBlogArticlePrivateWidgetsResult: IArticlePrivateWidgets;
   IBlogArticlePrivateWidgetSettingsResult: IArticlePrivateWidgetSettings;
   IChangeBlogArticlePrivateWidgetsResult: IArticlePrivateWidgetSettings;
   IBlogArticlePrivateFilesResult: IBlogArticlePrivateFilesResult;
@@ -765,7 +760,7 @@ export const api = {
   permissionDefaults,
   hostCacheRevalidate,
   blogModuleArticleCreate,
-  blogArticlePrivateWidgets,
+  blogArticleWidgetContent,
   blogArticlePrivateWidgetSettings,
   changeBlogArticlePrivateWidgets,
   blogArticlePrivateFiles,

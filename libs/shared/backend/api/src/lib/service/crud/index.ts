@@ -2,10 +2,6 @@ import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import {
   FindAction,
-  PopulateAction,
-  createPopulateRegistry,
-  type IPopulateBranch,
-  type IPopulateLink,
   CountAction,
   FindByIdAction,
   CreateAction,
@@ -15,7 +11,6 @@ import {
   SeedAction,
   FindOrCreateAction,
 } from "./actions";
-import { withConsistencySnapshot } from "../../repository/database/context";
 import { DI } from "../../di/constants";
 import { type IRepository } from "../../repository/interface";
 import { IService } from "../interface";
@@ -85,42 +80,6 @@ export class Service<
   async find(props?: FindServiceProps): Promise<DTO[]> {
     const action = new FindAction(this.repository);
     return action.execute(props);
-  }
-
-  /** Only needed when both endpoints reference the same table. */
-  readonly populateParentKey?: keyof DTO & string;
-
-  protected populateTarget(
-    sourceKey: keyof DTO & string,
-    service: IPopulateLink["service"],
-    matches?: IPopulateLink["matches"],
-  ): IPopulateLink {
-    return {
-      field: sourceKey.replace(/Id$/, ""),
-      sourceKey,
-      targetKey: "id",
-      many: false,
-      service,
-      matches,
-    };
-  }
-
-  populateLinks(): IPopulateLink[] {
-    return this.appAssembly.getOrCreate(createPopulateRegistry).links(this);
-  }
-
-  readPopulateRows(props: FindServiceProps) {
-    return this.find(props);
-  }
-
-  async populate<Fields extends object = Record<string, unknown>>(
-    props: FindServiceProps = {},
-    branch?: IPopulateBranch,
-  ): Promise<(DTO & Fields)[]> {
-    return withConsistencySnapshot(async () => {
-      const rows = await new PopulateAction().execute(this, props, branch);
-      return rows as (DTO & Fields)[];
-    });
   }
 
   async count(props?: FindServiceProps): Promise<number> {

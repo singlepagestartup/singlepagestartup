@@ -1,10 +1,10 @@
 /**
- * BDD Suite: REST controller read routes.
+ * BDD Suite: REST controller count route.
  *
  * Given: shared REST controllers register generic model routes.
- * When: a controller binds its collection and item routes.
- * Then: static reads precede item lookups, only operators can populate records,
- *       and no dump route is exposed over HTTP.
+ * When: default routes are bound or the count handler executes.
+ * Then: GET /count is registered before parameterized item routes and returns
+ *       numeric data, and no dump route is exposed over HTTP at all.
  */
 
 import { Composer, type Context, type NextFunction } from "grammy";
@@ -12,17 +12,11 @@ import { Controller } from ".";
 import { Handler as CountHandler } from "./handler/count";
 import { type IController } from "../interface";
 import { Hono } from "hono";
-import {
-  PRIVATE_RESPONSE_CONTEXT_KEY,
-  RBAC_PRIVILEGED_CONTEXT_KEY,
-} from "@sps/shared-utils";
-import { ParseQueryMiddleware } from "../../middleware";
 import type { IFilter } from "../../query-builder/filters";
 
 const createService = () =>
   ({
     find: jest.fn(),
-    populate: jest.fn(),
     count: jest.fn(),
     findById: jest.fn(),
     create: jest.fn(),
@@ -46,142 +40,21 @@ const findRoute = (controller: Controller<any>, path: string) => {
   });
 };
 
-function mountReads(controller: Controller<any>, operator = false) {
-  const app = new Hono<{
-    Variables: {
-      [RBAC_PRIVILEGED_CONTEXT_KEY]?: boolean;
-      [PRIVATE_RESPONSE_CONTEXT_KEY]?: boolean;
-    };
-  }>();
-  const observeResponse = jest.fn();
-  app.use(async (c, next) => {
-    if (operator) {
-      c.set(RBAC_PRIVILEGED_CONTEXT_KEY, true);
-    }
-    await next();
-    observeResponse(c.get(PRIVATE_RESPONSE_CONTEXT_KEY));
-  });
-  app.use(new ParseQueryMiddleware().init());
-  for (const route of controller.httpRoutes) {
-    if (route.method === "GET") {
-      app.get(route.path, route.handler);
-    }
-  }
-  return { app, observeResponse };
-}
-
 describe("REST Controller", () => {
-  it("passes only find parameters to populate and preserves the filtered graph", async () => {
+  it("only sends identifiers and order for an opt-in metadata list", async () => {
     const service = createService();
-    const rows = [
-      { id: "article", placements: [{ id: "link", widget: { id: "text" } }] },
-    ];
-    service.populate.mockResolvedValue(rows);
-    const { app, observeResponse } = mountReads(new Controller(service), true);
-    const filters = { and: [{ column: "slug", method: "eq", value: "news" }] };
-    const orderBy = { and: [{ column: "createdAt", method: "desc" }] };
-    const query = new URLSearchParams({
-      "filters[and]": JSON.stringify(filters.and),
-      "orderBy[and]": JSON.stringify(orderBy.and),
-      limit: "10",
-      offset: "2",
-      populate: "ignored",
-    });
-
-    const response = await app.request(`/populate?${query}`);
-
-    expect(response.status).toBe(200);
-    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(observeResponse).toHaveBeenCalledWith(true);
-    expect(await response.json()).toEqual({ data: rows });
-    expect(service.populate).toHaveBeenCalledWith({
-      params: { filters, orderBy, limit: "10", offset: "2" },
+    service.findMetadata = jest
+      .fn()
+      .mockResolvedValue([{ id: "link", orderIndex: 1, title: "hidden" }]);
+    const controller = new Controller(service);
+    const app = new Hono();
+    app.get("/", findRoute(controller, "/")!.handler);
+    const response = await app.request("/");
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
+    expect(await response.json()).toEqual({
+      data: [{ id: "link", orderIndex: 1 }],
     });
     expect(service.find).not.toHaveBeenCalled();
-    expect(service.findById).not.toHaveBeenCalled();
-  });
-
-  it.each(["GET", "HEAD"])(
-    "refuses %s /populate without a verified operator even when the request reaches the route",
-    async (method) => {
-      const service = createService();
-      const { app } = mountReads(new Controller(service));
-
-      const response = await app.request("/populate", {
-        method,
-        headers: {
-          Authorization: "Bearer member",
-          "X-RBAC-SECRET-KEY": "unverified",
-          [RBAC_PRIVILEGED_CONTEXT_KEY]: "true",
-        },
-      });
-
-      expect(response.status).toBe(403);
-      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-      expect(service.populate).not.toHaveBeenCalled();
-      expect(service.findById).not.toHaveBeenCalled();
-      expect(service.find).not.toHaveBeenCalled();
-    },
-  );
-
-  it("does not fall back to a flat read when populate is unavailable", async () => {
-    const service = createService();
-    service.populate = undefined;
-    const { app } = mountReads(new Controller(service), true);
-
-    const response = await app.request("/populate");
-
-    expect(response.status).toBe(404);
-    expect(service.findById).not.toHaveBeenCalled();
-    expect(service.find).not.toHaveBeenCalled();
-  });
-
-  it("returns a validation error when traversal exceeds its limit", async () => {
-    const service = createService();
-    service.populate.mockRejectedValue(
-      new Error("Validation error. Populate row limit exceeded"),
-    );
-    const { app } = mountReads(new Controller(service), true);
-
-    const response = await app.request("/populate");
-
-    expect(response.status).toBe(400);
-    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(service.find).not.toHaveBeenCalled();
-  });
-
-  it("keeps populate before item lookups when a controller replaces find", async () => {
-    const service = createService();
-    service.populate.mockResolvedValue([]);
-    const controller = new CustomController(service, [
-      { method: "GET", path: "/", handler: (c) => c.text("custom") },
-      { method: "GET", path: "/:uuid", handler: (c) => c.text("item") },
-    ]);
-    const { app } = mountReads(controller, true);
-
-    const collection = await app.request("/");
-    const populated = await app.request("/populate");
-    const item = await app.request("/record");
-
-    expect(await collection.text()).toBe("custom");
-    expect(await populated.json()).toEqual({ data: [] });
-    expect(await item.text()).toBe("item");
-  });
-
-  it("keeps administrative collections closed and registers inherited populate once", () => {
-    const service = createService();
-    const restricted = new CustomController(service, [
-      { method: "GET", path: "/admin-records", handler: jest.fn() },
-    ]);
-    const extended = new CustomController(service, [
-      ...restricted.httpRoutes,
-      ...new Controller(service).httpRoutes,
-    ]);
-
-    expect(findRoute(restricted, "/populate")).toBeUndefined();
-    expect(
-      extended.httpRoutes.filter((r) => r.path === "/populate"),
-    ).toHaveLength(1);
   });
 
   it("applies operator-only exclusions before finding, counting or loading a registry record", async () => {

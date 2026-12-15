@@ -5,6 +5,4 @@ import { Table } from "@sps/billing/relations/transactions-to-transactions/backe
 
 @injectable()
 @injectFromBase()
-export class Service extends CRUDService<typeof Table.$inferSelect> {
-  override readonly populateParentKey = "sourceTransactionId" as const;
-}
+export class Service extends CRUDService<typeof Table.$inferSelect> {}

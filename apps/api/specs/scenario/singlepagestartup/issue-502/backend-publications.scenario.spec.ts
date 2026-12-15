@@ -22,7 +22,6 @@ import {
   publicationWorkspacePath,
   publicationsPath,
   protectedFileContentPath,
-  blogArticlePrivateWidgetsPath,
   articlePrivateFilePlacementsPath,
 } from "@sps/rbac/models/subject/sdk/model";
 import { route as filePlacementsRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
@@ -258,14 +257,27 @@ it("isolates managed publication reads, edits and private bytes across accounts 
       .status,
   ).toBe(404);
   const detail = publicationWorkspacePath(scope);
-  const widgets = blogArticlePrivateWidgetsPath(publication.id);
+  const widgetUrl = async (placementId: string) => {
+    const link =
+      host +
+      "/api/blog/articles-to-website-builder-module-widgets/" +
+      placementId;
+    const placement = await fetch(link, creator.options);
+    expect(placement.status).toBe(200);
+    expect(placement.headers.get("cache-control")).toContain("no-store");
+    expect((await fetch(link, other.options)).status).toBe(403);
+    const { data } = await placement.json();
+    expect(data.articleId).toBe(publication.id);
+    return "/api/website-builder/widgets/" + data.websiteBuilderModuleWidgetId;
+  };
+  const widgets = await widgetUrl(first.privateWidgets[0].placementId);
   for (const url of [detail, widgets]) {
     const own = await fetch(host + url, creator.options);
     expect(own.headers.get("cache-control")).toBe("private, no-store");
     expect(await own.text()).toContain(marker);
     for (const headers of [undefined, other.options.headers]) {
       const denied = await fetch(host + url, { headers });
-      expect(denied.status).toBe(headers && url === widgets ? 200 : 401);
+      expect(denied.status).toBe(headers && url === widgets ? 403 : 401);
       expect(denied.headers.get("cache-control")).toBe("private, no-store");
       expect(await denied.text()).not.toContain(marker);
     }
@@ -389,7 +401,10 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     expect(changed.privateWidgets).toEqual(kept.privateWidgets.slice(1));
     expect(changed.privateFiles).toEqual(uploaded.privateFiles);
   }
-  for (const url of [detail, widgets]) {
+  for (const url of [
+    detail,
+    await widgetUrl(kept.privateWidgets[1].placementId),
+  ]) {
     const response = await fetch(host + url, creator.options);
     expect(response.status).toBe(200);
     const payload = await response.text();
@@ -399,7 +414,8 @@ it("isolates managed publication reads, edits and private bytes across accounts 
   const orphan = await fetch(
     host + "/api/website-builder/widgets/" + unlinked.id,
   );
-  expect(orphan.status).toBe(404);
+  expect(orphan.status).toBe(401);
+  expect((await fetch(host + widgets, creator.options)).status).toBe(403);
   expect(await orphan.text()).not.toContain(marker);
 });
 

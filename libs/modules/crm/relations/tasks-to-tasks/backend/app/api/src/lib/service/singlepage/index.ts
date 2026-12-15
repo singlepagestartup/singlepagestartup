@@ -5,6 +5,4 @@ import { Table } from "@sps/crm/relations/tasks-to-tasks/backend/repository/data
 
 @injectable()
 @injectFromBase()
-export class Service extends CRUDService<typeof Table.$inferSelect> {
-  override readonly populateParentKey = "taskId" as const;
-}
+export class Service extends CRUDService<typeof Table.$inferSelect> {}

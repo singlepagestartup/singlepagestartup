@@ -161,7 +161,7 @@ function inspectionQuery(tables: INaturalKeyRepairTableNames) {
         relation.id,
         relation.re_id,
         permission_canonical.canonical_id AS pn_id,
-        relation.condition
+        to_jsonb(relation)->>'condition' AS condition
       FROM ${quoted.rolesToPermissions} relation
       INNER JOIN permission_canonical
         ON permission_canonical.id = relation.pn_id
@@ -250,6 +250,19 @@ async function applyRepair(
   if (before.rolePermissionConditionConflicts > 0) {
     throw new Error(
       `Data integrity error. RBAC natural-key repair found ${before.rolePermissionConditionConflicts} role-permission groups with conflicting authorization conditions.`,
+    );
+  }
+
+  // Older installations can have conditions that would become unconditional
+  // grants on upgrade. Never drop one implicitly, even on a unique grant.
+  const legacy = await sql.unsafe(`
+    SELECT 1 FROM ${quoted.rolesToPermissions} relation
+    WHERE NULLIF(to_jsonb(relation)->>'condition', '') IS NOT NULL
+    LIMIT 1
+  `);
+  if (legacy.length) {
+    throw new Error(
+      "Data integrity error. Resolve conditional role grants before upgrading",
     );
   }
 

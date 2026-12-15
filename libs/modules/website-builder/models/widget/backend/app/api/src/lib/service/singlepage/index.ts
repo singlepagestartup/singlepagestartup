@@ -12,8 +12,8 @@ import type { Repository } from "../../repository";
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   declare repository: Repository;
 
-  findProtectedByIds(ids: string[], limit?: number) {
-    return this.repository.findProtectedByIds(ids, limit);
+  findProtectedByIds(ids: string[]) {
+    return this.repository.findProtectedByIds(ids);
   }
 
   listProtectedText(props: { search?: string; offset: number; limit: number }) {

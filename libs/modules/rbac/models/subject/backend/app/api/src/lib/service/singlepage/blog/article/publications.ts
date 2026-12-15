@@ -10,10 +10,7 @@ import {
   type IModel as IAccessProduct,
 } from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
 import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
-import {
-  blogArticlePrivateWidgetsPath,
-  protectedFileContentPath,
-} from "@sps/rbac/models/subject/sdk/model";
+import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model";
 import type {
   IPublicationCreateInput,
   IPublicationDetail,
@@ -217,39 +214,55 @@ export class Service {
     if (!props.shared) {
       return false;
     }
+    const roles = await this.readProductRoles(props.owner, props.articleId);
+    return this.subject.protectedContent.hasGrant(
+      props.readerId,
+      props.path,
+      props.method,
+      [...roles],
+    );
+  }
+
+  private async readProductRoles(owner: IProfileScope, articleId: string) {
     try {
-      const links = await this.accessProducts(props.articleId);
+      const links = await this.accessProducts(articleId);
       const roles = await this.subject.authorPublicationProducts.resolveRoles(
-        props.owner,
+        owner,
         linkedProductIds(links),
       );
-      const granted = await this.subject.protectedContent.hasGrant(
-        props.readerId,
-        props.path,
-        props.method,
-        true,
-        [...roles.values()],
-      );
-      return granted;
+      return new Set(roles.values());
     } catch (error) {
       if ([403, 404, 409].includes(getHttpErrorType(error).status)) {
-        return false;
+        return new Set<string>();
       }
       throw error;
     }
   }
 
-  async privateArticleAccess(subjectId: string, articleId: string) {
+  async privateWidgetProductRoles(articleId: string) {
     const owner = await this.publicationOwner(articleId);
-    if (!owner) return false;
-    return this.readGrant({
-      owner,
-      articleId,
-      readerId: subjectId,
-      path: blogArticlePrivateWidgetsPath(articleId),
-      method: "GET",
-      shared: true,
-    });
+    if (!owner) {
+      return new Set<string>();
+    }
+    return this.readProductRoles(owner, articleId);
+  }
+
+  async privateWidgetAccess(
+    subjectId: string,
+    articleId: string,
+    paths: readonly string[],
+  ) {
+    const owner = await this.publicationOwner(articleId);
+    if (!owner) {
+      return false;
+    }
+    if (subjectId === owner.subjectId) {
+      return this.isActiveOwner(owner);
+    }
+    const roles = await this.readProductRoles(owner, articleId);
+    return this.subject.protectedContent.hasGrants(subjectId, paths, "GET", [
+      ...roles,
+    ]);
   }
 
   async privateFileAccess(
@@ -504,21 +517,14 @@ export class Service {
         variant: publicationAccessProductVariant,
       },
     });
-    await this.changeRole(articleId, fileIds, roleId, true);
+    await this.changeFileRole(fileIds, roleId, true);
   }
 
-  private async changeRole(
-    articleId: string,
+  private async changeFileRole(
     fileIds: string[],
     roleId: string,
     grant: boolean,
   ) {
-    await this.subject.protectedContent.setRole(
-      blogArticlePrivateWidgetsPath(articleId),
-      ["GET"],
-      roleId,
-      grant,
-    );
     for (const fileId of fileIds) {
       await this.subject.protectedContent.setRole(
         protectedFileContentPath("me", fileId),
@@ -618,6 +624,7 @@ export class Service {
     return this.withArticleLock(scope.articleId, async () => {
       const article = await this.managedArticle(scope);
       const widgetService = this.blog.articlesToWebsiteBuilderModuleWidgets;
+      const widgetGrants = this.subject.blogArticlePrivateWidgets;
       const [access, placements, files] = await Promise.all([
         this.accessProducts(article.id),
         widgetService.privatePlacements(article.id),
@@ -649,8 +656,9 @@ export class Service {
           await this.subject.authorPublicationProducts.revocationRoles(
             removedProductIds,
           );
+        await widgetGrants.setPlacementRoles(placements, removedRoles, false);
         for (const roleId of removedRoles) {
-          await this.changeRole(article.id, fileIds, roleId, false);
+          await this.changeFileRole(fileIds, roleId, false);
         }
         const linksByProduct = groupBy(
           access,
@@ -664,19 +672,26 @@ export class Service {
             });
           }
         }
+        const addedRoleIds: string[] = [];
         for (const [productId, roleId] of roles) {
           if (!linksByProduct.has(productId)) {
             await this.attachProduct(article.id, fileIds, productId, roleId);
+            addedRoleIds.push(roleId);
           }
         }
+        await widgetGrants.setPlacementRoles(placements, addedRoleIds, true);
       }
       if (input.removedPlacementIds?.length) {
         const requestedIds = new Set(input.removedPlacementIds);
-        const placementIds = placements
-          .filter(({ id }) => requestedIds.has(id))
-          .map(({ id }) => id);
-        if (placementIds.length) {
-          await widgetService.removePrivatePlacements(article.id, placementIds);
+        const removedPlacements = placements.filter(({ id }) =>
+          requestedIds.has(id),
+        );
+        if (removedPlacements.length) {
+          await widgetGrants.revokePlacementGrants(removedPlacements);
+          await widgetService.removePrivatePlacements(
+            article.id,
+            removedPlacements.map(({ id }) => id),
+          );
         }
       }
       const updated = await this.blog.article.update({
@@ -731,7 +746,13 @@ export class Service {
           exclusive: true,
         });
       } else {
-        await service.createPrivateTextWidget(data);
+        const { placement } = await service.createPrivateTextWidget(data);
+        const roles = await this.privateWidgetProductRoles(article.id);
+        await this.subject.blogArticlePrivateWidgets.setPlacementRoles(
+          [placement],
+          roles,
+          true,
+        );
       }
       return this.detail(scope.subjectId, article);
     });

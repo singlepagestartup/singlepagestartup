@@ -22,7 +22,7 @@ export interface IModuleChildApp extends Pick<
   IDefaultApp,
   "hono" | "describeRoutes" | "dump" | "seed"
 > {
-  prepare?(route?: string): Promise<IModuleChildApp>;
+  prepare?(): Promise<IModuleChildApp>;
 }
 
 export interface IModuleApps {

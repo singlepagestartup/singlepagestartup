@@ -45,11 +45,6 @@ export const publicationRoutes: IRouteRule[] = [
 export const controllerGuardedRoutes: IRouteRule[] = [
   {
     regexPath:
-      /^\/api\/rbac\/subjects\/me\/blog-module\/articles\/[0-9a-f-]+\/private-widgets\/?$/i,
-    methods: ["GET", "HEAD"],
-  },
-  {
-    regexPath:
       /^\/api\/rbac\/subjects\/[0-9a-f-]+\/social-module\/profiles\/[0-9a-f-]+\/chats\/[0-9a-f-]+\/threads\/[0-9a-f-]+\/presence\/?$/i,
     methods: ["GET"],
   },

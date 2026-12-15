@@ -80,11 +80,7 @@ export class Service {
         },
       },
     });
-    const granted = new Set(
-      grants
-        .filter(({ condition }) => !condition)
-        .map(({ permissionId }) => permissionId),
-    );
+    const granted = new Set(grants.map(({ permissionId }) => permissionId));
     const paths = new Set(
       permissions.filter(({ id }) => granted.has(id)).map(({ path }) => path),
     );

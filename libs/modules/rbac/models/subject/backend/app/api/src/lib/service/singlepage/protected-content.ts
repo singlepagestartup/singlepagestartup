@@ -31,82 +31,80 @@ export class Service {
     subjectId: string,
     path: string,
     method: string,
-    shared = false,
+    requiredRoles?: string | readonly string[],
+  ) {
+    return this.hasGrants(subjectId, [path], method, requiredRoles);
+  }
+
+  async hasGrants(
+    subjectId: string,
+    paths: readonly string[],
+    method: string,
     requiredRoles?: string | readonly string[],
   ) {
     const roleIds =
       typeof requiredRoles === "string" ? [requiredRoles] : requiredRoles;
-    if (roleIds?.length === 0) {
+    if (paths.length === 0 || roleIds?.length === 0) {
       return false;
     }
 
-    const permission = await this.subject.module.role.module.permission.find({
+    const { permissions, links } = await this.grants(paths, [method]);
+    if (!links.length) {
+      return false;
+    }
+
+    const grants = await this.subject.module.subjectsToRoles.find({
       params: {
         filters: {
           and: [
-            { column: "type", method: "eq", value: "HTTP" },
-            { column: "method", method: "eq", value: method },
-            { column: "path", method: "eq", value: path },
+            { column: "subjectId", method: "eq", value: subjectId },
+            ...(roleIds
+              ? [
+                  {
+                    column: "roleId",
+                    method: "inArray" as const,
+                    value: [...roleIds],
+                  },
+                ]
+              : []),
           ],
         },
       },
     });
-    if (!permission.length) {
-      return false;
-    }
-
-    const [links, grants] = await Promise.all([
-      this.subject.module.role.module.rolesToPermissions.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "permissionId",
-                method: "inArray",
-                value: permission.map((entry) => entry.id),
-              },
-            ],
-          },
-        },
-      }),
-      this.subject.module.subjectsToRoles.find({
-        params: {
-          filters: {
-            and: [
-              { column: "subjectId", method: "eq", value: subjectId },
-              ...(roleIds
-                ? [
-                    {
-                      column: "roleId",
-                      method: "inArray" as const,
-                      value: [...roleIds],
-                    },
-                  ]
-                : []),
-            ],
-          },
-        },
-      }),
-    ]);
     const roles = new Set(grants.map((entry) => entry.roleId));
-    // A project-specific condition needs an evaluator in Startup. Never
-    // interpret an unknown condition as unconditional access to protected content.
-    return links.some(
-      (entry) =>
-        roles.has(entry.roleId) &&
-        (!roleIds || roleIds.includes(entry.roleId)) &&
-        (!shared || !entry.condition),
+    const pathByPermission = new Map(
+      permissions.map(({ id, path }) => [id, path]),
+    );
+    const pathsByRole = new Map<string, Set<string>>();
+    for (const { roleId, permissionId } of links) {
+      const path = pathByPermission.get(permissionId);
+      if (
+        !path ||
+        !roles.has(roleId) ||
+        (roleIds && !roleIds.includes(roleId))
+      ) {
+        continue;
+      }
+      const grantedPaths = pathsByRole.get(roleId) ?? new Set<string>();
+      grantedPaths.add(path);
+      pathsByRole.set(roleId, grantedPaths);
+    }
+    return [...pathsByRole.values()].some((grantedPaths) =>
+      paths.every((path) => grantedPaths.has(path)),
     );
   }
 
-  async grants(paths: string[], methods: readonly ("GET" | "HEAD")[]) {
+  async grants(paths: readonly string[], methods: readonly string[]) {
     const { permission, rolesToPermissions } = this.subject.module.role.module;
+    if (paths.length === 0) {
+      return { permissions: [], links: [] };
+    }
     const permissions = await permission.find({
       params: {
         filters: {
           and: [
             { column: "type", method: "eq", value: "HTTP" },
-            { column: "path", method: "inArray", value: paths },
+            { column: "path", method: "inArray", value: [...paths] },
             { column: "method", method: "inArray", value: [...methods] },
           ],
         },
@@ -139,14 +137,10 @@ export class Service {
     const { permission, rolesToPermissions } = this.subject.module.role.module;
     const { permissions, links } = await this.grants([path], methods);
     const current = links.filter((link) => link.roleId === roleId);
-    if (current.some((link) => link.condition)) {
-      throw new Error(
-        "Conflict error. Conditional access must be managed in RBAC",
-      );
-    }
     if (!grant) {
-      for (const link of current)
+      for (const link of current) {
         await rolesToPermissions.delete({ id: link.id });
+      }
       return;
     }
     for (const method of methods) {

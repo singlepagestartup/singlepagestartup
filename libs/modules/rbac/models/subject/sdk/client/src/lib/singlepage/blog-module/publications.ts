@@ -4,10 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { route as articles } from "@sps/blog/models/article/sdk/model";
 import { route as articleProducts } from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
 import { route as articleFiles } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
+import { route as articleWidgets } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import { route as products } from "@sps/ecommerce/models/product/sdk/model";
+import { route as widgets } from "@sps/website-builder/models/widget/sdk/model";
 import {
   clientHost,
-  blogArticlePrivateWidgetsPath,
   protectedWidgetAdminPath,
   publicationProductsPath,
   publicationWorkspacePath,
@@ -185,7 +186,8 @@ async function changeArticle(
     articles,
     articleProducts,
     articleFiles,
-    blogArticlePrivateWidgetsPath(id),
+    articleWidgets,
+    widgets,
     protectedWidgetAdminPath(),
   ]);
   return detail;

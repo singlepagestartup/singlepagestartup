@@ -1,10 +1,11 @@
 "use client";
 
+import { route as placements } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+import { route as widgets } from "@sps/website-builder/models/widget/sdk/model";
 import {
   clientHost,
   protectedWidgetAdminPath,
   blogArticlePrivateWidgetSettingsPath,
-  blogArticlePrivateWidgetsPath,
   type IProtectedWidgetAdminQuery,
   type IProtectedWidgetAdminUpdate,
 } from "@sps/rbac/models/subject/sdk/model";
@@ -63,10 +64,13 @@ export async function updateProtectedWidgetAdmin(props: {
     });
   if (queryClient.getQueryState(queryKey))
     queryClient.setQueryData(queryKey, result);
-  const routes = new Set([protectedWidgetAdminPath()]);
+  const routes = new Set([
+    protectedWidgetAdminPath(),
+    placements,
+    `${widgets}/${props.widgetId}`,
+  ]);
   for (const { articleId } of result.placements) {
     routes.add(blogArticlePrivateWidgetSettingsPath(articleId));
-    routes.add(blogArticlePrivateWidgetsPath(articleId));
   }
   await Promise.all(
     [...routes].map((route) => invalidateRouteQueries(queryClient, route)),

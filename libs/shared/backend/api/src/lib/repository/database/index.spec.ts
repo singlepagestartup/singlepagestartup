@@ -20,12 +20,30 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   PgDialect,
+  uuid,
   integer,
   pgTable,
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
 import { z } from "zod";
+
+it("returns no rows for an invalid UUID path before querying PostgreSQL", async () => {
+  const Table = pgTable("uuid_only", { id: uuid("id").primaryKey() });
+  const repository = {
+    Table,
+    queryColumns: { id: Table.id },
+    trackRead: jest.fn(),
+  };
+  await expect(
+    Database.prototype.findByField.call(
+      repository as any,
+      "id",
+      "unknown-operation",
+    ),
+  ).resolves.toEqual([]);
+  expect(repository.trackRead).not.toHaveBeenCalled();
+});
 
 const CountTestTable = pgTable("count_test", {
   id: text("id"),

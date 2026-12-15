@@ -13,8 +13,11 @@ export interface IService<DTO extends Record<string, unknown>> {
    * REST boundary reads the model configuration through it (issue #270).
    */
   repository?: IRepository;
+  /** A collection may expose only the identifiers needed by its item readers. */
+  findMetadata?: (
+    props: FindServiceProps,
+  ) => Promise<Array<{ id: string; orderIndex?: number }> | undefined>;
   find: (props?: FindServiceProps) => Promise<DTO[]>;
-  populate?: (props?: FindServiceProps) => Promise<DTO[]>;
   count: (props?: FindServiceProps) => Promise<number>;
   findById: (props: { id: string }) => Promise<DTO | null>;
   create: (props: { data: DTO }) => Promise<DTO | null>;

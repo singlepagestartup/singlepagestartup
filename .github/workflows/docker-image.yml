@@ -163,7 +163,8 @@ jobs:
             echo "tags<<EOF"
             for repo in "${unique_repos[@]}"; do
               echo "$DOCKER_HUB_URL/$repo:${IMAGE_TAG}"
-              if [ "${{ inputs.PRERELEASE }}" = "false" ]; then
+              # A staging build must not promote an unverified image to latest.
+              if [[ "${{ inputs.PRERELEASE }}" == "false" && "$IMAGE_TAG" != stage-* ]]; then
                 echo "$DOCKER_HUB_URL/$repo:latest"
               fi
             done

@@ -21,6 +21,15 @@ export class Handler<
     next: Next,
   ): Promise<Response> {
     try {
+      const metadata = await this.service.findMetadata?.({
+        params: c.var.parsedQuery,
+      });
+      if (metadata !== undefined) {
+        c.header("Cache-Control", "private, no-store");
+        return c.json({
+          data: metadata.map(({ id, orderIndex }) => ({ id, orderIndex })),
+        });
+      }
       const data = await this.service.find({
         params: c.var.parsedQuery,
       });

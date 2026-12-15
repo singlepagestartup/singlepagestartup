@@ -31,7 +31,8 @@ In Admin V2, open **Website Builder → Widget → Protected** to find a block b
 title or UUID. The editor shows its Article IDs and lets administrators
 update the title and rich text, including for blocks without a placement.
 The Host supplies the [Subject editor](../../../rbac/models/subject/README.md#protected-widget-administration)
-through a slot. The ordinary Widget API always keeps its public scope.
+through a slot. Collections retain their public scope. On a direct GET by ID,
+the API delegates protected records to Subject for a fresh access check.
 
 This protection covers the text stored on the Widget. Referenced resources
 keep their own access rules. Use private File Storage for video and downloads.

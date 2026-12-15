@@ -3,7 +3,7 @@ import { injectFromBase, injectable } from "inversify";
 import { DatabaseRepository, type ISeedResult } from "@sps/shared-backend-api";
 import { Table } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 
 type TPlacementScope = "public" | "private" | "all";
 
@@ -27,10 +27,37 @@ export class Repository extends DatabaseRepository<typeof Table> {
     }
   }
 
-  privatePlacements(articleId: string, limit?: number) {
+  async privatePlacementById(id: string) {
+    const [row] = await this.withScope("private").find({
+      params: {
+        filters: { and: [{ column: "id", method: "eq", value: id }] },
+        limit: 1,
+      },
+    });
+    return row;
+  }
+
+  async privateMetadata(articleId: string, limit?: number, offset?: number) {
+    await this.trackRead({
+      and: [{ column: "articleId", method: "eq", value: articleId }],
+    });
+    return this.db
+      .select({ id: Table.id, orderIndex: Table.orderIndex })
+      .from(Table)
+      .where(
+        and(
+          eq(Table.articleId, articleId),
+          eq(Table.variant, privateArticleWidgetPlacementVariant),
+        ),
+      )
+      .orderBy(asc(Table.orderIndex), asc(Table.id))
+      .limit(Number(limit))
+      .offset(Number(offset));
+  }
+
+  privatePlacements(articleId: string) {
     return this.withScope("private").find({
       params: {
-        limit,
         filters: {
           and: [{ column: "articleId", method: "eq", value: articleId }],
         },

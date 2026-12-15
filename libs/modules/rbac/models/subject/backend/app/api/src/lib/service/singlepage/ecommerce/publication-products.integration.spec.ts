@@ -292,13 +292,17 @@ it("creates independent paid audiences and applies the catalogue's price and int
             orderIndex: 0,
           },
         );
-        const read = () =>
-          subject.blogArticlePrivateWidgets.read(
+        const [placement] =
+          await subject.modules.blog.articlesToWebsiteBuilderModuleWidgets.privatePlacements(
             article.id,
+          );
+        const read = () =>
+          subject.blogArticlePrivateWidgets.readProtectedWidget(
+            placement.websiteBuilderModuleWidgetId,
             otherScope.subjectId,
           );
         // The second purchase must remain locked even after the first one succeeds.
-        expect(await read()).toEqual({ locked: true, widgets: [] });
+        await expect(read()).rejects.toThrow(/Permission|Not Found/);
         const { orderId } = await subject.ecommerceModuleOrderCreate({
           subjectId: otherScope.subjectId,
           productId: product.productId,
@@ -349,10 +353,7 @@ it("creates independent paid audiences and applies the catalogue's price and int
           },
         ]);
         const unlocked = await read();
-        expect(unlocked.locked).toBe(false);
-        expect(unlocked.widgets[0]?.widget.description?.en).toContain(
-          "Paid continuation",
-        );
+        expect(unlocked?.description?.en).toContain("Paid continuation");
       }
       expect(
         await billing.walletsToCurrencies.total(revenueWallet.id, currency.id),

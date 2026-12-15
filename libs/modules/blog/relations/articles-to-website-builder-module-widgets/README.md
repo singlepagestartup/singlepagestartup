@@ -46,10 +46,10 @@ other placements and private files intact.
 
 The Article operation creates the protected Widget and its private placement
 in one transaction. Blog excludes `private` placements from ordinary queries
-and dumps. Standard seeds skip private placements. Subject locates the private
-placements for the Article and checks reader access before loading their
-`content-protected-rich` Widgets. The protected renderer receives each
-placement and its Widget as props.
+and dumps. Standard seeds skip private placements. Finding placements with
+both an exact Article ID and the private variant returns only `id` and
+`orderIndex`. The Subject client requests the placement and its Widget
+separately by ID. The API checks the current reader on each detail request.
 
 Before upgrading an older installation, check that every `private` placement
 points to a `content-protected-rich` Widget. Reconcile mismatches under the

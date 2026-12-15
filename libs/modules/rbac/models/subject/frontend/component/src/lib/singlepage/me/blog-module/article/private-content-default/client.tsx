@@ -3,6 +3,7 @@ import "client-only";
 
 import { memo, useCallback } from "react";
 import { useQueries } from "@tanstack/react-query";
+import { QueryScopeProvider } from "@sps/shared-frontend-client-api";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
 import { privatePublicationArticleVariant } from "@sps/blog/models/article/sdk/model";
@@ -48,7 +49,7 @@ export default function Client(props: IComponentProps) {
       {({ data, authenticated }) =>
         data && authenticated ? (
           <ArticleFiles
-            key={data.id}
+            key={`${data.id}:${articleId}`}
             language={language}
             managed={managed}
             articleId={articleId}
@@ -122,12 +123,17 @@ function ArticleFiles(props: IArticleFilesProps) {
       error={error}
       files={files}
       widgets={
-        <ArticleWidgets
-          managed={props.managed}
-          articleId={props.articleId}
-          language={props.language}
-          showLocked={!files.length && !loading}
-        />
+        <QueryScopeProvider
+          scopeKey={`article-widgets:${props.articleId}:${props.subjectId}`}
+        >
+          <ArticleWidgets
+            managed={props.managed}
+            articleId={props.articleId}
+            subjectId={props.subjectId}
+            language={props.language}
+            showLocked={!files.length && !loading}
+          />
+        </QueryScopeProvider>
       }
     />
   );
@@ -166,6 +172,7 @@ const AuthorizedFile = memo(function AuthorizedFile(
 interface IArticleWidgetsProps {
   managed: boolean;
   articleId: string;
+  subjectId: string;
   language: string;
   showLocked: boolean;
 }
@@ -298,64 +305,56 @@ function LockedContent({
 function ArticleWidgets({
   managed,
   articleId,
+  subjectId,
   language,
   showLocked,
 }: IArticleWidgetsProps) {
-  const blocks = api.blogArticlePrivateWidgets({ articleId });
-  if (blocks.isPending) {
-    return (
-      <p role="status">
-        {language === "ru" ? "Проверяем доступ…" : "Checking access…"}
-      </p>
-    );
-  }
-  if (blocks.isError) {
-    const status =
-      blocks.error && "status" in blocks.error
-        ? blocks.error.status
-        : undefined;
-    if (status === 401 || status === 403 || status === 404)
-      return showLocked ? (
+  const { blocks, denied, loading, error, retry } =
+    api.blogArticleWidgetContent({
+      articleId,
+      subjectId,
+    });
+  return (
+    <>
+      {blocks.map(({ placement, widget }) => (
+        <BlogModuleArticlesToWebsiteBuilderModuleWidgets
+          key={placement.id}
+          variant="private"
+          isServer={false}
+          language={language}
+          dataSource="props"
+          data={placement}
+        >
+          <WebsiteBuilderModuleWidget
+            isServer={false}
+            variant="content-protected-rich"
+            language={language}
+            dataSource="props"
+            data={widget}
+          />
+        </BlogModuleArticlesToWebsiteBuilderModuleWidgets>
+      ))}
+      {loading && (
+        <p role="status">
+          {language === "ru" ? "Проверяем доступ…" : "Checking access…"}
+        </p>
+      )}
+      {error && (
+        <BlogModuleArticle
+          isServer={false}
+          variant="private-content-default"
+          language={language}
+          access="error"
+          onRetry={() => void retry()}
+        />
+      )}
+      {(denied || (showLocked && !loading && !error && !blocks.length)) && (
         <LockedContent
           articleId={articleId}
           language={language}
           managed={managed}
         />
-      ) : null;
-    return (
-      <BlogModuleArticle
-        isServer={false}
-        variant="private-content-default"
-        language={language}
-        access="error"
-        onRetry={() => void blocks.refetch()}
-      />
-    );
-  }
-  if (blocks.data.locked || !blocks.data.widgets.length)
-    return blocks.data.locked || showLocked ? (
-      <LockedContent
-        articleId={articleId}
-        language={language}
-        managed={managed}
-      />
-    ) : null;
-  return blocks.data.widgets.map(({ placement, widget }) => (
-    <BlogModuleArticlesToWebsiteBuilderModuleWidgets
-      key={placement.id}
-      variant="private"
-      isServer={false}
-      language={language}
-      dataSource="props"
-      data={placement}
-    >
-      <WebsiteBuilderModuleWidget
-        isServer={false}
-        variant="content-protected-rich"
-        language={language}
-        dataSource="props"
-        data={widget}
-      />
-    </BlogModuleArticlesToWebsiteBuilderModuleWidgets>
-  ));
+      )}
+    </>
+  );
 }

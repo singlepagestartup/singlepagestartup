@@ -34,13 +34,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
       : ne(Table.variant, protectedTextWidgetVariant);
   }
 
-  findProtectedByIds(ids: string[], limit?: number) {
+  findProtectedByIds(ids: string[]) {
     if (ids.length === 0) {
       return Promise.resolve([]);
     }
     return this.protectedRepository().find({
       params: {
-        limit,
         filters: { and: [{ column: "id", method: "inArray", value: ids }] },
       },
     });

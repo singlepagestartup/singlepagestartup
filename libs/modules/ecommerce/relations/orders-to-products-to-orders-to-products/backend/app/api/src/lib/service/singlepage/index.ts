@@ -5,6 +5,4 @@ import { Table } from "@sps/ecommerce/relations/orders-to-products-to-orders-to-
 
 @injectable()
 @injectFromBase()
-export class Service extends CRUDService<typeof Table.$inferSelect> {
-  override readonly populateParentKey = "parentLineId" as const;
-}
+export class Service extends CRUDService<typeof Table.$inferSelect> {}

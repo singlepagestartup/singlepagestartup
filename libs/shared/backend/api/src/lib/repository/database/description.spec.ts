@@ -1,4 +1,4 @@
-import { foreignKey, pgTable, uuid } from "drizzle-orm/pg-core";
+import { pgTable, uuid } from "drizzle-orm/pg-core";
 import { Database } from "./index";
 import { Service } from "../../service/crud";
 import { Controller } from "../../controllers/rest";
@@ -7,17 +7,11 @@ import { App } from "../../app/default";
 it("passes serializable resource descriptions through repository, service, controller and app", () => {
   const parent = pgTable("parent", { id: uuid().primaryKey() });
   const child = pgTable("child", { id: uuid().primaryKey() });
-  const links = pgTable(
-    "links",
-    {
-      id: uuid().primaryKey(),
-      ownerKey: uuid("owner_key").references(() => parent.id),
-      targetKey: uuid("target_key"),
-    },
-    (table) => [
-      foreignKey({ columns: [table.targetKey], foreignColumns: [child.id] }),
-    ],
-  );
+  const links = pgTable("links", {
+    id: uuid().primaryKey(),
+    ownerKey: uuid("owner_key").references(() => parent.id),
+    targetKey: uuid("target_key").references(() => child.id),
+  });
   const resource = Database.prototype.describe.call({ Table: links } as any);
   const describe = jest.fn(() => resource);
   const service = new Service({ describe } as any);

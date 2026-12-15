@@ -1,9 +1,7 @@
 import {
-  blogArticlePrivateWidgetsPath,
   blogArticlePrivateWidgetSettingsPath,
   type IArticlePrivateWidgetChange,
   type IArticlePrivateWidgetSettings,
-  type IArticlePrivateWidgets,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
   privateRequest as request,
@@ -16,13 +14,6 @@ export interface IProps extends IRequest {
 
 export interface IChangeProps extends IProps {
   data: IArticlePrivateWidgetChange;
-}
-
-export function blogArticlePrivateWidgets(props: IProps) {
-  return request<IArticlePrivateWidgets>(
-    blogArticlePrivateWidgetsPath(props.articleId),
-    props,
-  );
 }
 
 export function blogArticlePrivateWidgetSettings(props: IProps) {

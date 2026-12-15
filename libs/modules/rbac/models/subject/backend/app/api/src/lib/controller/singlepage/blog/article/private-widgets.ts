@@ -21,17 +21,6 @@ const change = z.strictObject({
 export class Handler {
   constructor(private readonly widgets: Service["blogArticlePrivateWidgets"]) {}
 
-  async read(c: Context) {
-    try {
-      const articleId = id.parse(c.req.param("articleId"));
-      const subjectId = id.parse(c.get("signedInSubjectId"));
-      const data = await this.widgets.read(articleId, subjectId);
-      return c.json({ data });
-    } catch (error) {
-      throw this.failure(error);
-    }
-  }
-
   async settings(c: Context) {
     try {
       const articleId = id.parse(c.req.param("articleId"));

@@ -7,16 +7,6 @@ import { Table } from "@sps/rbac/relations/subjects-to-billing-module-payment-in
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
-  override populateLinks() {
-    return [
-      ...super.populateLinks(),
-      this.populateTarget(
-        "billingModulePaymentIntentId",
-        this.modules.billing.paymentIntent,
-      ),
-    ];
-  }
-
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }

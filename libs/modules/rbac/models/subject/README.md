@@ -1203,20 +1203,24 @@ inactive Widget results. A change refreshes the list and related Article reads.
 
 ### Private Article Widgets
 
-`GET /api/rbac/subjects/me/blog-module/articles/{articleId}/private-widgets`
-checks the signed-in Subject on each request. For an administrator's Article,
-it requires an exact GET grant. For an author's publication, the owner can
-read the continuation. A paying reader needs a current grant from one of
-the selected products. The server returns the ordered placements and their protected Widgets
-together. A reader without the grant receives an empty list and `locked: true`
-if a private section exists. An empty section returns `locked: false`.
-Anonymous requests receive 401. The response uses `no-store`.
+The Subject client lists private placements by Article ID and variant through
+the standard Blog SDK. The list contains only `id` and `orderIndex`. The client
+reads the placement by ID and then its Website Builder Widget by ID with
+the current bearer token. Subject checks these reads before the response cache.
+Each protected response uses `private, no-store`. Missing credentials return 401.
+A signed-in reader without access receives 403. The client hides each denied block.
+
+For a publication, the active owner can read the continuation. A subscriber needs
+one current product Role with exact GET grants for both the placement and Widget.
+An active administrator may inspect protected records by ID. The admin editor
+continues to list detached protected Widgets.
 
 For an active administrator, GET and POST on
 `/api/rbac/subjects/blog-module/articles/{articleId}/private-widgets`
 list settings, create and edit text, or grant and revoke an existing Role.
-The first block creates the exact GET permission. Another block in this
-Article shares that permission. The [Startup service](backend/app/api/src/lib/service/startup/blog/article/private-widgets.ts)
+The editor maintains an Article audience and individual grants for each
+placement and Widget. The old Article permission key represents the audience
+of an administrator's Article. It no longer exposes a content endpoint. The [Startup service](backend/app/api/src/lib/service/startup/blog/article/private-widgets.ts)
 is the project extension point.
 
 Attach the chosen Role to one or more Products through

@@ -16,9 +16,18 @@ function fixture(owner = false, variant = "protected") {
   const ownership = jest
     .fn()
     .mockResolvedValue(owner ? [{ id: "owner-link" }] : []);
-  const permission = jest.fn().mockResolvedValue([{ id: "permission" }]);
+  const permission = jest.fn().mockImplementation(({ params }) => [
+    {
+      id: "permission",
+      path: params.filters.and.find(
+        (filter: { column: string }) => filter.column === "path",
+      ).value[0],
+    },
+  ]);
   const roles = jest.fn().mockResolvedValue([{ roleId: "member" }]);
-  const links = jest.fn().mockResolvedValue([{ roleId: "reader" }]);
+  const links = jest
+    .fn()
+    .mockResolvedValue([{ permissionId: "permission", roleId: "reader" }]);
   const identities = jest.fn().mockResolvedValue([{ id: "identity" }]);
   const me = jest.fn().mockResolvedValue({ id: "subject", variant: "default" });
   const subject = {
@@ -129,12 +138,14 @@ it.each(["admin", "agent"])(
         filters: {
           and: [
             { column: "type", method: "eq", value: "HTTP" },
-            { column: "method", method: "eq", value: "HEAD" },
             {
               column: "path",
-              method: "eq",
-              value: `/api/rbac/subjects/${id}/file-storage-module/files/file/content`,
+              method: "inArray",
+              value: [
+                `/api/rbac/subjects/${id}/file-storage-module/files/file/content`,
+              ],
             },
+            { column: "method", method: "inArray", value: ["HEAD"] },
           ],
         },
       },
@@ -153,12 +164,12 @@ it("shares one file path across subjects and rechecks both role edges", async ()
   for (const [args] of f.permission.mock.calls) {
     expect(args.params.filters.and).toEqual([
       { column: "type", method: "eq", value: "HTTP" },
-      { column: "method", method: "eq", value: "GET" },
       {
         column: "path",
-        method: "eq",
-        value: "/api/rbac/subjects/me/file-storage-module/files/file/content",
+        method: "inArray",
+        value: ["/api/rbac/subjects/me/file-storage-module/files/file/content"],
       },
+      { column: "method", method: "inArray", value: ["GET"] },
     ]);
   }
   f.roles.mockResolvedValueOnce([]);
@@ -172,20 +183,11 @@ it("requires a selected product role even if the role reader returns a wider set
   const f = fixture();
   f.roles.mockResolvedValue([{ roleId: "reader" }]);
   const check = (roles: string[]) =>
-    f.access.hasGrant("subject", "/content", "GET", true, roles);
+    f.access.hasGrant("subject", "/content", "GET", roles);
   await expect(check([])).resolves.toBe(false);
   expect(f.permission).not.toHaveBeenCalled();
   await expect(check(["basic", "advanced"])).resolves.toBe(false);
   await expect(check(["basic", "reader"])).resolves.toBe(true);
-});
-
-it("denies a shared grant with a project-specific condition", async () => {
-  const f = fixture();
-  f.links.mockResolvedValue([
-    { roleId: "member", condition: "active-subscription" },
-  ]);
-  await expect(f.read("member", "GET", true)).rejects.toThrow("Not Found");
-  expect(f.stream).not.toHaveBeenCalled();
 });
 
 it("requires a registered identity for the shared path and rejects hidden accounts", async () => {

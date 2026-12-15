@@ -1501,16 +1501,15 @@ async function privateArticleForProduct(
       }),
     },
   });
+  const [{ widget }] = (await access.settings(article.id)).widgets;
   const verify = async (allowed: boolean) => {
-    const result = await access.read(article.id, f.buyer.id);
-    expect(result.locked).toBe(!allowed);
-    expect(result.widgets).toHaveLength(allowed ? 1 : 0);
-    if (allowed)
-      expect(result.widgets[0].widget.description?.en).toContain(marker);
-    expect(await access.read(article.id, f.stranger.id)).toEqual({
-      locked: true,
-      widgets: [],
-    });
+    const read = (id: string) => access.readProtectedWidget(widget.id, id);
+    if (allowed) {
+      expect((await read(f.buyer.id))?.description?.en).toContain(marker);
+    } else {
+      await expect(read(f.buyer.id)).rejects.toThrow(/Permission|Not Found/);
+    }
+    await expect(read(f.stranger.id)).rejects.toThrow(/Permission|Not Found/);
   };
   await verify(false);
   return verify;

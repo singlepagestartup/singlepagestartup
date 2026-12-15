@@ -124,8 +124,7 @@ export class Service {
       files.map((file) => [protectedFileContentPath("me", file.id), file]),
     );
     const { permissions, links } = await this.grants([...byPath.keys()]);
-    const unconditional = links.filter((link) => !link.condition);
-    if (!unconditional.length) return { files };
+    if (!links.length) return { files };
     const roles = await this.subject.module.role.find({
       params: {
         filters: {
@@ -133,7 +132,7 @@ export class Service {
             {
               column: "id",
               method: "inArray",
-              value: [...new Set(unconditional.map((row) => row.roleId))],
+              value: [...new Set(links.map((row) => row.roleId))],
             },
           ],
         },
@@ -141,7 +140,7 @@ export class Service {
     });
     const rolesById = new Map(roles.map((role) => [role.id, role]));
     const permissionsById = new Map(permissions.map((row) => [row.id, row]));
-    for (const link of unconditional) {
+    for (const link of links) {
       const role = rolesById.get(link.roleId);
       const permission = permissionsById.get(link.permissionId);
       if (!role || !permission) continue;

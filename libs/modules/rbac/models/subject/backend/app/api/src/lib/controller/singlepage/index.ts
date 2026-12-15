@@ -668,15 +668,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           ).read(c),
         middlewares: [signedInCurrentSubject],
       },
-      {
-        method: "GET",
-        path: "/:id/blog-module/articles/:articleId/private-widgets",
-        handler: (c: Context) =>
-          new BlogArticlePrivateWidgets(
-            this.service.blogArticlePrivateWidgets,
-          ).read(c),
-        middlewares: [signedInCurrentSubject],
-      },
       ...(["GET", "POST"] as const).map((method) => ({
         method,
         path: "/blog-module/articles/:articleId/private-widgets",

@@ -8,12 +8,15 @@ import {
   type IModuleApp,
 } from "@sps/shared-backend-api";
 import { inject, injectable } from "inversify";
+import { ProtectedBlogContent } from "@sps/rbac/models/subject/backend/app/middlewares";
+import { createService as createSubject } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { Apps } from "./apps";
 import { createService as createExecution } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { ProviderConnections } from "@sps/rbac/models/execution/backend/app/api/src/lib/service/singlepage/provider-connections";
 import { MessageNotification } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/chat/message-notification";
 
 export interface IApp extends IModuleApp<Apps> {
+  protectedContentReader(): ReturnType<ProtectedBlogContent["init"]>;
   resolveSubjectId(token: string): Promise<string>;
 }
 
@@ -45,6 +48,30 @@ export class App extends ModuleApp<Apps> implements IApp {
     subject.configureCustomerWorkWakeup((taskId) =>
       work.wakeCustomerWork(taskId),
     );
+  }
+
+  protectedContentReader() {
+    const subject = createSubject(this.assembly);
+    return new ProtectedBlogContent().init({
+      subjectId: async (token) => {
+        const id = await subject.protectedContent.currentSubjectId(token);
+        return id && (await subject.protectedContent.isAuthenticated(id, true))
+          ? id
+          : undefined;
+      },
+      placement: (id, actor, operator) =>
+        subject.blogArticlePrivateWidgets.readProtectedPlacement(
+          id,
+          actor,
+          operator,
+        ),
+      widget: (id, actor, operator) =>
+        subject.blogArticlePrivateWidgets.readProtectedWidget(
+          id,
+          actor,
+          operator,
+        ),
+    });
   }
 
   async resolveSubjectId(token: string): Promise<string> {

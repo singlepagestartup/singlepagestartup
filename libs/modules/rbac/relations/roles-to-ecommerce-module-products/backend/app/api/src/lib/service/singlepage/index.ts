@@ -7,16 +7,6 @@ import { Table } from "@sps/rbac/relations/roles-to-ecommerce-module-products/ba
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
-  override populateLinks() {
-    return [
-      ...super.populateLinks(),
-      this.populateTarget(
-        "ecommerceModuleProductId",
-        this.modules.ecommerce.product,
-      ),
-    ];
-  }
-
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }

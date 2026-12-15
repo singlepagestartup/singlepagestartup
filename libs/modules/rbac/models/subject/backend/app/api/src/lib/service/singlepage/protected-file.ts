@@ -62,7 +62,6 @@ export class Service {
       subjectId,
       path,
       method,
-      current,
     );
     if (!granted || !current) return granted;
     return !(await this.subject.modules.blog.articlesToFileStorageModuleFiles.isPublicationAttachment(

@@ -71,7 +71,6 @@ import {
   type IChangeProps as IBlogArticlePrivateFileChangeProps,
 } from "./blog-module/article/private-files";
 import {
-  blogArticlePrivateWidgets,
   blogArticlePrivateWidgetSettings,
   changeBlogArticlePrivateWidgets,
 } from "./blog-module/article/private-widgets";
@@ -845,7 +844,6 @@ export const api = {
   blogArticlePrivateFiles,
   blogArticlePrivateFilePlacements,
   blogArticlePrivateFileChange,
-  blogArticlePrivateWidgets,
   blogArticlePrivateWidgetSettings,
   changeBlogArticlePrivateWidgets,
   blogModuleArticleCreate,

@@ -12,19 +12,6 @@ const subject = "/api/rbac/subjects/3f2504e0-4f89-11d3-9a0c-0305e82c3301";
 const commerce = `${subject}/ecommerce-module`;
 const crm = `${subject}/crm-module/workspace`;
 
-it.each(["GET", "HEAD"])(
-  "bypasses the HTTP cache for %s /populate",
-  (method) => {
-    for (const collection of [
-      "/api/blog/articles",
-      "/api/ecommerce/orders-to-products",
-    ]) {
-      expect(matcher.matches(`${collection}/populate`, method)).toBe(true);
-      expect(matcher.matches(`${collection}/populate/`, method)).toBe(true);
-    }
-  },
-);
-
 it.each([
   subject,
   "/api/rbac/subjects/authentication/me",
@@ -32,7 +19,6 @@ it.each([
   "/api/rbac/subjects/website-builder-module/protected-widgets/3f2504e0-4f89-11d3-9a0c-0305e82c3301",
   "/api/rbac/subjects/blog-module/articles/3f2504e0-4f89-11d3-9a0c-0305e82c3301/private-files",
   "/api/rbac/subjects/blog-module/articles/3f2504e0-4f89-11d3-9a0c-0305e82c3301/private-widgets",
-  "/api/rbac/subjects/me/blog-module/articles/3f2504e0-4f89-11d3-9a0c-0305e82c3301/private-widgets",
   "/api/rbac/subjects/me/blog-module/articles/3f2504e0-4f89-11d3-9a0c-0305e82c3301/private-files",
   "/api/blog/articles-to-file-storage-module-files",
   "/api/blog/articles-to-file-storage-module-files/count",
@@ -103,8 +89,6 @@ it.each([
   [`${commerce}/orders`, "POST"],
   ["/api/website-builder/widgets-to-features", "GET"],
   ["/api/blog/articles", "GET"],
-  ["/api/blog/articles/populate", "POST"],
-  ["/api/blog/articles/populate/extra", "GET"],
 ])("leaves %s (%s) outside the RBAC cache exclusions", (path, method) => {
   expect(matcher.matches(path, method)).toBe(false);
 });

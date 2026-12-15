@@ -238,6 +238,29 @@ describe("Given: duplicate RBAC natural keys with equivalent grant semantics", (
   });
 });
 
+describe("Given: a unique legacy role grant with a condition", () => {
+  it("refuses to make the grant unconditional during an upgrade", async () => {
+    const context = await createTestContext();
+    const table = quoteIdentifier(context.tables.rolesToPermissions);
+    try {
+      await insertDuplicateGrant(context, { conflictingCondition: true });
+      await context.sql.unsafe(`DELETE FROM ${table} WHERE condition IS NULL`);
+      await expect(
+        repairRbacNaturalKeys({
+          mode: "apply",
+          sql: context.sql,
+          tables: context.tables,
+        }),
+      ).rejects.toThrow("Resolve conditional role grants");
+      expect(
+        await context.sql.unsafe(`SELECT condition FROM ${table}`),
+      ).toHaveLength(1);
+    } finally {
+      await destroyTestContext(context);
+    }
+  });
+});
+
 describe("Given: duplicate role-permission links with conflicting conditions", () => {
   /**
    * BDD Scenario: semantic conflict rollback.

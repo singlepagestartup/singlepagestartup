@@ -1,7 +1,8 @@
 import { createModules } from "@sps/blog/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService, type IPopulateBranch } from "@sps/shared-backend-api";
+import { z } from "zod";
+import { CRUDService, type FindServiceProps } from "@sps/shared-backend-api";
 import { Table } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import type { Repository } from "../../repository";
@@ -22,32 +23,43 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.appAssembly.getOrCreate(createModules);
   }
 
-  privatePlacements(articleId: string, limit?: number) {
-    return this.repository.privatePlacements(articleId, limit);
+  privatePlacementById(id: string) {
+    return this.repository.privatePlacementById(id);
+  }
+
+  async findMetadata({ params }: FindServiceProps) {
+    const and = params?.filters?.and;
+    if (
+      !Array.isArray(and) ||
+      and.length !== 2 ||
+      params?.filters?.or ||
+      !and.some(
+        (filter) =>
+          filter?.column === "variant" &&
+          filter.method === "eq" &&
+          filter.value === privateArticleWidgetPlacementVariant,
+      )
+    ) {
+      return undefined;
+    }
+    const article = and.find(
+      (filter) => filter?.column === "articleId" && filter.method === "eq",
+    );
+    const id = z.uuid().safeParse(article?.value);
+    if (!id.success) return undefined;
+    return this.repository.privateMetadata(
+      id.data,
+      params?.limit,
+      params?.offset,
+    );
+  }
+
+  privatePlacements(articleId: string) {
+    return this.repository.privatePlacements(articleId);
   }
 
   privatePlacementsForWidget(widgetId: string) {
     return this.repository.privatePlacementsForWidget(widgetId);
-  }
-
-  privateWidgetBranch(
-    articleId: string,
-    placements: Array<typeof Table.$inferSelect>,
-  ): IPopulateBranch {
-    return {
-      read: async () =>
-        placements.filter(
-          (row) =>
-            row.articleId === articleId &&
-            row.variant === privateArticleWidgetPlacementVariant,
-        ),
-      children: {
-        websiteBuilderModuleWidget: {
-          read: (ids, limit) =>
-            this.modules.websiteBuilder.widget.findProtectedByIds(ids, limit),
-        },
-      },
-    };
   }
 
   async privateWidgets(placements: Array<typeof Table.$inferSelect>) {
