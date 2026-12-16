@@ -15,15 +15,15 @@ Closes #369
 
 ## Verification
 
-- [x] `SPS_TEST_TRAEFIK=1 python3 -B -m unittest discover -s tools/deployer/traefik -p 'test_*.py' -v` — 13 тестов. Локальный Traefik 3.7 отдал старый отпечаток, после одного обновления отдал новый. Повторный запуск обошёлся без перезапуска.
-- [x] Ruff для Python 3.10, `bash -n` для четырёх скриптов, `ansible-playbook -i localhost, --syntax-check` для шести playbook. Во временном каталоге повторная установка файлов показала `changed=0`. Docker CLI проверен на имитации ответов Swarm.
+- [x] `TEST_TRAEFIK=1 python3 -B -m unittest discover -s tools/deployer/traefik -p 'test_*.py' -v` — 13 тестов. Локальный Traefik 3.7 отдал старый отпечаток, после одного обновления отдал новый. Повторный запуск обошёлся без перезапуска.
+- [x] Ruff для Python 3.10, `bash -n` для четырёх скриптов, `ansible-playbook -i localhost, --syntax-check` для шести playbook. Во временном каталоге повторная установка файлов показала `changed=0`. Локальная проверка HTTP-01 получила 200. Установка и cron используют один и тот же путь к скрипту. Проверены блокировка, удаление файлов и Docker CLI на имитации ответов Swarm.
 - [x] Две проверки в `tools/deployer/github/configuration.test.mjs`, 68 тестов Jest для OAuth, контекста авторизации и метаданных сервера, 6 сценариев `bun test --no-env-file --timeout 30000 tools/dev/mcp-auth.test.ts` с изолированным Redis.
 - [x] Восемь локальных HTTP-проверок, включая GET и HEAD на корне (302), страницу входа (200), discovery и анонимный POST на `/mcp` (401).
 - [ ] После отдельного применения в выбранном проекте проверить реальный Swarm, внешний HTTPS, следующий запуск cron, пользовательский вход PKCE, `initialize` и `tools/list`. Серверы проектов и публичные сертификаты в рамках PR не менялись.
 
 ## Downstream migration
 
-Для каждой установки с прямым TLS через Let’s Encrypt отдельно сверить домены, метки и пути Certbot, сохранить рабочие файлы, применить Ansible и синхронизировать существующие сертификаты. Обновление образа приложения оставляет прежнее задание на сервере. Сверить доверие и отпечатки снаружи, затем повторить синхронизацию без перезапуска. [Инструкция для одной установки и откат](https://github.com/singlepagestartup/singlepagestartup/blob/98ba7644b715e5c09b71a7cc65c0ea8c91119241/tools/deployer/README.md#upgrade-one-existing-lets-encrypt-installation).
+Для каждой установки с прямым TLS через Let’s Encrypt отдельно сверить домены, метки и пути Certbot, сохранить рабочие файлы, применить Ansible и синхронизировать существующие сертификаты. Обновление образа приложения оставляет прежнее задание на сервере. В собственных скриптах и правилах HTTP-01 сверить каталог `/usr/local/lib/traefik-certificates`, файл блокировки `/run/lock/traefik-certificates.lock` и имя проверки `certbot-webroot-check`. Сверить доверие и отпечатки снаружи, затем повторить синхронизацию без перезапуска. [Инструкция для одной установки и откат](https://github.com/singlepagestartup/singlepagestartup/blob/5b686500b3da86ffd5e0c4e8fc9697dedfa3a5f0/tools/deployer/README.md#upgrade-one-existing-lets-encrypt-installation).
 
 ## Notes
 

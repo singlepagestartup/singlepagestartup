@@ -36,7 +36,7 @@ completed_date: 2026-12-16T22:16:27Z
 
 ## Incident Log
 
-<!-- incident-count: 4 -->
+<!-- incident-count: 5 -->
 
 ### Incident 1 — Тестовый центр сертификации не создал просроченную пару
 
@@ -78,10 +78,21 @@ completed_date: 2026-12-16T22:16:27Z
 - **Preventive Action**: При настройке проверочного клиента задавать минимальную версию и сохранять проверку цепочки и имени.
 - **References**: [Рекомендация CodeQL](https://codeql.github.com/codeql-query-help/python/py-insecure-protocol/), `tools/deployer/traefik/certificates.py`.
 
+### Incident 5 — Изолированная проверка cron не находила Bash
+
+- **Phase**: Implement, уточнение имён при ревью
+- **Occurrences**: 1
+- **Symptom**: При запуске локальной проверки Python вернул `FileNotFoundError` для `bash`.
+- **Root Cause**: Временный `PATH` содержал только подстановки Certbot и Python.
+- **Fix**: Проверка через `/bin/bash` подтвердила совпадение путей при установке и продлении.
+- **Preventive Action**: При изоляции команд указывать абсолютный путь к оболочке.
+- **References**: `tools/deployer/certbot/certbot_renew_ssl_and_update_traefik.sh`.
+
 ## Summary
 
 ### Changes Made
 
+- В `5b686500b3` каталог инструментов и блокировка получили имя `traefik-certificates`, а проверочный файл HTTP-01 — `certbot-webroot-check`. На localhost проверены повторная установка, блокировка, чтение проверочного файла и удаление инструментов.
 - Доставка при установке и продлении учитывает реальные службы Swarm и регистрацию в Traefik. Проверка SNI выполняется при каждом запуске.
 - [Инструкция для одной установки](../../../../tools/deployer/README.md#upgrade-one-existing-lets-encrypt-installation) описывает резервное копирование, применение Ansible, проверку и откат.
 - Проверки на сервере и работа с публичными сертификатами исключены по решению владельца. Ручные пункты в плане остаются открытыми.
@@ -97,4 +108,4 @@ completed_date: 2026-12-16T22:16:27Z
 - [x] All automated verification passed
 - [ ] Issue marked as Done (после слияния)
 
-**Last updated**: 2026-12-16T22:19:47Z
+**Last updated**: 2026-12-16T22:36:36Z

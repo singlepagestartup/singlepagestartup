@@ -3,7 +3,7 @@ issue_number: 369
 issue_title: "Certbot обновляет сертификат MCP, но Traefik продолжает отдавать просроченную копию"
 repository: singlepagestartup
 created_at: 2026-12-16T21:39:58Z
-last_updated: 2026-12-16T22:19:47Z
+last_updated: 2026-12-16T22:36:36Z
 status: complete
 current_phase: complete
 ---
@@ -48,10 +48,11 @@ current_phase: complete
 - [Ход реализации](../../handoffs/singlepagestartup/ISSUE-369-progress.md). Серверы проектов исключены. Исправлена общая доставка сертификатов. Локальные тесты подтвердили замену устаревшей копии, проверку TLS и отсутствие перезапуска при повторе.
 - [PR #526](https://github.com/singlepagestartup/singlepagestartup/pull/526), [описание и результаты проверок](../../prs/526_description.md). Коммит `98ba7644b7` проверен относительно `main` на `5fdfbd6141`. Изменения в Paykeeper, checkout и материалах других задач в ветку не вошли.
 - На одну установку приходится один комплект путей и сертификатов. При отдельном применении Ansible нужно сверить публичный HTTPS и выполнить проверки MCP из плана.
+- В `5b686500b3` каталог инструментов и блокировка получили имя `traefik-certificates`, а проверочный файл HTTP-01 — `certbot-webroot-check`. На localhost проверены повторная установка, блокировка, чтение проверочного файла и удаление инструментов.
 
 ## Incident Log
 
-<!-- incident-count: 7 -->
+<!-- incident-count: 8 -->
 
 ### Incident 1 — Описание браузерного входа устарело
 
@@ -122,6 +123,16 @@ current_phase: complete
 - **Fix**: Минимальная версия TLS в клиенте проверки сертификатов задана явно. Поддерживаются TLS 1.2 и более новые версии.
 - **Preventive Action**: При настройке проверочного клиента задавать минимальную версию и сохранять проверку цепочки и имени.
 - **References**: [Рекомендация CodeQL](https://codeql.github.com/codeql-query-help/python/py-insecure-protocol/), `tools/deployer/traefik/certificates.py`.
+
+### Incident 8 — Изолированная проверка cron не находила Bash
+
+- **Phase**: Implement, уточнение имён при ревью
+- **Occurrences**: 1
+- **Symptom**: При запуске локальной проверки Python вернул `FileNotFoundError` для `bash`.
+- **Root Cause**: Временный `PATH` содержал только подстановки Certbot и Python.
+- **Fix**: Проверка через `/bin/bash` подтвердила совпадение путей при установке и продлении.
+- **Preventive Action**: При изоляции команд указывать абсолютный путь к оболочке.
+- **References**: `tools/deployer/certbot/certbot_renew_ssl_and_update_traefik.sh`.
 
 ## Reusable Learnings
 
