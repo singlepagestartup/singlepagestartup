@@ -43,6 +43,10 @@ preserves inherited NODE_OPTIONS, including the production heap limit.
 Browser storage remains available in the browser. Wallet SDKs otherwise detect
 Node 24 localStorage and can reject startup with getItem is not a function.
 
+The launcher sets `NEXT_TELEMETRY_DISABLED=1` before the Next.js CLI starts.
+Direct Host commands pick up the same setting from `apps/host/.env.development`
+or `apps/host/.env.production`. This opt-out only affects Next.js usage statistics.
+
 Production builds default to an 8 GiB Node heap. Set
 `NODE_OPTIONS=--max-old-space-size=<MiB>` to choose a different limit. The launcher
 preserves an explicit heap limit, including the Docker image's 16 GiB setting.

@@ -101,6 +101,31 @@ active/retained refs, generations and delivery rows. The operator-only API
 `GET /api/consistency/status` adds process memory, subscriptions, delivery and
 cache/shadow counters. It returns no descriptors, tokens or entity bodies.
 
+## Lease renewal
+
+`ConsistencyStore.renew()` uses a `READ COMMITTED` transaction to lock active
+registrations for the caller's `auth` in ascending `ref` order. After acquiring
+the locks, the store computes one five-minute expiry for the batch. The `UPDATE`
+skips leases expired at `statement_timestamp()` and compares dependency versions
+in the write statement's snapshot. Missing generations have version `"0"`. Each
+renewed registration is retained until at least two minutes after its new expiry.
+
+After commit, the store uses `UPDATE ... RETURNING` to build `renewedRefs`. The
+client rereads the remaining refs listed in `refs`. Both arrays preserve input
+order and repeated refs.
+
+The store passes serialized registration fields as text for PostgreSQL to parse
+as JSON. When a registration reuses a fingerprint, the store repairs any
+dependencies, collections or tags stored with the wrong JSON type. Renewal
+returns refs with non-object dependencies in `refs` for the client to reread.
+
+After a PostgreSQL deadlock (`40P01`), the store rolls back and retries the
+renewal transaction up to twice. Each attempt locks the rows again, computes a
+new expiry and checks eligibility at the write. If the third attempt also
+deadlocks, the store logs `consistency.renew.exhausted` with `event`, `occurredAt`,
+`code` and `attempts`, then rethrows the last database error. Other errors go
+straight to the caller.
+
 ## Maintenance
 
 Redis contains disposable response envelopes. Clearing it causes cache misses;

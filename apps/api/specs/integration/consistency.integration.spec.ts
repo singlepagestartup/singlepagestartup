@@ -1,4 +1,9 @@
-/** Real PostgreSQL capture, rollback, membership, cascade and late-commit replay. */
+/**
+ * BDD Suite: Consistency storage in PostgreSQL.
+ * Given registered queries and database writes that can overlap.
+ * When clients renew leases or replay changes.
+ * Then responses reflect the committed leases and dependency versions.
+ */
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
@@ -230,3 +235,552 @@ function runPostgres(script: string) {
     throw new Error(result.stderr || result.stdout || String(result.error));
   return result.stdout;
 }
+
+const renewPostgresFixture = String.raw`
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { getPostgresClient } from "@sps/shared-backend-database-config";
+import { ConsistencyStore } from "@sps/providers-db/consistency";
+import { CONSISTENCY_LEASE_MS } from "@sps/shared-utils";
+
+const actor = "lease owner";
+
+async function withRenewFixture(scenario) {
+  const pg = getPostgresClient();
+  const schema = "consistency_renew_" + randomUUID().replaceAll("-", "");
+  const wrap = (connection, { beforeTransaction, beforeCommit, afterRollback } = {}) => {
+    const redirect = (statement) => statement.replaceAll("sps_consistency.", schema + ".");
+    const sql = (strings, ...values) => {
+      const translated = strings.map(redirect);
+      translated.raw = translated;
+      return connection(translated, ...values);
+    };
+    sql.unsafe = (statement, values) => connection.unsafe(redirect(statement), values);
+    sql.begin = async (mode, callback) => {
+      const run = async (tx) => {
+        const transaction = wrap(tx);
+        await transaction.unsafe("SET LOCAL lock_timeout = '8s'; SET LOCAL statement_timeout = '10s'");
+        await beforeTransaction?.(transaction);
+        const result = await (callback ?? mode)(transaction);
+        await beforeCommit?.(transaction);
+        return result;
+      };
+      try {
+        if (callback) {
+          return await connection.begin(mode, run);
+        }
+        return await connection.begin(run);
+      } catch (error) {
+        await afterRollback?.(error);
+        throw error;
+      }
+    };
+    return sql;
+  };
+
+  const sql = wrap(pg);
+  function createStore(hooks) {
+    const store = new ConsistencyStore();
+    Object.defineProperty(store, "sql", { value: wrap(pg, hooks) });
+    return store;
+  }
+
+  async function insertQuery({ ref, auth = actor, dependencies = {}, expiresIn = "1 minute" }) {
+    await sql.unsafe(
+      "INSERT INTO sps_consistency.query(ref, identity, auth, dependencies, expires_at, retain_until) " +
+      "VALUES ($1, $1, $2, $3::text::jsonb, clock_timestamp() + $4::interval, clock_timestamp() + interval '2 minutes')",
+      [ref, auth, JSON.stringify(dependencies), expiresIn],
+    );
+  }
+
+  async function readLeases(connection = sql) {
+    const rows = await connection.unsafe("SELECT ref, expires_at, retain_until FROM sps_consistency.query");
+    return Object.fromEntries(rows.map(({ ref, expires_at, retain_until }) => [ref, {
+      expiresAt: expires_at.toISOString(),
+      retainUntil: retain_until.toISOString(),
+    }]));
+  }
+
+  try {
+    await pg.unsafe('CREATE SCHEMA "' + schema + '"');
+    await pg.unsafe('CREATE TABLE "' + schema + '".query (LIKE sps_consistency.query INCLUDING ALL)');
+    await pg.unsafe('CREATE TABLE "' + schema + '".generation (LIKE sps_consistency.generation INCLUDING ALL)');
+    await scenario({ sql, createStore, insertQuery, readLeases });
+  } finally {
+    try {
+      await pg.unsafe('DROP SCHEMA IF EXISTS "' + schema + '" CASCADE');
+      const [row] = await pg.unsafe("SELECT to_regnamespace($1) IS NULL AS removed", [schema]);
+      assert.equal(row.removed, true);
+    } finally {
+      await pg.end({ timeout: 1 });
+    }
+  }
+}
+
+function assertLeaseDeadline(expiresAt, startedAt) {
+  const deadline = Date.parse(expiresAt);
+  assert.equal(new Date(deadline).toISOString(), expiresAt);
+  assert(deadline >= startedAt + CONSISTENCY_LEASE_MS);
+  assert(deadline <= Date.now() + CONSISTENCY_LEASE_MS);
+}
+
+function assertStoredLeases(before, after, { renewedRefs, expiresAt }) {
+  const expected = { ...before };
+  const minimumRetention = new Date(Date.parse(expiresAt) + 2 * 60 * 1000).toISOString();
+  for (const ref of renewedRefs) {
+    expected[ref] = {
+      expiresAt,
+      retainUntil: minimumRetention > before[ref].retainUntil ? minimumRetention : before[ref].retainUntil,
+    };
+  }
+  assert.deepEqual(after, expected);
+}
+
+async function waitFor(observe, description) {
+  const deadline = performance.now() + 5000;
+  while (performance.now() < deadline) {
+    if (await observe()) {
+      return;
+    }
+    await delay(20);
+  }
+  assert.fail(description);
+}
+
+function waitForSignal(promises, description) {
+  return Promise.race([
+    ...promises,
+    delay(5000, undefined, { ref: false }).then(() => assert.fail(description)),
+  ]);
+}
+`;
+
+it("registers query metadata, renews eligible leases in request order and repairs legacy registrations", () => {
+  runPostgres(
+    renewPostgresFixture +
+      String.raw`
+await withRenewFixture(async ({ sql, createStore, insertQuery, readLeases }) => {
+  const store = createStore();
+  const status = { epoch: "fixture", cursor: "0" };
+  const metadata = {
+    dependencies: { current: "2", absent: "0" },
+    collections: { collection: "4" },
+    tags: ["fixture-tag"],
+  };
+  const legacyProps = { ...metadata, auth: actor, status, identity: "legacy" };
+  async function readMetadata(ref) {
+    const [{ fingerprint, dependencies, collections, tags }] = await sql.unsafe(
+      "SELECT fingerprint, dependencies, collections, tags FROM sps_consistency.query WHERE ref = $1", [ref],
+    );
+    return { fingerprint, metadata: { dependencies, collections, tags } };
+  }
+
+  await sql.unsafe("INSERT INTO sps_consistency.generation(key, version) VALUES ('current', 2)");
+  const { ref: matched } = await store.register({ ...legacyProps, identity: "matched" });
+  const { ref: empty } = await store.register({ auth: actor, status, identity: "empty", dependencies: {} });
+  assert.deepEqual((await readMetadata(matched)).metadata, metadata);
+  assert.deepEqual((await readMetadata(empty)).metadata, { dependencies: {}, collections: {}, tags: [] });
+  await sql.unsafe("UPDATE sps_consistency.query SET retain_until = expires_at + interval '30 seconds' WHERE ref = $1", [matched]);
+
+  const { ref: legacy } = await store.register(legacyProps);
+  const [{ fingerprint }] = await sql.unsafe(
+    "UPDATE sps_consistency.query SET dependencies = to_jsonb(dependencies::text), " +
+    "collections = to_jsonb(collections::text), tags = to_jsonb(tags::text) WHERE ref = $1 RETURNING fingerprint",
+    [legacy],
+  );
+  assert(fingerprint);
+  await insertQuery({ ref: "foreign", auth: "another owner" });
+  await insertQuery({ ref: "expired", expiresIn: "-1 minute" });
+  await insertQuery({ ref: "changed", dependencies: { absent: "0", current: "1" } });
+  await insertQuery({ ref: "missing-version", dependencies: { absent: "1" } });
+
+  const before = await readLeases();
+  const refs = [empty, "foreign", matched, "missing", legacy, "expired", "changed", "missing-version", matched, "foreign"];
+  const staleRefs = ["foreign", "missing", legacy, "expired", "changed", "missing-version", "foreign"];
+  assert.deepEqual(await store.changed(refs, actor), staleRefs);
+
+  const startedAt = Date.now();
+  const result = await store.renew(refs, actor);
+  assert.deepEqual(result.refs, staleRefs);
+  assert.deepEqual(result.renewedRefs, [empty, matched, matched]);
+  assertLeaseDeadline(result.expiresAt, startedAt);
+  const after = await readLeases();
+  assertStoredLeases(before, after, result);
+
+  const staleStartedAt = Date.now();
+  const staleOnly = await store.renew(staleRefs, actor);
+  assert.deepEqual(staleOnly.refs, staleRefs);
+  assert.deepEqual(staleOnly.renewedRefs, []);
+  assertLeaseDeadline(staleOnly.expiresAt, staleStartedAt);
+  assert.deepEqual(await readLeases(), after);
+
+  const repaired = await store.register(legacyProps);
+  assert.equal(repaired.ref, legacy);
+  assert.deepEqual(await readMetadata(legacy), { fingerprint, metadata });
+  assert.deepEqual(await store.changed([legacy], actor), []);
+  const beforeRepairRenewal = await readLeases();
+  const repairedRenewal = await store.renew([legacy], actor);
+  assert.deepEqual(repairedRenewal.refs, []);
+  assert.deepEqual(repairedRenewal.renewedRefs, [legacy]);
+  assertStoredLeases(beforeRepairRenewal, await readLeases(), repairedRenewal);
+});
+`,
+  );
+}, 40000);
+
+it("renews up to 100 input refs and answers empty or oversized requests without a database call", () => {
+  runPostgres(
+    renewPostgresFixture +
+      String.raw`
+await withRenewFixture(async ({ createStore, insertQuery, readLeases }) => {
+  const disconnectedStore = new ConsistencyStore();
+  Object.defineProperty(disconnectedStore, "sql", {
+    get: () => assert.fail("An empty or oversized renewal accessed PostgreSQL"),
+  });
+  const startedAt = Date.now();
+  const empty = await disconnectedStore.renew([], actor);
+  assert.deepEqual(empty.refs, []);
+  assert.deepEqual(empty.renewedRefs, []);
+  assertLeaseDeadline(empty.expiresAt, startedAt);
+  await assert.rejects(disconnectedStore.renew(Array(101).fill("live"), actor), /Too many consistency subscriptions/);
+
+  const store = createStore();
+  await insertQuery({ ref: "live" });
+  const before = await readLeases();
+  const refs = Array(100).fill("live");
+  const result = await store.renew(refs, actor);
+  assert.deepEqual(result.refs, []);
+  assert.deepEqual(result.renewedRefs, refs);
+  assertStoredLeases(before, await readLeases(), result);
+});
+`,
+  );
+}, 40000);
+
+it.each(["expires", "changes generation"])(
+  "renews only the live, unchanged lease when its neighbor %s during a confirmed lock wait",
+  (change) => {
+    runPostgres(
+      renewPostgresFixture +
+        `\nconst change = ${JSON.stringify(change)};\n` +
+        String.raw`
+await withRenewFixture(async ({ sql, createStore, insertQuery, readLeases }) => {
+  const expires = change === "expires";
+  await sql.unsafe("INSERT INTO sps_consistency.generation(key, version) VALUES ('dependency', 1)");
+  await insertQuery({ ref: "live" });
+  await insertQuery({ ref: "held", dependencies: { dependency: "1" }, expiresIn: expires ? "3 seconds" : "1 minute" });
+  const before = await readLeases();
+
+  const locked = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const store = createStore({
+    beforeTransaction: async (tx) => {
+      const [transaction] = await tx.unsafe("SELECT pg_backend_pid() AS pid, transaction_timestamp()::text AS started_at");
+      started.resolve(transaction);
+    },
+  });
+  const holder = sql.begin(async (tx) => {
+    await tx.unsafe("SELECT ref FROM sps_consistency.query WHERE ref = 'held' FOR UPDATE");
+    const [{ pid }] = await tx.unsafe("SELECT pg_backend_pid() AS pid");
+    locked.resolve(pid);
+    await release.promise;
+  });
+  let renewal;
+  let releaseTime;
+  try {
+    const holderPid = await waitForSignal([locked.promise, holder], "Could not lock the fixture row");
+    renewal = store.renew(["live", "held"], actor);
+    const completed = renewal.then(() => {
+      assert.fail("Renewal completed before opening a transaction");
+    });
+    const transaction = await waitForSignal([started.promise, completed], "Renewal did not open a transaction");
+    await waitFor(async () => {
+      const [row] = await sql.unsafe("SELECT $1::int = ANY(pg_blocking_pids($2::int)) AS blocked", [holderPid, transaction.pid]);
+      return row.blocked;
+    }, "Renewal did not wait for the fixture row lock");
+
+    const [lease] = await sql.unsafe(
+      "SELECT expires_at > $1::timestamptz AS live_at_start FROM sps_consistency.query WHERE ref = 'held'",
+      [transaction.started_at],
+    );
+    assert.equal(lease.live_at_start, true);
+    if (expires) {
+      await waitFor(async () => {
+        const [row] = await sql.unsafe("SELECT expires_at <= clock_timestamp() AS expired FROM sps_consistency.query WHERE ref = 'held'");
+        return row.expired;
+      }, "The held lease did not expire");
+    } else {
+      await sql.unsafe("UPDATE sps_consistency.generation SET version = 2 WHERE key = 'dependency'");
+    }
+  } finally {
+    releaseTime = Date.now();
+    release.resolve();
+    await Promise.allSettled([holder, renewal]);
+  }
+
+  await holder;
+  const result = await renewal;
+  assert.deepEqual(result.refs, ["held"]);
+  assert.deepEqual(result.renewedRefs, ["live"]);
+  assertLeaseDeadline(result.expiresAt, releaseTime);
+  assertStoredLeases(before, await readLeases(), result);
+});
+`,
+    );
+  },
+  40000,
+);
+
+it.each([
+  {
+    outcome: "recovers on attempt two and rechecks expiry",
+    code: "40P01",
+    forcedFailures: 1,
+    expectedAttempts: 2,
+    expiresBetweenAttempts: true,
+  },
+  {
+    outcome: "recovers on attempt three",
+    code: "40P01",
+    forcedFailures: 2,
+    expectedAttempts: 3,
+  },
+  {
+    outcome: "reports exhaustion after three rollbacks",
+    code: "40P01",
+    forcedFailures: 3,
+    expectedAttempts: 3,
+  },
+  {
+    outcome: "propagates another SQLSTATE after the first attempt",
+    code: "23514",
+    forcedFailures: 3,
+    expectedAttempts: 1,
+  },
+])(
+  "renew $outcome",
+  (scenario) => {
+    runPostgres(
+      renewPostgresFixture +
+        `\nconst scenario = ${JSON.stringify(scenario)};\n` +
+        String.raw`
+import { logger } from "@sps/backend-utils";
+
+await withRenewFixture(async ({ sql, createStore, insertQuery, readLeases }) => {
+  const { code, forcedFailures, expectedAttempts, expiresBetweenAttempts } = scenario;
+  const refs = ["live", "neighbor"];
+  await insertQuery({ ref: "live" });
+  await insertQuery({ ref: "neighbor", expiresIn: expiresBetweenAttempts ? "3 seconds" : "1 minute" });
+  const before = await readLeases();
+
+  const transactionIds = new Set();
+  const errors = [];
+  const events = [];
+  let attempts = 0;
+  let attemptStartedAt;
+  const store = createStore({
+    beforeTransaction: async (tx) => {
+      attempts++;
+      attemptStartedAt = Date.now();
+      const [{ id }] = await tx.unsafe("SELECT pg_current_xact_id()::text AS id");
+      transactionIds.add(id);
+    },
+    beforeCommit: async (tx) => {
+      const provisional = await readLeases(tx);
+      const renewedRefs = expiresBetweenAttempts && attempts > 1 ? ["live"] : refs;
+      const expiresAt = provisional.live.expiresAt;
+      assertLeaseDeadline(expiresAt, attemptStartedAt);
+      assertStoredLeases(before, provisional, { renewedRefs, expiresAt });
+      if (attempts <= forcedFailures) {
+        await tx.unsafe("DO $$ BEGIN RAISE EXCEPTION 'fixture error mentioning 40P01' USING ERRCODE = '" + code + "'; END; $$");
+      }
+    },
+    afterRollback: async (error) => {
+      if (error.code !== code) {
+        throw error;
+      }
+      assert.match(error.message, /fixture error mentioning 40P01/);
+      errors.push(error);
+      assert.deepEqual(await readLeases(), before);
+      assert.deepEqual(events, []);
+      if (expiresBetweenAttempts) {
+        await waitFor(async () => {
+          const [row] = await sql.unsafe("SELECT expires_at <= clock_timestamp() AS expired FROM sps_consistency.query WHERE ref = 'neighbor'");
+          return row.expired;
+        }, "The neighbor lease did not expire after rollback");
+      }
+    },
+  });
+
+  const errorEvent = logger.errorEvent;
+  logger.errorEvent = (record) => events.push(record);
+  try {
+    const renewal = store.renew(refs, actor);
+    if (forcedFailures >= expectedAttempts) {
+      await assert.rejects(renewal, (error) => error === errors.at(-1));
+      assert.deepEqual(await readLeases(), before);
+    } else {
+      const result = await renewal;
+      assert.deepEqual(result.refs, expiresBetweenAttempts ? ["neighbor"] : []);
+      assert.deepEqual(result.renewedRefs, expiresBetweenAttempts ? ["live"] : refs);
+      assertLeaseDeadline(result.expiresAt, attemptStartedAt);
+      assertStoredLeases(before, await readLeases(), result);
+    }
+    assert.equal(attempts, expectedAttempts);
+    assert.equal(transactionIds.size, expectedAttempts);
+    assert.equal(errors.length, Math.min(forcedFailures, expectedAttempts));
+    if (code === "40P01" && forcedFailures === 3) {
+      assert.equal(events.length, 1);
+      const { occurredAt } = events[0];
+      assert.equal(new Date(occurredAt).toISOString(), occurredAt);
+      assert(Date.parse(occurredAt) >= attemptStartedAt);
+      assert.deepEqual(events[0], { event: "consistency.renew.exhausted", occurredAt, code, attempts: 3 });
+    } else {
+      assert.deepEqual(events, []);
+    }
+  } finally {
+    logger.errorEvent = errorEvent;
+  }
+});
+`,
+    );
+  },
+  40000,
+);
+
+it("renews overlapping lease batches in one lock order while independent leases renew", () => {
+  runPostgres(
+    renewPostgresFixture +
+      String.raw`
+await withRenewFixture(async ({ sql, createStore, insertQuery, readLeases }) => {
+  for (const ref of ["c", "b1", "a", "b2", "d", "e"]) {
+    await insertQuery({ ref });
+  }
+  const before = await readLeases();
+  const firstRefs = ["a", "b1", "c"];
+  const secondRefs = ["c", "b2", "a"];
+  let deadlocks = 0;
+  const afterRollback = (error) => {
+    if (error.code === "40P01") {
+      deadlocks++;
+    }
+  };
+
+  function createWorker(refs, settings, scan) {
+    const started = Promise.withResolvers();
+    let planChecked = false;
+    const store = createStore({
+      beforeTransaction: async (tx) => {
+        await tx.unsafe("SET LOCAL plan_cache_mode = force_custom_plan; " + settings);
+        if (!planChecked) {
+          const [row] = await tx.unsafe(
+            "EXPLAIN (FORMAT JSON) SELECT ref FROM sps_consistency.query " +
+            "WHERE ref = ANY($1::text[]) AND auth = $2 AND expires_at > now() ORDER BY ref FOR UPDATE",
+            [refs, actor],
+          );
+          let node = row["QUERY PLAN"][0].Plan;
+          while (node.Plans?.length === 1) {
+            node = node.Plans[0];
+          }
+          assert.equal(node["Node Type"], scan);
+          const [{ pid }] = await tx.unsafe("SELECT pg_backend_pid() AS pid");
+          planChecked = true;
+          started.resolve(pid);
+        }
+      },
+      afterRollback,
+    });
+    return { renew: () => store.renew(refs, actor), started: started.promise };
+  }
+
+  const sequential = createWorker(firstRefs,
+    "SET LOCAL enable_seqscan = on; SET LOCAL enable_indexscan = off; " +
+    "SET LOCAL enable_bitmapscan = off; SET LOCAL enable_indexonlyscan = off",
+    "Seq Scan",
+  );
+  const indexed = createWorker(secondRefs,
+    "SET LOCAL enable_indexscan = on; SET LOCAL enable_seqscan = off; " +
+    "SET LOCAL enable_bitmapscan = off; SET LOCAL enable_indexonlyscan = off",
+    "Index Scan",
+  );
+
+  async function blockers(pid) {
+    const [row] = await sql.unsafe("SELECT pg_blocking_pids($1::int) AS pids", [pid]);
+    return row.pids;
+  }
+
+  async function assertPair(first, second) {
+    try {
+      const [left, right] = await Promise.all([first, second]);
+      assert.deepEqual(left.refs, []);
+      assert.deepEqual(right.refs, []);
+      assert.deepEqual(left.renewedRefs, firstRefs);
+      assert.deepEqual(right.renewedRefs, secondRefs);
+      const leases = await readLeases();
+      assert.equal(leases.b1.expiresAt, left.expiresAt);
+      assert.equal(leases.b2.expiresAt, right.expiresAt);
+      for (const ref of ["a", "c"]) {
+        assert([left.expiresAt, right.expiresAt].includes(leases[ref].expiresAt));
+      }
+    } finally {
+      await Promise.allSettled([first, second]);
+    }
+  }
+
+  const locked = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const holder = sql.begin(async (tx) => {
+    await tx.unsafe("SELECT ref FROM sps_consistency.query WHERE ref IN ('b1', 'b2') FOR UPDATE");
+    const [{ pid }] = await tx.unsafe("SELECT pg_backend_pid() AS pid");
+    locked.resolve(pid);
+    await release.promise;
+  });
+  let first;
+  let second;
+  let independent;
+  try {
+    const holderPid = await waitForSignal([locked.promise, holder], "Could not lock both fixture rows");
+    first = sequential.renew();
+    const firstPid = await waitForSignal([
+      sequential.started,
+      first.then(() => assert.fail("The first renewal finished without opening a transaction")),
+    ], "The sequential scan did not start");
+    await waitFor(async () => (await blockers(firstPid)).includes(holderPid),
+      "The first renewal did not wait for the fixture holder");
+
+    second = indexed.renew();
+    const secondPid = await waitForSignal([
+      indexed.started,
+      second.then(() => assert.fail("The second renewal finished without opening a transaction")),
+    ], "The index scan did not start");
+    const secondWaitsForFirst = async () => {
+      const pids = await blockers(secondPid);
+      return pids.includes(firstPid) && !pids.includes(holderPid);
+    };
+    await waitFor(secondWaitsForFirst, "The second renewal did not queue behind the first renewal");
+
+    const independentStore = createStore({ afterRollback });
+    independent = independentStore.renew(["e", "d"], actor);
+    const result = await waitForSignal([independent], "Independent leases could not renew during the lock wait");
+    assert.deepEqual(result.refs, []);
+    assert.deepEqual(result.renewedRefs, ["e", "d"]);
+    assertStoredLeases(before, await readLeases(), result);
+    assert((await blockers(firstPid)).includes(holderPid));
+    assert(await secondWaitsForFirst());
+  } finally {
+    release.resolve();
+    await Promise.allSettled([holder, first, second, independent]);
+  }
+  await holder;
+  await assertPair(first, second);
+
+  for (let pair = 0; pair < 50; pair++) {
+    await assertPair(sequential.renew(), indexed.renew());
+  }
+  assert.equal(deadlocks, 0, "A retry encountered a PostgreSQL deadlock");
+});
+`,
+  );
+}, 40000);

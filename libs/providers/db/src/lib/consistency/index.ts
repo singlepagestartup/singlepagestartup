@@ -1,4 +1,5 @@
-import type postgres from "postgres";
+import { PostgresError, type Sql, type TransactionSql } from "postgres";
+import { logger } from "@sps/backend-utils";
 import {
   getPostgresClient,
   readCaptureCatalog,
@@ -18,6 +19,12 @@ export interface IRegisteredConsistencyQuery {
   auth: string;
   dependencies: Record<string, string>;
   expires_at: Date;
+}
+
+function assertConsistencySubscriptionCount(refs: string[]) {
+  if (refs.length > 100) {
+    throw new Error("Too many consistency subscriptions");
+  }
 }
 
 /** Durable consistency storage; callers never supply SQL identifiers. */
@@ -42,7 +49,7 @@ export class ConsistencyStore {
 
   async versions(
     keys: string[],
-    connection: postgres.Sql | postgres.TransactionSql = this.sql,
+    connection: Sql | TransactionSql = this.sql,
   ): Promise<Record<string, string>> {
     if (!keys.length) return {};
     const rows =
@@ -113,11 +120,26 @@ export class ConsistencyStore {
         ]),
       )
       .digest("hex");
-    const [registration] = await this
-      .sql`INSERT INTO sps_consistency.query(ref,fingerprint,auth,identity,dependencies,collections,tags,expires_at)
-        VALUES(${candidate},${fingerprint},${props.auth},${props.identity},${JSON.stringify(props.dependencies)}::jsonb,${JSON.stringify(props.collections || {})}::jsonb,${JSON.stringify(props.tags || [])}::jsonb,${expires.toISOString()})
-        ON CONFLICT(fingerprint) DO UPDATE SET expires_at=greatest(sps_consistency.query.expires_at,excluded.expires_at),retain_until=greatest(sps_consistency.query.retain_until,excluded.retain_until)
-        RETURNING ref,expires_at`;
+    const [registration] = await this.sql`
+      INSERT INTO sps_consistency.query AS registration (
+        ref, fingerprint, auth, identity, dependencies, collections, tags, expires_at
+      ) VALUES (
+        ${candidate}, ${fingerprint}, ${props.auth}, ${props.identity},
+        ${JSON.stringify(props.dependencies)}::text::jsonb,
+        ${JSON.stringify(props.collections || {})}::text::jsonb,
+        ${JSON.stringify(props.tags || [])}::text::jsonb,
+        ${expires.toISOString()}
+      )
+      ON CONFLICT (fingerprint) DO UPDATE SET
+        expires_at = greatest(registration.expires_at, excluded.expires_at),
+        retain_until = greatest(registration.retain_until, excluded.retain_until),
+        dependencies = CASE WHEN jsonb_typeof(registration.dependencies) = 'object'
+          THEN registration.dependencies ELSE excluded.dependencies END,
+        collections = CASE WHEN jsonb_typeof(registration.collections) = 'object'
+          THEN registration.collections ELSE excluded.collections END,
+        tags = CASE WHEN jsonb_typeof(registration.tags) = 'array'
+          THEN registration.tags ELSE excluded.tags END
+      RETURNING ref, expires_at`;
     return {
       protocol: 1,
       epoch: status.epoch,
@@ -131,8 +153,7 @@ export class ConsistencyStore {
     refs: string[],
     auth: string,
   ): Promise<IRegisteredConsistencyQuery[]> {
-    if (refs.length > 100)
-      throw new Error("Too many consistency subscriptions");
+    assertConsistencySubscriptionCount(refs);
     if (!refs.length) return [];
     const queries = await this
       .sql`SELECT ref,auth,dependencies,expires_at FROM sps_consistency.query WHERE ref=ANY(${refs}::text[]) AND auth=${auth} AND expires_at>now()`;
@@ -156,17 +177,89 @@ export class ConsistencyStore {
   }
 
   async renew(refs: string[], auth: string) {
-    const changed = await this.changed(refs, auth);
-    const unchanged = refs.filter((ref) => !changed.includes(ref));
-    const expiresAt = new Date(Date.now() + CONSISTENCY_LEASE_MS);
-    if (unchanged.length)
-      await this
-        .sql`UPDATE sps_consistency.query SET expires_at=${expiresAt.toISOString()}, retain_until=greatest(retain_until,${expiresAt.toISOString()}::timestamptz+interval '2 minutes') WHERE ref=ANY(${unchanged}::text[]) AND auth=${auth} AND expires_at>now()`;
+    assertConsistencySubscriptionCount(refs);
+    if (!refs.length) {
+      const expiresAt = new Date(
+        Date.now() + CONSISTENCY_LEASE_MS,
+      ).toISOString();
+      return { refs: [], renewedRefs: [], expiresAt };
+    }
+
+    const { updatedRefs, expiresAt } = await this.renewWithRetry(refs, auth);
+    const updated = new Set(updatedRefs);
     return {
-      refs: changed,
-      renewedRefs: unchanged,
-      expiresAt: expiresAt.toISOString(),
+      refs: refs.filter((ref) => !updated.has(ref)),
+      renewedRefs: refs.filter((ref) => updated.has(ref)),
+      expiresAt,
     };
+  }
+
+  private async renewWithRetry(refs: string[], auth: string) {
+    let attempts = 0;
+    let lastError: PostgresError;
+    do {
+      attempts += 1;
+      try {
+        return await this.renewTransaction(refs, auth);
+      } catch (error) {
+        if (!(error instanceof PostgresError) || error.code !== "40P01") {
+          throw error;
+        }
+        lastError = error;
+      }
+    } while (attempts < 3);
+
+    logger.errorEvent({
+      event: "consistency.renew.exhausted",
+      occurredAt: new Date().toISOString(),
+      code: "40P01",
+      attempts,
+    });
+    throw lastError;
+  }
+
+  private renewTransaction(refs: string[], auth: string) {
+    return this.sql.begin("isolation level read committed", async (tx) => {
+      const locked = await tx<Pick<IRegisteredConsistencyQuery, "ref">[]>`
+        SELECT ref FROM sps_consistency.query
+        WHERE ref = ANY(${refs}::text[])
+          AND auth = ${auth}
+          AND expires_at > now()
+        ORDER BY ref FOR UPDATE`;
+
+      const expiresAt = new Date(
+        Date.now() + CONSISTENCY_LEASE_MS,
+      ).toISOString();
+      if (!locked.length) {
+        return { updatedRefs: [], expiresAt };
+      }
+
+      const lockedRefs = locked.map(({ ref }) => ref);
+      const updated = await tx<Pick<IRegisteredConsistencyQuery, "ref">[]>`
+        UPDATE sps_consistency.query AS registration
+        SET expires_at = ${expiresAt},
+            retain_until = greatest(
+              registration.retain_until,
+              ${expiresAt}::timestamptz + interval '2 minutes'
+            )
+        WHERE registration.ref = ANY(${lockedRefs}::text[])
+          AND registration.auth = ${auth}
+          AND registration.expires_at > statement_timestamp()
+          AND CASE
+            WHEN jsonb_typeof(registration.dependencies) = 'object' THEN NOT EXISTS (
+              SELECT 1
+              FROM jsonb_each(registration.dependencies) AS dependency
+              LEFT JOIN sps_consistency.generation AS generation
+                ON generation.key = dependency.key
+              WHERE dependency.value IS DISTINCT FROM
+                to_jsonb(coalesce(generation.version::text, '0'))
+            )
+            ELSE false
+          END
+        RETURNING registration.ref`;
+
+      return { updatedRefs: updated.map(({ ref }) => ref), expiresAt };
+    });
   }
 
   async events(after: string, limit = 128): Promise<IConsistencyEvent[]> {
