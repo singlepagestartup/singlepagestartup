@@ -32,7 +32,7 @@ export type IMiddlewareGeneric = unknown;
  */
 export interface IMiddlewareOptions {
   allowedRoutes?: IRouteRule[];
-  recordRequest?: Parameters<
+  dispatchAuthorizationRequest?: Parameters<
     typeof subjectApi.authenticationIsAuthorized
   >[0]["request"];
 }
@@ -104,7 +104,9 @@ export class Middleware {
           const promise = (async () => {
             try {
               const decision = await subjectApi.authenticationIsAuthorized({
-                request: cacheable ? undefined : this.options?.recordRequest,
+                request: cacheable
+                  ? undefined
+                  : this.options?.dispatchAuthorizationRequest,
                 params: {
                   permission: {
                     route: reqPath,

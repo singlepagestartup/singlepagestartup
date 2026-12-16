@@ -20,6 +20,7 @@ export function Component(props: IComponentPropsExtended) {
       data-variant={props.variant}
       className={cn(
         "@container mx-auto w-full min-w-0 max-w-7xl px-5 py-10 @3xl:px-8 @3xl:py-14",
+        "group-[&]/article-content:py-0 @3xl:group-[&]/article-content:py-0",
         data.className,
         props.className,
       )}
@@ -34,7 +35,7 @@ export function Component(props: IComponentPropsExtended) {
       {title ? (
         <h2
           id={`${data.id}-title`}
-          className="mb-5 mt-4 text-balance font-default text-3xl font-semibold leading-tight @3xl:text-4xl"
+          className="mb-5 mt-4 text-balance font-default text-3xl font-semibold leading-tight @3xl:text-4xl group-[&]/article-content:first:mt-0"
         >
           {title}
         </h2>
@@ -44,7 +45,7 @@ export function Component(props: IComponentPropsExtended) {
           <TipTap value={description ?? ""} />
         </div>
       ) : null}
-      <div className="mt-6 grid gap-4 @3xl:grid-cols-2">
+      <div className="mt-6 grid gap-4 @3xl:grid-cols-2 group-[&]/article-content:empty:hidden">
         <WidgetsToFeatures
           language={props.language}
           isServer={isServer}
@@ -78,7 +79,7 @@ export function Component(props: IComponentPropsExtended) {
           }
         </WidgetsToFeatures>
       </div>
-      <div className="mt-6">
+      <div className="mt-6 group-[&]/article-content:empty:hidden">
         <WidgetsToButtonsArrays
           language={props.language}
           isServer={isServer}

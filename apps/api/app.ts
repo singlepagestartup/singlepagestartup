@@ -130,7 +130,9 @@ app.use(revalidationMiddleware.init());
 app.use(new ActionLoggerMiddleware().init());
 const recordCreation = rbacApp.configureRecordAccess();
 app.use(
-  new IsAuthorizedMiddleware({ recordRequest: rbacApp.recordRequest }).init(),
+  new IsAuthorizedMiddleware({
+    dispatchAuthorizationRequest: rbacApp.dispatchAuthorizationRequest,
+  }).init(),
 );
 app.use(recordCreation);
 app.use(new ParseQueryMiddleware().init());

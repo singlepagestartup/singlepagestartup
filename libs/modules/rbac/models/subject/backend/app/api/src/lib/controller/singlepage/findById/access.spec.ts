@@ -75,7 +75,9 @@ function fixture(props: IFixtureProps = {}) {
     app.request(url.pathname + url.search, init),
   );
   app.use(
-    new IsAuthorizedMiddleware({ recordRequest: globalAuthorization }).init(),
+    new IsAuthorizedMiddleware({
+      dispatchAuthorizationRequest: globalAuthorization,
+    }).init(),
   );
   const subjects = new Hono();
   for (const route of controller.httpRoutes) {

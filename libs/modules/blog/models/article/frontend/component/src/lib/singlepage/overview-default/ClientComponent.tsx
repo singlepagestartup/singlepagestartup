@@ -18,16 +18,18 @@ export function Component(props: IClientComponentProps) {
     if (!root) return;
     function readHeadings() {
       const entries = [...root!.querySelectorAll<HTMLElement>(publicHeadings)]
-        .map((heading, index) => {
-          const id = `article-${props.articleId}-section-${index}`;
-          return { id, title: heading.textContent?.trim() ?? "" };
-        })
+        .map((target, index) => ({
+          id: target.id || `article-${props.articleId}-section-${index}`,
+          title: target.textContent?.trim() ?? "",
+          target,
+        }))
         .filter((heading) => heading.title);
       setHeadings((current) =>
         current.length === entries.length &&
         current.every(
           (heading, index) =>
             heading.id === entries[index].id &&
+            heading.target === entries[index].target &&
             heading.title === entries[index].title,
         )
           ? current
@@ -43,16 +45,23 @@ export function Component(props: IClientComponentProps) {
     });
     return () => observer.disconnect();
   }, [props.articleId, props.body, props.publicContent]);
-  function readSection(id: string) {
-    const index = headings.findIndex((heading) => heading.id === id);
-    const heading = [
-      ...(body.current?.querySelectorAll<HTMLElement>(publicHeadings) ?? []),
-    ].filter((element) => element.textContent?.trim())[index];
-    if (!heading) return;
-    heading.tabIndex = -1;
-    heading.scrollIntoView({ block: "start" });
-    heading.focus({ preventScroll: true });
+
+  // On mobile the contents appear above the article and shift the fragment target.
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!hash) return;
+    const section = headings.find(
+      ({ id }) => `#${encodeURIComponent(id)}` === hash,
+    );
+    section?.target.scrollIntoView({ block: "start" });
+  }, [headings]);
+
+  function prepareTarget({ id, target }: IArticleHeading) {
+    // Let nested widgets hydrate before changing their DOM attributes.
+    if (!target.id) target.id = id;
+    if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
   }
+
   const ru = props.language === "ru";
   return (
     <article
@@ -109,15 +118,18 @@ export function Component(props: IClientComponentProps) {
         className={cn(
           "grid min-w-0 items-start gap-6 lg:gap-10",
           (headings.length > 0 || props.authorCard) &&
-            "lg:grid-cols-[minmax(0,1fr)_256px]",
+            "lg:grid-cols-[minmax(0,1fr)_19.2rem]",
         )}
       >
-        <div className="min-w-0 space-y-8">
-          <div ref={body} className="min-w-0 space-y-8">
+        <div className="group/article-content min-w-0 space-y-8 [&_a]:[overflow-wrap:anywhere]">
+          <div
+            ref={body}
+            className="min-w-0 space-y-8 [&_h2]:scroll-mt-28 [&_h3]:scroll-mt-28"
+          >
             <div className="min-w-0 rounded-3xl border border-border bg-card p-5 sm:p-8">
               {props.media}
               {props.body && (
-                <div className="mt-8 min-w-0 break-words [&_a]:[overflow-wrap:anywhere] [&_h2]:scroll-mt-28 [&_h3]:scroll-mt-28 [&_pre]:max-w-full [&_pre]:overflow-x-auto">
+                <div className="mt-8 min-w-0 break-words [&_pre]:max-w-full [&_pre]:overflow-x-auto">
                   {props.body}
                 </div>
               )}
@@ -139,17 +151,17 @@ export function Component(props: IClientComponentProps) {
                 </h2>
                 <nav
                   aria-label={ru ? "Содержание статьи" : "In this guide"}
-                  className="mt-3 grid gap-1"
+                  className="mt-3 grid grid-cols-1 justify-items-start gap-2"
                 >
                   {headings.map((heading) => (
-                    <button
-                      type="button"
+                    <a
                       key={heading.id}
-                      onClick={() => readSection(heading.id)}
-                      className={`min-h-11 rounded-lg py-2 text-left text-sm leading-6 text-muted-foreground hover:underline ${focus}`}
+                      href={`#${encodeURIComponent(heading.id)}`}
+                      onClick={() => prepareTarget(heading)}
+                      className={`text-sm leading-6 text-muted-foreground underline underline-offset-4 [overflow-wrap:anywhere] hover:text-foreground ${focus}`}
                     >
                       {heading.title}
-                    </button>
+                    </a>
                   ))}
                 </nav>
               </section>

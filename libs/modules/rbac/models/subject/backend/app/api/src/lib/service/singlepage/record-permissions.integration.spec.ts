@@ -53,10 +53,10 @@ it("dispatches the SDK query to Subject and tracks its reads in the outer transa
   rbac.configureRecordAccess();
   const { app, service } = await bootstrap(assembly);
   rbac.hono.route("/subjects", app.hono);
-  const { recordRequest } = rbac;
+  const { dispatchAuthorizationRequest } = rbac;
   for (const route of ["/api/blog/articles", "/api/rbac/subjects"]) {
     await expect(
-      recordRequest(new URL(route, "https://example.test"), {}),
+      dispatchAuthorizationRequest(new URL(route, "https://example.test"), {}),
     ).rejects.toThrow("Expected the Subject authorization route");
   }
   const rollback = new Error("Rollback authorization query");
@@ -70,7 +70,7 @@ it("dispatches the SDK query to Subject and tracks its reads in the outer transa
       context.dependencies.clear();
       const route = articles + "/" + article.id + "?preview=1&sort=date";
       const decision = await subjectApi.authenticationIsAuthorized({
-        request: recordRequest,
+        request: dispatchAuthorizationRequest,
         params: { permission: { route, method: "GET", type: "HTTP" } },
       });
       expect(decision).toEqual({ ok: true, public: true });

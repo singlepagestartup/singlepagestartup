@@ -67,11 +67,11 @@ it.each([
   },
 );
 it("uses the mounted Subject controller for record checks and preserves the principal", async () => {
-  const recordRequest = jest.fn();
+  const dispatchAuthorizationRequest = jest.fn();
   const path = "/api/test/records";
   registerRecordRoute(path);
   const id = "40d4ce36-c5c7-4f4e-a932-07d36f5686d8";
-  const middleware = new Middleware({ recordRequest });
+  const middleware = new Middleware({ dispatchAuthorizationRequest });
   const app = new Hono();
   app.use(middleware.init());
   app.get("*", (c) => c.json({ ok: true }));
@@ -85,7 +85,8 @@ it("uses the mounted Subject controller for record checks and preserves the prin
     expect(response.status).toBe(200);
     expect(api.authenticationIsAuthorized).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        request: suffix === "/not-a-record" ? undefined : recordRequest,
+        request:
+          suffix === "/not-a-record" ? undefined : dispatchAuthorizationRequest,
         options: {
           headers: expect.objectContaining({ Authorization: "reader" }),
         },

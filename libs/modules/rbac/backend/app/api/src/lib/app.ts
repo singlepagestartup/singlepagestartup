@@ -21,7 +21,7 @@ import { ProviderConnections } from "@sps/rbac/models/execution/backend/app/api/
 import { MessageNotification } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/chat/message-notification";
 
 export interface IApp extends IModuleApp<Apps> {
-  recordRequest(url: URL, init: RequestInit): Promise<Response>;
+  dispatchAuthorizationRequest(url: URL, init: RequestInit): Promise<Response>;
   migrateRecordPermissions: RecordPermissionsMigration["execute"];
   configureRecordAccess(): ReturnType<RequestRecordCreation["init"]>;
   resolveSubjectId(token: string): Promise<string>;
@@ -58,7 +58,10 @@ export class App extends ModuleApp<Apps> implements IApp {
   }
 
   // Dispatch the SDK request inside the outer Consistency context.
-  readonly recordRequest = async (url: URL, init: RequestInit) => {
+  readonly dispatchAuthorizationRequest = async (
+    url: URL,
+    init: RequestInit,
+  ) => {
     if (url.pathname !== subjectRoute + "/authentication/is-authorized") {
       throw new Error(
         "Configuration error. Expected the Subject authorization route",

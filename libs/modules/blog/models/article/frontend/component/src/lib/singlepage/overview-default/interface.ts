@@ -49,4 +49,5 @@ export interface IClientComponentProps {
 export interface IArticleHeading {
   id: string;
   title: string;
+  target: HTMLElement;
 }
