@@ -3,9 +3,9 @@ issue_number: 216
 issue_title: "Remove temporary natural-key repair after SPS rollout"
 repository: singlepagestartup
 created_at: 2026-07-21T19:49:55Z
-last_updated: 2026-09-17T23:15:41Z
+last_updated: 2026-12-12T09:06:26Z
 status: active
-current_phase: research
+current_phase: plan
 ---
 
 # Process Log: ISSUE-216 - Remove temporary natural-key repair after SPS rollout
@@ -18,10 +18,10 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 
 - Create: completed
 - Research: completed
-- Plan: not_started
+- Plan: in_progress
 - Implement: not_started
-- Current phase: research
-- Next step: human review, then `core/20-plan`. The removal gate still requires operator-recorded rollout evidence (compatibility version, per-project/environment inventory, repair-log and check output, index verification, log review, `/start` smoke test); none exists in the repository or the issue as of research.
+- Current phase: plan
+- Next step: Check rollout evidence for each maintained project and environment before planning removal. Keep the compatibility version, deployment inventory, repair logs, check results, index verification, log review and `/start` smoke test as prerequisites.
 
 ## Phase Notes
 

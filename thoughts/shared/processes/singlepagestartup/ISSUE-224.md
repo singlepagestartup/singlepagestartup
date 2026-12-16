@@ -3,9 +3,9 @@ issue_number: 224
 issue_title: "Prevent server API function objects from crossing shared Server/Client component boundaries"
 repository: singlepagestartup
 created_at: 2026-08-03T21:21:37Z
-last_updated: 2026-09-17T23:22:41Z
+last_updated: 2026-12-12T09:06:26Z
 status: active
-current_phase: research
+current_phase: plan
 ---
 
 # Process Log: ISSUE-224 - Prevent server API function objects from crossing shared Server/Client component boundaries
@@ -18,10 +18,10 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 
 - Create: completed
 - Research: completed
-- Plan: not_started
+- Plan: in_progress
 - Implement: not_started
-- Current phase: research
-- Next step: human review, then core/20-plan
+- Current phase: plan
+- Next step: Recheck the shared dispatchers against the current Server and Client component boundaries and plan a serialization regression test.
 
 ## Phase Notes
 
