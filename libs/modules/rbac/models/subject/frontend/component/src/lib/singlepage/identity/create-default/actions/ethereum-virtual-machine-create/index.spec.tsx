@@ -10,11 +10,16 @@ import { Component } from ".";
 const mockLoadWallet = jest.fn();
 const mockCreateIdentity = jest.fn();
 const mockSignMessage = jest.fn();
+const mockMessage = "Message issued by the server";
+const mockNonce = jest.fn().mockResolvedValue({ message: mockMessage });
 const mockConfig = { name: "connected wallet" };
 const mockAddress = "0x0000000000000000000000000000000000000001";
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
+    authenticationEthereumVirtualMachineNonce: () => ({
+      mutateAsync: mockNonce,
+    }),
     identityCreate: () => ({ status: "idle", mutate: mockCreateIdentity }),
   },
 }));
@@ -42,11 +47,20 @@ jest.mock("@sps/shared-ui-shadcn", () => ({
 
 jest.mock("wagmi", () => ({
   useConfig: () => mockConfig,
-  useConnection: () => ({ address: mockAddress, isConnected: true }),
+  useConnection: () => ({
+    address: mockAddress,
+    isConnected: true,
+    chainId: 10,
+  }),
 }));
 
 jest.mock("@wagmi/core", () => ({
   disconnect: jest.fn(),
+  getConnection: () => ({
+    status: "connected",
+    address: mockAddress,
+    chainId: 10,
+  }),
   signMessage: (...args: unknown[]) => mockSignMessage(...args),
 }));
 
@@ -72,8 +86,14 @@ it("loads wallet code on render and signs the attachment with the active config"
   await waitFor(() => {
     expect(mockCreateIdentity).toHaveBeenCalledTimes(1);
   });
-  const [, { message }] = mockSignMessage.mock.calls[0];
-  expect(mockSignMessage).toHaveBeenCalledWith(mockConfig, { message });
+  const message = mockMessage;
+  expect(mockNonce).toHaveBeenCalledWith({
+    data: { address: mockAddress, purpose: "link", chainId: 10 },
+  });
+  expect(mockSignMessage).toHaveBeenCalledWith(mockConfig, {
+    account: mockAddress,
+    message,
+  });
   expect(mockCreateIdentity).toHaveBeenCalledWith({
     id: "subject-id",
     data: {

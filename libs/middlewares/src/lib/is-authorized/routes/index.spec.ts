@@ -233,6 +233,7 @@ describe("is-authorized allowed routes", () => {
       ["POST", "refresh"],
       ["POST", "logout"],
       ["POST", "ethereum-virtual-machine"],
+      ["POST", "ethereum-virtual-machine/nonce"],
       ["POST", "email-and-password/registration"],
       ["POST", "email-and-password/authentication"],
       ["POST", "oauth/exchange"],
@@ -272,6 +273,9 @@ describe("is-authorized allowed routes", () => {
     expect(matcher.matches(`${prefix}/init`, "POST")).toBe(false);
     expect(matcher.matches(`${prefix}/is-authorized`, "POST")).toBe(false);
     expect(matcher.matches(`${prefix}/refresh`, "GET")).toBe(false);
+    const nonce = `${prefix}/ethereum-virtual-machine/nonce`;
+    expect(matcher.matches(nonce, "GET")).toBe(false);
+    expect(matcher.matches(`${nonce}/extra`, "POST")).toBe(false);
 
     expect(matcher.matches(`${prefix}/oauth/google`, "GET")).toBe(false);
     expect(matcher.matches(`${prefix}/oauth/google/callback`, "POST")).toBe(

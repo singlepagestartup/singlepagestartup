@@ -9,7 +9,9 @@
  */
 
 import { Hono } from "hono";
-import { Handler } from "./ethereum-virtual-machine";
+import { Handler } from ".";
+import { Handler as NonceHandler } from "./nonce";
+import { api } from "@sps/rbac/models/subject/sdk/server";
 
 function createWalletLoginRoute() {
   const service = {
@@ -61,4 +63,46 @@ describe("Given: a browser signs in with a wallet", () => {
       data: signed,
     });
   });
+});
+
+it("returns the server message through the SDK with the owner's bearer and no cache", async () => {
+  const challenge = {
+    nonce: "0123456789abcdef0123456789abcdef",
+    message: "Sign this exact text\nincluding line breaks.",
+    issuedAt: "2026-01-01T10:00:00Z",
+    expiresAt: "2026-01-01T10:02:00Z",
+  };
+  const issue = jest.fn().mockResolvedValue(challenge);
+  const nonce = new NonceHandler({
+    authenticationEthereumVirtualMachineNonce: issue,
+  } as any);
+  const app = new Hono();
+  app.post(
+    "/api/rbac/subjects/authentication/ethereum-virtual-machine/nonce",
+    (c, next) => nonce.execute(c, next),
+  );
+  const transport = jest
+    .spyOn(global, "fetch")
+    .mockImplementation(async (url, init) => {
+      const response = await app.request(String(url), init);
+      expect(response.status).toBe(201);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      return response;
+    });
+  const data = {
+    address: "0x0000000000000000000000000000000000000001",
+    chainId: 10,
+    purpose: "link",
+  } as const;
+  try {
+    const result = await api.authenticationEthereumVirtualMachineNonce({
+      host: "https://api.example",
+      options: { headers: { Authorization: "Bearer owner-access" } },
+      data,
+    });
+    expect(result).toEqual(challenge);
+    expect(issue).toHaveBeenCalledWith({ authorization: "owner-access", data });
+  } finally {
+    transport.mockRestore();
+  }
 });

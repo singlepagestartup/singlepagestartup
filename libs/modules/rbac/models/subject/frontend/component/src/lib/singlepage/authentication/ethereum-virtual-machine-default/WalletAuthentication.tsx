@@ -2,11 +2,8 @@
 
 import { useEffect, useEffectEvent, useState } from "react";
 import { IComponentPropsExtended } from "./interface";
-import { z } from "zod";
 import { api } from "@sps/rbac/models/subject/sdk/client";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { Button, Form } from "@sps/shared-ui-shadcn";
+import { Button } from "@sps/shared-ui-shadcn";
 import { toast } from "sonner";
 import { useConfig, useConnection } from "wagmi";
 import { disconnect, getConnection, signMessage } from "@wagmi/core";
@@ -16,10 +13,6 @@ import { useCookies } from "react-cookie";
 import { api as subjectsToIdentitiesApi } from "@sps/rbac/relations/subjects-to-identities/sdk/server";
 import { cn, saturateHeaders } from "@sps/shared-frontend-client-utils";
 import { useJwt } from "react-jwt";
-
-const formSchema = z.object({
-  message: z.string().min(8),
-});
 
 let signMessagePopupOpened = false;
 
@@ -44,27 +37,16 @@ function AuthenticationForm(props: IComponentPropsExtended) {
   }>(sessionJwt);
   const subjectId = tokenDecoded.decodedToken?.subject?.id;
 
+  const issueChallenge = api.authenticationEthereumVirtualMachineNonce({});
   const authenticateEthereumVirtualMachine =
     api.authenticationEthereumVirtualMachine({});
   const logout = api.authenticationLogout({});
   const account = useConnection();
-  const { address, status } = account;
+  const { address, status, chainId } = account;
   const connectorUid = account.connector?.uid;
 
-  const form = useForm<z.infer<typeof formSchema>>({
-    resolver: zodResolver(formSchema),
-    defaultValues: {
-      message: Date.now().toString(),
-    },
-  });
-  const { handleSubmit } = form;
-
   const submitWalletSignature = useEffectEvent(
-    async (
-      data: z.infer<typeof formSchema>,
-      address: Address,
-      isCurrentConnection: () => boolean,
-    ) => {
+    async (address: Address, isCurrentConnection: () => boolean) => {
       if (
         !isCurrentConnection() ||
         signMessagePopupOpened ||
@@ -73,18 +55,29 @@ function AuthenticationForm(props: IComponentPropsExtended) {
         return;
       }
 
-      signMessagePopupOpened = true;
-
       try {
-        const signedMessage = await signMessage(config, {
-          account: address,
-          message: data.message,
+        const { message } = await issueChallenge.mutateAsync({
+          data: { address, purpose: "authentication", chainId },
         });
+        if (!isCurrentConnection() || signMessagePopupOpened) {
+          return;
+        }
+
+        signMessagePopupOpened = true;
+        let signedMessage;
+        try {
+          signedMessage = await signMessage(config, {
+            account: address,
+            message,
+          });
+        } finally {
+          signMessagePopupOpened = false;
+        }
 
         if (isCurrentConnection()) {
           authenticateEthereumVirtualMachine.mutate({
             data: {
-              message: data.message,
+              message,
               signature: signedMessage,
               address,
             },
@@ -98,8 +91,6 @@ function AuthenticationForm(props: IComponentPropsExtended) {
               : "Unable to sign in with the wallet.",
           );
         }
-      } finally {
-        signMessagePopupOpened = false;
       }
     },
   );
@@ -123,6 +114,7 @@ function AuthenticationForm(props: IComponentPropsExtended) {
         active &&
         current.status === "connected" &&
         current.address === address &&
+        current.chainId === chainId &&
         current.connector?.uid === connectorUid
       );
     }
@@ -141,9 +133,7 @@ function AuthenticationForm(props: IComponentPropsExtended) {
         });
 
         if (identities?.length === 0 && isCurrentConnection()) {
-          await handleSubmit((data) =>
-            submitWalletSignature(data, connectedAddress, isCurrentConnection),
-          )();
+          await submitWalletSignature(connectedAddress, isCurrentConnection);
         }
       } catch {
         if (isCurrentConnection()) {
@@ -159,15 +149,7 @@ function AuthenticationForm(props: IComponentPropsExtended) {
     return () => {
       active = false;
     };
-  }, [
-    address,
-    config,
-    connectorUid,
-    handleSubmit,
-    sessionJwt,
-    status,
-    subjectId,
-  ]);
+  }, [address, config, connectorUid, chainId, sessionJwt, status, subjectId]);
 
   useEffect(() => {
     if (authenticateEthereumVirtualMachine.isError) {
@@ -203,15 +185,13 @@ function AuthenticationForm(props: IComponentPropsExtended) {
       data-variant={props.variant}
       className={cn("w-full flex flex-col", props.className)}
     >
-      <Form {...form}>
-        {!account.isConnected ? (
-          <ConnectWallet className="w-full" variant="default" />
-        ) : (
-          <Button variant="outline" onClick={logoutAction}>
-            Logout
-          </Button>
-        )}
-      </Form>
+      {!account.isConnected ? (
+        <ConnectWallet className="w-full" variant="default" />
+      ) : (
+        <Button variant="outline" onClick={logoutAction}>
+          Logout
+        </Button>
+      )}
     </div>
   );
 }

@@ -96,6 +96,7 @@ import type {
   IExecuteProps as IIsAuthorizedExecuteProps,
 } from "./is-authorized";
 import { Service as AuthenticationEthereumVirtualMachine } from "../startup/authentication/ethereum-virtual-machine";
+import type { IChallengeProps } from "./authentication/ethereum-virtual-machine/challenge";
 import type { IExecuteProps as IAuthenticationEthereumVirtualMachineExecuteProps } from "./authentication/ethereum-virtual-machine";
 import { Service as AuthenticationOAuthStart } from "../startup/authentication/oauth/start";
 import type { IExecuteProps as IAuthenticationOAuthStartExecuteProps } from "./authentication/oauth/start";
@@ -681,15 +682,21 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return result;
   }
 
+  get ethereumVirtualMachine() {
+    return new AuthenticationEthereumVirtualMachine(this);
+  }
+
+  async authenticationEthereumVirtualMachineNonce(props: IChallengeProps) {
+    return this.ethereumVirtualMachine.challenge.issue(props);
+  }
+
   async authenticationEthereumVirtualMachine({
     guestToken,
     ...props
   }: IAuthenticationEthereumVirtualMachineExecuteProps & {
     guestToken?: string;
   }) {
-    const authentication = await new AuthenticationEthereumVirtualMachine(
-      this.repository,
-    ).execute(props);
+    const authentication = await this.ethereumVirtualMachine.execute(props);
 
     const result = await this.completeUserAuthentication(
       authentication,

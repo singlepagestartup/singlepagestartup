@@ -1,6 +1,6 @@
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { Service } from "../../../service";
+import { Service } from "../../../../service";
 import { authorization, getHttpErrorType } from "@sps/backend-utils";
 
 export class Handler {
@@ -20,10 +20,11 @@ export class Handler {
 
       const data = JSON.parse(body["data"]);
 
-      const entity = await this.service.authenticationEthereumVirtualMachine({
-        guestToken: authorization(c),
-        data,
-      });
+      const entity =
+        await this.service.authenticationEthereumVirtualMachineNonce({
+          authorization: authorization(c),
+          data,
+        });
 
       c.header("Cache-Control", "no-store");
       return c.json(
