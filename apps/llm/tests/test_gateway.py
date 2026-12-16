@@ -349,7 +349,7 @@ class OpenAIProviderTest(unittest.TestCase):
 
         Given: OpenAI provider receives normal chat messages.
         When: the provider calls the Responses API.
-        Then: it returns generated text without mounting provider skills.
+        Then: it returns generated text and omits unsupported sampling options.
         """
         calls = []
 
@@ -430,9 +430,12 @@ class AnthropicProviderTest(unittest.TestCase):
             local=False,
         )
 
-        result = provider.chat(model, [TestMessage(role="user", content="hello")])
+        result = provider.chat(
+            model, [TestMessage(role="user", content="hello")], temperature=0.2
+        )
 
         self.assertEqual(result.text, "answer")
+        self.assertNotIn("temperature", calls[0])
         self.assertNotIn("container", calls[0])
         self.assertNotIn("tools", calls[0])
 
