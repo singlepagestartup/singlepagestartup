@@ -232,7 +232,7 @@
     "@nx/rollup": "24.0.6",
     "@nx/workspace": "24.0.6",
     "@rollup/plugin-url": "^8.0.2",
-    "@storybook/addon-docs": "^10.6.7",
+    "@storybook/addon-docs": "^11.0.5",
     "@storybook/react-vite": "^10.6.7",
     "@svgr/rollup": "^8.1.0",
     "@svgr/webpack": "^8.1.0",
