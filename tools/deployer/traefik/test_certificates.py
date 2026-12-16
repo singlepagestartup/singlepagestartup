@@ -365,7 +365,7 @@ class CertificateTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "expired"):
             self.probe(MCP, self.digest())
 
-    @unittest.skipUnless(os.getenv("SPS_TEST_TRAEFIK") == "1", "requires local traefik:v3.7")
+    @unittest.skipUnless(os.getenv("TEST_TRAEFIK") == "1", "requires local traefik:v3.7")
     def test_traefik_serves_the_renewed_certificate_after_one_reload(self):
         def docker(*args):
             return subprocess.check_output(["docker", *args], text=True, timeout=30).strip()

@@ -16,5 +16,5 @@
 
     - name: Remove the Certbot delivery tools
       ansible.builtin.file:
-        path: /usr/local/lib/sps-certbot
+        path: /usr/local/lib/traefik-certificates
         state: absent

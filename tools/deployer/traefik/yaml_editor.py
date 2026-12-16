@@ -10,7 +10,7 @@ import yaml
 
 @contextmanager
 def configuration_lock():
-    with Path("/run/lock/sps-traefik-certificates.lock").open("a") as lock:
+    with Path("/run/lock/traefik-certificates.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:

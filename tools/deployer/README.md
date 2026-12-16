@@ -1002,7 +1002,7 @@ the Certbot source. The manager must be able to reach those addresses.
    renewal job separately when switching providers.
 2. Schedule a maintenance window. Securely back up the root cron entry,
    `/home/code/certbot_renew_ssl_and_update_traefik.sh`, any installed
-   `/usr/local/lib/sps-certbot` tools, `/home/code/traefik.yml` and working
+   `/usr/local/lib/traefik-certificates` tools, `/home/code/traefik.yml` and working
    certificate pairs with their permissions. Keep private keys off Git.
 3. After updating the project, run `./certbot.sh up` from `tools/deployer` on
    the Ansible controller. This applies the Certbot installation, HTTP-01
@@ -1011,7 +1011,7 @@ the Certbot source. The manager must be able to reach those addresses.
    its certificate or registration, review the cause and run that service's
    provisioning script, for example `./mcp.sh up`.
 4. On the manager, run
-   `sudo python3 /usr/local/lib/sps-certbot/sync_certificates.py` to deliver
+   `sudo python3 /usr/local/lib/traefik-certificates/sync_certificates.py` to deliver
    existing certificates without requesting new ones. Confirm exit status
    zero and a verified fingerprint for every active name. Repeat once.
    Unchanged files should leave the running Traefik task in place.
@@ -1040,7 +1040,7 @@ restoring the schedule. Recheck the next scheduled run.
 
 From the repository root, use Python 3.10+ with PyYAML, Jinja2, cryptography
 and the OpenSSL CLI. To include a loopback Traefik instance, first make
-`traefik:v3.7` available locally and set `SPS_TEST_TRAEFIK=1`.
+`traefik:v3.7` available locally and set `TEST_TRAEFIK=1`.
 
 ```bash
 python3 -B -m unittest discover -s tools/deployer/traefik -p 'test_*.py' -v

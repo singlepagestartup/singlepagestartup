@@ -1,4 +1,4 @@
-"""Deliver existing Let's Encrypt certificates to this SPS installation."""
+"""Deliver existing Let's Encrypt certificates to Traefik."""
 
 import argparse
 import subprocess

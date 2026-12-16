@@ -30,8 +30,8 @@
 
     - name: Create ACME webroot routing probe
       ansible.builtin.copy:
-        content: sps-certbot-webroot-ok
-        dest: /home/code/certbot/.well-known/acme-challenge/sps-webroot-check
+        content: certbot-webroot-ok
+        dest: /home/code/certbot/.well-known/acme-challenge/certbot-webroot-check
         mode: "0644"
 
     - name: Wait for the deployment server to resolve the service domain
@@ -46,7 +46,7 @@
 
     - name: Verify ACME webroot is publicly reachable
       ansible.builtin.uri:
-        url: "http://{{ fqdn }}/.well-known/acme-challenge/sps-webroot-check"
+        url: "http://{{ fqdn }}/.well-known/acme-challenge/certbot-webroot-check"
         method: GET
         return_content: yes
         status_code: 200
@@ -54,7 +54,7 @@
       register: acme_webroot_probe
       until:
         - acme_webroot_probe.status == 200
-        - acme_webroot_probe.content == "sps-certbot-webroot-ok"
+        - acme_webroot_probe.content == "certbot-webroot-ok"
       retries: 30
       delay: 5
 
@@ -69,14 +69,14 @@
 
     - name: Delete ACME webroot routing probe
       ansible.builtin.file:
-        path: /home/code/certbot/.well-known/acme-challenge/sps-webroot-check
+        path: /home/code/certbot/.well-known/acme-challenge/certbot-webroot-check
         state: absent
 
     - name: Register the service, synchronize active routes and verify public TLS
       ansible.builtin.command:
         argv:
           - python3
-          - /usr/local/lib/sps-certbot/sync_certificates.py
+          - /usr/local/lib/traefik-certificates/sync_certificates.py
           - --add
           - "{{ fqdn }}"
       register: delivery

@@ -1,4 +1,4 @@
-"""Read the TLS names published by SPS services on the Swarm manager."""
+"""Read TLS hostnames from service labels on the Swarm manager."""
 
 import json
 import re
