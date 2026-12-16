@@ -17,6 +17,7 @@ export function hostEnvironment(environment = process.env, mode = "dev") {
   }
   return {
     ...environment,
+    NEXT_TELEMETRY_DISABLED: "1",
     NODE_OPTIONS: nodeOptions.filter(Boolean).join(" "),
   };
 }

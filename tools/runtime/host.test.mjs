@@ -1,7 +1,21 @@
+/**
+ * BDD Suite: Host process environment.
+ *
+ * Given the environment inherited by the Host launcher
+ * When it starts development, builds or serves the app
+ * Then Next.js telemetry stays disabled and Node uses the Host SSR settings.
+ */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { hostEnvironment } from "./host.mjs";
+
+test("Host opts out of Next.js usage telemetry before the CLI starts", () => {
+  for (const mode of ["dev", "build", "start"]) {
+    const environment = hostEnvironment({ NEXT_TELEMETRY_DISABLED: "" }, mode);
+    assert.equal(environment.NEXT_TELEMETRY_DISABLED, "1");
+  }
+});
 
 test("Host SSR has no browser storage and retains the configured heap limit", () => {
   const environment = hostEnvironment({
