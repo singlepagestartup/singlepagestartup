@@ -165,7 +165,7 @@ export function RecoveryNotice({ recovery, recovered }: IRecoveryNoticeProps) {
         className="w-fit rounded-md text-sm font-semibold underline underline-offset-4 focus-visible:outline-2"
         href={
           recovered
-            ? (recovery.returnHref ?? "/ai-chat/rbac/subjects/settings")
+            ? (recovery.returnHref ?? "/rbac/subjects/settings")
             : (recovery.recoveryHref ??
               (google
                 ? "https://accounts.google.com/signin/recovery"

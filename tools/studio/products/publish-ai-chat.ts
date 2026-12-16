@@ -212,7 +212,7 @@ for (const [name, form] of Object.entries({
     ),
   );
   publish(
-    `apps/studio/modules/rbac/subject/singlepage/me/authentication/email-and-password/${form}/ai-chat/content.json`,
+    `apps/studio/modules/rbac/subject/singlepage/me/authentication/email-and-password/${form}/card/content.json`,
     JSON.stringify(
       {
         title: copy.sections.account.title,
@@ -247,7 +247,7 @@ for (const [name, form] of Object.entries({
     },
   };
   publish(
-    `apps/studio/modules/website-builder/widget/singlepage/content/ai-chat/authentication/${name === "login" ? "content" : "registration"}.json`,
+    `apps/studio/modules/website-builder/widget/singlepage/content/${name === "login" ? "authentication" : "registration"}/split/content.json`,
     JSON.stringify(content, null, 2) + "\n",
   );
 }

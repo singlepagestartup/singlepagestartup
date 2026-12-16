@@ -1,18 +1,18 @@
 import type { ComponentProps, ComponentType } from "react";
 import { Component as Account } from "./singlepage/account/index";
 import { Component as MessageCreateAiChat } from "./singlepage/message/create/ai-chat/index";
-import { Component as AuthenticationEmailAndPasswordRegistrationFormAiChat } from "./singlepage/authentication/email-and-password/registration-form/ai-chat/index";
-import { Component as AuthenticationEmailAndPasswordAuthenticationFormAiChat } from "./singlepage/authentication/email-and-password/authentication-form/ai-chat/index";
+import { Component as AuthenticationEmailAndPasswordRegistrationFormSplit } from "./singlepage/authentication/email-and-password/registration-form/split/index";
+import { Component as AuthenticationEmailAndPasswordAuthenticationFormSplit } from "./singlepage/authentication/email-and-password/authentication-form/split/index";
 import { Component as MeProfileInformation } from "./singlepage/me-profile-information/index";
 import { Component as MeIdentityFindInformation } from "./singlepage/me-identity-find-information/index";
 import { Component as AccountData } from "./singlepage/account-data/index";
 const variants = {
   account: Account,
   "message-create-ai-chat": MessageCreateAiChat,
-  "authentication-email-and-password-registration-form-ai-chat":
-    AuthenticationEmailAndPasswordRegistrationFormAiChat,
-  "authentication-email-and-password-authentication-form-ai-chat":
-    AuthenticationEmailAndPasswordAuthenticationFormAiChat,
+  "authentication-email-and-password-registration-form-split":
+    AuthenticationEmailAndPasswordRegistrationFormSplit,
+  "authentication-email-and-password-authentication-form-split":
+    AuthenticationEmailAndPasswordAuthenticationFormSplit,
   "me-profile-information": MeProfileInformation,
   "me-identity-find-information": MeIdentityFindInformation,
   "account-data": AccountData,

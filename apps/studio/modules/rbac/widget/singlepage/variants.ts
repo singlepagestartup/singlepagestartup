@@ -12,8 +12,8 @@ import { Component as SubjectMeEcommerceModuleTokenFind } from "./subject-me-eco
 import { Component as AdminV2Card } from "./admin-v2-card/index";
 import { Component as AdminV2Table } from "./admin-v2-table/index";
 import { Component as List } from "./list/index";
-import { Component as SubjectMeAuthenticationRegistrationAiChat } from "./subject-me-authentication-registration-ai-chat/index";
-import { Component as SubjectMeAuthenticationSelectMethodAiChat } from "./subject-me-authentication-select-method-ai-chat/index";
+import { Component as SubjectMeAuthenticationRegistrationSplit } from "./subject-me-authentication-registration-split/index";
+import { Component as SubjectMeAuthenticationSelectMethodSplit } from "./subject-me-authentication-select-method-split/index";
 import { Component as SubjectMeCrmModuleFormSupportAiChat } from "./subject-me-crm-module-form-support-ai-chat/index";
 import { Component as SubjectMeProfileSettings } from "./subject-me-profile-settings/index";
 import { Component as SubjectMeSocialModuleProfileChatListDefault } from "./subject/me/social-module/profile/chat/list-default/index";
@@ -42,10 +42,10 @@ export const variants = {
   "admin-v2-card": AdminV2Card,
   "admin-v2-table": AdminV2Table,
   list: List,
-  "subject-me-authentication-registration-ai-chat":
-    SubjectMeAuthenticationRegistrationAiChat,
-  "subject-me-authentication-select-method-ai-chat":
-    SubjectMeAuthenticationSelectMethodAiChat,
+  "subject-me-authentication-registration-split":
+    SubjectMeAuthenticationRegistrationSplit,
+  "subject-me-authentication-select-method-split":
+    SubjectMeAuthenticationSelectMethodSplit,
   "subject-me-crm-module-form-support-ai-chat":
     SubjectMeCrmModuleFormSupportAiChat,
   "subject-me-profile-settings": SubjectMeProfileSettings,

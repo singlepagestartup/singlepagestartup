@@ -1,0 +1,23 @@
+{
+  "componentName": "rbac.widget",
+  "pageName": "rbac",
+  "variantName": "subject-me-authentication-registration-split",
+  "nodeId": null,
+  "variantNodeId": null,
+  "syncStatus": "not-created",
+  "metadataFile": "figma.json",
+  "metadata": {
+    "singlepagestartup.studio.blockId": "rbac.widget.subject-me-authentication-registration-split",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "rbac/widget/singlepage/subject-me-authentication-registration-split",
+    "sps.figma.component": "rbac.widget",
+    "sps.figma.variant": "subject-me-authentication-registration-split",
+    "sps.source.module": "rbac",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "widget",
+    "sps.source.variant": "subject-me-authentication-registration-split",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/rbac/widget/singlepage/subject-me-authentication-registration-split/Component.tsx",
+    "sps.code.story": "apps/studio/modules/rbac/widget/singlepage/subject-me-authentication-registration-split/Component.stories.tsx"
+  }
+}

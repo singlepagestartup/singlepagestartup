@@ -15,4 +15,4 @@ export interface ISkeletonProps {
   rows?: number;
 }
 
-export type { ILoginCopy } from "./singlepage/me/authentication/email-and-password/authentication-form/ai-chat/interface";
+export type { ILoginCopy } from "./singlepage/me/authentication/email-and-password/authentication-form/card/interface";

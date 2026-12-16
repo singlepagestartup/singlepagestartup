@@ -9,16 +9,16 @@ import { Component as MeInformation } from "./me-information/index";
 import { Component as MeSocialModuleProfileFindInformation } from "./me-social-module-profile-find-information/index";
 import { Component as MeAccount } from "./me/account/index";
 import { Component as MeAuthenticationEmailAndPasswordAccountChangeDefault } from "./me/authentication/email-and-password/account-change/default/index";
-import { Component as MeAuthenticationEmailAndPasswordAuthenticationFormAiChat } from "./me/authentication/email-and-password/authentication-form/ai-chat/index";
+import { Component as MeAuthenticationEmailAndPasswordAuthenticationFormCard } from "./me/authentication/email-and-password/authentication-form/card/index";
 import { Component as MeAuthenticationEmailAndPasswordAuthenticationFormDefault } from "./me/authentication/email-and-password/authentication-form/default/index";
 import { Component as MeAuthenticationEmailAndPasswordForgotPasswordFormDefault } from "./me/authentication/email-and-password/forgot-password-form/default/index";
-import { Component as MeAuthenticationEmailAndPasswordRegistrationFormAiChat } from "./me/authentication/email-and-password/registration-form/ai-chat/index";
+import { Component as MeAuthenticationEmailAndPasswordRegistrationFormCard } from "./me/authentication/email-and-password/registration-form/card/index";
 import { Component as MeAuthenticationEmailAndPasswordRegistrationFormDefault } from "./me/authentication/email-and-password/registration-form/default/index";
 import { Component as MeAuthenticationEmailAndPasswordResetPasswordFormDefault } from "./me/authentication/email-and-password/reset-password-form/default/index";
 import { Component as MeAuthenticationEthereumVirtualMachineDefault } from "./me/authentication/ethereum-virtual-machine/default/index";
 import { Component as MeAuthenticationOauthAuthorizationDefault } from "./me/authentication/oauth/authorization/default/index";
 import { Component as MeAuthenticationProviderConnectDefault } from "./me/authentication/provider-connect/default/index";
-import { Component as MeAuthenticationSelectMethodAiChat } from "./me/authentication/select-method/ai-chat/index";
+import { Component as MeAuthenticationSelectMethodCard } from "./me/authentication/select-method/card/index";
 import { Component as MeAuthenticationSelectMethodDefault } from "./me/authentication/select-method/default/index";
 import { Component as MeCrmModuleFormSupportAiChat } from "./me/crm-module/form/support/ai-chat/index";
 import { Component as MeDeleteAiChat } from "./me/delete/ai-chat/index";
@@ -57,14 +57,14 @@ export const variants = {
   "me-account": MeAccount,
   "me-authentication-email-and-password-account-change-default":
     MeAuthenticationEmailAndPasswordAccountChangeDefault,
-  "me-authentication-email-and-password-authentication-form-ai-chat":
-    MeAuthenticationEmailAndPasswordAuthenticationFormAiChat,
+  "me-authentication-email-and-password-authentication-form-card":
+    MeAuthenticationEmailAndPasswordAuthenticationFormCard,
   "me-authentication-email-and-password-authentication-form-default":
     MeAuthenticationEmailAndPasswordAuthenticationFormDefault,
   "me-authentication-email-and-password-forgot-password-form-default":
     MeAuthenticationEmailAndPasswordForgotPasswordFormDefault,
-  "me-authentication-email-and-password-registration-form-ai-chat":
-    MeAuthenticationEmailAndPasswordRegistrationFormAiChat,
+  "me-authentication-email-and-password-registration-form-card":
+    MeAuthenticationEmailAndPasswordRegistrationFormCard,
   "me-authentication-email-and-password-registration-form-default":
     MeAuthenticationEmailAndPasswordRegistrationFormDefault,
   "me-authentication-email-and-password-reset-password-form-default":
@@ -75,7 +75,7 @@ export const variants = {
     MeAuthenticationOauthAuthorizationDefault,
   "me-authentication-provider-connect-default":
     MeAuthenticationProviderConnectDefault,
-  "me-authentication-select-method-ai-chat": MeAuthenticationSelectMethodAiChat,
+  "me-authentication-select-method-card": MeAuthenticationSelectMethodCard,
   "me-authentication-select-method-default":
     MeAuthenticationSelectMethodDefault,
   "me-crm-module-form-support-ai-chat": MeCrmModuleFormSupportAiChat,

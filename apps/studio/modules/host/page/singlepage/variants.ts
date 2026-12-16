@@ -27,10 +27,10 @@ import { Component as Framework } from "./framework/index";
 import { Component as FrameworkModuleFind } from "./framework-module-find";
 import { Component as FrameworkModuleSlug } from "./framework-module-slug";
 import { Component as Privacy } from "./privacy/index";
-import { Component as RbacModuleSubjectMeAuthenticationRegistrationAiChat } from "./rbac-module-subject-me-authentication-registration-ai-chat/index";
+import { Component as RbacModuleSubjectMeAuthenticationRegistrationSplit } from "./rbac-module-subject-me-authentication-registration-split/index";
 import { Component as RbacModuleSubjectMeAuthenticationResetPassword } from "./rbac-module-subject-me-authentication-reset-password/index";
 import { Component as RbacModuleSubjectMeAuthenticationSelectMethod } from "./rbac-module-subject-me-authentication-select-method/index";
-import { Component as RbacModuleSubjectMeAuthenticationSelectMethodAiChat } from "./rbac-module-subject-me-authentication-select-method-ai-chat/index";
+import { Component as RbacModuleSubjectMeAuthenticationSelectMethodSplit } from "./rbac-module-subject-me-authentication-select-method-split/index";
 import { Component as RbacModuleSubjectMeEcommerceModuleOrderCheckout } from "./rbac-module-subject-me-ecommerce-module-order-checkout/index";
 import { Component as RbacModuleSubjectMeEcommerceModuleOrderCheckoutConfirmation } from "./rbac-module-subject-me-ecommerce-module-order-checkout-confirmation/index";
 import { Component as RbacModuleSubjectMeEcommerceModuleOrderCheckoutPayment } from "./rbac-module-subject-me-ecommerce-module-order-checkout-payment/index";
@@ -75,14 +75,14 @@ export const variants = {
   "framework-module-find": FrameworkModuleFind,
   "framework-module-slug": FrameworkModuleSlug,
   privacy: Privacy,
-  "rbac-module-subject-me-authentication-registration-ai-chat":
-    RbacModuleSubjectMeAuthenticationRegistrationAiChat,
+  "rbac-module-subject-me-authentication-registration-split":
+    RbacModuleSubjectMeAuthenticationRegistrationSplit,
   "rbac-module-subject-me-authentication-reset-password":
     RbacModuleSubjectMeAuthenticationResetPassword,
   "rbac-module-subject-me-authentication-select-method":
     RbacModuleSubjectMeAuthenticationSelectMethod,
-  "rbac-module-subject-me-authentication-select-method-ai-chat":
-    RbacModuleSubjectMeAuthenticationSelectMethodAiChat,
+  "rbac-module-subject-me-authentication-select-method-split":
+    RbacModuleSubjectMeAuthenticationSelectMethodSplit,
   "rbac-module-subject-me-ecommerce-module-order-checkout":
     RbacModuleSubjectMeEcommerceModuleOrderCheckout,
   "rbac-module-subject-me-ecommerce-module-order-checkout-confirmation":

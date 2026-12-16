@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Studio model inspection.
+ * Given a registered variant and its preview inputs.
+ * When the public entry renders the variant.
+ * Then Studio can identify the owning model and variant on its root element.
+ */
 import { Component as SharedIcon } from "../../../apps/studio/modules/shared/icon";
 import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -280,7 +286,7 @@ for (const entry of files(modules).filter((file) =>
 
 test("delegated Subject forms and startup overrides preserve the selected variant", () => {
   for (const variant of [
-    "me-authentication-select-method-ai-chat",
+    "me-authentication-select-method-card",
     "me-authentication-select-method-default",
   ] as const)
     expectRoot(

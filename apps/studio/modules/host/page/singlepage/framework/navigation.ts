@@ -24,9 +24,9 @@ export const resolveFrameworkLink: FrameworkLinkResolver = (href) => {
   else if (
     pathname === "/rbac/subject/authentication/email-and-password/registration"
   )
-    story = "rbac-module-subject-me-authentication-registration-ai-chat";
+    story = "rbac-module-subject-me-authentication-registration-split";
   else if (pathname === "/rbac/subject/authentication/email-and-password")
-    story = "rbac-module-subject-me-authentication-select-method-ai-chat";
+    story = "rbac-module-subject-me-authentication-select-method-split";
   else if (pathname === "/framework/help") story = "ai-chat-help";
   return story
     ? {
