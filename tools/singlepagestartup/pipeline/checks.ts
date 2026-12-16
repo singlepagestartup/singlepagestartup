@@ -363,9 +363,14 @@ async function frameworkHeadings(
     projectPath: document.ownPath,
   });
   return findings.length
-    ? result(check, "gap", `${check.artifact} renamed an inherited heading`, {
-        items: findings.map(({ detail }) => detail),
-      })
+    ? result(
+        check,
+        "gap",
+        `${check.artifact} has missing or repeated inherited headings`,
+        {
+          items: findings.map(({ detail }) => detail),
+        },
+      )
     : result(
         check,
         "pass",
