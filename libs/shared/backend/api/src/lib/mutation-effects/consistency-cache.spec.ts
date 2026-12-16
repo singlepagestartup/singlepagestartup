@@ -1,10 +1,23 @@
+/**
+ * BDD Suite: Consistency cache and WebSocket delivery.
+ *
+ * Given authorized reads and a client subscribed to query refs
+ * When data changes or a heartbeat is due
+ * Then the API keeps cached reads scoped and reports the confirmed leases.
+ */
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { cors } from "hono/cors";
-import { resolveCorsOrigin } from "@sps/backend-utils";
+import { logger, resolveCorsOrigin } from "@sps/backend-utils";
+import { ConsistencyStore } from "@sps/providers-db/consistency";
+import { getPostgresClient } from "@sps/shared-backend-database-config";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { CONSISTENCY_CACHE_PREFIX } from "@sps/shared-utils";
+import { PostgresError } from "postgres";
+import {
+  CONSISTENCY_CACHE_PREFIX,
+  CONSISTENCY_LEASE_MS,
+} from "@sps/shared-utils";
 const values = new Map<string, string>();
 let mockRevalidationConfigured = true;
 jest.mock("@sps/shared-utils", () => ({
@@ -29,8 +42,9 @@ jest.mock("@sps/providers-kv", () => ({
     }
   },
 }));
-jest.mock("@sps/providers-db/consistency", () => ({
-  ConsistencyStore: jest.fn(),
+jest.mock("@sps/shared-backend-database-config", () => ({
+  ...jest.requireActual("@sps/shared-backend-database-config"),
+  getPostgresClient: jest.fn(),
 }));
 import { createConsistencyRuntime, consistencyAuth } from "./consistency";
 import { consistencyContext } from "../repository/database/context";
@@ -593,6 +607,129 @@ it("keeps sending heartbeats while Next invalidation is failing", async () => {
     jest.useRealTimers();
     log.mockRestore();
   }
+});
+
+describe("WebSocket lease renewal", () => {
+  const subscribedAt = Date.parse("2026-12-16T12:00:00.000Z");
+  const heartbeatAt = subscribedAt + 15_000;
+  const authorization = "Bearer session";
+  const refs = ["short-lease", "live-lease"];
+  const status = {
+    epoch: "lease-epoch",
+    cursor: "17",
+    oldest: "15",
+    degraded: true,
+    lagMs: 2501,
+  };
+  const deadlock = new PostgresError({
+    code: "40P01",
+    message: "deadlock detected",
+  });
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: subscribedAt });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  async function subscribe() {
+    const registrations = refs.map((ref) => ({
+      ref,
+      auth: consistencyAuth(authorization),
+      dependencies: {},
+      expires_at: new Date(heartbeatAt + (ref === "short-lease" ? 1 : 60_000)),
+    }));
+    const transaction = jest
+      .fn<Promise<{ ref: string }[]>, []>()
+      .mockResolvedValueOnce(refs.map((ref) => ({ ref })))
+      .mockImplementationOnce(async () => {
+        // The short lease expires between the lock read and the update.
+        jest.setSystemTime(heartbeatAt + 1);
+        return [{ ref: "live-lease" }];
+      });
+    const begin = jest.fn(
+      async (
+        _mode: string,
+        run: (sql: typeof transaction) => Promise<unknown>,
+      ) => run(transaction),
+    );
+    jest.mocked(getPostgresClient).mockReturnValueOnce({
+      begin,
+    } as unknown as ReturnType<typeof getPostgresClient>);
+    const store = new ConsistencyStore();
+    jest.spyOn(store, "status").mockResolvedValue(status);
+    jest.spyOn(store, "queries").mockResolvedValue(registrations);
+    jest.spyOn(store, "changed").mockResolvedValue([]);
+    jest.spyOn(store, "events").mockResolvedValue([]);
+    const dispatch = jest.spyOn(store, "dispatch").mockResolvedValue(0);
+    const verifyAuthorization = jest.fn<Promise<void>, [string]>();
+    verifyAuthorization.mockResolvedValue(undefined);
+    const runtime = createConsistencyRuntime({ store, verifyAuthorization });
+    const send = jest.fn<void, [string]>();
+    await runtime.receive(
+      { send, close: jest.fn() },
+      JSON.stringify({
+        type: "subscribe",
+        authorization,
+        refs,
+        epoch: status.epoch,
+        cursor: "16",
+      }),
+    );
+    send.mockClear();
+    verifyAuthorization.mockClear();
+    jest.setSystemTime(heartbeatAt);
+    return { runtime, send, begin, dispatch, verifyAuthorization };
+  }
+
+  it("renews only the live lease after a deadlock", async () => {
+    const { runtime, send, begin, dispatch, verifyAuthorization } =
+      await subscribe();
+    begin.mockRejectedValueOnce(deadlock);
+
+    await runtime.tick();
+
+    expect(verifyAuthorization.mock.calls).toEqual([[authorization]]);
+    expect(begin).toHaveBeenCalledTimes(2);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls.map(([body]) => JSON.parse(body))).toEqual([
+      {
+        protocol: 1,
+        type: "heartbeat",
+        epoch: status.epoch,
+        cursor: "16",
+        degraded: true,
+        refs: ["short-lease"],
+        renewedRefs: ["live-lease"],
+        expiresAt: new Date(heartbeatAt + CONSISTENCY_LEASE_MS).toISOString(),
+      },
+    ]);
+    expect(runtime.metrics()).toMatchObject({
+      clientFailures: 0,
+      dispatchFailures: 0,
+    });
+  });
+
+  it("counts one client failure when renewal attempts run out", async () => {
+    const { runtime, send, begin, dispatch, verifyAuthorization } =
+      await subscribe();
+    begin.mockRejectedValue(deadlock);
+    jest.spyOn(logger, "errorEvent").mockImplementation(() => undefined);
+
+    await runtime.tick();
+
+    expect(verifyAuthorization.mock.calls).toEqual([[authorization]]);
+    expect(begin).toHaveBeenCalledTimes(3);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(send).not.toHaveBeenCalled();
+    expect(runtime.metrics()).toMatchObject({
+      clientFailures: 1,
+      dispatchFailures: 0,
+      retryAt: 0,
+    });
+  });
 });
 
 it("checks authorization and PostgreSQL versions before a private cache hit, including a late stale SET", async () => {
