@@ -155,7 +155,6 @@ class AnthropicProvider:
         payload = {
             "model": model.provider_model,
             "max_tokens": max_tokens or 1800,
-            "temperature": temperature if temperature is not None else 0.2,
             "messages": anthropic_messages,
             **({"system": system} if system else {}),
         }
