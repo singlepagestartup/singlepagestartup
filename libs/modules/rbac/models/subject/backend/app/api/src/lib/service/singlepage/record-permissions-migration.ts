@@ -94,7 +94,7 @@ export class Service {
       const listOnly =
         missingDetails &&
         config.recordRoute &&
-        config.seed.type === "relation" &&
+        (legacyPublicLists || config.seed.type === "relation") &&
         covered.has(route);
       if (!masks.length && !initializeLists && !listOnly) {
         continue;

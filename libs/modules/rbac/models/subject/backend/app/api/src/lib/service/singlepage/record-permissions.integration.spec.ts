@@ -146,7 +146,7 @@ it("rolls back a managed insert when its own assembly has no provider", async ()
   }
 });
 
-it("previews only registered masks and keeps revoked grants absent after conversion", async () => {
+it("converts legacy public lists before or after seed and leaves revoked grants absent on retry", async () => {
   const subject = configureSubjectRecordAccess(createAppAssembly());
   const migration = subject.recordPermissionsMigration;
   const { repository, protectedContent } = subject;
@@ -169,20 +169,24 @@ it("previews only registered masks and keeps revoked grants absent after convers
   const resources = [
     collection("articles"),
     { ...collection("pages"), legacyPublicLists: true },
+    { ...collection("layouts"), legacyPublicLists: true },
     collection("links", "relation"),
   ];
   const mask = base + "/articles/:uuid";
   const unrelated = base + "/unregistered/*";
   const list = base + "/links";
-  const exact = [
-    base + "/articles/" + id,
-    base + "/pages/" + id,
-    list + "/" + id,
-  ];
+  const pages = base + "/pages";
+  const layouts = base + "/layouts";
+  const restricted = layouts + "/" + randomUUID();
+  const exact = [base + "/articles/" + id, pages + "/" + id, list + "/" + id];
   const rollback = new Error("Rollback permission previews");
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {
-      await repository.issueRecordPermissions([mask, unrelated, list]);
+      const reader = await subject.module.role.create({
+        data: { slug: randomUUID(), title: randomUUID() },
+      });
+      await repository.issueRecordPermissions([mask, unrelated, list, layouts]);
+      await repository.issueRecordPermissions([restricted], [reader.id]);
       const preview = await migration.execute(resources);
       expect(preview).toMatchObject({
         apply: false,
@@ -193,19 +197,41 @@ it("previews only registered masks and keeps revoked grants absent after convers
       const initial = await protectedContent.grants([mask, ...exact], ["GET"]);
       expect(initial.permissions.map((row) => row.path)).toEqual([mask]);
 
+      await repository.issueRecordPermissions([pages, pages + "/count"]);
+      expect(await migration.execute(resources)).toMatchObject({
+        apply: false,
+        masks: 1,
+        addedLists: 0,
+        publicRecords: 3,
+      });
+
       const competing = base + "/articles/*";
       await repository.issueRecordPermissions([competing]);
       await expect(migration.execute(resources)).rejects.toThrow(
         "Ambiguous creation policy",
       );
 
-      // Reproduce the installed state after the administrator revokes the exact grants.
-      await repository.removeRecordPermissions([mask, competing]);
-      await repository.issueRecordPermissions(exact);
+      await repository.removeRecordPermissions([competing]);
+      await repository.issueRecordPermissions([pages], [reader.id]);
+      await expect(migration.execute(resources, true)).rejects.toThrow(
+        "Ambiguous creation policy for " + pages,
+      );
+      await repository.removeRecordPermissions([pages]);
+      await repository.issueRecordPermissions([pages]);
+      await migration.execute(resources, true);
+      const converted = await protectedContent.grants(
+        [mask, ...exact, layouts + "/" + id, restricted],
+        ["GET"],
+      );
+      expect(converted.permissions.map((row) => row.path).sort()).toEqual(
+        [...exact, restricted].sort(),
+      );
+      expect(converted.links.map((row) => row.roleId)).toEqual([reader.id]);
+
       await repository.removeRecordPermissions(exact);
-      const retry = await migration.execute(resources);
+      const retry = await migration.execute(resources, true);
       expect(retry).toMatchObject({
-        apply: false,
+        apply: true,
         masks: 0,
         addedLists: 0,
         publicRecords: 0,
