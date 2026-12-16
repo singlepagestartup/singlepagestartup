@@ -345,6 +345,7 @@ test("absent settings retain the embedding provider default and clear optional v
       "AWS_S3_BUCKET_NAME",
       "AWS_S3_DEV_BUCKET_NAME",
       "HOST_PUBLIC_MCP_URL",
+      "MCP_DNSSEC_ENABLED",
       "MCP_SERVER_NAME",
       "MCP_SERVER_VERSION",
     ],
@@ -593,3 +594,44 @@ fs.appendFileSync(process.argv[2], JSON.stringify({ operation: process.argv[3], 
     }
   },
 );
+
+test("the release reconciles only this deployment's public MCP endpoint", (t) => {
+  const directory = temporary(t);
+  const step = workflow("mcp.yml").jobs["publish-discovery"].steps.at(-1);
+  const env = {
+    PATH: `${directory}:${process.env.PATH}`,
+    DOMAIN: "example.test",
+    PROJECT_NAME: "example",
+    HOST_PUBLIC_MCP_URL: "https://agent.example.test/mcp/",
+    MCP_SERVICE_SUBDOMAIN: "agent",
+    MCP_DNSSEC_ENABLED: "false",
+    ROOT_CLOUDFLARE_ACCOUNT_API_KEY: "test-key-not-for-argv",
+    LOG: path.join(directory, "invocations"),
+  };
+  writeFileSync(
+    path.join(directory, "ansible-playbook"),
+    `#!/bin/bash
+[[ "$*" != *"$ROOT_CLOUDFLARE_ACCOUNT_API_KEY"* ]] || exit 1
+echo "$SERVICE_URL $STATE $ENVIRONMENT_TYPE $MCP_DNSSEC_ENABLED" >> "$LOG"
+`,
+    { mode: 0o700 },
+  );
+  for (const overrides of [
+    { HOST_PUBLIC_MCP_URL: "" },
+    { HOST_PUBLIC_MCP_URL: "https://outside.test/mcp" },
+    { MCP_SERVICE_PUBLIC_URL: "https://old.example.test/mcp" },
+    { MCP_SERVICE_PUBLIC_URL: "https://agent.example.test/mcp" },
+  ]) {
+    const run = spawnSync("bash", ["-c", step.run], {
+      cwd: root,
+      env: { ...env, ...overrides },
+      encoding: "utf8",
+    });
+    assert.equal(run.status, 0, run.stderr);
+    assert.ok(!run.stdout.includes(env.ROOT_CLOUDFLARE_ACCOUNT_API_KEY));
+  }
+  assert.equal(
+    readFileSync(env.LOG, "utf8"),
+    "agent.example.test release production false\n",
+  );
+});

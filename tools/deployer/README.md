@@ -153,13 +153,39 @@ publishes the MCP hostname and HTTPS port. The public server card at
 `https://mcp.example.com/.well-known/mcp/server-card.json` provides the full
 `/mcp` URL. Clients still authenticate via OAuth.
 
-For Is It Agent Ready to validate the record, enable DNSSEC under
-**DNS → Settings → DNSSEC**. If the domain uses another registrar, add the DS
-record shown in Cloudflare to your domain at that registrar. Once Cloudflare
-confirms DNSSEC, check for an SVCB answer and the `ad` flag.
+### DNSSEC for production discovery
+
+The initial MCP deployment and the production release workflow run the same
+Ansible playbook. To apply the DNS configuration from `tools/deployer/.env`
+without restarting any service, run `./mcp_dns_aid.sh present production` from
+`tools/deployer`. A full deployment reconciles withdrawals as well. A release
+skips discovery when the public URL is missing or points outside this
+installation. Releases never delete records or move an existing binding.
+Use the full MCP deployment to change the website hostname or MCP target.
+
+Publishing a local MCP endpoint enables Cloudflare signing for the entire
+production zone by default. Set `MCP_DNSSEC_ENABLED=false` before deployment
+to manage signing separately, and sync the setting to GitHub with the other
+deployer settings. This leaves SVCB management enabled. Preview, teardown
+and withdrawals never change the zone's signing settings.
+
+Ansible checks for an existing parent DS before enabling signing on a
+disabled zone. If the lookup fails, the parent already has a DS, or another
+signer manages the zone, check the zone with its operator. The playbook
+keeps existing keys and never disables signing.
+
+If Cloudflare reports `pending`, the playbook prints the public DS when
+available. Publish that DS through your domain registrar if it does not
+handle delegation automatically. The parent zone must contain this record.
+Adding a DS to the site's own zone cannot establish trust. Check the key tag,
+algorithm, digest type and digest against **DNS → Settings → DNSSEC** in
+Cloudflare before submitting them. Repeat the checks below after propagation.
+The first answer should contain the matching DS and the second should contain
+the SVCB record and the `ad` flag.
 
 ```bash
-dig @1.1.1.1 +dnssec SVCB _mcp._agents.example.com.
+dig @1.1.1.1 +dnssec DS example.com.
+dig @1.1.1.1 +dnssec TYPE64 _mcp._agents.example.com.
 ```
 
 See the [Cloudflare DNSSEC setup](https://developers.cloudflare.com/dns/dnssec/#enable-dnssec)
