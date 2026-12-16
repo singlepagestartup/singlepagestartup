@@ -181,6 +181,42 @@ it("uses the stage order and instructions for services without generating action
   expect(linearFunnelDefinition(definition)).toEqual(definition);
 });
 
+it("can invoice in chat only after an active file stage without its own invoice", () => {
+  const employee = "5bd2af60-e3f0-4494-a8b1-c645c2369130";
+  const definition = funnelDefinitionSchema.parse({
+    initialStageId: "draft",
+    stages: [
+      {
+        id: "draft",
+        name: "Draft",
+        output: "image",
+        defaultAssigneeSubjectId: employee,
+      },
+      { id: "old", name: "Archived", archived: true },
+      {
+        id: "pay",
+        name: "Approval",
+        output: "chat",
+        invoiceAfterResult: true,
+        defaultAssigneeSubjectId: employee,
+      },
+    ],
+  });
+  const validate = () =>
+    validateFunnelDefinition(definition, "individual-service");
+  expect(validate).not.toThrow();
+  definition.stages[0].invoiceAfterResult = true;
+  expect(validate).toThrow("Invoice an approved file");
+  definition.stages[0].invoiceAfterResult = false;
+  definition.stages[0].output = "chat";
+  expect(validate).toThrow("Invoice an approved file");
+  definition.stages[0].output = "pdf";
+  expect(validate).not.toThrow();
+  definition.stages[0].archived = true;
+  definition.initialStageId = "pay";
+  expect(validate).toThrow("Invoice an approved file");
+});
+
 it("requires a configured employee for each active service stage", () => {
   const definition = funnelDefinitionSchema.parse({
     initialStageId: "work",

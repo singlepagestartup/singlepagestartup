@@ -1,5 +1,6 @@
 import { Operations } from "./operations";
 import { randomUUID } from "node:crypto";
+import { withConsistencyTransaction } from "@sps/shared-backend-api";
 import {
   InsufficientStoreWorkBalance,
   InsufficientWorkBalance,
@@ -68,7 +69,48 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("rechecks a wake before commit and recovers a pre-provider outage in the same task", async () => {
+it("waits for the order transaction to commit even when opening the chat takes longer than the retry window", async () => {
+  const { service, intake, dispatch } = fixture();
+  const pending = intake.listPendingWork.getMockImplementation()!;
+  let committed = false;
+  intake.listPendingWork.mockImplementation(async () =>
+    committed ? pending() : [],
+  );
+  const database = {
+    transaction: async (run: (tx: object) => Promise<void>) => {
+      await run({});
+      committed = true;
+    },
+  };
+  await withConsistencyTransaction(database as never, async () => {
+    service.wakeCustomerWork(item.taskId);
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(intake.listPendingWork).not.toHaveBeenCalled();
+  });
+  await jest.runAllTimersAsync();
+  expect(dispatch).toHaveBeenCalledTimes(1);
+  expect(dispatch).toHaveBeenCalledWith(item);
+});
+
+it("does not start customer work for a rolled back order", async () => {
+  const { service, intake, dispatch } = fixture();
+  const database = {
+    transaction: async (run: (tx: object) => Promise<void>) => {
+      await run({});
+      throw new Error("Order commit failed");
+    },
+  };
+  await expect(
+    withConsistencyTransaction(database as never, async () => {
+      service.wakeCustomerWork(item.taskId);
+    }),
+  ).rejects.toThrow("Order commit failed");
+  await jest.runAllTimersAsync();
+  expect(intake.listPendingWork).not.toHaveBeenCalled();
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+it("rechecks an empty queue and recovers a pre-provider outage in the same task", async () => {
   const { service, intake, dispatch } = fixture();
   intake.listPendingWork.mockResolvedValueOnce([]);
   dispatch.mockRejectedValueOnce(

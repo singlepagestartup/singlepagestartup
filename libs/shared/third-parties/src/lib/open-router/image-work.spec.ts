@@ -465,6 +465,8 @@ it.each([direct, router])(
       .fn<typeof fetch>()
       .mockResolvedValueOnce(response(768, 1360))
       .mockResolvedValueOnce(response(1360, 768))
+      .mockResolvedValueOnce(response(1672, 941))
+      .mockResolvedValueOnce(response(1672, 942))
       .mockResolvedValueOnce(response(1024, 768));
     const options = { ...request, imageOptions: { aspectRatio: "16:9" } };
     const portrait = await sendImageWork(
@@ -483,6 +485,10 @@ it.each([direct, router])(
     const rounded = await sendImageWork(options, "secret", "rounded", network);
     expect(rounded.bytes).toEqual(imageHeader(1360, 768));
     expect(rounded.outputMismatch).toBeUndefined();
+    const halfPixel = await sendImageWork(options, "secret", "half", network);
+    expect(halfPixel.bytes).toEqual(imageHeader(1672, 941));
+    const outside = await sendImageWork(options, "secret", "outside", network);
+    expect(outside.outputMismatch?.actualSize).toBe("1672x942");
     const landscape = await sendImageWork(
       options,
       "secret",
@@ -494,6 +500,6 @@ it.each([direct, router])(
       requested: "16:9",
       actualSize: "1024x768",
     });
-    expect(network).toHaveBeenCalledTimes(3);
+    expect(network).toHaveBeenCalledTimes(5);
   },
 );

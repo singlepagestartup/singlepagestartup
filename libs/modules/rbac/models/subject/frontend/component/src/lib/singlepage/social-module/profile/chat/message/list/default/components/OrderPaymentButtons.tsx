@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { WalletCheckout } from "../../../../../../../ecommerce-module/order/checkout-default/WalletCheckout";
 import { Button } from "@sps/shared-ui-shadcn";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import type {
@@ -74,18 +75,34 @@ export function OrderPaymentButtons(
   },
 ) {
   const { send, error, isPending } = useCheckout(props);
+  const { orderId, workflow } = props.work;
   return (
-    <OrderMessageKeyboard
-      rows={props.rows}
-      disabled={isPending}
-      error={error?.message}
-      onSelect={(value) =>
-        void send({
-          kind: "button",
-          messageId: props.messageId,
-          value,
-        }).catch(() => {})
-      }
-    />
+    <div className="grid min-w-0 gap-2">
+      {orderId &&
+        workflow?.checkoutCurrencyId &&
+        workflow.checkoutPromptId === props.messageId && (
+          <WalletCheckout
+            key={props.messageId}
+            subjectId={props.subjectId}
+            orderId={orderId}
+            currencyId={workflow.checkoutCurrencyId}
+            checkoutVersion={props.messageId}
+            language={props.language}
+            disabled={isPending}
+          />
+        )}
+      <OrderMessageKeyboard
+        rows={props.rows}
+        disabled={isPending}
+        error={error?.message}
+        onSelect={(value) =>
+          void send({
+            kind: "button",
+            messageId: props.messageId,
+            value,
+          }).catch(() => {})
+        }
+      />
+    </div>
   );
 }

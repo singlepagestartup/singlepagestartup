@@ -665,6 +665,7 @@ export async function sendWork(
   if ([400, 401, 403, 404, 413, 415, 422, 429].includes(response.status)) {
     throw new ProviderRejected(
       "Provider declined the request before generation",
+      response.status,
     );
   }
   const payload = await response.json().catch(() => null);

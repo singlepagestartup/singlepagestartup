@@ -36,6 +36,27 @@ function editorProps(): ComponentProps<typeof StageEditor> {
   };
 }
 
+it("offers approval-based invoicing on a chat stage following an unpaid preview", () => {
+  const props = editorProps();
+  const stage = { ...props.stage, behavior: undefined };
+  const name = "Выставить счёт после одобрения последнего черновика клиентом";
+  const { rerender } = render(<StageEditor {...props} stage={stage} />);
+  expect(screen.queryByRole("checkbox", { name })).toBeNull();
+  rerender(<StageEditor {...props} stage={stage} canInvoiceOnApproval />);
+  fireEvent.click(screen.getByRole("checkbox", { name }));
+  expect(props.onChange).toHaveBeenCalledWith({
+    output: "chat",
+    invoiceAfterResult: true,
+  });
+  rerender(<StageEditor {...props} stage={{ ...stage, output: "image" }} />);
+  expect(screen.queryByRole("checkbox", { name })).toBeNull();
+  expect(
+    screen.getByRole("checkbox", {
+      name: "Выставить счёт после отправки черновика",
+    }),
+  ).toBeVisible();
+});
+
 it("shows the stage name once and places delete before save", () => {
   const props = editorProps();
   const { rerender } = render(<StageEditor {...props} />);

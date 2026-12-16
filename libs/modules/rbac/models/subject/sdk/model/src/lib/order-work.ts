@@ -155,14 +155,17 @@ export function orderCheckoutTelegramInteraction(
   };
 }
 
-const paymentNoticeSchema = z.object({
-  eventId: z.uuid(),
-  orderId: z.uuid(),
-  invoiceId: z.uuid(),
-  paymentIntentId: z.uuid(),
-  amount: z.string(),
-  currency: z.string(),
-});
+const paymentNoticeSchema = z
+  .object({
+    eventId: z.uuid(),
+    orderId: z.uuid(),
+    invoiceId: z.uuid(),
+    paymentIntentId: z.uuid().optional(),
+    transactionId: z.uuid().optional(),
+    amount: z.string(),
+    currency: z.string(),
+  })
+  .refine((notice) => Boolean(notice.paymentIntentId || notice.transactionId));
 export function orderPaymentMessageKey(eventId: string) {
   return `order-payment:${eventId}`;
 }

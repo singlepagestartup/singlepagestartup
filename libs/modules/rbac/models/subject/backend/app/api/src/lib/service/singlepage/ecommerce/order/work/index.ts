@@ -413,11 +413,32 @@ export class Service {
         await this.postDeliveredFile(task, file.originalFileId);
         const stage = stages.find((entry) => entry.id === task.stageId);
         if (stage?.invoiceAfterResult && task.status !== "closed") {
-          queuedReply = Boolean(
-            await tasks.queueSystemReply(task, {
-              eventId: payment.id,
-            }),
-          );
+          // With no further instructions the verified payment is the entire
+          // exit condition. The original has already been sent to the buyer.
+          const paymentIsFinal =
+            stage.output === "chat" &&
+            !stage.evidenceInstruction?.trim() &&
+            stages.filter((entry) => !entry.archived).at(-1)?.id === stage.id;
+          const finished =
+            paymentIsFinal &&
+            task.assigneeKind === "ai" &&
+            task.assigneeId &&
+            (
+              await tasks.applyStageDecision({
+                storeId: task.storeId,
+                taskId: task.id,
+                stageId: stage.id,
+                expectedRevision: task.revision,
+                expectedAssignmentRevision: task.assignmentRevision,
+                assigneeId: task.assigneeId,
+                decision: "advance",
+              })
+            ).applied;
+          if (!finished) {
+            queuedReply = Boolean(
+              await tasks.queueSystemReply(task, { eventId: payment.id }),
+            );
+          }
         }
       } else if (work.kind === "physical-order") {
         const moved = await this.recordPayment(work, task, stages, payment);

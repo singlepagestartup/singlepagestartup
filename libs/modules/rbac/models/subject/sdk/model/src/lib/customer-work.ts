@@ -152,6 +152,7 @@ export interface ICustomerWorkOfferAvailability {
   workPaymentMode?: "metered" | "fixed-result";
   workMetered?: boolean;
   workFundingRequired?: boolean;
+  workAgentUnavailable?: boolean;
   workTariff?: ICustomerWorkTariff;
 }
 
@@ -326,6 +327,7 @@ export interface ICustomerWorkView {
     stageId?: string;
     stageTitle: string;
     checkoutPromptId?: string;
+    checkoutCurrencyId?: string;
     orderStep?: "ecommerce-module-order-payment" | "order-file-delivery";
   };
   assignment: "assistant" | "manager" | "unassigned";

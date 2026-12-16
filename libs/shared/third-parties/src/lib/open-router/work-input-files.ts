@@ -9,7 +9,14 @@ export interface IWorkInputFile {
   bytes: Uint8Array;
 }
 
-export class ProviderRejected extends Error {}
+export class ProviderRejected extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+  }
+}
 
 function displayName(name: string) {
   return name

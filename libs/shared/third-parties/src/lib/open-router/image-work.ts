@@ -74,14 +74,17 @@ const providerParameter = z.enum(["size", "aspect_ratio", "quality", "prompt"]);
 type TImageParameter = z.infer<typeof providerParameter>;
 
 export class ImageWorkProviderRejected extends ProviderRejected {
+  declare readonly status: number;
+
   constructor(
-    readonly status: number,
+    status: number,
     readonly requestId?: string,
     readonly parameter?: TImageParameter,
     readonly code?: string,
   ) {
     super(
       `Image provider declined the request (HTTP ${status}${parameter ? `, ${parameter}` : ""})`,
+      status,
     );
   }
 }
@@ -267,15 +270,13 @@ function unpackPng(
   }
   const ratio = options?.aspectRatio?.match(/^([1-9]\d*):([1-9]\d*)$/);
   if (ratio) {
-    const targetRatio = new Decimal(ratio[1]).div(ratio[2]);
-    const landscape = targetRatio.gte(1);
-    const expected = landscape
-      ? new Decimal(width).div(targetRatio)
-      : targetRatio.times(height);
-    const actual = landscape ? height : width;
+    // Compare scaled lengths so repeating ratios cannot round past half a pixel.
+    const x = new Decimal(ratio[1]);
+    const y = new Decimal(ratio[2]);
+    const difference = y.times(width).minus(x.times(height)).abs();
     // GPT Image dimensions may be rounded to the closest 16-pixel grid point.
     const tolerance = width % 16 === 0 && height % 16 === 0 ? 8 : 0.5;
-    if (expected.minus(actual).abs().gt(tolerance)) {
+    if (difference.gt(Decimal.max(x, y).times(tolerance))) {
       return {
         outputMismatch: {
           parameter: "aspect_ratio",

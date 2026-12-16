@@ -21,6 +21,7 @@ const mockNavigate = jest.fn();
 let mockConsultationAvailable = false;
 let mockServiceAvailable = false;
 let mockWorkFundingRequired = false;
+let mockWorkAgentUnavailable = false;
 let mockTokenMeteredService = false;
 let mockWalletDeposit = false;
 let mockTariffs: Record<string, ICustomerWorkTariff> = {};
@@ -54,6 +55,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
         consultation: mockConsultationAvailable,
         order: mockServiceAvailable,
         workFundingRequired: mockWorkFundingRequired,
+        workAgentUnavailable: mockWorkAgentUnavailable,
         workPaymentMode: mockServiceAvailable
           ? mockTokenMeteredService
             ? "metered"
@@ -294,6 +296,7 @@ beforeEach(() => {
   mockConsultationAvailable = false;
   mockServiceAvailable = false;
   mockWorkFundingRequired = false;
+  mockWorkAgentUnavailable = false;
   mockTokenMeteredService = false;
   mockWalletDeposit = false;
   mockTariffs = {};
@@ -584,6 +587,31 @@ it("explains that a fixed service lacks a store USD budget and suppresses purcha
   ).toBeTruthy();
   expect(
     screen.queryByRole("button", { name: "Добавить в корзину" }),
+  ).toBeNull();
+  expect(checkoutSlot).not.toHaveBeenCalled();
+});
+it("hides both booking and cart checkout when the designer is disconnected", () => {
+  mockWorkAgentUnavailable = true;
+  const checkoutSlot = jest.fn(() => null);
+  mockOffers[0].settings = {
+    standalone: true,
+    workPaymentMode: "fixed-result",
+  };
+  render(
+    <Component
+      {...props}
+      checkoutSlot={checkoutSlot}
+      ecommerceModuleProduct={{ id: "product", kind: "service" }}
+      ecommerceModuleStore={{ id: "store-a" }}
+      ecommerceModuleOfferId="offer-a"
+      openServiceDiscussionOnSubmit
+    />,
+  );
+  expect(screen.getByText("Услуга сейчас недоступна для заказа.")).toBeTruthy();
+  expect(
+    screen.queryByRole("button", {
+      name: /Заказать и открыть чат|Добавить в корзину/,
+    }),
   ).toBeNull();
   expect(checkoutSlot).not.toHaveBeenCalled();
 });
