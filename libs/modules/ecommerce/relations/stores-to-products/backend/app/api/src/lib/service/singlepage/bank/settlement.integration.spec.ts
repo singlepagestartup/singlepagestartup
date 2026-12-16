@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: settlement of purchases, transfers and currency exchanges.
+ * Given: a buyer has a quote and a funded wallet.
+ * When: the buyer prepares, confirms or retries a payment.
+ * Then: the accepted terms govern the receipt and failed attempts leave balances intact.
+ */
 import { Table as Denominations } from "@sps/billing/relations/transactions-to-currencies/backend/repository/database";
 import { Table as TransactionLinks } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -25,13 +31,23 @@ import {
 import {
   consistencyContext,
   withConsistencyTransaction,
-  defaultAppAssembly,
+  configureRecordAccess,
+  createAppAssembly,
 } from "@sps/shared-backend-api";
 import { createServices } from "@sps/ecommerce/backend/app/api/src/lib/services";
 import { createServices as createBilling } from "@sps/billing/backend/app/api/src/lib/services";
 import type { IBankQuoteRequest } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
-const commerce = createServices(defaultAppAssembly);
-const billing = createBilling(defaultAppAssembly);
+const assembly = createAppAssembly();
+configureRecordAccess(
+  {
+    create: jest.fn(),
+    remove: jest.fn(),
+    visibility: async () => () => undefined,
+  },
+  assembly,
+);
+const commerce = createServices(assembly);
+const billing = createBilling(assembly);
 const rollback = new Error("Roll back the completed test fixture");
 async function isolated(run: () => Promise<void>) {
   try {
@@ -481,7 +497,7 @@ it("retains a published FX price, atomically links the exchange order, and honor
       f.service.sku,
     ]);
   }));
-async function sale() {
+async function sale(interval?: string) {
   const f = await fixture();
   const merchant = await commerce.store.create({
     data: { slug: randomUUID() },
@@ -490,7 +506,11 @@ async function sale() {
     data: { type: "cart", status: "new" },
   });
   const product = await commerce.product.create({
-    data: { kind: "physical", type: "one_off", slug: randomUUID() },
+    data: {
+      kind: "physical",
+      type: interval ? "subscription" : "one_off",
+      slug: randomUUID(),
+    },
   });
   const offer = await commerce.storesToProducts.create({
     data: { storeId: merchant.id, productId: product.id, sku: randomUUID() },
@@ -510,6 +530,25 @@ async function sale() {
   await commerce.attributesToBillingModuleCurrencies.create({
     data: { attributeId: attr.id, billingModuleCurrencyId: f.base.id },
   });
+  let intervalAttributeId: string | undefined;
+  if (interval) {
+    const intervalKey = await commerce.attributeKey.create({
+      data: { slug: randomUUID(), type: "interval", field: "string" },
+    });
+    const intervalAttribute = await commerce.attribute.create({
+      data: { slug: randomUUID(), string: { en: interval } },
+    });
+    intervalAttributeId = intervalAttribute.id;
+    await commerce.attributeKeysToAttributes.create({
+      data: {
+        attributeId: intervalAttribute.id,
+        attributeKeyId: intervalKey.id,
+      },
+    });
+    await commerce.productsToAttributes.create({
+      data: { productId: product.id, attributeId: intervalAttribute.id },
+    });
+  }
   await commerce.ordersToProducts.create({
     data: {
       orderId: order.id,
@@ -524,7 +563,14 @@ async function sale() {
     role: "revenue",
     currencyId: f.base.id,
   });
-  return { ...f, order, attr, merchant, customerId: randomUUID() };
+  return {
+    ...f,
+    order,
+    attr,
+    intervalAttributeId,
+    merchant,
+    customerId: randomUUID(),
+  };
 }
 it("releases the selected cart line when a wallet payment is canceled", () =>
   isolated(async () => {
@@ -683,6 +729,162 @@ it("stores the exact wallet amount in the Payment Intent, Invoice and ledger", (
         })
       ).items,
     ).toEqual([expect.objectContaining({ source: "wallet", amount })]);
+  }));
+
+it("requires a new cart confirmation before preparing a wallet payment for an equal-priced weekly offer", () =>
+  isolated(async () => {
+    const f = await sale("month");
+    const input = {
+      customerId: f.customerId,
+      payerWalletId: f.client.id,
+      orderId: f.order.id,
+      currencyId: f.base.id,
+    };
+    const settlement = commerce.order.walletSettlement;
+    const monthly = await settlement.preview(input);
+    const lineId = monthly.lines[0].lineId!;
+    await commerce.ordersToProducts.update({
+      id: lineId,
+      data: { quoteVersion: monthly.offerVersion },
+    });
+    await commerce.attribute.update({
+      id: f.intervalAttributeId!,
+      data: { string: { ru: "week" } },
+    });
+    await expect(settlement.prepare(input)).rejects.toThrow(
+      "Offer terms changed",
+    );
+    const attempts =
+      await commerce.ordersToBillingModulePaymentIntents.walletCheckouts({
+        orderIds: [f.order.id],
+      });
+    expect(attempts).toEqual([]);
+
+    const weekly = await commerce.storesToProducts.quote({
+      lineId,
+      offerId: monthly.lines[0].offerId,
+      currencyId: f.base.id,
+      quantity: 1,
+    });
+    expect(weekly.version).not.toBe(monthly.offerVersion);
+    expect(weekly.subscriptionInterval).toBe("week");
+    await commerce.ordersToProducts.update({
+      id: lineId,
+      data: { quoteVersion: weekly.version },
+    });
+    const confirmed = await settlement.prepare(input);
+    expect(confirmed).toMatchObject({
+      interval: "week",
+      amount: monthly.amount,
+      offerVersion: weekly.version,
+    });
+    await expect(
+      billing.paymentIntent.findById({ id: confirmed.id }),
+    ).resolves.toMatchObject({
+      interval: "week",
+      status: "requires_confirmation",
+    });
+  }));
+
+it("settles a subscription from its selected wallet and retains its paid interval", () =>
+  isolated(async () => {
+    const f = await sale("four_weeks");
+    const input = {
+      customerId: f.customerId,
+      payerWalletId: f.client.id,
+      orderId: f.order.id,
+      currencyId: f.base.id,
+    };
+    const settlement = commerce.order.walletSettlement;
+    await expect(settlement.options(input)).resolves.toMatchObject({
+      currencyId: f.base.id,
+      settlementWalletId: f.recipient.id,
+      interval: "four_weeks",
+    });
+    const previous = await settlement.prepare({
+      ...input,
+      subscriptionSnapshot: { digest: "old" },
+    });
+    const acceptedInput = {
+      ...input,
+      subscriptionSnapshot: async () => ({ digest: "accepted" }),
+    };
+    const quote = await settlement.prepare(acceptedInput);
+    expect(quote.id).not.toBe(previous.id);
+    await expect(settlement.prepare(acceptedInput)).resolves.toEqual(quote);
+    await expect(
+      billing.paymentIntent.findById({ id: previous.id }),
+    ).resolves.toMatchObject({ status: "canceled" });
+    const attempts =
+      await commerce.ordersToBillingModulePaymentIntents.walletCheckouts({
+        orderIds: [f.order.id],
+      });
+    const attempt = attempts.find((entry) => entry.terms.id === quote.id)!;
+    expect(
+      await settlement.paidPurchase(f.order.id, attempt.invoiceId),
+    ).toBeUndefined();
+    expect(attempt.terms).toEqual(quote);
+    await expect(
+      billing.paymentIntent.findById({ id: quote.id }),
+    ).resolves.toMatchObject({
+      type: "one_off",
+      checkoutProvider: "wallet",
+      interval: "four_weeks",
+      checkoutMetadata: { walletSubscription: { digest: "accepted" } },
+    });
+    const command = {
+      ...input,
+      paymentIntentId: quote.id,
+      operationKey: randomUUID(),
+    };
+    await commerce.attribute.update({
+      id: f.intervalAttributeId!,
+      data: { string: { en: "month" } },
+    });
+    await expect(settlement.pay(command)).rejects.toThrow(
+      "changed after checkout",
+    );
+    await expect(
+      billing.walletsToCurrencies.total(f.client.id, f.base.id),
+    ).resolves.toBe("150");
+    await commerce.attribute.update({
+      id: f.intervalAttributeId!,
+      data: { string: { en: "four_weeks" } },
+    });
+    const receipt = await settlement.pay(command);
+    await expect(settlement.pay(command)).resolves.toMatchObject({
+      id: receipt.id,
+    });
+    await expect(
+      settlement.paidPurchase(f.order.id, attempt.invoiceId),
+    ).resolves.toEqual({
+      terms: quote,
+      invoiceId: attempt.invoiceId,
+      receiptId: receipt.id,
+    });
+    await expect(
+      settlement.paidPurchase(f.order.id, randomUUID()),
+    ).resolves.toBeUndefined();
+    await expect(
+      billing.walletsToCurrencies.total(f.client.id, f.base.id),
+    ).resolves.toBe("50");
+    await expect(
+      billing.walletsToCurrencies.total(f.recipient.id, f.base.id),
+    ).resolves.toBe("100");
+    await commerce.attribute.update({
+      id: f.intervalAttributeId!,
+      data: { string: { en: "month" } },
+    });
+    const { accepted, order } = await commerce.order.acceptSubscriptionPeriod({
+      id: f.order.id,
+      expectedInvoiceId: null,
+    });
+    expect(accepted).toBe(true);
+    expect(order.subscriptionPeriodInvoiceId).toBe(attempt.invoiceId);
+    expect(
+      new Date(order.subscriptionPeriodEndsAt!).getTime() -
+        new Date(order.subscriptionPeriodStartsAt!).getTime(),
+    ).toBe(28 * 86400 * 1000);
   }));
 
 it.each([

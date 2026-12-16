@@ -40,12 +40,28 @@ export class Service<
     return this[serviceAppAssembly] ?? defaultAppAssembly;
   }
 
+  private scopeRepository(repository: IRepository, assembly: IAppAssembly) {
+    if (!repository || !("appAssembly" in repository)) {
+      return repository;
+    }
+    // A service override can supply a repository constructed outside Inversify.
+    repository.appAssembly ??= assembly;
+    if (repository.appAssembly === assembly) {
+      return repository;
+    }
+    return Object.assign(
+      Object.create(Object.getPrototypeOf(repository)),
+      repository,
+      { appAssembly: assembly },
+    ) as IRepository;
+  }
+
   withRepository(repository: IRepository, assembly = this.appAssembly): this {
     const scoped: this = Object.assign(
       Object.create(Object.getPrototypeOf(this)),
       this,
       {
-        repository,
+        repository: this.scopeRepository(repository, assembly),
       },
     );
     scoped[serviceAppAssembly] = assembly;
@@ -70,6 +86,7 @@ export class Service<
     }
     if (!previous) {
       this[serviceAppAssembly] = assembly;
+      this.repository = this.scopeRepository(this.repository, assembly);
     }
   }
 

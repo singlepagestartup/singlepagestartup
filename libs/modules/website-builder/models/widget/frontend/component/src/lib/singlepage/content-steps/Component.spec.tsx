@@ -21,25 +21,32 @@ jest.mock("@sps/shared-ui-shadcn", () => ({ TipTap: () => null }));
 jest.mock("@sps/shared-frontend-client-utils", () => ({
   cn: (...values: unknown[]) => values.filter(Boolean).join(" "),
 }));
+const mockFeatureReads = jest.fn();
 jest.mock("@sps/website-builder/models/feature/frontend/component", () => ({
-  Component: ({ children, isServer }: any) => {
+  Component: ({ variant, children, isServer, data, dataSource }: any) => {
     mockModes.push(isServer);
-    return children({ data: [...mockFeatures].reverse() });
+    if (variant === "find") {
+      mockFeatureReads();
+      return children({ data: [...mockFeatures].reverse() });
+    }
+    return (
+      <div data-linked-feature={data.id} data-source={dataSource}>
+        <h3>{data.title.ru}</h3>
+        {children as ReactNode}
+      </div>
+    );
   },
 }));
 jest.mock(
   "@sps/website-builder/relations/widgets-to-features/frontend/component",
   () => ({
-    Component: ({ variant, data, children, isServer }: any) => {
-      mockModes.push(isServer);
-      if (variant === "find") return children({ data: mockLinks });
-      const feature = mockFeatures.find((item) => item.id === data.featureId)!;
-      return (
-        <div data-linked-feature={data.featureId}>
-          <h3>{feature.title.ru}</h3>
-          {children as ReactNode}
-        </div>
+    Component: (props: any) => {
+      mockModes.push(props.isServer);
+      if (props.variant === "find") return props.children({ data: mockLinks });
+      const { Component } = jest.requireActual(
+        "../../../../../../../../relations/widgets-to-features/frontend/component/src/lib/singlepage/default/Component",
       );
+      return <Component {...props} />;
     },
   }),
 );
@@ -55,6 +62,10 @@ it("keeps documents inside their ordered step and the supplementary request coll
     />,
   );
   const steps = screen.getAllByRole("listitem");
+  expect(mockFeatureReads).toHaveBeenCalledTimes(1);
+  expect(container.querySelectorAll('[data-source="props"]')).toHaveLength(
+    mockFeatures.length,
+  );
   expect(steps).toHaveLength(3);
   expect(within(steps[0]).queryByText("Бриф")).toBeNull();
   expect(within(steps[1]).getByText("Бриф")).toBeTruthy();

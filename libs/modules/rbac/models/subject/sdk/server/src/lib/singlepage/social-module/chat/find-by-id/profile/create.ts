@@ -1,3 +1,4 @@
+import type { TChatHistory } from "@sps/rbac/models/subject/sdk/model/src/lib/chat-access";
 import { serverHost, route } from "@sps/rbac/models/subject/sdk/model";
 import {
   NextRequestOptions,
@@ -21,6 +22,7 @@ export interface IProps {
   data: {
     socialModuleProfileId?: string;
     agentSubjectId?: string;
+    history?: TChatHistory;
   };
 }
 

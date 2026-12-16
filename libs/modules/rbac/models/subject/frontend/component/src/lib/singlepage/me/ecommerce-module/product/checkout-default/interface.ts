@@ -32,13 +32,13 @@ export interface IApiComponentProps extends IComponentBaseProps {
 
 export interface ILoadedComponentProps extends IComponentBaseProps {
   dataSource: "props";
-  data: IModel;
+  data: IModel & { authenticated?: boolean };
 }
 
 export type IComponentProps = IApiComponentProps | ILoadedComponentProps;
 
 export interface IComponentPropsExtended extends IComponentBaseProps {
-  data: IModel;
+  data: IModel & { authenticated?: boolean };
 }
 
 export interface ICheckoutFields {

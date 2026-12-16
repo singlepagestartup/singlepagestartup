@@ -113,24 +113,37 @@ a second record query or SDK Provider. Public `default` rendering is unchanged.
 
 Byte queries belong to React Query, carry File realtime topics and the captured
 API-host/principal scope, and are cancelled and removed when that scope closes.
-Blob URLs are revoked on replacement, denial and unmount. A 401/403 removes the
-previous source immediately; transient failures preserve currently mounted media
-while exposing Retry. No protected Blob enters the global action debug snapshot.
+The reader revokes each Blob URL on replacement or unmount. A 401, 403 or 404
+also clears the cached Blob and revokes its URL immediately. A transient failure
+keeps mounted media visible. The global action log never stores protected bytes.
 
 ### Reading file content by ID
 
-`GET` and `HEAD /api/file-storage/files/:uuid/content` resolve a File record
-by ID and read the original bytes through the File service. The `content`
-SDK operation sends the caller's credentials and supports cancellation.
-Responses carry `Cache-Control: private, no-store`. RBAC checks the corresponding
-GET or HEAD permission. Both are public by default. To restrict the API download,
-bind both permissions to the required role. An exact content path can restrict
-one file. Metadata, collection reads and direct storage URLs have separate access rules.
+The File collection lists IDs, slugs and timestamps of public-storage
+records. A reader needs an exact HTTP GET Permission for
+`/api/file-storage/files/<id>` to open a record. For a `protected` or
+`publication-protected` upload this response contains only `id`, `adminTitle`
+(the original filename), `mimeType`, `variant`, `createdAt` and `updatedAt`.
+File Storage omits the storage path, checksum and source ID. Private chat,
+order and knowledge files use their owning Subject operations.
 
-The API also serves local files under `/public/...` by path. Anyone with a
-public URL can read those bytes. Both API routes sandbox directly opened
-documents and send HTML as an attachment. Raw object-storage URLs use the
-storage provider's own delivery headers and access rules.
+The `GET` and `HEAD` routes at `/api/file-storage/files/<id>/content`
+serve files from public storage. They check the File read grant in addition
+to the permission for the content route. The `content` SDK sends the caller's
+credentials and supports cancellation.
+
+The Host forwards private article downloads to
+`/api/rbac/subjects/me/file-storage-module/files/<id>/content`. Assign the
+reader's role to each method separately. Removing the stream grant stops the
+next read even if the reader still has metadata access. To revoke the whole
+attachment, revoke the placement, metadata, GET and HEAD grants together.
+
+The local `/public/...` route checks guest access to every File record that
+points to the requested object. A missing record, a restricted alias or a
+protected receipt returns 404. Metadata and bytes use
+`Cache-Control: private, no-store`. Both byte routes sandbox directly opened
+documents and serve HTML as an attachment. The storage provider controls
+access and caching for its own object URLs.
 
 ## Public Markdown
 
@@ -272,13 +285,44 @@ certificate before sending HTTP data.
 
 ## Private content
 
-Protected uploads have a File ID and checksum in PostgreSQL. Their bytes live in
-`FILE_STORAGE_PRIVATE_DIRECTORY`, an absolute directory outside public storage.
-The default is `~/.local/share/singlepagestartup/private-files`. Mount the same
-persistent directory on the API and workers, and back it up
-alongside PostgreSQL. The File service verifies size and SHA-256 on reads.
+Protected uploads have a File ID and checksum in PostgreSQL. Their bytes live
+in `apps/api/private` by default, next to `apps/api/public`. Git and Docker
+builds exclude `apps/api/private`. Use `FILE_STORAGE_PRIVATE_DIRECTORY` to
+configure another absolute directory outside public storage. If you have files
+in the former default, `~/.local/share/singlepagestartup/private-files`, set
+`FILE_STORAGE_PRIVATE_DIRECTORY` to the absolute path of that directory before
+upgrading. Mount the same persistent directory for the API and workers, and
+back it up alongside PostgreSQL.
 
-[RBAC records upload ownership](../../../rbac/relations/subjects-to-file-storage-module-files/README.md).
+Private GET verifies size and SHA-256 before streaming
+the whole file or one byte range. HEAD checks the stored size and returns the
+length without reading the body. Responses use `private, no-store`. A GET
+reads the entire file in 64 KiB blocks to verify the checksum before sending
+the first byte, even for a short range. Keep files immutable while in use.
+The operator multipart upload limit defaults to 50 MiB
+(`FILE_STORAGE_MAX_UPLOAD_BYTES`). Larger lessons also need an appropriate
+`API_MAX_REQUEST_BODY_BYTES` and proxy body limit. Allow room for multipart
+headers. Upload validation buffers the file in memory.
+
+Operators can upload a file with the server SDK's `fileApi.createPrivate`.
+Pass `{ data: { file }, options: { headers: { "X-RBAC-SECRET-KEY": secret } } }`
+from a server process. The response provides the File ID and metadata for a
+`protected` record. Supported images, audio and video use the type detected
+from the bytes. Other formats are delivered as downloads.
+
+Use the returned ID in a [private article placement](../../../blog/relations/articles-to-file-storage-module-files/README.md#private-article-attachments).
+The upload alone grants no access. Private reads use
+[RBAC Subject authorization](../../../rbac/models/subject/README.md#private-files-in-articles-and-group-chats).
+Keep the operator credential on the server. Projects can override
+`createPrivateFile` and `privateContentResponse` in the
+[Startup File service](backend/app/api/src/lib/service/startup/index.ts).
+
+To migrate an existing public upload, create a private copy, assign rights,
+update placements and verify playback with an authorized account. Retire
+the public copy and purge cached copies only after checking all uses of
+the original. Changing an article placement leaves the old URL accessible.
+
+For personal uploads, [RBAC records upload ownership](../../../rbac/relations/subjects-to-file-storage-module-files/README.md).
 The authenticated Subject can download its own upload with
 `GET /api/rbac/subjects/{subjectId}/file-storage-module/files/{fileId}/content`.
 Other Subjects, including staff and agents, need a role with a permission for

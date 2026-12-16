@@ -41,7 +41,7 @@ import { app as knowledgeApp } from "@sps/knowledge/backend/app/api";
 import { contentModules } from "./content-modules";
 
 export const app = new Hono<Env>().basePath("/");
-const apiModules = {
+export const apiModules = {
   host: hostApp,
   rbac: rbacApp,
   startup: startupApp,
@@ -78,6 +78,8 @@ app.use(
       "Content-Type",
       "Authorization",
       "Accept",
+      "Range",
+      "If-Range",
       "X-Set-Cookie",
       "Cache-Control",
       "X-RBAC-SECRET-KEY",
@@ -85,7 +87,13 @@ app.use(
       "X-SPS-Query-Tag",
     ],
     credentials: true,
-    exposeHeaders: ["x-sps-consistency", "Retry-After"],
+    exposeHeaders: [
+      "x-sps-consistency",
+      "Retry-After",
+      "Accept-Ranges",
+      "Content-Range",
+      "Content-Disposition",
+    ],
     maxAge: 86400,
   }),
 );
@@ -120,7 +128,13 @@ app.use(new OperatorSecretAttemptsMiddleware().init());
 app.use(new ObserverMiddleware().init());
 app.use(revalidationMiddleware.init());
 app.use(new ActionLoggerMiddleware().init());
-app.use(new IsAuthorizedMiddleware().init());
+const recordCreation = rbacApp.configureRecordAccess();
+app.use(
+  new IsAuthorizedMiddleware({
+    dispatchAuthorizationRequest: rbacApp.dispatchAuthorizationRequest,
+  }).init(),
+);
+app.use(recordCreation);
 app.use(new ParseQueryMiddleware().init());
 
 if (MIDDLEWARE_HTTP_CACHE === "true") {

@@ -52,7 +52,12 @@ function fixture() {
     ["first", [product, delivery]],
     ["second", [product]],
   ]);
-  const invoice = jest.fn(async ({ id }) => ({ id, status: "paid" }));
+  const invoice = jest.fn(async ({ id }) => ({
+    id,
+    status: "paid",
+    provider: "dummy",
+  }));
+  const paidWalletPurchase = jest.fn();
   const intent = jest.fn(async ({ id }) => ({
     id,
     type: "one_off",
@@ -78,6 +83,7 @@ function fixture() {
     ordersToProducts: { find: lines },
     payments: { find: payment },
     invoice: { findById: invoice },
+    paidWalletPurchase,
     paymentIntent: { findById: intent },
     paymentIntentsToInvoices: {
       find: async (props) => [
@@ -85,7 +91,16 @@ function fixture() {
       ],
     },
   } as any);
-  return { service, orders, snapshots, invoice, intent, payment, lines };
+  return {
+    service,
+    orders,
+    snapshots,
+    invoice,
+    intent,
+    payment,
+    lines,
+    paidWalletPurchase,
+  };
 }
 
 it("allows a verified renewal to omit a paid first-only delivery", async () => {
@@ -107,6 +122,29 @@ it("walks paid renewal history to the original first-only fulfillment", async ()
   });
   expect(await service.execute({ id: "second" })).toEqual({
     fulfilledLineIds: ["line-second"],
+  });
+});
+
+it("uses the posted wallet subscription to omit a paid first-only delivery", async () => {
+  const { service, invoice, snapshots, paidWalletPurchase } = fixture();
+  invoice.mockResolvedValue({
+    id: "invoice-first",
+    status: "paid",
+    provider: "wallet",
+  });
+  const lines = snapshots.get("first")!.map((snapshot) => snapshot.charge);
+  paidWalletPurchase.mockResolvedValue({
+    terms: { id: "intent-invoice-first", interval: "month", lines },
+  });
+  expect(await service.execute({ id: "cart" })).toEqual({
+    fulfilledLineIds: ["line-cart"],
+  });
+  expect(paidWalletPurchase).toHaveBeenCalledWith("first", "invoice-first");
+  paidWalletPurchase.mockResolvedValue({
+    terms: { id: "intent-invoice-first", lines },
+  });
+  expect(await service.execute({ id: "cart" })).toEqual({
+    fulfilledLineIds: [],
   });
 });
 
@@ -133,7 +171,11 @@ it.each([
   async (reason) => {
     const { service, orders, snapshots, invoice, intent } = fixture();
     if (reason === "unpaid") {
-      invoice.mockResolvedValue({ id: "invoice-first", status: "open" });
+      invoice.mockResolvedValue({
+        id: "invoice-first",
+        status: "open",
+        provider: "dummy",
+      });
     } else if (reason === "failed") {
       intent.mockResolvedValue({
         id: "intent-invoice-first",

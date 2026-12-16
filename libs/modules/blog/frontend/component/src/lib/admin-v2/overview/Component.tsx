@@ -43,6 +43,7 @@ export function Component(props: IComponentProps) {
           variant="admin-v2-table"
           isServer={props.isServer}
           url={props.url}
+          renderArticlePrivateFiles={props.renderArticlePrivateFiles}
         />
         <Category
           language={props.language}

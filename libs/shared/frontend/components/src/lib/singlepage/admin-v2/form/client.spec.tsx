@@ -12,6 +12,10 @@
 
 import { Component } from "./client";
 import {
+  RecordCreationProvider,
+  useRecordCreation,
+} from "@sps/shared-frontend-client-api";
+import {
   cleanupHarness,
   createDomHarness,
   enableReactActEnvironment,
@@ -29,6 +33,55 @@ describe("GIVEN: admin-v2 form client loader", () => {
   afterEach(() => {
     cleanupHarness(harness);
   });
+
+  it.each([
+    "/api/website-builder/buttons",
+    "/api/crm/requests",
+    "/api/social/messages",
+    "/api/rbac/identities",
+    "/api/rbac/subjects-to-roles",
+  ])("offers the same checked GET option for %s", (route) => {
+    function Fields() {
+      const creation = useRecordCreation();
+      return <output>{creation?.route + ":" + creation?.publicRead}</output>;
+    }
+    renderInHarness(
+      harness,
+      <Component
+        language="ru"
+        variant="admin-v2-form"
+        isServer={false}
+        api={{ route } as any}
+        Component={Fields}
+      />,
+    );
+    expect(harness.container.textContent).toBe(route + ":true");
+  });
+
+  it.each([{ id: "record" }, { data: { id: "record" } }])(
+    "isolates nested edits from the outer creation choice (%j)",
+    (edit) => {
+      const route = "/api/test/items";
+      const findById = jest.fn(() => ({ data: { id: "record" } }));
+      function Fields() {
+        return <output>{useRecordCreation()?.route ?? "Edit"}</output>;
+      }
+      renderInHarness(
+        harness,
+        <RecordCreationProvider route={route}>
+          <Component
+            language="en"
+            variant="admin-v2-form"
+            isServer={false}
+            api={{ route, findById } as any}
+            Component={Fields}
+            {...edit}
+          />
+        </RecordCreationProvider>,
+      );
+      expect(harness.container.textContent).toBe("Edit");
+    },
+  );
 
   it("WHEN data.id is provided and API returns entity THEN hydrated entity is forwarded to child with isServer=false", () => {
     const findById = jest.fn().mockReturnValue({

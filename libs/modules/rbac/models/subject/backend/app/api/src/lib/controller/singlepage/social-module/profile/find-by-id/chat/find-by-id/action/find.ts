@@ -3,6 +3,7 @@ import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../../../../service";
 import { getHttpErrorType } from "@sps/backend-utils";
+import { Service as History } from "../../../../../../../../service/startup/social-module/chat/history";
 import { Service as ActionPresentations } from "../../../../../../../../service/startup/social-module/chat/actions";
 
 export class Handler {
@@ -44,6 +45,12 @@ export class Handler {
         socialModuleChatId,
       });
 
+      const history = new History(this.service);
+      const scope = {
+        subjectId: id,
+        profileId: socialModuleProfileId,
+        chatId: socialModuleChatId,
+      };
       const parsedQuery = c.get("parsedQuery");
       const limit = parsedQuery?.limit || 100;
       const offset = parsedQuery?.offset || 0;
@@ -131,7 +138,7 @@ export class Handler {
           });
 
         const actions = await new ActionPresentations(this.service).enrich(
-          socialModuleActions,
+          await history.actions(scope, socialModuleActions),
         );
 
         return c.json({
@@ -185,7 +192,10 @@ export class Handler {
       );
 
       const actions = await new ActionPresentations(this.service).enrich(
-        socialModuleActions.filter((action) => action.variant !== "typing"),
+        await history.actions(
+          scope,
+          socialModuleActions.filter((action) => action.variant !== "typing"),
+        ),
       );
 
       return c.json({

@@ -22,12 +22,24 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return row?.amount;
   }
 
-  async insertWalletPayment(props: { amount: string; currencyId: string }) {
+  async insertWalletPayment(props: {
+    amount: string;
+    currencyId: string;
+    interval?: string;
+    subscriptionSnapshot?: Record<string, unknown>;
+  }) {
     const [intent] = await this.db
       .insert(Table)
       .values({
         amount: sql`${props.amount}::numeric`,
         type: "one_off",
+        interval: props.interval,
+        ...(props.interval &&
+          props.subscriptionSnapshot && {
+            checkoutMetadata: {
+              walletSubscription: props.subscriptionSnapshot,
+            },
+          }),
         status: "requires_confirmation",
         checkoutProvider: "wallet",
         checkoutCurrencyId: props.currencyId,

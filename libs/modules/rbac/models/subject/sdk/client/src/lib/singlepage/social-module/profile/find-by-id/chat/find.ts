@@ -1,5 +1,7 @@
 "use client";
 
+import { chatHistoryTopics } from "@sps/rbac/models/subject/sdk/model/src/lib/chat-access";
+
 import { route, clientHost } from "@sps/rbac/models/subject/sdk/model";
 import { useQuery, UseQueryOptions } from "@tanstack/react-query";
 import { globalActionsStore } from "@sps/shared-frontend-client-store";
@@ -53,6 +55,7 @@ export function action(props: IProps) {
     meta: {
       ...(userMeta ?? {}),
       topics: [
+        ...chatHistoryTopics,
         ...deriveTopicsFromPath(queryKey),
         `rbac.subjects.${props.id}.social-read`,
         "social.messages",
@@ -60,12 +63,7 @@ export function action(props: IProps) {
         "social.chats-to-messages",
         "social.threads-to-messages",
         ...(props.params?.membershipsOnly
-          ? [
-              "rbac.subjects-to-social-module-profiles",
-              "social.profiles-to-chats",
-              "social.chats-to-crm-module-tasks",
-              "crm.tasks",
-            ]
+          ? ["social.chats-to-crm-module-tasks", "crm.tasks"]
           : []),
         ...((userMeta?.topics as string[] | undefined) ?? []),
       ],

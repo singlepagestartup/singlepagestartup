@@ -1,4 +1,33 @@
-import { type IRouteRule, UUID_PATH_SUFFIX_REGEX } from "@sps/shared-utils";
+import { type IRouteRule } from "@sps/shared-utils";
+
+export const privateArticleFileSettingsRoute: IRouteRule = {
+  regexPath:
+    /^\/api\/rbac\/subjects\/blog-module\/articles\/[0-9a-f-]+\/private-files\/?$/i,
+  methods: ["GET", "HEAD", "POST"],
+};
+
+export const publicationRoutes: IRouteRule[] = [
+  {
+    regexPath:
+      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/blog-module\/publications\/?$/i,
+    methods: ["GET", "HEAD"],
+  },
+  {
+    regexPath:
+      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/social-module\/profiles\/[0-9a-f-]+\/publication-products\/?$/i,
+    methods: ["GET", "HEAD", "POST"],
+  },
+  {
+    regexPath:
+      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/social-module\/profiles\/[0-9a-f-]+\/publications(?:\/[0-9a-f-]+\/(?:widgets|files))?\/?$/i,
+    methods: ["POST"],
+  },
+  {
+    regexPath:
+      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/social-module\/profiles\/[0-9a-f-]+\/publications\/[0-9a-f-]+\/?$/i,
+    methods: ["PATCH", "DELETE"],
+  },
+];
 
 /** Routes whose controllers authenticate the caller and enforce resource access. */
 export const controllerGuardedRoutes: IRouteRule[] = [
@@ -9,7 +38,7 @@ export const controllerGuardedRoutes: IRouteRule[] = [
   },
   {
     regexPath:
-      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/file-storage-module\/files\/[0-9a-f-]+\/content\/?$/i,
+      /^\/api\/rbac\/subjects\/(?:me|[0-9a-f-]+)\/file-storage-module\/files\/[0-9a-f-]+\/content\/?$/i,
     methods: ["GET", "HEAD"],
   },
   {
@@ -30,21 +59,6 @@ export const controllerGuardedRoutes: IRouteRule[] = [
   {
     regexPath: /^\/api\/rbac\/executions\/[^/]+\/knowledge-index\/?$/,
     methods: ["POST"],
-  },
-  {
-    regexPath:
-      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/stores\/[0-9a-f-]+\/customer-work\/?$/i,
-    methods: ["GET", "POST"],
-  },
-  {
-    regexPath:
-      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/customer-work\/threads\/[0-9a-f-]+\/?$/i,
-    methods: ["GET"],
-  },
-  {
-    regexPath:
-      /^\/api\/rbac\/subjects\/[0-9a-f-]+\/customer-work\/threads\/[0-9a-f-]+\/messages\/[0-9a-f-]+\/attachments\/[0-9a-f-]+\/?$/i,
-    methods: ["GET", "HEAD"],
   },
   {
     regexPath:
@@ -119,12 +133,6 @@ export const controllerGuardedRoutes: IRouteRule[] = [
       /^\/api\/rbac\/subjects\/[^/]+\/blog-module\/articles\/[^/]+\/content$/,
     methods: ["GET"],
   },
-  {
-    regexPath: new RegExp(
-      `^/api/rbac/subjects${UUID_PATH_SUFFIX_REGEX.source}`,
-    ),
-    methods: ["GET"],
-  },
 ];
 
 /** Raw financial records require a role. Provider callbacks authenticate their notifications. */
@@ -172,6 +180,16 @@ export const privateFileOwnershipRoute: IRouteRule = {
 
 /** End-user permissions cannot grant these infrastructure operations. */
 export const operatorOnlyRoutes: IRouteRule[] = [
+  {
+    regexPath: /^\/api\/file-storage\/files\/private\/?$/i,
+    methods: ["POST"],
+  },
+  {
+    // These links establish access to private message attachments.
+    regexPath:
+      /^\/api\/(?:social\/(?:messages-to-file-storage-module-files|chats-to-messages|threads-to-messages)|rbac\/subjects-to-social-module-profiles)(?:\/.*)?$/i,
+    methods: ["POST", "PATCH", "PUT", "DELETE"],
+  },
   {
     regexPath: /^\/api\/agent\/agents\/cron\/?$/i,
     methods: ["POST"],
@@ -248,7 +266,7 @@ export const sensitiveRoutes: IRouteRule[] = [
   },
   {
     regexPath:
-      /^\/api\/social\/(?:messages|threads|(?:chats|threads|profiles)-to-messages|profiles-to-chats|chats-to-threads|chats-to-crm-module-tasks|threads-to-ecommerce-module-products|profiles-to-knowledge-module-sources|profiles-to-ecommerce-module-products)(?:\/.*)?$/i,
+      /^\/api\/social\/(?:messages|messages-to-file-storage-module-files|threads|(?:chats|threads|profiles)-to-messages|profiles-to-chats|chats-to-threads|chats-to-crm-module-tasks|chats-to-ecommerce-module-orders|threads-to-ecommerce-module-products|profiles-to-knowledge-module-sources|profiles-to-ecommerce-module-products)(?:\/.*)?$/i,
   },
   {
     regexPath:
@@ -279,6 +297,12 @@ export const sensitiveRoutes: IRouteRule[] = [
   {
     regexPath: /^\/api\/rbac\/roles(\/.*)?$/i,
     methods: ["GET"],
+  },
+  // These rows establish authorship or grant paid access.
+  {
+    regexPath:
+      /^\/api\/(?:rbac\/(?:subjects-to-blog-module-articles|subjects-to-roles|roles-to-ecommerce-module-products|roles-to-permissions|permissions|roles)|social\/profiles-to-blog-module-articles|blog\/(?:articles|articles-to-ecommerce-module-products|articles-to-website-builder-module-widgets|articles-to-file-storage-module-files))(?:\/.*)?$/i,
+    methods: ["POST", "PATCH", "PUT", "DELETE"],
   },
   ...catalogueWriteRoutes,
 ];

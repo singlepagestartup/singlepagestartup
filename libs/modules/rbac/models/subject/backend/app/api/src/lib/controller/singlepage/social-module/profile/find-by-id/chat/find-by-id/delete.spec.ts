@@ -4,6 +4,7 @@ const mockSocialModuleMessageDelete = jest.fn();
 const mockSocialModuleThreadDelete = jest.fn();
 
 jest.mock("@sps/shared-utils", () => ({
+  ...jest.requireActual("@sps/shared-utils"),
   RBAC_JWT_SECRET: "jwt-secret",
   RBAC_SECRET_KEY: "rbac-secret",
 }));
@@ -84,32 +85,9 @@ function createService(props: { isAdmin: boolean }) {
         },
       },
     },
-    module: {
-      subjectsToRoles: {
-        find: jest.fn().mockResolvedValue(
-          props.isAdmin
-            ? [
-                {
-                  subjectId: "subject-1",
-                  roleId: "role-admin",
-                },
-              ]
-            : [],
-        ),
-      },
-      role: {
-        find: jest.fn().mockResolvedValue(
-          props.isAdmin
-            ? [
-                {
-                  id: "role-admin",
-                  slug: "admin",
-                },
-              ]
-            : [],
-        ),
-      },
-    },
+    socialModuleChatLifecycleIsSubjectAdmin: jest
+      .fn()
+      .mockResolvedValue(props.isAdmin),
   } as any;
 }
 

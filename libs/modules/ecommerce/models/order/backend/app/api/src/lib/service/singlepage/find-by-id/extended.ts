@@ -569,6 +569,21 @@ export class Service {
         throw new Error("Validation error. Stored Invoice amount is invalid");
       if (!isSupportedOrderType(intent.type))
         throw new Error("Validation error. Stored payment type is unsupported");
+      if (invoice.provider === "wallet") {
+        const interval = intent.interval ?? undefined;
+        if (interval !== undefined && !isSupportedOrderInterval(interval)) {
+          throw new Error(
+            "Validation error. Stored subscription interval is unsupported",
+          );
+        }
+        const saved = await this.walletPayment?.(order.id);
+        return {
+          amount: invoice.amount,
+          ...(saved && { exactAmount: saved.amount }),
+          type: interval ? "subscription" : "one_off",
+          ...(interval && { interval }),
+        };
+      }
       const snapshots = payments
         .filter(
           (payment) =>

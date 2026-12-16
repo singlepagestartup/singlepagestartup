@@ -95,7 +95,7 @@ export function Component(props: IComponentPropsExtended) {
       body={description ? <TipTap value={description} /> : undefined}
       content={props.children}
       publicContent={
-        props.children ? undefined : (
+        props.articleWidgets ?? (
           <ArticlesToWebsiteBuilderModuleWidgets
             language={props.language}
             isServer={props.isServer}

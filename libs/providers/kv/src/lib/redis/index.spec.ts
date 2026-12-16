@@ -14,8 +14,8 @@ jest.mock("ioredis", () => {
   class FakeRedis {
     options: any;
     listeners: Record<string, Array<(...args: any[]) => void>> = {};
-    incr = jest.fn(async () => 5);
-    expire = jest.fn(async () => 1);
+    incr = jest.fn(async (_key: string) => 5);
+    expire = jest.fn(async (_key: string, _ttl: number) => 1);
     multi = jest.fn(() => {
       const transaction = {
         incr: (key: string) => {
@@ -72,6 +72,7 @@ jest.mock("@sps/backend-utils", () => {
 import {
   KV_COMMAND_TIMEOUT_MS,
   KV_CONNECT_TIMEOUT_MS,
+  KV_ENABLE_AUTO_PIPELINING,
   KV_ENABLE_OFFLINE_QUEUE,
   KV_MAX_RETRIES_PER_REQUEST,
 } from "@sps/shared-utils";
@@ -127,6 +128,7 @@ describe("buildRedisOptions", () => {
     const options = buildRedisOptions();
 
     expect(options.enableOfflineQueue).toBe(KV_ENABLE_OFFLINE_QUEUE);
+    expect(options.enableAutoPipelining).toBe(KV_ENABLE_AUTO_PIPELINING);
     expect(KV_ENABLE_OFFLINE_QUEUE).toBe(false);
     expect(
       (options.reconnectOnError as (error: Error) => boolean)(

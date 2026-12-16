@@ -344,3 +344,22 @@ it.each([
     true,
   );
 });
+
+it.each(["POST", "PATCH", "PUT", "DELETE"] as const)(
+  "requires a role for %s changes to authorship or publication grants",
+  async (method) => {
+    const service = createService();
+    for (const path of [
+      "rbac/subjects-to-blog-module-articles",
+      "social/profiles-to-blog-module-articles",
+      "blog/articles-to-ecommerce-module-products",
+      "rbac/roles-to-ecommerce-module-products",
+      "rbac/roles-to-permissions",
+      "rbac/subjects-to-roles",
+    ]) {
+      await expect(
+        service.isSensitiveRoute(`/api/${path}`, method),
+      ).resolves.toBe(true);
+    }
+  },
+);

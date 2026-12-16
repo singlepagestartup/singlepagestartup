@@ -8,12 +8,22 @@ import {
   type IModuleApp,
 } from "@sps/shared-backend-api";
 import { inject, injectable } from "inversify";
+import { route as subjectRoute } from "@sps/rbac/models/subject/sdk/model";
+import {
+  configureSubjectRecordAccess,
+  createService as createSubject,
+} from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import type { Service as RecordPermissionsMigration } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/record-permissions-migration";
+import { RequestRecordCreation } from "@sps/rbac/models/subject/backend/app/middlewares";
 import { Apps } from "./apps";
 import { createService as createExecution } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { ProviderConnections } from "@sps/rbac/models/execution/backend/app/api/src/lib/service/singlepage/provider-connections";
 import { MessageNotification } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/chat/message-notification";
 
 export interface IApp extends IModuleApp<Apps> {
+  dispatchAuthorizationRequest(url: URL, init: RequestInit): Promise<Response>;
+  migrateRecordPermissions: RecordPermissionsMigration["execute"];
+  configureRecordAccess(): ReturnType<RequestRecordCreation["init"]>;
   resolveSubjectId(token: string): Promise<string>;
 }
 
@@ -44,6 +54,38 @@ export class App extends ModuleApp<Apps> implements IApp {
     subject.configureProviderConnections(new ProviderConnections(work));
     subject.configureCustomerWorkWakeup((taskId) =>
       work.wakeCustomerWork(taskId),
+    );
+  }
+
+  // Dispatch the SDK request inside the outer Consistency context.
+  readonly dispatchAuthorizationRequest = async (
+    url: URL,
+    init: RequestInit,
+  ) => {
+    if (url.pathname !== subjectRoute + "/authentication/is-authorized") {
+      throw new Error(
+        "Configuration error. Expected the Subject authorization route",
+      );
+    }
+    return this.hono.request(
+      url.pathname.slice("/api/rbac".length) + url.search,
+      init,
+    );
+  };
+
+  configureRecordAccess() {
+    const subject = configureSubjectRecordAccess(this.assembly);
+    return new RequestRecordCreation().init({
+      authenticationMe: (props) => subject.authenticationMe(props),
+      isAdmin: (id) => subject.isAdmin(id),
+    });
+  }
+
+  migrateRecordPermissions(
+    ...args: Parameters<RecordPermissionsMigration["execute"]>
+  ) {
+    return createSubject(this.assembly).recordPermissionsMigration.execute(
+      ...args,
     );
   }
 

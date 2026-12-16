@@ -1,4 +1,11 @@
-/** @jest-environment jsdom */
+/**
+ * @jest-environment jsdom
+ *
+ * BDD Suite: task details.
+ * Given a task and its active stage,
+ * When a manager opens the task,
+ * Then the stage and its selected model are visible.
+ */
 import "@testing-library/jest-dom";
 import {
   fireEvent,
@@ -42,6 +49,14 @@ jest.mock("../../../ecommerce-module/store/StoreSection", () => ({
     children({
       access: {
         subjectId: "manager-1",
+        subject: {
+          id: "manager-1",
+          slug: "manager-1",
+          variant: "default",
+          createdAt: new Date(createdAt),
+          updatedAt: new Date(createdAt),
+          tokensValidAfter: null,
+        },
         store: {
           id: "store-1",
           slug: "shop",
@@ -71,6 +86,8 @@ const detail: ICrmWorkspaceTaskDetail = {
     productId: null,
     offerId: null,
     orderId: null,
+    offerIds: [],
+    orderIds: [],
     stageId: "intake",
     status: "active",
     expectedEvent: null,
@@ -78,6 +95,7 @@ const detail: ICrmWorkspaceTaskDetail = {
     revision: 7,
     assigneeId: null,
     assigneeKind: null,
+    assignedAgentId: null,
     assignmentRevision: 0,
     assignmentExpiresAt: null,
     waitingRevision: null,
@@ -107,7 +125,7 @@ const detail: ICrmWorkspaceTaskDetail = {
         { id: "intake", name: "Подготовка", instruction: "", actions: [] },
       ],
     },
-    bindings: { productIds: [], offerIds: [], formIds: [] },
+    bindings: { formIds: [] },
   },
   history: { items: [], nextCursor: null },
 };
@@ -138,7 +156,7 @@ function openTask(data = detail) {
 
 it.each([
   [undefined, "Модель по умолчанию", "GPT-6.2 Astra"],
-  ["gpt-4.1-mini", "Модель этапа", "gpt-4.1-mini"],
+  ["gpt-4.1-mini", "Модель этапа", "GPT-4.1 mini"],
 ] as const)(
   "shows the model for an agent's current stage in the manager view",
   (modelId, label, name) => {
@@ -322,11 +340,16 @@ it("uses recorded transitions when the detail response has only the history page
         {
           id: "return-event",
           taskId: detail.task.id,
+          stageId: detail.task.stageId,
+          variant: "history",
+          queuedAt: null,
+          pending: false,
+          status: detail.task.status,
+          comment: null,
           kind: "transitioned",
           createdAt,
           revision: detail.task.revision,
           assignmentRevision: 0,
-          actorId: null,
           actorKind: "system",
           causeId: null,
           operationKey: "return-to-intake",

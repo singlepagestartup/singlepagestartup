@@ -13,6 +13,7 @@ import {
   queryClient,
   subscription,
   consistencyQueryKey,
+  invalidateRouteQueries,
 } from "@sps/shared-frontend-client-api";
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
 import type {
@@ -84,6 +85,12 @@ export async function walletCommand<C extends IWalletCommand>(
   ) {
     await queryClient.invalidateQueries({ queryKey: [path(props.id)] });
   }
+  if (props.data.operation === "cancelSubscriptionRenewal") {
+    await invalidateRouteQueries(
+      queryClient,
+      `${route}/${props.id}/ecommerce-module/orders`,
+    );
+  }
   return result;
 }
 
@@ -96,6 +103,7 @@ const readTopics = {
   ],
   storeAccounts: [
     "ecommerce.stores-to-billing-module-wallets",
+    "ecommerce.stores-to-billing-module-wallets-to-billing-module-currencies",
     "rbac.subjects-to-ecommerce-module-stores",
   ],
   storeWallets: [

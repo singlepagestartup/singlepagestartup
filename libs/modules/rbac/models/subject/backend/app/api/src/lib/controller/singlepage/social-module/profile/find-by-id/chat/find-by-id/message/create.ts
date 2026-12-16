@@ -1,6 +1,11 @@
+import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 import { TelegramMessageDelivery } from "../../../../../../../../service/singlepage/telegram/message-delivery";
 import { Service as AudioTranscriptionService } from "../../../../../../../../service/startup/social-module/chat/audio-transcription";
+import { Service as ChatAttachments } from "../../../../../../../../service/startup/social-module/chat/attachments";
+import { Service as History } from "../../../../../../../../service/startup/social-module/chat/history";
+import { Service as ChatMessages } from "../../../../../../../../service/startup/social-module/chat/messages";
 import {
+  PRIVATE_RESPONSE_CONTEXT_KEY,
   RBAC_JWT_SECRET,
   RBAC_SECRET_KEY,
   assertSupportedAiChatAttachments,
@@ -8,6 +13,7 @@ import {
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../../../../service";
+import { Service as Membership } from "../../../../../../../../service/startup/social-module/chat/membership";
 import {
   authorization,
   assertKnowledgeAttachmentBytes,
@@ -86,10 +92,10 @@ export class Handler {
 
       const socialModuleThreadIdFromPath = c.req.param("socialModuleThreadId");
 
-      await this.assertProfileCanAccessChat({
+      await new Membership(this.service).assertProfileCanAccessChat({
         subjectId: id,
-        socialModuleProfileId,
-        socialModuleChatId,
+        profileId: socialModuleProfileId,
+        chatId: socialModuleChatId,
       });
 
       operation.stage = "message.parse";
@@ -250,6 +256,39 @@ export class Handler {
       if (isStoreEmployeeTraining(sourceSystemId)) {
         throw new Error("Validation error. This message key is reserved");
       }
+      const attachmentScope = {
+        subjectId: id,
+        profileId: socialModuleProfileId,
+        chatId: socialModuleChatId,
+        threadId: socialModuleThreadId,
+      };
+      if (chat?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+        c.set(PRIVATE_RESPONSE_CONTEXT_KEY, true);
+        const result = await this.service.placedOrderSupport.send({
+          ...attachmentScope,
+          text: parsedBody.data?.description,
+          sourceSystemId,
+          files,
+          hasUnsupportedOptions: Boolean(attachedProduct || providerSelection),
+        });
+        c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
+        if (!result.privateAttachments) {
+          return this.existingMessageResponse(
+            c,
+            result.message,
+            attachmentScope,
+            chat.variant,
+          );
+        }
+        return c.json({
+          data: {
+            ...result.message,
+            authorProfileIds: [socialModuleProfileId],
+            attachments: [],
+            privateAttachments: result.privateAttachments,
+          },
+        });
+      }
       if (sourceSystemId) {
         const existingMessage = await this.findExistingBySourceSystemId({
           sourceSystemId,
@@ -269,9 +308,20 @@ export class Handler {
               authorization(c),
             );
           }
+          if (chat?.variant === "default") {
+            await new History(this.service).assertReadable(
+              attachmentScope,
+              existingMessage.id,
+            );
+          }
           this.service.wakeMessage(existingMessage.id);
           c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
-          return c.json({ data: existingMessage });
+          return this.existingMessageResponse(
+            c,
+            existingMessage,
+            attachmentScope,
+            chat?.variant,
+          );
         }
       }
       let replyToMessageId: string | null | undefined;
@@ -331,6 +381,51 @@ export class Handler {
 
       if (parsedBody.data && "threadId" in parsedBody.data) {
         delete parsedBody.data.threadId;
+      }
+
+      const attachments = new ChatAttachments(this.service);
+      if (
+        chat?.variant === "default" ||
+        (files.length && attachments.usesPrivateStorage(chat?.variant))
+      ) {
+        const result = await attachments.create({
+          ...attachmentScope,
+          data: parsedBody.data ?? {},
+          files,
+          ...(sourceSystemId && {
+            findExisting: () =>
+              this.findExistingBySourceSystemId({
+                sourceSystemId,
+                socialModuleChatId,
+                socialModuleThreadId,
+              }),
+          }),
+        });
+        if (!result.privateAttachments) {
+          return this.existingMessageResponse(
+            c,
+            result.message,
+            attachmentScope,
+            chat?.variant,
+          );
+        }
+        if (shouldAwaitSocialMessageNotification(result.message.metadata)) {
+          await new TelegramMessageDelivery(this.service).waitForReceipt(
+            result.message,
+            socialModuleChatId,
+            socialModuleThreadId,
+          );
+        }
+        // The automatic transcription path sends audio to an external provider.
+        // Leave private group recordings inside the project.
+        return c.json({
+          data: {
+            ...result.message,
+            authorProfileIds: [socialModuleProfileId],
+            attachments: [],
+            privateAttachments: result.privateAttachments,
+          },
+        });
       }
 
       operation.stage = "attachment.validate";
@@ -478,6 +573,31 @@ export class Handler {
     }
   }
 
+  private async existingMessageResponse(
+    c: Context,
+    message: ISocialModuleMessage,
+    scope: {
+      subjectId: string;
+      profileId: string;
+      chatId: string;
+      threadId: string;
+    },
+    chatVariant?: string,
+  ) {
+    if (
+      chatVariant === "default" ||
+      chatVariant === PLACED_ORDER_SUPPORT_CHAT_VARIANT
+    ) {
+      const privateAttachments = await new ChatMessages(
+        this.service,
+      ).privateAttachmentDescriptions(scope, message);
+      if (privateAttachments.length) {
+        return c.json({ data: { ...message, privateAttachments } });
+      }
+    }
+    return c.json({ data: message });
+  }
+
   async findExistingBySourceSystemId(props: {
     sourceSystemId: string;
     socialModuleChatId: string;
@@ -603,84 +723,5 @@ export class Handler {
       });
 
     return defaultThread.id;
-  }
-
-  async assertProfileCanAccessChat(props: {
-    subjectId: string;
-    socialModuleProfileId: string;
-    socialModuleChatId: string;
-  }) {
-    const socialModuleProfilesToChats =
-      await this.service.modules.social.profilesToChats.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "profileId",
-                method: "eq",
-                value: props.socialModuleProfileId,
-              },
-              {
-                column: "chatId",
-                method: "eq",
-                value: props.socialModuleChatId,
-              },
-            ],
-          },
-        },
-      });
-
-    if (socialModuleProfilesToChats?.length) {
-      return;
-    }
-
-    if (await this.isSubjectAdmin(props.subjectId)) {
-      return;
-    }
-
-    throw new Error(
-      "Authorization error. Requested social-module chat does not belong to profile",
-    );
-  }
-
-  async isSubjectAdmin(subjectId: string): Promise<boolean> {
-    const subjectsToRoles = await this.service.module.subjectsToRoles.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "subjectId",
-              method: "eq",
-              value: subjectId,
-            },
-          ],
-        },
-      },
-    });
-
-    const roleIds =
-      subjectsToRoles
-        ?.map((subjectToRole) => subjectToRole.roleId)
-        .filter((roleId): roleId is string => Boolean(roleId)) || [];
-
-    if (!roleIds.length) {
-      return false;
-    }
-
-    const roles = await this.service.module.role.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "id",
-              method: "inArray",
-              value: roleIds,
-            },
-          ],
-        },
-      },
-    });
-
-    return Boolean(roles?.find((role) => role.slug === "admin"));
   }
 }

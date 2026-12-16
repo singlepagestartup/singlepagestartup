@@ -14,6 +14,7 @@ import { getHttpErrorType, logger } from "@sps/backend-utils";
 import { IModel as ISocialModuleMessage } from "@sps/social/models/message/sdk/model";
 import { getAudioTranscriptionMetadata } from "./audio-transcription";
 import { Service as ChatMessages } from "../../../../../../../../service/startup/social-module/chat/messages";
+import { Service as ChatAttachments } from "../../../../../../../../service/startup/social-module/chat/attachments";
 
 export class Handler {
   service: Service;
@@ -55,7 +56,9 @@ export class Handler {
       if (!socialModuleMessageId) {
         throw new Error("Validation error. No socialModuleMessageId provided");
       }
-      await new ChatMessages(this.service).editable({
+      const reader = new ChatMessages(this.service);
+      await reader.editable({
+        subjectId: id,
         chatId: socialModuleChatId,
         messageId: socialModuleMessageId,
         profileId: socialModuleProfileId,
@@ -71,26 +74,17 @@ export class Handler {
         );
       }
 
-      const parsedBody: {
-        data?: {
-          [key: string]: any;
-        };
-        files?: {
-          [key: string]: File | File[];
-        };
-      } = {};
+      let data: Partial<ISocialModuleMessage> = {};
 
       try {
-        parsedBody.data = JSON.parse(dataField);
+        const { id: _messageId, ...update } = JSON.parse(dataField) ?? {};
+        data = update;
       } catch (error) {
         throw new Error(
           "Validation error. Invalid JSON in body['data']. Got: " + dataField,
         );
       }
-      if (
-        parsedBody.data?.variant === "customer-work" ||
-        parsedBody.data?.workReplyKey
-      ) {
+      if (data.variant === "customer-work" || data.workReplyKey) {
         throw new Error(
           "Forbidden error. Work conversation messages use the assigned workflow",
         );
@@ -99,64 +93,43 @@ export class Handler {
       const files = formData
         .getAll("files")
         .filter((item) => item instanceof File) as File[];
-      if (files.length) {
-        parsedBody.files = { files };
-      }
-
-      const socialModuleMessage = await socialModuleMessageApi.update({
-        id: socialModuleMessageId,
-        data: parsedBody.data || {},
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
+      const scope = {
+        subjectId: id,
+        profileId: socialModuleProfileId,
+        chatId: socialModuleChatId,
+      };
+      const chat = await this.service.modules.social.chat.findById({
+        id: socialModuleChatId,
       });
-
-      if (!socialModuleMessage) {
-        throw new Error("Not found error. Social module message not updated");
-      }
-
-      if (parsedBody.files?.["files"]) {
-        const files = parsedBody.files["files"];
-        if (Array.isArray(files)) {
-          for (const [index, file] of files.entries()) {
-            try {
-              const fileStorageFile = await fileStorageModuleFileApi.create({
-                data: {
-                  adminTitle:
-                    "Social Module Message Id: " + socialModuleMessage.id,
-                  file: file,
-                },
-                options: {
-                  headers: {
-                    "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-                  },
-                },
-              });
-              await socialModuleMessagesToFileStorageModuleFilesApi.create({
-                data: {
-                  messageId: socialModuleMessage.id,
-                  fileStorageModuleFileId: fileStorageFile.id,
-                  orderIndex: index,
-                },
-                options: {
-                  headers: {
-                    "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-                  },
-                },
-              });
-            } catch (error) {
-              console.error(`Error processing file ${file.name}:`, error);
-            }
-          }
-        } else {
+      let socialModuleMessage;
+      const attachments = new ChatAttachments(this.service);
+      if (files.length && attachments.usesPrivateStorage(chat?.variant)) {
+        socialModuleMessage = await attachments.update({
+          ...scope,
+          messageId: socialModuleMessageId,
+          data,
+          files,
+        });
+      } else {
+        socialModuleMessage = await socialModuleMessageApi.update({
+          id: socialModuleMessageId,
+          data,
+          options: {
+            headers: {
+              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
+            },
+          },
+        });
+        if (!socialModuleMessage) {
+          throw new Error("Not found error. Social module message not updated");
+        }
+        for (const [index, file] of files.entries()) {
           try {
             const fileStorageFile = await fileStorageModuleFileApi.create({
               data: {
                 adminTitle:
                   "Social Module Message Id: " + socialModuleMessage.id,
-                file: files,
+                file,
               },
               options: {
                 headers: {
@@ -168,7 +141,7 @@ export class Handler {
               data: {
                 messageId: socialModuleMessage.id,
                 fileStorageModuleFileId: fileStorageFile.id,
-                orderIndex: 0,
+                orderIndex: index,
               },
               options: {
                 headers: {
@@ -177,10 +150,18 @@ export class Handler {
               },
             });
           } catch (error) {
-            console.error("Error processing single file:", error);
+            console.error(`Error processing file ${file.name}:`, error);
           }
         }
       }
+
+      const privateAttachments =
+        chat?.variant === "default"
+          ? await reader.privateAttachmentDescriptions(
+              scope,
+              socialModuleMessage,
+            )
+          : [];
 
       const headers: Record<string, string> = {};
       const authorization = c.req.header("authorization");
@@ -214,7 +195,10 @@ export class Handler {
       }
 
       return c.json({
-        data: socialModuleMessage,
+        data: {
+          ...socialModuleMessage,
+          ...(privateAttachments.length && { privateAttachments }),
+        },
       });
     } catch (error: unknown) {
       const { status, message, details } = getHttpErrorType(error);

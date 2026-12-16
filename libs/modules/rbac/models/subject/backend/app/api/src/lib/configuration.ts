@@ -3,6 +3,7 @@ import {
   Table,
   insertSchema,
   selectSchema,
+  outputSchema,
   dataDirectory,
 } from "@sps/rbac/models/subject/backend/repository/database";
 import { injectable } from "inversify";
@@ -16,6 +17,8 @@ export class Configuration extends ParentConfiguration {
         Table: Table,
         insertSchema,
         selectSchema,
+        outputSchema,
+        sensitive: true,
         dump: {
           active: false,
           type: "json",

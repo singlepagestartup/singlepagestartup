@@ -6,6 +6,7 @@ import Decimal from "decimal.js";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import { Select } from "@sps/ui-adapter";
+import { subscriptionIntervalLabel } from "@sps/ecommerce/models/order/sdk/model";
 import type {
   IAccountPayment,
   IWalletCommandResults,
@@ -199,6 +200,8 @@ export function WalletCheckout({
   const terms = accepted ?? options;
   const walletId = accepted?.walletId ?? account?.walletId;
   if (!terms || !walletId) return null;
+  const interval = subscriptionIntervalLabel(terms.interval, language);
+  const renewalInterval = terms.startsWalletSubscription ? interval : undefined;
   const money = (value: string) => formatCurrencyAmount(value, language);
   const code = (id: string) =>
     accounts.currencies.find((c) => c.id === id)?.code ?? id;
@@ -366,8 +369,14 @@ export function WalletCheckout({
               {money(chosen.netCredit)} {code(currencyId)}
             </div>
             <div className="font-semibold">
-              {ru ? "Итого спишется" : "Total debit"} ·{" "}
-              {money(chosen.totalDebit)} {code(currencyId)}
+              {renewalInterval
+                ? ru
+                  ? "Первое списание"
+                  : "First charge"
+                : ru
+                  ? "Итого спишется"
+                  : "Total debit"}{" "}
+              · {money(chosen.totalDebit)} {code(currencyId)}
             </div>
           </dl>
         ) : (
@@ -379,6 +388,18 @@ export function WalletCheckout({
               : ru
                 ? "Условия для этой услуги недоступны."
                 : "Terms are unavailable for this service."}
+          </p>
+        )}
+        {renewalInterval && (
+          <p>
+            {ru
+              ? `Подписка продлевается автоматически ${renewalInterval}. Оплата за следующий период списывается с этого кошелька в ${code(currencyId)}. Отключить продление можно на странице заказа.`
+              : `This subscription renews automatically ${renewalInterval}. We charge the next period to this wallet in ${code(currencyId)}. You can turn off renewal from the order page.`}
+          </p>
+        )}
+        {interval && !renewalInterval && (
+          <p>
+            {ru ? "Период подписки" : "Subscription interval"} · {interval}
           </p>
         )}
         {insufficient && !retry.current && (

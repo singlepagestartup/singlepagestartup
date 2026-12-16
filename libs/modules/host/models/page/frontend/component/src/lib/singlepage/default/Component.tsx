@@ -48,6 +48,7 @@ export function Component(props: IComponentPropsExtended) {
                 key={entity.id}
                 isServer={props.isServer}
                 variant={entity.variant as any}
+                dataSource="props"
                 data={entity}
                 language={props.language}
                 before={
@@ -94,6 +95,7 @@ export function Component(props: IComponentPropsExtended) {
                           key={entity.id}
                           isServer={props.isServer}
                           variant={entity.variant as any}
+                          dataSource="props"
                           data={entity}
                           url={props.url}
                           language={props.language}
@@ -112,11 +114,22 @@ export function Component(props: IComponentPropsExtended) {
 }
 
 function LayoutWidgets(props: ILayoutWidgetsProps) {
+  // Keep one placeholder through the first placement's nested readers. Empty
+  // and inaccessible slots release it when their final reader resolves.
+  const skeleton =
+    props.slot === "default" ? (
+      <div
+        aria-hidden
+        className="box-content h-[var(--layout-before-height,--spacing(20))] w-full shrink-0 border-b border-transparent"
+      />
+    ) : undefined;
+
   return (
     <LayoutsToWidgets
       language={props.language}
       isServer={props.isServer}
       variant="find"
+      skeleton={skeleton}
       apiProps={{
         params: {
           filters: {
@@ -129,11 +142,12 @@ function LayoutWidgets(props: ILayoutWidgetsProps) {
       }}
     >
       {({ data }) =>
-        data?.map((link) => (
+        data?.map((link, index) => (
           <LayoutsToWidgets
             key={link.id}
             isServer={props.isServer}
             variant="default"
+            dataSource="props"
             data={link}
             language={props.language}
           >
@@ -141,6 +155,7 @@ function LayoutWidgets(props: ILayoutWidgetsProps) {
               language={props.language}
               isServer={props.isServer}
               variant="find"
+              skeleton={index === 0 ? skeleton : undefined}
               apiProps={{
                 params: {
                   filters: {
@@ -155,7 +170,9 @@ function LayoutWidgets(props: ILayoutWidgetsProps) {
                     key={widget.id}
                     isServer={props.isServer}
                     variant={widget.variant as any}
+                    dataSource="props"
                     data={widget}
+                    skeleton={index === 0 ? skeleton : undefined}
                     language={props.language}
                     url={props.url}
                   />

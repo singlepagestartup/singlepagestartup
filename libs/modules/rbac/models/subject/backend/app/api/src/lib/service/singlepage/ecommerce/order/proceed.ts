@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { createMemoryCache, RBAC_SECRET_KEY } from "@sps/shared-utils";
 import type { FindServiceProps } from "@sps/shared-backend-api";
 import type { IModel as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
@@ -16,6 +17,8 @@ import { logger } from "@sps/backend-utils";
 import type { ICheckout as IEcommerceProductCheckout } from "../product/checkout";
 import { Repository } from "../../../../repository";
 import type { IRenewal } from "./renewal";
+import { findProductRoles, productRolesDigest } from "./product-roles";
+import { paidWalletSubscriptionRoleIds } from "./role-revocation";
 import Decimal from "decimal.js";
 
 const WalletAmount = Decimal.clone({ precision: 56 });
@@ -38,6 +41,8 @@ interface ILifecycleProps {
   existingRolesIds?: string[];
   productsRolesIds?: string[];
   subjectsToRoles?: ISubjectsToRoles[];
+  permanentDigitalRoleIds?: Set<string>;
+  productRolesDigest?: string;
 }
 
 interface ILifecycleLookup {
@@ -247,15 +252,21 @@ export class Service {
             (rbacSubjectToRole) => rbacSubjectToRole.roleId,
           );
 
-          const productsRolesIds = await this.getProductsRolesIds({
-            productIds:
-              this.purchasedPrimaryLines(extendedOrder)
-                ?.filter((line) => !line.parentLineId)
-                ?.map((orderToProduct) => orderToProduct.productId)
-                .filter((productId): productId is string =>
-                  Boolean(productId),
-                ) ?? [],
-          });
+          const paidRoles = await paidWalletSubscriptionRoleIds(
+            this.modules.ecommerce.order,
+            extendedOrder,
+          );
+          const productsRolesIds =
+            paidRoles ??
+            (await this.getProductsRolesIds({
+              productIds:
+                this.purchasedPrimaryLines(extendedOrder)
+                  ?.filter((line) => !line.parentLineId)
+                  ?.map((orderToProduct) => orderToProduct.productId)
+                  .filter((productId): productId is string =>
+                    Boolean(productId),
+                  ) ?? [],
+            }));
 
           if (
             extendedOrder.subscriptionPeriodInvoiceId &&
@@ -427,7 +438,10 @@ export class Service {
 
                     const toRemoveSubjectToRole = rbacSubjectsToRoles?.find(
                       (rbacSubjectToRole) => {
-                        return rbacSubjectToRole.roleId === existingRoleId;
+                        return (
+                          rbacSubjectToRole.roleId === existingRoleId &&
+                          rbacSubjectToRole.variant !== "permanent"
+                        );
                       },
                     );
 
@@ -871,15 +885,10 @@ export class Service {
               ),
           ),
       );
+    const subscription =
+      props.extendedOrder.checkoutAttributesByCurrency.type === "subscription";
     const walletPurchase =
-      !hasPaidInvoice &&
-      props.extendedOrder.checkoutAttributesByCurrency.type === "one_off" &&
-      (await this.modules.ecommerce.order.walletSettlement.hasPostedPurchase(
-        props.order.id,
-        async (walletId) =>
-          (await this.module.subjectsToBillingModuleWallets.forWallet(walletId))
-            ?.subjectId === props.subjectToEcommerceModuleOrder.subjectId,
-      ));
+      !hasPaidInvoice && (await this.confirmedWalletPurchase(props));
     if (!hasPaidInvoice && !walletPurchase) {
       this.reportUnconfirmedPayment({
         order: props.order,
@@ -889,8 +898,6 @@ export class Service {
     }
 
     await this.creditPaidDeposits(props);
-    const subscription =
-      props.extendedOrder.checkoutAttributesByCurrency.type === "subscription";
     const activated = Boolean(props.order.subscriptionPeriodInvoiceId);
     if (subscription && props.order.subscriptionRevokedAt) return;
     const resumeExpired =
@@ -915,6 +922,12 @@ export class Service {
     )
       return;
 
+    const permanentRoleIds =
+      props.order.type === "history" &&
+      props.order.status === "paid" &&
+      props.extendedOrder.checkoutAttributesByCurrency.type === "one_off"
+        ? props.permanentDigitalRoleIds
+        : undefined;
     const newRolesIds = props.productsRolesIds?.filter(
       (productRoleId) =>
         productRoleId && !props.existingRolesIds?.includes(productRoleId),
@@ -926,8 +939,25 @@ export class Service {
           data: {
             subjectId: props.subjectToEcommerceModuleOrder.subjectId,
             roleId: newRoleId,
+            ...(permanentRoleIds?.has(newRoleId)
+              ? { variant: "permanent" }
+              : {}),
           },
         });
+      }
+    }
+
+    if (permanentRoleIds?.size) {
+      for (const grant of props.subjectsToRoles ?? []) {
+        if (
+          grant.variant !== "permanent" &&
+          permanentRoleIds.has(grant.roleId)
+        ) {
+          await this.module.subjectsToRoles.update({
+            id: grant.id,
+            data: { ...grant, variant: "permanent" },
+          });
+        }
       }
     }
 
@@ -990,6 +1020,63 @@ export class Service {
       status: updateEcommerceOrderData.status,
       subscriptionCancellationOrderIds,
     };
+  }
+
+  private async confirmedWalletPurchase(props: ILifecycleProps) {
+    const {
+      checkoutAttributesByCurrency,
+      ordersToBillingModulePaymentIntents,
+    } = props.extendedOrder;
+    const order = this.modules.ecommerce.order;
+    const ownsWallet = async (walletId: string) => {
+      const owner =
+        await this.module.subjectsToBillingModuleWallets.forWallet(walletId);
+      return owner?.subjectId === props.subjectToEcommerceModuleOrder.subjectId;
+    };
+    if (checkoutAttributesByCurrency.type === "one_off") {
+      return order.walletSettlement.hasPostedPurchase(
+        props.order.id,
+        ownsWallet,
+      );
+    }
+    if (checkoutAttributesByCurrency.type !== "subscription") {
+      return false;
+    }
+    for (const {
+      billingModulePaymentIntent: intent,
+    } of ordersToBillingModulePaymentIntents) {
+      for (const { invoice } of intent.paymentIntentsToInvoices) {
+        if (
+          invoice?.provider !== "wallet" ||
+          !order.paymentIntent.isConfirmedInvoice(intent, invoice)
+        ) {
+          continue;
+        }
+        const payment = await order.walletSettlement.paidPurchase(
+          props.order.id,
+          invoice.id,
+        );
+        if (
+          payment?.terms.id === intent.id &&
+          payment.terms.interval === checkoutAttributesByCurrency.interval &&
+          typeof props.productRolesDigest === "string" &&
+          (await ownsWallet(payment.terms.payerWalletId))
+        ) {
+          const confirmed = await order.paymentIntent.findById({
+            id: intent.id,
+          });
+          if (
+            isDeepStrictEqual(confirmed?.checkoutMetadata?.walletSubscription, {
+              digest: props.productRolesDigest,
+              roleIds: [...(props.productsRolesIds ?? [])].sort(),
+            })
+          ) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
   }
 
   private async requestOtherSubscriptionCancellation(
@@ -1293,7 +1380,9 @@ export class Service {
     if (removeRolesIds?.length) {
       for (const removeRoleId of removeRolesIds) {
         const rbacSubjectToRole = props.subjectsToRoles?.find(
-          (rbacSubjectToRole) => rbacSubjectToRole.roleId === removeRoleId,
+          (rbacSubjectToRole) =>
+            rbacSubjectToRole.roleId === removeRoleId &&
+            rbacSubjectToRole.variant !== "permanent",
         );
 
         if (!rbacSubjectToRole) {
@@ -1712,11 +1801,35 @@ export class Service {
         },
       },
     });
-    const productsRolesIds = await this.getProductsRolesIds({
-      productIds: this.purchasedPrimaryLines(extendedOrder)
-        .filter((line) => !line.parentLineId)
-        .map((line) => line.productId),
-    });
+    const purchasedLines = this.purchasedPrimaryLines(extendedOrder).filter(
+      (line) => !line.parentLineId,
+    );
+    const productRoles = await findProductRoles(
+      this.module.role,
+      purchasedLines.map((line) => line.productId),
+    );
+    const paidRoles = await paidWalletSubscriptionRoleIds(
+      this.modules.ecommerce.order,
+      extendedOrder,
+    );
+    const productsRolesIds = paidRoles ?? [
+      ...new Set(productRoles.map((link) => link.roleId).filter(Boolean)),
+    ];
+    const digitalOneOffProducts = new Set(
+      purchasedLines.flatMap((line) =>
+        line.product?.kind === "digital" && line.product.type === "one_off"
+          ? [line.productId]
+          : [],
+      ),
+    );
+    const permanentDigitalRoleIds = new Set(
+      productRoles.flatMap((link) =>
+        link.variant === "permanent" &&
+        digitalOneOffProducts.has(link.ecommerceModuleProductId)
+          ? [link.roleId]
+          : [],
+      ),
+    );
     return {
       ...props,
       order: extendedOrder,
@@ -1724,6 +1837,8 @@ export class Service {
       subjectsToRoles,
       existingRolesIds: subjectsToRoles.map((grant) => grant.roleId),
       productsRolesIds,
+      permanentDigitalRoleIds,
+      productRolesDigest: productRolesDigest(productRoles),
     };
   }
 
@@ -1734,20 +1849,10 @@ export class Service {
       return [];
     }
 
-    const rolesToProducts =
-      await this.module.role.module.rolesToEcommerceModuleProducts.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "ecommerceModuleProductId",
-                method: "inArray",
-                value: props.productIds,
-              },
-            ],
-          },
-        },
-      });
+    const rolesToProducts = await findProductRoles(
+      this.module.role,
+      props.productIds,
+    );
 
     return Array.from(
       new Set(
@@ -1827,10 +1932,20 @@ export class Service {
     });
     const roles = new Set<string>();
     for (const id of activeIds) {
+      const active = await this.modules.ecommerce.order.findByIdExtended({
+        id,
+      });
+      const paidRoles = active
+        ? await paidWalletSubscriptionRoleIds(
+            this.modules.ecommerce.order,
+            active,
+          )
+        : undefined;
       const productIds = lines
         .filter((line) => line.orderId === id && !line.parentLineId)
         .map((line) => line.productId);
-      const required = await this.getProductsRolesIds({ productIds });
+      const required =
+        paidRoles ?? (await this.getProductsRolesIds({ productIds }));
       if (
         required.length &&
         required.every((roleId) => props.existingRolesIds.includes(roleId))

@@ -27,14 +27,86 @@ export class WalletAccounts {
   async read(id: string, token?: string) {
     return this.overview.read(await this.access.principal(id, token));
   }
+
+  private async createStoreRevenueAccount(
+    actorId: string,
+    command: Extract<
+      IWalletCommand,
+      { operation: "createStoreRevenueAccount" }
+    >,
+  ) {
+    const storeId = command.storeId.toLowerCase();
+    const currencyId = command.currencyId.toLowerCase();
+    const { billing, ecommerce } = this.subject.modules;
+    const assignments = ecommerce.storesToBillingModuleWallets;
+    const scope = { storeId, role: "revenue" as const, currencyId };
+    return assignments.withAssignmentLocks(
+      [scope],
+      async () => {
+        await this.access.store(actorId, storeId);
+        const current = await assignments.settlement(
+          storeId,
+          "revenue",
+          currencyId,
+        );
+        if (current) {
+          return { id: current.id };
+        }
+
+        const [store, currency] = await Promise.all([
+          ecommerce.store.findById({ id: storeId }),
+          billing.currency.findById({ id: currencyId }),
+        ]);
+        if (!store) {
+          throw new Error("Not Found error. Store not found");
+        }
+        if (!currency || currency.slug.toUpperCase() === "TOKEN") {
+          throw new Error("Validation error. Select a settlement currency");
+        }
+
+        const wallet = await billing.wallet.create({
+          data: { variant: "default" },
+        });
+        await billing.wallet.updateCurrencyPolicy(wallet.id, "single", [
+          currencyId,
+        ]);
+        const storeTitle =
+          store.title?.ru || store.title?.en || store.adminTitle || store.slug;
+        const title = `${storeTitle} · ${currency.slug.toUpperCase()}`;
+        await this.subject.module.subjectsToBillingModuleWallets.create({
+          data: {
+            title,
+            subjectId: actorId,
+            billingModuleWalletId: wallet.id,
+            variant: "secondary",
+          },
+        });
+        const assignment = await assignments.assign({
+          ...scope,
+          walletId: wallet.id,
+        });
+        return { id: assignment.id };
+      },
+      true,
+    );
+  }
+
   async execute(
     id: string,
     token: string | undefined,
     command: IWalletCommand,
   ) {
-    if (command.operation === "storeWallets") {
+    if (
+      command.operation === "storeWallets" ||
+      command.operation === "storeAccounts"
+    ) {
       return withConsistencySnapshot(async () => {
         const actorId = await this.access.principal(id, token);
+        if (command.operation === "storeAccounts") {
+          const storeId = command.storeId.toLowerCase();
+          await this.access.store(actorId, storeId);
+          return this.overview.storeAccounts(storeId);
+        }
         await this.access.storeWallets(actorId, command.storeId);
         return this.overview.storeWallets(command.storeId);
       });
@@ -92,6 +164,8 @@ export class WalletAccounts {
             return { id: command.walletId };
           },
         );
+      case "createStoreRevenueAccount":
+        return this.createStoreRevenueAccount(actorId, command);
       case "assign":
         return this.subject.repository.withWalletLocks(
           [command.walletId],
@@ -150,18 +224,6 @@ export class WalletAccounts {
           command.before,
           command.limit,
         );
-      }
-      case "storeAccounts": {
-        await this.access.store(actorId, command.storeId);
-        return (await assignments.current({ storeId: command.storeId }))
-          .filter((row) => row.role !== "servicing")
-          .map(({ id, storeId, walletId, role, currencyId }) => ({
-            id,
-            storeId,
-            walletId,
-            role,
-            currencyId,
-          }));
       }
       case "publish": {
         await this.access.store(actorId, command.storeId);
@@ -274,6 +336,7 @@ export class WalletAccounts {
       case "checkoutOptions":
       case "preparePayment":
       case "pay":
+      case "cancelSubscriptionRenewal":
       case "orderPayments":
       case "allocate":
         return this.orders.execute(actorId, command);

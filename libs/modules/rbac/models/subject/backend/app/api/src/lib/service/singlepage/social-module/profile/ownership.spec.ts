@@ -185,6 +185,30 @@ it("keeps one personal profile under concurrent registration or login repair", a
   expect(deps.subjectsToRoles.rows).toHaveLength(1);
 });
 
+it.each(["subject-owner", "legacy-personal"])(
+  "keeps the existing personal profile %s after the Subject gains another author profile",
+  async (slug) => {
+    const deps = dependencies();
+    const service = new Service(deps.service as any);
+    const original = await service.ensure({ subjectId: "owner" });
+    await deps.profiles.update({ id: original.profile.id, data: { slug } });
+    const second = await deps.profiles.create({
+      data: { slug: "second-author", variant: "default" },
+    });
+    await deps.links.create({
+      data: {
+        subjectId: "owner",
+        socialModuleProfileId: second.id,
+        variant: "default",
+      },
+    });
+    const current = await service.ensure({ subjectId: "owner" });
+    expect(current.profile.id).toBe(original.profile.id);
+    expect(deps.permission.rows).toHaveLength(13);
+    expect(deps.links.rows).toHaveLength(2);
+  },
+);
+
 it("reuses an owned Telegram personal Profile even after its private slug changed", async () => {
   const deps = dependencies();
   deps.profiles.rows.push({

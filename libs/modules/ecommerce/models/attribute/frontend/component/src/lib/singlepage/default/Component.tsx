@@ -1,11 +1,15 @@
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { Component as AttributesToBillingModuleCurrencies } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/frontend/component";
+import { subscriptionIntervalLabel } from "@sps/ecommerce/models/order/sdk/model";
 
 export function Component(props: IComponentPropsExtended) {
+  const intervalLabel =
+    props.attributeType === "interval" &&
+    subscriptionIntervalLabel(props.data.string?.en, props.language);
   const raw =
     props.field === "string"
-      ? props.data.string?.[props.language]
+      ? intervalLabel || props.data.string?.[props.language]
       : props.data[props.field as keyof typeof props.data];
   const numericValue =
     typeof raw === "number"

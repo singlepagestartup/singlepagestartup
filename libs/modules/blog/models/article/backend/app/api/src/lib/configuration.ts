@@ -1,3 +1,4 @@
+import { route as recordRoute } from "@sps/blog/models/article/sdk/model";
 import {
   IConfiguration,
   Configuration as ParentConfiguration,
@@ -19,6 +20,7 @@ export class Configuration
     super({
       repository: {
         type: "database",
+        recordRoute,
         Table: Table,
         insertSchema,
         selectSchema,

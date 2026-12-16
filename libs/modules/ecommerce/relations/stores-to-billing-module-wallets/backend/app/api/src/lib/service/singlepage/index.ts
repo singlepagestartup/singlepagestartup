@@ -109,7 +109,9 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     });
     const assignments = await this.withCurrencies(rows);
     return assignments
-      .filter((row) => !currencyId || row.currencyId === currencyId)
+      .filter(
+        (row) => !currencyId || row.currencyId === currencyId.toLowerCase(),
+      )
       .map((row) => ({ ...row, role: walletRole.parse(row.variant) }));
   }
   scope(assignment: {
@@ -133,21 +135,29 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       currencyId: assignment.currencyId,
     };
   }
-  withAssignmentLocks<T>(scopes: AssignmentScope[], run: () => Promise<T>) {
+  withAssignmentLocks<T>(
+    scopes: AssignmentScope[],
+    run: () => Promise<T>,
+    savepoint = false,
+  ) {
     const keys = scopes.map((scope) =>
       scope.role === "servicing"
         ? "servicing:" + scope.walletId
         : [scope.storeId, scope.role, scope.currencyId].join(":"),
     );
-    return this.repository.withLocks(keys, run);
+    return this.repository.withLocks(
+      keys.map((key) => key.toLowerCase()),
+      run,
+      savepoint,
+    );
   }
   async assign(input: IAssignment) {
     const assignment = z
       .object({
-        storeId: z.uuid(),
-        walletId: z.uuid(),
+        storeId: z.uuid().toLowerCase(),
+        walletId: z.uuid().toLowerCase(),
         role: walletRole,
-        currencyId: z.uuid().optional(),
+        currencyId: z.uuid().toLowerCase().optional(),
       })
       .strict()
       .parse(input);

@@ -86,8 +86,7 @@ export class Handler {
         const file = z
           .object({ messageId: z.uuid(), attachmentId: z.uuid() })
           .parse(c.req.query());
-        const data = await this.service.attachment(actorId, scope, file);
-        return messageAttachmentResponse(data, c.req.method);
+        return await this.service.attachment(actorId, scope, file, c.req.raw);
       }
       if (this.operation === "artifact") {
         const scope = crmWorkspaceThreadSchema.parse(c.req.query());

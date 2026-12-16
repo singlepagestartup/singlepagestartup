@@ -18,6 +18,13 @@ Shared layer separates infrastructure (server/client data loading) from pure UI 
 - `form` — `react-hook-form` instance.
 - `status` — visual submit state.
 - `children` — form fields and relation blocks.
+- The shared form starts with the public GET checkbox checked on create.
+  Startup may override its initial state with `defaultPublicRead`.
+
+The client provider scopes the choice to the form's SDK collection.
+The SDK sends `publicRead` as a query parameter on create. It never writes
+the choice to the entity. An edit leaves the existing RBAC permission
+unchanged. Server-side restrictions on private content still apply.
 
 ### `isServer` + `onSubmit` contract
 

@@ -18,6 +18,7 @@ Links roles to ecommerce products for access control.
 ## Variants
 
 - `default`: renders the related product using its frontend variant.
+- `permanent`: a confirmed one-off digital purchase keeps this Role after delivery. Use this variant for one-off digital products. Recurring and physical purchases follow the ordinary order lifecycle.
 - `find`: data-fetch wrapper for querying relations.
 - `admin-form`: admin create/edit form for relation fields and IDs.
 - `admin-select-input`: admin select input for choosing a relation.

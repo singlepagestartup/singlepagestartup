@@ -383,13 +383,54 @@ export class Service {
         id: source.subscriptionPeriodInvoiceId,
       }),
     ]);
-    const snapshots = paymentLinks
+    let snapshots: Pick<
+      NonNullable<IPaymentLink["purchaseSnapshot"]>,
+      "charge" | "currencyId" | "destination" | "interval" | "purchaseType"
+    >[] = paymentLinks
       .filter(
         (link) =>
           link.billingModulePaymentIntentId === intentIds[0] &&
           link.purchaseSnapshot,
       )
       .map((link) => link.purchaseSnapshot!);
+    if (invoice?.provider === "wallet") {
+      const payment =
+        await service.modules.ecommerce.order.walletSettlement.paidPurchase(
+          source.id,
+          invoice.id,
+        );
+      if (!payment?.terms.interval || intent?.id !== payment.terms.id) {
+        throw new Error(
+          "Conflict error. Next period requires a confirmed wallet subscription",
+        );
+      }
+      const { lines, currencyId, interval, destination } = payment.terms;
+      const products = await service.modules.ecommerce.ordersToProducts.find({
+        params: {
+          filters: {
+            and: [{ column: "orderId", method: "eq", value: source.id }],
+          },
+        },
+      });
+      const primary = products.find((line) => !line.parentLineId);
+      if (
+        !primary ||
+        !lines.some(
+          (line) => line.role === "product" && line.lineId === primary.id,
+        )
+      ) {
+        throw new Error(
+          "Conflict error. Wallet subscription has no paid primary line",
+        );
+      }
+      snapshots = lines.map((charge) => ({
+        currencyId,
+        interval,
+        purchaseType: "subscription",
+        destination: destination ?? primary.destination,
+        charge,
+      }));
+    }
     if (
       !snapshots.length &&
       intent?.status === "succeeded" &&

@@ -1,0 +1,9 @@
+{
+  "id": "41d38aea-b74b-409a-aa2a-16f6d0054ddf",
+  "createdAt": "2026-12-15T22:52:15.591Z",
+  "updatedAt": "2026-12-15T22:52:15.591Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "DELETE",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/publications/[blog.articles.id]"
+}

@@ -97,6 +97,9 @@ export const KV_MAX_RETRIES_PER_REQUEST =
  */
 export const KV_ENABLE_OFFLINE_QUEUE =
   process.env["KV_ENABLE_OFFLINE_QUEUE"] === "true";
+/** Coalesce concurrent commands in one socket write, without waiting for a batch to fill. */
+export const KV_ENABLE_AUTO_PIPELINING =
+  process.env["KV_ENABLE_AUTO_PIPELINING"] !== "false";
 /**
  * Admission cap for the HTTP response cache (issue #233). Responses larger
  * than this are served but never stored, so one unbounded collection read
@@ -104,6 +107,18 @@ export const KV_ENABLE_OFFLINE_QUEUE =
  */
 export const HTTP_CACHE_MAX_ENTRY_BYTES =
   Number(process.env["HTTP_CACHE_MAX_ENTRY_BYTES"]) || 1024 * 1024;
+
+/** Per API process. Set TTL to zero to verify every read in PostgreSQL. */
+const publicReadTtl = Number(process.env["PUBLIC_READ_CACHE_TTL_MS"] ?? 30_000);
+const publicReadLimit = Number(
+  process.env["PUBLIC_READ_CACHE_MAX_SIZE"] ?? 10_000,
+);
+export const PUBLIC_READ_CACHE_TTL_MS =
+  Number.isSafeInteger(publicReadTtl) && publicReadTtl > 0 ? publicReadTtl : 0;
+export const PUBLIC_READ_CACHE_MAX_SIZE =
+  Number.isSafeInteger(publicReadLimit) && publicReadLimit > 0
+    ? publicReadLimit
+    : 10_000;
 
 /**
  * SEO metadata

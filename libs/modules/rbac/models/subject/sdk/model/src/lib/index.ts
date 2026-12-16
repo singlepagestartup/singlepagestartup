@@ -20,6 +20,7 @@ import {
   NextRequestOptions,
   REVALIDATE,
 } from "@sps/shared-utils";
+import { route } from "./route";
 
 export interface IPermissionDefault {
   type: string;
@@ -31,7 +32,7 @@ export interface IPermissionDefault {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 
-export const route = "/api/rbac/subjects";
+export { route };
 export const orderPaymentIntentsRoute = `${route}/ecommerce-module/orders/payment-intents`;
 export const variants = [
   "hidden",
@@ -85,3 +86,8 @@ export * from "./customer-order";
 
 export * from "./order-work";
 export * from "./protected-file";
+export * from "./article-access";
+export * from "./blog-article-private-files";
+export * from "./blog-publication-paths";
+export * from "./blog-publications";
+export * from "./blog-publication-products";

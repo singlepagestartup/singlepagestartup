@@ -1,0 +1,9 @@
+{
+  "id": "ada45e7e-1f6d-4770-a970-fb16524dd38d",
+  "createdAt": "2026-12-14T19:53:15.325Z",
+  "updatedAt": "2026-12-14T19:53:15.325Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/orders/[ecommerce.orders.id]/support"
+}

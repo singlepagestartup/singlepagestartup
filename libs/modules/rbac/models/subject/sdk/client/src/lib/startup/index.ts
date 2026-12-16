@@ -10,7 +10,9 @@ export {
   Provider,
   clearAuthenticationTokens,
   persistAuthenticationTokens,
+  privateMediaPath,
   queryClient,
+  type TPrivateMediaTarget,
 } from "../singlepage";
 
 export type IProps = IParentProps & {};

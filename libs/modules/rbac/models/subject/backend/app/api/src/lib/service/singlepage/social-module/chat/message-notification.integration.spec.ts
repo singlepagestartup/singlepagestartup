@@ -1,3 +1,9 @@
+/**
+ * BDD Scenario: delivery of a chat notification.
+ * Given a recipient with a linked sign-in email and an active socket,
+ * When the message is delivered again or a new message arrives offline,
+ * Then delivery is idempotent and only the offline message uses email.
+ */
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import {
@@ -9,24 +15,29 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { DATABASE_OPTIONS } from "@sps/shared-utils";
+import { Provider as KvProvider } from "@sps/providers-kv";
+import { DATABASE_OPTIONS, KV_PROVIDER } from "@sps/shared-utils";
 import { createServices } from "@sps/notification/backend/app/api/src/lib/services";
 import { Table as Notification } from "@sps/notification/models/notification/backend/repository/database";
 import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
 import { Table as SubjectIdentity } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
 import { createService as createIdentities } from "@sps/rbac/relations/subjects-to-identities/backend/app/api/src/lib/bootstrap";
+import { configureSubjectRecordAccess } from "../../../../bootstrap";
 import { MessageNotification } from "./message-notification";
 
 afterAll(async () => {
   await getPostgresClient().end();
   resetPostgresClient();
+  const kv = new KvProvider({ type: KV_PROVIDER }).client;
+  if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
 });
 
 it("persists one delivery per subject and message and selects the linked login email when offline", async () => {
   expect(["localhost", "127.0.0.1", "::1"]).toContain(DATABASE_OPTIONS.host);
   const db = getDrizzle({});
   const assembly = createAppAssembly();
+  configureSubjectRecordAccess(assembly);
   const notification = createServices(assembly);
   const send = jest
     .spyOn(notification.notification, "send")

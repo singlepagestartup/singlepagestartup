@@ -8,7 +8,10 @@ import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
 import { Table } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import type { Service as ReservationsService } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/app/api/src/lib/service";
 import { OfferDI } from "../../di";
-import type { Service as Catalog } from "./catalog";
+import {
+  productSubscriptionInterval,
+  type Service as Catalog,
+} from "./catalog";
 import type {
   IAddressSuggestionsInput,
   IOfferQuoteInput,
@@ -272,6 +275,20 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   }
 
   async purchaseTerms(input: IOfferQuoteInput, includeAmount: boolean) {
+    if (includeAmount) {
+      const quote = await this.quote(input);
+      if (quote.amount === null || quote.issues.length) {
+        throw new Error(
+          "Conflict error. " +
+            (quote.issues[0]?.message ?? "Offer is unavailable"),
+        );
+      }
+      return {
+        amount: Number(quote.amount),
+        type: quote.subscriptionInterval ? "subscription" : "one_off",
+        interval: quote.subscriptionInterval,
+      };
+    }
     const catalog = await this.catalog.catalog(input.offerId);
     const offer = catalog.offers.get(input.offerId);
     const product = offer && catalog.products.get(offer.productId);
@@ -283,27 +300,14 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     if (!product) {
       throw new Error("Not Found error. Retail product is unavailable");
     }
-    const intervals = (catalog.productAttributes.get(product.id) ?? []).filter(
-      (attr) => attr.type === "interval",
-    );
-    if (
-      product.type === "subscription" &&
-      (intervals.length !== 1 || !intervals[0].text)
-    ) {
+    const interval =
+      product.type === "subscription"
+        ? productSubscriptionInterval(catalog, product.id)
+        : undefined;
+    if (product.type === "subscription" && !interval) {
       throw new Error("Validation error. Invalid subscription interval");
     }
-    let amount = 0;
-    if (includeAmount) {
-      const quote = await this.quote(input);
-      if (quote.amount === null) {
-        throw new Error(
-          "Conflict error. " +
-            (quote.issues[0]?.message ?? "Offer is unavailable"),
-        );
-      }
-      amount = Number(quote.amount);
-    }
-    return { amount, type: product.type, interval: intervals[0]?.text };
+    return { amount: 0, type: product.type, interval };
   }
 
   async offersForProduct(props: {

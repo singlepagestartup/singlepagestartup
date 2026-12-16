@@ -5,15 +5,13 @@ import { internationalization } from "@sps/shared-configuration";
 import { notFound } from "next/navigation";
 import { Component as Admin } from "../../../src/components/admin";
 
+// An empty generateStaticParams would opt this route into static generation
+// on first access, where the per-record no-store reads cannot run.
 export const revalidate = 3600;
 export const dynamicParams = true;
 
 interface IPageProps {
   params: Promise<{ language: string; url?: string[] }>;
-}
-
-export async function generateStaticParams() {
-  return [];
 }
 
 export async function generateMetadata({

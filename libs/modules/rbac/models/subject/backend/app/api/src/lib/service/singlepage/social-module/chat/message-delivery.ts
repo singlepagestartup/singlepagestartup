@@ -1,3 +1,4 @@
+import { INVITED_CHAT_MEMBER_VARIANT } from "@sps/social/relations/profiles-to-chats/sdk/model";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { getHttpErrorType, logger } from "@sps/backend-utils";
 import { consistencyContext } from "@sps/shared-backend-api";
@@ -7,11 +8,15 @@ import {
   getAudioTranscriptionStatus,
   isEligibleAudioFile,
 } from "./audio-transcription";
-import { isSocialMessageExcludedFromOpenRouter } from "@sps/social/models/message/sdk/model";
+import {
+  isSocialMessageExcludedFromOpenRouter,
+  PLACED_ORDER_SUPPORT_MESSAGE_VARIANT,
+} from "@sps/social/models/message/sdk/model";
 import type { Service as Subject } from "../../index";
 import { criteria, inIds } from "../../ecommerce/customer-work/utils";
 import { TelegramMessageDelivery } from "../../telegram/message-delivery";
 import { MessageNotification } from "./message-notification";
+import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 
 const channelSlug = "rbac-social-message-delivery";
 const leaseSeconds = 120;
@@ -318,7 +323,12 @@ export class MessageDelivery {
         criteria({ messageId, variant: "default" }),
       ),
     ]);
-    if (!message || message.variant === "hidden") return null;
+    if (
+      !message ||
+      ["hidden", PLACED_ORDER_SUPPORT_MESSAGE_VARIANT].includes(message.variant)
+    ) {
+      return null;
+    }
     if (
       placements.length > 1 ||
       chats.length > 1 ||
@@ -339,6 +349,7 @@ export class MessageDelivery {
       !chat ||
       !thread ||
       chat.variant === "hidden" ||
+      chat.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT ||
       thread.variant === "hidden"
     )
       return null;
@@ -394,7 +405,9 @@ export class MessageDelivery {
             (personal
               ? member.variant === "telegram-personal-ai-agent" &&
                 chat.variant === "telegram"
-              : ["default", "telegram"].includes(member.variant) ||
+              : ["default", "telegram", INVITED_CHAT_MEMBER_VARIANT].includes(
+                  member.variant,
+                ) ||
                 (chat.variant === "telegram" &&
                   variant === "agent" &&
                   member.variant === "telegram-system-agent")),

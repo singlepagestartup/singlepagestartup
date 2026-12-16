@@ -11,7 +11,6 @@ const socialModuleProfileFindById = jest.fn();
 
 jest.mock("@sps/social/models/profile/sdk/server", () => ({
   api: {
-    findById: socialModuleProfileFindById,
     update: socialModuleProfileUpdate,
   },
 }));
@@ -20,12 +19,23 @@ jest.mock("@sps/shared-utils", () => ({
   RBAC_SECRET_KEY: "rbac-secret",
 }));
 
+import type { Service } from "../../../../../../../../../service";
 import { Handler } from "./update";
+
+function createHandler() {
+  const subject = {
+    modules: {
+      social: { profile: { findById: socialModuleProfileFindById } },
+    },
+  };
+  return new Handler(subject as unknown as Service);
+}
 
 function createContext(data: Record<string, unknown>) {
   return {
     req: {
-      param: jest.fn(() => "profile-1"),
+      param: (name: string) =>
+        name === "targetSocialModuleProfileId" ? "profile-1" : undefined,
       json: jest.fn().mockResolvedValue({
         data,
       }),
@@ -55,7 +65,7 @@ describe("GIVEN: an authorized chat-local AI profile update", () => {
   /**
    * BDD Scenario: save the local MCP server.
    *
-   * Given: the profile currently has no allowed MCP servers.
+   * Given: the profile still references a retired MCP server.
    * When: SinglePageStartup MCP is enabled from the chat sidebar.
    * Then: the stable identifier is persisted through the Social profile SDK.
    */
@@ -64,8 +74,11 @@ describe("GIVEN: an authorized chat-local AI profile update", () => {
       allowedMcpServerIds: ["singlepagestartup"],
     });
 
-    await new Handler({} as any).execute(context, jest.fn());
+    await createHandler().execute(context, jest.fn());
 
+    expect(socialModuleProfileFindById).toHaveBeenCalledWith({
+      id: "profile-1",
+    });
     expect(socialModuleProfileUpdate).toHaveBeenCalledWith({
       id: "profile-1",
       data: {
@@ -77,6 +90,30 @@ describe("GIVEN: an authorized chat-local AI profile update", () => {
         },
       },
     });
+  });
+
+  it("returns 404 without writing when the target profile no longer exists", async () => {
+    socialModuleProfileFindById.mockResolvedValueOnce(null);
+    const context = createContext({ title: { en: "Assistant" } });
+
+    await expect(
+      createHandler().execute(context, jest.fn()),
+    ).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(socialModuleProfileUpdate).not.toHaveBeenCalled();
+  });
+
+  it("rejects a change of profile identity before reading or writing Social data", async () => {
+    const context = createContext({ id: "other-profile" });
+
+    await expect(
+      createHandler().execute(context, jest.fn()),
+    ).rejects.toMatchObject({
+      status: 400,
+    });
+    expect(socialModuleProfileFindById).not.toHaveBeenCalled();
+    expect(socialModuleProfileUpdate).not.toHaveBeenCalled();
   });
 
   /**
@@ -91,9 +128,9 @@ describe("GIVEN: an authorized chat-local AI profile update", () => {
       allowedMcpServerIds: ["remote-server"],
     });
 
-    await expect(
-      new Handler({} as any).execute(context, jest.fn()),
-    ).rejects.toThrow("Unsupported MCP server identifier");
+    await expect(createHandler().execute(context, jest.fn())).rejects.toThrow(
+      "Unsupported MCP server identifier",
+    );
     expect(socialModuleProfileUpdate).not.toHaveBeenCalled();
   });
 
@@ -117,7 +154,7 @@ describe("GIVEN: an authorized chat-local AI profile update", () => {
       title: { ru: "Новый ассистент" },
     });
 
-    await new Handler({} as any).execute(context, jest.fn());
+    await createHandler().execute(context, jest.fn());
 
     expect(socialModuleProfileUpdate).toHaveBeenCalledWith({
       id: "profile-1",
@@ -142,7 +179,7 @@ describe("GIVEN: an authorized chat-local AI profile update", () => {
       title: JSON.stringify({ ru: "Агент", de: "Agent" }),
       description: richDescription,
     });
-    await new Handler({} as any).execute(
+    await createHandler().execute(
       createContext({ title: { en: "Assistant" } }),
       jest.fn(),
     );
@@ -158,14 +195,14 @@ describe("GIVEN: an authorized chat-local AI profile update", () => {
       description: { en: old, ru: "previous" },
     });
     await expect(
-      new Handler({} as any).execute(
+      createHandler().execute(
         createContext({ description: { ru: old } }),
         jest.fn(),
       ),
     ).rejects.toThrow("12000");
     expect(socialModuleProfileUpdate).not.toHaveBeenCalled();
     const edited = old.slice(1);
-    await new Handler({} as any).execute(
+    await createHandler().execute(
       createContext({ description: { en: old, ru: edited } }),
       jest.fn(),
     );

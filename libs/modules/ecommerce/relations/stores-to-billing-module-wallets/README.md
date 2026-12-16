@@ -6,6 +6,10 @@ The relation stores the assignment role in `variant`. [Assignment currencies](..
 
 The account owner uses the Subject SDK to request an assignment. The banking Store publishes an offer before clients can enroll. A merchant can continue using its external provider without configuring a revenue wallet.
 
+In **My stores → Accounts**, the owner selects **Create account** and chooses a revenue currency. The existing `/wallets` URL opens this section. The same page lists balances, active assignments, bank offers and servicing links. Only owners with management access can change assignments. The Subject SDK sends `createStoreRevenueAccount` with `storeId` and `currencyId` to `POST /api/rbac/subjects/{id}/billing-module/accounts`. It creates a new single-currency wallet owned by the initiating Store owner and links it to the Store for revenue in the same transaction. The response is the assignment ID. When the Store already has a revenue assignment for that currency, the operation returns its ID and preserves the existing account. `TOKEN` is unavailable for Store revenue accounts.
+
+In `storeAccounts` results, `sharedRevenue` indicates whether a revenue wallet also has an active revenue assignment at another Store. The response contains only assignments for the requested Store.
+
 An assignment carries its own ID, `startsAt` and optional `endsAt`. An accepted work order records its funding assignments. Each banking receipt records the assignments used to settle it. Changing a Store setting affects future business and leaves these historical references available.
 
 [Bank offer publication](../stores-to-products/README.md#bank-offers) · [Order receipts and allocations](../orders-to-billing-module-transactions/README.md)

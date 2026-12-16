@@ -24,7 +24,8 @@ export function Component(props: IComponentPropsExtended) {
       >
         {({ data }) => {
           return data
-            ?.toSorted(
+            ?.slice()
+            .sort(
               (a, b) =>
                 (a.orderIndex ?? 0) - (b.orderIndex ?? 0) ||
                 a.id.localeCompare(b.id),
@@ -35,6 +36,7 @@ export function Component(props: IComponentPropsExtended) {
                   key={entity.id}
                   isServer={props.isServer}
                   variant={entity.variant as any}
+                  dataSource="props"
                   data={entity}
                   language={props.language}
                 />

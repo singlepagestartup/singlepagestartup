@@ -30,6 +30,66 @@ when a caller supplies untyped serialized props. Method-level `params` and
 Each operation forwards only its declared request fields; unknown serialized
 properties are ignored. Explicit undefined params/options still clear defaults.
 
+## Guest reads in Next.js
+
+The Node.js Host uses the same server SDK for models and relations.
+`find`, `count` and `findById` assign a query tag to each eligible GET.
+The tag includes the full request URL, including filters, and the requested
+representation. A hydrated `find` has one entry for the list of IDs and
+one per detail. Two lists sharing a record can reuse its detail entry.
+
+Server readers that paginate a hydrated list can pass `onCollectionRead`
+to `find`. The SDK reports the original ordered IDs after reading the
+details. An inaccessible record still occupies a position in the source
+page. Advance the offset or cursor from those IDs and render only the
+returned rows. For an empty page or a response without hydration the SDK
+calls the callback without IDs. The callback stays in the caller's process.
+Startup overrides that delegate to the SDK should forward it.
+
+The Host fetches the original response with `no-store`. It admits the body
+to the Next Data Cache only on a registered HTTP 200 carrying both
+`X-SPS-Public-Cache: 1` and `X-SPS-Consistency`. The API issues this marker
+after a public Subject decision for an eligible detail or a metadata
+list/count that did not need a restricted predicate. The marker applies
+only to the SDK's server cache. Keep HTTP cache restrictions on collections.
+Requests with a cookie, Authorization, operator key, unrecognized headers
+or an explicit cache bypass, and responses setting a cookie, bypass reuse.
+Browser and API-internal SDK calls do not use the Next adapter.
+
+Set the same `HOST_SERVICE_REVALIDATION_SECRET` on API and Host. Point the
+API's `HOST_SERVICE_URL` at the Host that owns the cache. An installation
+with independent Host caches needs tag delivery to each cache. Without the
+secret on either side, new responses cannot enter this cache. Clear old
+entries when disabling or changing the delivery topology.
+
+The SDK uses the model's `next.revalidate` setting, commonly supplied by
+`NEXT_PUBLIC_REVALIDATE` in seconds. The fallback is one hour. The upper
+limit is 12 hours because Consistency retains the tag registration for
+12 hours and 7 minutes. `find({ revalidate: 0 })` bypasses Next for the
+list and all its detail reads. The API's Redis cache has its own lifetime.
+
+The guest tag hashes the tuple of URL, `Accept-Language` and `Accept`.
+Previous SDKs included an empty operator key in that tuple. Keeping the two
+tag sets distinct prevents old collection-wide permission dependencies from
+invalidating new per-record entries during an upgrade. Let the old
+registrations expire so installations still serving older builds receive
+their notifications.
+
+After commit, Consistency matches changed dependency keys against registered
+queries. It posts their tags to `/api/revalidate`. The Host expires the
+matching entries. The next render reads the affected data again. A guest
+403 on a registered resource records the dependencies of the failed lookup
+without exposing a query reference or caching the error body. If the record
+becomes public, the next render can include it even when the ID list stayed
+unchanged. Delivery is asynchronous. During an outage an existing entry may
+remain visible until delivery succeeds or the entry reaches its lifetime.
+
+An open tab keeps its rendered server components until the next render.
+Client readers subscribe to their own changes through the existing WebSocket
+and React Query integration. For an example, see the Blog article's
+[public reader](../../../../modules/rbac/models/subject/frontend/component/src/lib/singlepage/me/blog-module/article/private-content-default/server.tsx)
+and [client continuation](../../../../modules/rbac/models/subject/frontend/component/src/lib/singlepage/me/blog-module/article/private-content-default/client.tsx).
+
 ## Usage
 
 ```typescript
@@ -51,9 +111,7 @@ const api = factory<YourType>({
 const result = await api.findById({ id: "123" });
 const items = await api.find();
 const created = await api.create({
-  data: {
-    /* ... */
-  },
+  data: {/* ... */},
 });
 ```
 

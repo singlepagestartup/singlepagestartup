@@ -136,7 +136,7 @@ export function Component(props: IExternalWidgetProps) {
                   )}
                   renderContent={({ data }) => (
                     <RbacModuleSubject
-                      isServer={false}
+                      isServer={props.isServer}
                       variant="me-blog-module-article-private-content-default"
                       blogModuleArticle={data}
                       language={props.language}

@@ -15,6 +15,10 @@ You are tasked with generating a comprehensive pull request description followin
    - If it doesn't exist, inform the user that their `humanlayer thoughts` setup is incomplete and they need to create a PR description template at `thoughts/shared/pr_description.md`
    - Read the template carefully to understand all sections and requirements
 
+Apply the [PR review and verification steps](../review_pr.md#before-a-commit-and-before-a-pull-request)
+before publishing a branch, creating a PR or updating its description. Check
+the actual base and head. Keep previous verification separate from fresh runs.
+
 2. **Identify the PR to describe:**
 
    - Check if the current branch has an associated PR: `gh pr view --json url,number,title,state 2>/dev/null`

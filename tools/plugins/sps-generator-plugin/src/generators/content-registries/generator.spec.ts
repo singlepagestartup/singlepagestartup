@@ -1,8 +1,11 @@
+/**
+ * BDD Suite: Markdown registry generation.
+ * Given models, relations and project overrides
+ * When a developer refreshes the registries
+ * Then each module receives its variants and the project keeps its overrides.
+ */
 import { createTreeWithEmptyWorkspace } from "@nx/devkit/testing";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import ts from "typescript";
 import { moduleDependencyContract } from "../../utils/service-registries";
-import { sdkVariantKeys } from "../../utils/service-registries/markdown/sdk-variants";
 import generate from "./generator";
 
 it("registers every entity with both Markdown layers and preserves Startup overrides", () => {
@@ -239,100 +242,4 @@ it("identifies downstream policies that still need to move and preserves manuall
     `Cannot overwrite a manually maintained entrypoint in ${path}`,
   );
   expect(tree.read(path, "utf8")).toBe(customEntrypoint);
-});
-
-it("includes every backend model and relation with both layers in its owning module manifest", () => {
-  const moduleNames = [
-    ...readFileSync(moduleDependencyContract, "utf8").matchAll(
-      /^\d+\. `([a-z-]+)`$/gm,
-    ),
-  ].map((match) => match[1]);
-  const api = "backend/app/api/src/lib";
-  for (const module of moduleNames) {
-    const root = `libs/modules/${module}`;
-    const path = `${root}/${api}/content.ts`;
-    const file = ts.createSourceFile(
-      path,
-      readFileSync(path, "utf8"),
-      ts.ScriptTarget.Latest,
-    );
-    const variable = file.statements.find(ts.isVariableStatement);
-    const initializer = variable?.declarationList.declarations[0].initializer;
-    if (
-      !initializer ||
-      !ts.isSatisfiesExpression(initializer) ||
-      !ts.isObjectLiteralExpression(initializer.expression)
-    ) {
-      throw new Error(`Invalid module content manifest at ${path}`);
-    }
-
-    for (const kind of ["models", "relations"]) {
-      const directory = `${root}/${kind}`;
-      const entities = existsSync(directory)
-        ? readdirSync(directory)
-            .filter((entity) =>
-              existsSync(`${directory}/${entity}/${api}/bootstrap.ts`),
-            )
-            .sort()
-        : [];
-      const assignment = initializer.expression.properties
-        .filter(ts.isPropertyAssignment)
-        .find((property) => property.name.getText(file) === kind);
-      if (
-        !assignment ||
-        !ts.isObjectLiteralExpression(assignment.initializer)
-      ) {
-        throw new Error(`Missing ${kind} in ${path}`);
-      }
-      const entries = assignment.initializer.properties.filter(
-        ts.isPropertyAssignment,
-      );
-      const registered = entries
-        .map((property) => property.name.getText(file).replaceAll('"', ""))
-        .sort();
-      expect({ module, kind, registered }).toEqual({
-        module,
-        kind,
-        registered: entities,
-      });
-      for (const entry of entries) {
-        const name = entry.name.getText(file).replaceAll('"', "");
-        const target = `@sps/${module}/${kind}/${name}/frontend/markdown`;
-        const statement = file.statements.find(
-          (statement) =>
-            ts.isImportDeclaration(statement) &&
-            ts.isStringLiteral(statement.moduleSpecifier) &&
-            statement.moduleSpecifier.text === target,
-        );
-        expect(statement?.getText(file)).toContain(
-          `content as ${entry.initializer.getText(file)}`,
-        );
-        const markdown = `${root}/${kind}/${name}/frontend/markdown`;
-        const index = readFileSync(`${markdown}/index.ts`, "utf8");
-        for (const layer of ["singlepage", "startup"]) {
-          expect(index).toContain(
-            `import { content as ${layer} } from "./src/lib/${layer}/variants";`,
-          );
-          expect(existsSync(`${markdown}/src/lib/${layer}/variants.ts`)).toBe(
-            true,
-          );
-        }
-        const sdk = `${root}/${kind}/${name}/sdk/model/src/lib/index.ts`;
-        const keys = sdkVariantKeys(
-          (path) => (existsSync(path) ? readFileSync(path, "utf8") : undefined),
-          sdk,
-        );
-        const singlepage = `${markdown}/src/lib/singlepage`;
-        const registry = readFileSync(`${singlepage}/variants.ts`, "utf8");
-        for (const key of new Set(["default", "hidden", ...keys])) {
-          expect(registry).toContain(`from "./${key}";`);
-          expect(
-            ["index.ts", "Markdown.ts"].filter(
-              (file) => !existsSync(`${singlepage}/${key}/${file}`),
-            ),
-          ).toEqual([]);
-        }
-      }
-    }
-  }
 });

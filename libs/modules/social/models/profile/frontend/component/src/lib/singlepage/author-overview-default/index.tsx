@@ -1,25 +1,33 @@
-import {
-  Provider,
-  api as clientApi,
-} from "@sps/social/models/profile/sdk/client";
-import { api as serverApi } from "@sps/social/models/profile/sdk/server";
-import type { IModel } from "@sps/social/models/profile/sdk/model";
-import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/default";
-import type { IComponentProps } from "./interface";
+import { Provider } from "@sps/social/models/profile/sdk/client";
+import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/reader";
 import { Component as ChildComponent } from "./Component";
+import type { IComponentProps } from "./interface";
 import { Skeleton } from "./Skeleton";
+import Client from "./client";
+import Server from "./server";
+
 export function Component(props: IComponentProps) {
-  const id = props.data?.id || props.profileId;
-  if (!id) return null;
+  if (props.dataSource === "props" && props.data) {
+    return (
+      <ParentComponent
+        dataSource="props"
+        Component={ChildComponent}
+        componentProps={{ ...props, data: props.data }}
+      />
+    );
+  }
+  const profileId = props.data?.id ?? props.profileId;
+  if (!profileId) return null;
+
   return (
     <ParentComponent
-      {...props}
-      data={props.data ?? ({ id } as IModel)}
-      Skeleton={props.skeleton ?? <Skeleton />}
-      Component={ChildComponent}
+      Component={props.isServer ? Server : Client}
       Provider={Provider}
-      clientApi={clientApi}
-      serverApi={serverApi}
+      componentProps={{
+        ...props,
+        profileId: profileId.toLowerCase(),
+        skeleton: props.skeleton ?? <Skeleton />,
+      }}
     />
   );
 }

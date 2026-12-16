@@ -28,6 +28,7 @@ export class Handler {
         return c.json({
           data: {
             ok: true,
+            public: false,
           },
         });
       }

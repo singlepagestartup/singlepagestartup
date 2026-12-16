@@ -41,7 +41,8 @@ invalidates old registrations for tables removed from both PostgreSQL and the
 project. Custom deploy scripts should use the same order as `migrate.sh`.
 API startup and the read-only `consistency-check` discover the project catalog
 from the source tree shipped in the API image. Both verify the topic, column
-mapping, row and truncate triggers, and captured UUID columns.
+mapping, row and truncate triggers, captured UUID columns and composite text
+indexes.
 
 ## Infrastructure changes
 
@@ -65,9 +66,17 @@ New entity changes use the entity journal only.
 
 Row triggers update generations and append outbox keys in the writer's SQL
 transaction. They cover inserts, updates, deletes, raw SQL, upserts and FK
-cascades. A statement trigger covers TRUNCATE. UUID equality fingerprints and
-collection shard keys enter the journal; complete rows and document contents
-do not. Generation rows are retained, including deletion tombstones.
+cascades. A statement trigger covers TRUNCATE. The journal stores equality
+fingerprints and collection shard keys. Generation rows are retained, including
+deletion tombstones.
+
+The row trigger captures UUID columns and composite unique indexes over
+non-null `text` columns with deterministic collations. Partial and expression
+indexes are excluded. For example, an exact Permission read tracks one hash of
+the type, method and path, plus the table reset key. Renaming a path bumps both
+the old and the new hash in the same transaction. The repository checks the
+installed trigger arguments once per table. If the trigger lacks these keys,
+or the query omits a required equality, text filters retain collection coverage.
 
 A PostgreSQL transaction advisory lock fences dispatchers. The lock spans
 sequence allocation, delivery insertion and processed checkpoint commit; it

@@ -14,22 +14,19 @@ export function Component(props: IComponentProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      <h1 className="text-3xl font-bold tracking-tight capitalize">Widget</h1>
-
+      <h1 className="text-3xl font-bold tracking-tight">Widget</h1>
       <ParentComponent
         language={props.language}
         isServer={false}
         variant="admin-v2-table"
-        adminForm={(props) => {
-          return (
-            <AdminForm
-              language={props.language}
-              isServer={false}
-              data={props.data}
-              variant="admin-v2-form"
-            />
-          );
-        }}
+        adminForm={({ data }) => (
+          <AdminForm
+            language={props.language}
+            isServer={false}
+            data={data}
+            variant="admin-v2-form"
+          />
+        )}
       />
     </div>
   );

@@ -1,4 +1,8 @@
 import { IRouteRule } from "@sps/shared-utils";
+import {
+  privateArticleFileSettingsRoute,
+  publicationRoutes,
+} from "@sps/rbac/models/permission/backend/app/api/src/lib/service/singlepage/sensitive-routes";
 
 /**
  * Framework-default routes the observer pipeline SKIPS (singlepage layer).
@@ -8,6 +12,9 @@ import { IRouteRule } from "@sps/shared-utils";
  * extend in `./startup.ts` or via constructor options.
  */
 export const skippedRoutes: IRouteRule[] = [
+  // Mutation responses may contain unpublished text, file names and grants.
+  privateArticleFileSettingsRoute,
+  ...publicationRoutes,
   {
     regexPath: /\/api\/broadcast/,
   },

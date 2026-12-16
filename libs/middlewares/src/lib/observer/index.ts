@@ -1,6 +1,7 @@
 import {
   IRouteRule,
   MUTATION_SKIPPED_CONTEXT_KEY,
+  PRIVATE_RESPONSE_CONTEXT_KEY,
   READ_ONLY_OPERATION_CONTEXT_KEY,
   NEXT_PUBLIC_API_SERVICE_URL,
   prepareFormDataToSend,
@@ -57,9 +58,10 @@ export class Middleware {
       await next();
 
       if (
+        c.get(PRIVATE_RESPONSE_CONTEXT_KEY) ||
         c.get(MUTATION_SKIPPED_CONTEXT_KEY) ||
         c.get(READ_ONLY_OPERATION_CONTEXT_KEY) ||
-        this.skippedRoutesMatcher.matches(path)
+        this.skippedRoutesMatcher.matches(path, method)
       ) {
         return;
       }
@@ -77,6 +79,8 @@ export class Middleware {
           }
 
           const observerChannels = await channelApi.find({
+            metadataOnly: true,
+            options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },
             params: {
               filters: {
                 and: [

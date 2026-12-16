@@ -47,12 +47,11 @@ export class Handler {
 
       this.assertNoForbiddenFields(data);
 
-      const currentProfile = await socialModuleProfileApi.findById({
-        id: targetSocialModuleProfileId,
-        options: {
-          headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY },
+      const currentProfile = await this.service.modules.social.profile.findById(
+        {
+          id: targetSocialModuleProfileId,
         },
-      });
+      );
 
       if (!currentProfile) {
         throw new Error("Not found error. Social profile not found");

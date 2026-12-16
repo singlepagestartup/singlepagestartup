@@ -35,10 +35,29 @@ export class Service {
       throw new Error("Not Found error. Order does not have any products");
     }
 
-    const result = orderToProducts.reduce((acc, orderToProduct) => {
-      return orderToProduct.parentLineId ? acc : acc + orderToProduct.quantity;
+    const primary = orderToProducts.filter((line) => !line.parentLineId);
+    // A single unit contributes one to the badge for either kind of offer.
+    const offerIds = new Set<string>();
+    for (const line of primary) {
+      if (line.quantity !== 1 && line.offerId) offerIds.add(line.offerId);
+    }
+    const offers = offerIds.size
+      ? await this.ordersToProducts.offers.find({
+          params: {
+            filters: {
+              and: [{ column: "id", method: "inArray", value: [...offerIds] }],
+            },
+          },
+        })
+      : [];
+    const depositIds = new Set(
+      offers
+        .filter((offer) => offer.settings?.walletDeposit === true)
+        .map((offer) => offer.id),
+    );
+    return primary.reduce((total, line) => {
+      const deposit = line.offerId && depositIds.has(line.offerId);
+      return total + (deposit ? 1 : line.quantity);
     }, 0);
-
-    return result;
   }
 }

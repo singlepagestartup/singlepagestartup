@@ -1,0 +1,311 @@
+localized:
+  type: object
+  additionalProperties: false
+  properties:
+    en: { type: string }
+    ru: { type: string }
+content:
+  type: object
+  required: [title, description]
+  properties:
+    title: { $ref: "#/localized" }
+    description:
+      description: Localized serialized TipTap document. One language is sufficient. Include a title and body for each translation you submit.
+      allOf: [{ $ref: "#/localized" }]
+article:
+  allOf:
+    - { $ref: "#/content" }
+    - type: object
+      required: [visibility]
+      not: { required: [productId, productIds] }
+      properties:
+        subtitle: { $ref: "#/localized" }
+        visibility: { type: string, enum: [public, private] }
+        productIds:
+          type: array
+          items: { type: string, format: uuid }
+          uniqueItems: true
+          maxItems: 100
+          description: Any listed product of this author profile opens the private content. An empty array removes paid access. Omit on update to keep existing access.
+        productId:
+          type: string
+          format: uuid
+          nullable: true
+          deprecated: true
+          description: Legacy single product selection. Cannot be combined with productIds or replace a selection of several products.
+articleUpdate:
+  allOf:
+    - { $ref: "#/article" }
+    - type: object
+      properties:
+        removedPlacementIds:
+          type: array
+          items: { type: string, format: uuid }
+          uniqueItems: true
+          description: Removes matching private continuation placements from this article. Omit or send an empty array to keep the current placements.
+newArticle:
+  allOf:
+    - { $ref: "#/article" }
+    - type: object
+      required: [requestId]
+      properties:
+        requestId: { type: string, format: uuid }
+widget:
+  type: object
+  additionalProperties: false
+  required: [orderIndex]
+  properties:
+    placementId: { type: string, format: uuid }
+    orderIndex: { type: integer, minimum: 0, maximum: 2147483647 }
+    title: { $ref: "#/localized" }
+    description:
+      description: Localized serialized TipTap document. The widget needs a body or material.
+      allOf: [{ $ref: "#/localized" }]
+    material:
+      description: Omit to keep the current material, or send null to remove it. Attachments must belong to this publication.
+      oneOf:
+        - { $ref: "#/material" }
+        - { type: object, nullable: true, enum: [null] }
+widgetDetail:
+  type: object
+  required: [placementId, orderIndex, title, description]
+  properties:
+    placementId: { type: string, format: uuid }
+    orderIndex: { type: integer, minimum: 0, maximum: 2147483647 }
+    title: { $ref: "#/localized" }
+    description: { $ref: "#/localized" }
+    material: { $ref: "#/material" }
+materialTitle:
+  type: object
+  additionalProperties: false
+  properties:
+    en: { type: string, maxLength: 160 }
+    ru: { type: string, maxLength: 160 }
+materialDescription:
+  type: object
+  additionalProperties: false
+  properties:
+    en: { type: string, maxLength: 4000 }
+    ru: { type: string, maxLength: 4000 }
+materialUrl:
+  type: string
+  maxLength: 2048
+  description: HTTP, HTTPS, mailto, tel, root-relative or fragment link.
+materialButton:
+  type: object
+  additionalProperties: false
+  required: [title, url]
+  properties:
+    title: { $ref: "#/materialTitle" }
+    url: { $ref: "#/materialUrl" }
+    fileStorageModuleFileId: { type: string, format: uuid }
+materialButtons:
+  type: array
+  maxItems: 8
+  items: { $ref: "#/materialButton" }
+material:
+  description: Up to 40 entries including nested buttons.
+  oneOf:
+    - type: object
+      additionalProperties: false
+      required: [kind, items]
+      properties:
+        kind: { type: string, enum: [slider] }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            minProperties: 1
+            properties:
+              title: { $ref: "#/materialTitle" }
+              description: { $ref: "#/materialDescription" }
+              url: { $ref: "#/materialUrl" }
+              fileStorageModuleFileId: { type: string, format: uuid }
+              buttons: { $ref: "#/materialButtons" }
+    - type: object
+      additionalProperties: false
+      required: [kind, items]
+      properties:
+        kind: { type: string, enum: [features] }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            minProperties: 1
+            properties:
+              title: { $ref: "#/materialTitle" }
+              description: { $ref: "#/materialDescription" }
+              fileStorageModuleFileId: { type: string, format: uuid }
+              buttons: { $ref: "#/materialButtons" }
+    - type: object
+      additionalProperties: false
+      required: [kind, items]
+      properties:
+        kind: { type: string, enum: [buttons] }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items: { $ref: "#/materialButton" }
+    - type: object
+      additionalProperties: false
+      required: [kind, items]
+      properties:
+        kind: { type: string, enum: [media] }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [fileStorageModuleFileId]
+            properties:
+              fileStorageModuleFileId: { type: string, format: uuid }
+    - type: object
+      additionalProperties: false
+      required: [kind, items]
+      properties:
+        kind: { type: string, enum: [logotype] }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            anyOf:
+              - { required: [title] }
+              - { required: [fileStorageModuleFileId] }
+            properties:
+              title: { $ref: "#/materialTitle" }
+              url: { $ref: "#/materialUrl" }
+              fileStorageModuleFileId: { type: string, format: uuid }
+upload:
+  type: object
+  required: [file, orderIndex]
+  properties:
+    file: { type: string, format: binary }
+    orderIndex: { type: integer, minimum: 0 }
+newProduct:
+  type: object
+  additionalProperties: false
+  required: [requestId, storeId, title, currencyId, amount, type]
+  properties:
+    requestId: { type: string, format: uuid }
+    storeId: { type: string, format: uuid }
+    title: { $ref: "#/localized" }
+    description: { $ref: "#/localized" }
+    currencyId: { type: string, format: uuid }
+    amount:
+      { type: string, description: Positive decimal in the selected currency. }
+    type: { type: string, enum: [one_off, subscription] }
+    interval:
+      type: string
+      enum: [week, month, year]
+      description: Required only for subscriptions. Omit for a single purchase.
+summary:
+  type: object
+  required: [productIds]
+  properties:
+    id: { type: string, format: uuid }
+    slug: { type: string }
+    title: { $ref: "#/localized" }
+    subtitle: { $ref: "#/localized" }
+    updatedAt: { type: string, format: date-time }
+    visibility: { type: string, enum: [public, private] }
+    productIds:
+      type: array
+      uniqueItems: true
+      items: { type: string, format: uuid }
+    productId:
+      {
+        type: string,
+        format: uuid,
+        nullable: true,
+        deprecated: true,
+        description: Populated for a single product only.,
+      }
+detail:
+  allOf:
+    - { $ref: "#/summary" }
+    - type: object
+      properties:
+        description: { $ref: "#/localized" }
+        privateWidgets:
+          type: array
+          items: { $ref: "#/widgetDetail" }
+        privateFiles:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              mimeType: { type: string }
+              orderIndex: { type: integer }
+profile:
+  type: object
+  properties:
+    id: { type: string, format: uuid }
+    title: { $ref: "#/localized" }
+workspace:
+  type: object
+  properties:
+    profiles:
+      type: array
+      items: { $ref: "#/profile" }
+    articles:
+      type: array
+      items: { $ref: "#/summary" }
+    article:
+      type: object
+      nullable: true
+      allOf: [{ $ref: "#/detail" }]
+product:
+  type: object
+  properties:
+    productId: { type: string, format: uuid }
+    storeId: { type: string, format: uuid }
+    offerId: { type: string, format: uuid }
+    slug: { type: string }
+    title: { $ref: "#/localized" }
+    type: { type: string, enum: [one_off, subscription] }
+    interval: { type: string, enum: [week, month, year] }
+    prices:
+      type: array
+      items:
+        type: object
+        properties:
+          currencyId: { type: string, format: uuid }
+          amount: { type: string }
+context:
+  type: object
+  properties:
+    products:
+      type: array
+      items: { $ref: "#/product" }
+    stores:
+      type: array
+      items:
+        allOf:
+          - { $ref: "#/profile" }
+          - type: object
+            properties:
+              slug: { type: string }
+    currencies:
+      type: array
+      items:
+        type: object
+        properties:
+          id: { type: string, format: uuid }
+          slug: { type: string }
+          symbol: { type: string }
+          title: { type: string }
+          minorUnitDigits: { type: integer }

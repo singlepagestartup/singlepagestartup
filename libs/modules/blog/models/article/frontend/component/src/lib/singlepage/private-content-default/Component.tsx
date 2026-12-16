@@ -2,6 +2,7 @@ import type { IComponentProps } from "./interface";
 import { LockKeyhole, CircleCheck } from "lucide-react";
 export function Component(props: IComponentProps) {
   const ru = props.language === "ru";
+  const choices = props.accessActions?.length ? props.accessActions : undefined;
   return (
     <section
       data-module="blog"
@@ -14,7 +15,7 @@ export function Component(props: IComponentProps) {
         <>
           <p className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground">
             <CircleCheck className="size-5" aria-hidden="true" />
-            {ru ? "Материалы по подписке" : "Subscriber content"}
+            {ru ? "Закрытые материалы" : "Private content"}
           </p>
           {props.children}
         </>
@@ -31,9 +32,9 @@ export function Component(props: IComponentProps) {
           <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-2xl bg-muted">
             <LockKeyhole className="size-5" aria-hidden="true" />
           </span>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              {ru ? "Материалы по подписке" : "Subscriber content"}
+              {ru ? "Закрытые материалы" : "Private content"}
             </p>
             <h2 className="text-2xl font-semibold">
               {props.access === "error"
@@ -45,17 +46,29 @@ export function Component(props: IComponentProps) {
                     ? "Продлите подписку"
                     : "Renew your subscription"
                   : ru
-                    ? "Продолжите с подпиской"
-                    : "Continue with a subscription"}
+                    ? "Продолжить чтение"
+                    : "Continue reading"}
             </h2>
             <p className="mt-3 max-w-xl text-base leading-7 text-muted-foreground">
               {props.access === "error"
                 ? ru
-                  ? "Попробуйте проверить подписку ещё раз."
-                  : "Try checking your subscription again."
-                : ru
-                  ? "Подписка открывает полную статью и дополнительные материалы."
-                  : "A subscription gives you access to the full guide and subscriber resources."}
+                  ? "Попробуйте проверить доступ ещё раз."
+                  : "Try checking your access again."
+                : props.access === "guest"
+                  ? ru
+                    ? "Войдите в аккаунт, которому предоставлен доступ."
+                    : "Sign in with an account that has access."
+                  : choices
+                    ? ru
+                      ? "Чтобы открыть продолжение, достаточно любого из этих продуктов."
+                      : "Any one of these products gives you access to the rest of this article."
+                    : !props.actionHref
+                      ? ru
+                        ? "Автор ограничил доступ к продолжению."
+                        : "The author has restricted access to this content."
+                      : ru
+                        ? "Чтобы открыть продолжение, войдите в аккаунт с доступом или выберите предложение."
+                        : "Sign in with an account that has access or choose an offer to continue."}
             </p>
             {props.access === "error" ? (
               <button
@@ -65,24 +78,43 @@ export function Component(props: IComponentProps) {
               >
                 {ru ? "Повторить" : "Try again"}
               </button>
-            ) : (
+            ) : choices ? (
+              <ul className="mt-5 grid min-w-0 gap-2">
+                {choices.map(({ id, href, title, label }) => (
+                  <li key={id}>
+                    <a
+                      href={href}
+                      className="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    >
+                      <span className="min-w-0 wrap-anywhere font-semibold">
+                        {title}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {label} <span aria-hidden="true">→</span>
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : props.actionHref ? (
               <a
                 href={props.actionHref}
                 className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
               >
-                {props.access === "guest"
-                  ? ru
-                    ? "Войти"
-                    : "Sign in to continue"
-                  : props.access === "expired"
+                {props.actionLabel ??
+                  (props.access === "guest"
                     ? ru
-                      ? "Продлить подписку"
-                      : "Renew subscription"
-                    : ru
-                      ? "Посмотреть подписку"
-                      : "View subscription"}
+                      ? "Войти"
+                      : "Sign in to continue"
+                    : props.access === "expired"
+                      ? ru
+                        ? "Продлить подписку"
+                        : "Renew subscription"
+                      : ru
+                        ? "Варианты доступа"
+                        : "View options")}
               </a>
-            )}
+            ) : null}
           </div>
         </div>
       )}

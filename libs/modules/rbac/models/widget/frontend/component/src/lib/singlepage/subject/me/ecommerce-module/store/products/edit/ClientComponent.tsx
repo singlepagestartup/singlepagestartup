@@ -44,7 +44,7 @@ import {
   type INewPriceDraft,
 } from "./PriceFields";
 import { ProductOfferPayment } from "./ProductOfferPayment";
-import { BankOfferEditor } from "../../settings/BankOfferEditor";
+import { BankOfferEditor } from "../../wallets/BankOfferEditor";
 import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
 import { ProductPriceFormula } from "./ProductPriceFormula";
 import { ProductRelations } from "./ProductRelations";

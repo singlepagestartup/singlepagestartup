@@ -1,0 +1,18 @@
+export const articleAccessTopics = [
+  "blog.articles",
+  "blog.articles-to-ecommerce-module-products",
+  "blog.articles-to-file-storage-module-files",
+  "blog.articles-to-website-builder-module-widgets",
+  "website-builder.widgets",
+  "rbac.subjects-to-roles",
+  "rbac.roles-to-permissions",
+  "rbac.permissions",
+  "rbac.roles",
+  "rbac.roles-to-ecommerce-module-products",
+  "rbac.subjects-to-ecommerce-module-products",
+  "rbac.subjects-to-file-storage-module-files",
+  "rbac.subjects-to-blog-module-articles",
+  "rbac.subjects-to-social-module-profiles",
+  "social.profiles-to-blog-module-articles",
+  "social.profiles-to-ecommerce-module-products",
+];

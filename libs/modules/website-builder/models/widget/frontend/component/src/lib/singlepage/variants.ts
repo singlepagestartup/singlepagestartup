@@ -3,6 +3,7 @@ import { Component as ContentServiceList } from "./content-service-list";
 import { Component as ContentServiceDetail } from "./content-service-detail";
 import { Component as ContentConsultant } from "./content-consultant";
 import { Component as Hidden } from "@sps/shared-frontend-components/singlepage/hidden";
+import { Component as ContentProtectedRich } from "./content-protected-rich";
 import { Component as ContentRich } from "./content-rich";
 import { Component as ContentCta } from "./content-cta";
 import { Component as ContentShowcase } from "./content-showcase";
@@ -48,6 +49,7 @@ export const variants = {
   "content-consultant": ContentConsultant,
   hidden: Hidden,
   "content-rich": ContentRich,
+  "content-protected-rich": ContentProtectedRich,
   "content-cta": ContentCta,
   "content-showcase": ContentShowcase,
   "content-page-header": ContentPageHeader,

@@ -29,9 +29,12 @@ The RBAC module defines authentication subjects, identities, roles, permissions,
   roles-to-permissions, and subjects-to-roles services through Subject DI. It
   uses filtered service `find` calls; it must not call the local HTTP API or
   issue handwritten SQL.
-- A bracketed path segment such as `[knowledge.sources.id]` is a dynamic
-  permission mask. A concrete UUID is literal and grants no access to another
-  record id. Permissions without any role relation remain public.
+- Registered record reads require the exact method and UUID path or the
+  HTTP wildcard permission. Administrative lists have their own permissions.
+  Other operations can use dynamic segments such as `[knowledge.sources.id]`.
+  An exact GET permission without roles publishes that record's public fields.
+  The collection retains its own access rules. Specialized operations can
+  require ownership, a session or an operator credential.
 - Manage permissions and role assignments in the database. In **Admin v2 → Settings → Public API permissions**, an administrator can select missing public permissions from the project's RBAC dump. See the [permission model](models/permission/README.md#role-less-permissions).
 - Add route access through `rbac.permissions`; keep resource ownership and module-specific checks in `backend/app/middlewares/src/lib/*` middleware for that module.
 - Controllers should compose exported middleware instances, not define middleware bodies inline.
@@ -41,7 +44,7 @@ The RBAC module defines authentication subjects, identities, roles, permissions,
 
 Open **Funnels** on a store page to see its CRM funnels. The list lives at `/:language/ecommerce/stores/:storeSlug/crm/funnels`. Open `/new` under that path to create a funnel, or open `/:funnelSlug` to edit its stages and run a store test. Renaming a funnel preserves its address. The link in a test chat returns to the editor for that funnel.
 
-Stores link to their catalog at `/products`, employees at `/employees`, tasks at `/crm` and funnels at `/crm/funnels`, relative to the store URL. Owners can open `/settings` to connect a provider, assign it to an agent and inspect wallet reservations and transfers for tasks. Set the payer and spending limits in the funnel editor.
+Stores link to their catalog at `/products`, employees at `/employees`, tasks at `/crm`, funnels at `/crm/funnels` and **Accounts** at `/wallets`, relative to the store URL. In **Accounts**, owners can open a revenue account, view balances and manage store assignments. Owners can open `/settings` to connect a provider, assign it to an agent and inspect wallet reservations and transfers for tasks. Set the payer and spending limits in the funnel editor.
 
 The **Employees** page lets an owner or administrator create a named AI Subject and open a private conversation with its Social profile. Reopening the employee returns to the same conversation for that operator. Send “Remember…” or “Запомни…” to save a source in the employee’s profile. The sidebar also lets the operator edit sources, upload reference files and manage the employee’s skills.
 

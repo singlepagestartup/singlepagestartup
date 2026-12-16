@@ -38,6 +38,9 @@ import { render as renderSubjectMeWalletAccounts } from "./subject-me-wallet-acc
 import { render as renderSubjectMeCrmModuleStoreWorkspace } from "./subject-me-crm-module-store-workspace";
 import { render as renderSubjectMeEcommerceModuleOfferCreate } from "./subject-me-ecommerce-module-offer-create";
 import { render as renderSubjectMeBlogModuleArticleCreate } from "./subject-me-blog-module-article-create";
+import { render as renderSubjectMeBlogModulePublicationProducts } from "./subject-me-blog-module-publication-products";
+import { render as renderSubjectMeBlogModulePublicationEditor } from "./subject-me-blog-module-publication-editor";
+import { render as renderSubjectMeBlogModulePublicationWorkspace } from "./subject-me-blog-module-publication-workspace";
 import { render as renderSubjectMeSocialModuleProfileChatOverviewDefault } from "./subject-me-social-module-profile-chat-overview-default";
 import { render as renderSubjectMeSocialModuleProfileChatListDefault } from "./subject-me-social-module-profile-chat-list-default";
 import { render as renderSubjectMeEcommerceModuleStoreOverviewDefault } from "./subject-me-ecommerce-module-store-overview-default";
@@ -130,6 +133,12 @@ export const content = {
       renderSubjectMeEcommerceModuleOfferCreate,
     "subject-me-blog-module-article-create":
       renderSubjectMeBlogModuleArticleCreate,
+    "subject-me-blog-module-publication-products":
+      renderSubjectMeBlogModulePublicationProducts,
+    "subject-me-blog-module-publication-editor":
+      renderSubjectMeBlogModulePublicationEditor,
+    "subject-me-blog-module-publication-workspace":
+      renderSubjectMeBlogModulePublicationWorkspace,
     "subject-me-social-module-profile-chat-overview-default":
       renderSubjectMeSocialModuleProfileChatOverviewDefault,
     "subject-me-social-module-profile-chat-list-default":

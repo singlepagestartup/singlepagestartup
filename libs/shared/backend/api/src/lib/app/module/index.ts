@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { Hono, type Env } from "hono";
 import { inject, injectable, unmanaged } from "inversify";
+import { registerRecordRoute } from "../../repository/database/record-access";
 import { DI } from "../../di/constants";
 import type { IExceptionFilter } from "../../filters";
 import type { IDumpResult, ISeedResult } from "../../configuration";
@@ -112,6 +113,16 @@ export class App<
         }
       }),
     );
+    for (const { route, app } of this.apps.apps) {
+      const repository =
+        app.controller?.service.repository?.configuration?.repository;
+      if (repository) {
+        registerRecordRoute(
+          "/api/" + repository.seed.module + route,
+          repository,
+        );
+      }
+    }
     await this.configureApps();
     this.useRoutes();
     this.hono.onError(this.exceptionFilter.catch.bind(this.exceptionFilter));

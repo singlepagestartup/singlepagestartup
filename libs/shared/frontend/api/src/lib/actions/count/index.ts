@@ -1,11 +1,11 @@
 import {
   NextRequestOptions,
-  consistencyRequestOptions,
   responsePipe,
   transformResponseItem,
 } from "@sps/shared-utils";
-import QueryString from "qs";
+import type { ReadRequest } from "../find-by-id";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
+import { privateCollectionQuery, readCollection } from "../find";
 
 export interface IProps {
   route: string;
@@ -21,42 +21,19 @@ export interface IProps {
 
 export type IResult = number | undefined;
 
-export async function action(props: IProps): Promise<IResult> {
+export async function action(
+  props: IProps,
+  read?: ReadRequest,
+): Promise<IResult> {
   const productionBuild = process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD;
 
-  const { params, route, options, host } = props;
-
-  const stringifiedQuery = QueryString.stringify(params, {
-    encodeValuesOnly: true,
-  });
-
-  const noCache = process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD;
-  const cacheControlOptions: NextRequestOptions["headers"] = noCache
-    ? { "Cache-Control": "no-store" }
-    : {};
-
-  const requestOptions: NextRequestOptions = {
-    credentials: "include",
-    ...options,
-    headers: {
-      ...cacheControlOptions,
-      ...options?.headers,
-    },
-    next: {
-      tags: [`${route}/count`],
-      ...options?.next,
-    },
-    signal: AbortSignal.timeout(600000),
-  };
-
-  const res = await fetch(
-    `${host}${route}/count?${stringifiedQuery}`,
-    await consistencyRequestOptions(
-      `${host}${route}/count?${stringifiedQuery}`,
-      requestOptions,
-    ),
+  const noCache = productionBuild || (!read && privateCollectionQuery(props));
+  const { res } = await readCollection(
+    props,
+    `${props.route}/count`,
+    noCache,
+    read,
   );
-
   const json = await responsePipe<{ data: IResult }>({
     res,
     catchErrors: props.catchErrors || productionBuild,

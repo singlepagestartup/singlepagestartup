@@ -33,6 +33,25 @@ come from the registered database foreign keys, rather than an SEO-specific
 relation list. Ambiguous associations produce a diagnostic. Related data and
 publication state do not define an independent SEO policy.
 
+## Updating article templates
+
+The bundled article pages use `[blog.articles.title]` and
+`[blog.articles.subtitle]`. Populate both fields in each published language.
+The subtitle supplies the short description in HTML, Open Graph, Twitter
+and, for indexed pages, JSON-LD. The article body stays in `description`.
+
+Before upgrading an installation that remapped Metadata IDs during seed,
+compare the templates linked to each Page with the previous dump. Seed
+matches by ID first. For remapped rows it compares the creation timestamp
+and the saved fields. Changing a mask in the dump alone can therefore add
+a new template while the Page still selects an older one.
+
+Back up the matching rows and their Page links. Use the Metadata SDK to
+update the three description masks on linked copies that exactly match
+the old template apart from IDs and update timestamps. Preserve local
+customizations. Preview each route in every published language, check the
+selected template and verify that a second seed adds no copies.
+
 ## Covers, author and structured data
 
 `opengraphImage` and `twitterImage` are text fields accepting a mask or URL.

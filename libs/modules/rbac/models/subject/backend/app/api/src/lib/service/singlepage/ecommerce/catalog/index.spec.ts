@@ -33,6 +33,7 @@ function setup(onCommit?: () => void) {
       "attributes-to-billing-module-currencies",
       "subjects-to-ecommerce-module-stores",
       "subjects-to-ecommerce-module-products",
+      "profiles-to-ecommerce-module-products",
       "subjects-to-ecommerce-module-orders",
       "orders-to-billing-module-payment-intents",
       "orders-to-billing-module-payment-intents-to-stores-to-products",
@@ -553,6 +554,37 @@ describe("seller catalogue ownership and atomic writes", () => {
       }),
     ).rejects.toThrow("unavailable");
     expect(tables).toEqual(before);
+  });
+
+  test("rejects additional store offers for a profile's publication product", async () => {
+    const { service, tables } = setup();
+    tables["profiles-to-ecommerce-module-products"].push({
+      id: randomUUID(),
+      profileId: randomUUID(),
+      ecommerceModuleProductId: productId,
+      variant: "publication",
+    });
+    await expect(
+      service.createOffer({
+        subjectId: other,
+        data: {
+          storeId: otherStoreId,
+          productId,
+          prices: [{ currencyId, amount: "0.01" }],
+        },
+      }),
+    ).rejects.toThrow("original store offer");
+    await expect(
+      service.mutation({
+        subjectId: other,
+        data: {
+          entity: "stores-to-products",
+          method: "POST",
+          data: { storeId: otherStoreId, productId, sku: randomUUID() },
+        },
+      }),
+    ).rejects.toThrow("original store offer");
+    expect(tables["stores-to-products"]).toHaveLength(1);
   });
 
   test("creates a physical Product with offer prices and stock and no formula attributes", async () => {

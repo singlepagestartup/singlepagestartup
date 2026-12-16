@@ -1,5 +1,7 @@
 "use client";
 
+import { chatHistoryTopics } from "@sps/rbac/models/subject/sdk/model/src/lib/chat-access";
+
 import { route, clientHost } from "@sps/rbac/models/subject/sdk/model";
 import {
   useQuery,
@@ -58,6 +60,7 @@ function useThreadQuery<TData, IsIndex extends boolean>(
 ): UseQueryResult<TData, Error> {
   const queryKey = `${route}/${props.id}/social-module/profiles/${props.socialModuleProfileId}/chats/${props.socialModuleChatId}/threads/${props.socialModuleThreadId}/messages`;
   const topics = [
+    ...chatHistoryTopics,
     `social.chats.${props.socialModuleChatId}.threads.${props.socialModuleThreadId}.messages`,
     `social.threads.${props.socialModuleThreadId}.messages`,
     "social.messages",
@@ -68,7 +71,6 @@ function useThreadQuery<TData, IsIndex extends boolean>(
       "file-storage.files",
       "social.messages-to-file-storage-module-files",
       "social.threads-to-messages",
-      "social.profiles-to-chats",
       "social.chats-to-threads",
     );
   }

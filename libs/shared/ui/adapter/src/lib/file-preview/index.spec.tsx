@@ -34,6 +34,109 @@ afterEach(() => {
   global.IntersectionObserver = originalObserver;
 });
 
+it.each([
+  ["video.mp4", "video/mp4", "video"],
+  ["audio.wav", "audio/wav", "audio"],
+])(
+  "plays an authenticated %s stream without reading it as a preview Blob",
+  (name, mimeType, tag) => {
+    const read = jest.fn(async () => png);
+    const src = "/api/private-media/files/example";
+    const { container } = render(
+      <FilePreview
+        name={name}
+        mimeType={mimeType}
+        streamSrc={src}
+        onDownload={read}
+        layout="rail"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: `Play ${name}` }));
+    const player = container.querySelector(tag)!;
+    expect(player.getAttribute("src")).toBe(src);
+    expect(player.hasAttribute("controlslist")).toBe(false);
+    expect(fireEvent.contextMenu(player)).toBe(true);
+    expect(read).not.toHaveBeenCalled();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  },
+);
+
+it("keeps playback-only video on the authorized stream in the rail and dialog", () => {
+  const read = jest.fn();
+  const src = "/api/private-media/files/lesson";
+  render(
+    <FilePreview
+      name="lesson.webm"
+      mimeType="video/webm"
+      streamSrc={src}
+      videoPlaybackOnly
+      onDownload={read}
+      showDownload
+      layout="rail"
+    />,
+  );
+  const checkPlayer = (root: ParentNode) => {
+    const player = root.querySelector("video")!;
+    expect(player.getAttribute("src")).toBe(src);
+    expect(player.controls).toBe(true);
+    expect(player.getAttribute("controlslist")).toBe("nodownload");
+    expect(player.draggable).toBe(false);
+    expect(fireEvent.contextMenu(player)).toBe(false);
+    expect(fireEvent.keyDown(player, { key: "ArrowRight" })).toBe(true);
+    expect(screen.queryByRole("button", { name: /Download/ })).toBeNull();
+    expect(document.querySelector("a[download]")).toBeNull();
+  };
+  fireEvent.click(screen.getByRole("button", { name: "Play lesson.webm" }));
+  checkPlayer(document);
+  fireEvent.click(screen.getByRole("button", { name: "Preview lesson.webm" }));
+  const dialog = screen.getByRole("dialog");
+  checkPlayer(dialog);
+  fireEvent.error(dialog.querySelector("video")!);
+  expect(screen.getByRole("alert").textContent).toBe(
+    "This video could not be played.",
+  );
+  expect(read).not.toHaveBeenCalled();
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["lesson.webm", "video/webm", undefined],
+  ["lesson.mkv", "video/x-matroska", "/api/private-media/files/lesson"],
+])(
+  "does not fall back to downloading an unavailable video %s",
+  (name, mimeType, streamSrc) => {
+    const read = jest.fn();
+    render(
+      <FilePreview
+        name={name}
+        mimeType={mimeType}
+        streamSrc={streamSrc}
+        onDownload={read}
+        videoPlaybackOnly
+        layout="row"
+      />,
+    );
+    expect(screen.getByText("File unavailable")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  },
+);
+
+it("keeps other article attachments downloadable", () => {
+  render(
+    <FilePreview
+      name="notes.txt"
+      mimeType="text/plain"
+      streamSrc="/api/private-media/files/notes"
+      videoPlaybackOnly
+      showDownload
+    />,
+  );
+  expect(
+    screen.getByRole("button", { name: "Download notes.txt" }),
+  ).toBeTruthy();
+});
+
 it("loads a protected image when it reaches the rail, reuses it in the viewer and releases it on unmount", async () => {
   let visibility: IntersectionObserverCallback;
   global.IntersectionObserver = jest.fn((cb) => {

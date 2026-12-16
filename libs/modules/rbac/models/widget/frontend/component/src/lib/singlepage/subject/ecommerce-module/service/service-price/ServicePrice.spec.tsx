@@ -171,25 +171,19 @@ it("delegates fixed prices to the existing public offer quote reader", () => {
   expect(mockAvailability).not.toHaveBeenCalled();
 });
 
-it("shows guest rates on the detail page and keeps a signed-in buyer's rates beside the booking controls", () => {
-  const detail = (
-    <ServicePrice
-      ecommerceModuleProduct={product}
-      ecommerceModuleOffer={offer}
-      language="ru"
-      tariffInBooking
-    />
-  );
-  const { rerender } = render(detail);
-  expect(screen.getByText("Валюта оплаты — USD")).toBeTruthy();
-  mockAuthenticated = true;
-  rerender(
-    <ServicePrice
-      ecommerceModuleProduct={product}
-      ecommerceModuleOffer={offer}
-      language="ru"
-      tariffInBooking
-    />,
-  );
-  expect(screen.queryByText("Валюта оплаты — USD")).toBeNull();
-});
+it.each([false, true])(
+  "shows a single metered tariff in booking (authenticated=%s)",
+  (authenticated) => {
+    mockAuthenticated = authenticated;
+    render(
+      <ServicePrice
+        ecommerceModuleProduct={product}
+        ecommerceModuleOffer={offer}
+        language="ru"
+        tariffInBooking
+      />,
+    );
+    expect(screen.queryByText("Валюта оплаты — USD")).toBeNull();
+    expect(mockAvailability).not.toHaveBeenCalled();
+  },
+);

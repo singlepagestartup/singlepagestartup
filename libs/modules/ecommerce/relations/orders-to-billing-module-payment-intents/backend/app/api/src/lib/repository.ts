@@ -293,6 +293,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         id: Table.billingModulePaymentIntentId,
         currencyId: PaymentIntent.checkoutCurrencyId,
         amount: sql<string>`trim_scale(${PaymentIntent.amount})::text`,
+        interval: PaymentIntent.interval,
         work: Order.fulfillmentWork,
         orderId: Table.orderId,
         terms: Table.walletPurchaseTerms,

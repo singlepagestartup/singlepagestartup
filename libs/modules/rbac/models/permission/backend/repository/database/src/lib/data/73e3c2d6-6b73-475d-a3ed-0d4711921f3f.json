@@ -1,0 +1,9 @@
+{
+  "id": "73e3c2d6-6b73-475d-a3ed-0d4711921f3f",
+  "createdAt": "2026-12-14T19:53:15.413Z",
+  "updatedAt": "2026-12-14T19:53:15.413Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/publications/[blog.articles.id]/files"
+}

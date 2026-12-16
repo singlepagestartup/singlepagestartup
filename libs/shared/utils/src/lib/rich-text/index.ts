@@ -1,3 +1,5 @@
+import { publicationImageDirectory, UUID_VALUE_REGEX } from "../constants";
+
 interface IEditorNode {
   type?: string;
   text?: string;
@@ -32,4 +34,24 @@ export function richTextToPlainText(value?: string | null): string {
   }
 
   return value;
+}
+
+export function publicPublicationImagePath(fileId: string) {
+  return `/public/${publicationImageDirectory}/${fileId}.webp`;
+}
+
+export function publicPublicationImageId(src: string) {
+  const prefix = `/public/${publicationImageDirectory}/`;
+  if (!src.startsWith(prefix) || !src.endsWith(".webp")) {
+    return undefined;
+  }
+  const id = src.slice(prefix.length, -5);
+  return UUID_VALUE_REGEX.test(id) && id === id.toLowerCase() ? id : undefined;
+}
+export function publicationDraftImageId(src: string) {
+  if (!src.startsWith("draft:")) {
+    return undefined;
+  }
+  const id = src.slice(6);
+  return UUID_VALUE_REGEX.test(id) && id === id.toLowerCase() ? id : undefined;
 }

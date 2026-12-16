@@ -213,13 +213,19 @@ it("assigns the employee to a task without an assignee and connects its conversa
 
 it("uses the same chat roster in detail and assignment and attaches only the selected profile inside the transaction", async () => {
   const f = fixture();
+  const createdAt = new Date();
   const channel = {
     id: randomUUID(),
     chatId: randomUUID(),
     threadId: randomUUID(),
     title: "Task chat",
-    consultationTaskId: null,
-    memoryProjectId: null,
+    crmModuleTaskId: f.task.id,
+    openingKey: f.task.openingKey,
+    createdAt,
+    updatedAt: createdAt,
+    variant: "default",
+    orderIndex: 0,
+    className: null,
   };
   const person = {
     id: f.assignment.assigneeId,
@@ -899,7 +905,9 @@ it("resolves employee profiles only in the requested store and keeps training pe
     findById: jest.fn(async ({ id }: { id: string }) => ({
       id,
       slug: id === humanId ? "staff-member" : id,
-      variant: [agentId, otherAgentId, assistantId].includes(id)
+      variant: [agentId, otherAgentId, assistantId].some(
+        (agent) => agent === id,
+      )
         ? "agent"
         : "default",
     })),
@@ -1183,17 +1191,19 @@ it("checks attachment membership after authorizing the exact task and thread", a
   const { service, scope, actorId, message, customerWork, social } =
     conversation("crm-manager");
   const attachment = { messageId: message.id, attachmentId: randomUUID() };
-  await expect(service.attachment(actorId, scope, attachment)).resolves.toEqual(
-    { name: "brief.txt" },
-  );
+  const request = new Request("http://localhost/attachment");
+  await expect(
+    service.attachment(actorId, scope, attachment, request),
+  ).resolves.toEqual({ name: "brief.txt" });
   expect(customerWork.threadAttachment).toHaveBeenCalledWith({
     threadId: scope.threadId,
     ...attachment,
+    request,
   });
   social.chatsToMessages.find.mockResolvedValueOnce([]);
-  await expect(service.attachment(actorId, scope, attachment)).rejects.toThrow(
-    "message attachment is unavailable",
-  );
+  await expect(
+    service.attachment(actorId, scope, attachment, request),
+  ).rejects.toThrow("message attachment is unavailable");
   expect(customerWork.threadAttachment).toHaveBeenCalledTimes(1);
 });
 

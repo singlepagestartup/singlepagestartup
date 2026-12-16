@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "seo": {
+      "title": {
+        "en": "Publication products",
+        "ru": "Продукты для публикаций"
+      }
+    }
+  },
+  "id": "958dd20d-344c-46f1-bb88-75ea4b396c7c",
+  "title": "Publication products",
+  "url": "/rbac/subjects/publications/[social.profiles.id]/products",
+  "slug": "subject-publications-products",
+  "description": "Description",
+  "createdAt": "2026-12-14T14:51:24.272Z",
+  "updatedAt": "2026-12-14T14:51:24.272Z",
+  "variant": "noindex",
+  "className": null,
+  "language": "en",
+  "adminTitle": "Author · Publication products"
+}

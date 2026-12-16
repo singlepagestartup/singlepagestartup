@@ -49,6 +49,8 @@ preserve the downstream adaptation context while the conversation is available.
    - Quote each file path in git commands when needed to avoid shell glob expansion
    - Review `git diff --cached` after staging; exclude unrelated changes and
      reconcile the message with the exact staged content.
+   - Before `git commit`, apply the [review and verification steps](../review_pr.md#before-a-commit-and-before-a-pull-request)
+     to the staged revision. Record the results. Recheck changes made by hooks.
    - Write the full message to a temporary file with literal newlines. Validate
      it using `node tools/upstream/migrations.mjs message --file <message-file>`;
      fix missing or misleading guidance before `git commit -F <message-file>`.

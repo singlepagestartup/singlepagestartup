@@ -28,6 +28,9 @@ import type { IComponentProps as ISubjectMeCrmModuleStoreWorkspace } from "./sub
 import type { IComponentProps as ISubjectMeEcommerceModuleOfferCreateProps } from "./subject/me/ecommerce-module/offer/create/interface";
 import { IComponentProps as IHiddenComponentProps } from "@sps/shared-frontend-components/singlepage/hidden/interface";
 import type { IComponentProps as ISubjectMeBlogModuleArticleCreateProps } from "./subject/me/blog-module/article/create/interface";
+import type { IComponentProps as ISubjectMeBlogModulePublicationProductsProps } from "./subject/me/blog-module/article/publication/products/interface";
+import type { IComponentProps as ISubjectMeBlogModulePublicationEditorProps } from "./subject/me/blog-module/article/publication/editor/interface";
+import type { IComponentProps as ISubjectMeBlogModulePublicationWorkspaceProps } from "./subject/me/blog-module/article/publication/workspace/interface";
 import type { IComponentProps as ISubjectMeCrmModuleFormRequestCreate } from "./subject-me-crm-module-form-request-create/interface";
 import type { IComponentProps as ISubjectMeSocialModuleProfileChatOverviewDefault } from "./subject/me/social-module/profile/chat/overview-default/interface";
 import type { IComponentProps as ISubjectMeSocialModuleProfileChatListDefault } from "./subject/me/social-module/profile/chat/list-default/interface";
@@ -88,6 +91,9 @@ export type IComponentProps =
   | ISubjectMeEcommerceModuleOfferCreateProps
   | IHiddenComponentProps
   | ISubjectMeBlogModuleArticleCreateProps
+  | ISubjectMeBlogModulePublicationProductsProps
+  | ISubjectMeBlogModulePublicationEditorProps
+  | ISubjectMeBlogModulePublicationWorkspaceProps
   | ISubjectMeCrmModuleFormRequestCreate
   | ISubjectMeSocialModuleProfileChatOverviewDefault
   | ISubjectMeSocialModuleProfileChatListDefault

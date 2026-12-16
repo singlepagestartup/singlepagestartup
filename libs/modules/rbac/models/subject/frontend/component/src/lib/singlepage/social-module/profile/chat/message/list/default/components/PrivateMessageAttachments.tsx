@@ -1,9 +1,13 @@
 "use client";
 
-import { memo, useCallback } from "react";
+import { memo, useCallback, useMemo } from "react";
 import { getFilePreviewKind } from "@sps/shared-frontend-client-utils";
 import { FilePreview, MessageAttachmentList } from "@sps/ui-adapter";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import {
+  api,
+  privateMediaPath,
+  type TPrivateMediaTarget,
+} from "@sps/rbac/models/subject/sdk/client";
 import type { IPrivateChatAttachment } from "@sps/social/models/message/sdk/model";
 import type { IChatAttachmentDownload } from "../interface";
 
@@ -73,30 +77,27 @@ export const PrivateMessageAttachment = memo(function PrivateMessageAttachment(
 });
 
 function AttachmentPreview(props: IAttachmentRowProps) {
+  const { id, source } = props.attachment;
+  const target = useMemo<TPrivateMediaTarget | undefined>(() => {
+    if (source === "chat") return ["files", id];
+    if (props.onDownload) return;
+    return ["work", props.subjectId, props.threadId, props.messageId, id];
+  }, [
+    id,
+    source,
+    props.onDownload,
+    props.subjectId,
+    props.threadId,
+    props.messageId,
+  ]);
   const download = useCallback(
-    (signal?: AbortSignal, maxBytes?: number) =>
-      props.onDownload
-        ? props.onDownload(
-            props.messageId,
-            props.attachment.id,
-            signal,
-            maxBytes,
-          )
-        : api.customerWorkAttachment({
-            id: props.subjectId,
-            threadId: props.threadId,
-            messageId: props.messageId,
-            attachmentId: props.attachment.id,
-            options: { signal },
-            maxBytes,
-          }),
-    [
-      props.subjectId,
-      props.threadId,
-      props.messageId,
-      props.attachment.id,
-      props.onDownload,
-    ],
+    async (signal?: AbortSignal, maxBytes?: number) => {
+      if (target) return api.privateMediaDownload({ target, signal, maxBytes });
+      if (props.onDownload)
+        return props.onDownload(props.messageId, id, signal, maxBytes);
+      throw new Error("Media unavailable");
+    },
+    [target, props.onDownload, props.messageId, id],
   );
   return (
     <FilePreview
@@ -104,6 +105,7 @@ function AttachmentPreview(props: IAttachmentRowProps) {
       language={props.language}
       mimeType={props.attachment.mimeType}
       layout={props.layout ?? "message"}
+      streamSrc={target ? privateMediaPath(target) : undefined}
       onDownload={download}
     />
   );

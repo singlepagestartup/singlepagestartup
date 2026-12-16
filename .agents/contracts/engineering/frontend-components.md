@@ -148,6 +148,34 @@ A session server reader requires a request-rendered route: reading cookies
 inside an ISR fallback can fail with `DYNAMIC_SERVER_USAGE`. Test the built
 Host as well as dev when changing this boundary.
 
+## Public reads and changing permissions
+
+For guest rendering, use the owning server SDK without credentials. A model,
+variant or page name does not determine the audience. Subject evaluates the
+collection, each relation and each target record under the installation's
+current RBAC permissions. A successful list can contain an ID whose GET
+returns 403. The SDK skips that row and checks it again on a later render.
+
+- Use `variant="find"` with `apiProps.params.filters.and` for relation lists.
+  When the callback already holds a loaded row, pass it with
+  `dataSource="props"`. An ID from `metadataOnly` still needs its own reader.
+  Keep independent readers as siblings so React can start them together.
+- Let the shared server SDK cache eligible GET responses separately in Next.
+  Keep its exact query tags through list, count and detail reads. Avoid
+  wrapping the assembled list or page in a second cache keyed only by URL.
+  Use `revalidate: 0` for a read that must always reach the API.
+- Use an explicit client slot for personalized content. Keep render callbacks
+  on the side where they run. Pass only the IDs, JSX and UI inputs needed to
+  continue after the public portion. A denial alone never selects a different
+  principal. Keep session-aware results in the client SDK's React Query cache.
+- Verify first denial, publication, role assignment, revocation and republication
+  at the same URL on a built Host. Check that the guest HTML contains no
+  restricted body. Changes in another chat must not remount an active composer.
+  Avoid a root refresh on WebSocket events.
+
+See the [server SDK cache contract](../../../libs/shared/frontend/server/api/README.md#guest-reads-in-nextjs)
+for configuration and invalidation.
+
 ## Public Markdown variants
 
 Every model and relation exports the effective Markdown policy from

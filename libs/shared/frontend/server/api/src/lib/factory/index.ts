@@ -1,3 +1,4 @@
+import { readNext } from "./read-next";
 import { serverRequestOptions } from "./request-options";
 import {
   actions,
@@ -41,50 +42,64 @@ export function factory<T>(params: IFactoryProps) {
       props && Object.hasOwn(props, "options") ? props.options : params.options;
     return serverRequestOptions(params.host, options);
   }
+  // API-internal SDK calls have their own trace and never use the Host cache.
+  const transport: [read?: typeof readNext] =
+    process.env.NEXT_RUNTIME === "nodejs" ? [readNext] : [];
   const api = {
     findById: async (
       props: Omit<IFindByIdProps, "model" | "route" | "host">,
     ) => {
-      return await actions.findById<T>({
-        params:
-          props && Object.hasOwn(props, "params")
-            ? props.params
-            : params.params,
-        options: requestOptions(props),
-        tag: props?.tag,
-        revalidate: props?.revalidate,
-        id: props.id,
-        route: params.route,
-        host: params.host,
-      });
+      return await actions.findById<T>(
+        {
+          params:
+            props && Object.hasOwn(props, "params")
+              ? props.params
+              : params.params,
+          options: requestOptions(props),
+          tag: props?.tag,
+          revalidate: props?.revalidate,
+          id: props.id,
+          route: params.route,
+          host: params.host,
+        },
+        ...transport,
+      );
     },
     find: async (props?: Omit<IFindProps, "model" | "route" | "host">) => {
-      return await actions.find<T>({
-        params:
-          props && Object.hasOwn(props, "params")
-            ? props.params
-            : params.params,
-        options: requestOptions(props),
-        tag: props?.tag,
-        revalidate: props?.revalidate,
-        catchErrors: props?.catchErrors,
-        route: params.route,
-        host: params.host,
-      });
+      return await actions.find<T>(
+        {
+          metadataOnly: props?.metadataOnly,
+          onCollectionRead: props?.onCollectionRead,
+          params:
+            props && Object.hasOwn(props, "params")
+              ? props.params
+              : params.params,
+          options: requestOptions(props),
+          tag: props?.tag,
+          revalidate: props?.revalidate,
+          catchErrors: props?.catchErrors,
+          route: params.route,
+          host: params.host,
+        },
+        ...transport,
+      );
     },
     count: async (props?: Omit<ICountProps, "model" | "route" | "host">) => {
-      return await actions.count({
-        params:
-          props && Object.hasOwn(props, "params")
-            ? props.params
-            : params.params,
-        options: requestOptions(props),
-        tag: props?.tag,
-        revalidate: props?.revalidate,
-        catchErrors: props?.catchErrors,
-        route: params.route,
-        host: params.host,
-      });
+      return await actions.count(
+        {
+          params:
+            props && Object.hasOwn(props, "params")
+              ? props.params
+              : params.params,
+          options: requestOptions(props),
+          tag: props?.tag,
+          revalidate: props?.revalidate,
+          catchErrors: props?.catchErrors,
+          route: params.route,
+          host: params.host,
+        },
+        ...transport,
+      );
     },
     update: async (props: Omit<IUpdateProps, "model" | "route" | "host">) => {
       return await actions.update<T>({

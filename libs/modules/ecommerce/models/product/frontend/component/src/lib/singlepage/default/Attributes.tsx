@@ -105,6 +105,11 @@ export function Component(props: IProductAttributesProps) {
                                       dataSource="props"
                                       data={productToAttribute}
                                       attributeField={attributeKey.field}
+                                      attributeType={
+                                        props.data.type === "subscription"
+                                          ? attributeKey.type
+                                          : undefined
+                                      }
                                       language={props.language}
                                     />
                                   </div>

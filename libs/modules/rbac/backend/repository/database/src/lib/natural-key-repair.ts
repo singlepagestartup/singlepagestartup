@@ -1,3 +1,4 @@
+import { assertNoConditionalGrants } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database/src/lib/legacy-conditions";
 import type postgres from "postgres";
 import { getPostgresClient } from "@sps/shared-backend-database-config";
 
@@ -161,7 +162,7 @@ function inspectionQuery(tables: INaturalKeyRepairTableNames) {
         relation.id,
         relation.re_id,
         permission_canonical.canonical_id AS pn_id,
-        relation.condition
+        to_jsonb(relation)->>'condition' AS condition
       FROM ${quoted.rolesToPermissions} relation
       INNER JOIN permission_canonical
         ON permission_canonical.id = relation.pn_id
@@ -209,7 +210,7 @@ function inspectionQuery(tables: INaturalKeyRepairTableNames) {
 }
 
 async function inspectNaturalKeys(
-  sql: postgres.Sql,
+  sql: postgres.TransactionSql,
   tables: INaturalKeyRepairTableNames,
 ): Promise<INaturalKeyDuplicateCounts> {
   const [row] = await sql.unsafe<IInspectionRow[]>(inspectionQuery(tables));
@@ -252,6 +253,8 @@ async function applyRepair(
       `Data integrity error. RBAC natural-key repair found ${before.rolePermissionConditionConflicts} role-permission groups with conflicting authorization conditions.`,
     );
   }
+
+  await assertNoConditionalGrants(sql, tables.rolesToPermissions);
 
   const deletedRolePermissions = await sql.unsafe(`
     WITH permission_canonical AS (
@@ -368,7 +371,10 @@ export async function repairRbacNaturalKeys(
   if (props.mode === "check") {
     const before = await sql.begin(
       "isolation level repeatable read read only",
-      async (transaction) => inspectNaturalKeys(transaction, tables),
+      async (transaction) => {
+        await assertNoConditionalGrants(transaction, tables.rolesToPermissions);
+        return inspectNaturalKeys(transaction, tables);
+      },
     );
 
     return {

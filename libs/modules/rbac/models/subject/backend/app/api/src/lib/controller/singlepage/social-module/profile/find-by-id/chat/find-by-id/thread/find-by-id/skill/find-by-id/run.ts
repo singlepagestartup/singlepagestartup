@@ -2,6 +2,8 @@ import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../../../../../../../service";
+import { Service as Membership } from "../../../../../../../../../../../service/startup/social-module/chat/membership";
+import { Service as ChatAttachments } from "../../../../../../../../../../../service/startup/social-module/chat/attachments";
 import { getHttpErrorType } from "@sps/backend-utils";
 import { Service as KnowledgeService } from "@sps/knowledge/backend/app/api/src/lib/service";
 import { LlmChatClient } from "@sps/knowledge/backend/app/api/src/lib/generation";
@@ -56,10 +58,10 @@ export class Handler {
         throw new Error("Validation error. transcript is required");
       }
 
-      await this.assertProfileCanAccessChat({
+      await new Membership(this.service).assertProfileCanAccessChat({
         subjectId,
-        socialModuleProfileId,
-        socialModuleChatId,
+        profileId: socialModuleProfileId,
+        chatId: socialModuleChatId,
       });
       await this.assertProfileCanUseSkill({
         socialModuleProfileId,
@@ -138,6 +140,7 @@ export class Handler {
         ],
       });
       const userMessage = await this.createThreadMessage({
+        subjectId,
         profileId: socialModuleProfileId,
         chatId: socialModuleChatId,
         threadId: socialModuleThreadId,
@@ -157,6 +160,7 @@ export class Handler {
         },
       });
       const assistantMessage = await this.createThreadMessage({
+        subjectId,
         profileId: socialModuleProfileId,
         chatId: socialModuleChatId,
         threadId: socialModuleThreadId,
@@ -213,44 +217,6 @@ export class Handler {
     }
 
     return value;
-  }
-
-  private async assertProfileCanAccessChat(props: {
-    subjectId: string;
-    socialModuleProfileId: string;
-    socialModuleChatId: string;
-  }) {
-    const socialModuleProfilesToChats =
-      await this.service.modules.social.profilesToChats.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "profileId",
-                method: "eq",
-                value: props.socialModuleProfileId,
-              },
-              {
-                column: "chatId",
-                method: "eq",
-                value: props.socialModuleChatId,
-              },
-            ],
-          },
-        },
-      });
-
-    if (socialModuleProfilesToChats?.length) {
-      return;
-    }
-
-    if (await this.isSubjectAdmin(props.subjectId)) {
-      return;
-    }
-
-    throw new Error(
-      "Authorization error. Requested social-module chat does not belong to profile",
-    );
   }
 
   private async assertProfileCanUseSkill(props: {
@@ -321,46 +287,6 @@ export class Handler {
     });
   }
 
-  private async isSubjectAdmin(subjectId: string): Promise<boolean> {
-    const subjectsToRoles = await this.service.module.subjectsToRoles.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "subjectId",
-              method: "eq",
-              value: subjectId,
-            },
-          ],
-        },
-      },
-    });
-    const roleIds =
-      subjectsToRoles
-        ?.map((subjectToRole) => subjectToRole.roleId)
-        .filter((roleId): roleId is string => Boolean(roleId)) || [];
-
-    if (!roleIds.length) {
-      return false;
-    }
-
-    const roles = await this.service.module.role.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "id",
-              method: "inArray",
-              value: roleIds,
-            },
-          ],
-        },
-      },
-    });
-
-    return Boolean(roles?.find((role) => role.slug === "admin"));
-  }
-
   private resolveModelSlug(props: { skill: any; requested?: string }) {
     return props.requested?.trim() || "openai/gpt-5-5";
   }
@@ -425,6 +351,7 @@ export class Handler {
   }
 
   private async createThreadMessage(props: {
+    subjectId: string;
     profileId: string;
     chatId: string;
     threadId: string;
@@ -439,17 +366,32 @@ export class Handler {
     }
 
     const title = props.content.replace(/\s+/g, " ").trim().slice(0, 120);
-    const message = await socialModuleMessageApi.create({
-      data: {
-        title: title || props.role,
-        description: props.content,
-        sourceSystemId: "social-skill",
-        interaction: {
-          role: props.role,
-          content: props.content,
-        },
-        metadata: props.metadata || {},
+    const data = {
+      title: title || props.role,
+      description: props.content,
+      sourceSystemId: "social-skill",
+      interaction: {
+        role: props.role,
+        content: props.content,
       },
+      metadata: props.metadata || {},
+    };
+    const chat = await this.service.modules.social.chat.findById({
+      id: props.chatId,
+    });
+    if (chat?.variant === "default") {
+      const { message } = await new ChatAttachments(this.service).create({
+        subjectId: props.subjectId,
+        profileId: props.profileId,
+        chatId: props.chatId,
+        threadId: props.threadId,
+        data,
+        files: [],
+      });
+      return message;
+    }
+    const message = await socialModuleMessageApi.create({
+      data,
       options: {
         headers: {
           "X-RBAC-SECRET-KEY": rbacSecretKey,

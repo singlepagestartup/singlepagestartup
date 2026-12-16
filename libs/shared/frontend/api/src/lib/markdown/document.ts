@@ -25,8 +25,15 @@ const publicOptions = {
   cache: "no-store",
   credentials: "omit",
   redirect: "error",
-  headers: { "Cache-Control": "no-store", "X-SPS-Consistency": "1" },
+  headers: { "X-SPS-Consistency": "1" },
 } as const;
+
+type GuestRead = <T>(
+  reader: object,
+  params: unknown,
+  load: () => Promise<T>,
+  complete: (result: T) => boolean,
+) => Promise<T>;
 
 export const defaultContentLimits = {
   nodes: 512,
@@ -116,6 +123,7 @@ export class ContentDocument implements IContentReadContext {
     private readonly limits: typeof defaultContentLimits,
     readonly pathname: string,
     readonly language: string,
+    private readonly guestRead: GuestRead = (_reader, _params, load) => load(),
   ) {}
 
   async resolveParams(params: IRouteParams): Promise<boolean> {
@@ -237,10 +245,14 @@ export class ContentDocument implements IContentReadContext {
     }
     this.useRead();
     try {
-      const response = await definition.api.findById({
+      const api = definition.api;
+      const read = definition.api.findById;
+      const response = await this.guestRead(
+        api,
         id,
-        options: publicOptions,
-      });
+        () => read.call(api, { id, options: publicOptions }),
+        (value) => record(value)?.id === id,
+      );
       const row = record(response);
       if (row?.id === id && contentVariant(row, definition.variants)) {
         return row;
@@ -257,28 +269,57 @@ export class ContentDocument implements IContentReadContext {
     read: IContentSdk["find"],
     params: IContentCollectionQuery["params"],
     limit: number,
+    api?: IContentSdk,
   ) {
     this.useRead();
     let rows: unknown[] | undefined;
+    let positions: number | undefined;
+    const query = { ...params, limit };
     try {
-      rows = await read({
-        options: publicOptions,
-        params: { ...params, limit },
-      });
+      const page = await this.guestRead(
+        api ?? read,
+        query,
+        async () => {
+          let confirmed = false;
+          let ids: readonly string[] | undefined;
+          const data = await read.call(api, {
+            options: publicOptions,
+            params: query,
+            onCollectionRead: (sourceIds) => {
+              confirmed = true;
+              ids = sourceIds;
+            },
+          });
+          return { data, ids, confirmed };
+        },
+        ({ data, ids, confirmed }) =>
+          confirmed &&
+          Array.isArray(data) &&
+          data.length <= limit &&
+          (!ids || ids.length === data.length) &&
+          data.every((row, index) => {
+            const entry = record(row);
+            return entry && (!ids || ids[index] === entry.id);
+          }),
+      );
+      rows = page.data;
+      positions = page.ids?.length;
     } catch (error) {
       if (inaccessible(error)) {
-        return [];
+        return { rows: [], count: 0 };
       }
       throw error;
     }
     if (!Array.isArray(rows)) {
       throw new Error("Public page content source is unavailable");
     }
-    this.fetchedRows += rows.length;
-    if (rows.length > limit || this.fetchedRows > this.limits.rows) {
+    // Denied IDs still occupy positions in the source page.
+    const count = Math.max(positions ?? 0, rows.length);
+    this.fetchedRows += count;
+    if (count > limit || this.fetchedRows > this.limits.rows) {
       throw new Error("Public page content exceeds the row limit");
     }
-    return rows;
+    return { rows, count };
   }
 
   async find(read: IContentSdk["find"], query: IContentCollectionQuery) {
@@ -292,7 +333,11 @@ export class ContentDocument implements IContentReadContext {
     ) {
       throw new Error("Invalid public content collection limit");
     }
-    const values = await this.requestRows(read, query.params, query.limit);
+    const { rows: values } = await this.requestRows(
+      read,
+      query.params,
+      query.limit,
+    );
     const records: IContentRecord[] = [];
     for (const value of values) {
       const row = record(value);
@@ -315,7 +360,7 @@ export class ContentDocument implements IContentReadContext {
     let offset = 0;
     let more = true;
     while (more) {
-      const values = await this.requestRows(
+      const { rows: values, count } = await this.requestRows(
         api.find,
         {
           filters: {
@@ -333,6 +378,7 @@ export class ContentDocument implements IContentReadContext {
           offset,
         },
         pageSize,
+        api,
       );
       for (const value of values) {
         const row = record(value);
@@ -346,7 +392,7 @@ export class ContentDocument implements IContentReadContext {
           records.push(row);
         }
       }
-      more = values.length === pageSize && pageSize === queryPageSize;
+      more = count === pageSize && pageSize === queryPageSize;
       offset += pageSize;
     }
     return records;

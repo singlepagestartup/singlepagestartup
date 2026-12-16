@@ -151,6 +151,13 @@ module order. A lower module must not import a higher module, including through
 types, SDKs, schemas, frontend composition or reexports. Review changed modules
 against that order; changes to the order or exceptions require operator confirmation.
 
+Before committing, review the staged changes and run the affected tests.
+Before opening or updating a PR, review the complete branch against its base
+and verify the final revision. Follow the [review and verification steps](.agents/workflows/engineering/review_pr.md#before-a-commit-and-before-a-pull-request)
+and the [BDD testing convention](README.md#testing-convention-bdd-required).
+Keep Startup extension points. Test observable outcomes and remove redundant
+checks of the same behavior, including assertions about source code text.
+
 ## Code Review Checklist
 
 - Enforce TypeScript interface-first style, PascalCase components, and consistent export order.

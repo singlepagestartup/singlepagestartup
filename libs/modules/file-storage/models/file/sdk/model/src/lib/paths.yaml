@@ -74,8 +74,12 @@ paths:
     get:
       tags:
         - "file-storage-file"
-      summary: Get by ID
-      description: Retrieve a specific entity by its ID
+      summary: Read file metadata by ID
+      description: |
+        An exact GET permission controls this record. For protected and
+        publication-protected files the response contains only id, adminTitle
+        (the filename), mimeType, variant, createdAt and updatedAt. The Subject
+        content route checks a separate permission for each download or HEAD request.
       parameters:
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/middleware/no-cache.yaml"
@@ -130,6 +134,59 @@ paths:
             application/json:
               schema:
                 $ref: "file-storage-file.yaml"
+
+  /file-storage/files/private:
+    post:
+      tags:
+        - "file-storage-file"
+      summary: Create a private file
+      parameters:
+        - name: X-RBAC-SECRET-KEY
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Safe private file metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [id, name, size, mimeType, variant, createdAt]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      name:
+                        type: string
+                      size:
+                        type: integer
+                      mimeType:
+                        type: string
+                      variant:
+                        type: string
+                      createdAt:
+                        type: string
+                        format: date-time
+        "401":
+          description: Missing or invalid operator credential
+        "413":
+          description: Upload exceeds the configured limit
 
   /file-storage/files/create-from-url:
     post:

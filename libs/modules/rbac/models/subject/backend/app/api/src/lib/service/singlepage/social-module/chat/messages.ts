@@ -8,15 +8,30 @@ import { CHAT_THREAD_MESSAGES_PAGE_SIZE } from "@sps/shared-utils";
 import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
 import { assertKnowledgeAttachmentBytes } from "@sps/backend-utils";
 import { Service as Presentations } from "../../../startup/social-module/chat/presentations";
+import { Service as History } from "../../../startup/social-module/chat/history";
+import type { ChatHistorySubject } from "./history";
+import { Service as Attachments } from "../../../startup/social-module/chat/attachments";
 import {
   customerWorkAttachments,
   projectCustomerWorkAttachments,
 } from "../../ecommerce/customer-work/media";
+import { criteria } from "../../ecommerce/customer-work/utils";
+
+interface IMessageReadScope {
+  subjectId: string;
+  profileId?: string;
+  chatId: string;
+  threadId?: string;
+}
 
 export class Service {
-  constructor(readonly service: SubjectServiceDependencies<"repository">) {}
+  constructor(
+    readonly service: ChatHistorySubject &
+      SubjectServiceDependencies<"placedOrderSupport">,
+  ) {}
 
   async editable(input: {
+    subjectId: string;
     chatId: string;
     messageId: string;
     profileId: string;
@@ -50,6 +65,7 @@ export class Service {
         "Not Found error. The message is unavailable in this chat",
       );
     }
+    await new History(this.service).assertReadable(input, input.messageId);
     const message = await this.service.modules.social.message.findById({
       id: input.messageId,
     });
@@ -88,7 +104,9 @@ export class Service {
       });
     const fileIds = [
       ...new Set(
-        links.map(({ fileStorageModuleFileId }) => fileStorageModuleFileId),
+        links
+          .filter(({ variant }) => variant !== "chat-attachment")
+          .map(({ fileStorageModuleFileId }) => fileStorageModuleFileId),
       ),
     ];
     const records: NonNullable<
@@ -120,6 +138,8 @@ export class Service {
   /** The caller holds a read-only snapshot across keyset pages of thread membership. */
   async threadAttachmentIndex(
     threadId: string,
+    scope?: IMessageReadScope,
+    after?: Date,
   ): Promise<IChatAttachmentIndexEntry[]> {
     const found = new Map<
       string,
@@ -133,6 +153,9 @@ export class Service {
           filters: {
             and: [
               { column: "threadId", method: "eq", value: threadId },
+              ...(after
+                ? [{ column: "createdAt", method: "gt" as const, value: after }]
+                : []),
               ...(cursor
                 ? [{ column: "id", method: "gt" as const, value: cursor }]
                 : []),
@@ -164,7 +187,11 @@ export class Service {
           new Date(createdAt).getTime(),
         ]),
       );
-      for (const entry of await this.attachmentIndex(messages)) {
+      const eligible = scope
+        ? await new History(this.service).visible(scope.chatId, after, messages)
+        : messages;
+      const entries = await this.attachmentIndex(eligible, scope);
+      for (const entry of entries) {
         found.set(entry.id, { createdAt: dates.get(entry.id)!, entry });
       }
       cursor = links[links.length - 1].id;
@@ -180,11 +207,15 @@ export class Service {
 
   async attachmentIndex(
     messages: IModel[],
+    scope?: IMessageReadScope,
   ): Promise<IChatAttachmentIndexEntry[]> {
     const publicIds = messages
       .filter(({ variant }) => variant !== "customer-work")
       .map(({ id }) => id);
     const { links, records } = await this.attachmentRecords(publicIds);
+    const descriptors = scope
+      ? await new Attachments(this.service).describe(scope, messages, links)
+      : new Map();
     const files = new Map(
       (records ?? []).map((file) => [
         file.id,
@@ -215,6 +246,7 @@ export class Service {
       const privateAttachments = customerWorkAttachments(message).map(
         ({ id, name, mimeType }) => ({ id, name, mimeType }),
       );
+      privateAttachments.push(...(descriptors.get(message.id) ?? []));
       const publicAttachmentRefs = refs.get(message.id) ?? [];
       if (privateAttachments.length || publicAttachmentRefs.length) {
         result.push({
@@ -228,14 +260,34 @@ export class Service {
     return result;
   }
 
+  async privateAttachmentDescriptions(
+    scope: IMessageReadScope,
+    message: IModel,
+  ) {
+    const links =
+      await this.service.modules.social.messagesToFileStorageModuleFiles.find({
+        params: {
+          ...criteria({ messageId: message.id, variant: "chat-attachment" })
+            .params,
+          orderBy: {
+            and: [
+              { column: "orderIndex", method: "asc" },
+              { column: "id", method: "asc" },
+            ],
+          },
+        },
+      });
+    const descriptors = await new Attachments(this.service).describe(
+      scope,
+      [message],
+      links,
+    );
+    return descriptors.get(message.id) ?? [];
+  }
+
   async enrich(
     messages: IModel[],
-    scope?: {
-      subjectId: string;
-      profileId?: string;
-      chatId: string;
-      threadId: string;
-    },
+    scope?: IMessageReadScope,
   ): Promise<IChatMessage[]> {
     if (!messages.length) return [];
     const params = {
@@ -253,6 +305,9 @@ export class Service {
       this.service.modules.social.profilesToMessages.find({ params }),
       this.attachmentRecords(messages.map(({ id }) => id)),
     ]);
+    const descriptors = scope
+      ? await new Attachments(this.service).describe(scope, messages, links)
+      : new Map();
     const safeFiles: NonNullable<typeof files> = [];
     for (const file of files || []) {
       try {
@@ -285,10 +340,13 @@ export class Service {
     const readLinks = profileLinks.filter(
       (link) => link.variant === "read" && messageIds.has(link.messageId),
     );
+    const readScope = scope?.threadId
+      ? { ...scope, threadId: scope.threadId }
+      : undefined;
     const ownMessages =
-      scope && readLinks.length
+      readScope && readLinks.length
         ? await this.service.repository.authoredThreadMessages({
-            ...scope,
+            ...readScope,
             messageIds: [...new Set(readLinks.map((link) => link.messageId))],
           })
         : new Set<string>();
@@ -307,13 +365,16 @@ export class Service {
     ]);
     return messages.map((message) => ({
       ...projectCustomerWorkAttachments(message),
+      ...(descriptors.has(message.id) && {
+        privateAttachments: descriptors.get(message.id),
+      }),
       readerProfileIds: readLinks
         .filter(
           (link) =>
             link.messageId === message.id &&
-            (!scope?.profileId ||
+            (!readScope?.profileId ||
               ownMessages.has(message.id) ||
-              link.profileId === scope.profileId),
+              link.profileId === readScope.profileId),
         )
         .map((link) => link.profileId),
       ...(ownMessages.has(message.id) && {

@@ -38,6 +38,16 @@ describe("Given: the payment-intent service", () => {
     expect(service.schedulesSubscriptionPayments({ provider: "dummy" })).toBe(
       false,
     );
+    expect(service.settlesRenewalOnCheckout({ provider: "dummy" })).toBe(true);
+    for (const provider of [
+      "stripe",
+      "payselection",
+      "telegram-star",
+      "wallet",
+      "unknown",
+    ]) {
+      expect(service.settlesRenewalOnCheckout({ provider })).toBe(false);
+    }
     class CustomService extends Service {
       override schedulesSubscriptionPayments(props: { provider: string }) {
         return (

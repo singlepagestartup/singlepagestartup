@@ -1,4 +1,4 @@
-import { IRouteRule, UUID_PATH_SUFFIX_REGEX } from "@sps/shared-utils";
+import { IRouteRule } from "@sps/shared-utils";
 import { controllerGuardedRoutes } from "@sps/rbac/models/permission/backend/app/api/src/lib/service/singlepage/sensitive-routes";
 
 export { controllerGuardedRoutes };
@@ -20,15 +20,6 @@ export const allowedRoutes: IRouteRule[] = [
   ...controllerGuardedRoutes,
   {
     regexPath: /^\/favicon\.ico$/,
-    methods: ["GET"],
-  },
-  /**
-   * The channel list only. The observer middleware looks up its channel here
-   * without a credential after every write; the channel's messages and the
-   * channels-to-messages relation stay behind authorization (issue #308).
-   */
-  {
-    regexPath: /^\/api\/broadcast\/channels$/,
     methods: ["GET"],
   },
   /**
@@ -64,21 +55,7 @@ export const allowedRoutes: IRouteRule[] = [
       /^\/api\/rbac\/subjects\/authentication\/oauth\/[a-z0-9-]+\/callback$/,
     methods: ["GET"],
   },
-  /** Host page composition reads. */
-  {
-    regexPath: /^\/api\/host\/[a-z0-9-]+\/?$/,
-    methods: ["GET"],
-  },
-  {
-    regexPath: /^\/api\/host\/[a-z0-9-]+\/count$/,
-    methods: ["GET"],
-  },
-  {
-    regexPath: new RegExp(
-      `^/api/host/[a-z0-9-]+${UUID_PATH_SUFFIX_REGEX.source}`,
-    ),
-    methods: ["GET"],
-  },
+  /** Operations which resolve the public Host page. */
   {
     regexPath: /^\/api\/host\/pages\/(find-by-url|urls|url-segment-value)$/,
     methods: ["GET"],

@@ -1,16 +1,25 @@
 import { Table as StoreFunnel } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/repository/database";
-import { Repository as ProfileMessageRepository } from "@sps/social/relations/profiles-to-messages/backend/app/api/src/lib/repository";
-import { Configuration as ProfileMessageConfiguration } from "@sps/social/relations/profiles-to-messages/backend/app/api/src/lib/configuration";
 import { eq, and } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
-import { withConsistencyDatabase } from "@sps/shared-backend-api";
+import {
+  consistencyContext,
+  createAppAssembly,
+  resourceIdentity,
+  scopeDependencyKey,
+  withConsistencyDatabase,
+} from "@sps/shared-backend-api";
 import {
   getDrizzle,
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { DATABASE_OPTIONS } from "@sps/shared-utils";
+import { Provider as KvProvider } from "@sps/providers-kv";
+import {
+  CONSISTENCY_MAX_DEPENDENCIES,
+  DATABASE_OPTIONS,
+  KV_PROVIDER,
+} from "@sps/shared-utils";
 import { Table as Funnel } from "@sps/crm/models/funnel/backend/repository/database";
 import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
 import { Table as FunnelTask } from "@sps/crm/relations/funnels-to-tasks/backend/repository/database";
@@ -31,18 +40,14 @@ import { Table as ChatThread } from "@sps/social/relations/chats-to-threads/back
 import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
 import { Table as ProfileChat } from "@sps/social/relations/profiles-to-chats/backend/repository/database";
 import { Table as ProfileMessage } from "@sps/social/relations/profiles-to-messages/backend/repository/database";
+import { Table as MessageFile } from "@sps/social/relations/messages-to-file-storage-module-files/backend/repository/database";
 import { Table as ThreadMessage } from "@sps/social/relations/threads-to-messages/backend/repository/database";
-import { Configuration } from "../../../../configuration";
+import { createService } from "../../../../bootstrap";
 import { Handler as MarkReadHandler } from "../../../../controller/singlepage/social-module/chat/find-by-id/thread/mark-read";
-import { Repository } from "../../../../repository";
 import { Service } from "./activity";
 
 function activitySubject() {
-  const repository = new Repository(new Configuration());
-  const profilesToMessages = new ProfileMessageRepository(
-    new ProfileMessageConfiguration(),
-  );
-  return { repository, modules: { social: { profilesToMessages } } };
+  return createService(createAppAssembly());
 }
 
 let postgres: ReturnType<typeof getPostgresClient> | undefined;
@@ -51,6 +56,10 @@ afterAll(async () => {
   if (postgres) {
     await postgres.end();
     resetPostgresClient();
+  }
+  const kv = new KvProvider({ type: KV_PROVIDER }).client;
+  if (kv.client && "disconnect" in kv.client) {
+    kv.client.disconnect();
   }
 });
 
@@ -61,9 +70,7 @@ it("excludes private order support from employee unread counts and read receipts
   const subject = activitySubject();
   const { repository } = subject;
   const activity = new Service(subject);
-  const handler = new MarkReadHandler(
-    subject as ConstructorParameters<typeof MarkReadHandler>[0],
-  );
+  const handler = new MarkReadHandler(subject);
   const route = new Hono().post(
     "/subjects/:id/chats/:socialModuleChatId/threads/:socialModuleThreadId/read",
     (context) => handler.execute(context),
@@ -223,6 +230,74 @@ it("excludes private order support from employee unread counts and read receipts
           { profileId: ownerProfile.id, messageId: supportMessage.id },
         ]);
 
+        const activityKeys = async (threadIds?: string[]) => {
+          const context = {
+            database: tx,
+            complete: true,
+            resources: new Set<string>(),
+            dependencies: new Map<string, string>(),
+            isCovered: async () => true,
+          };
+          await consistencyContext.run(context, () =>
+            repository.socialThreadActivity({
+              subjectId: employee.id,
+              chatIds: [chat.id],
+              threadIds,
+            }),
+          );
+          expect(context.complete).toBe(true);
+          return [...context.dependencies.keys()];
+        };
+        const ordinary = await activityKeys([discussion.id]);
+        expect(ordinary.some((key) => key.includes("|*|"))).toBe(false);
+        expect(ordinary).toContain(
+          scopeDependencyKey(
+            resourceIdentity(Message),
+            Message.id.name,
+            workMessage.id,
+          ),
+        );
+        expect(ordinary).not.toContain(
+          scopeDependencyKey(
+            resourceIdentity(Message),
+            Message.id.name,
+            supportMessage.id,
+          ),
+        );
+        for (const link of [ProfileMessage, MessageFile]) {
+          expect(ordinary).toContain(
+            scopeDependencyKey(
+              resourceIdentity(link),
+              link.messageId.name,
+              workMessage.id,
+            ),
+          );
+        }
+        const supportKeys = await activityKeys([support.id]);
+        expect(supportKeys).toContain(
+          scopeDependencyKey(
+            resourceIdentity(StoreGrant),
+            StoreGrant.subjectId.name,
+            employee.id,
+          ),
+        );
+        expect(supportKeys).toContain(resourceIdentity(Task) + "|*|0");
+        const overview = await activityKeys();
+        expect(overview).toContain(
+          scopeDependencyKey(
+            resourceIdentity(ThreadMessage),
+            ThreadMessage.messageId.name,
+            workMessage.id,
+          ),
+        );
+        expect(overview).toContain(
+          scopeDependencyKey(
+            resourceIdentity(ChatMessage),
+            ChatMessage.chatId.name,
+            chat.id,
+          ),
+        );
+
         await expect(
           activity.forChats(employee.id, [chat]),
         ).resolves.toMatchObject([
@@ -362,6 +437,25 @@ it("excludes private order support from employee unread counts and read receipts
         await expect(
           activity.markRead({ subjectId: owner.id, ...supportMarker }),
         ).resolves.toMatchObject({ unreadCount: 0, chatUnreadCount: 1 });
+        // A bounded link lookup must never leave the tail of a long thread
+        // outside consistency coverage.
+        const many = await tx
+          .insert(Message)
+          .values(
+            Array.from({ length: CONSISTENCY_MAX_DEPENDENCIES }, () => ({
+              description: "Long discussion",
+            })),
+          )
+          .returning({ id: Message.id });
+        await tx
+          .insert(ThreadMessage)
+          .values(
+            many.map(({ id }) => ({ threadId: discussion.id, messageId: id })),
+          );
+        const long = await activityKeys([discussion.id]);
+        for (const table of [Message, ProfileMessage, MessageFile]) {
+          expect(long).toContain(resourceIdentity(table) + "|*|0");
+        }
         throw rollback;
       }),
     ),

@@ -81,7 +81,11 @@ function fixture() {
       publishedReceipts: jest.fn().mockResolvedValue([]),
       profileKnowledgeResult: jest.fn(),
     },
-    protectedFile: { hasGrant: jest.fn().mockResolvedValue(true) },
+    protectedContent: { hasGrant: jest.fn().mockResolvedValue(true) },
+    placedOrderSupport: {
+      existing: jest.fn().mockResolvedValue(undefined),
+      canOpen: jest.fn().mockResolvedValue(false),
+    },
     customerWork: {
       discussionForOrder: jest.fn().mockResolvedValue({
         taskId: "private",
@@ -274,7 +278,7 @@ describe("Customer order details", () => {
     expect(result.get("order")?.deliveredResult).toEqual(delivery);
     const path =
       "/api/rbac/subjects/subject/ecommerce-module/orders/order/work/artifacts/receipt";
-    expect(service.protectedFile.hasGrant).toHaveBeenCalledWith(
+    expect(service.protectedContent.hasGrant).toHaveBeenCalledWith(
       subjectId,
       path,
       "GET",
@@ -287,7 +291,7 @@ describe("Customer order details", () => {
       total: { amount: 25, symbol: "₽", precision: 2 },
       receipts: [{ id: "receipt", path }],
     });
-    service.protectedFile.hasGrant.mockResolvedValue(false);
+    service.protectedContent.hasGrant.mockResolvedValue(false);
     const revoked = await reader.execute({
       subjectId,
       ownedHistoryOrderIds: ["order"],

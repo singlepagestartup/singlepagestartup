@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: wallet settlement and receipts.
+ * Given: an order includes charges from one or more providers.
+ * When: the buyer pays or retries and a seller opens the receipt.
+ * Then: each fee is charged once and the seller sees only its own payouts.
+ */
 import { WalletSettlement } from "./wallet-settlement";
 import type { Service as Order } from "./index";
 
@@ -47,13 +53,12 @@ it("matches a purchased fee to its order line and charges the buyer once", async
         find: async () => [],
         offerSelection: () => ({ offerId: "goods-offer" }),
       },
-      product: { findById: async () => ({ type: "one_off" }) },
       storeService: async () => ({
         findById: async () => ({ adminTitle: "Store" }),
       }),
       storesToProducts: {
-        findById: async () => ({ storeId: "seller" }),
         quote: async () => ({
+          storeId: "seller",
           amount: "102",
           version: "goods-version",
           expiresAt,

@@ -57,12 +57,13 @@ export function Component(props: IComponentPropsExtended) {
             }}
           >
             {({ data }) => {
-              return data?.map((entity, index) => {
+              return data?.map((entity) => {
                 return (
                   <WidgetsToButtonsArrays
-                    key={index}
+                    key={entity.id}
                     isServer={props.isServer}
                     variant={entity.variant as any}
+                    dataSource="props"
                     data={entity}
                     language={props.language}
                   />
@@ -92,12 +93,13 @@ export function Component(props: IComponentPropsExtended) {
             }}
           >
             {({ data }) => {
-              return data?.map((entity, index) => {
+              return data?.map((entity) => {
                 return (
                   <WidgetsToFileStorageFiles
-                    key={index}
+                    key={entity.id}
                     isServer={props.isServer}
                     variant={entity.variant as any}
+                    dataSource="props"
                     data={entity}
                     language={props.language}
                   />
@@ -126,12 +128,13 @@ export function Component(props: IComponentPropsExtended) {
             }}
           >
             {({ data }) => {
-              return data?.map((entity, index) => {
+              return data?.map((entity) => {
                 return (
                   <WidgetsToSliders
-                    key={index}
+                    key={entity.id}
                     isServer={props.isServer}
                     variant={entity.variant as any}
+                    dataSource="props"
                     data={entity}
                     language={props.language}
                   />
@@ -160,12 +163,13 @@ export function Component(props: IComponentPropsExtended) {
             }}
           >
             {({ data }) => {
-              return data?.map((entity, index) => {
+              return data?.map((entity) => {
                 return (
                   <WidgetsToFeatures
-                    key={index}
+                    key={entity.id}
                     isServer={props.isServer}
                     variant={entity.variant as any}
+                    dataSource="props"
                     data={entity}
                     language={props.language}
                   />

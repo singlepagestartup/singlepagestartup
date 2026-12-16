@@ -14,7 +14,8 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/social/profiles-to-ecommerce-module-products";
-export const variants = ["default", "hidden"];
+export const publicationProductVariant = "publication";
+export const variants = ["default", "hidden", publicationProductVariant];
 export const query = {};
 export const options = {
   next: {

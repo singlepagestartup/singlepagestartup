@@ -11,6 +11,7 @@
  */
 
 import { act } from "react";
+import { screen } from "@testing-library/react";
 import { createRoot, Root } from "react-dom/client";
 import { Component } from "./Component";
 
@@ -76,8 +77,11 @@ jest.mock("./slide", () => createOverviewEntryMock("website-builder", "slide"));
 jest.mock("./slider", () =>
   createOverviewEntryMock("website-builder", "slider"),
 );
-jest.mock("./widget", () =>
-  createOverviewEntryMock("website-builder", "widget"),
+jest.mock("@sps/website-builder/models/widget/frontend/component", () =>
+  createModelComponentMock("widget"),
+);
+jest.mock("./widget/admin-v2-form", () =>
+  createModelComponentMock("widget-form"),
 );
 jest.mock("./button/admin-v2-form", () =>
   createModelComponentMock("button-form"),
@@ -160,6 +164,22 @@ describe("GIVEN: website-builder admin-v2 overview is mounted", () => {
     expect(queryByTestId(container, "table:buttons-array")).not.toBeNull();
     expect(queryByTestId(container, "table:button")).toBeNull();
     expect(queryByTestIdPrefix(container, "card:")).toBeNull();
+  });
+
+  test("uses one widget table for every variant on the localized route", () => {
+    act(() => {
+      root.render(
+        <Component
+          language="ru"
+          isServer={false}
+          url="/ru/admin/website-builder/widget"
+        />,
+      );
+    });
+
+    expect(queryByTestId(container, "table:widget")).not.toBeNull();
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
+    expect(screen.getAllByTestId("table:widget")).toHaveLength(1);
   });
 
   /**

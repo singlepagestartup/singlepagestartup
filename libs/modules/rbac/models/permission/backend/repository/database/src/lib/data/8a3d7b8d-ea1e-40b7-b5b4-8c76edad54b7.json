@@ -1,0 +1,9 @@
+{
+  "id": "8a3d7b8d-ea1e-40b7-b5b4-8c76edad54b7",
+  "createdAt": "2026-12-14T19:53:15.346Z",
+  "updatedAt": "2026-12-14T19:53:15.346Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/blog-module/publications"
+}

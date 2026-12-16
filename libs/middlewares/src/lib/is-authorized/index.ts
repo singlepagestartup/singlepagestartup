@@ -8,6 +8,11 @@ import {
   RouteMatcher,
   createMemoryCache,
 } from "@sps/shared-utils";
+import {
+  consistencyContext,
+  isRecordRoute,
+  isRecordCollection,
+} from "@sps/shared-backend-api";
 import { Context, MiddlewareHandler } from "hono";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { decode } from "hono/jwt";
@@ -27,6 +32,9 @@ export type IMiddlewareGeneric = unknown;
  */
 export interface IMiddlewareOptions {
   allowedRoutes?: IRouteRule[];
+  dispatchAuthorizationRequest?: Parameters<
+    typeof subjectApi.authenticationIsAuthorized
+  >[0]["request"];
 }
 
 const inFlight = new Map<string, Promise<void>>();
@@ -35,7 +43,7 @@ const cache = createMemoryCache({ ttlMs: 30_000, maxSize: 5000 });
 export class Middleware {
   private allowedRoutesMatcher: RouteMatcher;
 
-  constructor(options?: IMiddlewareOptions) {
+  constructor(private readonly options?: IMiddlewareOptions) {
     this.allowedRoutesMatcher = createAllowedRoutesMatcher(
       options?.allowedRoutes,
     );
@@ -51,16 +59,17 @@ export class Middleware {
 
       const reqMethod = c.req.method.toUpperCase();
       const reqPath = c.req.path.toLowerCase();
+      const detail = isRecordRoute(reqPath);
+      const cacheable = !detail && !isRecordCollection(reqPath);
+      if (!cacheable) {
+        c.header("Cache-Control", "private, no-store");
+      }
       const secretKey = readRbacSecret(c);
       const token = authorization(c);
 
       if (secretKey && secretKey === RBAC_SECRET_KEY) {
-        /**
-         * Marks the operator caller so the REST boundary skips a model's
-         * `outputSchema` stripping (issue #270): the framework's own login,
-         * OAuth linking and wallet login read identity secret columns back
-         * over loopback HTTP with this key.
-         */
+        // A server-verified credential is scoped to this request only.
+        c.header("Cache-Control", "private, no-store");
         c.set(RBAC_PRIVILEGED_CONTEXT_KEY, true);
 
         return next();
@@ -80,20 +89,24 @@ export class Middleware {
 
         const cacheKey = `${reqMethod}:${reqPath}:${token || ""}:${secretKey || ""}`;
         if (
+          cacheable &&
           (await cache.getAsync<boolean>(cacheKey)) &&
           !this.isAuthorizationInvalidated(token)
         ) {
           return proceed();
         }
 
-        const existing = undefined;
+        const existing = cacheable ? inFlight.get(cacheKey) : undefined;
         if (existing) {
           await existing;
-          cache.set(cacheKey, true);
+          if (cacheable) cache.set(cacheKey, true);
         } else {
           const promise = (async () => {
             try {
-              await subjectApi.authenticationIsAuthorized({
+              const decision = await subjectApi.authenticationIsAuthorized({
+                request: cacheable
+                  ? undefined
+                  : this.options?.dispatchAuthorizationRequest,
                 params: {
                   permission: {
                     route: reqPath,
@@ -103,14 +116,33 @@ export class Middleware {
                 },
                 options: { headers },
               });
+              if (decision?.ok !== true) {
+                throw new Error(
+                  "Permission error. Missing authorization decision",
+                );
+              }
+              // Only the mounted Subject decision may opt a record into the API cache.
+              if (
+                !cacheable &&
+                reqMethod === "GET" &&
+                decision.public === true
+              ) {
+                const context = consistencyContext.getStore();
+                if (detail) {
+                  if (context) context.publicRecord = true;
+                  c.header("Cache-Control", "no-cache");
+                } else if (context) {
+                  context.publicCollection = "authorized";
+                }
+              }
             } finally {
-              inFlight.delete(cacheKey);
+              if (cacheable) inFlight.delete(cacheKey);
             }
           })();
 
-          inFlight.set(cacheKey, promise);
+          if (cacheable) inFlight.set(cacheKey, promise);
           await promise;
-          cache.set(cacheKey, true);
+          if (cacheable) cache.set(cacheKey, true);
         }
       } catch (error: any) {
         const { status, message, details } = getHttpErrorType(error);

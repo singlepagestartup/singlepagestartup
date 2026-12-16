@@ -1,3 +1,4 @@
+import { isSupportedOrderInterval } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/subscription-period/utils";
 import type { CRUDService } from "@sps/shared-backend-api";
 import type { Table } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import type { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";
@@ -230,3 +231,25 @@ export class Service {
   }
 }
 export type IOfferCatalog = Awaited<ReturnType<Service["catalog"]>>;
+
+export function productSubscriptionInterval(
+  catalog: IOfferCatalog,
+  productId: string,
+) {
+  const values = new Set<string>();
+  for (const attribute of catalog.productAttributes.get(productId) ?? []) {
+    if (attribute.type !== "interval") {
+      continue;
+    }
+    const english = attribute.text ?? attribute.localizedText?.en;
+    const value = english?.trim() || attribute.localizedText?.ru?.trim();
+    if (value) {
+      values.add(value);
+    }
+  }
+  const [interval] = values;
+  if (values.size === 1 && isSupportedOrderInterval(interval)) {
+    return interval;
+  }
+  return undefined;
+}

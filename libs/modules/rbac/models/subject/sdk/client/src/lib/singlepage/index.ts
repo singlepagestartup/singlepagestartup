@@ -1,4 +1,5 @@
 "use client";
+import * as authorPublications from "./blog-module/publications";
 import {
   customerWork,
   customerWorkAvailability,
@@ -16,6 +17,8 @@ import {
   protectedFileContent,
   protectedFileContentHeaders,
 } from "./protected-file";
+import { privateMediaDownload, privateMediaMetadata } from "./private-media";
+export { privateMediaPath, type TPrivateMediaTarget } from "./private-media";
 import { queueWorkKnowledgeIndex } from "./work-knowledge-index";
 import { orderWork } from "./ecommerce-module/order/work";
 import { crmWorkspace } from "./crm-module/workspace";
@@ -45,6 +48,15 @@ import {
   type IProps as IBlogModuleArticleCreateProps,
   type IResult as IBlogModuleArticleCreateResult,
 } from "./blog-module/article/create";
+import { blogArticleWidgetContent } from "./blog-module/article/widget-content";
+import {
+  privateFiles as blogArticlePrivateFiles,
+  changePrivateFile as blogArticlePrivateFileChange,
+  type IProps as IBlogArticlePrivateFilesProps,
+  type IResult as IBlogArticlePrivateFilesResult,
+  type IChangeProps as IBlogArticlePrivateFileChangeProps,
+  type IChangeResult as IBlogArticlePrivateFileChangeResult,
+} from "./blog-module/article/private-files";
 import {
   request as identityChangeEmailRequest,
   verify as identityChangeEmailVerify,
@@ -182,6 +194,11 @@ import {
   type IProps as IEcommerceModuleOrderRepeatProps,
   type IResult as IEcommerceModuleOrderRepeatResult,
 } from "./ecommerce-module/order/repeat";
+import {
+  action as ecommerceModuleOrderSupport,
+  type IProps as IEcommerceModuleOrderSupportProps,
+  type IResult as IEcommerceModuleOrderSupportResult,
+} from "./ecommerce-module/order/support";
 import {
   action as ecommerceModuleOrderCreate,
   type IProps as IEcommerceModuleOrderCreateProps,
@@ -506,6 +523,8 @@ export type IProps = {
   IEcommerceModuleOfferCreateProps: IEcommerceModuleOfferCreateProps;
   IEcommerceModuleCatalogAttributeSetProps: IEcommerceModuleCatalogAttributeSetProps;
   IBlogModuleArticleCreateProps: IBlogModuleArticleCreateProps;
+  IBlogArticlePrivateFilesProps: IBlogArticlePrivateFilesProps;
+  IBlogArticlePrivateFileChangeProps: IBlogArticlePrivateFileChangeProps;
   IBillingModuleBalanceProps: IBillingModuleBalanceProps;
   ISocialModuleProfileFindByIdAvatarFindProps: ISocialModuleProfileFindByIdAvatarFindProps;
   ISocialModuleProfileFindByIdAvatarUpdateProps: ISocialModuleProfileFindByIdAvatarUpdateProps;
@@ -536,6 +555,7 @@ export type IProps = {
   IEcommerceModuleOrderCreateProps: IEcommerceModuleOrderCreateProps;
   IEcommerceModuleOrderSelectionProps: IEcommerceModuleOrderSelectionProps;
   IEcommerceModuleOrderRepeatProps: IEcommerceModuleOrderRepeatProps;
+  IEcommerceModuleOrderSupportProps: IEcommerceModuleOrderSupportProps;
   IEcommerceModuleOrderUpdateProps: IEcommerceModuleOrderUpdateProps;
   IEcommerceModuleOrderCheckoutProps: IEcommerceModuleOrderCheckoutProps;
   IEcommerceModuleOrderDeleteProps: IEcommerceModuleOrderDeleteProps;
@@ -600,6 +620,8 @@ export type IResult = {
   IPermissionDefaultsResult: IPermissionDefaultsResult;
   IHostCacheRevalidateResult: IHostCacheRevalidateResult;
   IBlogModuleArticleCreateResult: IBlogModuleArticleCreateResult;
+  IBlogArticlePrivateFilesResult: IBlogArticlePrivateFilesResult;
+  IBlogArticlePrivateFileChangeResult: IBlogArticlePrivateFileChangeResult;
   IBillingModuleBalanceResult: IBillingModuleBalanceResult;
   ISocialModuleProfileFindByIdAvatarFindResult: ISocialModuleProfileFindByIdAvatarFindResult;
   ISocialModuleProfileFindByIdAvatarUpdateResult: ISocialModuleProfileFindByIdAvatarUpdateResult;
@@ -630,6 +652,7 @@ export type IResult = {
   IEcommerceModuleOrderCreateResult: IEcommerceModuleOrderCreateResult;
   IEcommerceModuleOrderSelectionResult: IEcommerceModuleOrderSelectionResult;
   IEcommerceModuleOrderRepeatResult: IEcommerceModuleOrderRepeatResult;
+  IEcommerceModuleOrderSupportResult: IEcommerceModuleOrderSupportResult;
   IEcommerceModuleOrderUpdateResult: IEcommerceModuleOrderUpdateResult;
   IEcommerceModuleOrderCheckoutResult: IEcommerceModuleOrderCheckoutResult;
   IEcommerceModuleOrderDeleteResult: IEcommerceModuleOrderDeleteResult;
@@ -691,6 +714,7 @@ export type IResult = {
 };
 
 export const api = {
+  ...authorPublications,
   customerWork,
   customerWorkAvailability,
   customerWorkForOrder,
@@ -702,6 +726,8 @@ export const api = {
   orderWork,
   protectedFileContent,
   protectedFileContentHeaders,
+  privateMediaDownload,
+  privateMediaMetadata,
   queueWorkKnowledgeIndex,
   socialModuleProfileChatCoverContent,
   crmWorkspace,
@@ -720,6 +746,9 @@ export const api = {
   permissionDefaults,
   hostCacheRevalidate,
   blogModuleArticleCreate,
+  blogArticleWidgetContent,
+  blogArticlePrivateFiles,
+  blogArticlePrivateFileChange,
   socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdFilesUpdate,
   socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdFilesFind,
   ...factory<IModel>({
@@ -754,6 +783,7 @@ export const api = {
   ecommerceModuleOrderCreate,
   ecommerceModuleOrderSelection,
   ecommerceModuleOrderRepeat,
+  ecommerceModuleOrderSupport,
   ecommerceModuleOrderUpdate,
   ecommerceModuleOrderCheckout,
   ecommerceModuleOrderDelete,

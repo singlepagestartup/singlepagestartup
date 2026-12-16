@@ -15,6 +15,8 @@ import {
 import { type IService } from "../../service";
 import { DI } from "../../di/constants";
 import type { IController } from "../interface";
+import { RBAC_PRIVILEGED_CONTEXT_KEY } from "@sps/shared-utils";
+import type { IFilter } from "../../query-builder/filters";
 
 @injectable()
 export class Controller<
@@ -24,6 +26,7 @@ export class Controller<
   httpRoutes: IController<DTO>["httpRoutes"] = [];
   telegramRoutes: IController<DTO>["telegramRoutes"];
   telegramConversations: IController<DTO>["telegramConversations"];
+  protected nonOperatorReadFilters: IFilter[] = [];
 
   constructor(@inject(DI.IService) service: IService<DTO>) {
     this.service = service;
@@ -82,17 +85,44 @@ export class Controller<
 
   public async find(c: Context, next: any): Promise<Response> {
     const handler = new FindHandler<Context, DTO>(this.service);
+    this.restrictRegistryQuery(c);
     return handler.execute(c, next);
   }
 
   public async count(c: Context, next: any): Promise<Response> {
     const handler = new CountHandler<Context, DTO>(this.service);
+    this.restrictRegistryQuery(c);
     return handler.execute(c, next);
   }
 
   public async findById(c: Context, next: any): Promise<Response> {
     const handler = new FindByIdHandler<Context, DTO>(this.service);
-    return handler.execute(c, next);
+    return handler.execute(c, next, this.registryReadFilters(c));
+  }
+
+  private registryReadFilters(c: Context) {
+    if (
+      this.nonOperatorReadFilters.length &&
+      !c.get(RBAC_PRIVILEGED_CONTEXT_KEY)
+    ) {
+      return this.nonOperatorReadFilters;
+    }
+    return [];
+  }
+
+  private restrictRegistryQuery(c: Context) {
+    const required = this.registryReadFilters(c);
+    if (!required.length) {
+      return;
+    }
+    const query = c.get("parsedQuery");
+    c.set("parsedQuery", {
+      ...query,
+      filters: {
+        ...query?.filters,
+        and: [...(query?.filters?.and ?? []), ...required],
+      },
+    });
   }
 
   public async create(c: Context, next: any): Promise<Response> {

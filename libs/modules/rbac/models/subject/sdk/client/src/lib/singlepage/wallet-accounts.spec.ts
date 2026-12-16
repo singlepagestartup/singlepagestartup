@@ -72,3 +72,17 @@ it("refreshes the initiating subject's store wallet read on return after confirm
     expect.objectContaining({ id: "owner", data }),
   );
 });
+
+it("reconciles the initiating subject's order readers after stopping renewal", async () => {
+  const own = ["/api/rbac/subjects/owner/ecommerce-module/orders", "details"];
+  const other = ["/api/rbac/subjects/other/ecommerce-module/orders", "details"];
+  queryClient.setQueryData(own, [{ id: "order" }]);
+  queryClient.setQueryData(other, [{ id: "order" }]);
+  request.mockResolvedValueOnce({ orderId: "order" });
+  await walletCommand({
+    id: "owner",
+    data: { operation: "cancelSubscriptionRenewal", orderId: "order" },
+  });
+  expect(queryClient.getQueryState(own)?.isInvalidated).toBe(true);
+  expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
+});

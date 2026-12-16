@@ -42,6 +42,8 @@ import {
   PAYSELECTION_INT_WEBHOOK_URL,
   NEXT_PUBLIC_HOST_SERVICE_URL,
   ALLOWED_BILLING_SERVICE_PROVIDERS,
+  currencyPrecision,
+  type ICurrencyPrecisionInput,
 } from "@sps/shared-utils";
 import { api as invoiceApi } from "@sps/billing/models/invoice/sdk/server";
 import { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
@@ -59,10 +61,14 @@ import {
   parseExactMonetaryAmount,
   providerMinorUnits,
 } from "@sps/backend-utils";
-import {
-  currencyPrecision,
-  type ICurrencyPrecisionInput,
-} from "@sps/shared-utils";
+
+interface IWalletDocumentProps {
+  amount: string;
+  currencyId: string;
+  invoiceId?: string;
+  interval?: string;
+  subscriptionSnapshot?: Record<string, unknown>;
+}
 
 interface IStripeInvoiceProps {
   paymentIntentId: string;
@@ -186,6 +192,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return props.provider === "stripe";
   }
 
+  /** Whether opening the next invoice settles it without another buyer action. */
+  settlesRenewalOnCheckout(props: { provider: string }): boolean {
+    return props.provider === "dummy";
+  }
+
   protected get settlement() {
     return new Settlement({ repository: this.repository, service: this });
   }
@@ -240,20 +251,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       : this.module.invoice.create({ data });
   }
 
-  async prepareWalletPayment(props: {
-    amount: string;
-    currencyId: string;
-    invoiceId?: string;
-  }) {
+  async prepareWalletPayment(props: IWalletDocumentProps) {
     const { intent } = await this.prepareWalletDocuments(props);
     return intent;
   }
 
-  private async prepareWalletDocuments(props: {
-    amount: string;
-    currencyId: string;
-    invoiceId?: string;
-  }) {
+  private async prepareWalletDocuments(props: IWalletDocumentProps) {
     if (!consistencyContext.getStore()?.database) {
       throw new Error(
         "Conflict error. Preparing wallet payment requires an owner transaction",

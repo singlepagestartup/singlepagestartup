@@ -36,9 +36,16 @@ const pureEntries = new Map([
     "@sps/shared-ui-shadcn/select/primitives",
     "libs/shared/ui/shadcn/src/lib/select/primitives.tsx",
   ],
+  [
+    "@sps/shared-ui-shadcn/select/SearchMultiSelect",
+    "libs/shared/ui/shadcn/src/lib/select/SearchMultiSelect.tsx",
+  ],
   ...[
+    "badge",
     "button",
     "checkbox",
+    "command",
+    "dialog",
     "dropdown-menu",
     "formula-editor",
     "input",
@@ -90,12 +97,14 @@ export function isPureStudioUtilityFile(root: string, file: string): boolean {
 export function isPureStudioExternal(specifier: string): boolean {
   return [
     "@radix-ui/react-checkbox",
+    "@radix-ui/react-dialog",
     "@radix-ui/react-select",
     "@radix-ui/react-dropdown-menu",
     "@radix-ui/react-popover",
     "@radix-ui/react-slot",
     "class-variance-authority",
     "clsx",
+    "cmdk",
     "lucide-react",
     "react",
     "sonner",

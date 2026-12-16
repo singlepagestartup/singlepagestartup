@@ -11,6 +11,7 @@
  */
 
 import { act } from "react";
+import { RecordCreationProvider } from "@sps/shared-frontend-client-api";
 import { Component } from "./ClientComponent";
 import {
   cleanupHarness,
@@ -33,6 +34,35 @@ describe("GIVEN: admin-v2 form client UI component", () => {
 
   afterEach(() => {
     cleanupHarness(harness);
+  });
+
+  it("defaults the public GET to on, allows opting out and hides the choice when editing", () => {
+    const form = { handleSubmit: jest.fn() } as any;
+    const render = (id?: string) =>
+      renderInHarness(
+        harness,
+        <RecordCreationProvider route="/api/test/items">
+          <Component
+            language="ru"
+            variant="admin-v2-form"
+            isServer={false}
+            id={id}
+            form={form}
+            onSubmit={jest.fn()}
+          />
+        </RecordCreationProvider>,
+      );
+    render();
+    const checkbox = harness.container.querySelector<HTMLInputElement>(
+      "input[name=publicRead]",
+    )!;
+    expect(checkbox.checked).toBe(true);
+    act(() => checkbox.click());
+    expect(checkbox.checked).toBe(false);
+    render("record");
+    expect(
+      harness.container.querySelector("input[name=publicRead]"),
+    ).toBeNull();
   });
 
   it("WHEN rendered in create mode THEN title is formatted as create action", () => {

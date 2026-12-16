@@ -18,6 +18,12 @@ export function Component(props: IComponentPropsExtended) {
       {price.amount !== undefined ? (
         <p className="font-semibold tabular-nums">
           {price.amount} {price.currencySymbol}
+          {price.intervalLabel && (
+            <>
+              {" "}
+              <span className="text-sm font-normal">{price.intervalLabel}</span>
+            </>
+          )}
         </p>
       ) : (
         <p className="text-sm text-muted-foreground">

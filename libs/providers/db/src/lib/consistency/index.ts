@@ -47,11 +47,9 @@ export class ConsistencyStore {
     if (!keys.length) return {};
     const rows =
       await connection`SELECT key,version::text AS version FROM sps_consistency.generation WHERE key = ANY(${keys}::text[])`;
+    const versions = new Map(rows.map((row) => [row.key, String(row.version)]));
     return Object.fromEntries(
-      keys.map((key) => [
-        key,
-        String(rows.find((row) => row.key === key)?.version || "0"),
-      ]),
+      keys.map((key) => [key, versions.get(key) ?? "0"]),
     );
   }
 
@@ -93,11 +91,12 @@ export class ConsistencyStore {
   async register(props: {
     auth: string;
     identity: string;
+    status?: Pick<IConsistencyMetadata, "epoch" | "cursor">;
     dependencies: Record<string, string>;
     tags?: string[];
     collections?: Record<string, string>;
   }): Promise<IConsistencyMetadata> {
-    const status = await this.status();
+    const status = props.status ?? (await this.status());
     const candidate = randomUUID() + randomUUID().replaceAll("-", "");
     const expires = new Date(Date.now() + CONSISTENCY_LEASE_MS);
     const sorted = (values: Record<string, string>) =>

@@ -1,5 +1,16 @@
 import type { IComponentPropsExtended } from "./interface";
-import { Component as ClientComponent } from "./ClientComponent";
+
 export function Component(props: IComponentPropsExtended) {
-  return <ClientComponent {...props} isServer={false} />;
+  const ru = props.language === "ru";
+  return (
+    <>
+      {props.widgets}
+      {props.loading && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {ru ? "Проверяем доступ…" : "Checking access…"}
+        </p>
+      )}
+      {props.files}
+    </>
+  );
 }

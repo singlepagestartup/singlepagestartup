@@ -1,5 +1,6 @@
 import { ContainerModule } from "inversify";
 import {
+  configureRecordAccess,
   createAppBootstrap,
   DI,
   ExceptionFilter,
@@ -126,7 +127,7 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
     container
       .bind<EcommerceCatalog>(SubjectDI.IEcommerceCatalogService)
       .toDynamicValue(({ get }) => {
-        const { billing, ecommerce } = modules;
+        const { billing, ecommerce, social } = modules;
         return new EcommerceCatalog({
           repository: get<Repository>(DI.IRepository),
           entities: {
@@ -181,6 +182,9 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
             get "subjects-to-ecommerce-module-products"() {
               return module.subjectsToEcommerceModuleProducts;
             },
+            get "profiles-to-ecommerce-module-products"() {
+              return social.profilesToEcommerceModuleProducts;
+            },
           } as unknown as ICatalogDependencies["entities"],
           isAdmin: async (subjectId) => {
             const roles = await module.role.find({
@@ -217,3 +221,9 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
 );
 
 export const { bootstrap, createService } = serviceBootstrap;
+
+export function configureSubjectRecordAccess(assembly: IAppAssembly) {
+  const subject = createService(assembly);
+  configureRecordAccess(subject.recordAccess, assembly);
+  return subject;
+}

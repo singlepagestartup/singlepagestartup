@@ -10,8 +10,18 @@ import type {
   IPageContentResult,
 } from "@sps/shared-frontend-api";
 import { internationalization } from "@sps/shared-configuration";
+import { consistencyContext } from "@sps/shared-backend-api";
 import { contentModules } from "@sps/host/backend/app/api/src/lib/content-modules";
-import { resolveSeoRoute, type IRouteParams } from "@sps/shared-utils";
+import {
+  CONSISTENCY_LEASE_MS,
+  createMemoryCache,
+  HTTP_CACHE_MAX_ENTRY_BYTES,
+  MIDDLEWARE_HTTP_CACHE,
+  PUBLIC_READ_CACHE_MAX_SIZE,
+  PUBLIC_READ_CACHE_TTL_MS,
+  resolveSeoRoute,
+  type IRouteParams,
+} from "@sps/shared-utils";
 import type { IResolvedPage } from "@sps/host/models/page/sdk/model";
 
 const pageSource = "host/models/page";
@@ -30,6 +40,11 @@ export class Service {
   private policy?: IContentPolicy;
   private mountedModules?: ReadonlySet<string>;
   private moduleOverrides?: Readonly<Record<string, IContentModule>>;
+  private readonly readerIds = new WeakMap<object, number>();
+  private nextReader = 0;
+  private readonly pending = new Map<string, Promise<void>>();
+  private readonly cacheOptions = this.createReadCacheOptions();
+  private readonly reads = createMemoryCache(this.cacheOptions);
 
   constructor(private readonly pages: IPageReader) {}
 
@@ -45,6 +60,7 @@ export class Service {
         { ...this.registries, ...registries },
         modules,
       );
+      this.reads.clear();
       this.mountedModules = modules;
       this.moduleOverrides = registries;
     }
@@ -64,6 +80,89 @@ export class Service {
     return { pages: 1024, ...defaultContentLimits };
   }
 
+  protected createReadCacheOptions() {
+    return {
+      enabled: MIDDLEWARE_HTTP_CACHE === "true" && PUBLIC_READ_CACHE_TTL_MS > 0,
+      ttlMs: CONSISTENCY_LEASE_MS,
+      maxSize: Math.min(PUBLIC_READ_CACHE_MAX_SIZE, 512),
+      maxBytes: Math.min(HTTP_CACHE_MAX_ENTRY_BYTES, 64 * 1024),
+    };
+  }
+
+  // A document can exceed the Consistency dependency budget even though
+  // every SDK page has a complete, independently verifiable snapshot.
+  private readonly guestRead = async <T>(
+    reader: object,
+    params: unknown,
+    load: () => Promise<T>,
+    complete: (result: T) => boolean,
+  ): Promise<T> => {
+    const parent = consistencyContext.getStore();
+    if (
+      !this.cacheOptions.enabled ||
+      !parent ||
+      parent.database ||
+      !parent.isCurrent?.()
+    ) {
+      return load();
+    }
+    let id = this.readerIds.get(reader);
+    if (id === undefined) {
+      id = this.nextReader++;
+      this.readerIds.set(reader, id);
+    }
+    const key = JSON.stringify([id, params]);
+    const saved = await this.reads.getAsync<T>(key);
+    if (saved !== undefined) {
+      return structuredClone(saved);
+    }
+    const pending = this.pending.get(key);
+    if (pending) {
+      // Share the wait only. Each caller validates and records its own read.
+      await pending;
+      const shared = await this.reads.getAsync<T>(key);
+      return shared === undefined ? load() : structuredClone(shared);
+    }
+    const scope = {
+      isCovered: parent.isCovered,
+      isCurrent: parent.isCurrent,
+      dependencies: new Map<string, string>(),
+      resources: new Set<string>(),
+      complete: true,
+    };
+    const request = consistencyContext.run(scope, async () => {
+      const value = await load();
+      if (
+        scope.complete &&
+        scope.dependencies.size &&
+        scope.isCurrent?.() &&
+        complete(value) &&
+        Buffer.byteLength(JSON.stringify(value)) <= this.cacheOptions.maxBytes
+      ) {
+        this.reads.set(key, value);
+      }
+      return value;
+    });
+    this.pending.set(
+      key,
+      request.then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
+    try {
+      const result = await request;
+      // Replay the captured dependencies into the caller, including on a miss.
+      if (result === undefined || this.reads.get(key) !== result) {
+        parent.complete = false;
+        return result;
+      }
+      return structuredClone(result);
+    } finally {
+      this.pending.delete(key);
+    }
+  };
+
   async resolve(url: string): Promise<IPageContentResult> {
     const policy = this.effectivePolicy;
     const route = resolveSeoRoute(
@@ -77,6 +176,7 @@ export class Service {
       limits,
       route.pathname,
       route.language,
+      this.guestRead,
     );
     const resolved = await this.pages.findByUrl({
       url: route.pathname,

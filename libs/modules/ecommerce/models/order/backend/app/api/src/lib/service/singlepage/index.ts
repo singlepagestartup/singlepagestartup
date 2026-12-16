@@ -573,6 +573,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       paymentIntent: this.paymentIntent,
       paymentIntentsToInvoices: this.modules.billing.paymentIntentsToInvoices,
       invoice: this.modules.billing.invoice,
+      paidWalletPurchase: (orderId, invoiceId) =>
+        this.walletSettlement.paidPurchase(orderId, invoiceId),
     }).execute(props);
   }
 

@@ -10,13 +10,7 @@ interface IRead<T> {
   find(props?: FindServiceProps): Promise<T[]>;
 }
 export interface IDependencies {
-  permission: IRead<IModel> & {
-    isSensitiveRoute(
-      route: string,
-      method: string,
-      permissionPath?: string,
-    ): Promise<boolean>;
-  };
+  permission: IRead<IModel>;
   rolesToPermissions: IRead<{ permissionId: string }>;
 }
 
@@ -80,14 +74,7 @@ export class Service {
         }
       }
       for (const permission of exact) {
-        if (
-          !bound.has(permission.id) &&
-          !(await this.dependencies.permission.isSensitiveRoute(
-            permission.path,
-            "GET",
-            permission.path,
-          ))
-        ) {
+        if (!bound.has(permission.id)) {
           ids.add(permission.path.slice(resource.length + 1));
         }
       }

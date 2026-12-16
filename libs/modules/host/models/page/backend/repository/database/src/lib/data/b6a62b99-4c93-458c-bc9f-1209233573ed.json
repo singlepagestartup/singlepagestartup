@@ -2,46 +2,46 @@
   "metadata": {
     "seo": {
       "title": {
-        "en": "Store Wallets — SinglePageStartup",
-        "ru": "Кошельки магазина — SinglePageStartup"
+        "en": "Store accounts — SinglePageStartup",
+        "ru": "Счета магазина — SinglePageStartup"
       },
       "description": {
-        "en": "View wallets linked to this store.",
-        "ru": "Кошельки, привязанные к этому магазину."
+        "en": "View store balances and manage settlement accounts.",
+        "ru": "Просмотр остатков и управление счетами магазина."
       }
     },
     "seoDisplay": {
       "twitterTitle": {
-        "en": "Store Wallets — SinglePageStartup",
-        "ru": "Кошельки магазина — SinglePageStartup"
+        "en": "Store accounts — SinglePageStartup",
+        "ru": "Счета магазина — SinglePageStartup"
       },
       "opengraphTitle": {
-        "en": "Store Wallets — SinglePageStartup",
-        "ru": "Кошельки магазина — SinglePageStartup"
+        "en": "Store accounts — SinglePageStartup",
+        "ru": "Счета магазина — SinglePageStartup"
       },
       "opengraphLocale": {
         "en": "en_US",
         "ru": "ru_RU"
       },
       "twitterDescription": {
-        "en": "View wallets linked to this store.",
-        "ru": "Кошельки, привязанные к этому магазину."
+        "en": "View store balances and manage settlement accounts.",
+        "ru": "Просмотр остатков и управление счетами магазина."
       },
       "opengraphDescription": {
-        "en": "View wallets linked to this store.",
-        "ru": "Кошельки, привязанные к этому магазину."
+        "en": "View store balances and manage settlement accounts.",
+        "ru": "Просмотр остатков и управление счетами магазина."
       }
     }
   },
   "id": "b6a62b99-4c93-458c-bc9f-1209233573ed",
-  "title": "Store Wallets",
+  "title": "Store Accounts",
   "url": "/ecommerce/stores/[ecommerce.stores.slug]/wallets",
   "slug": "store-wallets",
-  "description": "View wallets linked to this store.",
+  "description": "View store balances and manage settlement accounts.",
   "createdAt": "2026-12-04T00:54:44.341Z",
-  "updatedAt": "2026-12-04T00:54:44.341Z",
+  "updatedAt": "2026-12-14T18:36:21.028Z",
   "variant": "noindex",
   "className": null,
   "language": "en",
-  "adminTitle": "Store Wallets"
+  "adminTitle": "Store Accounts"
 }

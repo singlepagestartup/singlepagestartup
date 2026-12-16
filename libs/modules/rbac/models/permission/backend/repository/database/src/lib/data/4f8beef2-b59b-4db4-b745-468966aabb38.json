@@ -1,0 +1,9 @@
+{
+  "id": "4f8beef2-b59b-4db4-b745-468966aabb38",
+  "createdAt": "2026-12-14T19:53:15.401Z",
+  "updatedAt": "2026-12-14T19:53:15.401Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "PATCH",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/publications/[blog.articles.id]"
+}

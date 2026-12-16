@@ -2,6 +2,23 @@ import { Context } from "hono";
 import { RBAC_PRIVILEGED_CONTEXT_KEY } from "@sps/shared-utils";
 import { type IService } from "../service";
 
+/** A collection identifies records. Only the exact detail route returns their contents. */
+export function recordCollectionMetadata(
+  rows: readonly Record<string, unknown>[],
+  relation = false,
+) {
+  return {
+    metadataOnly: true,
+    data: rows.map(({ id, createdAt, updatedAt, slug, orderIndex }) => ({
+      id,
+      createdAt,
+      updatedAt,
+      slug,
+      ...(relation ? { orderIndex } : {}),
+    })),
+  };
+}
+
 /** Applies the public wire shape before an entity leaves a route. */
 export function applyOutputSchema<DTO>(props: {
   c: Context;

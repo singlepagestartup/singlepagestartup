@@ -1,0 +1,71 @@
+import { TipTap } from "@sps/shared-ui-shadcn";
+import { cn } from "@sps/shared-frontend-client-utils";
+import { MaterialView } from "./ClientComponent";
+import {
+  variant,
+  type IComponentPropsExtended,
+  type IPublicationSectionProps,
+} from "./interface";
+
+export function Component({
+  data,
+  language,
+  className,
+  material,
+  media,
+}: IComponentPropsExtended) {
+  const locale =
+    [language, "en", "ru"].find((code) => data.description?.[code]) ??
+    [language, "en", "ru"].find((code) => data.title?.[code]) ??
+    language;
+  return (
+    <PublicationSection
+      language={language}
+      id={data.id}
+      title={data.title?.[locale]}
+      subtitle={data.subtitle?.[locale]}
+      description={data.description?.[locale]}
+      className={cn(data.className, className)}
+      material={material}
+      media={media}
+    />
+  );
+}
+
+/** The live reader and an unpublished draft share layout, typography and controls. */
+export function PublicationSection(props: IPublicationSectionProps) {
+  if (!props.title && !props.description && !props.material && !props.subtitle)
+    return null;
+  return (
+    <section
+      data-module="website-builder"
+      data-model="widget"
+      data-id={props.id}
+      data-variant={variant}
+      className={cn(
+        "@container min-w-0 space-y-5 break-words [overflow-wrap:anywhere]",
+        props.className,
+      )}
+    >
+      {props.title && (
+        <h2 className="text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">
+          {props.title}
+        </h2>
+      )}
+      {props.subtitle && (
+        <TipTap value={props.subtitle} className="text-muted-foreground" />
+      )}
+      {props.description && (
+        <TipTap value={props.description} className="text-lg leading-8" />
+      )}
+      {props.material && (
+        <MaterialView
+          language={props.language}
+          material={props.material}
+          media={props.media}
+          preview={props.preview}
+        />
+      )}
+    </section>
+  );
+}

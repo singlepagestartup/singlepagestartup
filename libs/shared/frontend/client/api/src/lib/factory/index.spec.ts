@@ -9,6 +9,13 @@
 
 import { QueryClient, useMutation } from "@tanstack/react-query";
 import { factory } from "./index";
+import { useRecordCreation } from "../provider/record-creation";
+import { mutation as createMutation } from "./mutations/create";
+
+jest.mock("../provider/record-creation", () => ({
+  useRecordCreation: jest.fn(() => null),
+}));
+jest.mock("./mutations/create", () => ({ mutation: jest.fn() }));
 
 jest.mock("react", () => {
   const actual = jest.requireActual("react");
@@ -65,6 +72,32 @@ describe("factory mutation onSuccess merge", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
+
+  it.each([true, false])(
+    "passes publicRead=%s only to the current admin collection",
+    async (publicRead) => {
+      const send = jest.fn();
+      jest.mocked(createMutation).mockReturnValue(send);
+      const client = makeClient();
+      const api = makeApi(client);
+      const data = { name: "Test" };
+      const params = { locale: "ru" };
+      const choice = { route: ROUTE, publicRead, setPublicRead: jest.fn() };
+      jest.mocked(useRecordCreation).mockReturnValueOnce(choice);
+      await (api.create({ params }) as any).mutationFn({ data });
+      expect(send).toHaveBeenLastCalledWith({
+        data,
+        params: { ...params, publicRead },
+      });
+      jest
+        .mocked(useRecordCreation)
+        .mockReturnValueOnce({ ...choice, route: "/api/other" });
+      await (api.create() as any).mutationFn({ data });
+      expect(send).toHaveBeenLastCalledWith({ data });
+      await (api.create() as any).mutationFn({ data });
+      expect(send).toHaveBeenLastCalledWith({ data });
+    },
+  );
 
   /**
    * BDD Scenario: Create patches list cache before user onSuccess.

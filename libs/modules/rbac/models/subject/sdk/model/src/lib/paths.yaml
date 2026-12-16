@@ -2558,17 +2558,112 @@ paths:
             application/json:
               schema:
                 $ref: "../../../../../../../../../libs/modules/billing/models/payment-intent/sdk/model/src/lib/billing-payment-intent.yaml"
+  /rbac/subjects/{id}/billing-module/accounts:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          description: Authenticated Subject ID,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [rbac-subject]
+      summary: Read the Subject's wallet overview
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          {
+            description: The Subject's wallets,
+            available currencies,
+            bank offers and payment history,
+          }
+        "403": { description: The signed-in Subject must match the path }
+    post:
+      tags: [rbac-subject]
+      summary: Run a wallet account command
+      description: To open a revenue account in a settlement currency, send createStoreRevenueAccount with storeId and currencyId. Only a Store owner can run this command. Its response is the revenue assignment ID. Repeating the command while an assignment is active returns the same ID. The storeAccounts command returns the requested Store's assignments and reports whether a revenue wallet also receives revenue for another Store.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  oneOf:
+                    - type: object
+                      additionalProperties: false
+                      required: [operation, storeId, currencyId]
+                      properties:
+                        operation:
+                          { type: string, enum: [createStoreRevenueAccount] }
+                        storeId: { type: string, format: uuid }
+                        currencyId:
+                          {
+                            type: string,
+                            format: uuid,
+                            description: A settlement currency other than TOKEN,
+                          }
+                    - type: object
+                      required: [operation]
+                      properties:
+                        operation:
+                          type: string
+                          enum:
+                            [
+                              create,
+                              policy,
+                              assign,
+                              endAssignment,
+                              quote,
+                              confirm,
+                              publish,
+                              priceHistory,
+                              history,
+                              storeAccounts,
+                              storeWallets,
+                              allocate,
+                              checkoutOptions,
+                              preparePayment,
+                              pay,
+                              cancelSubscriptionRenewal,
+                              orderPayments,
+                            ]
+      responses:
+        "200": { description: Command result in the data property }
+        "400": { description: Invalid command or settlement currency }
+        "403":
+          {
+            description: The signed-in Subject must match the path and hold the required permissions,
+          }
   /rbac/subjects/{id}/provider-connections:
     parameters:
-      - { name: id, in: path, required: true, description: Authenticated administrator, schema: { type: string, format: uuid } }
+      - {
+          name: id,
+          in: path,
+          required: true,
+          description: Authenticated administrator,
+          schema: { type: string, format: uuid },
+        }
     get:
       tags: [rbac-subject]
       summary: Read the selected agent's provider key status
       security: [{ bearerAuth: [] }]
       parameters:
-        - { name: subjectId, in: query, required: true, schema: { type: string, format: uuid } }
+        - {
+            name: subjectId,
+            in: query,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
       responses:
-        "200": { description: Connection metadata and model rates for this agent. An empty connections array means the agent has no key. }
+        "200":
+          {
+            description: Connection metadata and model rates for this agent. An empty connections array means the agent has no key.,
+          }
         "403": { description: Administrator access required }
     post:
       tags: [rbac-subject]
@@ -2590,19 +2685,49 @@ paths:
         "409": { description: Active key already exists or its version changed }
   /rbac/subjects/{id}/stores/{storeId}/provider-connections:
     parameters:
-      - { name: id, in: path, required: true, description: Authenticated store owner, schema: { type: string, format: uuid } }
-      - { name: storeId, in: path, required: true, description: Store used to check employee membership and owner permission, schema: { type: string, format: uuid } }
+      - {
+          name: id,
+          in: path,
+          required: true,
+          description: Authenticated store owner,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: storeId,
+          in: path,
+          required: true,
+          description: Store used to check employee membership and owner permission,
+          schema: { type: string, format: uuid },
+        }
     get:
       tags: [rbac-subject]
       summary: Read employee connection metadata or store wallet receipts
       security: [{ bearerAuth: [] }]
       parameters:
-        - { name: view, in: query, schema: { type: string, enum: [associations] }, description: Return only connection metadata }
-        - { name: subjectId, in: query, schema: { type: string, format: uuid }, description: Select one employee with view=associations }
-        - { name: before, in: query, schema: { type: string, format: uuid }, description: Last receipt ID on the previous page }
+        - {
+            name: view,
+            in: query,
+            schema: { type: string, enum: [associations] },
+            description: Return only connection metadata,
+          }
+        - {
+            name: subjectId,
+            in: query,
+            schema: { type: string, format: uuid },
+            description: Select one employee with view=associations,
+          }
+        - {
+            name: before,
+            in: query,
+            schema: { type: string, format: uuid },
+            description: Last receipt ID on the previous page,
+          }
       responses:
         "200": { description: Authorized connection metadata or wallet history }
-        "403": { description: Store owner permission and employee membership required }
+        "403":
+          {
+            description: Store owner permission and employee membership required,
+          }
     post:
       tags: [rbac-subject]
       summary: Manage an employee key or settle a recorded charge
@@ -2625,7 +2750,16 @@ paths:
                     - $ref: "provider-key-command.yaml"
                     - type: object
                       additionalProperties: false
-                      required: [operation, connectionId, executionId, currencyId, taskId, operationKey, amount]
+                      required:
+                        [
+                          operation,
+                          connectionId,
+                          executionId,
+                          currencyId,
+                          taskId,
+                          operationKey,
+                          amount,
+                        ]
                       properties:
                         operation: { type: string, enum: [fund] }
                         storeId: { type: string, format: uuid }
@@ -2646,8 +2780,15 @@ paths:
                         resolution: { type: object }
       responses:
         "200": { description: ID of the affected record }
-        "403": { description: Store owner permission and employee membership required }
-        "409": { description: Stale key version, active key already exists or incompatible financial state }
+        "403":
+          {
+            description: Store owner permission and employee membership required,
+          }
+        "409":
+          {
+            description: Stale key version,
+            active key already exists or incompatible financial state,
+          }
   /rbac/subjects/{id}/stores/{storeId}/customer-work:
     parameters:
       - {
@@ -2724,10 +2865,16 @@ paths:
         }
     get:
       tags: [rbac-subject]
-      summary: Download a private attachment from a buyer or employee training thread
+      summary: Stream a private attachment from a buyer or employee training thread
+      parameters:
+        - name: Range
+          in: header
+          schema: { type: string, example: "bytes=0-1023" }
       responses:
+        "206": { description: Requested bytes with Content-Range. }
+        "416": { description: Unsatisfiable range for this file. }
         "200":
-          description: Opaque attachment
+          description: Private attachment
           content:
             application/octet-stream:
               schema: { type: string, format: binary }
@@ -3326,9 +3473,15 @@ paths:
         }
     get:
       tags: [rbac-subject]
-      summary: Download a message attachment from the exact task conversation
+      summary: Stream a message attachment from the exact task conversation
+      parameters:
+        - name: Range
+          in: header
+          schema: { type: string, example: "bytes=0-1023" }
       responses:
         "200": { description: Private attachment }
+        "206": { description: Requested bytes with Content-Range. }
+        "416": { description: Unsatisfiable range for this file. }
         "404": { description: The exact message attachment is unavailable }
     head:
       tags: [rbac-subject]
@@ -3444,6 +3597,41 @@ paths:
           {
             description: The resource changed or the requested action conflicts with its current state,
           }
+  /rbac/subjects/{id}/ecommerce-module/orders/{orderId}/support:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: orderId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      tags: [rbac-subject]
+      summary: Open or reuse the buyer’s private conversation with the seller
+      responses:
+        "200":
+          description: The conversation for this order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [chatId, threadId]
+                    properties:
+                      chatId: { type: string, format: uuid }
+                      threadId: { type: string, format: uuid }
+        "401": { description: A signed-in buyer is required }
+        "404": { description: The order or seller is unavailable }
+        "422": { description: Invalid order ID }
   /rbac/subjects/{id}/ecommerce-module/orders/{orderId}/work:
     parameters:
       - {
@@ -3616,13 +3804,73 @@ paths:
             description: The personal profile or delivered original is unavailable,
           }
 
+  /rbac/subjects/blog-module/articles/{articleId}/private-files:
+    parameters:
+      - name: articleId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [rbac-subject]
+      operationId: blogArticlePrivateFiles
+      summary: List private article files and their unconditional role grants
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: The saved article’s files in display order. Each role lists the exact methods it can use.
+          content:
+            application/json:
+              schema:
+                $ref: "blog-article-private-files.yaml"
+        "400": { description: Invalid Article ID. }
+        "401": { description: An active registered session is required. }
+        "403": { description: Administrator role required. }
+        "404": { description: Article unavailable. }
+    post:
+      tags: [rbac-subject]
+      operationId: blogArticlePrivateFileChange
+      summary: Upload an article file or change its exact GET and HEAD grants
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: string
+                  description: JSON with action and roleId. Upload requires orderIndex and a file part. Grant and revoke require fileId for a private file already attached to this article.
+                  example: '{"action":"upload","roleId":"3f2504e0-4f89-41d3-9a0c-0305e82c3301","orderIndex":0}'
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: The updated file list and its exact grants.
+          content:
+            application/json:
+              schema:
+                $ref: "blog-article-private-files.yaml"
+        "400": { description: Invalid action or multipart fields. }
+        "401": { description: An active registered session is required. }
+        "403": { description: Administrator role required. }
+        "404": { description: Article, placement or role unavailable. }
+        "409":
+          {
+            description: A conditional grant requires the project’s RBAC policy.,
+          }
+        "413": { description: The multipart request exceeds the upload limit. }
   /rbac/subjects/{id}/file-storage-module/files/{fileId}/content:
     parameters:
       - name: id
         in: path
         required: true
-        description: Signed-in Subject ID.
-        schema: { type: string, format: uuid }
+        description: Use me for shared materials or group attachments, or the exact signed-in Subject ID for personal grants.
+        schema:
+          oneOf:
+            - { type: string, format: uuid }
+            - { type: string, enum: [me] }
       - name: fileId
         in: path
         required: true
@@ -3630,18 +3878,24 @@ paths:
     get:
       tags: [rbac-subject]
       operationId: downloadProtectedFile
-      summary: Download a protected file
-      description: Sign in as the owner or a Subject with a role granting GET on this exact path.
+      summary: Stream a protected file
+      parameters:
+        - name: Range
+          in: header
+          schema: { type: string, example: "bytes=0-1023" }
+      description: Shared materials require an exact GET role grant on the me path. Group files require current chat membership. Personal paths also accept ownership.
       security: [{ bearerAuth: [] }]
       responses:
         "200":
-          description: Private download. The API returns the stored MIME type.
+          description: Safe media streams inline. Other content is an opaque download.
           headers:
             Cache-Control:
               schema: { type: string, example: "private, no-store" }
           content:
             application/octet-stream:
               schema: { type: string, format: binary }
+        "206": { description: Requested bytes with Content-Range. }
+        "416": { description: Unsatisfiable range for this file. }
         "401": { description: Sign in as the Subject in the URL. }
         "404": { description: File unavailable to this Subject. }
         "422": { description: The file ID is invalid. }
@@ -3649,7 +3903,7 @@ paths:
       tags: [rbac-subject]
       operationId: getProtectedFileHeaders
       summary: Read protected file headers
-      description: Sign in as the owner or a Subject with a role granting HEAD on this exact path.
+      description: Shared materials require an exact HEAD role grant on the me path. Group files require current chat membership. Personal paths also accept ownership.
       security: [{ bearerAuth: [] }]
       responses:
         "200":
@@ -3664,3 +3918,317 @@ paths:
         "401": { description: Sign in as the Subject in the URL. }
         "404": { description: File unavailable to this Subject. }
         "422": { description: The file ID is invalid. }
+  /rbac/subjects/{id}/blog-module/publications:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - { name: profileId, in: query, schema: { type: string, format: uuid } }
+      - { name: articleId, in: query, schema: { type: string, format: uuid } }
+    get:
+      tags: [rbac-subject]
+      operationId: publicationWorkspace
+      summary: List owned profiles or read a selected profile and article
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/workspace" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/publications:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: profileId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      tags: [rbac-subject]
+      operationId: createPublication
+      summary: Publish a public article or the public introduction to a protected article
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { $ref: "blog-publications.yaml#/newArticle" }
+          multipart/form-data:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  type: string
+                  description: Serialized public article fields, including its creation request ID. Reference selected photos in standalone image blocks with a draft UUID as the source.
+              additionalProperties:
+                type: string
+                format: binary
+                description: Send active photos as inlineImage:<uuid> fields matching the draft UUIDs in the article. Accepted formats are PNG, JPEG and WebP.
+      responses:
+        "201":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/detail" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/publications/{articleId}:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: profileId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: articleId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    patch:
+      tags: [rbac-subject]
+      operationId: updatePublication
+      summary: Update article fields, change the audience or remove private continuation sections
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { $ref: "blog-publications.yaml#/articleUpdate" }
+          multipart/form-data:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  type: string
+                  description: Serialized article updates. Existing photo sources belong to this article. Use a draft UUID for each new photo.
+              additionalProperties:
+                type: string
+                format: binary
+                description: Send active photos as inlineImage:<uuid> fields matching the draft UUIDs in the article. Accepted formats are PNG, JPEG and WebP.
+      responses:
+        "200":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/detail" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+    delete:
+      tags: [rbac-subject]
+      operationId: deletePublication
+      summary: Delete an owned publication and revoke the access it granted
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: The ID of the deleted article.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [id]
+                    properties:
+                      id: { type: string, format: uuid }
+        "401": { description: Sign in as the Subject in the path. }
+        "403":
+          { description: The caller lacks permission to delete publications. }
+        "404": { description: Resource unavailable to this author. }
+        "409": { description: Ownership or role grants are ambiguous. }
+        "422": { description: Invalid parameters. }
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/publications/{articleId}/widgets:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: profileId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: articleId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      tags: [rbac-subject]
+      operationId: savePublicationWidget
+      summary: Create or update a private text block on an owned article
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { $ref: "blog-publications.yaml#/widget" }
+      responses:
+        "200":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/detail" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/publications/{articleId}/files:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: profileId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: articleId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      tags: [rbac-subject]
+      operationId: uploadPublicationFile
+      summary: Upload a private file to an owned article
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "blog-publications.yaml#/upload" }
+      responses:
+        "200":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/detail" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+  /rbac/subjects/{id}/social-module/profiles/{profileId}/publication-products:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+      - {
+          name: profileId,
+          in: path,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [rbac-subject]
+      operationId: publicationProducts
+      summary: Read products, eligible stores and currencies for the selected profile
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/context" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }
+    post:
+      tags: [rbac-subject]
+      operationId: createPublicationProduct
+      summary: Create a paid product and a restricted audience for the selected profile
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data: { $ref: "blog-publications.yaml#/newProduct" }
+      responses:
+        "201":
+          description: Private response for this signed-in author.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "blog-publications.yaml#/product" }
+        "401": { description: Sign in as the Subject in the path. }
+        "404": { description: Resource unavailable to this author. }
+        "422": { description: Invalid parameters. }

@@ -20,6 +20,7 @@ describe("Given: thread-scoped social actions", () => {
         .mockResolvedValue(undefined),
       modules: {
         social: {
+          chat: { findById: async () => ({ variant: "ai-chat" }) },
           profilesToActions: { find: jest.fn().mockResolvedValue([]) },
           chatsToThreads: {
             find: jest.fn().mockResolvedValue([
@@ -155,6 +156,7 @@ describe("Given: thread-scoped social actions", () => {
         .mockResolvedValue(undefined),
       modules: {
         social: {
+          chat: { findById: async () => ({ variant: "ai-chat" }) },
           chatsToThreads: {
             find: jest.fn().mockResolvedValue([]),
           },

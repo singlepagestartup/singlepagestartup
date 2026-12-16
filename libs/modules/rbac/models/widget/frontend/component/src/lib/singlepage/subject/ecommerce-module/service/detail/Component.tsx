@@ -1,8 +1,8 @@
+import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
 import { ServiceFrame } from "../ServiceFrame";
 import { ServiceOffers } from "../ServiceOffers";
 import { ServicePrice } from "../service-price";
-import { Component as Booking } from "./ClientComponent";
 import type { IComponentPropsExtended } from "./interface";
 
 export function Component({
@@ -66,7 +66,11 @@ export function Component({
               ),
             }}
           >
-            <Booking
+            <Subject
+              isServer={false}
+              variant="me-ecommerce-module-product-cart-default"
+              withOneStepCheckout
+              openServiceDiscussionOnSubmit
               language={language}
               ecommerceModuleProduct={product}
               ecommerceModuleStore={store}

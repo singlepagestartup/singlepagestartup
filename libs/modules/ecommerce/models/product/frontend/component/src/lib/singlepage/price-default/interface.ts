@@ -20,6 +20,7 @@ export interface IComponentProps extends IParentComponentProps<
 export interface ICalculatedPrice {
   amount?: string;
   currencySymbol?: string;
+  intervalLabel?: string;
   status: "pending" | "selection-required" | "unavailable" | "ready";
   issues?: { id: string; message: string }[];
 }

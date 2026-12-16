@@ -1,3 +1,4 @@
+import { isRbacSubjectTokenRevoked } from "@sps/rbac/models/subject/sdk/model/src/lib/token-revocation";
 import { verifyJwt } from "@sps/backend-utils";
 import {
   RBAC_JWT_SECRET,
@@ -7,15 +8,21 @@ import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 
 interface IOptions {
-  authenticationMe: (props: {
-    subjectId: string;
-  }) => Promise<{ authenticated: boolean } | undefined>;
+  authenticationMe: (props: { subjectId: string }) => Promise<
+    | {
+        authenticated: boolean;
+        tokensValidAfter?: Date | string | null;
+        variant?: string;
+      }
+    | undefined
+  >;
   isAdmin: (subjectId: string) => Promise<boolean>;
 }
 
 export class Middleware {
   init(options: IOptions) {
     return createMiddleware(async (c, next) => {
+      c.header("Cache-Control", "private, no-store");
       const token = c.req
         .header("Authorization")
         ?.match(/^Bearer (\S+)$/i)?.[1];
@@ -27,7 +34,9 @@ export class Middleware {
         throw new Error("Configuration error. RBAC_JWT_SECRET not set");
       }
 
-      const claims = await verifyJwt(token, RBAC_JWT_SECRET).catch(() => {
+      const claims = await verifyJwt(token, RBAC_JWT_SECRET, {
+        type: "access",
+      }).catch(() => {
         throw new HTTPException(401, {
           message: "Authentication error. Unauthorized",
         });
@@ -51,7 +60,12 @@ export class Middleware {
       }
 
       const subject = await options.authenticationMe({ subjectId });
-      if (!subject?.authenticated) {
+      if (
+        !subject?.authenticated ||
+        subject.variant === "hidden" ||
+        subject.variant === "anonymous" ||
+        isRbacSubjectTokenRevoked({ subject, issuedAt: iat })
+      ) {
         throw new HTTPException(401, {
           message: "Authentication error. Unauthorized",
         });

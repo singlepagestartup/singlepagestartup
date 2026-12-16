@@ -59,12 +59,14 @@ export function Component(props: IComponentPropsExtended) {
             >
               {({ data }) =>
                 data
-                  ?.toSorted((a, b) => a.orderIndex - b.orderIndex)
+                  ?.slice()
+                  .sort((a, b) => a.orderIndex - b.orderIndex)
                   .map((entity) => (
                     <WidgetsToFeatures
                       key={entity.id}
                       isServer={props.isServer}
                       variant={entity.variant as any}
+                      dataSource="props"
                       data={entity}
                       language={props.language}
                     />

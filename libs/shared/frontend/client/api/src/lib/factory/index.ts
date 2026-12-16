@@ -35,11 +35,12 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { globalActionsStore, IAction } from "@sps/shared-frontend-client-store";
-import { deriveTopicsFromPath, STALE_TIME } from "@sps/shared-utils";
+import { deriveTopicsFromPath } from "@sps/shared-utils";
 import { createId } from "@paralleldrive/cuid2";
 import QueryString from "qs";
 import { useEffect } from "react";
 import { useQueryScope, scopedQueryOptions } from "../provider/query-scope";
+import { useRecordCreation } from "../provider/record-creation";
 import { queryConsistency, consistencyQueryKey } from "../consistency";
 import {
   appendToListQueries,
@@ -326,7 +327,25 @@ export function subscription(route: string, queryClient: QueryClient) {
 }
 
 export function factory<T>(factoryProps: IFactoryProps<T>) {
+  // The same subject can lose a record grant without changing the query key.
+  const readOptions = {
+    gcTime: 0,
+    staleTime: factoryProps.staleTime ?? 0,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+  };
+  // Expose the same detail reader to SDKs that compose a variable number of queries.
+  const detail = (props: Omit<IFindByIdQueryProps<T>, "route" | "host">) => ({
+    queryKey: consistencyQueryKey(
+      `${factoryProps.route}/${props.id}`,
+      props.params,
+      factoryProps.host,
+    ),
+    queryFn: findByIdQuery<T>({ ...factoryProps, ...props }),
+  });
   const api = {
+    route: factoryProps.route,
+    findByIdQuery: detail,
     findById: (props: {
       id: IFindByIdQueryProps<T>["id"];
       params?: IFindByIdQueryProps<T>["params"];
@@ -355,34 +374,27 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
         ...restReactQueryOptions
       } = props?.reactQueryOptions ?? {};
 
+      const { queryKey, queryFn } = detail({
+        ...props,
+        cb: () =>
+          addToGlobalStore({
+            name: factoryProps.route,
+            type: "query",
+            props,
+          }),
+      });
       return useQuery<T | undefined>({
-        queryKey: consistencyQueryKey(route, props.params, factoryProps.host),
+        queryKey,
         meta: props.id
           ? { topics: deriveTopicsFromPath(route), ...(userMeta ?? {}) }
           : undefined,
-        queryFn: props.id
-          ? (customQueryFn ??
-            findByIdQuery({
-              ...factoryProps,
-              cb: (data) => {
-                addToGlobalStore({
-                  name: factoryProps.route,
-                  type: "query",
-                  props,
-                });
-              },
-              ...props,
-            }))
-          : skipToken,
+        queryFn: props.id ? (customQueryFn ?? queryFn) : skipToken,
         enabled: props.id ? enabled : false,
-        staleTime:
-          factoryProps.staleTime !== undefined
-            ? factoryProps.staleTime
-            : STALE_TIME,
+        ...readOptions,
         ...restReactQueryOptions,
         ...scopedQueryOptions(
           queryScope,
-          consistencyQueryKey(route, props.params, factoryProps.host),
+          queryKey,
           props.id
             ? { topics: deriveTopicsFromPath(route), ...(userMeta ?? {}) }
             : {},
@@ -390,6 +402,7 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
       });
     },
     find: (props?: {
+      metadataOnly?: IFindQueryProps<T>["metadataOnly"];
       params?: IFindQueryProps<T>["params"];
       options?: IFindQueryProps<T>["options"];
       reactQueryOptions?: any;
@@ -410,19 +423,22 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
       const { meta: userMeta, ...restReactQueryOptions } =
         props?.reactQueryOptions ?? {};
 
+      const baseKey = consistencyQueryKey(
+        factoryProps.route,
+        props?.params,
+        factoryProps.host,
+      );
+      const queryKey = props?.metadataOnly
+        ? [...baseKey, { metadataOnly: true }]
+        : baseKey;
+      const meta = {
+        topics: deriveTopicsFromPath(factoryProps.route),
+        ...(userMeta ?? {}),
+        ...(props?.metadataOnly ? { reconcileOnListPatch: true } : {}),
+      };
       return useQuery<T[] | undefined>({
-        queryKey: consistencyQueryKey(
-          factoryProps.route,
-          props?.params,
-          factoryProps.host,
-        ),
-        // Canonical realtime subscription (issue #195): every factory list
-        // query is topic-invalidated when its collection changes anywhere.
-        // Topics survive even when a project passes reactQueryOptions.meta.
-        meta: {
-          topics: deriveTopicsFromPath(factoryProps.route),
-          ...(userMeta ?? {}),
-        },
+        queryKey,
+        meta,
         queryFn: findQuery({
           ...factoryProps,
           silentErrorStatuses: factoryProps.silentFindErrorStatuses,
@@ -435,23 +451,9 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
           },
           ...props,
         }),
-        staleTime:
-          factoryProps.staleTime !== undefined
-            ? factoryProps.staleTime
-            : STALE_TIME,
+        ...readOptions,
         ...restReactQueryOptions,
-        ...scopedQueryOptions(
-          queryScope,
-          consistencyQueryKey(
-            factoryProps.route,
-            props?.params,
-            factoryProps.host,
-          ),
-          {
-            topics: deriveTopicsFromPath(factoryProps.route),
-            ...(userMeta ?? {}),
-          },
-        ),
+        ...scopedQueryOptions(queryScope, queryKey, meta),
       });
     },
     count: (props?: {
@@ -490,10 +492,7 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
           },
           ...props,
         }),
-        staleTime:
-          factoryProps.staleTime !== undefined
-            ? factoryProps.staleTime
-            : STALE_TIME,
+        ...readOptions,
         ...restReactQueryOptions,
         ...scopedQueryOptions(
           queryScope,
@@ -508,6 +507,7 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
       setRequestId?: SetRequestId;
       reactQueryOptions?: any;
     }) => {
+      const creation = useRecordCreation();
       useEffect(() => {
         const unsubscribe = subscription(
           factoryProps.route,
@@ -534,7 +534,19 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
               });
             },
             ...props,
-          })(mutationFunctionProps);
+          })(
+            creation?.route === factoryProps.route
+              ? {
+                  ...mutationFunctionProps,
+                  params: {
+                    ...(mutationFunctionProps.params ??
+                      props?.params ??
+                      factoryProps.params),
+                    publicRead: creation.publicRead,
+                  },
+                }
+              : mutationFunctionProps,
+          );
         },
         onSuccess: async (data, variables, onMutateResult, context) => {
           // 1. Internal cache handling - patch list cache before user callback.

@@ -2,10 +2,14 @@ import {
   localizedFieldHasValue,
   normalizeLocalizedField,
 } from "@sps/backend-utils";
-import type { IModel as Chat } from "@sps/social/models/chat/sdk/model";
+import {
+  type IModel as Chat,
+  PLACED_ORDER_SUPPORT_CHAT_VARIANT,
+} from "@sps/social/models/chat/sdk/model";
 import type { IModel as ChatFile } from "@sps/social/relations/chats-to-file-storage-module-files/sdk/model";
 import type { Service as Subject } from "../../index";
 
+import { Service as Membership } from "../../../startup/social-module/chat/membership";
 import { Service as Presentations } from "../../../startup/social-module/chat/presentations";
 import type { IModel as Profile } from "@sps/social/models/profile/sdk/model";
 
@@ -64,10 +68,12 @@ export class Service {
         );
       } else {
         settings = {
-          canManageChat: await this.subject.chatOwnership.isOwner(
-            input.subjectId,
-            chat.id,
-          ),
+          canManageChat:
+            chat.variant !== PLACED_ORDER_SUPPORT_CHAT_VARIANT &&
+            (await this.subject.chatOwnership.isOwner(
+              input.subjectId,
+              chat.id,
+            )),
         };
       }
       if (input.includeParticipants) {
@@ -204,6 +210,12 @@ export class Service {
       if (cover) {
         await this.replaceCover(chatId, cover);
       }
+      const members = await this.subject.modules.social.profilesToChats.find({
+        params: {
+          filters: { and: [{ column: "chatId", method: "eq", value: chatId }] },
+        },
+      });
+      await new Membership(this.subject).removeHistoryGrants(members);
       return this.subject.modules.social.chat.delete({ id: chatId });
     });
   }

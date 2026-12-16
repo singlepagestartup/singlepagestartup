@@ -8,36 +8,26 @@ import { Service as AttributesToBillingModuleCurrenciesService } from "@sps/ecom
 import { Service as OrdersToProductsService } from "@sps/ecommerce/relations/orders-to-products/backend/app/api/src/lib/service";
 import { Service as ProductsToAttributesService } from "@sps/ecommerce/relations/products-to-attributes/backend/app/api/src/lib/service";
 
+import {
+  isSupportedOrderInterval,
+  isSupportedOrderType,
+  type IOrderInterval,
+  type IOrderType,
+} from "../subscription-period/utils";
+
 export type IExecuteProps = {
   id: string;
   billingModuleCurrencyId?: string;
 };
 
-export const SUPPORTED_ORDER_INTERVALS = [
-  "minute",
-  "hour",
-  "day",
-  "week",
-  "four_weeks",
-  "month",
-  "year",
-] as const;
-
-export type IOrderInterval = (typeof SUPPORTED_ORDER_INTERVALS)[number];
-
-export function isSupportedOrderInterval(
-  value: string,
-): value is IOrderInterval {
-  return (SUPPORTED_ORDER_INTERVALS as readonly string[]).includes(value);
-}
-
-export const SUPPORTED_ORDER_TYPES = ["one_off", "subscription"] as const;
-
-export type IOrderType = (typeof SUPPORTED_ORDER_TYPES)[number];
-
-export function isSupportedOrderType(value: string): value is IOrderType {
-  return (SUPPORTED_ORDER_TYPES as readonly string[]).includes(value);
-}
+export {
+  SUPPORTED_ORDER_INTERVALS,
+  SUPPORTED_ORDER_TYPES,
+  isSupportedOrderInterval,
+  isSupportedOrderType,
+  type IOrderInterval,
+  type IOrderType,
+} from "../subscription-period/utils";
 
 export type IResult = {
   amount: number;

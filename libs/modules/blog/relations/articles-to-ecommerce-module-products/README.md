@@ -29,3 +29,10 @@ Links blog articles to ecommerce products for cross-promotions and embedded prod
 The subscription variant presents a linked subscription Product. It does not
 establish an API access policy for the Article or its Widget descendants.
 The current article example checks access in its RBAC frontend composition.
+
+Each `access` link identifies one product offered for a managed publication.
+An article can offer several products from the same author profile. Each
+product can unlock several articles. Readers see the public offers. The
+publication service assigns each product role to exact permissions for
+the continuation records. A role for a different product grants no access
+unless the administrator explicitly assigns it to the same resource.

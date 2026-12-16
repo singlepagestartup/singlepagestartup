@@ -17,5 +17,4 @@ export const fields = {
     .uuid("pn_id")
     .notNull()
     .references(() => Permission.id, { onDelete: "cascade" }),
-  condition: pgCore.text("condition"),
 };

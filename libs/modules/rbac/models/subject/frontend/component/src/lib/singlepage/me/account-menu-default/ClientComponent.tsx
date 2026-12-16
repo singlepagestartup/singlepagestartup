@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
+import { publicationHref } from "@sps/rbac/models/subject/sdk/model";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
+  BookOpen,
   ChevronDown,
   LogOut,
   MessageCircle,
@@ -224,6 +226,15 @@ function AccountMenu({
               >
                 <Store aria-hidden="true" className="size-5" />
                 {language === "ru" ? "Мои магазины" : "My stores"}
+              </Link>
+            </DropdownMenu.Item>
+            <DropdownMenu.Item asChild>
+              <Link
+                href={publicationHref({ language })}
+                className={menuItemClassName}
+              >
+                <BookOpen aria-hidden="true" className="size-5" />
+                {language === "ru" ? "Мои публикации" : "My publications"}
               </Link>
             </DropdownMenu.Item>
             <DropdownMenu.Separator className="my-1 h-px bg-border" />

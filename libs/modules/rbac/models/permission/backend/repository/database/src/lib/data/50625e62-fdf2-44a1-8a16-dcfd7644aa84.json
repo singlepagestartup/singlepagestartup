@@ -1,0 +1,9 @@
+{
+  "id": "50625e62-fdf2-44a1-8a16-dcfd7644aa84",
+  "createdAt": "2026-12-15T13:13:17.818Z",
+  "updatedAt": "2026-12-15T13:13:17.818Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/customer-work/threads/[social.threads.id]"
+}

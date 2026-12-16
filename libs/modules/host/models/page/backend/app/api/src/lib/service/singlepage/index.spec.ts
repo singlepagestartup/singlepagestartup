@@ -9,6 +9,9 @@ function create(pages: any[]) {
   ) as any;
   service.routing = {
     resolve: RoutingService.prototype.resolve,
+    usesPublicAuthorRoute: RoutingService.prototype.usesPublicAuthorRoute,
+    publicAuthor: jest.fn(),
+    publicAuthorIds: jest.fn(),
     enumerate: jest.fn((name) => service.routing.all(name)),
     find: jest.fn(),
     findById: jest.fn(),
@@ -135,6 +138,39 @@ it("resolves ID masks through the exact resource without reading its collection"
   await expect(service.findByUrl({ url: "/authors/private" })).rejects.toEqual({
     status: 403,
   });
+});
+it("resolves and enumerates a relocated public author Page through the author reader", async () => {
+  const service = create([page({ url: "/writers/[social.profiles.id]" })]);
+  const id = "61ed455d-8cce-458f-9992-a12e1fcb449a";
+  jest
+    .mocked(service.routing.publicAuthor)
+    .mockResolvedValueOnce({ id } as any);
+  jest.mocked(service.routing.publicAuthorIds).mockResolvedValue([id]);
+
+  await expect(
+    service.findByUrl({ url: `/writers/${id}` }),
+  ).resolves.toMatchObject({
+    routeParams: { "social.profiles.id": id },
+  });
+  jest.mocked(service.routing.publicAuthor).mockResolvedValue(null);
+  await expect(service.findByUrl({ url: `/writers/${id}` })).rejects.toThrow(
+    "Not Found",
+  );
+  expect(await paths(service)).toEqual([{ url: `/writers/${id}` }]);
+  expect(service.routing.findById).not.toHaveBeenCalled();
+  expect(service.routing.enumerate).not.toHaveBeenCalled();
+});
+it("keeps a noindex profile route shell independent of the public author reader", async () => {
+  const service = create([
+    page({ variant: "noindex", url: "/account/[social.profiles.id]" }),
+  ]);
+  await expect(
+    service.findByUrl({ url: "/account/private" }),
+  ).resolves.toMatchObject({
+    routeParams: { "social.profiles.id": "private" },
+  });
+  expect(service.routing.publicAuthor).not.toHaveBeenCalled();
+  expect(service.routing.findById).not.toHaveBeenCalled();
 });
 it("expands pagination through the Page route constructor and keeps page 1 unnumbered", async () => {
   const service = create([page({ url: "/news/[custom.posts.:pagination:2]" })]);

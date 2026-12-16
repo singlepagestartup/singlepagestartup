@@ -1,3 +1,7 @@
+import { Handler as AuthorPublications } from "./blog/article/publications";
+import { Handler as AuthorPublicationProducts } from "./ecommerce-module/publication-products";
+import { Handler as BlogArticlePrivateFiles } from "./blog/article/private-files";
+import { RequestBodyFitsUploadLimit } from "@sps/file-storage/models/file/backend/app/middlewares";
 import { Handler as ProtectedFile } from "./protected-file";
 import { Handler as OrderPaymentProvider } from "./ecommerce-module/order/payment-intent/provider";
 import { Handler as OrderPaymentCheck } from "./ecommerce-module/order/payment-intent/check";
@@ -18,9 +22,14 @@ import { Handler as IdentityChangeEmail } from "./identity/change-email";
 import { Handler as KnowledgeSourceFiles } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find-by-id/files";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
-import { DI, RESTController } from "@sps/shared-backend-api";
+import {
+  DI,
+  RequestBodyFitsLimitMiddleware,
+  RESTController,
+} from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/subject/backend/repository/database";
 import { customerWorkTelegramCheckoutPath } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
+import { publicationInlineImageLimits } from "@sps/rbac/models/subject/sdk/model";
 import { Service } from "../../service";
 import { Context } from "hono";
 import {
@@ -37,7 +46,6 @@ import {
   RequestSubjectCanManageChatAgentProfile,
   RequestSubjectIdOwner,
   RequestSignedInSubject,
-  RequestSubjectReadAccess,
   RequestOperatorSecret,
   RequestAuthenticatedAdmin,
   RequestSubjectOwnsEcommerceModuleOrder,
@@ -87,6 +95,7 @@ import { Handler as EcommerceModuleProductIdCheckout } from "./ecommerce-module/
 import { Handler as EcommerceModuleOrderCheckout } from "./ecommerce-module/order/checkout";
 
 import { Handler as CrmModuleFromRequestCreate } from "./crm-module/from/request/create";
+import { Handler as OrderSupport } from "./ecommerce-module/order/id/support";
 import { Handler as OrderWork } from "./ecommerce-module/order/id/work";
 import { Handler as CrmWorkspace } from "./crm-module/workspace";
 
@@ -160,11 +169,16 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       activeSubjectId: (token) =>
         this.service.isAuthorizedService.getSubjectId(token),
     });
+    const customerSession = new RequestSubjectIdOwner().init({
+      requireJwt: true,
+      activeSubjectId: (token) =>
+        this.service.isAuthorizedService.getSubjectId(token),
+    });
     const authenticatedAdmin = new RequestAuthenticatedAdmin().init({
       authenticationMe: (props) => this.service.authenticationMe(props),
       isAdmin: (subjectId) => this.service.isAdmin(subjectId),
     });
-    const crmSignedInSubject = new RequestSignedInSubject().init({
+    const signedInSubject = new RequestSignedInSubject().init({
       getSubjectId: (token) =>
         this.service.isAuthorizedService.getSubjectId(token),
       isAuthenticated: async (subjectId) =>
@@ -172,6 +186,14 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           (await this.service.authenticationMe({ subjectId }))?.authenticated,
         ),
     });
+    const crmSignedInSubject = signedInSubject;
+    const profilePath = "/:id/social-module/profiles/:profileId";
+    const publications = profilePath + "/publications";
+    const publicationBodyLimit = new RequestBodyFitsLimitMiddleware({
+      maxBytes: publicationInlineImageLimits.maxTotalBytes + 1024 * 1024,
+      limitName: "publication upload limit",
+    }).init();
+    const publicationProducts = profilePath + "/publication-products";
     const crmStores = {
       method: "GET" as const,
       path: "/:id/crm-module/workspace/stores",
@@ -318,6 +340,13 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       "/:id/social-module/chats/:socialModuleChatId/threads/:socialModuleThreadId/read";
     const routes: Parameters<typeof this.bindHttpRoutes>[0] = [
       ...orderWorkRoutes,
+      {
+        method: "POST",
+        path: "/:id/ecommerce-module/orders/:orderId/support",
+        handler: (c: Context) =>
+          new OrderSupport(this.service.placedOrderSupport).execute(c),
+        middlewares: [signedInSubject],
+      },
       ...(["GET", "HEAD"] as const).map((method) => ({
         method,
         path: "/:id/file-storage-module/files/:fileId/content",
@@ -325,10 +354,11 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           new ProtectedFile(this.service.protectedFile).execute(c),
         middlewares: [
           new RequestSignedInSubject().init({
+            allowCurrentSubject: true,
             getSubjectId: (token) =>
-              this.service.isAuthorizedService.getSubjectId(token),
-            isAuthenticated: async (id) =>
-              Boolean(await this.service.findById({ id })),
+              this.service.protectedContent.currentSubjectId(token),
+            isAuthenticated: (id, current) =>
+              this.service.protectedContent.isAuthenticated(id, current),
           }),
         ],
       })),
@@ -340,7 +370,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           new RequestSubjectIdOwner().init({
             requireJwt: true,
             activeSubjectId: (token) =>
-              this.service.isAuthorizedService.getSubjectId(token),
+              this.service.protectedContent.currentSubjectId(token),
           }),
         ],
       })),
@@ -348,41 +378,19 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "GET",
         path: "/:id/customer-work/threads/:threadId",
         handler: (c: Context) => new CustomerWork(this.service).forThread(c),
-        middlewares: [
-          new RequestSubjectIdOwner().init({
-            requireJwt: true,
-            activeSubjectId: (token) =>
-              this.service.isAuthorizedService.getSubjectId(token),
-          }),
-        ],
+        middlewares: [customerSession],
       },
       ...(["GET", "POST"] as const).map((method) => ({
         method,
         path: "/:id/ecommerce-module/stores/:store/conversations",
         handler: (c: Context) => new CustomerWork(this.service).storefront(c),
-        middlewares: [
-          new RequestSignedInSubject().init({
-            getSubjectId: (token) =>
-              this.service.isAuthorizedService.getSubjectId(token),
-            isAuthenticated: async (id) =>
-              Boolean(
-                (await this.service.authenticationMe({ subjectId: id }))
-                  ?.authenticated,
-              ),
-          }),
-        ],
+        middlewares: [customerSession],
       })),
       ...(["GET", "POST"] as const).map((method) => ({
         method,
         path: "/:id/stores/:storeId/customer-work",
         handler: (c: Context) => new CustomerWork(this.service).execute(c),
-        middlewares: [
-          new RequestSubjectIdOwner().init({
-            requireJwt: true,
-            activeSubjectId: (token) =>
-              this.service.isAuthorizedService.getSubjectId(token),
-          }),
-        ],
+        middlewares: [customerSession],
       })),
       crmStores,
       ...(["GET", "POST"] as const).map((method) => ({
@@ -528,6 +536,66 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "GET",
+        path: "/:id/blog-module/publications",
+        handler: (c) =>
+          new AuthorPublications(this.service.authorPublications).workspace(c),
+        middlewares: [signedInSubject],
+      },
+      {
+        method: "POST",
+        path: publications,
+        handler: (c) =>
+          new AuthorPublications(this.service.authorPublications).create(c),
+        middlewares: [signedInSubject, publicationBodyLimit],
+      },
+      {
+        method: "PATCH",
+        path: publications + "/:articleId",
+        handler: (c) =>
+          new AuthorPublications(this.service.authorPublications).update(c),
+        middlewares: [signedInSubject, publicationBodyLimit],
+      },
+      {
+        method: "DELETE",
+        path: publications + "/:articleId",
+        handler: (c) =>
+          new AuthorPublications(this.service.authorPublications).delete(c),
+        middlewares: [signedInSubject],
+      },
+      {
+        method: "POST",
+        path: publications + "/:articleId/widgets",
+        handler: (c) =>
+          new AuthorPublications(this.service.authorPublications).widget(c),
+        middlewares: [signedInSubject],
+      },
+      {
+        method: "POST",
+        path: publications + "/:articleId/files",
+        handler: (c) =>
+          new AuthorPublications(this.service.authorPublications).file(c),
+        middlewares: [signedInSubject, new RequestBodyFitsUploadLimit().init()],
+      },
+      {
+        method: "GET",
+        path: publicationProducts,
+        handler: (c) =>
+          new AuthorPublicationProducts(
+            this.service.authorPublicationProducts,
+          ).list(c),
+        middlewares: [signedInSubject],
+      },
+      {
+        method: "POST",
+        path: publicationProducts,
+        handler: (c) =>
+          new AuthorPublicationProducts(
+            this.service.authorPublicationProducts,
+          ).create(c),
+        middlewares: [signedInSubject],
+      },
+      {
+        method: "GET",
         path: "/permission-defaults",
         handler: (c) => new PermissionDefaults(this.service).execute(c),
         middlewares: [authenticatedAdmin],
@@ -537,6 +605,27 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/host-cache/revalidate",
         handler: (c) => new RevalidateHostCache(this.service).execute(c),
         middlewares: [authenticatedAdmin],
+      },
+      {
+        method: "GET",
+        path: "/blog-module/articles/:articleId/private-files",
+        handler: (c) =>
+          new BlogArticlePrivateFiles(
+            this.service.blogArticlePrivateFiles,
+          ).execute(c),
+        middlewares: [authenticatedAdmin],
+      },
+      {
+        method: "POST",
+        path: "/blog-module/articles/:articleId/private-files",
+        handler: (c) =>
+          new BlogArticlePrivateFiles(
+            this.service.blogArticlePrivateFiles,
+          ).execute(c),
+        middlewares: [
+          authenticatedAdmin,
+          new RequestBodyFitsUploadLimit().init(),
+        ],
       },
       {
         method: "POST",
@@ -696,7 +785,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "GET",
         path: "/:uuid",
         handler: this.findById,
-        middlewares: [new RequestSubjectReadAccess(this.service).init()],
       },
       {
         method: "GET",

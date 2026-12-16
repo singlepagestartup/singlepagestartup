@@ -7,6 +7,7 @@ export type AccountServices = SubjectServiceDependencies<
   | "isAdmin"
   | "repository"
   | "findById"
+  | "ecommerceModuleOrderCancelSubscriptionRenewal"
 >;
 
 export class WalletAccess {

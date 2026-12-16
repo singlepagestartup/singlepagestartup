@@ -56,26 +56,26 @@ schemas remain independent of presentation variants. Administrative reads use
 the same SDK contracts and the caller's credentials.
 
 The API response cache tracks the actual dependencies of Page operations,
-including dynamic URL sources. Public Host routes use on-demand ISR with a one-hour route TTL.
-The locale is a `[language]` route parameter; layouts do not read headers or
-session cookies. The separately routed admin remains request-rendered.
+including dynamic URL sources. Host renders the public document on each request
+so the API can recheck permissions for nested records. Layouts read the locale
+from the `[language]` route parameter. Admin has a separate route.
 
 The `document` Page variant is a server reader for `Page.resolvePageSeo`.
 It resolves existence and SEO before rendering saved Page content or a Suspense
 boundary. The route supplies only the path and locale. Metadata and document
-share one React request cache; this is separate from the persistent ISR cache.
+share one React request cache.
 The root loading boundary is omitted so a missing Page returns HTTP 404.
 Global errors and unmatched routes have standalone fallback documents.
 
-Anonymous Page/Metadata SDK reads use the shared finite Next cache and consistency
-tags. Nested API reads contribute their dependencies to the existing consistency
-context. Committed mutations invalidate those tags before notification delivery;
-this also covers captured direct database writes. Invalidation is asynchronous,
-so public ISR has an eventual propagation window and the TTL is its fallback.
-Authorization/Cookie reads and draft previews use no-store. Current-Subject
-controls remain in client compositions; personalized data must never be added
-to the public document reader. A warm page can serve cached HTML during an API
-outage; a cold failed read remains a server error rather than a false 404.
+Eligible anonymous Page/Metadata SDK reads use the Next data cache and
+consistency tags. The route sets a default revalidation interval of one hour.
+Nested API reads contribute their dependencies to the consistency context.
+Committed mutations invalidate those tags asynchronously before notification
+delivery, including captured direct database writes. Record detail requests,
+Authorization/Cookie reads and draft previews bypass the Next data cache.
+The API can serve a cached public record after authorization. Current-Subject
+controls remain in client compositions. An API outage can prevent rendering
+even a previously visited page.
 
 ## SEO operations
 
@@ -181,6 +181,23 @@ resolve to one current, guest-readable record reachable through a body placement
 Hidden, draft, private, noindex and unregistered variants are omitted. A public
 body can include separate layout content in the Markdown response. Search
 uses the body alone.
+
+The document response stays `no-store`. With HTTP caching enabled, Page can
+reuse a guest SDK page or an exact record within the API process. Each hit
+checks the Consistency versions for that read, including its permissions.
+Concurrent callers wait for a matching read and validate the saved result
+independently. A failed or denied read, a page with missing details, or an
+incomplete dependency snapshot cannot populate the cache. Pagination still
+counts denied IDs toward the source offset and the document's row limit.
+The traversal uses the effective `find` method, including Startup overrides.
+A custom reader that omits the SDK's `onCollectionRead` callback runs on
+every document request because its source page size is unknown.
+
+The Page content service's `createReadCacheOptions()` sets a five-minute
+lifetime and limits the cache to 512 entries of at most 64 KiB of JSON each.
+Lower `PUBLIC_READ_CACHE_MAX_SIZE` and `HTTP_CACHE_MAX_ENTRY_BYTES` values
+take precedence. Setting `PUBLIC_READ_CACHE_TTL_MS` to zero disables reuse.
+Startup can override these settings without changing the traversal limits.
 
 Every model and relation exports its Singlepage `content` registry from
 `frontend/markdown/src/lib/singlepage/variants.ts`. The registry imports

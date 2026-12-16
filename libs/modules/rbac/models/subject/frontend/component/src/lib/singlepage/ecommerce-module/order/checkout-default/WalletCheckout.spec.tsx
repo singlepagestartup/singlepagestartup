@@ -203,6 +203,32 @@ it("hides the internal option when the store has no settlement wallet", () => {
   expect(container).toBeEmptyDOMElement();
 });
 
+it("shows the amount, renewal schedule and cancellation before the first wallet charge", async () => {
+  const subscription = {
+    ...order,
+    interval: "four_weeks",
+    startsWalletSubscription: true,
+  };
+  mockRead.mockReturnValue({ data: { ...subscription, wallets: [direct] } });
+  mockCommand.mockResolvedValueOnce({
+    ...subscription,
+    ...direct,
+    orderId: mockIds.order,
+    paymentIntentId: mockIds.quote,
+    expiresAt: "2100-01-01T00:00:00Z",
+  });
+  render(<WalletCheckout {...props} />);
+  fireEvent.click(screen.getByText("Review payment terms"));
+  await screen.findByText("Confirm payment");
+  expect(screen.getByText(/First charge/)).toHaveTextContent("100 USD");
+  expect(
+    screen.getByText(/renews automatically every four weeks/),
+  ).toHaveTextContent(
+    "We charge the next period to this wallet in USD. You can turn off renewal from the order page.",
+  );
+  expect(mockCommand).toHaveBeenCalledTimes(1);
+});
+
 it("hides prepared terms during a cart change and requires review of the refreshed amount", async () => {
   let options = { ...order, wallets: [direct] };
   let refresh!: () => void;

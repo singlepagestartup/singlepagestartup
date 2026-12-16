@@ -46,6 +46,7 @@ import { Component as AdminV2SelectInput } from "./admin-v2/select-input";
 import { Component as AdminV2Form } from "./admin-v2/form";
 import { Component as AdminV2Card } from "./admin-v2/card";
 import { Component as AdminV2SidebarItem } from "./admin-v2/sidebar-item";
+import { Component as AdminV2BlogModuleArticlePrivateFiles } from "./admin-v2/blog-module-article-private-files";
 import { Component as Default } from "./default";
 import { Component as AuthenticationInitDefault } from "./authentication/init-default";
 import { Component as AuthenticationEmailAndPasswordAuthenticationFormDefault } from "./authentication/email-and-password/authentication-form-default";
@@ -146,6 +147,8 @@ export const variants = {
   "admin-v2-form": AdminV2Form,
   "admin-v2-card": AdminV2Card,
   "admin-v2-sidebar-item": AdminV2SidebarItem,
+  "admin-v2-blog-module-article-private-files":
+    AdminV2BlogModuleArticlePrivateFiles,
   default: Default,
   "authentication-init-default": AuthenticationInitDefault,
   "authentication-email-and-password-authentication-form-default":

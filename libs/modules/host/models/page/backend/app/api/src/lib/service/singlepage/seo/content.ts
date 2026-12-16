@@ -7,9 +7,10 @@ import {
   type IMetadataReference,
 } from "@sps/shared-utils";
 import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
-import type {
-  Service as RoutingService,
-  IRouteRecord,
+import {
+  authorRouteParam,
+  type Service as RoutingService,
+  type IRouteRecord,
 } from "@sps/host/models/page/backend/app/api/src/lib/service/singlepage/routing";
 import { absoluteHttpUrl, decodeRouteValue, plainText } from "./utils";
 
@@ -46,10 +47,21 @@ export function createMetadataContext(
   page: IResolvedPage,
   language: string,
   routing: RoutingService,
+  routeRecords?: ReadonlyMap<string, IRouteRecord>,
 ) {
   const roots = new Map<string, Promise<IRouteRecord | undefined>>();
   const reads = new Map<string, Promise<IRouteRecord[]>>();
   const images = new Map<string, ISeoImage>();
+  const authorId = routing.usesPublicAuthorRoute(page)
+    ? decodeRouteValue(page.routeParams?.[authorRouteParam] ?? "")
+    : undefined;
+  const authorSource = "social.profiles";
+  let publicAuthor: ReturnType<RoutingService["publicAuthor"]> | undefined;
+  function readPublicAuthor() {
+    return (publicAuthor ??= authorId
+      ? routing.publicAuthor(authorId)
+      : Promise.resolve(null));
+  }
   roots.set("host.pages", Promise.resolve(page as unknown as IRouteRecord));
   async function read(
     name: string,
@@ -63,6 +75,17 @@ export function createMetadataContext(
         key,
         (async () => {
           try {
+            if (authorId && name === authorSource) {
+              if (many || column !== "id") {
+                throw new MetadataMaskError(
+                  "Unavailable public author metadata source",
+                );
+              }
+              const author = await (value === authorId
+                ? readPublicAuthor()
+                : routing.publicAuthor(value));
+              return author ? [{ ...author }] : [];
+            }
             if (many) {
               const records = await routing.all(name, {
                 filters: { and: [{ column, method: "eq", value }] },
@@ -93,6 +116,10 @@ export function createMetadataContext(
       (key) => key.startsWith(name + ".") && !key.includes(":"),
     );
     if (!key) throw new MetadataMaskError("No route context for " + name);
+    const resolved = routeRecords?.get(key);
+    if (resolved) {
+      return resolved;
+    }
     const field = key.slice(name.length + 1);
     const value = decodeRouteValue(page.routeParams[key]!);
     const promise = read(name, field, value).then((records) => {
@@ -142,6 +169,32 @@ export function createMetadataContext(
   }
   return {
     async resolve(reference: IMetadataReference) {
+      if (authorId && reference.source === authorSource) {
+        const author = await readPublicAuthor();
+        if (
+          reference.relations.length === 1 &&
+          reference.relations[0] ===
+            "social.profiles-to-file-storage-module-files" &&
+          reference.target === "file-storage.files" &&
+          reference.path.length === 1 &&
+          reference.path[0] === "file"
+        ) {
+          const image = author?.avatar
+            ? fileImage({ ...author.avatar }, language)
+            : undefined;
+          if (image) images.set(image.url, image);
+          return image?.url;
+        }
+        if (reference.relations.length) {
+          throw new MetadataMaskError(
+            "Unavailable public author metadata relation",
+          );
+        }
+        const value =
+          metadataPathValue(author, reference.path, language) ??
+          metadataPathValue(author, reference.path, "en");
+        return typeof value === "string" ? plainText(value) : value;
+      }
       const entity = await root(reference.source);
       if (!entity)
         throw new MetadataMaskError("No route context for " + reference.source);

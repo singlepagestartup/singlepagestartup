@@ -3,6 +3,10 @@ import Link from "next/link";
 import { internationalization } from "@sps/shared-configuration";
 import { saveLanguageContext } from "@sps/shared-utils";
 import { Component as Article } from "@sps/blog/models/article/frontend/component";
+import {
+  privateContentArticleVariant,
+  privatePublicationArticleVariant,
+} from "@sps/blog/models/article/sdk/model";
 import type {
   IContentProps,
   INavigationProps,
@@ -128,7 +132,10 @@ export function Component(props: IContentProps) {
             isServer={props.isServer}
             variant={
               props.articleVariant ??
-              (entity.variant === "overview-with-private-content-default"
+              ([
+                privateContentArticleVariant,
+                privatePublicationArticleVariant,
+              ].includes(entity.variant)
                 ? "overview-with-private-content-default"
                 : "overview-default")
             }
@@ -145,6 +152,7 @@ export function Component(props: IContentProps) {
               size: "sm",
               inverse: false,
             })}
+            articleWidgets={props.renderContent?.({ data: entity })}
             commentsContent={props.renderCommentsContent?.({ data: entity })}
             navigation={
               props.renderNavigation ? (
@@ -157,12 +165,7 @@ export function Component(props: IContentProps) {
                 />
               )
             }
-          >
-            {(props.articleVariant ?? entity.variant) ===
-            "overview-with-private-content-default"
-              ? props.renderContent?.({ data: entity })
-              : undefined}
-          </Article>
+          />
         ));
       }}
     </Article>

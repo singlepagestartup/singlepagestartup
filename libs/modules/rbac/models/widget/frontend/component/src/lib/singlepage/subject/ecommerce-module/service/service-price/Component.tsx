@@ -20,13 +20,14 @@ export function ServicePrice({
       language={language}
       workPriceSlot={
         <>
-          <ServiceTokenPrice
-            tariffInBooking={tariffInBooking}
-            ecommerceModuleOfferId={ecommerceModuleOffer.id}
-            ecommerceModuleStoreId={ecommerceModuleOffer.storeId}
-            ecommerceModuleProductId={ecommerceModuleProduct.id}
-            language={language}
-          />
+          {!tariffInBooking && (
+            <ServiceTokenPrice
+              ecommerceModuleOfferId={ecommerceModuleOffer.id}
+              ecommerceModuleStoreId={ecommerceModuleOffer.storeId}
+              ecommerceModuleProductId={ecommerceModuleProduct.id}
+              language={language}
+            />
+          )}
           {showPaymentTiming && (
             <ServicePaymentTiming
               language={language}

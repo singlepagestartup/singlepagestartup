@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Protected HTTP cache exclusions.
+ * Given: a protected route and a public route.
+ * When: the response cache matches the request path and method.
+ * Then: sensitive reads bypass the cache without changing unrelated requests.
+ */
 import { RouteMatcher } from "@sps/shared-utils";
 import { rbacHttpCacheExcludeRoutes } from "./http-cache-exclude-routes";
 
@@ -8,6 +14,10 @@ const crm = `${subject}/crm-module/workspace`;
 
 it.each([
   subject,
+  "/api/rbac/subjects/authentication/me",
+  "/api/rbac/subjects/blog-module/articles/3f2504e0-4f89-11d3-9a0c-0305e82c3301/private-files",
+  `${subject}/social-module/profiles/profile-id/chats/chat-id/messages`,
+  `${subject}/social-module/profiles/profile-id/chats/chat-id/threads/thread-id/messages`,
   `${subject}/social-module/profiles/profile-id/chats/chat-id/openrouter/model-favorites`,
   `${subject}/blog-module/articles/article-id/content`,
   `${crm}/overview`,
@@ -41,6 +51,7 @@ it.each([
   "/api/rbac/subjects-to-identities/admin-records",
   "/api/rbac/subjects-to-social-module-chats/admin-records",
   "/api/social/chats-to-crm-module-tasks/admin-records",
+  "/api/social/chats-to-ecommerce-module-orders/admin-records",
   "/api/billing/wallets/admin-records",
   "/api/billing/wallets/admin-records/3f2504e0-4f89-11d3-9a0c-0305e82c3301",
   "/api/ecommerce/stores-to-billing-module-wallets/admin-records",
@@ -66,6 +77,35 @@ it.each([
   [`${commerce}/other`, "GET"],
   [`${commerce}/orders/order-id/total/extra`, "GET"],
   [`${commerce}/orders`, "POST"],
+  ["/api/website-builder/widgets-to-features", "GET"],
+  ["/api/blog/articles", "GET"],
+  ["/api/website-builder/widgets", "GET"],
+  ["/api/blog/articles-to-file-storage-module-files/count", "GET"],
 ])("leaves %s (%s) outside the RBAC cache exclusions", (path, method) => {
   expect(matcher.matches(path, method)).toBe(false);
 });
+
+it.each(["GET", "HEAD"])("never caches %s of a role or chat file", (method) => {
+  const fileId = "9131b327-24f3-484b-8c77-a4380f7d8c02";
+  for (const prefix of [subject, "/api/rbac/subjects/me"]) {
+    expect(
+      matcher.matches(
+        `${prefix}/file-storage-module/files/${fileId}/content`,
+        method,
+      ),
+    ).toBe(true);
+  }
+});
+
+it.each(["GET", "HEAD"] as const)(
+  "bypasses shared caches for %s publication reads",
+  (method) => {
+    const profile = "2f0d0a4b-25af-43d6-a6f2-5a425784895c";
+    for (const path of [
+      `${subject}/blog-module/publications`,
+      `${subject}/social-module/profiles/${profile}/publication-products`,
+    ]) {
+      expect(matcher.matches(path, method)).toBe(true);
+    }
+  },
+);

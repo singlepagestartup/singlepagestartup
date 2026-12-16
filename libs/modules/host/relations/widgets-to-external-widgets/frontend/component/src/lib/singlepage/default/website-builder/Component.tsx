@@ -8,6 +8,7 @@ export function Component(props: IExternalWidgetProps) {
       language={props.language}
       isServer={props.isServer}
       variant="find"
+      skeleton={props.skeleton}
       apiProps={{
         params: {
           filters: {

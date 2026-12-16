@@ -15,6 +15,16 @@ import { ConsistencyStore } from "@sps/providers-db/consistency";
 import type { IFilterGroups } from "../../query-builder/filters";
 
 export interface IConsistencyReadContext {
+  /** Skip publishing a snapshot when delivery overtook this request. */
+  isCurrent?: () => boolean;
+  /** Guest record path eligible for reuse while this process consumes invalidations. */
+  allowPublicCache?: string;
+  /** Confirmed by the mounted Subject authorization middleware for this GET. */
+  publicRecord?: boolean;
+  /** Only a registered, anonymous metadata response can opt into Next's cache. */
+  publicCollection?: "authorized" | "metadata";
+  /** Validated identity tag supplied by the server reader. */
+  queryTag?: string;
   dependencies: Map<string, string>;
   resources: Set<string>;
   collections?: Map<string, string>;
@@ -34,6 +44,17 @@ interface IMemorySnapshot {
   collections: [string, string][];
   complete: boolean;
 }
+// A collection baseline has one entry per physical shard. Share immutable
+// pairs between snapshots until the next generation of that shard is read.
+const collectionVersions = new Map<string, [string, string]>();
+function collectionVersion([key, version]: [string, string]): [string, string] {
+  const current = collectionVersions.get(key);
+  if (current?.[1] === version) return current;
+  const pair: [string, string] = [key, version];
+  collectionVersions.set(key, pair);
+  return pair;
+}
+
 observeMemoryCache(({ type, metadata }) => {
   const context = consistencyContext.getStore();
   if (!context) return;
@@ -51,7 +72,7 @@ observeMemoryCache(({ type, metadata }) => {
   if (type === "set")
     metadata.set(memorySnapshot, {
       dependencies: [...context.dependencies],
-      collections: [...(context.collections || [])],
+      collections: Array.from(context.collections || [], collectionVersion),
       complete: context.complete,
     } satisfies IMemorySnapshot);
   else {
@@ -77,14 +98,15 @@ observeMemoryCache(({ type, metadata }) => {
   }
   return undefined;
 });
-export function invalidateConsistencyMemory(keys: string[]) {
+export function invalidateConsistencyMemory(keys?: string[]) {
   const changed = new Set(keys);
   invalidateMemoryCacheEntries((metadata) => {
     const snapshot = metadata.get(memorySnapshot) as
       IMemorySnapshot | undefined;
     return (
       !!snapshot &&
-      (!snapshot.complete ||
+      (!keys ||
+        !snapshot.complete ||
         snapshot.dependencies.some(([key]) => changed.has(key)))
     );
   });
@@ -155,9 +177,48 @@ interface IEqualityCandidate {
   value: unknown;
 }
 
+// Trust the deployed trigger, not just the index declared by the current app.
+// Older installations have only the UUID argument and retain collection scopes.
+const textIndexes = new WeakMap<PgTable, Promise<string[][]>>();
+function capturedTextIndexes(table: PgTable, database: any) {
+  let pending = textIndexes.get(table);
+  if (!pending) {
+    pending = (async () => {
+      if (
+        !getTableConfig(table).indexes.some(
+          ({ config }) =>
+            config.unique && config.columns.length > 1 && !config.where,
+        )
+      )
+        return [];
+      const [row] = await database.execute(sql`
+        SELECT tgargs FROM pg_trigger WHERE tgrelid=to_regclass(${resourceIdentity(table)})
+          AND tgname='sps_consistency_rows' AND tgenabled IN ('O','A')
+          AND tgtype=29 AND tgnargs=2 AND tgfoid=to_regprocedure('sps_consistency.capture()')
+      `);
+      if (!row) return [];
+      const indexes: unknown = JSON.parse(
+        row.tgargs.toString("utf8").split("\0")[1],
+      );
+      return Array.isArray(indexes) &&
+        indexes.every(
+          (fields) =>
+            Array.isArray(fields) &&
+            fields.length > 1 &&
+            fields.every((name) => typeof name === "string"),
+        )
+        ? indexes
+        : [];
+    })().catch(() => []);
+    textIndexes.set(table, pending);
+  }
+  return pending;
+}
+
 export function readDependencyKeys(
   table: PgTable,
   filters?: IFilterGroups<IEqualityCandidate>,
+  indexes: string[][] = [],
 ) {
   const resource = resourceIdentity(table);
   if (
@@ -171,6 +232,25 @@ export function readDependencyKeys(
     return [];
   const columns = getTableColumns(table);
   const candidates: string[][] = [];
+  if (indexes.length) {
+    const equal = new Map<string, string>();
+    for (const { column, method, value } of filters?.and || []) {
+      const field = columns[column];
+      if (
+        field?.columnType === "PgText" &&
+        method === "eq" &&
+        typeof value === "string"
+      )
+        equal.set(field.name, value);
+    }
+    for (const fields of indexes) {
+      if (fields.every((field) => equal.has(field))) {
+        // Same NUL-separated name/value bytes as sps_consistency.capture().
+        const tuple = fields.flatMap((field) => [field, equal.get(field)!]);
+        candidates.push([scopeDependencyKey(resource, "=", tuple.join("\0"))]);
+      }
+    }
+  }
   function dependencyKeys(filter: IEqualityCandidate) {
     const column = columns[filter.column];
     if (
@@ -234,7 +314,11 @@ export async function trackRepositoryRead(
 ) {
   const context = consistencyContext.getStore();
   if (!context) return;
-  const keys = readDependencyKeys(table, filters);
+  const indexes =
+    filters?.and && filters.and.length > 1
+      ? await capturedTextIndexes(table, database)
+      : [];
+  const keys = readDependencyKeys(table, filters, indexes);
   if (!keys.length) return;
   const resource = resourceIdentity(table);
   context.resources.add(resource);

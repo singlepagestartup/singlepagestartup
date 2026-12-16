@@ -113,12 +113,13 @@ detail DTO.
 
 Author discovery currently includes default or Telegram Profiles linked to an existing Article or Product. This discovery does not grant access to the ordinary Profile detail route. Public URLs use the Profile UUID; the DTO omits private slugs, Subject/Identity identifiers, administrative fields and AI workspace configuration. Article and Product references contain only their public summary fields.
 
-The `author-card-default` and `author-byline-default` variants consume Author
-DTOs. `author-overview-default` reads the ordinary Profile model through
-`findById` and the shared default reader. It loads attachments, Articles and
-Products through their relation components, filtered by that Profile ID.
-Already loaded results use props mode. Own-account and private Chat reads retain
-their Subject/Chat scope, including historical sender and actor avatar presentation.
+The `author-card-default` and `author-byline-default` variants use the Author
+summary. `author-overview-default` reads the Author detail through
+`authorFindById`. It renders the projected avatar and uses the returned Article
+and Product IDs to load their public cards in association order. Already loaded
+results use props mode. Host uses the same public reader for indexable Pages
+with a `[social.profiles.id]` segment. Own-account and private Chat reads use
+their Subject or Chat scope, including historical sender and actor avatars.
 
 Standard Profile reads use the normal RBAC Permissions policy. A public exact
 `GET /api/social/profiles/<UUID>` Permission can open one Profile while the

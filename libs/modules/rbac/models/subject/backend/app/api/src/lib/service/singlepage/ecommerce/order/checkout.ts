@@ -760,11 +760,6 @@ export class Service {
         "Configuration error. Checkout quote batch is incomplete",
       );
     }
-    const intervalKeyIds = new Set(
-      ecommerceModuleAttributesKeys
-        .filter((key) => key.type === "interval")
-        .map((key) => key.id),
-    );
     for (const [index, selection] of offerSelections.entries()) {
       const { order, main, input } = selection;
       const quote = previews[index];
@@ -795,7 +790,7 @@ export class Service {
       }
       if (main.quoteVersion && main.quoteVersion !== quote.version) {
         throw new Error(
-          `Conflict error. Checkout price changed: ${JSON.stringify({ orderId: order.id, lineId: main.id, amount: quote.amount, currencyId: quote.currencyId, charges: quote.charges, version: quote.version, expiresAt: quote.expiresAt })}`,
+          `Conflict error. Checkout price changed: ${JSON.stringify({ orderId: order.id, lineId: main.id, amount: quote.amount, currencyId: quote.currencyId, subscriptionInterval: quote.subscriptionInterval, charges: quote.charges, version: quote.version, expiresAt: quote.expiresAt })}`,
         );
       }
       const currency = billingModuleCurrencies.find(
@@ -822,37 +817,16 @@ export class Service {
           "Validation error. Checkout product has unsupported payment terms",
         );
       }
-      let interval: string | undefined;
-      if (type === "subscription") {
-        const intervalValues = new Set<string>();
-        for (const link of ecommerceModuleProductsToAttributes.filter(
-          (row) => row.productId === main.productId,
-        )) {
-          const isInterval = ecommerceModuleAttributesKeysToAttributes.some(
-            (row) =>
-              row.attributeId === link.attributeId &&
-              intervalKeyIds.has(row.attributeKeyId),
-          );
-          if (isInterval) {
-            const value = ecommerceModuleAttributes.find(
-              (row) => row.id === link.attributeId,
-            );
-            const term = value?.string?.en ?? value?.string?.ru;
-            if (term) {
-              intervalValues.add(term);
-            }
-          }
-        }
-        interval = order.subscriptionSourceInterval ?? [...intervalValues][0];
-        if (
-          !interval ||
-          (!order.subscriptionSourceInterval && intervalValues.size !== 1) ||
-          !isSupportedOrderInterval(interval)
-        ) {
-          throw new Error(
-            "Validation error. Subscription interval is missing or unsupported",
-          );
-        }
+      const interval =
+        order.subscriptionSourceInterval ?? quote.subscriptionInterval;
+      if (
+        (type === "subscription" &&
+          (!interval || !isSupportedOrderInterval(interval))) ||
+        (type === "one_off" && interval)
+      ) {
+        throw new Error(
+          "Validation error. Subscription interval is missing or unsupported",
+        );
       }
       checkoutAttributesByOrderId.set(order.id, {
         amount: parseExactMonetaryAmount(quote.amount),

@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: service composition.
+ * Given worker and HTTP assemblies,
+ * When a worker completes an order,
+ * Then the correct subject receives the result and the assemblies stay isolated.
+ */
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
@@ -138,7 +144,7 @@ const collaborators = createOrder(createAppAssembly());
 const reservations = collaborators.ordersToBillingModulePaymentIntents;
 const payment = collaborators.paymentIntent;
 let productReplacement;
-const paymentRecord = { id: "assembly-payment", status: "succeeded" };
+const paymentRecord = { id: "assembly-payment", status: "succeeded", checkoutProvider: "dummy" };
 payment.findById = async ({ id }) => {
   assert.equal(id, paymentRecord.id);
   return paymentRecord;

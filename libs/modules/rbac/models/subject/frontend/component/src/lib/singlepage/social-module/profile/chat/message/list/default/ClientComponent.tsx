@@ -1,5 +1,7 @@
 "use client";
 
+import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
+
 import { toast } from "sonner";
 import { Composer } from "./components/Composer";
 import { CompactChat } from "./components/CompactChat";
@@ -94,7 +96,9 @@ function FullChat(props: IComponentPropsExtended) {
       : undefined;
   const isEmployeeChat =
     props.socialModuleChat.variant === STORE_EMPLOYEE_CHAT_VARIANT;
-  const isSupport = thread?.variant === SUPPORT_THREAD_VARIANT;
+  const isSupport =
+    thread?.variant === SUPPORT_THREAD_VARIANT ||
+    props.socialModuleChat.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT;
   const isCustomerWork =
     !isSupport &&
     !isEmployeeChat &&

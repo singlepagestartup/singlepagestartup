@@ -18,6 +18,7 @@ Links profiles to ecommerce products.
 ## Variants
 
 - `default`: renders the related product using its frontend variant.
+- `publication`: identifies the digital product sold for an author's profile. The Subject publication service creates this link together with the store offer and the product's dedicated access role.
 - `find`: data-fetch wrapper for querying relations.
 - `admin-form`: admin create/edit form for relation fields and IDs.
 - `admin-select-input`: admin select input for choosing a relation.

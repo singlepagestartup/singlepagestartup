@@ -27,7 +27,7 @@ Roles group permissions and can be assigned to subjects.
 
 `GET /api/rbac/roles/public-resource-ids?resource=/api/<module>/<collection>`
 and the Role server SDK `publicResourceIds({ params: { resource } })` return UUIDs
-from exact HTTP GET Permissions without Role bindings. Role delegates to the effective Permission Service for its `isSensitiveRoute` policy. Bracket templates,
+from exact HTTP GET Permissions without Role bindings. Bracket templates,
 collection/count paths, nested operations and permissions for other resources
 do not supply IDs. Both Permission rows and Role bindings are read in batches.
 

@@ -18,6 +18,41 @@ Widgets store reusable content blocks (text, media, structured sections) for bui
 - `adminTitle`: title shown in admin interface.
 - `slug`: URL-friendly unique identifier.
 
+## Publication sections
+
+The author editor stores a localized title and rich text in a
+`content-protected-rich` Widget. This variant guides creation and rendering.
+Subsequent reads use the exact [Permission](../../../rbac/models/permission/README.md#blog-website-builder-and-file-storage-reads)
+for the Widget ID. Administrators use the regular Widget list and editor.
+Removing the last placement revokes its managed grants.
+
+### Nested publication materials
+
+An author can add one composition to a protected section in **My publications**.
+The [Widget repository](backend/app/api/src/lib/repository/publication-material.ts)
+owns the ordered Slider and Slides, Features, ButtonsArrays and Buttons, or
+Logotype. A single media block links the Widget directly to a private file.
+Cards and slides can include their own buttons. Each placement uses a dedicated
+set of child rows. Replacing a composition locks the Widget and updates the
+children in the same transaction. Removing its placement leaves the protected
+Widget intact.
+
+The editor and the Widget client SDK use `publication-private` to identify
+children and their links. Subject supplies the session and grants the owner and
+selected product roles access to each record. The Widget SDK checks the parent
+and variant of each link, then reads each distinct target through its own SDK.
+Only matching targets contribute to the section. A reader who can open the
+Widget can still be denied a particular Slide, Button or link.
+
+File references must belong to this publication. File metadata and streaming
+are authorized independently. A file removed from a block remains an attachment
+at the end of the article. Removing or replacing a block does not delete bytes.
+
+When updating a deployment, upgrade all API readers before enabling material
+writes. Earlier releases cannot filter the reserved rows. Before rolling back,
+restore a compatible backup or isolate the new records and links from public
+readers, then clear shared caches.
+
 ## Variants
 
 - `content-ai-chat-materials-processing`: expandable materials-processing disclosure.

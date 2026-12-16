@@ -1,11 +1,13 @@
-import QueryString from "qs";
 import { factory } from "@sps/shared-frontend-server-api";
 import { api as roleApi } from "@sps/rbac/models/role/sdk/server";
+import { api as socialProfileApi } from "@sps/social/models/profile/sdk/server";
 import {
   API_SERVICE_URL,
+  isSeoIndexablePage,
   RBAC_SECRET_KEY,
-  responsePipe,
+  REACT_QUERY_MAX_CONCURRENT_QUERIES,
   SEO_SITEMAP_MAX_CANDIDATES,
+  UUID_VALUE_REGEX,
 } from "@sps/shared-utils";
 import type {
   FindServiceProps,
@@ -32,6 +34,15 @@ export interface IRouteRelation {
 }
 
 export type RouteSourceProvider = () => IRouteSource[];
+
+export const authorRouteParam = "social.profiles.id";
+
+const guestRequestOptions = {
+  cache: "no-store",
+  credentials: "omit",
+  redirect: "error",
+  headers: { "Cache-Control": "no-store", "X-SPS-Consistency": "1" },
+} as const;
 
 interface IRouteSourceConfiguration {
   provider?: RouteSourceProvider;
@@ -73,6 +84,49 @@ export class Service {
     return this.resolvedSources;
   }
 
+  usesPublicAuthorRoute(page: { url: string; variant: string }) {
+    return (
+      isSeoIndexablePage(page) &&
+      page.url.split("/").includes(`[${authorRouteParam}]`)
+    );
+  }
+
+  async publicAuthor(id: string) {
+    if (!UUID_VALUE_REGEX.test(id) || !this.sources.has("social.profiles")) {
+      return null;
+    }
+    return socialProfileApi.authorFindById({
+      id: id.toLowerCase(),
+      options: guestRequestOptions,
+    });
+  }
+
+  async publicAuthorIds(): Promise<string[]> {
+    if (!this.sources.has("social.profiles")) return [];
+
+    const ids: string[] = [];
+    const limit = 100;
+    for (let after: string | undefined; ;) {
+      const authors = await socialProfileApi.authorFind({
+        params: { after, limit },
+        options: guestRequestOptions,
+      });
+      for (const { id } of authors) {
+        if (after && id <= after) {
+          throw new Error("Public authors are out of ID order");
+        }
+        ids.push(id);
+        after = id;
+      }
+      if (ids.length > SEO_SITEMAP_MAX_CANDIDATES) {
+        throw new Error(
+          "Validation error. Route enumeration exceeds the URL limit",
+        );
+      }
+      if (authors.length < limit) return ids;
+    }
+  }
+
   relation(name: string, source: string): IRouteRelation {
     const definition = this.sources.get(name);
     if (!definition)
@@ -106,18 +160,24 @@ export class Service {
     name: string,
     params: FindServiceProps["params"] = {},
     signal?: AbortSignal,
+    onCollectionRead?: (ids?: readonly string[]) => void,
   ): Promise<IRouteRecord[]> {
     const source = this.sources.get(name);
-    if (!source) throw new Error("Validation error. Unknown route source");
-    const query = QueryString.stringify(params, { encodeValuesOnly: true });
-    const res = await fetch(API_SERVICE_URL + source.route + "?" + query, {
-      headers: { "Cache-Control": "no-store", "X-SPS-Consistency": "1" },
-      signal,
+    if (!source) {
+      throw new Error("Validation error. Unknown route source");
+    }
+    const records = await factory<IRouteRecord>({
+      host: API_SERVICE_URL,
+      route: source.route,
+    }).find({
+      params,
+      onCollectionRead,
+      options: { ...guestRequestOptions, signal },
     });
-    const payload = await responsePipe<{ data: IRouteRecord[] }>({ res });
-    if (!Array.isArray(payload?.data))
+    if (!Array.isArray(records)) {
       throw new Error("Route source unavailable");
-    return payload.data;
+    }
+    return records;
   }
 
   async findById(
@@ -133,10 +193,7 @@ export class Service {
         route: source.route,
       }).findById({
         id: encodeURIComponent(id),
-        options: {
-          headers: { "Cache-Control": "no-store", "X-SPS-Consistency": "1" },
-          signal,
-        },
+        options: { ...guestRequestOptions, signal },
       });
     } catch (error) {
       if (
@@ -187,9 +244,10 @@ export class Service {
         "Validation error. Route enumeration exceeds the URL limit",
       );
     const records: IRouteRecord[] = [];
-    for (let offset = 0; offset < ids.length; offset += 100) {
+    const limit = Math.max(1, REACT_QUERY_MAX_CONCURRENT_QUERIES);
+    for (let offset = 0; offset < ids.length; offset += limit) {
       const batch = await Promise.all(
-        ids.slice(offset, offset + 100).map(async (id) => {
+        ids.slice(offset, offset + limit).map(async (id) => {
           try {
             return await this.findById(name, id);
           } catch (error) {
@@ -250,6 +308,7 @@ export class Service {
     while (read || !exactIds.has(name)) {
       signal.throwIfAborted();
       let records: readonly IRouteRecord[];
+      let ids: readonly string[] | undefined;
       try {
         if (read) {
           records = await read({ after, limit: batchSize, signal });
@@ -266,6 +325,9 @@ export class Service {
               limit: batchSize,
             },
             signal,
+            (positions) => {
+              ids = positions;
+            },
           );
         }
       } catch (error) {
@@ -287,14 +349,18 @@ export class Service {
         break;
       }
 
-      for (const record of records) {
-        if (after && record.id <= after) {
+      // Advance the cursor even when the last record in the batch was denied.
+      const byId = new Map(records.map((record) => [record.id, record]));
+      const positions = ids ?? records.map(({ id }) => id);
+      for (const id of positions) {
+        signal.throwIfAborted();
+        if (after && id <= after) {
           throw new Error("Page search route records are out of ID order");
         }
-        after = record.id;
-        yield { id: record.id, record };
+        after = id;
+        yield { id, record: byId.get(id) };
       }
-      if (records.length < batchSize) {
+      if (positions.length < batchSize) {
         return;
       }
     }
@@ -376,33 +442,30 @@ export class Service {
   }
 
   async enumerate(name: string, column?: string): Promise<IRouteRecord[]> {
-    let records: IRouteRecord[];
     try {
-      records = await this.all(name);
+      return await this.all(name, {}, column === "id");
     } catch (error) {
       if (
         !error ||
         typeof error !== "object" ||
         !("status" in error) ||
         ![401, 403].includes(Number(error.status))
-      )
+      ) {
         throw error;
+      }
       return this.exactPublicRecords(name);
     }
-    return column === "id"
-      ? this.readableRecords(
-          name,
-          records.map(({ id }) => id),
-        )
-      : records;
   }
 
   async all(
     name: string,
     params: FindServiceProps["params"] = {},
+    checkDetail = false,
   ): Promise<IRouteRecord[]> {
     const source = this.sources.get(name);
-    if (!source) throw new Error("Validation error. Unknown route source");
+    if (!source) {
+      throw new Error("Validation error. Unknown route source");
+    }
     const columns = source.resource.columns;
     const orderBy = params.orderBy || {
       and: [
@@ -413,19 +476,38 @@ export class Service {
       ],
     };
     const result: IRouteRecord[] = [];
-    for (let offset = 0; ; offset += 100) {
-      const batch = await this.find(name, {
-        ...params,
-        orderBy,
-        offset,
-        limit: 100,
-      });
-      result.push(...batch);
-      if (result.length > SEO_SITEMAP_MAX_CANDIDATES)
+    let offset = 0;
+    const limit = 100;
+    while (true) {
+      let ids: readonly string[] | undefined;
+      const batch = await this.find(
+        name,
+        { ...params, orderBy, offset, limit },
+        undefined,
+        (positions) => {
+          ids = positions;
+        },
+      );
+      const size = ids?.length ?? batch.length;
+      offset += size;
+      if (offset > SEO_SITEMAP_MAX_CANDIDATES) {
         throw new Error(
           "Validation error. Route enumeration exceeds the URL limit",
         );
-      if (batch.length < 100) return result;
+      }
+      // The SDK already checked each detail on metadata-only collections.
+      if (checkDetail && !ids) {
+        const records = await this.readableRecords(
+          name,
+          batch.map(({ id }) => id),
+        );
+        result.push(...records);
+      } else {
+        result.push(...batch);
+      }
+      if (size < limit) {
+        return result;
+      }
     }
   }
 }

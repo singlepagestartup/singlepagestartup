@@ -210,17 +210,30 @@ export function FilePreview(props: IFilePreviewProps) {
       ? "unsupported"
       : declaredKind;
   const player = kind === "audio" || kind === "video";
+  const playbackOnly =
+    props.videoPlaybackOnly &&
+    (kind === "video" || /^\s*video\//i.test(props.mimeType ?? ""));
   const media = player || kind === "image";
   const text = kind === "text" || kind === "markdown" || kind === "html";
   const publicSrc = getFilePreviewUrl(props.src || "");
+  const streamSrc = props.streamSrc?.startsWith("/")
+    ? getFilePreviewUrl(props.streamSrc)
+    : undefined;
+  const playerSrc =
+    playbackOnly || (player && props.mimeType?.match(/^(?:audio|video)\//i))
+      ? streamSrc
+      : undefined;
   // Chat media uses the owning SDK when available so the bytes go through
   // the same container check for mounted public and private attachments.
   const directSrc =
-    (media && (chat || gallery) && props.onDownload) || props.localFile
+    playerSrc ||
+    ((media && (chat || gallery) && props.onDownload) || props.localFile
       ? undefined
-      : publicSrc;
+      : publicSrc);
   const previewable =
-    kind !== "unsupported" && (props.availability ?? "preview") === "preview";
+    kind !== "unsupported" &&
+    (!playbackOnly || Boolean(streamSrc)) &&
+    (props.availability ?? "preview") === "preview";
   const messagePhoto = message && kind === "image" && previewable;
 
   useEffect(() => {
@@ -259,7 +272,8 @@ export function FilePreview(props: IFilePreviewProps) {
     (text && open && !props.textContent && !props.localFile);
   const resource = usePreviewBlob(props, kind, previewable && needsBlob);
   const src = directSrc || resource?.url;
-  const canDownload = Boolean(props.onDownload || props.localFile);
+  const canRead = Boolean(props.onDownload || props.localFile);
+  const canDownload = !playbackOnly && Boolean(streamSrc || canRead);
   const availability =
     props.availability === "unavailable"
       ? "unavailable"
@@ -298,7 +312,7 @@ export function FilePreview(props: IFilePreviewProps) {
     setPlayInline(false);
     setFailedSrc(undefined);
     return () => downloadController.current?.abort();
-  }, [props.onDownload, props.localFile, props.src, props.name]);
+  }, [props.onDownload, props.localFile, props.src, streamSrc, props.name]);
 
   useEffect(() => {
     if (!open) return;
@@ -321,7 +335,15 @@ export function FilePreview(props: IFilePreviewProps) {
   }
 
   async function download() {
+    if (!canDownload) return;
     downloadController.current?.abort();
+    if (streamSrc) {
+      const link = document.createElement("a");
+      link.href = streamSrc;
+      link.download = props.name;
+      link.click();
+      return;
+    }
     const controller = new AbortController();
     downloadController.current = controller;
     setDownloading(true);
@@ -351,9 +373,13 @@ export function FilePreview(props: IFilePreviewProps) {
   }
 
   const busy = ru ? "Загрузка предпросмотра…" : "Loading preview…";
-  const cannotPreview = ru
-    ? "Предпросмотр недоступен. Скачайте оригинал."
-    : "Preview is unavailable. Download the original.";
+  const cannotPreview = playbackOnly
+    ? ru
+      ? "Не удалось воспроизвести видео."
+      : "This video could not be played."
+    : ru
+      ? "Предпросмотр недоступен. Скачайте оригинал."
+      : "Preview is unavailable. Download the original.";
   const previewFailed =
     (Boolean(src) && failedSrc === src) ||
     resource?.status === "error" ||
@@ -381,6 +407,11 @@ export function FilePreview(props: IFilePreviewProps) {
       <video
         {...attributes}
         playsInline
+        controlsList={playbackOnly ? "nodownload" : undefined}
+        draggable={playbackOnly ? false : undefined}
+        onContextMenu={
+          playbackOnly ? (event) => event.preventDefault() : undefined
+        }
         className={
           inline
             ? "max-h-80 w-full rounded-t-xl bg-black object-contain"
@@ -527,8 +558,8 @@ export function FilePreview(props: IFilePreviewProps) {
     if (
       availability === "download-only" ||
       previewFailed ||
-      (kind === "pdf" && !canDownload) ||
-      (!src && !canDownload && !props.textContent)
+      (kind === "pdf" && !canRead) ||
+      (!src && !canRead && !props.textContent)
     ) {
       return (
         <p role="alert" className="p-6 text-sm text-muted-foreground">

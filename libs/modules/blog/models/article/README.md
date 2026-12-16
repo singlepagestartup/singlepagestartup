@@ -21,8 +21,8 @@ Articles are the primary content entries in the blog, storing localized text and
 
 - `card`: module/guide card with exact saved media. `layout="guide"` selects the `guide-cover` association and falls back to the default cover. Links retain the current language.
 - `default`: article card with localized rich subtitle, ordered media, linked categories, creation date and an optional author JSX slot. One stretched link covers the card; category and rich-text links keep their own destinations.
-- `overview-default`: light article introduction with actual category links, creation date and optional author JSX; all ordered media sit with the rich body. A client view builds its contents from the rendered public-body headings and moves keyboard focus to the chosen heading. Public fallback reads only `default` Article→Widget associations and includes their headings in the contents. A supplied scoped stream stays outside that public heading observer.
-- `overview-with-private-content-default`: the public article introduction with a higher-module scoped content stream. Save this variant on Articles that require the scoped stream; the shared Blog detail Widget selects it from the loaded Article without probing protected relation metadata.
+- `overview-default`: light article introduction with actual category links, creation date and optional author JSX; all ordered media sit with the rich body. A client view builds its contents from the rendered public-body headings and moves keyboard focus to the chosen heading. The public section reads only `default` Article→Widget associations and includes their headings in the contents. A supplied scoped stream stays outside that public heading observer.
+- `overview-with-private-content-default`: a public introduction followed by private files and text. Manage the continuation in My publications. Administrators can edit individual placements, Widgets, Files and role grants in their ordinary tables. Categories group Articles for discovery. They confer no access.
 - `private-content-default`: presentation for guest, locked, expired, checking, error and granted states; children mount only for granted access.
 - `loading`: one article skeleton; collection Widgets compose the grid.
 - `find`: data-fetch wrapper for querying articles.
@@ -88,3 +88,11 @@ has no reading-time field.
 
 The comments slot carries a supplied Social composition; Blog does not own a
 comment model or invent persisted discussions. An absent slot stays empty.
+
+The author workspace stores a private article as `publication-with-private-content`.
+The public article renderer uses the existing protected layout. The public
+fields contain the introduction only. The server renders the publicly readable blocks in order. The browser
+uses the current session to read remaining placements and widgets by ID.
+A denied read shows the article’s access prompt. Files follow the same
+placement and metadata checks, with a separate authorized stream for bytes. Manage this article through its
+author profile to preserve the audience and file links.

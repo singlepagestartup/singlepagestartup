@@ -54,7 +54,6 @@ function TokenPrice({
 }
 
 export function ServiceTokenPrice({
-  tariffInBooking,
   ecommerceModuleProductId,
   ecommerceModuleStoreId,
   ecommerceModuleOfferId,
@@ -70,8 +69,8 @@ export function ServiceTokenPrice({
       skeleton={<TariffStatus language={language} pending />}
       fallback={unavailable}
     >
-      {({ data, authenticated }) =>
-        authenticated && tariffInBooking ? null : data ? (
+      {({ data }) =>
+        data ? (
           <TokenPrice
             subjectId={data.id}
             ecommerceModuleProductId={ecommerceModuleProductId}

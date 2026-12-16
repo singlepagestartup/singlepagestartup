@@ -2,7 +2,29 @@
 
 ## Purpose
 
-Links profiles to chats.
+Each row records membership of one profile in one chat. Its creation time
+marks when that profile joined.
+
+## Invitations and message history
+
+In an ordinary chat, the owner can share earlier messages and attachments
+when inviting a profile or agent. The Subject SDK operation
+`socialModuleChatFindByIdProfileCreate` accepts `data.history` with the value
+`"future"` (the default) or `"all"`. Repeating an invitation leaves existing
+access unchanged.
+
+For an `invited` membership, the server compares the creation time of the
+Chat-to-Message row with the invitation time. The message's display date and
+the upload date of a later attachment do not change who can read it. For
+`"all"`, the invitee's personal role also receives an exact GET permission
+on `/api/social/profiles-to-chats/{membershipId}`. Revoking that grant hides
+earlier messages on the next read. Leaving removes the membership. Rejoining
+creates a fresh ID.
+
+Current `default` memberships keep the existing history. Order support,
+task, employee, AI and Telegram chats keep their own access rules. Existing
+public file URLs remain public. Private group attachments require a current
+membership and access to their message on every request.
 
 ## Fields
 
@@ -17,6 +39,7 @@ Links profiles to chats.
 
 ## Variants
 
+- `invited`: a profile invited to an ordinary chat.
 - `default`: renders the related chat using its frontend variant.
 - `find`: data-fetch wrapper for querying relations.
 - `admin-form`: admin create/edit form for relation fields and IDs.

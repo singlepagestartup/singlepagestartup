@@ -43,7 +43,7 @@ export function Component(props: IComponentPropsExtended) {
           {title ? (
             <h1
               id={`${props.data.id}-title`}
-              className="mt-5 max-w-2xl text-balance font-default text-4xl font-semibold leading-[1.08] tracking-normal text-foreground @3xl:text-5xl @5xl:text-[62px]"
+              className="mt-5 max-w-[10em] text-balance font-default text-4xl font-semibold leading-[1.08] tracking-normal text-foreground @lg:max-w-2xl @3xl:text-5xl @5xl:text-[62px]"
             >
               {title}
             </h1>
@@ -57,6 +57,7 @@ export function Component(props: IComponentPropsExtended) {
             language={props.language}
             isServer={props.isServer}
             variant="find"
+            skeleton={<div aria-hidden className="mt-7 h-11" />}
             apiProps={{
               params: {
                 filters: {
@@ -69,9 +70,10 @@ export function Component(props: IComponentPropsExtended) {
           >
             {({ data }) =>
               data?.length ? (
-                <div className="mt-7 flex w-full flex-wrap items-center gap-4">
+                <div className="mt-7 flex min-h-11 w-full flex-wrap items-center gap-4">
                   {data
-                    .toSorted(
+                    .slice()
+                    .sort(
                       (a, b) =>
                         a.orderIndex - b.orderIndex || a.id.localeCompare(b.id),
                     )
@@ -97,6 +99,7 @@ export function Component(props: IComponentPropsExtended) {
             language={props.language}
             isServer={props.isServer}
             variant="find"
+            skeleton={<div aria-hidden className="aspect-square w-full" />}
             apiProps={{
               params: {
                 filters: {
@@ -110,16 +113,23 @@ export function Component(props: IComponentPropsExtended) {
             {({ data }) => {
               if (!data?.length) return null;
 
-              const links = data.toSorted(
-                (a, b) =>
-                  a.orderIndex - b.orderIndex || a.id.localeCompare(b.id),
-              );
+              const links = data
+                .slice()
+                .sort(
+                  (a, b) =>
+                    a.orderIndex - b.orderIndex || a.id.localeCompare(b.id),
+                );
               const priorityLink = links.find(
                 (link) => link.variant === "priority-image",
               );
 
               return (
-                <figure className="min-w-0 overflow-hidden rounded-3xl">
+                <figure
+                  className={cn(
+                    "min-w-0 overflow-hidden rounded-3xl",
+                    links.length === 1 && "aspect-square w-full",
+                  )}
+                >
                   {links.map((link) => (
                     <WidgetsToFileStorageModuleFiles
                       key={link.id}
@@ -155,7 +165,8 @@ export function Component(props: IComponentPropsExtended) {
               data?.length ? (
                 <div className="mt-4 space-y-4">
                   {data
-                    .toSorted(
+                    .slice()
+                    .sort(
                       (a, b) =>
                         a.orderIndex - b.orderIndex || a.id.localeCompare(b.id),
                     )

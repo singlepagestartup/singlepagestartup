@@ -21,11 +21,15 @@ jest.mock(
   () => ({
     Component: (p: any) => {
       mockWidgetLinks(p);
-      return p.variant === "find" ? p.children({ data: [] }) : null;
+      return p.variant === "find" ? (
+        p.children({ data: [{ id: "public-teaser" }] })
+      ) : (
+        <div>{p.data.id}</div>
+      );
     },
   }),
 );
-it("retains public rich header/body and all media while using the supplied ordered JSX instead of a second unscoped read", () => {
+it("renders the public introduction before the protected slot and only requests default placements", () => {
   const html = renderToStaticMarkup(
     <Component
       isServer={true}
@@ -49,7 +53,18 @@ it("retains public rich header/body and all media while using the supplied order
   expect(html).toContain("media-a");
   expect(html).toContain("media-b");
   expect(html).toContain("Scoped ordered content");
-  expect(mockWidgetLinks).not.toHaveBeenCalled();
+  expect(html).toContain("public-teaser");
+  expect(html.indexOf("public-teaser")).toBeLessThan(
+    html.indexOf("Scoped ordered content"),
+  );
+  const queries = mockWidgetLinks.mock.calls.filter(
+    ([props]) => props.variant === "find",
+  );
+  expect(queries).toHaveLength(1);
+  expect(queries[0][0].apiProps.params.filters.and).toEqual([
+    { column: "articleId", method: "eq", value: "article" },
+    { column: "variant", method: "eq", value: "default" },
+  ]);
 });
 
 /**
@@ -74,4 +89,19 @@ it("loads only exact public Article widget associations", () => {
     { column: "articleId", method: "eq", value: "public-article" },
     { column: "variant", method: "eq", value: "default" },
   ]);
+});
+
+it("renders one composed section list without a second public lookup", () => {
+  mockWidgetLinks.mockClear();
+  const html = renderToStaticMarkup(
+    <Component
+      isServer
+      variant="overview-default"
+      language="ru"
+      data={{ id: "article", title: { ru: "Статья" } } as any}
+      articleWidgets={<div>Permission-scoped blocks</div>}
+    />,
+  );
+  expect(html).toContain("Permission-scoped blocks");
+  expect(mockWidgetLinks).not.toHaveBeenCalled();
 });

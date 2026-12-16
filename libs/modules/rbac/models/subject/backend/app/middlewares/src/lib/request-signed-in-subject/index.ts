@@ -2,8 +2,9 @@ import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 
 interface IOptions {
-  getSubjectId: (accessToken: string) => Promise<string>;
-  isAuthenticated: (subjectId: string) => Promise<boolean>;
+  allowCurrentSubject?: boolean;
+  getSubjectId: (accessToken: string) => Promise<string | undefined>;
+  isAuthenticated: (subjectId: string, current: boolean) => Promise<boolean>;
 }
 
 export class Middleware {
@@ -23,9 +24,12 @@ export class Middleware {
       const subjectId = await options
         .getSubjectId(token)
         .catch(() => undefined);
+      const current =
+        options.allowCurrentSubject === true && expectedSubjectId === "me";
       if (
-        subjectId !== expectedSubjectId ||
-        !(await options.isAuthenticated(subjectId))
+        !subjectId ||
+        (!current && subjectId !== expectedSubjectId) ||
+        !(await options.isAuthenticated(subjectId, current))
       ) {
         throw new HTTPException(401, {
           message: "Authentication error. Sign in to continue",

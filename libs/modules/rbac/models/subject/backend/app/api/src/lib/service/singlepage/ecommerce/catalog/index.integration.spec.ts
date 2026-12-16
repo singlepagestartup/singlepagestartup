@@ -36,6 +36,8 @@ const paths: Record<string, string> = {
     "@sps/rbac/relations/subjects-to-ecommerce-module-stores",
   "subjects-to-ecommerce-module-products":
     "@sps/rbac/relations/subjects-to-ecommerce-module-products",
+  "profiles-to-ecommerce-module-products":
+    "@sps/social/relations/profiles-to-ecommerce-module-products",
   identities: "@sps/rbac/models/identity",
   "subjects-to-identities": "@sps/rbac/relations/subjects-to-identities",
   roles: "@sps/rbac/models/role",
@@ -43,6 +45,8 @@ const paths: Record<string, string> = {
   orders: "@sps/ecommerce/models/order",
   intents: "@sps/billing/models/payment-intent",
   holds: "@sps/ecommerce/relations/orders-to-billing-module-payment-intents",
+  acceptedOffers:
+    "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-products",
 };
 const cleanup: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
@@ -346,14 +350,16 @@ it("locks real stock rows and rejects cross-owner updates, lowering, deletion an
   }
   const order = await f.entities.orders.create({ data: {} });
   const intent = await f.entities.intents.create({ data: { amount: 1 } });
-  await f.entities.holds.create({
+  const hold = await f.entities.holds.create({
     data: {
       orderId: order.id,
       billingModulePaymentIntentId: intent.id,
-      offerId: result.offer.id,
       reservationQuantity: 2,
       reservationStatus: "held",
     },
+  });
+  await f.entities.acceptedOffers.create({
+    data: { orderPaymentAllocationId: hold.id, offerId: result.offer.id },
   });
   expect(
     (

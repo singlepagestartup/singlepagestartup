@@ -1,6 +1,9 @@
 export const TIPTAP_EMPTY_DOC =
   '{"type":"doc","content":[{"type":"paragraph"}]}';
 
+export const publicationImageDirectory =
+  "file-storage/dynamic/publication-images";
+
 /** Browser policy for uploaded bytes served as documents from the API origin. */
 export const FILE_CONTENT_SECURITY_HEADERS = {
   "content-security-policy": "sandbox",
@@ -56,6 +59,9 @@ export const MUTATION_SKIPPED_CONTEXT_KEY = "mutation.skipped";
 /** A POST handler performs a read and must not publish HTTP mutation effects. */
 export const READ_ONLY_OPERATION_CONTEXT_KEY = "operation.read-only";
 
+/** Suppress response copying to action logs and observer pipelines without suppressing invalidation. */
+export const PRIVATE_RESPONSE_CONTEXT_KEY = "response.private";
+
 export * from "./knowledge";
 export * from "./open-router";
 
@@ -91,3 +97,6 @@ export {
   securityNotificationTopicSlug,
   securityNotificationTemplateSlugs,
 } from "./security";
+
+/** Reserved for publication-owned Website Builder records and their links. */
+export const publicationPrivateMaterialVariant = "publication-private" as const;

@@ -1,8 +1,14 @@
 import { createModules } from "@sps/file-storage/backend/app/api/src/lib/modules";
 import "reflect-metadata";
-import { PrivateContent } from "./private-content";
+import { PrivateContent, type IPrivateContentRequest } from "./private-content";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService, type FindServiceProps } from "@sps/shared-backend-api";
+import {
+  consistencyContext,
+  withConsistencySnapshot,
+  withRecordReadScope,
+  CRUDService,
+  type FindServiceProps,
+} from "@sps/shared-backend-api";
 import { fetchOutboundUrl, logger } from "@sps/backend-utils";
 import { createHash, randomUUID } from "node:crypto";
 import { deflate } from "pako";
@@ -15,11 +21,21 @@ import {
   FILE_STORAGE_MAX_UPLOAD_BYTES,
   FILE_STORAGE_PROVIDER,
   HOST_SERVICE_URL,
+  UUID_VALUE_REGEX,
 } from "@sps/shared-utils";
 import { Provider } from "@sps/providers-file-storage";
 import fs from "fs/promises";
 import type { Repository, TCommerceReceiptGuard } from "../../repository";
-import { isLegacyOrderReceipt } from "@sps/file-storage/models/file/sdk/model";
+import {
+  isLegacyOrderReceipt,
+  privatePublicationFileVariant,
+  publicationImageDirectory,
+  publicationImageFileLimits,
+  publicPublicationImageId,
+  publicPublicationImagePath,
+  publicPublicationImageVariant,
+  route,
+} from "@sps/file-storage/models/file/sdk/model";
 
 @injectable()
 @injectFromBase()
@@ -28,6 +44,29 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get privateContent() {
     return new PrivateContent(this.repository);
+  }
+
+  privateContentResponse(input: IPrivateContentRequest) {
+    return this.privateContent.response(input);
+  }
+
+  async createPrivateFile(file: File, variant = "protected") {
+    if (file.size === 0 || file.size > FILE_STORAGE_MAX_UPLOAD_BYTES) {
+      throw new Error("Validation error. Private file size is out of range");
+    }
+    const stored = await this.privateContent.writeMedia({
+      name: file.name,
+      bytes: new Uint8Array(await file.arrayBuffer()),
+      variant,
+    });
+    return {
+      id: stored.id,
+      name: stored.name,
+      size: stored.size,
+      mimeType: stored.mimeType,
+      variant: stored.variant,
+      createdAt: stored.createdAt,
+    };
   }
 
   configureCommerceReceiptGuard(guard: TCommerceReceiptGuard) {
@@ -51,6 +90,54 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.withoutCommerceReceipts(files);
   }
 
+  async findReadableMetadata(id: string) {
+    if (!UUID_VALUE_REGEX.test(id)) {
+      return;
+    }
+    const metadata = await this.repository.metadataById(id, [
+      "protected",
+      privatePublicationFileVariant,
+    ]);
+    if (
+      metadata &&
+      "file" in metadata &&
+      (await this.isProtectedPublicReceipt(metadata))
+    ) {
+      return;
+    }
+    return metadata;
+  }
+
+  async findReadableFile(id: string) {
+    if (!UUID_VALUE_REGEX.test(id)) return;
+    const [file] = await this.find({
+      params: {
+        filters: { and: [{ column: "id", method: "eq", value: id }] },
+        limit: 1,
+      },
+    });
+    if (!file || file.file.startsWith("private:")) return;
+    return file;
+  }
+
+  private guestAssetRecords(locations: string[]) {
+    return withConsistencySnapshot(async () => {
+      const records = await this.findStoredObjectMetadata(locations);
+      if (!records.length || records.some(isLegacyOrderReceipt)) return [];
+      // Multiple File records can refer to one object. Every alias must allow guest reads.
+      const allowed = await withRecordReadScope(
+        route,
+        undefined,
+        () => this.findStoredObjectMetadata(locations),
+        true,
+        this.repository.appAssembly,
+      );
+      if (allowed.length !== records.length) return [];
+      const visible = await this.repository.withoutCommerceReceipts(records);
+      return visible.length === records.length ? records : [];
+    });
+  }
+
   async openPublicAsset(name: string) {
     const relative = path.normalize(name);
     if (!name || relative.startsWith("..") || path.isAbsolute(relative)) return;
@@ -61,13 +148,26 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         if (!location.startsWith(directory + path.sep)) return;
         const file = Bun.file(location);
         if (!(await file.exists())) continue;
-        const records = await this.findStoredObjectMetadata([
+        const records = await this.guestAssetRecords([
           relative,
           path.relative(directory, location),
         ]);
-        if (records.some(isLegacyOrderReceipt)) return;
-        const visible = await this.repository.withoutCommerceReceipts(records);
-        if (visible.length !== records.length) return;
+        if (!records.length) return;
+        if (relative.startsWith(`${publicationImageDirectory}${path.sep}`)) {
+          const publicationImageId = publicPublicationImageId(
+            `/public/${relative}`,
+          );
+          if (
+            !publicationImageId ||
+            !records.some(
+              ({ id, variant }) =>
+                id === publicationImageId &&
+                variant === publicPublicationImageVariant,
+            )
+          ) {
+            return undefined;
+          }
+        }
         return file;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -192,7 +292,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       path.join(process.cwd(), "apps/api/public"),
     ]) {
       try {
-        const location = path.join(root, relative);
+        const directory = await fs.realpath(root);
+        const location = await fs.realpath(path.join(directory, relative));
+        if (!location.startsWith(directory + path.sep)) {
+          throw new Error("Validation error. Invalid file-storage path.");
+        }
         if ((await fs.stat(location)).size > maxBytes) {
           throw new Error(
             "Validation error. Stored file exceeds the byte-read limit.",
@@ -430,6 +534,127 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       });
       throw error;
     }
+  }
+
+  async storePublicationImage(file: File, slug: string) {
+    const rollback = consistencyContext.getStore()?.rollbackEffects;
+    if (!rollback) {
+      throw new Error(
+        "Internal error. Publication images require a transaction",
+      );
+    }
+    const limits = publicationImageFileLimits;
+    if (!file.size || file.size > limits.maxFileBytes) {
+      throw new Error(
+        "Validation error. Publication image size is out of range",
+      );
+    }
+    const bytes = Buffer.from(await file.arrayBuffer());
+    const { fileTypeFromBuffer } = await import("file-type");
+    const detected = await fileTypeFromBuffer(bytes).catch(() => undefined);
+    if (
+      !detected ||
+      !["image/png", "image/jpeg", "image/webp"].includes(detected.mime)
+    ) {
+      throw new Error("Validation error. Upload a PNG, JPEG or WebP image");
+    }
+    const { default: sharp } = await import("sharp");
+    const image = sharp(bytes, {
+      limitInputPixels: limits.maxPixels,
+      failOn: "warning",
+    });
+    const encoded = await (async () => {
+      try {
+        const { pages, width, height } = await image.metadata();
+        if (
+          (pages ?? 1) !== 1 ||
+          !width ||
+          !height ||
+          width > limits.maxDimension ||
+          height > limits.maxDimension
+        ) {
+          throw new Error("Invalid image dimensions or frames");
+        }
+        return await image
+          .rotate()
+          .webp()
+          .toBuffer({ resolveWithObject: true });
+      } catch {
+        throw new Error(
+          "Validation error. Publication image could not be decoded within the size limits",
+        );
+      }
+    })();
+    if (encoded.data.length > limits.maxFileBytes) {
+      throw new Error(
+        "Validation error. Publication image size is out of range",
+      );
+    }
+    const id = randomUUID();
+    const source = publicPublicationImagePath(id);
+    const filename = await this.publicationImageFilename(source);
+    await fs.mkdir(path.dirname(filename), { recursive: true });
+    await fs.writeFile(filename, encoded.data, { flag: "wx" });
+    rollback.push(() => fs.rm(filename, { force: true }));
+    const entity = await this.repository.insertPublicationImage({
+      id,
+      file: source.slice("/public".length),
+      slug,
+      variant: publicPublicationImageVariant,
+      adminTitle: "Publication photo",
+      size: encoded.data.length,
+      extension: "webp",
+      mimeType: "image/webp",
+      width: encoded.info.width,
+      height: encoded.info.height,
+    });
+    return entity;
+  }
+
+  private async publicationImageFilename(source: string) {
+    let directory = path.resolve("public");
+    try {
+      directory = await fs.realpath("apps/api/public");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        throw error;
+      }
+    }
+    return path.join(directory, source.slice("/public/".length));
+  }
+
+  async removePublicationImage(
+    file: Pick<typeof Table.$inferSelect, "id" | "slug">,
+  ) {
+    const commit = consistencyContext.getStore()?.commitEffects;
+    if (!commit) {
+      throw new Error(
+        "Internal error. Publication images require a transaction",
+      );
+    }
+    const previous = await this.findById({ id: file.id });
+    const source = publicPublicationImagePath(file.id);
+    if (
+      !previous ||
+      previous.variant !== publicPublicationImageVariant ||
+      previous.file !== source.slice("/public".length) ||
+      previous.slug !== file.slug
+    ) {
+      throw new Error("Conflict error. Publication image location changed");
+    }
+    if (await this.repository.hasFileReferences(file.id)) {
+      return;
+    }
+    const filename = await this.publicationImageFilename(source);
+    const deleted = await super.delete({ id: file.id });
+    if (!deleted) {
+      throw new Error("Conflict error. Publication image changed");
+    }
+    commit.push(async () => {
+      await fs.rm(filename, { force: true }).catch((error) => {
+        logger.error("Failed to remove a detached publication image", error);
+      });
+    });
   }
 
   async delete(props: { id: string }): Promise<typeof Table.$inferSelect> {

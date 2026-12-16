@@ -1,0 +1,248 @@
+import type { TChatHistory } from "@sps/rbac/models/subject/sdk/model/src/lib/chat-access";
+import { createId } from "@paralleldrive/cuid2";
+import { internationalization } from "@sps/shared-configuration";
+import {
+  INVITED_CHAT_MEMBER_VARIANT,
+  route,
+  type IModel as Membership,
+} from "@sps/social/relations/profiles-to-chats/sdk/model";
+import type { Service as Subject } from "../../index";
+import { criteria, inIds } from "../../ecommerce/customer-work/utils";
+
+interface IProfileChatScope {
+  subjectId: string;
+  profileId: string;
+  chatId: string;
+}
+
+interface IInvitation {
+  chatId: string;
+  subjectId: string;
+  profileId?: string;
+  agentSubjectId?: string;
+  history?: TChatHistory;
+}
+
+export class Service {
+  constructor(protected readonly subject: Subject) {}
+
+  protected async isMember({ profileId, chatId }: IProfileChatScope) {
+    const links = await this.subject.modules.social.profilesToChats.find(
+      criteria({ profileId, chatId }),
+    );
+    return Boolean(links?.length);
+  }
+
+  async findChat(input: IProfileChatScope, operation: "read" | "delete") {
+    const admin = await this.subject.socialModuleChatLifecycleIsSubjectAdmin({
+      subjectId: input.subjectId,
+    });
+    if (!admin && !(await this.isMember(input))) {
+      if (operation === "read") {
+        throw new Error(
+          "Permission error. Requested profile cannot access this chat",
+        );
+      }
+      throw new Error(
+        "Not found error. Requested social-module chat not found",
+      );
+    }
+
+    const chat = await this.subject.modules.social.chat.findById({
+      id: input.chatId,
+    });
+    if (!chat) {
+      throw new Error(
+        "Not found error. Requested social-module chat not found",
+      );
+    }
+    return chat;
+  }
+
+  async assertProfileCanAccessChat(input: IProfileChatScope) {
+    if (await this.isMember(input)) {
+      return;
+    }
+    const admin = await this.subject.socialModuleChatLifecycleIsSubjectAdmin({
+      subjectId: input.subjectId,
+    });
+    if (!admin) {
+      throw new Error(
+        "Authorization error. Requested social-module chat does not belong to profile",
+      );
+    }
+  }
+
+  async invite(input: IInvitation) {
+    const { chatId, subjectId, agentSubjectId, history } = input;
+    if (Boolean(input.profileId) === Boolean(agentSubjectId)) {
+      throw new Error("Validation error. Choose one profile or agent");
+    }
+    return this.subject.repository.withChatSettingsLock(chatId, async () => {
+      await this.subject.chatOwnership.assertOwner(subjectId, chatId);
+      const social = this.subject.modules.social;
+      const chat = await social.chat.findById({ id: chatId });
+      if (!chat) throw new Error("Not Found error. Chat not found");
+      const ordinary = chat.variant === "default";
+      if (!ordinary && history !== undefined) {
+        throw new Error("Validation error. This chat manages its own history");
+      }
+
+      let profileId = input.profileId;
+      if (agentSubjectId) {
+        const profile = await this.agentProfile(chatId, agentSubjectId);
+        if ("membership" in profile) return profile.membership;
+        profileId = profile.id;
+      } else if (profileId) {
+        const profile = await social.profile.findById({ id: profileId });
+        if (!profile || profile.variant === "hidden") {
+          throw new Error("Not Found error. Profile not found");
+        }
+        const [existing] = await social.profilesToChats.find(
+          criteria({ chatId, profileId }),
+        );
+        if (existing) return existing;
+      }
+      if (!profileId) throw new Error("Validation error. Missing profile");
+
+      const membership = await social.profilesToChats.create({
+        data: {
+          chatId,
+          profileId,
+          ...(ordinary && {
+            variant: INVITED_CHAT_MEMBER_VARIANT,
+            createdAt: await this.subject.repository.chatPlacementTime(
+              chatId,
+              "invite",
+            ),
+          }),
+        },
+      });
+      if (ordinary && history === "all") {
+        const links =
+          await this.subject.module.subjectsToSocialModuleProfiles.find(
+            criteria({ socialModuleProfileId: profileId }),
+          );
+        const identities = new Set(
+          links
+            .filter(
+              ({ variant }) => variant === "default" || variant === "telegram",
+            )
+            .map((link) => link.subjectId),
+        );
+        const [recipient] = identities;
+        if (
+          identities.size !== 1 ||
+          (agentSubjectId && recipient !== agentSubjectId)
+        ) {
+          throw new Error(
+            "Validation error. Chat history needs a single profile owner",
+          );
+        }
+        const role =
+          await this.subject.protectedContent.personalRoleId(recipient);
+        await this.subject.protectedContent.setRole(
+          route + "/" + membership.id,
+          ["GET"],
+          role,
+          true,
+        );
+      }
+      return membership;
+    });
+  }
+
+  private async agentProfile(
+    chatId: string,
+    subjectId: string,
+  ): Promise<{ id: string } | { membership: Membership }> {
+    const agent = await this.subject.findById({ id: subjectId });
+    if (!agent)
+      throw new Error("Not found error. Requested agent subject not found");
+    if (agent.variant !== "agent") {
+      throw new Error(
+        'Validation error. Requested subject must have variant="agent"',
+      );
+    }
+    const social = this.subject.modules.social;
+    const ownership = this.subject.module.subjectsToSocialModuleProfiles;
+    const ids = (
+      await ownership.find(criteria({ subjectId, variant: "default" }))
+    ).map((link) => link.socialModuleProfileId);
+    if (ids.length) {
+      const profiles = await social.profile.find(
+        inIds("id", ids, { variant: "artificial-intelligence" }),
+      );
+      if (profiles.length) {
+        const [membership] = await social.profilesToChats.find(
+          inIds(
+            "profileId",
+            profiles.map((profile) => profile.id),
+            { chatId },
+          ),
+        );
+        if (membership) return { membership };
+      }
+    }
+
+    const title = agent.slug || "Agent";
+    const slug =
+      title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 80) || "agent";
+    const profile = await social.profile.create({
+      data: {
+        variant: "artificial-intelligence",
+        className: "",
+        adminTitle: title,
+        slug: slug + "-" + createId().slice(0, 8),
+        title: { [internationalization.defaultLanguage.code]: title },
+        subtitle: {},
+        description: {},
+      },
+    });
+    await ownership.create({
+      data: { subjectId, socialModuleProfileId: profile.id },
+    });
+    return { id: profile.id };
+  }
+
+  async removeHistoryGrants(rows: Membership[]) {
+    const paths = rows
+      .filter((row) => row.variant === INVITED_CHAT_MEMBER_VARIANT)
+      .map((row) => route + "/" + row.id);
+    if (paths.length)
+      await this.subject.repository.removeRecordPermissions(paths);
+  }
+
+  async remove(subjectId: string, chatId: string, profileId: string) {
+    return this.subject.repository.withChatSettingsLock(chatId, async () => {
+      await this.subject.chatOwnership.assertOwner(subjectId, chatId);
+      const members = this.subject.modules.social.profilesToChats;
+      const rows = await members.find(criteria({ chatId }));
+      const leaving = rows.filter((row) => row.profileId === profileId);
+      if (!leaving.length) {
+        throw new Error(
+          "Not found error. Requested social-module chat member not found",
+        );
+      }
+      if (
+        !rows.some(
+          (row) => row.profileId !== profileId && row.variant !== "hidden",
+        )
+      ) {
+        throw new Error(
+          "Validation error. Cannot remove the last profile from a chat",
+        );
+      }
+      await this.removeHistoryGrants(leaving);
+      const removed: Membership[] = [];
+      for (const membership of leaving) {
+        removed.push(await members.delete({ id: membership.id }));
+      }
+      return removed;
+    });
+  }
+}

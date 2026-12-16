@@ -1,4 +1,5 @@
 import { Service as RoutingService } from "@sps/host/models/page/backend/app/api/src/lib/service/startup/routing";
+import type { IRouteRecord } from "../routing";
 import type { IModel as IMetadata } from "@sps/host/models/metadata/sdk/model";
 import { api as metadataApi } from "@sps/host/models/metadata/sdk/server";
 import { api as pagesToMetadataApi } from "@sps/host/relations/pages-to-metadata/sdk/server";
@@ -31,7 +32,10 @@ import {
 } from "./utils";
 
 interface IPageReader {
-  findByUrl: (props: { url: string }) => Promise<IResolvedPage | undefined>;
+  findByUrl: (
+    props: { url: string },
+    records?: Map<string, IRouteRecord>,
+  ) => Promise<IResolvedPage | undefined>;
 }
 
 export class Service {
@@ -39,12 +43,14 @@ export class Service {
   constructor(private readonly pages: IPageReader) {}
   private async assemble(
     props: IGeneratePageSeoProps,
+    records = new Map<string, IRouteRecord>(),
   ): Promise<IPageSeoResult> {
     const language =
       props.language || internationalization.defaultLanguage.code;
     const route = { pathname: props.url };
     const page =
-      props.page || (await this.pages.findByUrl({ url: route.pathname }));
+      props.page ||
+      (await this.pages.findByUrl({ url: route.pathname }, records));
     if (!page || ["hidden", "draft"].includes(page.variant)) notFound();
     const pageId = page.id;
     const canonicalPath = {
@@ -70,7 +76,12 @@ export class Service {
     const options = props.metadataDraft
       ? { ...props.options, cache: "no-store" as const }
       : props.options;
-    const context = createMetadataContext(page, language, this.routing);
+    const context = createMetadataContext(
+      page,
+      language,
+      this.routing,
+      records,
+    );
     const [primaries, links] = await Promise.all([
       metadataApi.find({
         options,
@@ -296,14 +307,20 @@ export class Service {
       internationalization.languages.map(({ code }) => code),
       internationalization.defaultLanguage.code,
     );
-    const page = await this.pages.findByUrl({ url: route.pathname });
-    if (!page) notFound();
-    const seo = await this.assemble({
-      url: route.pathname,
-      language: route.language,
-      page,
-      options: { cache: "no-store" },
-    });
+    const records = new Map<string, IRouteRecord>();
+    const page = await this.pages.findByUrl({ url: route.pathname }, records);
+    if (!page) {
+      notFound();
+    }
+    const seo = await this.assemble(
+      {
+        url: route.pathname,
+        language: route.language,
+        page,
+        options: { cache: "no-store" },
+      },
+      records,
+    );
     return { page, ...seo };
   }
 
@@ -313,12 +330,9 @@ export class Service {
       internationalization.languages.map(({ code }) => code),
       internationalization.defaultLanguage.code,
     );
-    const page = await this.pages.findByUrl({ url: route.pathname });
-    if (!page) notFound();
     return this.assemble({
       url: route.pathname,
       language: route.language,
-      page,
       metadataDraft: props.metadata,
       options: { cache: "no-store" },
     });

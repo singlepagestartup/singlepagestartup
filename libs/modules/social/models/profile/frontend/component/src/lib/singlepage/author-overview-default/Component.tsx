@@ -1,14 +1,9 @@
-import { memo } from "react";
 import { cn } from "@sps/shared-frontend-client-utils";
-import { getLocalizedPlainText } from "../plain-text";
-import type {
-  IComponentPropsExtended,
-  IArticleRowProps,
-  IProductRowProps,
-} from "./interface";
-import { Component as ProfilesToBlogModuleArticles } from "@sps/social/relations/profiles-to-blog-module-articles/frontend/component";
-import { Component as ProfilesToEcommerceModuleProducts } from "@sps/social/relations/profiles-to-ecommerce-module-products/frontend/component";
+import { Component as BlogModuleArticle } from "@sps/blog/models/article/frontend/component";
+import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
 import { Component as Profile } from "@sps/social/models/profile/frontend/component";
+import { getLocalizedPlainText } from "../plain-text";
+import type { IComponentPropsExtended } from "./interface";
 
 export function Component(props: IComponentPropsExtended) {
   const ru = props.language === "ru";
@@ -20,6 +15,18 @@ export function Component(props: IComponentPropsExtended) {
   const description = getLocalizedPlainText(
     props.data.description,
     props.language,
+  );
+  const articleIds = props.data.articles.map(({ id }) => id);
+  const productIds = props.data.products.map(({ id }) => id);
+  const noArticles = (
+    <p className="text-sm text-muted-foreground">
+      {ru ? "Статей пока нет." : "No articles yet."}
+    </p>
+  );
+  const noProjects = (
+    <p className="text-sm text-muted-foreground">
+      {ru ? "Публичных проектов пока нет." : "No public projects yet."}
+    </p>
   );
   return (
     <section
@@ -46,7 +53,9 @@ export function Component(props: IComponentPropsExtended) {
             <Profile
               isServer={props.isServer}
               variant="chat-profile-avatar"
-              data={props.data}
+              dataSource="props"
+              data={{ id: props.data.id, title: props.data.title }}
+              file={props.data.avatar}
               language={props.language}
               className="absolute inset-0 size-full"
               fallback={<></>}
@@ -69,98 +78,98 @@ export function Component(props: IComponentPropsExtended) {
       </header>
       <section className="space-y-4">
         <h2 className="text-xl font-semibold">{ru ? "Статьи" : "Articles"}</h2>
-        <ProfilesToBlogModuleArticles
-          language={props.language}
-          isServer={props.isServer}
-          variant="find"
-          apiProps={{
-            params: {
-              filters: {
-                and: [
-                  { column: "profileId", method: "eq", value: props.data.id },
-                ],
+        {articleIds.length ? (
+          <BlogModuleArticle
+            language={props.language}
+            isServer={props.isServer}
+            variant="find"
+            apiProps={{
+              params: {
+                filters: {
+                  and: [
+                    { column: "id", method: "inArray", value: articleIds },
+                    { column: "variant", method: "ne", value: "hidden" },
+                  ],
+                },
               },
-              orderBy: { and: [{ column: "orderIndex", method: "asc" }] },
-            },
-          }}
-        >
-          {({ data }) =>
-            data?.length ? (
-              <div className="grid items-stretch gap-5 sm:grid-cols-2">
-                {data.map((link) => (
-                  <ArticleRow
-                    key={link.id}
-                    data={link}
-                    isServer={props.isServer}
-                    language={props.language}
-                  />
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {ru ? "Статей пока нет." : "No articles yet."}
-              </p>
-            )
-          }
-        </ProfilesToBlogModuleArticles>
+            }}
+          >
+            {({ data }) => {
+              const byId = new Map(
+                data?.map((article) => [article.id, article]),
+              );
+              return byId.size ? (
+                <div className="grid items-stretch gap-5 sm:grid-cols-2">
+                  {articleIds.map((id) => {
+                    const article = byId.get(id);
+                    return article ? (
+                      <BlogModuleArticle
+                        key={id}
+                        isServer={props.isServer}
+                        variant="default"
+                        dataSource="props"
+                        data={article}
+                        language={props.language}
+                      />
+                    ) : null;
+                  })}
+                </div>
+              ) : (
+                noArticles
+              );
+            }}
+          </BlogModuleArticle>
+        ) : (
+          noArticles
+        )}
       </section>
       <section className="space-y-4">
         <h2 className="text-xl font-semibold">{ru ? "Проекты" : "Projects"}</h2>
-        <ProfilesToEcommerceModuleProducts
-          language={props.language}
-          isServer={props.isServer}
-          variant="find"
-          apiProps={{
-            params: {
-              filters: {
-                and: [
-                  { column: "profileId", method: "eq", value: props.data.id },
-                ],
+        {productIds.length ? (
+          <EcommerceModuleProduct
+            language={props.language}
+            isServer={props.isServer}
+            variant="find"
+            apiProps={{
+              params: {
+                filters: {
+                  and: [
+                    { column: "id", method: "inArray", value: productIds },
+                    { column: "variant", method: "ne", value: "hidden" },
+                  ],
+                },
               },
-              orderBy: { and: [{ column: "orderIndex", method: "asc" }] },
-            },
-          }}
-        >
-          {({ data }) =>
-            data?.length ? (
-              <div className="grid items-stretch gap-5 sm:grid-cols-2">
-                {data.map((link) => (
-                  <ProductRow
-                    key={link.id}
-                    data={link}
-                    isServer={props.isServer}
-                    language={props.language}
-                  />
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {ru
-                  ? "Публичных проектов пока нет."
-                  : "No public projects yet."}
-              </p>
-            )
-          }
-        </ProfilesToEcommerceModuleProducts>
+            }}
+          >
+            {({ data }) => {
+              const byId = new Map(
+                data?.map((product) => [product.id, product]),
+              );
+              return byId.size ? (
+                <div className="grid items-stretch gap-5 sm:grid-cols-2">
+                  {productIds.map((id) => {
+                    const product = byId.get(id);
+                    return product ? (
+                      <EcommerceModuleProduct
+                        key={id}
+                        isServer={props.isServer}
+                        variant="default"
+                        dataSource="props"
+                        data={product}
+                        language={props.language}
+                      />
+                    ) : null;
+                  })}
+                </div>
+              ) : (
+                noProjects
+              );
+            }}
+          </EcommerceModuleProduct>
+        ) : (
+          noProjects
+        )}
       </section>
     </section>
   );
 }
-const ArticleRow = memo(function ArticleRow(props: IArticleRowProps) {
-  return (
-    <ProfilesToBlogModuleArticles
-      {...props}
-      variant="default"
-      dataSource="props"
-    />
-  );
-});
-const ProductRow = memo(function ProductRow(props: IProductRowProps) {
-  return (
-    <ProfilesToEcommerceModuleProducts
-      {...props}
-      variant="default"
-      dataSource="props"
-    />
-  );
-});

@@ -18,6 +18,10 @@ import { randomWordsGenerator } from "@sps/shared-utils";
 import { useMemo } from "react";
 
 export function Component(props: IComponentPropsExtended) {
+  const variantOptions = new Set<string>(variants);
+  if (props.data?.variant) {
+    variantOptions.add(props.data.variant);
+  }
   const updateEntity = api.update();
   const createEntity = api.create();
 
@@ -203,7 +207,7 @@ export function Component(props: IComponentPropsExtended) {
           name="variant"
           form={form}
           placeholder="Select variant"
-          options={variants.map((variant) => [variant, variant])}
+          options={Array.from(variantOptions, (value) => [value, value])}
         />
       </div>
     </ParentAdminForm>

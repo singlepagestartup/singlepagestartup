@@ -2,7 +2,10 @@
 
 import "client-only";
 
-import { factory } from "@sps/shared-frontend-client-api";
+import {
+  factory,
+  RecordCreationProvider,
+} from "@sps/shared-frontend-client-api";
 import { IComponentProps, IComponentPropsExtended } from "./interface";
 import { Component as Skeleton } from "./Skeleton";
 import { ReactNode } from "react";
@@ -31,8 +34,21 @@ export function Component<
       return props.Skeleton ?? <Skeleton />;
     }
 
-    return <Child {...props} isServer={false} data={data} />;
+    return (
+      <RecordCreationProvider>
+        <Child {...props} isServer={false} data={data} />
+      </RecordCreationProvider>
+    );
   }
 
-  return <Child {...props} isServer={false} data={undefined} />;
+  const route = props.id ? undefined : props.api.route;
+  return (
+    <RecordCreationProvider
+      key={route}
+      route={route}
+      defaultPublicRead={props.defaultPublicRead}
+    >
+      <Child {...props} isServer={false} data={undefined} />
+    </RecordCreationProvider>
+  );
 }

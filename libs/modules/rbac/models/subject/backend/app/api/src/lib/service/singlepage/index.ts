@@ -3,7 +3,10 @@ import { createService as createExecutionStages } from "@sps/rbac/relations/exec
 import { createService as createExecutionTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { createService as createWorkParticipants } from "@sps/rbac/relations/subjects-to-executions/backend/app/api/src/lib/bootstrap";
 import { WorkPayment } from "./billing/work-payment";
-import { ProtectedFile } from "./protected-file";
+import { Service as ProtectedContent } from "../startup/protected-content";
+import { Service as RecordAccess } from "../startup/record-access";
+import { Service as RecordPermissionsMigration } from "../startup/record-permissions-migration";
+import { Service as ProtectedFile } from "../startup/protected-file";
 import { createModule } from "../module";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import { Service as OrderPaymentDispatch } from "../startup/ecommerce/order/payment-dispatch";
@@ -50,6 +53,7 @@ import type { IExecuteProps as IEcommerceOrderAccessProps } from "./ecommerce/or
 import { Service as CrmFormRequestCreate } from "../startup/crm/form/request";
 import type { IExecuteProps as ICrmFormRequestCreateProps } from "./crm/form/request";
 import { Service as OrderWork } from "./ecommerce/order/work";
+import { Service as PlacedOrderSupport } from "../startup/ecommerce/order/support";
 import { Service as CrmWorkspace } from "./crm/workspace";
 import { Service as StoreCatalogDirectories } from "./ecommerce/catalog/directories";
 import { Service as StoreProducts } from "./ecommerce/product/store-management";
@@ -67,6 +71,10 @@ import type {
 } from "./social-module/profile/ai/context";
 import { Service as ProfileOwnership } from "../startup/social-module/profile/ownership";
 import { Service as AuthenticationMe } from "../startup/authentication/me";
+import { Service as AuthorPublications } from "../startup/blog/article/publications";
+import { Service as AuthorPublicationProducts } from "../startup/ecommerce/publication-products";
+import { Service as BlogArticlePrivateFiles } from "../startup/blog/article/private-files";
+import { Service as PublicationGrants } from "../startup/blog/article/publication-grants";
 import { Service as BlogArticleCreate } from "../startup/blog/article/create";
 import { Service as RoleRevocation } from "../startup/ecommerce/order/role-revocation";
 import type { IArticleCreateInput } from "@sps/rbac/models/subject/sdk/model/src/lib/blog-article-create";
@@ -188,6 +196,34 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new ChatSettings(this);
   }
 
+  get authorPublications() {
+    return new AuthorPublications(this);
+  }
+
+  get authorPublicationProducts() {
+    return new AuthorPublicationProducts(this);
+  }
+
+  get blogArticlePrivateFiles() {
+    return new BlogArticlePrivateFiles(this);
+  }
+
+  get publicationGrants() {
+    return new PublicationGrants(this);
+  }
+
+  get protectedContent() {
+    return new ProtectedContent(this);
+  }
+
+  get recordAccess() {
+    return new RecordAccess(this);
+  }
+
+  get recordPermissionsMigration() {
+    return new RecordPermissionsMigration(this);
+  }
+
   get protectedFile() {
     return new ProtectedFile(this);
   }
@@ -232,6 +268,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get customerWork() {
     return new CustomerWork(this, this.customerWorkWakeup);
+  }
+
+  get placedOrderSupport() {
+    return new PlacedOrderSupport(this);
   }
 
   configureCustomerWorkWakeup(wake: (taskId: string) => void) {
@@ -834,14 +874,35 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     props: IOrderRenewalProps,
     internal?: { skipProviderReconciliation?: boolean },
   ) {
-    const renewal = await new OrderRenewal({
-      repository: this.repository,
-      service: this,
-    }).execute(props, internal);
+    const renewal = await this.orderRenewal.execute(props, internal);
     if (renewal.orderId) {
       await this.orderWork.postRenewalInvoice(renewal.orderId, props.subjectId);
     }
     return renewal;
+  }
+
+  private get orderRenewal() {
+    return new OrderRenewal({
+      repository: this.repository,
+      service: this,
+      proceed: this.ecommerceOrderProceedService,
+    });
+  }
+
+  ecommerceModuleOrderCancelSubscriptionRenewal(props: IOrderRenewalProps) {
+    return this.orderRenewal.cancelRenewal(props);
+  }
+
+  ecommerceModuleOrderCanCancelLocalRenewal(
+    ...args: Parameters<OrderRenewal["canCancelLocalRenewal"]>
+  ) {
+    return this.orderRenewal.canCancelLocalRenewal(...args);
+  }
+
+  ecommerceModuleOrderWalletRenewalStatus(
+    props: Parameters<OrderRenewal["walletStatus"]>[0],
+  ) {
+    return this.orderRenewal.walletStatus(props);
   }
 
   async ecommerceOrderCheckout(

@@ -3,11 +3,7 @@ import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../../service";
 import { getHttpErrorType } from "@sps/backend-utils";
-import { api as socialModuleProfilesToChatsApi } from "@sps/social/relations/profiles-to-chats/sdk/server";
-import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
-import { api as subjectsToSocialModuleProfilesApi } from "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/server";
-import { createId } from "@paralleldrive/cuid2";
-import { internationalization } from "@sps/shared-configuration";
+import { Service as Membership } from "../../../../../../service/startup/social-module/chat/membership";
 
 export class Handler {
   service: Service;
@@ -75,6 +71,15 @@ export class Handler {
           ? data.socialModuleProfileId.trim()
           : undefined;
 
+      if (
+        data.history !== undefined &&
+        data.history !== "all" &&
+        data.history !== "future"
+      ) {
+        throw new Error(
+          "Validation error. Choose all messages or future messages",
+        );
+      }
       const taskChat = c.get("taskChatScope");
       if (taskChat) {
         const member =
@@ -86,248 +91,17 @@ export class Handler {
         return c.json({ data: member });
       }
 
-      if (agentSubjectId) {
-        const socialModuleProfileToChat = await this.createAgentProfileForChat({
-          agentSubjectId,
-          socialModuleChatId,
-        });
-
-        return c.json({
-          data: socialModuleProfileToChat,
-        });
-      }
-
-      if (!socialModuleProfileId) {
-        throw new Error(
-          "Validation error. Social module profile id or agent subject id is required",
-        );
-      }
-
-      const socialModuleProfile =
-        await this.service.modules.social.profile.findById({
-          id: socialModuleProfileId,
-        });
-
-      if (!socialModuleProfile?.id) {
-        throw new Error(
-          "Not found error. Requested social-module profile not found",
-        );
-      }
-
-      const socialModuleProfilesToChats =
-        await this.service.modules.social.profilesToChats.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "profileId",
-                  method: "eq",
-                  value: socialModuleProfileId,
-                },
-                {
-                  column: "chatId",
-                  method: "eq",
-                  value: socialModuleChatId,
-                },
-              ],
-            },
-          },
-        });
-
-      if (socialModuleProfilesToChats?.length) {
-        return c.json({
-          data: socialModuleProfilesToChats[0],
-        });
-      }
-
-      const socialModuleProfileToChat =
-        await socialModuleProfilesToChatsApi.create({
-          data: {
-            profileId: socialModuleProfileId,
-            chatId: socialModuleChatId,
-          },
-          options: {
-            headers: {
-              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            },
-          },
-        });
-
-      return c.json({
-        data: socialModuleProfileToChat,
+      const member = await new Membership(this.service).invite({
+        subjectId: id,
+        chatId: socialModuleChatId,
+        profileId: socialModuleProfileId,
+        agentSubjectId,
+        history: data.history,
       });
+      return c.json({ data: member });
     } catch (error: any) {
       const { status, message, details } = getHttpErrorType(error);
       throw new HTTPException(status, { message, cause: details });
     }
-  }
-
-  private async createAgentProfileForChat(props: {
-    agentSubjectId: string;
-    socialModuleChatId: string;
-  }) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC_SECRET_KEY not set");
-    }
-
-    const agentSubject = await this.service.findById({
-      id: props.agentSubjectId,
-    });
-
-    if (!agentSubject?.id) {
-      throw new Error("Not found error. Requested agent subject not found");
-    }
-
-    if (agentSubject.variant !== "agent") {
-      throw new Error(
-        'Validation error. Requested subject must have variant="agent"',
-      );
-    }
-
-    const existingAgentProfileRelation =
-      await this.findExistingAgentProfileChatRelation({
-        agentSubjectId: props.agentSubjectId,
-        socialModuleChatId: props.socialModuleChatId,
-      });
-
-    if (existingAgentProfileRelation) {
-      return existingAgentProfileRelation;
-    }
-
-    const slugBase = this.toSlug(agentSubject.slug || "agent");
-    const title = agentSubject.slug || "Agent";
-    const defaultLanguageCode = internationalization.defaultLanguage.code;
-    const socialModuleProfile = await socialModuleProfileApi.create({
-      data: {
-        variant: "artificial-intelligence",
-        className: "",
-        adminTitle: title,
-        slug: `${slugBase}-${createId().slice(0, 8)}`,
-        title: {
-          [defaultLanguageCode]: title,
-        },
-        subtitle: {},
-        description: {},
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-        },
-      },
-    });
-
-    await subjectsToSocialModuleProfilesApi.create({
-      data: {
-        subjectId: props.agentSubjectId,
-        socialModuleProfileId: socialModuleProfile.id,
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-        },
-      },
-    });
-
-    return socialModuleProfilesToChatsApi.create({
-      data: {
-        profileId: socialModuleProfile.id,
-        chatId: props.socialModuleChatId,
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-        },
-      },
-    });
-  }
-
-  private async findExistingAgentProfileChatRelation(props: {
-    agentSubjectId: string;
-    socialModuleChatId: string;
-  }) {
-    const subjectProfileRelations =
-      await this.service.module.subjectsToSocialModuleProfiles.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "subjectId",
-                method: "eq",
-                value: props.agentSubjectId,
-              },
-            ],
-          },
-        },
-      });
-    const profileIds =
-      subjectProfileRelations
-        ?.map((relation) => relation.socialModuleProfileId)
-        .filter((profileId): profileId is string => Boolean(profileId)) || [];
-
-    if (!profileIds.length) {
-      return null;
-    }
-
-    const [profiles, profileChatRelations] = await Promise.all([
-      this.service.modules.social.profile.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "id",
-                method: "inArray",
-                value: profileIds,
-              },
-              {
-                column: "variant",
-                method: "eq",
-                value: "artificial-intelligence",
-              },
-            ],
-          },
-        },
-      }),
-      this.service.modules.social.profilesToChats.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "profileId",
-                method: "inArray",
-                value: profileIds,
-              },
-              {
-                column: "chatId",
-                method: "eq",
-                value: props.socialModuleChatId,
-              },
-            ],
-          },
-          limit: 1,
-        },
-      }),
-    ]);
-
-    const artificialIntelligenceProfileIds = new Set(
-      (profiles || [])
-        .map((profile) => profile.id)
-        .filter((profileId): profileId is string => Boolean(profileId)),
-    );
-
-    return (
-      profileChatRelations?.find((relation) => {
-        return artificialIntelligenceProfileIds.has(relation.profileId);
-      }) || null
-    );
-  }
-
-  private toSlug(value: string) {
-    return (
-      value
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "")
-        .slice(0, 80) || "agent"
-    );
   }
 }

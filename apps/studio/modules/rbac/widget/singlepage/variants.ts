@@ -4,6 +4,9 @@ import { Component as FrameworkServiceDetail } from "./framework-service-detail"
 import { Component as SubjectMeCustomerOrder } from "./subject-me-customer-order";
 import { Component as SubjectMeCustomerOrders } from "./subject-me-customer-orders";
 import { Component as SubjectMeBlogModuleArticleCreate } from "./subject-me-blog-module-article-create";
+import { Component as SubjectMeBlogModulePublicationWorkspace } from "./subject-me-blog-module-publication-workspace";
+import { Component as SubjectMeBlogModulePublicationEditor } from "./subject-me-blog-module-publication-editor";
+import { Component as SubjectMeBlogModulePublicationProducts } from "./subject-me-blog-module-publication-products";
 import { Component as SubjectMeEcommerceModuleProductListDefault } from "./subject-me-ecommerce-module-product-list-default";
 import { Component as SubjectMeEcommerceModuleTokenFind } from "./subject-me-ecommerce-module-token-find";
 import { Component as AdminV2Card } from "./admin-v2-card/index";
@@ -27,6 +30,12 @@ export const variants = {
   "subject-me-store-provider-settings": SubjectMeStoreProviderSettings,
   "subject-me-store-customer-work": SubjectMeStoreCustomerWork,
   "subject-me-blog-module-article-create": SubjectMeBlogModuleArticleCreate,
+  "subject-me-blog-module-publication-workspace":
+    SubjectMeBlogModulePublicationWorkspace,
+  "subject-me-blog-module-publication-editor":
+    SubjectMeBlogModulePublicationEditor,
+  "subject-me-blog-module-publication-products":
+    SubjectMeBlogModulePublicationProducts,
   "subject-me-ecommerce-module-product-list-default":
     SubjectMeEcommerceModuleProductListDefault,
   "subject-me-ecommerce-module-token-find": SubjectMeEcommerceModuleTokenFind,

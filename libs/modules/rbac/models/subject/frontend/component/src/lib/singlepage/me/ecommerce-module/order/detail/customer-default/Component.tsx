@@ -1,6 +1,8 @@
+import { OrderSupport } from "./OrderSupport";
 import { WalletPayments } from "../../WalletPayments";
 import { OrderCheckoutDetails } from "./OrderCheckoutDetails";
 import { OrderResultKnowledge } from "./OrderResultKnowledge";
+import { WalletRenewal } from "./WalletRenewal";
 import { OrderCard } from "../../OrderCard";
 import type { IComponentPropsExtended } from "./interface";
 export function Component(props: IComponentPropsExtended) {
@@ -23,6 +25,20 @@ export function Component(props: IComponentPropsExtended) {
               subjectId={props.subjectId}
               language={props.language}
             />
+            <WalletRenewal
+              key={order.id}
+              enabled={
+                order.purchaseDetails?.canCancelSubscriptionRenewal === true ||
+                order.purchaseDetails?.canCancelWalletRenewal === true
+              }
+              scheduled={
+                order.purchaseDetails?.nextPeriod?.automaticWalletPayment
+              }
+              subjectId={props.subjectId}
+              orderId={order.id}
+              language={props.language}
+            />
+            {props.walletRenewalCheckout}
             {result && (
               <OrderResultKnowledge
                 key={result.id}
@@ -41,6 +57,14 @@ export function Component(props: IComponentPropsExtended) {
           />
           {discussion ? (
             props.renderDiscussion(discussion)
+          ) : order.customerDetails?.canOpenOrderSupport ? (
+            <OrderSupport
+              key={order.id}
+              subjectId={props.subjectId}
+              orderId={order.id}
+              language={props.language}
+              renderDiscussion={props.renderDiscussion}
+            />
           ) : (
             <p className="text-sm text-muted-foreground">
               {ru

@@ -40,6 +40,7 @@ export class WalletCheckoutTerms {
         storeTitle: quote.storeTitle,
         offerVersion: quote.offerVersion,
         expiresAt: quote.expiresAt,
+        ...(quote.destination && { destination: quote.destination }),
         lines: [],
       };
       const lines = quote.lines.map(
@@ -335,6 +336,8 @@ export class WalletCheckoutTerms {
       },
       amount,
       currencyId,
+      ...(row.interval && { interval: row.interval }),
+      ...(terms.destination && { destination: terms.destination }),
       debit: bank?.debit ?? amount,
       credit: bank?.credit ?? amount,
       charges: bank?.charges ?? [],

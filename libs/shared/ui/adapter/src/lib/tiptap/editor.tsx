@@ -2,15 +2,30 @@
 
 import { cn } from "@sps/shared-frontend-client-utils";
 import { getRichTextEditorValue } from "@sps/shared-frontend-client-utils/rich-text";
-import { Node, mergeAttributes, type JSONContent } from "@tiptap/core";
+import {
+  Node,
+  mergeAttributes,
+  type Editor,
+  type JSONContent,
+} from "@tiptap/core";
 import {
   useEditor,
+  useEditorState,
   EditorContent,
   ReactNodeViewRenderer,
   NodeViewWrapper,
 } from "@tiptap/react";
+import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
-import { forwardRef, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Toggle } from "@sps/shared-ui-shadcn/toggle";
 import Link from "@tiptap/extension-link";
 import {
@@ -28,9 +43,13 @@ import {
   ClipboardCopy,
   Copy,
   Check,
+  List,
+  Quote,
 } from "lucide-react";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { toast } from "sonner";
+import { BlockMenu } from "./block-menu";
+import { DocumentWithPhotos, Image, PhotoContext } from "./image";
 import type { ITipTapEditorProps, ITipTapEditableProps } from "./view";
 
 declare module "@tiptap/core" {
@@ -126,8 +145,160 @@ function CopyButtonView({ node }) {
 
 export default CopyButton;
 
+interface IInlineToolbarProps {
+  editor: Editor;
+  language?: string;
+}
+
+function InlineToolbar({ editor, language }: IInlineToolbarProps) {
+  const ru = language === "ru";
+  const pluginKey = useId();
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [url, setUrl] = useState("");
+  const [linkInvalid, setLinkInvalid] = useState(false);
+  const linkInput = useRef<HTMLInputElement>(null);
+  const active = useEditorState({
+    editor,
+    selector: ({ editor }) => ({
+      bold: editor.isActive("bold"),
+      italic: editor.isActive("italic"),
+      heading: editor.isActive("heading", { level: 2 }),
+      blockquote: editor.isActive("blockquote"),
+      bulletList: editor.isActive("bulletList"),
+      link: editor.isActive("link"),
+    }),
+  });
+
+  useEffect(() => {
+    if (linkOpen) linkInput.current?.focus();
+  }, [linkOpen]);
+
+  function applyLink() {
+    const href = url.trim();
+    const chain = editor.chain().focus().extendMarkRange("link");
+    const applied = href
+      ? chain.setLink({ href }).run()
+      : chain.unsetLink().run();
+    if (!applied) {
+      setLinkInvalid(true);
+      return;
+    }
+    setLinkOpen(false);
+  }
+
+  const commands = [
+    {
+      label: ru ? "Полужирный" : "Bold",
+      Icon: Bold,
+      active: active.bold,
+      run: () => editor.chain().focus().toggleBold().run(),
+    },
+    {
+      label: ru ? "Курсив" : "Italic",
+      Icon: Italic,
+      active: active.italic,
+      run: () => editor.chain().focus().toggleItalic().run(),
+    },
+    {
+      label: ru ? "Подзаголовок" : "Heading",
+      Icon: Heading2,
+      active: active.heading,
+      run: () => editor.chain().focus().toggleHeading({ level: 2 }).run(),
+    },
+    {
+      label: ru ? "Цитата" : "Quote",
+      Icon: Quote,
+      active: active.blockquote,
+      run: () => editor.chain().focus().toggleBlockquote().run(),
+    },
+    {
+      label: ru ? "Список" : "List",
+      Icon: List,
+      active: active.bulletList,
+      run: () => editor.chain().focus().toggleBulletList().run(),
+    },
+    {
+      label: ru ? "Ссылка" : "Link",
+      Icon: Link2Icon,
+      active: active.link,
+      run: () => {
+        setUrl(editor.getAttributes("link").href ?? "");
+        setLinkInvalid(false);
+        setLinkOpen(true);
+      },
+    },
+  ];
+
+  return (
+    <BubbleMenu
+      editor={editor}
+      pluginKey={pluginKey}
+      options={{ placement: "top", offset: 10, shift: { padding: 8 } }}
+      role="toolbar"
+      aria-label={ru ? "Форматирование" : "Formatting"}
+      className="z-10 flex items-center rounded-xl bg-foreground p-1 text-background shadow-lg"
+    >
+      {linkOpen ? (
+        <div className="flex items-center gap-1">
+          <input
+            ref={linkInput}
+            type="text"
+            inputMode="url"
+            aria-label={ru ? "Адрес ссылки" : "Link address"}
+            aria-invalid={linkInvalid}
+            placeholder="https://"
+            value={url}
+            className="h-9 w-36 rounded-md bg-background/15 px-2 text-sm text-background placeholder:text-background/70 aria-invalid:outline aria-invalid:outline-destructive sm:w-48"
+            onChange={(event) => {
+              setUrl(event.currentTarget.value);
+              setLinkInvalid(false);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                applyLink();
+              }
+              if (event.key === "Escape") {
+                event.preventDefault();
+                setLinkOpen(false);
+                editor.commands.focus();
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="grid size-9 place-items-center rounded-lg hover:bg-background/15"
+            aria-label={ru ? "Применить ссылку" : "Apply link"}
+            onClick={applyLink}
+          >
+            <Check aria-hidden="true" className="size-4" />
+          </button>
+        </div>
+      ) : (
+        commands.map(({ label, Icon, active, run }) => (
+          <button
+            type="button"
+            key={label}
+            aria-label={label}
+            aria-pressed={active}
+            title={label}
+            className="grid size-9 place-items-center rounded-lg hover:bg-background/15 aria-pressed:bg-background/25"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={run}
+          >
+            <Icon aria-hidden="true" className="size-4" />
+          </button>
+        ))
+      )}
+    </BubbleMenu>
+  );
+}
+
 export function TipTapEditor(props: ITipTapEditorProps) {
   const ru = props.language === "ru";
+  const inline = props.appearance === "inline";
+  const blockMenu = inline && props.blockMenu;
+  const allowCopyButton = props.allowCopyButton !== false;
   const content = useMemo(() => {
     if (typeof props.value !== "string") return props.value;
     const serialized = getRichTextEditorValue(props.value);
@@ -136,9 +307,11 @@ export function TipTapEditor(props: ITipTapEditorProps) {
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
-      StarterKit.configure({ link: false }),
+      StarterKit.configure({ document: false, link: false }),
       Link.configure({ openOnClick: false, autolink: true }),
-      CopyButton,
+      DocumentWithPhotos,
+      Image,
+      ...(allowCopyButton ? [CopyButton] : []),
     ],
     content,
     editable: !props.disabled,
@@ -147,9 +320,12 @@ export function TipTapEditor(props: ITipTapEditorProps) {
         role: "textbox",
         "aria-multiline": "true",
         ...(props.label && { "aria-label": props.label }),
+        ...(props.disabled && { "aria-disabled": "true" }),
         class: cn(
-          "prose dark:prose-invert w-full max-w-none min-h-32 rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring",
-          props.className,
+          inline
+            ? "prose dark:prose-invert min-h-16 w-full max-w-none text-lg leading-8 text-foreground outline-none [&_p]:my-4 [&>p:first-child]:mt-0 [&_blockquote]:border-primary/40 [&_blockquote]:text-muted-foreground"
+            : "prose dark:prose-invert w-full max-w-none min-h-32 rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring",
+          inline ? props.contentClassName : props.className,
         ),
       },
     },
@@ -202,7 +378,21 @@ export function TipTapEditor(props: ITipTapEditorProps) {
     <div
       className={cn("relative flex min-w-0 flex-col gap-1", props.className)}
     >
-      {editor ? (
+      {inline ? (
+        <>
+          {!props.disabled && (
+            <InlineToolbar editor={editor} language={props.language} />
+          )}
+          {!blockMenu && !content && props.placeholder && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute start-0 top-0 text-muted-foreground/75"
+            >
+              {props.placeholder}
+            </span>
+          )}
+        </>
+      ) : (
         <div className="flex max-w-full flex-wrap gap-1 rounded-lg bg-muted/40">
           <Toggle
             aria-label={ru ? "Заголовок 1" : "Heading 1"}
@@ -384,25 +574,49 @@ export function TipTapEditor(props: ITipTapEditorProps) {
               </button>
             </Toggle>
           )}
-          <Button
-            type="button"
-            aria-label={ru ? "Кнопка копирования" : "Insert copy button"}
-            onClick={() => {
-              const text = window.prompt(
-                ru ? "Текст для копирования" : "Text to copy",
-              );
-              if (text) {
-                editor.chain().focus().insertCopyButton(text).run();
-              }
-            }}
-            variant="outline"
-            className="w-fit"
-          >
-            <ClipboardCopy className="h-4 w-4" />
-          </Button>
+          {allowCopyButton && (
+            <Button
+              type="button"
+              aria-label={ru ? "Кнопка копирования" : "Insert copy button"}
+              onClick={() => {
+                const text = window.prompt(
+                  ru ? "Текст для копирования" : "Text to copy",
+                );
+                if (text) {
+                  editor.chain().focus().insertCopyButton(text).run();
+                }
+              }}
+              variant="outline"
+              className="w-fit"
+            >
+              <ClipboardCopy className="h-4 w-4" />
+            </Button>
+          )}
         </div>
-      ) : null}
-      <EditorContent editor={editor} />
+      )}
+      <PhotoContext.Provider
+        value={{
+          language: props.language,
+          disabled: props.disabled,
+          resolvePhotoSrc: props.resolvePhotoSrc,
+        }}
+      >
+        {blockMenu ? (
+          <BlockMenu
+            editor={editor}
+            language={props.language}
+            disabled={props.disabled}
+            placeholder={props.placeholder}
+            onInsertPhoto={props.onInsertPhoto}
+            onPhotoError={props.onPhotoError}
+            blockActions={props.blockActions}
+          >
+            <EditorContent editor={editor} />
+          </BlockMenu>
+        ) : (
+          <EditorContent editor={editor} />
+        )}
+      </PhotoContext.Provider>
     </div>
   );
 }

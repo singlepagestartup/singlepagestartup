@@ -6,7 +6,10 @@
  * Then: exact paths win and only bracketed segments behave as dynamic masks.
  */
 
-import type { FindServiceProps } from "@sps/shared-backend-api";
+import {
+  registerRecordRoute,
+  type FindServiceProps,
+} from "@sps/shared-backend-api";
 import { Service } from ".";
 import { providerIdentityAdminDeletePermissionPath } from "./sensitive-routes";
 
@@ -118,6 +121,7 @@ describe("Given: exact and masked RBAC permission paths", () => {
 
 describe("UUID read permissions", () => {
   const collection = "/api/file-storage/files";
+  beforeAll(() => registerRecordRoute(collection));
   const id = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
   const contentPermission = {
     path: `${collection}/:uuid/content`,
@@ -130,6 +134,7 @@ describe("UUID read permissions", () => {
     route: string,
     method = "GET",
     permissions = [readPermission, contentPermission],
+    exactOnly = false,
   ) {
     const service = createService();
     service.find = jest
@@ -148,12 +153,32 @@ describe("UUID read permissions", () => {
       });
     return service.resolveByRoute({
       permission: { type: "HTTP", method, route },
+      exactOnly,
     });
   }
 
-  it("matches a record or its content and gives an exact record permission precedence", async () => {
+  it.each(["GET", "HEAD"])(
+    "never falls back to a masked or wildcard stream grant for %s",
+    async (method) => {
+      const path = `/api/rbac/subjects/me/file-storage-module/files/${id}/content`;
+      const grants = [path.replace(id, ":uuid"), "*"].map((path) => ({
+        path,
+        method,
+        type: "HTTP",
+      }));
+      expect(
+        (await resolve(path, method, grants, true)).permission,
+      ).toBeUndefined();
+      const exact = { path, method, type: "HTTP" };
+      expect(
+        (await resolve(path, method, [...grants, exact], true)).permission,
+      ).toBe(exact);
+    },
+  );
+
+  it("refuses a masked file GET and checks an exact permission independently of content", async () => {
     const exact = { ...readPermission, path: `${collection}/${id}` };
-    expect((await resolve(exact.path)).permission).toBe(readPermission);
+    expect((await resolve(exact.path)).permission).toBeUndefined();
     expect((await resolve(exact.path + "/content")).permission).toBe(
       contentPermission,
     );
@@ -185,6 +210,8 @@ describe("UUID read permissions", () => {
 });
 
 describe.each([
+  "/api/billing/transactions",
+  "/api/crm/tasks",
   "/api/billing/wallets-to-currencies",
   "/api/ecommerce/orders-to-billing-module-transactions",
   "/api/rbac/subjects-to-crm-module-tasks",
@@ -193,14 +220,20 @@ describe.each([
   "/api/social/chats-to-crm-module-tasks",
   "/api/ecommerce/orders-to-crm-module-tasks-to-stages",
   "/api/ecommerce/orders-to-products-to-billing-module-transactions",
-])("administrative relation permission for %s", (collection) => {
+])("administrative list permission for %s", (collection) => {
   it("uses the exact admin route or the root grant and preserves ordinary item grants", async () => {
+    registerRecordRoute(collection);
     const service = createService();
     const item = {
       id: "item",
       type: "HTTP",
       method: "GET",
       path: collection + "/[id]",
+    };
+    const record = {
+      ...item,
+      id: "record",
+      path: collection + "/00000000-0000-4000-8000-000000000448",
     };
     const wildcardGet = { ...item, id: "wildcard-get", path: "*" };
     const root = { ...wildcardGet, id: "root", method: "*" };
@@ -221,10 +254,13 @@ describe.each([
     const resolve = (route: string, method = "GET") =>
       service.resolveByRoute({ permission: { route, method, type: "HTTP" } });
 
-    await expect(
-      resolve(collection + "/00000000-0000-4000-8000-000000000448"),
-    ).resolves.toMatchObject({
-      permission: item,
+    await expect(resolve(record.path)).resolves.toMatchObject({
+      permission: undefined,
+      rootPermission: root,
+    });
+    permissions.push(record);
+    await expect(resolve(record.path)).resolves.toMatchObject({
+      permission: record,
       rootPermission: root,
     });
     await expect(resolve(admin.path)).resolves.toEqual({
@@ -318,4 +354,36 @@ it("keeps provider relation deletion behind an explicit DELETE grant or root", a
   await expect(resolve(route)).resolves.toMatchObject({
     permission: specificRowDelete,
   });
+});
+
+it("requires the actual GET grant even with a public template and wildcard", async () => {
+  registerRecordRoute("/api/website-builder/slides");
+  const service = createService();
+  const route =
+    "/api/website-builder/slides/3f2504e0-4f89-11d3-9a0c-0305e82c3301";
+  const paths = [
+    "/api/website-builder/slides/:uuid",
+    "/api/website-builder/slides/[website-builder.slides.id]",
+    "*",
+  ];
+  service.find = jest
+    .fn()
+    .mockImplementation(async ({ params }: FindServiceProps) => {
+      const value = (field: string) =>
+        params?.filters?.and?.find((row) => row.column === field)?.value;
+      return value("method") === "GET"
+        ? paths
+            .filter((path) => path === value("path"))
+            .map((path) => ({ path, method: "GET", type: "HTTP" }))
+        : [];
+    });
+  const read = () =>
+    service.resolveByRoute({
+      permission: { type: "HTTP", method: "GET", route },
+    });
+  expect((await read()).permission).toBeUndefined();
+  paths.push(route);
+  expect((await read()).permission?.path).toBe(route);
+  paths.pop();
+  expect((await read()).permission).toBeUndefined();
 });

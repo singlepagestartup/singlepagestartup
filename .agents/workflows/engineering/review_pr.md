@@ -9,6 +9,46 @@ its trigger, and the evidence the developer needs to choose a fix or an
 exception. Reviewing does not authorize implementation, publication of GitHub
 comments, Project transitions, approval, or merge.
 
+## Before a commit and before a pull request
+
+1. **Before each commit**, inspect the staged diff and new files. Review each
+   affected owner and the shared path that changed. Run the relevant behavior
+   tests, lint and type checks. Check that results reflect the staged version.
+   Identify unrelated working changes that could affect the result.
+2. **Before opening a PR or pushing an update**, review the entire branch
+   against its actual target, including earlier commits. Verify the proposed
+   head with the affected suites and business scenarios. Build affected apps.
+   When repository data, access rules or seed behavior changed, check the
+   standard dump for unexpected rows, secrets and installation-specific grants.
+   A dry run of a migration alone cannot verify the dump.
+3. Investigate failures, fix regressions and repeat affected checks after the
+   last edit. Distinguish an inherited failure with baseline evidence. Record
+   the scope, commands, results, excluded changes and remaining gaps. Never
+   mark a skipped or failing check as passing. For review of an existing PR,
+   verify this evidence against the current head and report missing checks.
+
+### SPS checks for every affected module
+
+- Keep `apps/api/app.ts` limited to composition, infrastructure and startup.
+  Pass ready adapters into middleware. Put URL rewriting, calls into a module,
+  policy and domain orchestration behind the owning module's interface.
+- Trace a list, one row and a standalone opening. A partial record or metadata
+  needs a detail reader. Keep table rows extensible. Trace repeated requests
+  with actual SDK options before changing a reader. Verify both admin versions.
+- Resolve variants through the effective registry. Keep empty Startup service
+  subclasses that provide overrides. Look for equivalent logic before adding a
+  helper. Share domain behavior in its owning service and generic behavior in
+  the existing shared package. Check incoming relations and cycles including
+  those through reexports.
+- Verify permissions by stable identifiers. Ordinary CRUD removes exact grants
+  on deleted records, including cascaded rows. Surviving records keep their
+  own grants. Test author-managed actions separately through Subject, including
+  ownership, revocation, shared material and rollback after partial failure.
+- Apply the [BDD testing convention](../../../README.md#testing-convention-bdd-required).
+  Flag source-text assertions and duplicate coverage. Name the user-visible
+  behavior to preserve before removing tests. Distinct authorization states,
+  transports, transaction boundaries and failure paths can justify similar tests.
+
 ## Scope and evidence
 
 Use the requested PR, base branch, commit, or uncommitted diff. Record the

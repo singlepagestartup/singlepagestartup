@@ -12,5 +12,8 @@ export function constraints(
     pgCore
       .uniqueIndex("sps_rc_role_permission_unique")
       .on(table.roleId, table.permissionId),
+    pgCore
+      .index("sps_rc_permission_role_lookup")
+      .on(table.permissionId, table.roleId),
   ];
 }

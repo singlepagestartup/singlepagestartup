@@ -6,6 +6,7 @@ export interface IPrivateChatAttachment {
   id: string;
   name: string;
   mimeType?: string;
+  source?: "chat";
 }
 
 /** Related records returned only after the caller's Chat access is checked. */

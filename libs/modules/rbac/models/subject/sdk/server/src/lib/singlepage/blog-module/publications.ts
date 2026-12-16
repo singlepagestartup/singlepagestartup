@@ -1,0 +1,121 @@
+import {
+  publicationWorkspacePath,
+  publicationProductsPath,
+  publicationsPath,
+  type IPublicationScope,
+  type IPublicationSelection,
+  type IPublicationCreateInput,
+  type IPublicationUpdateInput,
+  type IPublicationWidgetInput,
+  type IPublicationFileInput,
+  type IPublicationInlineImageInput,
+  type IPublicationProductCreateInput,
+  type IPublicationWorkspace,
+  type IPublicationDetail,
+  type IPublicationProduct,
+  type IPublicationProductsContext,
+} from "@sps/rbac/models/subject/sdk/model";
+import { privateRequest as request, type IRequest } from "../private-request";
+export type { IRequest } from "../private-request";
+
+export interface ICreate<T> extends IRequest, IPublicationScope {
+  data: T;
+}
+
+export interface IEdit<T> extends ICreate<T> {
+  articleId: string;
+}
+
+export interface IInlineImageUploads {
+  inlineImages?: IPublicationInlineImageInput[];
+}
+
+function publicationBody<T>(
+  data: T,
+  inlineImages?: IPublicationInlineImageInput[],
+) {
+  if (!inlineImages?.length) {
+    return data;
+  }
+  const body = new FormData();
+  body.set("data", JSON.stringify(data));
+  for (const { id, file } of inlineImages) {
+    body.append(`inlineImage:${id}`, file);
+  }
+  return body;
+}
+
+export function publicationWorkspace(props: IRequest & IPublicationSelection) {
+  return request<IPublicationWorkspace>(publicationWorkspacePath(props), props);
+}
+
+export function publicationProducts(props: IRequest & IPublicationScope) {
+  return request<IPublicationProductsContext>(
+    publicationProductsPath(props),
+    props,
+  );
+}
+
+export function createPublicationProduct(
+  props: ICreate<IPublicationProductCreateInput>,
+) {
+  return request<IPublicationProduct>(
+    publicationProductsPath(props),
+    props,
+    "POST",
+    props.data,
+  );
+}
+
+export function createPublication(
+  props: ICreate<IPublicationCreateInput> & IInlineImageUploads,
+) {
+  return request<IPublicationDetail>(
+    publicationsPath(props),
+    props,
+    "POST",
+    publicationBody(props.data, props.inlineImages),
+  );
+}
+
+export function updatePublication(
+  props: IEdit<IPublicationUpdateInput> & IInlineImageUploads,
+) {
+  return request<IPublicationDetail>(
+    publicationsPath(props, props.articleId),
+    props,
+    "PATCH",
+    publicationBody(props.data, props.inlineImages),
+  );
+}
+
+export function deletePublication(
+  props: IRequest & IPublicationScope & { articleId: string },
+) {
+  return request<{ id: string }>(
+    publicationsPath(props, props.articleId),
+    props,
+    "DELETE",
+  );
+}
+
+export function savePublicationWidget(props: IEdit<IPublicationWidgetInput>) {
+  return request<IPublicationDetail>(
+    `${publicationsPath(props, props.articleId)}/widgets`,
+    props,
+    "POST",
+    props.data,
+  );
+}
+
+export function uploadPublicationFile(props: IEdit<IPublicationFileInput>) {
+  const body = new FormData();
+  body.set("file", props.data.file);
+  body.set("orderIndex", String(props.data.orderIndex));
+  return request<IPublicationDetail>(
+    `${publicationsPath(props, props.articleId)}/files`,
+    props,
+    "POST",
+    body,
+  );
+}

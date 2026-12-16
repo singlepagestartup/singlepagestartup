@@ -6,11 +6,13 @@ import { Component as Widget } from "@sps/blog/models/widget/frontend/component"
 import { Component as FileStorageFile } from "@sps/file-storage/models/file/frontend/component";
 import { Component as EcommerceProduct } from "@sps/ecommerce/models/product/frontend/component";
 import { Component as WebsiteBuilderWidget } from "@sps/website-builder/models/widget/frontend/component";
+import type { IModel as IWebsiteBuilderWidget } from "@sps/website-builder/models/widget/sdk/model";
 import { Component as CategoriesToArticles } from "@sps/blog/relations/categories-to-articles/frontend/component";
 import { Component as WidgetsToArticles } from "@sps/blog/relations/widgets-to-articles/frontend/component";
 import { Component as ArticlesToEcommerceModuleProducts } from "@sps/blog/relations/articles-to-ecommerce-module-products/frontend/component";
 import { Component as ArticlesToFileStorageModuleFiles } from "@sps/blog/relations/articles-to-file-storage-module-files/frontend/component";
 import { Component as ArticlesToWebsiteBuilderModuleWidgets } from "@sps/blog/relations/articles-to-website-builder-module-widgets/frontend/component";
+import { privateContentArticleVariant } from "@sps/blog/models/article/sdk/model";
 import { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {
@@ -189,11 +191,11 @@ export function Component(props: IComponentProps) {
         );
       }}
       articlesToFileStorageModuleWidgets={({ data }) => {
-        if (!data) {
+        if (!data?.id) {
           return;
         }
 
-        return (
+        const files = (
           <ArticlesToFileStorageModuleFiles
             language={props.language}
             isServer={false}
@@ -243,9 +245,26 @@ export function Component(props: IComponentProps) {
             }}
           />
         );
+
+        if (
+          data.variant !== privateContentArticleVariant ||
+          !props.renderArticlePrivateFiles
+        ) {
+          return files;
+        }
+
+        return (
+          <div className="space-y-6">
+            {props.renderArticlePrivateFiles({
+              articleId: data.id,
+              language: props.language,
+            })}
+            {files}
+          </div>
+        );
       }}
       articlesToWebsiteBuilderModuleWidgets={({ data }) => {
-        if (!data) {
+        if (!data?.id) {
           return;
         }
 
@@ -279,8 +298,12 @@ export function Component(props: IComponentProps) {
                 <WebsiteBuilderWidget
                   language={props.language}
                   isServer={false}
-                  variant="admin-form"
-                  data={{ id: data.websiteBuilderModuleWidgetId } as any}
+                  variant="admin-v2-form"
+                  data={
+                    {
+                      id: data.websiteBuilderModuleWidgetId,
+                    } as IWebsiteBuilderWidget
+                  }
                 />
               );
             }}

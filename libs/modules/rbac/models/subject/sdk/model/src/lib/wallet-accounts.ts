@@ -46,6 +46,11 @@ export const walletCommandSchema = z.discriminatedUnion("operation", [
   }),
   z.strictObject({ operation: z.literal("policy"), walletId: id, ...policy }),
   z.strictObject({
+    operation: z.literal("createStoreRevenueAccount"),
+    storeId: id,
+    currencyId: id,
+  }),
+  z.strictObject({
     operation: z.literal("assign"),
     storeId: id,
     walletId: id,
@@ -138,6 +143,10 @@ export const walletCommandSchema = z.discriminatedUnion("operation", [
     currencyId: id,
     operationKey: key,
     paymentIntentId: id,
+  }),
+  z.strictObject({
+    operation: z.literal("cancelSubscriptionRenewal"),
+    orderId: id,
   }),
   z.strictObject({
     operation: z.literal("orderPayments"),
@@ -309,15 +318,22 @@ export interface IAccountPaymentPreview {
   netCredit: string;
   fees: IAccountQuote["fees"];
 }
+
+interface IWalletSubscriptionTerms {
+  interval?: string;
+  startsWalletSubscription?: boolean;
+}
+
 export interface IWalletCommandResults {
-  preparePayment: IAccountPaymentPreview & {
-    paymentIntentId: string;
-    expiresAt: string;
-    orderId: string;
-    currencyId: string;
-    storeTitle: string;
-    amount: string;
-  };
+  preparePayment: IAccountPaymentPreview &
+    IWalletSubscriptionTerms & {
+      paymentIntentId: string;
+      expiresAt: string;
+      orderId: string;
+      currencyId: string;
+      storeTitle: string;
+      amount: string;
+    };
   history: { items: IAccountReceipt[]; nextCursor: string | null };
   storeAccounts: {
     id: string;
@@ -325,24 +341,29 @@ export interface IWalletCommandResults {
     walletId: string;
     role: z.infer<typeof assignment>;
     currencyId: string | null;
+    sharedRevenue?: boolean;
   }[];
   storeWallets: IStoreSettlementWallet[];
   allocate: { id: string };
-  checkoutOptions: {
-    storeId: string;
-    storeTitle: string;
-    currencyId: string;
-    amount: string;
-    wallets: IAccountPaymentPreview[];
-  } | null;
+  checkoutOptions:
+    | (IWalletSubscriptionTerms & {
+        storeId: string;
+        storeTitle: string;
+        currencyId: string;
+        amount: string;
+        wallets: IAccountPaymentPreview[];
+      })
+    | null;
   create: { id: string };
   policy: { id: string };
+  createStoreRevenueAccount: { id: string };
   assign: { id: string };
   endAssignment: { id: string };
   publish: { id: string };
   quote: IAccountQuote;
   confirm: IAccountPayment;
   pay: IAccountPayment & { paymentIntentId: string };
+  cancelSubscriptionRenewal: { orderId: string };
   orderPayments: IAccountOrderMovement[];
   priceHistory: IAccountOffer[];
 }

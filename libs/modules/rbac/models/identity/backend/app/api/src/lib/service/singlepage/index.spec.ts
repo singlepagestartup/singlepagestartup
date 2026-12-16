@@ -38,10 +38,13 @@ const mockFind = jest.fn(
   },
 );
 
-const mockCreate = jest.fn(async (props: { data: IRow }) => {
-  const { password, salt, code, ...profile } = props.data;
-  return { id: "identity-new", ...profile };
-});
+const mockInsert = jest.fn(async (data: IRow) => ({
+  ...data,
+  id: "identity-new",
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  code: null,
+}));
 
 const mockUpdate = jest.fn(async (props: { id: string; data: IRow }) => {
   return { ...props.data, id: props.id };
@@ -51,7 +54,6 @@ jest.mock("@sps/rbac/models/identity/sdk/server", () => {
   return {
     api: {
       find: (props: any) => mockFind(props),
-      create: (props: any) => mockCreate(props),
       update: (props: any) => mockUpdate(props),
     },
   };
@@ -267,7 +269,7 @@ it("returns the same authentication failure for an unknown login and a wrong pas
 });
 
 function register(login: string, password = "correct horse battery") {
-  return new Service({} as any).emailAndPassowrd({
+  return new Service({ insert: mockInsert } as any).emailAndPassowrd({
     data: { type: "registration", login, password },
   });
 }
@@ -276,7 +278,7 @@ describe("Given: a password registration for an address", () => {
   beforeEach(() => {
     mockRows = [];
     mockFind.mockClear();
-    mockCreate.mockClear();
+    mockInsert.mockClear();
   });
 
   /**
@@ -300,7 +302,7 @@ describe("Given: a password registration for an address", () => {
       "already used to sign in with another method",
     );
 
-    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
 
     const guardLookup = mockFind.mock.calls
       .map(([props]) => props as any)
@@ -333,16 +335,20 @@ describe("Given: a password registration for an address", () => {
 
     const identity = await register("owner@example.com");
 
-    expect(mockCreate).toHaveBeenCalledTimes(1);
+    expect(mockInsert).toHaveBeenCalledTimes(1);
     expect(identity).toMatchObject({
       email: "owner@example.com",
       provider: "email_and_password",
     });
     expect(identity).not.toHaveProperty("password");
+    expect(identity).not.toHaveProperty("salt");
+    expect(identity).not.toHaveProperty("code");
+    expect(identity.createdAt).toBeInstanceOf(Date);
+    expect(identity.updatedAt).toBeInstanceOf(Date);
     expect(
       await bcrypt.compare(
         "correct horse battery",
-        mockCreate.mock.calls[0][0].data.password,
+        mockInsert.mock.calls[0][0].password,
       ),
     ).toBe(true);
   });
@@ -356,7 +362,7 @@ describe("Given: a password registration for an address", () => {
   it("registers an address no identity holds", async () => {
     const identity = await register("New@Example.com");
 
-    expect(mockCreate).toHaveBeenCalledTimes(1);
+    expect(mockInsert).toHaveBeenCalledTimes(1);
     expect(identity).toMatchObject({
       email: "new@example.com",
       provider: "email_and_password",

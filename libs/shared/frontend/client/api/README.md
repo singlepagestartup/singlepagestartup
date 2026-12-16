@@ -54,6 +54,14 @@ scope on the same Provider also retains its active observers. The RBAC article g
 around granted Website Builder content; File Storage retains its separate
 protected-byte lifetime inside that context. Backend guards own authorization.
 
+For a variable number of protected records, `useScopedRecords` calls the owning
+client SDK’s `findByIdQuery` builder for each distinct ID. This is the same
+detail reader used by `findById`. Startup can override the builder for these
+reads. The builder checks the principal when the queued request starts and
+forwards its cancellation signal. `useScopedLinks` first reads candidate IDs
+with `metadataOnly`, checks each link by ID and verifies its parent. An optional
+variant filter applies to both the list and the returned records.
+
 ## Mutations
 
 Factory mutations run internal cache handling before the consumer's onSuccess,

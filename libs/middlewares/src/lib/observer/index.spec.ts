@@ -64,7 +64,10 @@ jest.mock("node:dns/promises", () => ({
 import { Hono } from "hono";
 import { lookup } from "node:dns/promises";
 import { Middleware } from "./index";
-import { READ_ONLY_OPERATION_CONTEXT_KEY } from "@sps/shared-utils";
+import {
+  PRIVATE_RESPONSE_CONTEXT_KEY,
+  READ_ONLY_OPERATION_CONTEXT_KEY,
+} from "@sps/shared-utils";
 
 const mockLookup = lookup as unknown as jest.Mock;
 const originalFetch = globalThis.fetch;
@@ -119,6 +122,58 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
+});
+
+const article = "/api/rbac/subjects/blog-module/articles/aabbcc";
+const publications =
+  "/api/rbac/subjects/aaaa/social-module/profiles/bbbb/publications";
+
+it.each([
+  ["POST", article + "/private-files"],
+  ["POST", publications],
+  ["POST", publications + "/cccc/files"],
+  ["POST", publications + "/cccc/widgets"],
+  ["PATCH", publications + "/cccc"],
+])(
+  "keeps protected %s %s responses out of observer pipelines",
+  async (method, path) => {
+    const app = new Hono();
+    app.use(new Middleware().init());
+    app.all("*", (c) => c.json({ data: "private" }));
+    const response = await app.request(path, { method });
+    expect(await response.json()).toEqual({ data: "private" });
+    expect(mockChannelFind).not.toHaveBeenCalled();
+    expect(mockFetch).not.toHaveBeenCalled();
+  },
+);
+
+it("respects the method on a project observer exclusion", async () => {
+  mockChannelFind.mockResolvedValue([]);
+  const app = new Hono();
+  app.use(
+    new Middleware({
+      skippedRoutes: [{ regexPath: /^\/items$/, methods: ["POST"] }],
+    }).init(),
+  );
+  app.all("*", (c) => c.json({ data: "public" }));
+  await app.request("/items", { method: "POST" });
+  expect(mockChannelFind).not.toHaveBeenCalled();
+  await app.request("/items", { method: "PATCH" });
+  expect(mockChannelFind).toHaveBeenCalledTimes(1);
+});
+
+it("does not copy a private response to observers", async () => {
+  const app = new Hono<{
+    Variables: Record<typeof PRIVATE_RESPONSE_CONTEXT_KEY, boolean>;
+  }>();
+  app.use(new Middleware().init());
+  app.post("/support", (c) => {
+    c.set(PRIVATE_RESPONSE_CONTEXT_KEY, true);
+    return c.json({ data: "private" });
+  });
+  const result = await app.request("/support", { method: "POST" });
+  expect(await result.json()).toEqual({ data: "private" });
+  expect(mockChannelFind).not.toHaveBeenCalled();
 });
 
 it("returns a read-only POST result without consulting observer pipelines", async () => {

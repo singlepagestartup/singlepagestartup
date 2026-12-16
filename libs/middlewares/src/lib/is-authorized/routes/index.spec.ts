@@ -22,6 +22,30 @@ describe("is-authorized allowed routes", () => {
     },
   );
 
+  it.each(["GET", "POST"])(
+    "delegates %s for the consultant and order discussion to RBAC",
+    (method) => {
+      const path = `/api/rbac/subjects/${uuid}`;
+      expect(
+        matcher.matches(
+          `${path}/ecommerce-module/stores/primary/conversations`,
+          method,
+        ),
+      ).toBe(false);
+      expect(
+        matcher.matches(`${path}/stores/${uuid}/customer-work`, method),
+      ).toBe(false);
+    },
+  );
+
+  it("checks thread reads and attachment requests against the project's Permissions", () => {
+    const thread = `/api/rbac/subjects/${uuid}/customer-work/threads/${uuid}`;
+    const attachment = `${thread}/messages/${uuid}/attachments/${uuid}`;
+    expect(matcher.matches(thread, "GET")).toBe(false);
+    expect(matcher.matches(attachment, "GET")).toBe(false);
+    expect(matcher.matches(attachment, "HEAD")).toBe(false);
+  });
+
   it.each(["quote", "address-suggestions"])(
     "delegates the offer %s read to the project's RBAC permission",
     (operation) => {
@@ -44,8 +68,8 @@ describe("is-authorized allowed routes", () => {
         "POST",
       ),
     ).toBe(true);
-    expect(matcher.matches("/api/host/page", "GET")).toBe(true);
-    expect(matcher.matches("/api/broadcast/channels", "GET")).toBe(true);
+    expect(matcher.matches("/api/host/page", "GET")).toBe(false);
+    expect(matcher.matches("/api/broadcast/channels", "GET")).toBe(false);
   });
 
   /**
@@ -64,10 +88,10 @@ describe("is-authorized allowed routes", () => {
     expect(matcher.matches("/api/social/messages", "POST")).toBe(false);
   });
 
-  it("delegates only the exact Subject UUID GET to its controller guard", () => {
+  it("sends the Subject UUID GET through the same authorization as other records", () => {
     const path = "/api/rbac/subjects/3f2504e0-4f89-11d3-9a0c-0305e82c3301";
-    expect(matcher.matches(path, "GET")).toBe(true);
-    expect(matcher.matches(`${path}/`, "GET")).toBe(true);
+    expect(matcher.matches(path, "GET")).toBe(false);
+    expect(matcher.matches(`${path}/`, "GET")).toBe(false);
     for (const method of ["POST", "PATCH", "DELETE"]) {
       expect(matcher.matches(path, method)).toBe(false);
     }
@@ -103,9 +127,23 @@ describe("is-authorized allowed routes", () => {
     }
   });
 
-  it("allows the Host read routes", () => {
+  it("resolves author, private placement and support operations through RBAC Permission", () => {
+    const subjects = "/api/rbac/subjects";
+    const profile = `${subjects}/${uuid}/social-module/profiles/${uuid}`;
+    for (const [path, method] of [
+      [`${subjects}/blog-module/articles/${uuid}/private-files`, "POST"],
+      [`${subjects}/${uuid}/blog-module/publications`, "GET"],
+      [`${profile}/publication-products`, "POST"],
+      [`${profile}/publications/${uuid}`, "PATCH"],
+      [`${subjects}/${uuid}/ecommerce-module/orders/${uuid}/support`, "POST"],
+    ]) {
+      expect(matcher.matches(path, method)).toBe(false);
+    }
+  });
+
+  it("checks Host records through permissions and leaves URL resolution available", () => {
     for (const suffix of ["", "/", "/count", `/${uuid}`]) {
-      expect(matcher.matches(`/api/host/widgets${suffix}`, "GET")).toBe(true);
+      expect(matcher.matches(`/api/host/widgets${suffix}`, "GET")).toBe(false);
     }
     expect(matcher.matches("/api/host/widgets/dump", "GET")).toBe(false);
     expect(matcher.matches("/api/host/pages/find-by-url", "GET")).toBe(true);
@@ -163,12 +201,10 @@ describe("is-authorized allowed routes", () => {
    * Given: the composed allow-list matcher.
    * When: the channel list, which the observer reads without a credential,
    *       and every other read the former prefix rule admitted are tested.
-   * Then: only the channel list is allowed; the channel count, a channel by
-   *       id, its messages and the channels-to-messages relation go to the
-   *       permission service.
+   * Then: the observer uses its service credential and public callers need permission.
    */
-  it("allows the channel list and nothing else under broadcast", () => {
-    expect(matcher.matches("/api/broadcast/channels", "GET")).toBe(true);
+  it("checks broadcast collections and details through RBAC", () => {
+    expect(matcher.matches("/api/broadcast/channels", "GET")).toBe(false);
 
     expect(matcher.matches("/api/broadcast/channels/", "GET")).toBe(false);
     expect(matcher.matches("/api/broadcast/channels/count", "GET")).toBe(false);

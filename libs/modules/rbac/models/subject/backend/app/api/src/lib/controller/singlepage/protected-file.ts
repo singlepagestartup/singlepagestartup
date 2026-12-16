@@ -1,8 +1,8 @@
-import { getFileContentHeaders, getHttpErrorType } from "@sps/backend-utils";
+import { getHttpErrorType } from "@sps/backend-utils";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import type { ProtectedFile } from "../../service/singlepage/protected-file";
+import type { Service as ProtectedFile } from "../../service/startup/protected-file";
 
 export class Handler {
   constructor(private readonly files: ProtectedFile) {}
@@ -11,18 +11,12 @@ export class Handler {
     try {
       const id = z.uuid().parse(c.req.param("fileId"));
       const subjectId = z.uuid().parse(c.get("signedInSubjectId"));
-      const file = await this.files.content(subjectId, id, c.req.method);
-      const headers = getFileContentHeaders(file.name, file.mimeType);
-      headers.set("Content-Type", file.mimeType);
-      headers.set("Content-Length", String(file.size));
-      headers.set(
-        "Content-Disposition",
-        `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
-      );
-      headers.set("Cache-Control", "private, no-store");
-      headers.set("Vary", "Authorization, Cookie");
-      const body = c.req.method === "HEAD" ? null : new Uint8Array(file.bytes);
-      return new Response(body, { headers });
+      return await this.files.content({
+        subjectId,
+        fileId: id,
+        current: c.req.param("id") === "me",
+        request: c.req.raw,
+      });
     } catch (error) {
       if (error instanceof z.ZodError) {
         throw new HTTPException(422, {

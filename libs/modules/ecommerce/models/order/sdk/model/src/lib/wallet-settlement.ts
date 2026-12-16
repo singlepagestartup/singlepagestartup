@@ -2,6 +2,7 @@ import type {
   IBankQuote,
   IBankCharge,
   IOfferCharge,
+  IOfferDestination,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { IOrderWorkCheckout } from "./work";
 export interface IOrderProviderPayment {
@@ -34,6 +35,8 @@ export interface IWalletPurchaseQuote {
   assignmentId: string;
   currencyId: string;
   amount: string;
+  interval?: string;
+  destination?: IOfferDestination;
   debit: string;
   credit: string;
   charges: IBankCharge[];

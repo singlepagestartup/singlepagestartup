@@ -15,7 +15,10 @@ export interface IExecuteProps {
 
 interface IConstructorProps {
   service: SubjectServiceDependencies<
-    "ecommerceModuleOrderPurchasePayments" | "orderWork"
+    | "ecommerceModuleOrderPurchasePayments"
+    | "ecommerceModuleOrderCanCancelLocalRenewal"
+    | "ecommerceModuleOrderWalletRenewalStatus"
+    | "orderWork"
   >;
 }
 
@@ -69,6 +72,16 @@ export class Service {
         : [];
     const slugByProduct = new Map(products.map(({ id, slug }) => [id, slug]));
     const nextBySource = new Map<string, IPurchaseDetails["nextPeriod"]>();
+    const walletSubscriptions = new Map(
+      orders.flatMap((order) =>
+        order.subscriptionPeriodInvoiceId &&
+        saved.get(order.id)?.walletInvoiceId ===
+          order.subscriptionPeriodInvoiceId
+          ? [[order.id, order] as const]
+          : [],
+      ),
+    );
+    const walletCancellation = new Map<string, boolean>();
     const periodOrderIds = orders
       .filter((order) => order.subscriptionPeriodInvoiceId)
       .map((order) => order.id);
@@ -129,6 +142,23 @@ export class Service {
                 id: next.id,
               })
             ).totals;
+          const source = walletSubscriptions.get(
+            next.subscriptionSourceOrderId,
+          );
+          const walletStatus = source
+            ? await service.ecommerceModuleOrderWalletRenewalStatus({
+                subjectId,
+                source,
+                next,
+              })
+            : undefined;
+          if (source && walletStatus) {
+            walletCancellation.set(source.id, walletStatus.canCancel);
+          }
+          const requiresConfirmation =
+            next.type === "cart" &&
+            next.status === "new" &&
+            !walletStatus?.automaticPayment;
           nextBySource.set(next.subscriptionSourceOrderId, {
             orderId: next.id,
             status: next.status,
@@ -152,7 +182,10 @@ export class Service {
               : {}),
             paymentUrl: nextPayments.paymentUrls.get(next.id),
             totals,
-            requiresConfirmation: next.type === "cart" && next.status === "new",
+            requiresConfirmation,
+            ...(walletStatus?.automaticPayment
+              ? { automaticWalletPayment: true }
+              : {}),
           });
         }
       }
@@ -181,6 +214,25 @@ export class Service {
         !retryableIds.has(order.id) && !work
           ? await service.orderWork?.publishedReceipts(subjectId, order.id)
           : undefined;
+      let canCancelWalletRenewal = walletCancellation.get(order.id);
+      if (
+        canCancelWalletRenewal === undefined &&
+        walletSubscriptions.has(order.id)
+      ) {
+        const status = await service.ecommerceModuleOrderWalletRenewalStatus({
+          subjectId,
+          source: order,
+        });
+        canCancelWalletRenewal = status.canCancel;
+      }
+      const canCancelSubscriptionRenewal =
+        canCancelWalletRenewal ||
+        (!walletSubscriptions.has(order.id) &&
+          Boolean(order.subscriptionPeriodInvoiceId) &&
+          (await service.ecommerceModuleOrderCanCancelLocalRenewal(
+            subjectId,
+            order,
+          )));
       purchases.push({
         ...order,
         purchaseDetails: {
@@ -192,6 +244,10 @@ export class Service {
             !isMeteredPaymentMode(work?.paymentMode) &&
             retryableIds.has(order.id) &&
             !closedOfferOrders.has(order.id),
+          ...(canCancelWalletRenewal ? { canCancelWalletRenewal: true } : {}),
+          ...(canCancelSubscriptionRenewal
+            ? { canCancelSubscriptionRenewal: true }
+            : {}),
           ...(nextBySource.has(order.id)
             ? { nextPeriod: nextBySource.get(order.id) }
             : {}),
@@ -266,7 +322,7 @@ export class Service {
         | "totals"
         | "canPayNextPeriod"
         | "requiresReconciliation"
-      >
+      > & { walletInvoiceId?: string }
     >();
     if (!orderIds.length) {
       return result;
@@ -529,6 +585,11 @@ export class Service {
       const showSharedTotal =
         ownsWholeInvoice && amount === null && sharedOrderIds[0] === orderId;
       result.set(orderId, {
+        ...(invoice.provider === "wallet" &&
+        invoice.status === "paid" &&
+        intent.status === "succeeded"
+          ? { walletInvoiceId: invoice.id }
+          : {}),
         canPayNextPeriod:
           intent.type === "one_off" &&
           intent.status === "succeeded" &&

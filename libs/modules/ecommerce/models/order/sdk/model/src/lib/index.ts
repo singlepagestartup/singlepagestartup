@@ -15,6 +15,7 @@ import type { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/
 export const STORE_TEST_ORDER_VARIANT = "store-test";
 export * from "./work";
 export { orderDisplayStatus, orderStatusLabel } from "./status";
+export { subscriptionIntervalLabel } from "./subscription-interval";
 
 export interface IStoreOrderRow {
   id: string;
@@ -55,6 +56,8 @@ export interface IPurchaseDetails {
   /** Whether the Subject may retry an unfinished payment by replacing the cart. */
   canRepeatPayment?: boolean;
   canPayNextPeriod?: boolean;
+  canCancelSubscriptionRenewal?: boolean;
+  canCancelWalletRenewal?: boolean;
   nextPeriod?: {
     orderId: string;
     status: string;
@@ -63,6 +66,7 @@ export interface IPurchaseDetails {
     paymentUrl?: string;
     totals: { total: number; billingModuleCurrency: IBillingModuleCurrency }[];
     requiresConfirmation: boolean;
+    automaticWalletPayment?: boolean;
   };
   requiresReconciliation?: boolean;
   /** Existing hosted payment page for an open invoice owned by this Subject. */

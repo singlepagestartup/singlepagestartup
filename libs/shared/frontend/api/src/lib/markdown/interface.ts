@@ -7,7 +7,7 @@ export interface IContentRecord extends Record<string, unknown> {
 
 export interface IContentSdk {
   find: (
-    props?: Pick<IFindProps, "options" | "params">,
+    props?: Pick<IFindProps, "options" | "params" | "onCollectionRead">,
   ) => Promise<unknown[] | undefined>;
   findById?: (
     props: Pick<IFindByIdProps, "id" | "options">,

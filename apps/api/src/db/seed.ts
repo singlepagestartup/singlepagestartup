@@ -26,6 +26,7 @@ import {
 } from "@sps/shared-utils";
 
 (async () => {
+  rbacApp.configureRecordAccess();
   const seeds: ISeedResult[] = [];
   const agentModelsSeeds = await agentApp.seed({
     type: "model",

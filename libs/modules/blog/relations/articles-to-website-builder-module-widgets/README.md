@@ -18,15 +18,23 @@ Links articles to website-builder widgets for embedding content blocks within ar
 ## Variants
 
 - `default`: renders the related website-builder widget using its frontend variant.
+- `private`: a saved link to a protected Widget, rendered from authorized Subject data.
 - `find`: data-fetch wrapper for querying relations.
 - `admin-form`: admin create/edit form for relation fields and IDs.
 - `admin-select-input`: admin select input for choosing a relation.
 - `admin-table`: admin table listing relations.
 - `admin-table-row`: admin row showing relation fields.
 
-## Client access example
+## Mixed articles
 
-The private variant renders the related Widget through its ordinary reader.
-The RBAC Subject article composition checks the client's permission before
-mounting these relation readers and shows the subscription view when denied.
-The variant does not classify descendants or restrict their API/file delivery.
+In **My publications**, the introduction stays public. Each continuation
+uses an ordered `private` placement with a Website Builder Widget. The author
+can remove a section and undo the change before saving. Saving removes that
+placement and its grants. Other sections and attachments stay in place.
+
+The reader filters the relation by `articleId`. HTTP `find` returns technical
+metadata including `id` and `orderIndex`. GET by placement ID provides the
+Widget ID. The reader then loads the Widget and each child through its own
+SDK. Every step checks an exact [Permission](../../../rbac/models/permission/README.md#blog-website-builder-and-file-storage-reads).
+A payment grants the role associated with the selected product. Each
+selected role can open the section through its own grants.

@@ -55,6 +55,8 @@ export interface IRepositoryConfiguration {
   Table: PgTableWithColumns<any>;
   insertSchema: ZodObject<any>;
   selectSchema: ZodObject<any>;
+  /** Issue initial GET grants for newly published records and restrict public exports. */
+  recordRoute?: string;
   /** Applies a model-specific projection to responses. */
   outputSchema?: ZodObject<any>;
   /** Restrict generic queries, errors and responses to public fields for every caller. */

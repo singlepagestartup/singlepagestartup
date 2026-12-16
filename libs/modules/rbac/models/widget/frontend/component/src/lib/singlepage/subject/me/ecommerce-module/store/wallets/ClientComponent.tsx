@@ -1,176 +1,288 @@
 "use client";
 
-import Link from "next/link";
-import { memo } from "react";
 import { api } from "@sps/rbac/models/subject/sdk/client";
-import type { IStoreSettlementWallet } from "@sps/rbac/models/subject/sdk/model";
-import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
-import {
-  primaryClass,
-  secondaryClass,
-  storeList,
-} from "../../../../../subject-me-crm-module-store-workspace/primitives";
+import type { IWalletCommand } from "@sps/rbac/models/subject/sdk/model";
+import { Button } from "@sps/shared-ui-shadcn/button";
+import { useCallback, useMemo, useState } from "react";
+import { storeList } from "../../../../../subject-me-crm-module-store-workspace/primitives";
+import { hasStatus } from "../../../../../subject-me-crm-module-store-workspace/view-model";
 import {
   StoreProductsRedirect,
   StoreSection,
   type IStoreSectionContentProps,
 } from "../StoreSection";
-import { storeSectionHref } from "../paths";
+import { AssignStoreAccount } from "./AssignStoreAccount";
+import { BankOfferEditor } from "./BankOfferEditor";
+import { CreateRevenueAccountDialog } from "./CreateRevenueAccountDialog";
+import {
+  StoreAccountRow,
+  storeAccountRoleLabels,
+  type IStoreAccountItem,
+  type TStoreAssignment,
+} from "./StoreAccountRow";
 
-interface IWalletRowProps {
-  wallet: IStoreSettlementWallet;
-  storeId: string;
-  language: string;
-}
+type TStoreAccountCommand = Extract<
+  IWalletCommand,
+  { operation: "createStoreRevenueAccount" | "assign" | "endAssignment" }
+>;
 
-const StoreWalletRow = memo(function StoreWalletRow({
-  wallet,
-  storeId,
-  language,
-}: IWalletRowProps) {
-  const ru = language === "ru";
-  const roleLabels = {
-    revenue: ru ? "Выручка магазина" : "Sales revenue",
-    "work-funding": ru ? "Выплаты исполнителям" : "Agent payouts",
-  };
-  return (
-    <li className="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-5">
-      <div>
-        <h3 className="break-words text-lg font-semibold">
-          {wallet.title || (ru ? "Кошелёк магазина" : "Store wallet")}
-        </h3>
-        {wallet.bank && (
-          <p className="text-sm text-muted-foreground">{wallet.bank.title}</p>
-        )}
-      </div>
-      {wallet.balances.map((balance) => {
-        const amount = (value: string) =>
-          formatCurrencyAmount(value, language) + " " + balance.code;
-        const params = new URLSearchParams({
-          storeId,
-          recipientWalletId: wallet.id,
-          currencyId: balance.currencyId,
-        });
-        return (
-          <div
-            key={balance.currencyId}
-            className="flex flex-wrap items-end justify-between gap-4 border-t border-border pt-3"
-          >
-            <div className="space-y-1">
-              <p className="text-sm text-muted-foreground">
-                {balance.roles.map((role) => roleLabels[role]).join(" · ")}
-              </p>
-              <p className="text-sm">{ru ? "Доступно" : "Available"}</p>
-              <p className="break-all text-2xl font-semibold tabular-nums">
-                {amount(balance.available)}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {ru ? "На счёте" : "Balance"} {amount(balance.total)} ·{" "}
-                {ru ? "В резерве" : "Reserved"} {amount(balance.held)}
-              </p>
-            </div>
-            {wallet.bank && balance.acceptsTransfers ? (
-              <Link
-                href={`/${language}/rbac/subjects/wallets?${params}`}
-                className={primaryClass}
-              >
-                {ru ? "Пополнить в " : "Fund in "}
-                {balance.code}
-              </Link>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {!balance.acceptsTransfers
-                  ? ru
-                    ? `Кошелёк не принимает переводы в ${balance.code}.`
-                    : `This wallet does not accept transfers in ${balance.code}.`
-                  : ru
-                    ? "Для перевода нужен обслуживающий банк."
-                    : "A servicing bank is required for transfers."}
-              </p>
-            )}
-          </div>
-        );
-      })}
-    </li>
-  );
-});
-
-function StoreWallets({
-  subjectId,
-  storeId,
-  storeSlug,
-  language,
-  canAssign,
-}: {
+interface IStoreAccountsProps {
   subjectId: string;
   storeId: string;
   storeSlug: string;
   language: string;
-  canAssign: boolean;
-}) {
+  canManage: boolean;
+}
+
+function StoreAccounts({
+  subjectId,
+  storeId,
+  storeSlug,
+  language,
+  canManage,
+}: IStoreAccountsProps) {
   const ru = language === "ru";
+  const [commandDenial, setCommandDenial] = useState<401 | 403>();
+  const [message, setMessage] = useState("");
   const accounts = api.walletRead({
     id: subjectId,
     data: { operation: "storeWallets", storeId },
   });
-  if (accounts.isPending)
-    return (
-      <p role="status">{ru ? "Загружаем кошельки…" : "Loading wallets…"}</p>
-    );
-  const errorStatus = (accounts.error as { status?: number } | null)?.status;
-  const accessDenied = errorStatus === 401 || errorStatus === 403;
-  const retry = accounts.isError && (
-    <div className="space-y-3">
-      <p role="alert">
-        {ru
-          ? "Не удалось загрузить кошельки магазина."
-          : "Could not load the store wallets."}
-      </p>
-      <button
-        type="button"
-        className={secondaryClass}
-        onClick={() => void accounts.refetch()}
-      >
-        {ru ? "Повторить" : "Retry"}
-      </button>
-    </div>
+  const overview = api.walletAccounts({
+    id: subjectId,
+    enabled: canManage && !commandDenial,
+  });
+  const assignments = api.walletRead({
+    id: subjectId,
+    enabled: canManage && !commandDenial,
+    data: { operation: "storeAccounts", storeId },
+  });
+  const accessDenied =
+    hasStatus(accounts.error, 401, 403) ||
+    (canManage &&
+      (commandDenial === 401 ||
+        hasStatus(overview.error, 401) ||
+        hasStatus(assignments.error, 401)));
+  const managementDenied =
+    Boolean(commandDenial) ||
+    hasStatus(overview.error, 403) ||
+    hasStatus(assignments.error, 403);
+  const managementOverview =
+    canManage && !managementDenied ? overview.data : undefined;
+  const storeAssignments =
+    canManage && !managementDenied ? assignments.data : undefined;
+  const canEdit = Boolean(managementOverview && storeAssignments);
+  const ownedWallets = useMemo(
+    () =>
+      managementOverview?.wallets.filter(
+        ({ ownerId }) => ownerId === subjectId,
+      ) ?? [],
+    [managementOverview, subjectId],
   );
-  if (accessDenied)
+  const items = useMemo(() => {
+    const owned = new Map(ownedWallets.map((wallet) => [wallet.id, wallet]));
+    const codes = new Map(
+      managementOverview?.currencies.map(({ id, code }) => [id, code]),
+    );
+    const rows = new Map<string, IStoreAccountItem>();
+    for (const account of accounts.data ?? []) {
+      rows.set(account.id, {
+        ...account,
+        assignments: [],
+        canManageServicing: canEdit && owned.has(account.id),
+      });
+    }
+    for (const assignment of storeAssignments ?? []) {
+      const ownedWallet = owned.get(assignment.walletId);
+      const row = rows.get(assignment.walletId) ?? {
+        id: assignment.walletId,
+        title: ownedWallet?.title,
+        bank: ownedWallet?.bank,
+        balances: [],
+        assignments: [],
+        canManageServicing: canEdit && Boolean(ownedWallet),
+      };
+      row.assignments.push({
+        assignment,
+        code: assignment.currencyId
+          ? codes.get(assignment.currencyId)
+          : undefined,
+      });
+      rows.set(assignment.walletId, row);
+    }
+    return [...rows.values()];
+  }, [
+    accounts.data,
+    canEdit,
+    managementOverview,
+    ownedWallets,
+    storeAssignments,
+  ]);
+
+  const save = useCallback(
+    async (data: TStoreAccountCommand, success: string) => {
+      setMessage("");
+      try {
+        // The SDK refreshes the subject's account, assignment and balance queries.
+        await api.walletCommand({ id: subjectId, data });
+        setMessage(success);
+      } catch (error) {
+        if (hasStatus(error, 401)) setCommandDenial(401);
+        if (hasStatus(error, 403)) setCommandDenial(403);
+        throw error;
+      }
+    },
+    [subjectId],
+  );
+  const disconnect = useCallback(
+    (assignment: TStoreAssignment) =>
+      save(
+        {
+          operation: "endAssignment",
+          id: assignment.id,
+          walletId: assignment.walletId,
+          storeId,
+        },
+        ru ? "Счёт отключён." : "Account disconnected.",
+      ),
+    [ru, save, storeId],
+  );
+
+  if (accessDenied) {
     return <StoreProductsRedirect language={language} storeSlug={storeSlug} />;
-  if (!accounts.data) return retry || null;
-  if (!accounts.data.length)
-    return (
-      <div className="space-y-3">
-        {retry}
-        <p>
-          {ru
-            ? "Магазину пока не назначен кошелёк для выручки или выплат исполнителям."
-            : "This store has no wallet assigned for revenue or agent payouts yet."}
-        </p>
-        {canAssign && (
-          <Link
-            className={secondaryClass}
-            href={storeSectionHref(language, storeSlug, "settings")}
-          >
-            {ru ? "Настроить счета" : "Configure accounts"}
-          </Link>
+  }
+
+  const currencies =
+    managementOverview?.currencies.filter(({ code }) => code !== "TOKEN") ?? [];
+  const revenueCurrencies = currencies.filter(
+    (currency) =>
+      !storeAssignments?.some(
+        (assignment) =>
+          assignment.role === "revenue" &&
+          assignment.currencyId === currency.id,
+      ),
+  );
+  const ownerReadFailed =
+    canManage && !managementDenied && (overview.isError || assignments.isError);
+  const pending =
+    accounts.isPending ||
+    (canManage && !managementDenied && !canEdit && !ownerReadFailed);
+
+  function retry() {
+    if (accounts.isError) void accounts.refetch();
+    if (canManage && !managementDenied) {
+      if (overview.isError) void overview.refetch();
+      if (assignments.isError) void assignments.refetch();
+    }
+  }
+
+  return (
+    <section className={storeList.panel}>
+      <div className={storeList.heading}>
+        <h2 className={storeList.title}>
+          {ru ? "Счета магазина" : "Store accounts"}
+        </h2>
+        {canEdit && (
+          <CreateRevenueAccountDialog
+            language={language}
+            currencies={revenueCurrencies}
+            onCreate={(currencyId) =>
+              save(
+                { operation: "createStoreRevenueAccount", storeId, currencyId },
+                ru
+                  ? "Счёт для выручки подключён."
+                  : "Revenue account connected.",
+              )
+            }
+          />
         )}
       </div>
-    );
-  return (
-    <>
-      {retry}
-      <ul className="grid gap-3">
-        {accounts.data.map((wallet) => (
-          <StoreWalletRow
-            key={wallet.id}
-            wallet={wallet}
+      {(accounts.isError || ownerReadFailed) && (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm text-destructive">
+            {accounts.isError
+              ? ru
+                ? "Не удалось загрузить остатки по счетам."
+                : "Could not load account balances."
+              : ru
+                ? "Не удалось загрузить настройки счетов."
+                : "Could not load account settings."}
+          </p>
+          <Button type="button" variant="outline" onClick={retry}>
+            {ru ? "Повторить" : "Retry"}
+          </Button>
+        </div>
+      )}
+      {canManage && managementDenied && (
+        <p role="alert" className="text-sm text-destructive">
+          {ru
+            ? "Управление счетами недоступно."
+            : "Account management is unavailable."}
+        </p>
+      )}
+      {message && (
+        <p role="status" className="text-sm">
+          {message}
+        </p>
+      )}
+      {pending && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {ru ? "Загружаем счета…" : "Loading accounts…"}
+        </p>
+      )}
+      {items.length > 0 ? (
+        <ul className="grid gap-3">
+          {items.map((account) => (
+            <StoreAccountRow
+              key={account.id}
+              account={account}
+              language={language}
+              storeId={storeId}
+              onDisconnect={disconnect}
+            />
+          ))}
+        </ul>
+      ) : accounts.data && !pending ? (
+        <div className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
+          {ru
+            ? "К магазину пока не подключены счета."
+            : "This store has no connected accounts yet."}
+        </div>
+      ) : null}
+      {canEdit && (
+        <>
+          <p className="text-sm text-muted-foreground">
+            {storeAssignments?.some(({ role }) => role === "revenue")
+              ? ru
+                ? "Оплата с баланса доступна, когда счёт покупателя и счёт магазина обслуживаются одним банком."
+                : "Wallet payments require the buyer and store accounts to use the same bank."
+              : ru
+                ? "Подключите счёт для выручки, чтобы принимать оплату с баланса."
+                : "Connect a revenue account to accept wallet payments."}
+          </p>
+          {ownedWallets.length > 0 && (
+            <AssignStoreAccount
+              language={language}
+              wallets={ownedWallets}
+              currencies={currencies}
+              roles={storeAccountRoleLabels[ru ? "ru" : "en"]}
+              onAssign={(walletId, currencyId, role) =>
+                save(
+                  { operation: "assign", storeId, walletId, currencyId, role },
+                  ru ? "Назначение сохранено." : "Assignment saved.",
+                )
+              }
+            />
+          )}
+          <BankOfferEditor
+            subjectId={subjectId}
             storeId={storeId}
             language={language}
+            currencies={currencies}
           />
-        ))}
-      </ul>
-    </>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -179,7 +291,6 @@ export function ClientComponent({
   ecommerceModuleStore,
   language,
 }: IStoreSectionContentProps) {
-  const ru = language === "ru";
   return (
     <StoreSection
       widgetId={widgetId}
@@ -190,19 +301,18 @@ export function ClientComponent({
     >
       {({ access }) =>
         access && (
-          <section className={storeList.panel}>
-            <h2 className={storeList.title}>
-              {ru ? "Кошельки магазина" : "Store wallets"}
-            </h2>
-            <StoreWallets
-              key={access.subjectId + ":" + ecommerceModuleStore.id}
-              subjectId={access.subjectId}
-              storeId={ecommerceModuleStore.id}
-              storeSlug={ecommerceModuleStore.slug}
-              language={language}
-              canAssign={!!access.store.canManageProviderSettings}
-            />
-          </section>
+          <StoreAccounts
+            key={[
+              access.subjectId,
+              ecommerceModuleStore.id,
+              access.store.canManageProviderSettings,
+            ].join(":")}
+            subjectId={access.subjectId}
+            storeId={ecommerceModuleStore.id}
+            storeSlug={ecommerceModuleStore.slug}
+            language={language}
+            canManage={access.store.canManageProviderSettings === true}
+          />
         )
       }
     </StoreSection>

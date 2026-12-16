@@ -7,7 +7,16 @@ import { DI } from "../../../../di/constants";
 import { type IService } from "../../../../service";
 import { type IParseQueryMiddlewareGeneric } from "../../../../middleware";
 import { getHttpErrorType } from "@sps/backend-utils";
-import { applyOutputSchema } from "../../../../output-schema";
+import {
+  applyOutputSchema,
+  recordCollectionMetadata,
+} from "../../../../output-schema";
+import {
+  isAdminRecordCollection,
+  isRecordCollection,
+  recordRouteFor,
+  withRecordReadScope,
+} from "../../../../repository/database/record-access";
 
 @injectable()
 export class Handler<
@@ -21,9 +30,31 @@ export class Handler<
     next: Next,
   ): Promise<Response> {
     try {
-      const data = await this.service.find({
-        params: c.var.parsedQuery,
-      });
+      const config = this.service.repository?.configuration?.repository;
+      const route = recordRouteFor(config);
+      if (!route && c.req?.path && isRecordCollection(c.req.path)) {
+        throw new Error("Configuration error. Missing collection policy");
+      }
+      const find = () => this.service.find({ params: c.var.parsedQuery });
+      if (config && route) {
+        c.header("Cache-Control", "private, no-store");
+        // Admin lists have their own permission and may have no detail endpoint.
+        if (!isAdminRecordCollection(c.req.path, route)) {
+          const rows = await withRecordReadScope(
+            route,
+            c,
+            find,
+            false,
+            this.service.repository?.appAssembly,
+          );
+          const result = recordCollectionMetadata(
+            rows,
+            config.seed.type === "relation",
+          );
+          return c.json(result);
+        }
+      }
+      const data = await find();
 
       return c.json({
         data: applyOutputSchema({ c, service: this.service, data }),
