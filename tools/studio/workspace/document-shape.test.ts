@@ -107,13 +107,16 @@ describe("inherited headings", () => {
    * When the visible headings are collected
    * Then the document resumes after each example
    */
-  test("keeps real headings after examples", () => {
-    expect(
-      documentHeadings(
-        "<!--\n```\n# Hidden\n-->\n# Brief\n~~~html\n<!--\n~~~\n## Goals",
-      ),
-    ).toEqual(["# Brief", "## Goals"]);
-  });
+  test.each(["-->", "--!>"])(
+    "keeps real headings after a %s closer",
+    (closer) => {
+      expect(
+        documentHeadings(
+          `<!--\n~~~\n# Hidden\n${closer}\n# Brief\n~~~html\n<!--\n~~~\n## Goals`,
+        ),
+      ).toEqual(["# Brief", "## Goals"]);
+    },
+  );
 
   /**
    * BDD Scenario: Sections the business asked for

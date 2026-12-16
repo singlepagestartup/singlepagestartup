@@ -31,7 +31,8 @@ export function documentHeadings(source: string): string[] {
         if (label) headings.push(`${heading[1]} ${label}`);
       }
     }
-    for (const [tag] of line.matchAll(/<!--|-->/g)) inComment = tag === "<!--";
+    for (const [tag] of line.matchAll(/<!--|--!?>/g))
+      inComment = tag === "<!--";
   }
   return headings;
 }
