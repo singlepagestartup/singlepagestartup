@@ -28,3 +28,31 @@ jobs:
       - name: Send webhook for production service update
         if: ${{ inputs.PRERELEASE == false }}
         run: curl --fail --silent --show-error --max-time 40 --request POST "${{ secrets.PORTAINER_MCP_UPDATE_URL }}?tag=${IMAGE_TAG}"
+
+  publish-discovery:
+    name: Publish MCP discovery
+    needs: trigger-service-update
+    if: >-
+      ${{ inputs.PRERELEASE == false && vars.PROJECT_NAME != '' &&
+          vars.DOMAIN != '' && vars.HOST_PUBLIC_MCP_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the deployment playbook
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/deployer
+      - name: Ensure Ansible is available
+        run: command -v ansible-playbook || pipx install ansible-core==2.20.1
+      - name: Reconcile production discovery and DNSSEC
+        env:
+          PROJECT_NAME: ${{ vars.PROJECT_NAME }}
+          DOMAIN: ${{ vars.DOMAIN }}
+          HOST_SERVICE_SUBDOMAIN: ${{ vars.HOST_SERVICE_SUBDOMAIN }}
+          MCP_SERVICE_SUBDOMAIN: ${{ vars.MCP_SERVICE_SUBDOMAIN }}
+          MCP_SERVICE_PUBLIC_URL: ${{ vars.MCP_SERVICE_PUBLIC_URL }}
+          HOST_PUBLIC_MCP_URL: ${{ vars.HOST_PUBLIC_MCP_URL }}
+          MCP_DNSSEC_ENABLED: ${{ vars.MCP_DNSSEC_ENABLED }}
+          ROOT_CLOUDFLARE_ACCOUNT_EMAIL: ${{ secrets.ROOT_CLOUDFLARE_ACCOUNT_EMAIL }}
+          ROOT_CLOUDFLARE_ACCOUNT_API_KEY: ${{ secrets.ROOT_CLOUDFLARE_ACCOUNT_API_KEY }}
+        run: ./tools/deployer/mcp_dns_aid.sh release

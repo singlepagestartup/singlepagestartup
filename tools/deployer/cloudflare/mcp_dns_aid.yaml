@@ -28,16 +28,27 @@
       proxied: false
       comment: "{{ discovery_comment }}"
     publish_mcp: >-
-      {{ STATE == 'present' and (HOST_PUBLIC_MCP_URL | default('')) in
+      {{ STATE in ['present', 'release'] and (HOST_PUBLIC_MCP_URL | default('')) in
          ['https://' ~ SERVICE_URL ~ '/mcp', 'https://' ~ SERVICE_URL ~ '/mcp/'] }}
     cloudflare_credentials_available: >-
       {{ ROOT_CLOUDFLARE_ACCOUNT_EMAIL | default('') | length > 0 and
          ROOT_CLOUDFLARE_ACCOUNT_API_KEY | default('') | length > 0 }}
+    dnssec_url: "{{ cloudflare_api_url }}/zones/{{ cloudflare_zone.json.result[0].id }}/dnssec"
+    dnssec_resolver_url: https://dns.google/resolve
+    dnssec_enabled: >-
+      {{ (MCP_DNSSEC_ENABLED | default('') | string | trim | lower) in ['', 'true', '1', 'yes', 'on'] }}
+    dnssec_externally_signed: >-
+      {{ cloudflare_dnssec.json.result.dnssec_multi_signer | default(false) or
+         cloudflare_dnssec.json.result.dnssec_presigned | default(false) }}
+    dnssec_response: "{{ cloudflare_dnssec if dnssec_write is skipped else dnssec_write }}"
     managed_records: >-
       {{ cloudflare_records.json.result | selectattr('type', 'equalto', 'SVCB')
          | selectattr('name', 'match', '^_mcp[.]_agents[.]')
          | selectattr('comment', 'defined') | selectattr('comment', 'equalto', discovery_comment) | list }}
     managed_records_at_name: "{{ managed_records | selectattr('name', 'equalto', discovery_name) | list }}"
+    release_binding_changed: >-
+      {{ STATE == 'release' and
+         (not publish_mcp or managed_records | rejectattr('id', 'in', matching_record_ids) | list | length > 0) }}
     managed_record: >-
       {{ (managed_records_at_name | selectattr('id', 'in', matching_record_ids) | first)
          | default(managed_records_at_name | first | default({})) }}
@@ -134,6 +145,15 @@
         - (binding.target | default('', true) | lower | regex_replace('[.]$', '')) ~ '.' == discovery_target
         - (binding.value | default('', true) | replace('"', '') | split | sort) == binding_parameters
 
+    - name: Report a change that requires a full deployment
+      ansible.builtin.debug:
+        msg: "MCP discovery has a different hostname or binding. Check the service settings and run a full MCP deployment to move it."
+      when: release_binding_changed
+
+    - name: Keep moves and withdrawals outside the release workflow
+      ansible.builtin.meta: end_play
+      when: release_binding_changed
+
     - name: Report a manually managed record that takes precedence
       ansible.builtin.debug:
         msg: "Cloudflare already has a conflicting discovery record at {{ discovery_name }}. Review it in DNS Records to publish the MCP binding to {{ discovery_target }}."
@@ -177,7 +197,7 @@
       loop: >-
         {{ managed_records if (not publish_mcp or matching_manual_records)
            else managed_records | rejectattr('id', 'equalto', managed_record.id | default('')) | list }}
-      when: not publish_mcp or not conflicting_records
+      when: STATE != 'release' and (not publish_mcp or not conflicting_records)
 
     - name: Confirm that unwanted records were removed
       ansible.builtin.assert:
@@ -188,17 +208,97 @@
       loop: "{{ range(cloudflare_delete.results | length) | list }}"
       when: not (deletion.skipped | default(false))
 
+    # DNSSEC covers the entire zone. Only local production publication may enable it.
+    - name: Leave zone signing unchanged outside production publication
+      ansible.builtin.meta: end_play
+      when: >-
+        not dnssec_enabled or deployment_environment != 'production' or
+        not publish_mcp or conflicting_records | length > 0 or
+        not discovery_target.endswith('.' ~ cloudflare_zone_name ~ '.')
+
     - name: Read Cloudflare DNSSEC status
       ansible.builtin.uri:
-        url: "{{ cloudflare_api_url }}/zones/{{ cloudflare_zone.json.result[0].id }}/dnssec"
+        url: "{{ dnssec_url }}"
       register: cloudflare_dnssec
       no_log: true
       failed_when: false
-      when: publish_mcp and not conflicting_records
 
-    - name: Report unconfirmed DNSSEC
-      ansible.builtin.debug:
-        msg: "DNSSEC for {{ cloudflare_zone_name }} is not confirmed. Enable DNSSEC in Cloudflare and publish its DS record at the registrar before checking authenticated discovery."
+    - name: Check for an existing DS at the parent before enabling signing
+      module_defaults:
+        ansible.builtin.uri: {}
+      ansible.builtin.uri:
+        url: "{{ dnssec_resolver_url }}?name={{ cloudflare_zone_name | urlencode }}&type=DS"
+        headers:
+          Accept: application/dns-json
+        follow_redirects: none
+        use_netrc: false
+        timeout: 10
+      register: parent_ds
+      failed_when: false
       when:
-        - cloudflare_dnssec is not skipped
-        - cloudflare_dnssec.json.result.status | default('unknown') != 'active'
+        - cloudflare_dnssec.status | default(-1) == 200 and cloudflare_dnssec.json.success | default(false)
+        - cloudflare_dnssec.json.result.status | default('') == 'disabled'
+        - not dnssec_externally_signed
+
+    - name: Enable Cloudflare signing on an unsigned zone
+      ansible.builtin.uri:
+        url: "{{ dnssec_url }}"
+        method: PATCH
+        body_format: json
+        body:
+          status: active
+      register: dnssec_write
+      no_log: true
+      changed_when: dnssec_write.json.success | default(false)
+      failed_when: false
+      when:
+        - parent_ds is not skipped
+        # A negative DS answer includes the parent's SOA. A missing Answer alone is inconclusive.
+        - parent_ds.status | default(-1) == 200 and parent_ds.json.Status | default(-1) == 0
+        - not (parent_ds.json.TC | default(false))
+        - parent_ds.json.Answer | default([]) == []
+        - parent_ds.json.Authority | default([], true) | selectattr('type', 'equalto', 6) | list | length > 0
+
+    - name: Wait briefly for Cloudflare to generate the public DS record
+      ansible.builtin.uri:
+        url: "{{ dnssec_url }}"
+      register: dnssec_refresh
+      no_log: true
+      failed_when: false
+      retries: 2
+      delay: 1
+      until: >-
+        dnssec_refresh.json.result.status | default('') != 'pending' or
+        dnssec_refresh.json.result.ds | default('', true) | length > 0 or
+        dnssec_refresh.attempts >= 3
+      when:
+        - dnssec_response.json.success | default(false) and not dnssec_externally_signed
+        - dnssec_response.json.result.status | default('') == 'pending'
+        - dnssec_response.json.result.ds | default('', true) | length == 0
+
+    - name: Report the remaining DNSSEC action to the operator
+      vars:
+        response: "{{ dnssec_response if dnssec_refresh is skipped else dnssec_refresh }}"
+        signing: "{{ response.json.result | default({}, true) }}"
+      ansible.builtin.debug:
+        msg: >-
+          {% if not response.json.success | default(false) and dnssec_write is not skipped and dnssec_refresh is skipped %}
+          Cannot enable DNSSEC for {{ cloudflare_zone_name }}. Check Cloudflare API access and DNS Write permission.
+          {% elif not response.json.success | default(false) %}
+          Cannot read DNSSEC for {{ cloudflare_zone_name }}. Check Cloudflare API access and DNS Read permission.
+          {% elif dnssec_externally_signed %}
+          {{ cloudflare_zone_name }} uses multi-signer or presigned DNSSEC. Verify signing with the zone operator.
+          {% elif parent_ds.json.Answer | default([], true) | selectattr('type', 'equalto', 43) | list %}
+          An existing DS record for {{ cloudflare_zone_name }} requires review with the registrar before enabling DNSSEC.
+          {% elif parent_ds is not skipped and dnssec_write is skipped %}
+          Cannot confirm the absence of a DS for {{ cloudflare_zone_name }}. Check the parent zone and rerun publication.
+          {% elif signing.status | default('') == 'pending' and signing.ds | default('', true) %}
+          DNSSEC for {{ cloudflare_zone_name }} awaits delegation. Publish this DS record at the domain registrar
+          and verify the authenticated answer for {{ discovery_name }}. {{ signing.ds }}
+          {% elif signing.status | default('') == 'pending' %}
+          Cloudflare is preparing the DS record for {{ cloudflare_zone_name }}.
+          Rerun publication later and submit the DS record to the registrar when available.
+          {% else %}
+          DNSSEC for {{ cloudflare_zone_name }} is not confirmed. Check DNSSEC in Cloudflare and rerun publication.
+          {% endif %}
+      when: signing.status | default('') != 'active' or not response.json.success | default(false)
