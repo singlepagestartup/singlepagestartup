@@ -19,7 +19,7 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
-import { createService } from "../../../../bootstrap";
+import { configureSubjectRecordAccess } from "../../../../bootstrap";
 
 afterAll(async () => {
   await getPostgresClient().end();
@@ -31,7 +31,7 @@ afterAll(async () => {
 });
 
 it("creates an owned revenue account per store, serializes competing assignments and rolls back a failed opening", async () => {
-  const subject = createService(createAppAssembly());
+  const subject = configureSubjectRecordAccess(createAppAssembly());
   const { billing, ecommerce } = subject.modules;
   const assignments = ecommerce.storesToBillingModuleWallets;
   const owners = subject.module.subjectsToBillingModuleWallets;

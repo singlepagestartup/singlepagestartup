@@ -38,7 +38,7 @@ import { Table as Message } from "@sps/social/models/message/backend/repository/
 import { PLACED_ORDER_SUPPORT_MESSAGE_VARIANT } from "@sps/social/models/message/sdk/model";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { bootstrap } from "../../../../bootstrap";
+import { bootstrap, configureSubjectRecordAccess } from "../../../../bootstrap";
 import { criteria } from "../customer-work/utils";
 
 async function withRollback(run: () => Promise<void>) {
@@ -62,6 +62,7 @@ async function fixture() {
   assert(RBAC_JWT_SECRET);
   const jwtSecret = RBAC_JWT_SECRET;
   const assembly = createAppAssembly();
+  configureSubjectRecordAccess(assembly);
   const [
     { app, service },
     { app: subjectProfiles },
