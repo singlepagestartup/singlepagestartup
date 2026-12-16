@@ -1,4 +1,5 @@
 import { Component as ContentEmail } from "./content-email";
+import { Component as SinglePageStartupVerificationCode } from "./singlepagestartup-email-verification-code";
 import { Component as EmailVerificationCode } from "./email-verification-code";
 import { Component as GenerateEmailEcommerceOrderStatusChangedDefault } from "./generate-email-ecommerce-order-status-changed-default";
 import { Component as ResetPassword } from "./reset-password";
@@ -8,6 +9,8 @@ import { Component as GenerateEmailCrmFormRequestCreatedAdmin } from "./generate
 export const variants = {
   "content-email": ContentEmail,
   "email-verification-code": EmailVerificationCode,
+  "singlepagestartup-email-verification-code":
+    SinglePageStartupVerificationCode,
   "generate-email-ecommerce-order-status-changed-default":
     GenerateEmailEcommerceOrderStatusChangedDefault,
   "reset-password": ResetPassword,

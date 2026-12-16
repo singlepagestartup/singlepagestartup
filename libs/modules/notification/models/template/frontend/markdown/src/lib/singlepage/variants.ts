@@ -6,6 +6,7 @@ import { render as renderContentTelegram } from "./content-telegram";
 import { render as renderGenerateEmailEcommerceOrderStatusChangedDefault } from "./generate-email-ecommerce-order-status-changed-default";
 import { render as renderGenerateTelegramEcommerceOrderStatusChangedDefault } from "./generate-telegram-ecommerce-order-status-changed-default";
 import { render as renderGenerateTelegramEcommerceOrderStatusChangedAdmin } from "./generate-telegram-ecommerce-order-status-changed-admin";
+import { render as renderSinglePageStartupVerificationCode } from "./singlepagestartup-email-verification-code";
 import { render as renderEmailVerificationCode } from "./email-verification-code";
 import { render as renderResetPassword } from "./reset-password";
 import { render as renderGenerateEmailAgentResultAdmin } from "./generate-email-agent-result-admin";
@@ -28,6 +29,8 @@ export const content = {
       renderGenerateTelegramEcommerceOrderStatusChangedAdmin,
     "reset-password": renderResetPassword,
     "email-verification-code": renderEmailVerificationCode,
+    "singlepagestartup-email-verification-code":
+      renderSinglePageStartupVerificationCode,
     "generate-email-agent-result-admin": renderGenerateEmailAgentResultAdmin,
     "generate-email-crm-form-request-created-admin":
       renderGenerateEmailCrmFormRequestCreatedAdmin,

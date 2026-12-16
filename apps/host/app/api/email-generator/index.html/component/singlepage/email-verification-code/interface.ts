@@ -1,3 +1,4 @@
+import type { ComponentType, ReactNode } from "react";
 import type {
   IRenderRequest,
   IVerificationCode,
@@ -9,6 +10,19 @@ export interface IComponentProps extends IRenderRequest {
   variant: typeof variant;
 }
 
-export interface IComponentPropsExtended extends IComponentProps {
+export interface IServerProps extends IRenderRequest {
+  Message?: ComponentType<IMessageProps>;
+}
+
+export interface IComponentPropsExtended extends IServerProps {
   data: IVerificationCode;
+}
+
+export interface IMessageProps {
+  title: string | null;
+  content: ReactNode;
+  code: string | null;
+  codeLabel: string;
+  expiry: string;
+  notice: string;
 }

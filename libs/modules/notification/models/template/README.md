@@ -62,10 +62,21 @@ and a reminder for recipients who did not request a code. The built-in copy
 supports Russian and English. Template first tries the requested project
 language, then its base language and finally the project default.
 
-To customize registration in Russian, create a Template in Admin v2 with
-the variant `email-verification-code` and slug
-`email-verification-code-registration-ru`. Title sets the subject. Content
-replaces the introduction. For this request the first matching slug wins:
+For the SinglePageStartup layout, select the
+`singlepagestartup-email-verification-code` variant on a saved Template.
+Use the slug `email-verification-code` for all three operations. Leave Title
+and Content blank to keep the localized messages. The layout shows the
+subject as a heading, draws the wordmark without external images and displays
+the code in lime on a dark background. Other installations keep the standard
+layout until they select this variant.
+
+To customize registration in Russian, create a Template in Admin v2 with the
+slug `email-verification-code-registration-ru`. Choose the layout on this
+record too. A more specific record supplies the entire template. To reproduce
+the SinglePageStartup example, select `singlepagestartup-email-verification-code`,
+set Title to “Подтвердите почту” and Content to “Введите этот код на странице
+регистрации, чтобы создать аккаунт.” Title sets the subject. Content replaces
+the introduction. For this request the first matching slug wins:
 
 1. `email-verification-code-registration-ru`
 2. `email-verification-code-registration`

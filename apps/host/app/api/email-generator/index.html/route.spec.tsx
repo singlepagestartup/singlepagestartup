@@ -163,30 +163,62 @@ describe("Host email rendering", () => {
     },
   );
 
-  it("uses escaped editable copy with a substituted code in place of default copy and the code block", async () => {
+  it("shows the SinglePageStartup name, editable heading and code without loading external images", async () => {
     const response = await POST(
       createRequest({
-        variant: "email-verification-code",
+        variant: "singlepagestartup-email-verification-code",
+        language: "ru",
         template: {
-          title: null,
-          content:
-            "<script>alert(1)</script> & code 042591\n\nUse it to continue.",
+          title: "Подтвердите почту",
+          content: "Введите код регистрации.",
         },
-        data: { code: "042591", purpose: "registration", expiresInMinutes: 1 },
+        data: { code: "012390", purpose: "registration", expiresInMinutes: 10 },
       }),
     );
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toContain(
-      "&lt;script&gt;alert(1)&lt;/script&gt; &amp; code 042591",
-    );
-    expect(html).toContain("Use it to continue.");
-    expect(html).toContain("This code expires in 1 minute.");
-    expect(html.match(/\b042591\b/g)).toHaveLength(1);
-    expect(html).not.toContain("Enter this code on the registration page");
-    expect(html).not.toContain("One-time code");
-    expect(html).not.toContain("<script>");
+    expect(html).toContain("SinglePageStartup");
+    expect(html).not.toContain("<img");
+    expect(html).toMatch(/<h1[^>]*>Подтвердите почту<\/h1>/);
+    expect(html).toContain("Введите код регистрации.");
+    expect(html.match(/\b012390\b/g)).toHaveLength(1);
+    expect(html).toContain("Код действует 10 мин.");
   });
+
+  it.each([
+    "email-verification-code",
+    "singlepagestartup-email-verification-code",
+  ])(
+    "uses escaped copy instead of a duplicate code block in %s",
+    async (variant) => {
+      const response = await POST(
+        createRequest({
+          variant,
+          template: {
+            title: null,
+            content:
+              "<script>alert(1)</script> & code 042591\n\nUse it to continue.",
+          },
+          data: {
+            code: "042591",
+            purpose: "registration",
+            expiresInMinutes: 1,
+          },
+        }),
+      );
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      expect(html).toContain(
+        "&lt;script&gt;alert(1)&lt;/script&gt; &amp; code 042591",
+      );
+      expect(html).toContain("Use it to continue.");
+      expect(html).toContain("This code expires in 1 minute.");
+      expect(html.match(/\b042591\b/g)).toHaveLength(1);
+      expect(html).not.toContain("Enter this code on the registration page");
+      expect(html).not.toContain("One-time code");
+      expect(html).not.toContain("<script>");
+    },
+  );
 
   it("keeps the code block when the editable copy contains a longer reference number", async () => {
     const response = await POST(

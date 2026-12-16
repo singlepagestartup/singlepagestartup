@@ -1,9 +1,9 @@
 import "server-only";
 import { verificationCodeSchema } from "@sps/notification/models/template/sdk/model";
-import type { IComponentProps } from "./interface";
+import type { IServerProps } from "./interface";
 import { Component } from "./Component";
 
-export default async function Server(props: IComponentProps) {
+export default async function Server(props: IServerProps) {
   const data = verificationCodeSchema.safeParse(props.data);
   if (!data.success) {
     throw new Error("Validation error. Invalid email verification payload");
