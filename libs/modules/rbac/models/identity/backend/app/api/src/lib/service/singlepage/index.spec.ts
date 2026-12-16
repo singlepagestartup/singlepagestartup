@@ -20,6 +20,7 @@ jest.mock("@sps/shared-utils", () => {
 });
 
 import { Service } from ".";
+import { insertSchema } from "@sps/rbac/models/identity/backend/repository/database";
 
 const resetCredential = {
   id: "identity-owner",
@@ -32,7 +33,7 @@ describe("one-time password reset codes", () => {
     const consume = jest.fn().mockResolvedValue({ id: "identity-owner" });
     const service = new Service({
       consumeFirstByField: consume,
-      passwordIdentity: async () => resetCredential,
+      findInboundCredential: async () => resetCredential,
     } as any);
     const code = await service.issuePasswordResetCode({
       id: "identity-owner",
@@ -75,9 +76,18 @@ describe("one-time password reset codes", () => {
     });
     const service = new Service({
       consumeFirstByField: consume,
-      passwordIdentity: async () => resetCredential,
-      passwordResetIdentity: async (code: string) =>
-        code === stored ? resetCredential : undefined,
+      findInboundCredential: async ({
+        field,
+        value,
+      }: {
+        field: string;
+        value: string;
+      }) => {
+        if (field === "id" || (field === "code" && value === stored)) {
+          return resetCredential;
+        }
+        return undefined;
+      },
     } as any);
     const code = await service.issuePasswordResetCode({
       id: "owner",
@@ -122,7 +132,7 @@ describe("one-time password reset codes", () => {
   it("does not issue reset codes for an Identity without a password credential", async () => {
     const consumeFirstByField = jest.fn();
     const service = new Service({
-      passwordIdentity: async () => ({
+      findInboundCredential: async () => ({
         id: "contact",
         password: null,
         salt: null,
@@ -142,7 +152,7 @@ describe("one-time password reset codes", () => {
   it("cannot set the first password by redeeming a reset code", async () => {
     const consumeFirstByField = jest.fn();
     const service = new Service({
-      passwordResetIdentity: async () => ({
+      findInboundCredential: async () => ({
         id: "contact",
         password: null,
         salt: null,
@@ -160,14 +170,13 @@ describe("one-time password reset codes", () => {
   });
 
   it("rejects an expired link before reading or changing the identity", async () => {
-    const service = new Service({} as any);
-    const find = jest.fn();
-    Object.assign(service, { find });
+    const findInboundCredential = jest.fn();
+    const service = new Service({ findInboundCredential } as any);
     const code = `${Date.now() - 1}.${"a".repeat(43)}`;
     await expect(
       service.resetPassword({ code, password: "next-password" }),
     ).rejects.toThrow("Invalid or expired");
-    expect(find).not.toHaveBeenCalled();
+    expect(findInboundCredential).not.toHaveBeenCalled();
   });
 });
 
@@ -180,19 +189,23 @@ describe("owned password changes through the Identity service", () => {
       salt,
       password: await bcrypt.hash("current-password", salt),
     };
-    const passwordIdentity = jest.fn(async () => identity);
+    const findInboundCredential = jest.fn(async () => identity);
     const consumeFirstByField = jest
       .fn()
       .mockResolvedValue({ id: identity.id });
     const service = new Service({
-      passwordIdentity,
+      findInboundCredential,
       consumeFirstByField,
     } as any);
     const result = await service.changePassword({
       id: identity.id,
       data: { password: "current-password", newPassword: "next-password" },
     });
-    expect(passwordIdentity).toHaveBeenCalledWith("id", identity.id);
+    expect(findInboundCredential).toHaveBeenCalledWith({
+      provider: "email_and_password",
+      field: "id",
+      value: identity.id,
+    });
     expect(consumeFirstByField).toHaveBeenCalledTimes(1);
     const [, , patch, condition] = consumeFirstByField.mock.calls[0];
     expect(condition.and).toContainEqual({
@@ -208,7 +221,7 @@ describe("owned password changes through the Identity service", () => {
     const salt = await bcrypt.genSalt(4);
     const update = jest.fn();
     const service = new Service({
-      passwordIdentity: jest.fn(async () => ({
+      findInboundCredential: jest.fn(async () => ({
         id: "credential",
         salt,
         password: await bcrypt.hash("current-password", salt),
@@ -289,12 +302,15 @@ describe("Given: a request to create a password Identity", () => {
   });
 
   it("creates a normalized password Identity with a hash and proof through the verified operation", async () => {
-    const createEmailIdentity = jest.fn().mockResolvedValue({
+    const insertIdentityWithEmailEvidence = jest.fn().mockResolvedValue({
       id: "credential",
       email: "owner@example.com",
       provider: "email_and_password",
     });
-    const service = new Service({ createEmailIdentity } as any);
+    const service = new Service({
+      insertIdentityWithEmailEvidence,
+      insertSchema,
+    } as any);
     const password = "correct horse battery";
     const prepared = await service.preparePasswordRegistration({ password });
     const identity = await service.createVerifiedPasswordIdentity({
@@ -302,15 +318,15 @@ describe("Given: a request to create a password Identity", () => {
       ...prepared,
     });
 
-    expect(createEmailIdentity).toHaveBeenCalledWith({
-      data: {
+    expect(insertIdentityWithEmailEvidence).toHaveBeenCalledWith(
+      expect.objectContaining({
         provider: "email_and_password",
         email: "owner@example.com",
         password: prepared.passwordHash,
         salt: prepared.salt,
-      },
-      emailVerifiedAt: expect.any(Date),
-    });
+        emailVerifiedAt: expect.any(Date),
+      }),
+    );
     expect(await bcrypt.compare(password, prepared.passwordHash)).toBe(true);
     expect(identity).toEqual({
       id: "credential",
@@ -320,12 +336,138 @@ describe("Given: a request to create a password Identity", () => {
   });
 });
 
+describe("email ownership evidence", () => {
+  it("preserves evidence on a same-address edit and clears it with a real address change", async () => {
+    const stored = {
+      id: "identity",
+      provider: "email_and_password",
+      account: null,
+      email: "owner@example.com",
+      emailVerifiedAt: new Date("2026-01-01") as Date | null,
+      code: "pending-reset" as string | null,
+    };
+    const service = new Service({
+      inTransaction: (operation: () => Promise<unknown>) => operation(),
+      findFirstByField: async () => ({ ...stored }),
+      lockInboundBinding: async ({ email }: { email: string }) => ({
+        ...stored,
+        emailMatches: stored.email.toLowerCase() === email.toLowerCase(),
+      }),
+      updateFirstByField: async (
+        _field: string,
+        _id: string,
+        data: Partial<typeof stored>,
+      ) => {
+        return Object.assign(stored, data);
+      },
+      updateEmailEvidence: async (
+        _id: string,
+        data: Partial<typeof stored>,
+      ) => {
+        return Object.assign(stored, data);
+      },
+    } as any);
+
+    await service.update({
+      id: stored.id,
+      data: { email: "Owner@Example.com" },
+    });
+    expect(stored.emailVerifiedAt).toEqual(new Date("2026-01-01"));
+    expect(stored.code).toBe("pending-reset");
+
+    await service.update({
+      id: stored.id,
+      data: { email: "other@example.com" },
+    });
+    expect(stored).toMatchObject({
+      email: "other@example.com",
+      emailVerifiedAt: null,
+      code: null,
+    });
+  });
+
+  it("keeps existing Google evidence for the same address and clears it on a new unverified address", async () => {
+    const date = new Date("2026-01-01");
+    const stored = {
+      email: "owner@example.com",
+      emailVerifiedAt: date as Date | null,
+    };
+    const repository = {
+      inTransaction: (operation: () => Promise<unknown>) => operation(),
+      lockInboundBinding: async ({ email }: { email: string }) => ({
+        provider: "oauth_google",
+        account: "google-sub",
+        emailVerifiedAt: stored.emailVerifiedAt,
+        emailMatches: stored.email === email,
+      }),
+      updateEmailEvidence: async (_id: string, data: typeof stored) => {
+        Object.assign(stored, data);
+        return { id: "identity", email: stored.email };
+      },
+    };
+    const service = new Service(repository as any);
+    const input = {
+      id: "identity",
+      account: "google-sub",
+      emailVerified: false,
+    };
+
+    await expect(
+      service.updateGoogleSignInIdentity({
+        ...input,
+        email: " Owner@Example.com ",
+      }),
+    ).resolves.toEqual({ id: input.id, email: "owner@example.com" });
+    expect(stored.emailVerifiedAt).toEqual(date);
+
+    await service.updateGoogleSignInIdentity({
+      ...input,
+      email: "other@example.com",
+    });
+    expect(stored.emailVerifiedAt).toBeNull();
+  });
+
+  it("rejects an old password address or an Identity without a password credential", async () => {
+    const current = {
+      provider: "email_and_password",
+      emailMatches: false,
+      hasPassword: true,
+      hasSalt: true,
+    };
+    const updateEmailEvidence = jest.fn();
+    const service = new Service({
+      inTransaction: (operation: () => Promise<unknown>) => operation(),
+      lockInboundBinding: async () => current,
+      updateEmailEvidence,
+    } as any);
+    const input = {
+      id: "identity",
+      currentEmail: "owner@example.com",
+      email: "other@example.com",
+    };
+
+    await expect(service.verifyPasswordIdentityEmail(input)).rejects.toThrow(
+      "changed during verification",
+    );
+    current.emailMatches = true;
+    current.hasSalt = false;
+    await expect(service.verifyPasswordIdentityEmail(input)).rejects.toThrow(
+      "changed during verification",
+    );
+    expect(updateEmailEvidence).not.toHaveBeenCalled();
+  });
+});
+
 function signIn(login: string, password: string) {
   const repository = {
-    passwordIdentity: async (_field: string, email: string) =>
-      mockRows.find(
-        (row) => row.provider === "email_and_password" && row.email === email,
-      ),
+    findInboundCredential: async ({
+      provider,
+      value,
+    }: {
+      provider: string;
+      value: string;
+    }) =>
+      mockRows.find((row) => row.provider === provider && row.email === value),
   };
   return new Service(repository as any).emailAndPassowrd({
     data: { type: "login", login, password },

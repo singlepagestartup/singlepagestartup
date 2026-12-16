@@ -49,7 +49,10 @@ different subjects and authentication methods.
 Use the [Subject registration operations](../subject/README.md#password-registration-and-existing-installations)
 to create a password. Generic writes cannot set credential or verification
 fields. Verification of a replacement address writes the address and timestamp
-together. A generic change to the address or provider binding clears the mark.
+together. The Identity service checks the current binding under a row lock
+before it updates or clears the verification timestamp. A generic change to the
+address, provider or external account clears the timestamp in the same
+transaction.
 An inbound Google Identity uses the provider account ID for sign-in. A fresh
 Google response can establish address ownership with `email_verified: true`
 for Gmail or a hosted domain with `hd`. Other addresses require a mailbox

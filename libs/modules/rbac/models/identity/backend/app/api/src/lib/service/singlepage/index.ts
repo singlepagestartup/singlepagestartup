@@ -7,7 +7,11 @@ import { RBAC_JWT_SECRET, RBAC_SECRET_KEY } from "@sps/shared-utils";
 import bcrypt from "bcrypt";
 import { createHmac, randomBytes } from "node:crypto";
 import { IModel } from "@sps/rbac/models/identity/sdk/model";
-import { isBcryptHash, isBcryptSalt } from "@sps/backend-utils";
+import {
+  isBcryptHash,
+  isBcryptSalt,
+  isUniqueConstraintError,
+} from "@sps/backend-utils";
 
 import type { Repository } from "../../repository";
 
@@ -45,30 +49,55 @@ interface IGoogleEmail {
  */
 const UNKNOWN_IDENTITY_SALT = bcrypt.genSaltSync(10);
 const PASSWORD_RESET_LIFETIME_MS = 60 * 60 * 1000;
+const EMAIL_EVIDENCE_PROVIDERS = [
+  "email_and_password",
+  "oauth_google",
+] as const;
 
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   declare repository: Repository;
 
-  outboundProvider(id: string, requireCredential = false) {
-    return this.repository.outboundProvider(id, requireCredential);
+  async outboundProvider(id: string, requireCredential = false) {
+    const identity = await this.repository.findOutboundProvider(id);
+    if (!identity || (requireCredential && !identity.hasCredential)) {
+      return;
+    }
+    return { provider: identity.provider };
   }
 
-  credentialForDispatch(id: string) {
-    return this.repository.credentialForDispatch(id);
+  // ProviderConnections checks the dispatch binding before requesting this key.
+  async credentialForDispatch(id: string) {
+    const identity = await this.repository.findOutboundCredential(id);
+    if (!identity?.secret) {
+      throw new Error("Provider credential unavailable");
+    }
+    return identity.secret;
   }
 
-  replaceOutboundCredential(id: string, secret: string | null) {
-    return this.repository.replaceOutboundCredential(id, secret);
+  async replaceOutboundCredential(id: string, secret: string | null) {
+    const identity = await this.repository
+      .updateOutboundCredential({ id, secret, updatedAt: new Date() })
+      .catch(() => {
+        throw new Error("Could not update provider credential");
+      });
+    if (!identity) {
+      throw new Error("Not found. Provider identity");
+    }
   }
 
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
 
-  createOutbound(provider: "openai" | "openrouter", secret: string) {
-    return this.repository.createOutbound(provider, secret);
+  async createOutbound(provider: "openai" | "openrouter", secret: string) {
+    const identity = await this.repository
+      .insert({ usage: "outbound_api", provider, password: secret })
+      .catch(() => {
+        throw new Error("Could not save provider credential");
+      });
+    return { id: identity.id };
   }
 
   private assertGenericWrite(data: Partial<typeof Table.$inferInsert>) {
@@ -128,22 +157,66 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       props.data.account !== undefined ||
       props.data.provider !== undefined
     ) {
-      return this.repository.updateIdentityBinding({
-        ...props,
-        expectedProvider: existing.provider,
-      });
+      return this.writeCredentialRecord(() =>
+        this.repository.inTransaction(async () => {
+          const current = await this.repository.lockInboundBinding({
+            id: props.id,
+            email: props.data.email,
+          });
+          if (!current || current.provider !== existing.provider) {
+            return null;
+          }
+
+          const bindingChanged =
+            (props.data.email !== undefined && !current.emailMatches) ||
+            (props.data.account !== undefined &&
+              props.data.account !== current.account) ||
+            (props.data.provider !== undefined &&
+              props.data.provider !== current.provider);
+          if (!bindingChanged) {
+            return super.update(props);
+          }
+
+          const updated = await super.update({
+            ...props,
+            data: { ...props.data, code: null },
+          });
+          if (updated && current.emailVerifiedAt) {
+            const cleared = await this.repository.updateEmailEvidence(
+              updated.id,
+              {
+                emailVerifiedAt: null,
+              },
+            );
+            if (!cleared) {
+              throw new Error(
+                "Identity disappeared while clearing email evidence",
+              );
+            }
+          }
+          return updated;
+        }),
+      );
     }
     return super.update(props);
   }
 
   emailIdentities({ email }: { email: string }) {
-    return this.repository.emailIdentities({
+    return this.repository.findEmailEvidence({
       email: email.trim().toLowerCase(),
+      providers: EMAIL_EVIDENCE_PROVIDERS,
+      // One per provider is valid. An extra row proves ambiguous ownership.
+      limit: EMAIL_EVIDENCE_PROVIDERS.length + 1,
     });
   }
 
-  emailIdentityEvidence(props: { id: string }) {
-    return this.repository.emailIdentityEvidence(props);
+  async emailIdentityEvidence({ id }: { id: string }) {
+    const [identity] = await this.repository.findEmailEvidence({
+      id,
+      providers: EMAIL_EVIDENCE_PROVIDERS,
+      limit: 1,
+    });
+    return identity ?? null;
   }
 
   async preparePasswordRegistration({
@@ -162,15 +235,15 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     if (!isBcryptHash(props.passwordHash) || !isBcryptSalt(props.salt)) {
       throw new Error("Validation error. Invalid password credential data");
     }
-    return this.repository.createEmailIdentity({
-      data: {
+    return this.insertWithEmailEvidence(
+      {
         provider: "email_and_password",
         email: props.email.trim().toLowerCase(),
         password: props.passwordHash,
         salt: props.salt,
       },
-      emailVerifiedAt: new Date(),
-    });
+      new Date(),
+    );
   }
 
   async verifyPasswordIdentityEmail(props: {
@@ -178,12 +251,33 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     currentEmail: string;
     email: string;
   }): Promise<IModel> {
-    const identity = await this.repository.setVerifiedPasswordEmail({
-      id: props.id,
-      currentEmail: props.currentEmail.trim().toLowerCase(),
-      email: props.email.trim().toLowerCase(),
-      verifiedAt: new Date(),
-    });
+    const currentEmail = props.currentEmail.trim().toLowerCase();
+    const email = props.email.trim().toLowerCase();
+    const identity = await this.writeCredentialRecord(() =>
+      this.repository.inTransaction(async () => {
+        const current = await this.repository.lockInboundBinding({
+          id: props.id,
+          email: currentEmail,
+        });
+        if (
+          !current ||
+          current.provider !== "email_and_password" ||
+          !current.emailMatches ||
+          !current.hasPassword ||
+          !current.hasSalt
+        ) {
+          return null;
+        }
+
+        const verifiedAt = new Date();
+        return this.repository.updateEmailEvidence(props.id, {
+          email,
+          emailVerifiedAt: verifiedAt,
+          ...(email !== currentEmail ? { code: null } : {}),
+          updatedAt: verifiedAt,
+        });
+      }),
+    );
     if (!identity) {
       throw new Error(
         "Conflict error. The Identity email changed during verification",
@@ -194,28 +288,82 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   createGoogleIdentity(props: IGoogleEmail): Promise<IModel> {
     const email = props.email?.trim().toLowerCase() || null;
-    return this.repository.createEmailIdentity({
-      data: { provider: "oauth_google", account: props.account, email },
-      emailVerifiedAt: email && props.emailVerified ? new Date() : null,
-    });
+    return this.insertWithEmailEvidence(
+      { provider: "oauth_google", account: props.account, email },
+      email && props.emailVerified ? new Date() : null,
+    );
   }
 
   async updateGoogleSignInIdentity(
     props: IGoogleEmail & { id: string },
   ): Promise<IModel> {
     const email = props.email?.trim().toLowerCase() || null;
-    const identity = await this.repository.setGoogleSignInEmail({
-      id: props.id,
-      account: props.account,
-      email,
-      verifiedAt: email && props.emailVerified ? new Date() : null,
-    });
+    const identity = await this.writeCredentialRecord(() =>
+      this.repository.inTransaction(async () => {
+        const current = await this.repository.lockInboundBinding({
+          id: props.id,
+          email,
+        });
+        if (
+          !current ||
+          current.provider !== "oauth_google" ||
+          current.account !== props.account
+        ) {
+          return null;
+        }
+
+        const updatedAt = new Date();
+        let emailVerifiedAt: Date | null = null;
+        if (email && props.emailVerified) {
+          emailVerifiedAt = updatedAt;
+        } else if (email && current.emailMatches) {
+          emailVerifiedAt = current.emailVerifiedAt;
+        }
+        return this.repository.updateEmailEvidence(props.id, {
+          email,
+          emailVerifiedAt,
+          updatedAt,
+        });
+      }),
+    );
     if (!identity) {
       throw new Error(
         "Conflict error. The Google account changed during sign-in",
       );
     }
     return identity;
+  }
+
+  private insertWithEmailEvidence(
+    input: typeof Table.$inferInsert,
+    emailVerifiedAt: Date | null,
+  ) {
+    return this.writeCredentialRecord(() => {
+      const data = this.repository.insertSchema.parse(input);
+      return this.repository.insertIdentityWithEmailEvidence({
+        ...data,
+        emailVerifiedAt,
+      });
+    });
+  }
+
+  private async writeCredentialRecord<T>(
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await operation();
+    } catch (error) {
+      // Driver details include bound values, which may contain credentials.
+      if (isUniqueConstraintError(error)) {
+        throw Object.assign(
+          new Error("Conflict error. Entity already exists"),
+          {
+            code: "23505",
+          },
+        );
+      }
+      throw new Error("Credential record operation failed");
+    }
   }
 
   private passwordResetDigest(code: string): string {
@@ -229,10 +377,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   async issuePasswordResetCode(identity: { id: string; email: string }) {
-    const credential = await this.repository.passwordIdentity(
-      "id",
-      identity.id,
-    );
+    const credential = await this.repository.findInboundCredential({
+      provider: "email_and_password",
+      field: "id",
+      value: identity.id,
+    });
     if (
       !credential?.password ||
       !credential.salt ||
@@ -280,7 +429,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       throw new Error(invalidCode);
     }
 
-    const identity = await this.repository.passwordResetIdentity(storedCode);
+    const identity = await this.repository.findInboundCredential({
+      provider: "email_and_password",
+      field: "code",
+      value: storedCode,
+    });
     if (
       !identity?.password ||
       !identity.salt ||
@@ -332,10 +485,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       );
     }
 
-    const identity = await this.repository.passwordIdentity(
-      "email",
-      props.data.login.trim().toLowerCase(),
-    );
+    const identity = await this.repository.findInboundCredential({
+      provider: "email_and_password",
+      field: "email",
+      value: props.data.login.trim().toLowerCase(),
+    });
 
     /**
      * One answer for an unknown address, an identity without a salt and a
@@ -361,7 +515,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       );
     }
 
-    const { password, salt, code, emailVerifiedAt, ...profile } = identity;
+    const { password, salt, code, ...profile } = identity;
     return profile;
   }
 
@@ -376,7 +530,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       );
     }
 
-    const identity = await this.repository.passwordIdentity("id", props.id);
+    const identity = await this.repository.findInboundCredential({
+      provider: "email_and_password",
+      field: "id",
+      value: props.id,
+    });
 
     if (!identity) {
       throw new Error("Not Found error. Identity not found");

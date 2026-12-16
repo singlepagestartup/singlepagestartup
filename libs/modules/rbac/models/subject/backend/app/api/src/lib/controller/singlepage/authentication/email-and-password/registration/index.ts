@@ -16,6 +16,7 @@ const registrationContext = z.object({
 
 const requestInput = registrationContext.extend({
   previousChallengeId: z.uuid().optional(),
+  language: z.string().min(1).max(35).optional(),
 });
 
 const registrationInput = registrationContext.extend({

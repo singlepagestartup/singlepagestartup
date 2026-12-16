@@ -163,9 +163,19 @@ it("checks the normalized address, purpose, roles, Subject, and Google account b
     subjectId: "owner",
     googleAccount: "google-account",
     roles: [{ slug: "member" }, { slug: "reader" }],
-    data: { login: " Reader@Example.com ", purpose: "add-password" },
+    data: {
+      login: " Reader@Example.com ",
+      purpose: "add-password",
+      language: "ru",
+    },
   };
   const { challengeId } = await service.request(request);
+  expect(send.mock.calls[0][0]).toMatchObject({
+    email: "reader@example.com",
+    purpose: "add-password",
+    language: "ru",
+    expiresInMinutes: 10,
+  });
   const { code } = send.mock.calls[0][0];
   const proof = { ...request, data: { ...request.data, challengeId, code } };
   for (const altered of [

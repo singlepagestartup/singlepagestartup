@@ -1,6 +1,7 @@
 import { createModules } from "@sps/notification/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
+import { internationalization } from "@sps/shared-configuration";
 import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/notification/models/template/backend/repository/database";
 import {
@@ -12,9 +13,24 @@ import {
   interpolateNotificationTemplate,
 } from "@sps/backend-utils";
 import {
-  IRenderRequest,
+  type IRenderRequest,
+  type IVerificationCode,
+  type IModel,
   renderRequestSchema,
 } from "@sps/notification/models/template/sdk/model";
+
+const verificationSubjects = {
+  ru: {
+    registration: "Подтвердите почту для регистрации",
+    "add-password": "Подтвердите почту, чтобы добавить вход по паролю",
+    "email-change": "Подтвердите смену электронной почты",
+  },
+  en: {
+    registration: "Confirm your email to create your account",
+    "add-password": "Confirm your email to add a password",
+    "email-change": "Confirm your email change",
+  },
+};
 
 @injectable()
 @injectFromBase()
@@ -62,6 +78,58 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return data;
   }
 
+  async renderVerificationCode(params: {
+    language?: string;
+    data: IVerificationCode;
+  }) {
+    const requested = params.language?.trim().toLowerCase();
+    const { languages, defaultLanguage } = internationalization;
+    const language = (
+      languages.find(({ code }) => code.toLowerCase() === requested) ??
+      languages.find(
+        ({ code }) => code.toLowerCase() === requested?.split("-")[0],
+      ) ??
+      defaultLanguage
+    ).code;
+    const { purpose } = params.data;
+    const variant = "email-verification-code";
+    const slugs = [
+      `${variant}-${purpose}-${language}`,
+      `${variant}-${purpose}`,
+      `${variant}-${language}`,
+      variant,
+    ];
+    const templates = await this.find({
+      params: {
+        filters: { and: [{ column: "slug", method: "inArray", value: slugs }] },
+        limit: slugs.length,
+      },
+    });
+    const bySlug = new Map(templates.map((item) => [item.slug, item]));
+    const saved = slugs
+      .map((slug) => bySlug.get(slug))
+      .find((item) => item !== undefined);
+    const locale = language.split("-")[0] === "ru" ? "ru" : "en";
+    const subject =
+      saved?.title?.trim() || verificationSubjects[locale][purpose];
+    const html = await this.renderTemplate({
+      type: "email",
+      template: {
+        variant: saved?.variant ?? variant,
+        title: subject,
+        content: saved?.content ?? null,
+      },
+      language,
+      payload: params.data,
+    });
+    if (!html || !html.includes(params.data.code)) {
+      throw new Error(
+        "Internal error. Could not render the verification code.",
+      );
+    }
+    return { subject, html };
+  }
+
   async render(params: {
     id: string;
     type: "email" | "telegram";
@@ -79,6 +147,20 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       throw new Error("Not Found error. Template not found");
     }
 
+    return this.renderTemplate({
+      template,
+      type: params.type,
+      payload: params.payload,
+    });
+  }
+
+  protected async renderTemplate(params: {
+    template: Pick<IModel, "variant" | "title" | "content">;
+    type: "email" | "telegram";
+    payload?: unknown;
+    language?: string;
+  }) {
+    const { template } = params;
     const channel = getNotificationTemplateChannel(template.variant);
     if (channel !== params.type) {
       throw new Error(
@@ -97,6 +179,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     const body = renderRequestSchema.parse({
       variant: template.variant,
       data: params.payload,
+      language: params.language,
       template: { title: template.title ?? null, content },
     });
     let path = "/api/email-generator/index.html";

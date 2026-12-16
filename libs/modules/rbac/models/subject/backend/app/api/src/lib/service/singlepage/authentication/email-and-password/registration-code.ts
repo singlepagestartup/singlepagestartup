@@ -18,6 +18,7 @@ export interface IRequestProps {
     login: string;
     purpose?: "registration" | "add-password";
     previousChallengeId?: string;
+    language?: string;
   };
 }
 
@@ -55,6 +56,7 @@ export class Service {
         { column: "payload->>rateKey", method: "eq", value: binding.rateKey },
       ],
       email: binding.login,
+      language: props.data.language,
       purpose: binding.purpose,
       payload,
       resendError: (seconds) => new ResendRateLimitError(seconds),
@@ -143,12 +145,24 @@ export class Service {
     };
   }
 
-  private digest(scope: string, ...values: unknown[]) {
+  private digest(
+    ...fields:
+      | [scope: "resend", purpose: IBinding["purpose"], login: string]
+      | [scope: "code", contextHash: string, challengeId: string, code: string]
+      | [
+          scope: "context",
+          purpose: IBinding["purpose"],
+          login: string,
+          roles: string[],
+          subjectId: string | null,
+          googleAccount: string | null,
+        ]
+  ) {
     if (!RBAC_SECRET_KEY) {
       throw new Error("Configuration error. RBAC_SECRET_KEY is required");
     }
     return createHmac("sha256", RBAC_SECRET_KEY)
-      .update(JSON.stringify([actionType, scope, ...values]))
+      .update(JSON.stringify([actionType, ...fields]))
       .digest("hex");
   }
 

@@ -854,7 +854,8 @@ paths:
                     JSON object encoded as text. Supply login as an email address.
                     Optional fields are purpose (registration by default, or
                     add-password), roles (an array of objects with slug strings),
-                    and previousChallengeId (a UUID for a resend).
+                    previousChallengeId (a UUID for a resend), and language
+                    (a project language code of 1 to 35 characters for the email).
               required:
                 - data
       responses:

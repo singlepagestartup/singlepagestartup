@@ -482,9 +482,9 @@ it("shows a rejected code below the submit button and clears the error after a r
   expect(toast.dismiss).toHaveBeenCalledWith(alert.id);
 });
 
-it("resends using the prior challenge and clears the form when the visitor changes", async () => {
+it("sends and resends in the form language and clears the challenge when the visitor changes", async () => {
   mockRequestCode.mockResolvedValue({ ...mockChallenge, retryAfterSeconds: 0 });
-  openRegistration();
+  openRegistration("pt-BR");
 
   fireEvent.change(screen.getByRole("textbox", { name: "Email" }), {
     target: { value: "test@example.com" },
@@ -495,6 +495,11 @@ it("resends using the prior challenge and clears the form when the visitor chang
   const code = await screen.findByRole("textbox", {
     name: "Verification code",
   });
+  expect(mockRequestCode).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      data: { login: "test@example.com", language: "pt-BR" },
+    }),
+  );
   fireEvent.change(code, { target: { value: "031502" } });
   fireEvent.click(screen.getByRole("button", { name: "Send a new code" }));
   await waitFor(() => {
@@ -503,6 +508,7 @@ it("resends using the prior challenge and clears the form when the visitor chang
         data: {
           login: "test@example.com",
           previousChallengeId: mockChallenge.challengeId,
+          language: "pt-BR",
         },
       }),
     );

@@ -147,9 +147,13 @@ it("changes the address only after a real delivery and both single-use email cod
   const first = await service.request({
     subjectId: "owner",
     identityId: "identity",
-    data: {},
+    data: { language: "ru" },
   });
-  expect(mockSend.mock.calls[0][0].email).toBe("old@example.com");
+  expect(mockSend.mock.calls[0][0]).toMatchObject({
+    email: "old@example.com",
+    language: "ru",
+    expiresInMinutes: 10,
+  });
   expect((first as any).code).toBeUndefined();
   const proof = await service.verify({
     subjectId: "owner",
@@ -170,10 +174,14 @@ it("changes the address only after a real delivery and both single-use email cod
     identityId: "identity",
     data: {
       email: "NEW@example.com",
+      language: "en",
       verificationId: (proof as any).verificationId,
     },
   });
-  expect(mockSend.mock.calls[1][0].email).toBe("new@example.com");
+  expect(mockSend.mock.calls[1][0]).toMatchObject({
+    email: "new@example.com",
+    language: "en",
+  });
   const result = await service.verify({
     subjectId: "owner",
     identityId: "identity",

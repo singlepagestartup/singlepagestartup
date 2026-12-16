@@ -80,7 +80,7 @@ export function Component(props: IComponentPropsExtended) {
       <LinkSignInMethods
         subjectId={props.data.id}
         identities={methods.data ?? []}
-        ru={ru}
+        language={language}
         onChanged={() => void methods.refetch()}
       />
     </div>

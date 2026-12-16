@@ -100,9 +100,11 @@ list explicitly.
 
 Run `./apps/api/create_rbac_subject.sh`. It uses the API URL, operator key,
 email and password from `apps/api/.env`. For a new administrator, set
-`RBAC_SUBJECT_IDENTITY_EMAIL` to a mailbox you can access, configure Amazon SES
-delivery and run the script in a terminal. The script requests a registration
-code. Enter the six digits when prompted. The terminal hides the input.
+`RBAC_SUBJECT_IDENTITY_EMAIL` to a mailbox you can access and configure Amazon SES
+delivery. Start Host at `NEXT_PUBLIC_HOST_SERVICE_URL` with the same private
+`RBAC_SECRET_KEY` as the API so it can render the registration email. Run the
+script in a terminal and enter the six digits when prompted. The terminal
+hides the input.
 
 For unattended runs, configure an account that has already completed
 registration. This also applies when `SCENARIO_ENSURE_SUBJECT=1` runs the

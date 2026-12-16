@@ -8,7 +8,7 @@ import type { Service as SubjectService } from "../../index";
 export interface IRequestProps {
   subjectId: string;
   identityId: string;
-  data: { email?: string; verificationId?: string };
+  data: { email?: string; verificationId?: string; language?: string };
 }
 
 export interface IVerifyProps {
@@ -221,6 +221,7 @@ export class Service {
     const delivery = await new VerificationDelivery(this.service).issue({
       lockKey: `change-email:${subjectId}:${identityId}:${stage}`,
       email,
+      language: data.language,
       payload,
       filters: [
         { column: "payload->>subjectId", method: "eq", value: subjectId },

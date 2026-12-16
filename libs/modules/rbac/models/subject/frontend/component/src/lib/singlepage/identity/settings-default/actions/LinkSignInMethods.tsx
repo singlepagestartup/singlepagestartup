@@ -25,7 +25,7 @@ interface IIdentityMethod {
 interface ILinkSignInMethodsProps {
   subjectId: string;
   identities: IIdentityMethod[];
-  ru: boolean;
+  language: string;
   onChanged: () => void;
 }
 
@@ -36,7 +36,7 @@ const forgotPassword =
 export function LinkSignInMethods({
   subjectId,
   identities,
-  ru,
+  language,
   onChanged,
 }: ILinkSignInMethodsProps) {
   const hasPassword = identities.some(
@@ -48,7 +48,7 @@ export function LinkSignInMethods({
   return (
     <div className="space-y-3">
       <Suspense>
-        <OAuthReturn ru={ru} hasGoogle={hasGoogle} />
+        <OAuthReturn ru={language === "ru"} hasGoogle={hasGoogle} />
       </Suspense>
       {identities
         .filter(
@@ -62,7 +62,7 @@ export function LinkSignInMethods({
             key={identity.id}
             subjectId={subjectId}
             identity={identity}
-            ru={ru}
+            language={language}
             onChanged={onChanged}
           />
         ))}
@@ -141,9 +141,10 @@ interface IChallenge {
 const LinkMethod = memo(function LinkMethod({
   subjectId,
   identity,
-  ru,
+  language,
   onChanged,
 }: ILinkMethodProps) {
+  const ru = language === "ru";
   const password = identity.provider === "oauth_google";
   const login = identity.email ?? "";
   const intent = password ? "add-password" : "link-google";
@@ -251,12 +252,13 @@ const LinkMethod = memo(function LinkMethod({
                 login,
                 purpose: intent,
                 previousChallengeId: challenge?.id,
+                language,
               },
             })
           : await requestEmail.mutateAsync({
               id: subjectId,
               identityId: identity.id,
-              data: {},
+              data: { language },
             });
       const now = Date.now();
       setClock(now);

@@ -246,7 +246,11 @@ export function Component(props: IRegistrationFormProps) {
       }
       const result = await issue.mutateAsync({
         options: { signal: operation.signal },
-        data: { login: email.trim(), previousChallengeId: challenge?.id },
+        data: {
+          login: email.trim(),
+          previousChallengeId: challenge?.id,
+          language: props.language,
+        },
         onUnauthorized: () => {
           jwt = undefined;
         },

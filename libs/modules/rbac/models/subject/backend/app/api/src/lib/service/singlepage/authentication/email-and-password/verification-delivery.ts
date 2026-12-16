@@ -6,6 +6,7 @@ export interface IDelivery {
   lockKey: string;
   filters: IQueryBuilderFilter[];
   email: string;
+  language?: string;
   purpose?: "registration" | "add-password";
   payload: { type: string };
   activeFields: (
@@ -76,6 +77,8 @@ export class Service {
       await this.service.modules.notification.notification.sendVerificationCode(
         {
           email: props.email,
+          language: props.language,
+          expiresInMinutes: lifetimeInSeconds / 60,
           code,
           purpose: props.purpose,
         },

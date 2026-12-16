@@ -125,6 +125,117 @@ describe("Host email rendering", () => {
     expect(html).not.toContain("?code=");
   });
 
+  it.each([
+    ["ru", "registration", "Введите код на странице регистрации"],
+    ["ru", "add-password", "чтобы добавить вход с паролем"],
+    ["ru", "email-change", "чтобы подтвердить адрес почты"],
+    ["ru-RU", "email-change", "чтобы подтвердить адрес почты"],
+    ["en", "registration", "Enter this code on the registration page"],
+    ["en", "add-password", "to add password sign-in"],
+    ["en", "email-change", "to verify your email address"],
+  ])(
+    "renders a %s verification email for %s",
+    async (language, purpose, intro) => {
+      const title = "Localized email subject";
+      const russian = language.startsWith("ru");
+      const response = await POST(
+        createRequest({
+          variant: "email-verification-code",
+          language,
+          template: { title, content: null },
+          data: { code: "042591", purpose, expiresInMinutes: 10 },
+        }),
+      );
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      expect(html).toContain(`lang="${language}"`);
+      expect(html).toContain(intro);
+      expect(html.match(/\b042591\b/g)).toHaveLength(1);
+      expect(html.match(/Localized email subject/g)).toHaveLength(1);
+      expect(html).toContain(
+        russian ? "Код действует 10 мин." : "This code expires in 10 minutes.",
+      );
+      expect(html).toContain(
+        russian
+          ? "Если вы не запрашивали код"
+          : "If you didn’t request this code",
+      );
+    },
+  );
+
+  it("uses escaped editable copy with a substituted code in place of default copy and the code block", async () => {
+    const response = await POST(
+      createRequest({
+        variant: "email-verification-code",
+        template: {
+          title: null,
+          content:
+            "<script>alert(1)</script> & code 042591\n\nUse it to continue.",
+        },
+        data: { code: "042591", purpose: "registration", expiresInMinutes: 1 },
+      }),
+    );
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain(
+      "&lt;script&gt;alert(1)&lt;/script&gt; &amp; code 042591",
+    );
+    expect(html).toContain("Use it to continue.");
+    expect(html).toContain("This code expires in 1 minute.");
+    expect(html.match(/\b042591\b/g)).toHaveLength(1);
+    expect(html).not.toContain("Enter this code on the registration page");
+    expect(html).not.toContain("One-time code");
+    expect(html).not.toContain("<script>");
+  });
+
+  it("keeps the code block when the editable copy contains a longer reference number", async () => {
+    const response = await POST(
+      createRequest({
+        variant: "email-verification-code",
+        template: { title: null, content: "Account reference 1042591." },
+        data: { code: "042591", purpose: "add-password", expiresInMinutes: 10 },
+      }),
+    );
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("Account reference 1042591.");
+    expect(html).toContain("One-time code");
+    expect(html.match(/\b042591\b/g)).toHaveLength(1);
+  });
+
+  it.each([
+    { code: "private code" },
+    { code: "042591\n" },
+    { code: 425911 },
+    { purpose: "reset-password" },
+    { expiresInMinutes: 0 },
+    { expiresInMinutes: 1.5 },
+    { unrelated: "private data" },
+  ])(
+    "refuses an invalid verification payload without disclosing it in the error or logs",
+    async (patch) => {
+      const response = await POST(
+        createRequest({
+          variant: "email-verification-code",
+          data: {
+            code: "042591",
+            purpose: "registration",
+            expiresInMinutes: 10,
+            ...patch,
+          },
+        }),
+      );
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({
+        error: "Not Found error. Template unavailable",
+      });
+      expect(console.error).toHaveBeenCalledWith(
+        "Email generator render failed",
+      );
+      expect(console.error).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("fails empty default content before delivery", async () => {
     const response = await POST(createRequest({ variant: "content-email" }));
     expect(response.status).toBe(404);

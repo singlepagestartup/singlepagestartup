@@ -65,7 +65,7 @@ function example(
     <LinkSignInMethods
       subjectId="owner"
       identities={identities}
-      ru={false}
+      language="pt-BR"
       onChanged={mockChanged}
     />,
   );
@@ -80,6 +80,7 @@ async function submitCode() {
 }
 
 it("adds a password to the linked Google address after the owner enters the code", async () => {
+  mockRequestPassword.mockResolvedValue({ ...challenge, retryAfterSeconds: 0 });
   example(google);
   fireEvent.click(screen.getByRole("button", { name: "Add a password" }));
   fireEvent.click(screen.getByRole("button", { name: "Send code" }));
@@ -89,7 +90,19 @@ it("adds a password to the linked Google address after the owner enters the code
       login: "reader@example.com",
       purpose: "add-password",
       previousChallengeId: undefined,
+      language: "pt-BR",
     },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Resend code" }));
+  await waitFor(() => {
+    expect(mockRequestPassword).toHaveBeenLastCalledWith({
+      data: {
+        login: "reader@example.com",
+        purpose: "add-password",
+        previousChallengeId: challenge.challengeId,
+        language: "pt-BR",
+      },
+    });
   });
   expect(mockFinishPassword).not.toHaveBeenCalled();
 
@@ -129,7 +142,7 @@ it("starts Google linking with proof of the current password address and the set
   expect(mockRequestEmail).toHaveBeenCalledWith({
     id: "owner",
     identityId: password.id,
-    data: {},
+    data: { language: "pt-BR" },
   });
   expect(mockStartGoogle).not.toHaveBeenCalled();
   await submitCode();

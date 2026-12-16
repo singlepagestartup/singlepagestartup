@@ -29,7 +29,10 @@ export interface IProps extends ITransportProps {
 }
 
 export interface ICodeProps extends ITransportProps {
-  data: IRegistrationContext & { previousChallengeId?: string };
+  data: IRegistrationContext & {
+    previousChallengeId?: string;
+    language?: string;
+  };
 }
 
 export interface IResult {

@@ -1152,6 +1152,13 @@ Host, SDKs and any project-specific registration forms together. Pause new
 registrations and sign-in method linking until the old API instances are out
 of service. Rehearse sign-in with existing passwords and linked Google accounts.
 
+Before enabling code requests, check that the API can reach Host at
+`NEXT_PUBLIC_HOST_SERVICE_URL` and both servers use the same private
+`RBAC_SECRET_KEY`. Host must serve the updated email generator. Try a code in
+each supported language. Check [project templates](../../libs/modules/notification/models/template/README.md#email-verification-codes)
+and Startup overrides for registration, adding a password and changing email.
+The built-in layout requires no template records.
+
 Follow the password recovery link from sign-in and check that the email form
 appears. Open the reset link and verify that it shows both password fields.
 If either page shows only the layout, check the saved variants of its

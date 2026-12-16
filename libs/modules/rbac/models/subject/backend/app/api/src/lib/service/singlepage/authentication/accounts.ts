@@ -58,7 +58,10 @@ export class Service {
     return { password: passwords[0], google: google[0] };
   }
 
-  async addPasswordOwner(subjectId: string | undefined, email: string) {
+  async requireOwnedGoogleIdentity(
+    subjectId: string | undefined,
+    email: string,
+  ) {
     if (!subjectId) {
       throw new Error(
         "Authentication error. Sign in with Google before adding a password",
@@ -73,7 +76,7 @@ export class Service {
     if (password) {
       throw new Error("Conflict error. Identity already exists");
     }
-    return google;
+    return { id: google.id, account: google.account };
   }
 
   async link(subjectId: string, identityId: string) {

@@ -27,6 +27,7 @@ export class Handler {
           .object({
             email: z.string().optional(),
             verificationId: z.uuid().optional(),
+            language: z.string().min(1).max(35).optional(),
           })
           .strict()
           .safeParse(input);

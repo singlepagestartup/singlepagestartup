@@ -37,7 +37,7 @@ it("lets Startup wrap code delivery while inheriting confirmation and its existi
   const result = await project.authenticationEmailAndPasswordRegistrationCode({
     host,
     options,
-    data: { login },
+    data: { login, language: "ru-RU" },
   });
   expect(result).toEqual(challenge);
   expect(request.mock.calls[0][0]).toBe(route + "/code?language=ru");
@@ -45,7 +45,7 @@ it("lets Startup wrap code delivery while inheriting confirmation and its existi
     JSON.parse(
       String((request.mock.calls[0][1]?.body as FormData).get("data")),
     ),
-  ).toEqual({ login });
+  ).toEqual({ login, language: "ru-RU" });
   const data = {
     login,
     password: "account-password",

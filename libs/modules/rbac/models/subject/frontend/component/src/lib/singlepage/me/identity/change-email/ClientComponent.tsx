@@ -52,8 +52,8 @@ export const Component = memo(function Component(
         identityId: props.identity.id,
         data:
           target === "new"
-            ? { email: newEmail.trim().toLowerCase(), verificationId }
-            : {},
+            ? { email: newEmail.trim().toLowerCase(), verificationId, language }
+            : { language },
       });
       setChallengeId(result.challengeId);
       advance(target === "new" ? "verify-new" : "verify-current");

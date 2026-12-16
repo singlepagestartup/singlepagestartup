@@ -9,6 +9,7 @@ export interface ICodeRequest {
     login: string;
     purpose?: "registration" | "add-password";
     previousChallengeId?: string;
+    language?: string;
   };
   roles: { slug: string }[];
 }
@@ -39,8 +40,11 @@ export class Service {
     const purpose = data.purpose ?? "registration";
     let googleAccount: string | undefined;
     if (purpose === "add-password") {
-      const google = await this.accounts.addPasswordOwner(subjectId, login);
-      googleAccount = google.account!;
+      const google = await this.accounts.requireOwnedGoogleIdentity(
+        subjectId,
+        login,
+      );
+      googleAccount = google.account;
     } else if (purpose === "registration") {
       if (subjectId) {
         await this.accounts.visitor(subjectId);
@@ -49,7 +53,7 @@ export class Service {
       throw new Error("Validation error. Invalid registration purpose");
     }
     return {
-      data: { login, purpose, previousChallengeId: data.previousChallengeId },
+      data: { login, purpose },
       roles,
       subjectId,
       googleAccount,
@@ -58,7 +62,14 @@ export class Service {
 
   async request(props: ICodeRequest) {
     const challenge = await this.context(props);
-    return this.code.request(challenge);
+    return this.code.request({
+      ...challenge,
+      data: {
+        ...challenge.data,
+        previousChallengeId: props.data.previousChallengeId,
+        language: props.data.language,
+      },
+    });
   }
 
   async register(props: ICompletion) {
@@ -77,7 +88,11 @@ export class Service {
         "Validation error. Use at least 8 characters and at most 72 bytes for the password",
       );
     }
-    const context = await this.context(props);
+    const context = await this.context({
+      subjectId: props.subjectId,
+      roles: props.roles,
+      data: { login: props.data.login, purpose: props.data.purpose },
+    });
     await this.code.verify({
       ...context,
       data: { ...context.data, challengeId, code },
@@ -95,7 +110,10 @@ export class Service {
 
     return this.accounts.withLocks(keys, subjectId, async () => {
       if (context.data.purpose === "add-password") {
-        const google = await this.accounts.addPasswordOwner(subjectId, email);
+        const google = await this.accounts.requireOwnedGoogleIdentity(
+          subjectId,
+          email,
+        );
         if (!subjectId || !googleAccount || google.account !== googleAccount) {
           throw new Error("Conflict error. Sign in with Google again");
         }

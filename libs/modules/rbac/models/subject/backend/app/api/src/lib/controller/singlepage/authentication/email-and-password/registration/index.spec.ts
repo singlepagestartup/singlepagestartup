@@ -96,6 +96,7 @@ it("returns only code challenge metadata and normalizes the email address", asyn
   const response = await post(app, "/code", {
     login: "  TEST@example.com ",
     previousChallengeId,
+    language: "ru-RU",
     roles,
     subjectId: "foreign-account",
   });
@@ -108,6 +109,7 @@ it("returns only code challenge metadata and normalizes the email address", asyn
     data: {
       login: registration.login,
       previousChallengeId,
+      language: "ru-RU",
       purpose: "registration",
       roles,
     },
@@ -155,6 +157,29 @@ it("uses the verified Subject for add-password and requires a session", async ()
     subjectId: "visitor",
   });
 });
+
+it.each([35, 36])(
+  "enforces a 35-character bound for the code delivery language (%s characters)",
+  async (length) => {
+    const { app, service } = createApp();
+    const data = { login: registration.login, language: "a".repeat(length) };
+    const response = await post(app, "/code", data);
+
+    if (length === 36) {
+      expect(response.status).toBe(400);
+      expect(
+        service.authenticationEmailAndPasswordRegistrationCode,
+      ).not.toHaveBeenCalled();
+    } else {
+      expect(response.status).toBe(202);
+      expect(
+        service.authenticationEmailAndPasswordRegistrationCode,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { ...data, purpose: "registration" } }),
+      );
+    }
+  },
+);
 
 it.each([
   ["a missing body", undefined],

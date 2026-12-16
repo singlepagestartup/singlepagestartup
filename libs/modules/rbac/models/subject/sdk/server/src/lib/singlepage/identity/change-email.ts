@@ -14,7 +14,7 @@ interface IBaseProps {
   options?: Partial<NextRequestOptions>;
 }
 export interface IRequestProps extends IBaseProps {
-  data: { email?: string; verificationId?: string };
+  data: { email?: string; verificationId?: string; language?: string };
 }
 export interface IVerifyProps extends IBaseProps {
   data: { challengeId: string; code: string };

@@ -422,6 +422,12 @@ Google account first and use the address on its linked Identity. The API
 checks the same Subject, address and Google account again on completion.
 Adding a method leaves the Subject's roles and existing profile in place.
 
+When requesting or resending a code, pass the current locale in the optional
+`data.language` field. This also applies to both addresses during an email
+change. [Notification Template](../../../notification/models/template/README.md#email-verification-codes)
+selects the subject and body. Older clients use the project default. Switching
+language between the request and confirmation leaves the code valid.
+
 The code expires after ten minutes. One well-formed attempt for the matching
 context spends it, even when the digits are wrong. Sends for an address and
 purpose are at least 60 seconds apart. The Action payload stores HMACs keyed

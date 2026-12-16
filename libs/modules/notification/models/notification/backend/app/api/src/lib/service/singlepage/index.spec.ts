@@ -95,46 +95,66 @@ function createService(overrides: Record<string, jest.Mock> = {}) {
 }
 
 describe("Given a verification code for an email address", () => {
+  const renderVerificationCode = jest.fn();
+  const service = createService();
+  Object.defineProperty(service, "module", {
+    value: { template: { renderVerificationCode } },
+  });
+  const mail = { email: "reader@example.com", code: "012345" };
+  const rendered = { subject: "Подтвердите адрес", html: "<p>Код 012345</p>" };
+
   beforeEach(() => {
-    mockSesSendEmail.mockReset();
-    mockSesSendEmail.mockResolvedValue({ MessageId: "accepted" });
+    mockSesSendEmail.mockReset().mockResolvedValue({ MessageId: "accepted" });
+    renderVerificationCode.mockReset().mockResolvedValue(rendered);
   });
 
-  it.each([
-    [undefined, "Confirm your email change"],
-    ["registration", "Confirm your email to create your account"],
-    ["add-password", "Confirm your email to add a password"],
-  ] as const)(
-    "sends the code with the subject for %s",
-    async (purpose, subject) => {
-      const service = createService();
-      await expect(
-        service.sendVerificationCode({
-          email: "reader@example.com",
-          code: "123456",
-          purpose,
-        }),
-      ).resolves.toEqual({ sent: true });
-      expect(mockSesSendEmail).toHaveBeenCalledWith(
-        expect.objectContaining({
-          from: "auth@example.com",
-          to: "reader@example.com",
-          subject,
-          html: expect.stringContaining("<strong>123456</strong>"),
-        }),
-      );
-    },
-  );
+  it("sends the localized Host result once without putting the recipient in the render payload", async () => {
+    await expect(
+      service.sendVerificationCode({
+        ...mail,
+        purpose: "registration",
+        language: "ru",
+        expiresInMinutes: 5,
+      }),
+    ).resolves.toEqual({ sent: true });
+    expect(renderVerificationCode).toHaveBeenCalledWith({
+      language: "ru",
+      data: { purpose: "registration", code: mail.code, expiresInMinutes: 5 },
+    });
+    expect(mockSesSendEmail).toHaveBeenCalledTimes(1);
+    expect(mockSesSendEmail).toHaveBeenCalledWith({
+      from: "auth@example.com",
+      to: mail.email,
+      ...rendered,
+    });
+  });
+
+  it("preserves the email change purpose for older callers", async () => {
+    await service.sendVerificationCode(mail);
+    expect(renderVerificationCode).toHaveBeenCalledWith({
+      data: { code: mail.code, purpose: "email-change", expiresInMinutes: 10 },
+    });
+  });
+
+  it("stops before delivery for invalid codes and failed renders", async () => {
+    await expect(
+      service.sendVerificationCode({ ...mail, code: "123" }),
+    ).rejects.toThrow("Invalid verification code");
+    expect(renderVerificationCode).not.toHaveBeenCalled();
+    renderVerificationCode.mockRejectedValueOnce(
+      new Error("Template unavailable"),
+    );
+    await expect(service.sendVerificationCode(mail)).rejects.toThrow(
+      "Template unavailable",
+    );
+    expect(mockSesSendEmail).not.toHaveBeenCalled();
+  });
 
   it("reports failure when SES does not accept the message", async () => {
     mockSesSendEmail.mockResolvedValue({});
-    await expect(
-      createService().sendVerificationCode({
-        email: "reader@example.com",
-        code: "123456",
-        purpose: "registration",
-      }),
-    ).rejects.toThrow("could not be sent");
+    await expect(service.sendVerificationCode(mail)).rejects.toThrow(
+      "could not be sent",
+    );
   });
 });
 
