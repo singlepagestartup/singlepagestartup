@@ -62,6 +62,7 @@ import { Handler as AuthenticationEmailAndPasswordRegistraion } from "./authenti
 import { Handler as AuthenticationInit } from "./authentication/init";
 import { Handler as AuthenticationEmailAndPasswordAuthentication } from "./authentication/email-and-password/authentication";
 import { Handler as AuthenticationRefresh } from "./authentication/refresh";
+import { Handler as AuthenticationEthereumVirtualMachineNonce } from "./authentication/ethereum-virtual-machine/nonce";
 import { Handler as AuthenticationEthereumVirtualMachine } from "./authentication/ethereum-virtual-machine";
 import { Handler as AuthenticationOAuthStart } from "./authentication/oauth/start";
 import { Handler as AuthenticationOAuthCallback } from "./authentication/oauth/callback";
@@ -729,6 +730,21 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "POST",
+        path: "/authentication/ethereum-virtual-machine/nonce",
+        handler: (c: Context, next: any) =>
+          new AuthenticationEthereumVirtualMachineNonce(this.service).execute(
+            c,
+            next,
+          ),
+        middlewares: [
+          new RequestRateLimit().init({
+            name: "ethereum-virtual-machine-nonce",
+            attemptsPerAddress: RBAC_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_ADDRESS,
+          }),
+        ],
+      },
+      {
+        method: "POST",
         path: "/authentication/ethereum-virtual-machine",
         handler: this.authenticationEthereumVirtualMachine,
         middlewares: [
@@ -1036,6 +1052,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "POST",
         path: "/:uuid/identities",
         handler: this.identitiesCreate,
+        middlewares: [customerSession],
       },
       {
         method: "POST",

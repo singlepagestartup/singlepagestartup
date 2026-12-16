@@ -33,7 +33,7 @@ export const allowedRoutes: IRouteRule[] = [
   },
   {
     regexPath:
-      /^\/api\/rbac\/subjects\/authentication\/(refresh|logout|ethereum-virtual-machine)$/,
+      /^\/api\/rbac\/subjects\/authentication\/(refresh|logout|ethereum-virtual-machine(?:\/nonce)?)$/,
     methods: ["POST"],
   },
   {

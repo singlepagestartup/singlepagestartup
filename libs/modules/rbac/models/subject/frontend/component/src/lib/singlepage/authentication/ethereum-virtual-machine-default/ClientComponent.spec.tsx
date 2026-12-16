@@ -10,6 +10,8 @@ const mockLoadWallet = jest.fn();
 const mockFindIdentities = jest.fn();
 const mockAuthenticate = jest.fn();
 const mockSignMessage = jest.fn();
+const mockMessage = "Message issued by the server";
+const mockNonce = jest.fn().mockResolvedValue({ message: mockMessage });
 const mockToastError = jest.fn();
 const mockConfig = {};
 const sessionHeaders = { Authorization: "Bearer session-jwt" };
@@ -21,6 +23,7 @@ let mockConnection = walletConnection();
 function walletConnection(address?: string) {
   return {
     address,
+    chainId: 10,
     connector: address ? { uid: "test-connector" } : undefined,
     isConnected: Boolean(address),
     status: address ? "connected" : "disconnected",
@@ -49,6 +52,9 @@ function login() {
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
+    authenticationEthereumVirtualMachineNonce: () => ({
+      mutateAsync: mockNonce,
+    }),
     authenticationEthereumVirtualMachine: () => ({
       status: "idle",
       isError: false,
@@ -115,6 +121,7 @@ beforeEach(() => {
   mockFindIdentities.mockResolvedValue([{ id: "relation-id" }]);
   mockSignMessage.mockReset();
   mockSignMessage.mockResolvedValue("0xsignature");
+  mockNonce.mockClear();
   mockAuthenticate.mockClear();
   mockToastError.mockClear();
 });
@@ -188,13 +195,60 @@ it("uses the active address to sign and authenticates after an empty lookup", as
   render(login());
 
   await waitFor(() => expect(mockAuthenticate).toHaveBeenCalledTimes(1));
-  const [, { message }] = mockSignMessage.mock.calls[0];
+  const message = mockMessage;
+  expect(mockNonce).toHaveBeenCalledWith({
+    data: { address: firstAddress, purpose: "authentication", chainId: 10 },
+  });
   expect(mockSignMessage).toHaveBeenCalledWith(mockConfig, {
     account: firstAddress,
     message,
   });
   expect(mockAuthenticate).toHaveBeenCalledWith({
     data: { address: firstAddress, message, signature: "0xsignature" },
+  });
+});
+
+it("does not ask a different wallet to sign a pending challenge", async () => {
+  const challenge = deferred<{ message: string }>();
+  mockConnection = walletConnection(firstAddress);
+  mockFindIdentities.mockResolvedValueOnce([]);
+  mockNonce.mockReturnValueOnce(challenge.promise);
+
+  render(login());
+  await waitFor(() => expect(mockNonce).toHaveBeenCalledTimes(1));
+  mockConnection = walletConnection(secondAddress);
+  await act(async () => challenge.resolve({ message: mockMessage }));
+
+  expect(mockSignMessage).not.toHaveBeenCalled();
+  expect(mockAuthenticate).not.toHaveBeenCalled();
+});
+
+it("starts a fresh login when the wallet changes while its message is loading", async () => {
+  const first = deferred<{ message: string }>();
+  mockConnection = walletConnection(firstAddress);
+  mockFindIdentities.mockResolvedValue([]);
+  mockNonce.mockReturnValueOnce(first.promise);
+  const { rerender } = render(login());
+
+  await waitFor(() => expect(mockNonce).toHaveBeenCalledTimes(1));
+  mockConnection = walletConnection(secondAddress);
+  rerender(login());
+  await waitFor(() => expect(mockFindIdentities).toHaveBeenCalledTimes(2));
+  await act(async () => first.resolve({ message: "First wallet message" }));
+
+  await waitFor(() => expect(mockAuthenticate).toHaveBeenCalledTimes(1));
+  expect(mockNonce).toHaveBeenCalledTimes(2);
+  expect(mockSignMessage).toHaveBeenCalledTimes(1);
+  expect(mockSignMessage).toHaveBeenCalledWith(mockConfig, {
+    account: secondAddress,
+    message: mockMessage,
+  });
+  expect(mockAuthenticate).toHaveBeenCalledWith({
+    data: {
+      address: secondAddress,
+      message: mockMessage,
+      signature: "0xsignature",
+    },
   });
 });
 

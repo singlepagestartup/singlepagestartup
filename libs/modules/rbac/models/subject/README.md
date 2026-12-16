@@ -377,7 +377,31 @@ To resume an existing invoice, the server follows its links through Billing to e
 - `POST /rbac/subjects/authentication/email-and-password/registration`: register by email+password.
 - `POST /rbac/subjects/authentication/email-and-password/forgot-password`: request reset code.
 - `POST /rbac/subjects/authentication/email-and-password/reset-password`: reset password by code.
-- `POST /rbac/subjects/authentication/ethereum-virtual-machine`: EVM signature login.
+- `POST /rbac/subjects/authentication/ethereum-virtual-machine/nonce` issues a single-use wallet message.
+- `POST /rbac/subjects/authentication/ethereum-virtual-machine` signs in with a wallet signature.
+
+### Wallet clients
+
+Call `authenticationEthereumVirtualMachineNonce` with the wallet address,
+chain ID and purpose (`authentication` or `link`). For `link`, pass the owner's
+access token. Sign the returned `message` unchanged. Send `address`, `message`
+and `signature` to the login endpoint. To attach the wallet, include
+`provider: "ethereum-virtual-machine"` and submit to
+`POST /rbac/subjects/:uuid/identities` with the same owner's access token.
+
+The API binds the challenge to `NEXT_PUBLIC_HOST_SERVICE_URL`, the wallet,
+chain, purpose and, for links, the owner. It accepts a challenge once within
+`RBAC_EVM_NONCE_LIFETIME_IN_SECONDS` (120 seconds by default). Standard wallet
+signatures are verified locally. Contract wallets use Ethereum mainnet with
+`RBAC_EVM_RPC_URL` and `RBAC_EVM_RPC_TIMEOUT_IN_MILLISECONDS` (default 5000).
+
+Older clients can temporarily opt into `RBAC_EVM_LEGACY_TIMESTAMP_MESSAGE=true`
+on the API during migration. These timestamp signatures can be replayed for
+five minutes and lack site and owner binding. Keep this option off by default.
+The API rejects future timestamps unless `RBAC_EVM_MAX_CLOCK_SKEW_IN_SECONDS`
+allows a measured clock difference.
+
+### Password recovery and browser sign-in
 
 After migrating a new database, run `npx nx run api:db:seed` to load the two
 POST permissions for password recovery from the Permission dump. By default

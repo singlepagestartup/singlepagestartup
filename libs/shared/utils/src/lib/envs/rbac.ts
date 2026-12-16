@@ -84,3 +84,15 @@ export const API_RATE_LIMIT_BURST_PER_SUBJECT =
   Number(process.env["API_RATE_LIMIT_BURST_PER_SUBJECT"]) || 20_000;
 export const API_RATE_LIMIT_MINUTE_PER_SUBJECT =
   Number(process.env["API_RATE_LIMIT_MINUTE_PER_SUBJECT"]) || 120_000;
+
+/** Lifetime of the single-use Sign-In with Ethereum message. */
+export const RBAC_EVM_NONCE_LIFETIME_IN_SECONDS =
+  Number(process.env["RBAC_EVM_NONCE_LIFETIME_IN_SECONDS"]) || 120;
+export const RBAC_EVM_MAX_CLOCK_SKEW_IN_SECONDS =
+  Number(process.env["RBAC_EVM_MAX_CLOCK_SKEW_IN_SECONDS"]) || 0;
+/** Temporary compatibility for clients that still sign millisecond timestamps. */
+export const RBAC_EVM_LEGACY_TIMESTAMP_MESSAGE =
+  process.env["RBAC_EVM_LEGACY_TIMESTAMP_MESSAGE"] === "true";
+export const RBAC_EVM_RPC_URL = process.env["RBAC_EVM_RPC_URL"] || "";
+export const RBAC_EVM_RPC_TIMEOUT_IN_MILLISECONDS =
+  Number(process.env["RBAC_EVM_RPC_TIMEOUT_IN_MILLISECONDS"]) || 5000;

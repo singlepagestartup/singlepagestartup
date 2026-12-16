@@ -2,21 +2,13 @@
 
 import React, { useEffect, useState } from "react";
 import { IComponentPropsExtended } from "../../interface";
-import { z } from "zod";
 import { api } from "@sps/rbac/models/subject/sdk/client";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { Button, Form } from "@sps/shared-ui-shadcn";
+import { Button } from "@sps/shared-ui-shadcn";
 import { toast } from "sonner";
 import { useConfig, useConnection } from "wagmi";
-import { disconnect, signMessage } from "@wagmi/core";
+import { disconnect, getConnection, signMessage } from "@wagmi/core";
 import { ethereumVirtualMachine } from "@sps/shared-frontend-client-web3";
 import { cn } from "@sps/shared-frontend-client-utils";
-
-const formSchema = z.object({
-  message: z.string().min(8),
-  provider: z.string(),
-});
 
 let signMessagePopupOpened = false;
 
@@ -33,47 +25,58 @@ function IdentityForm(props: IComponentPropsExtended) {
   const config = useConfig();
   const [isClient, setIsClient] = useState(false);
 
+  const issueChallenge = api.authenticationEthereumVirtualMachineNonce({});
   const authenticateEthereumVirtualMachine = api.identityCreate({});
   const account = useConnection();
 
-  const form = useForm<z.infer<typeof formSchema>>({
-    resolver: zodResolver(formSchema),
-    defaultValues: {
-      message: Date.now().toString(),
-      provider: "ethereum-virtual-machine",
-    },
-  });
+  async function onSubmit() {
+    const { address, chainId } = account;
+    if (
+      !address ||
+      signMessagePopupOpened ||
+      authenticateEthereumVirtualMachine.isPending
+    ) {
+      return;
+    }
+    function isCurrentConnection() {
+      const current = getConnection(config);
+      return (
+        current.status === "connected" &&
+        current.address === address &&
+        current.chainId === chainId &&
+        current.connector?.uid === account.connector?.uid
+      );
+    }
 
-  async function onSubmit(data: z.infer<typeof formSchema>) {
+    signMessagePopupOpened = true;
     try {
-      if (!account?.address) {
-        toast.error("No account found");
+      const { message } = await issueChallenge.mutateAsync({
+        data: { address, purpose: "link", chainId },
+      });
+      if (!isCurrentConnection()) {
         return;
       }
-
-      if (
-        signMessagePopupOpened ||
-        authenticateEthereumVirtualMachine.status !== "idle"
-      ) {
-        return;
+      const signature = await signMessage(config, {
+        account: address,
+        message,
+      });
+      if (isCurrentConnection()) {
+        authenticateEthereumVirtualMachine.mutate({
+          id: props.data.id,
+          data: {
+            provider: "ethereum-virtual-machine",
+            signature,
+            address,
+            message,
+          },
+        });
       }
-
-      signMessagePopupOpened = true;
-
-      const signedMessage = await signMessage(config, {
-        message: data.message,
-      });
-
-      authenticateEthereumVirtualMachine.mutate({
-        id: props.data.id,
-        data: {
-          ...data,
-          signature: signedMessage,
-          address: account.address,
-        },
-      });
-    } catch (error: any) {
-      toast.error("An error occurred:" + error.message);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Unable to link the wallet.",
+      );
+    } finally {
+      signMessagePopupOpened = false;
     }
   }
 
@@ -90,12 +93,6 @@ function IdentityForm(props: IComponentPropsExtended) {
     }
   }, [authenticateEthereumVirtualMachine.isError, account.isConnected, config]);
 
-  useEffect(() => {
-    if (authenticateEthereumVirtualMachine.status) {
-      signMessagePopupOpened = false;
-    }
-  }, [authenticateEthereumVirtualMachine.status]);
-
   function logoutAction() {
     disconnect(config);
   }
@@ -111,20 +108,18 @@ function IdentityForm(props: IComponentPropsExtended) {
       data-variant={props.variant}
       className={cn("w-full flex flex-col", props.className)}
     >
-      <Form {...form}>
-        {!account.isConnected ? (
-          <ConnectWallet className="w-full lg:w-fit" variant="default" />
-        ) : (
-          <>
-            <Button variant="primary" onClick={form.handleSubmit(onSubmit)}>
-              Attach {account.address}
-            </Button>
-            <Button variant="outline" onClick={logoutAction}>
-              Logout
-            </Button>
-          </>
-        )}
-      </Form>
+      {!account.isConnected ? (
+        <ConnectWallet className="w-full lg:w-fit" variant="default" />
+      ) : (
+        <>
+          <Button variant="primary" onClick={onSubmit}>
+            Attach {account.address}
+          </Button>
+          <Button variant="outline" onClick={logoutAction}>
+            Logout
+          </Button>
+        </>
+      )}
     </div>
   );
 }

@@ -1,12 +1,12 @@
-import { IRepository } from "@sps/shared-backend-api";
+import { withConsistencyTransaction } from "@sps/shared-backend-api";
+import type { SubjectServiceDependencies } from "../../index";
+import { Challenge, type ISignedMessage } from "./challenge";
 import {
   RBAC_JWT_REFRESH_TOKEN_LIFETIME_IN_SECONDS,
   RBAC_JWT_SECRET,
   RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS,
   RBAC_SECRET_KEY,
 } from "@sps/shared-utils";
-import { Address, createPublicClient, Hex, http } from "viem";
-import { mainnet } from "viem/chains";
 import { api as roleApi } from "@sps/rbac/models/role/sdk/server";
 import { signJwt } from "@sps/backend-utils";
 import { api as subjectsToRolesApi } from "@sps/rbac/relations/subjects-to-roles/sdk/server";
@@ -14,50 +14,62 @@ import { api as identityApi } from "@sps/rbac/models/identity/sdk/server";
 import { api as subjectsToIdentitiesApi } from "@sps/rbac/relations/subjects-to-identities/sdk/server";
 import { api } from "@sps/rbac/models/subject/sdk/server";
 
-export type IExecuteProps = {
-  data: {
-    message: string;
-    signature: Hex;
-    address: Address;
-  };
+export interface IExecuteProps {
+  data: ISignedMessage;
   roles?: [{ slug: string }];
-};
+}
 
 export class Service {
-  repository: IRepository;
+  constructor(
+    readonly service: SubjectServiceDependencies<
+      "isAuthorizedService" | "findById" | "repository"
+    >,
+  ) {}
 
-  constructor(repository: IRepository) {
-    this.repository = repository;
+  get challenge() {
+    return new Challenge(this.service);
+  }
+
+  async link(subjectId: string, data: ISignedMessage & { provider: string }) {
+    if (
+      !subjectId ||
+      !["ethereum-virtual-machine", "ethereum_virtual_machine"].includes(
+        data?.provider,
+      )
+    ) {
+      throw new Error("Validation error. Invalid provider or owner");
+    }
+    await this.challenge.verify(data, subjectId);
+    const account = data.address.toLowerCase();
+    const provider = "ethereum_virtual_machine";
+    const identities = await this.service.module.identity.find({
+      params: {
+        filters: {
+          and: [
+            { column: "provider", method: "eq", value: provider },
+            { column: "account", method: "eq", value: account },
+          ],
+        },
+      },
+    });
+    if (identities?.length) {
+      throw new Error("Validation error. Account already exists");
+    }
+
+    return withConsistencyTransaction(this.service.repository.db, async () => {
+      const identity = await this.service.module.identity.create({
+        data: { account, provider },
+      });
+      await this.service.module.subjectsToIdentities.create({
+        data: { identityId: identity.id, subjectId },
+      });
+      return this.service.findById({ id: subjectId });
+    });
   }
 
   async execute(props: IExecuteProps) {
-    const { message, signature, address } = props.data;
-
-    if (!message || !signature) {
-      throw new Error("Validation error. Invalid message or signature");
-    }
-
-    const isActualDateInMessage =
-      Date.now() - parseInt(message) < 1000 * 60 * 5;
-
-    if (!isActualDateInMessage) {
-      throw new Error("Validation error. Invalid date in message");
-    }
-
-    const publicClient = createPublicClient({
-      chain: mainnet,
-      transport: http(),
-    });
-
-    const valid = await publicClient.verifyMessage({
-      message,
-      signature,
-      address,
-    });
-
-    if (!valid) {
-      throw new Error("Validation error. Invalid signature");
-    }
+    await this.challenge.verify(props.data);
+    const { address } = props.data;
 
     if (!RBAC_SECRET_KEY) {
       throw new Error("Configuration error. RBAC_SECRET_KEY is required");
