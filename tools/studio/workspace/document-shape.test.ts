@@ -64,8 +64,60 @@ describe("inherited headings", () => {
   });
 
   /**
+   * BDD Scenario: A heading appears only in an example
+   * Given the project mentions a required section in a comment or code block
+   * When the pipeline checks the inherited headings
+   * Then the section is still missing
+   */
+  test.each([
+    ["comment", "<!--\n## Goals\n-->"],
+    ["backticks", "````markdown\n```\n## Goals\n````"],
+    ["tildes", "  ~~~md\n```\n## Goals\n  ~~~~"],
+  ])("reports a section hidden in a %s example", (_, example) => {
+    const findings = findTranslatedHeadings({
+      framework: "# Brief\n## Goals",
+      project: `# Brief\n${example}`,
+      projectPath: "brief/startup.md",
+    });
+
+    expect(findings).toHaveLength(1);
+    expect(findings[0].detail).toContain("## Goals");
+  });
+
+  /**
+   * BDD Scenario: A project repeats a required section
+   * Given two visible sections share an inherited primary heading
+   * When the pipeline checks the project
+   * Then it identifies the repeated section
+   */
+  test("reports a duplicate inherited section", () => {
+    const findings = findTranslatedHeadings({
+      framework: "# Brief\n## Goals",
+      project: "# Brief\n## Goals\nFirst\n## Goals\nSecond",
+      projectPath: "brief/startup.md",
+    });
+
+    expect(findings).toHaveLength(1);
+    expect(findings[0].detail).toContain("## Goals");
+  });
+
+  /**
+   * BDD Scenario: Markup in one example does not hide the rest of the document
+   * Given a fence in a comment and a comment opener in fenced code
+   * When the visible headings are collected
+   * Then the document resumes after each example
+   */
+  test("keeps real headings after examples", () => {
+    expect(
+      documentHeadings(
+        "<!--\n```\n# Hidden\n-->\n# Brief\n~~~html\n<!--\n~~~\n## Goals",
+      ),
+    ).toEqual(["# Brief", "## Goals"]);
+  });
+
+  /**
    * BDD Scenario: Sections the business asked for
-   * Given a project keeps every inherited heading and adds two of its own
+   * Given a project reorders sections and reuses a subheading in a new section
    * When the document is compared with the framework
    * Then the additions are accepted
    */
@@ -74,7 +126,7 @@ describe("inherited headings", () => {
       findTranslatedHeadings({
         framework,
         project: project(
-          "# Design\n\n## Design intent\n\n### Brand idea and character\n\n## Visual system\n\n## Interface kit\n\n### Numbered steps\n",
+          "# Design\n\n## Visual system\n\n## Design intent\n\n### Brand idea and character\n\n## Interface kit\n\n### Brand idea and character\n",
         ),
         projectPath: "design/startup.md",
       }),
