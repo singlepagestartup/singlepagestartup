@@ -6,10 +6,10 @@
  */
 import fs from "node:fs/promises";
 import type { IConfiguration, ISeedResult } from "@sps/shared-backend-api";
-import { Configuration as PagesToMetadata } from "@sps/host/relations/pages-to-metadata/backend/app/api/src/lib/configuration";
+import { Configuration } from "@sps/host/models/metadata/backend/app/api/src/lib/configuration";
+import { Repository } from "@sps/host/models/metadata/backend/app/api/src/lib/repository";
 import { Configuration as MetadataToFiles } from "@sps/host/relations/metadata-to-file-storage-module-files/backend/app/api/src/lib/configuration";
-import { Configuration } from "./configuration";
-import { Repository } from "./repository";
+import { Configuration as PagesToMetadata } from "./configuration";
 
 interface IRow {
   id: string;

@@ -43,7 +43,7 @@ export function Component(props: IComponentPropsExtended) {
           {title ? (
             <h1
               id={`${props.data.id}-title`}
-              className="mt-5 max-w-2xl text-balance font-default text-4xl font-semibold leading-[1.08] tracking-normal text-foreground @3xl:text-5xl @5xl:text-[62px]"
+              className="mt-5 max-w-[10em] text-balance font-default text-4xl font-semibold leading-[1.08] tracking-normal text-foreground @lg:max-w-2xl @3xl:text-5xl @5xl:text-[62px]"
             >
               {title}
             </h1>

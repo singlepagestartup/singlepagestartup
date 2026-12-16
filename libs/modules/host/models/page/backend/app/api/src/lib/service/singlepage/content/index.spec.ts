@@ -1,9 +1,13 @@
 import QueryString from "qs";
+import { factory } from "@sps/shared-frontend-server-api";
+import { ConsistencyStore } from "@sps/providers-db/consistency";
+import { consistencyContext } from "@sps/shared-backend-api";
 import { extractRouteParams } from "@sps/shared-utils";
 import {
   defineMarkdownModel,
   type IContentModule,
   type IContentRecord,
+  type IContentSdk,
 } from "@sps/shared-frontend-api";
 import { createContentPolicy } from "@sps/shared-frontend-api/markdown";
 import type { IResolvedPage } from "@sps/host/models/page/sdk/model";
@@ -982,4 +986,180 @@ it("requires every named route binding to remain attached to body content", asyn
   await expect(content.resolve("/en/catalog/guide/dev")).rejects.toThrow(
     "Not Found",
   );
+});
+
+describe("anonymous Markdown reads across requests", () => {
+  function fixture(api: Partial<IContentSdk>, limits: { rows?: number } = {}) {
+    class CachedService extends Service {
+      protected createLimits() {
+        return { ...super.createLimits(), ...limits };
+      }
+
+      protected createReadCacheOptions() {
+        return { ...super.createReadCacheOptions(), enabled: true };
+      }
+    }
+
+    const versions = { record: "1", permission: "1" };
+    jest
+      .spyOn(ConsistencyStore.prototype, "versions")
+      .mockImplementation(async () => ({ ...versions }));
+    const service = new CachedService({
+      findByUrl: async () => ({ ...page(), title: "Cover" }),
+    });
+    service.configureModules(new Set(["host"]), {
+      host: {
+        models: {
+          page: { variants: { default: { fields: { title: 1 } } } },
+          widget: {
+            api: { find: async () => [], ...api },
+            requireExactRead: !!api.findById && !api.find,
+            variants: { default: { fields: { title: 2 } } },
+          },
+        },
+        relations: {
+          "pages-to-widgets": {
+            api: {
+              find: async () => [
+                relation(10, { pageId: id(1), widgetId: id(2) }),
+              ],
+            },
+            variants: {
+              default: {
+                parent: "host/models/page",
+                parentKey: "pageId",
+                source: "host/models/widget",
+                childKey: "widgetId",
+              },
+            },
+          },
+        },
+      },
+    });
+
+    function resolve() {
+      return consistencyContext.run(
+        {
+          dependencies: new Map(),
+          resources: new Set(),
+          complete: true,
+          isCurrent: () => true,
+          isCovered: async () => true,
+        },
+        async () => {
+          const { blocks } = await service.resolve("/en");
+          return blocks.map((block) => "text" in block && block.text);
+        },
+      );
+    }
+
+    return { resolve, versions };
+  }
+
+  it("reuses a complete batch until its data or permission changes", async () => {
+    let title = "Before";
+    let allowed = true;
+    const find = jest.fn(async (props: Parameters<IContentSdk["find"]>[0]) => {
+      const context = consistencyContext.getStore()!;
+      context.dependencies.set("record", versions.record);
+      context.dependencies.set("permission", versions.permission);
+      props?.onCollectionRead?.([id(2)]);
+      return allowed ? [row(2, { title })] : [];
+    });
+    const { resolve, versions } = fixture({ find });
+    await expect(Promise.all([resolve(), resolve()])).resolves.toEqual([
+      ["Cover", "Before"],
+      ["Cover", "Before"],
+    ]);
+    expect(find).toHaveBeenCalledTimes(1);
+    versions.record = "2";
+    title = "After";
+    await expect(resolve()).resolves.toEqual(["Cover", "After"]);
+    versions.permission = "2";
+    allowed = false;
+    await expect(resolve()).resolves.toEqual(["Cover"]);
+    // The metadata still listed a denied ID, so no complete page was saved.
+    allowed = true;
+    await expect(resolve()).resolves.toEqual(["Cover", "After"]);
+  });
+
+  it("reuses a confirmed empty collection until a newly visible record changes its version", async () => {
+    const find = jest.fn(async (props: Parameters<IContentSdk["find"]>[0]) => {
+      consistencyContext
+        .getStore()!
+        .dependencies.set("record", versions.record);
+      props?.onCollectionRead?.();
+      return versions.record === "1" ? [] : [row(2, { title: "New" })];
+    });
+    const { resolve, versions } = fixture({ find });
+    await expect(resolve()).resolves.toEqual(["Cover"]);
+    await expect(resolve()).resolves.toEqual(["Cover"]);
+    expect(find).toHaveBeenCalledTimes(1);
+    versions.record = "2";
+    await expect(resolve()).resolves.toEqual(["Cover", "New"]);
+  });
+
+  it("applies the current row limit even to a previously cached batch", async () => {
+    const limits = { rows: 2 };
+    const { resolve } = fixture(
+      {
+        find: async (props) => {
+          consistencyContext.getStore()!.dependencies.set("record", "1");
+          props?.onCollectionRead?.();
+          return [row(2, { title: "Available" })];
+        },
+      },
+      limits,
+    );
+    await expect(resolve()).resolves.toEqual(["Cover", "Available"]);
+    limits.rows = 1;
+    await expect(resolve()).rejects.toThrow("row limit");
+    limits.rows = 2;
+    await expect(resolve()).resolves.toEqual(["Cover", "Available"]);
+  });
+
+  it("retries an exact read after denial or failure without sharing it with a concurrent caller", async () => {
+    const findById = jest
+      .fn(async () => {
+        consistencyContext.getStore()!.dependencies.set("permission", "1");
+        return row(2, { title: "Available" });
+      })
+      .mockRejectedValueOnce({ status: 403 })
+      .mockRejectedValueOnce(new Error("Service unavailable"));
+    const { resolve } = fixture({ findById });
+    await expect(Promise.allSettled([resolve(), resolve()])).resolves.toEqual([
+      { status: "fulfilled", value: ["Cover"] },
+      { status: "rejected", reason: new Error("Service unavailable") },
+    ]);
+    await expect(resolve()).resolves.toEqual(["Cover", "Available"]);
+    await expect(resolve()).resolves.toEqual(["Cover", "Available"]);
+    expect(findById).toHaveBeenCalledTimes(3);
+  });
+
+  it("never reuses reads with missing Consistency metadata or a custom find-only reader", async () => {
+    let title = "Original";
+    const find = async () => {
+      const context = consistencyContext.getStore()!;
+      context.dependencies.set("record", "1");
+      return [row(2, { title })];
+    };
+    const parentApi = factory<IContentRecord>({
+      host: "https://example.test",
+      route: "/api/host/widgets",
+    });
+    const custom = fixture({ ...parentApi, find });
+    const incomplete = fixture({
+      find: async (props) => {
+        consistencyContext.getStore()!.complete = false;
+        props?.onCollectionRead?.();
+        return find();
+      },
+    });
+    for (const { resolve } of [custom, incomplete]) {
+      title = "Original";
+      await expect(resolve()).resolves.toEqual(["Cover", "Original"]);
+      title = "Revised";
+      await expect(resolve()).resolves.toEqual(["Cover", "Revised"]);
+    }
+  });
 });

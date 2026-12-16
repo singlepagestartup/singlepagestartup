@@ -38,6 +38,14 @@ The tag includes the full request URL, including filters, and the requested
 representation. A hydrated `find` has one entry for the list of IDs and
 one per detail. Two lists sharing a record can reuse its detail entry.
 
+Server readers that paginate a hydrated list can pass `onCollectionRead`
+to `find`. The SDK reports the original ordered IDs after reading the
+details. An inaccessible record still occupies a position in the source
+page. Advance the offset or cursor from those IDs and render only the
+returned rows. For an empty page or a response without hydration the SDK
+calls the callback without IDs. The callback stays in the caller's process.
+Startup overrides that delegate to the SDK should forward it.
+
 The Host fetches the original response with `no-store`. It admits the body
 to the Next Data Cache only on a registered HTTP 200 carrying both
 `X-SPS-Public-Cache: 1` and `X-SPS-Consistency`. The API issues this marker

@@ -69,6 +69,7 @@ export function factory<T>(params: IFactoryProps) {
       return await actions.find<T>(
         {
           metadataOnly: props?.metadataOnly,
+          onCollectionRead: props?.onCollectionRead,
           params:
             props && Object.hasOwn(props, "params")
               ? props.params

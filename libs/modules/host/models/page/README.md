@@ -182,6 +182,23 @@ Hidden, draft, private, noindex and unregistered variants are omitted. A public
 body can include separate layout content in the Markdown response. Search
 uses the body alone.
 
+The document response stays `no-store`. With HTTP caching enabled, Page can
+reuse a guest SDK page or an exact record within the API process. Each hit
+checks the Consistency versions for that read, including its permissions.
+Concurrent callers wait for a matching read and validate the saved result
+independently. A failed or denied read, a page with missing details, or an
+incomplete dependency snapshot cannot populate the cache. Pagination still
+counts denied IDs toward the source offset and the document's row limit.
+The traversal uses the effective `find` method, including Startup overrides.
+A custom reader that omits the SDK's `onCollectionRead` callback runs on
+every document request because its source page size is unknown.
+
+The Page content service's `createReadCacheOptions()` sets a five-minute
+lifetime and limits the cache to 512 entries of at most 64 KiB of JSON each.
+Lower `PUBLIC_READ_CACHE_MAX_SIZE` and `HTTP_CACHE_MAX_ENTRY_BYTES` values
+take precedence. Setting `PUBLIC_READ_CACHE_TTL_MS` to zero disables reuse.
+Startup can override these settings without changing the traversal limits.
+
 Every model and relation exports its Singlepage `content` registry from
 `frontend/markdown/src/lib/singlepage/variants.ts`. The registry imports
 each variant's policy and block renderer. A model policy declares visible

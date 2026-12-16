@@ -40,21 +40,45 @@ it.each([401, 403, 404])(
           await new Promise((resolve) => setTimeout(resolve, 5));
         return Response.json({ data: { id, title: "visible" } });
       });
+    const onCollectionRead = jest.fn();
     const result = await find({
       route,
       host,
+      onCollectionRead,
       params: { limit: 4 },
       options: { headers: new Headers({ Authorization: "Bearer reader" }) },
     });
     expect(result).toEqual(
       [first, second, first].map((id) => ({ id, title: "visible" })),
     );
+    expect(onCollectionRead).toHaveBeenCalledTimes(1);
+    expect(onCollectionRead).toHaveBeenCalledWith([
+      first,
+      denied,
+      second,
+      first,
+    ]);
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([
       host + route + "?limit=4",
       ...[first, denied, second].map((id) => host + route + "/" + id + "?"),
     ]);
   },
 );
+
+it("confirms full and empty lists without inventing detail positions", async () => {
+  const reads: (readonly string[] | undefined)[] = [];
+  const onCollectionRead = (ids?: readonly string[]) => {
+    reads.push(ids);
+  };
+  const data = [{ id: first, title: "visible" }];
+  jest
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ data }))
+    .mockResolvedValueOnce(Response.json({ metadataOnly: true, data: [] }));
+  await expect(find({ route, host, onCollectionRead })).resolves.toEqual(data);
+  await expect(find({ route, host, onCollectionRead })).resolves.toEqual([]);
+  expect(reads).toEqual([undefined, undefined]);
+});
 
 it.each([false, true])(
   "isolates list cache headers and preserves explicit no-store (%s)",
@@ -143,7 +167,11 @@ it("rejects malformed or mismatched IDs and propagates unexpected failures", asy
   await expect(find({ route, host })).rejects.toThrow(
     "Unexpected detail record ID",
   );
-  await expect(find({ route, host })).rejects.toMatchObject({ status: 500 });
+  const onCollectionRead = jest.fn();
+  await expect(find({ route, host, onCollectionRead })).rejects.toMatchObject({
+    status: 500,
+  });
+  expect(onCollectionRead).not.toHaveBeenCalled();
 });
 
 it("bypasses Next caching for content details, hidden searches, sorts and counts", async () => {

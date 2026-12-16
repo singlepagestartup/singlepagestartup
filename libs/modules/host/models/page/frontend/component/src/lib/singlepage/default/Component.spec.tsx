@@ -1,4 +1,8 @@
 /**
+ * @jest-environment jsdom
+ * @jest-environment-options {"customExportConditions":["node","node-addons"]}
+ */
+/**
  * BDD Suite: Page-owned Layout Widget composition.
  *
  * Given: persisted Page, Layout and Widget relation records and a current Page URL.
@@ -16,6 +20,7 @@ const slotReads = jest.fn();
 const widgetReads = jest.fn();
 const widgetProps = jest.fn();
 const pageWidgetProps = jest.fn();
+let loading: "links" | "widgets" | "external" | "empty" | undefined;
 const links = {
   default: [
     { id: "header-link", layoutId: "layout-id", widgetId: "header-widget" },
@@ -58,6 +63,8 @@ jest.mock("@sps/host/relations/layouts-to-widgets/frontend/component", () => ({
   Component: (props: any) => {
     if (props.variant === "find") {
       slotReads(props);
+      if (loading === "links") return props.skeleton ?? null;
+      if (loading === "empty") return props.children({ data: [] });
       const slot = props.apiProps.params.filters.and.find(
         (filter: any) => filter.column === "variant",
       ).value;
@@ -77,9 +84,11 @@ jest.mock("@sps/host/models/widget/frontend/component", () => ({
         (filter: any) => filter.column === "id",
       ).value;
       widgetReads(id);
+      if (loading === "widgets") return props.skeleton ?? null;
       return props.children({ data: [{ id, variant: "default" }] });
     }
     widgetProps(props);
+    if (loading === "external") return props.skeleton ?? null;
     return <span data-widget={props.data.id}>{props.data.id}</span>;
   },
 }));
@@ -111,6 +120,7 @@ jest.mock("@sps/host/relations/pages-to-widgets/frontend/component", () => ({
 }));
 
 beforeEach(() => {
+  loading = undefined;
   for (const spy of [
     layoutProps,
     layoutLinkProps,
@@ -121,6 +131,37 @@ beforeEach(() => {
     pageWidgetProps,
   ])
     spy.mockClear();
+});
+
+it("keeps a single navigation placeholder above the page until the layout resolves", () => {
+  function render(state: typeof loading) {
+    loading = state;
+    const html = renderToStaticMarkup(
+      <Page
+        isServer
+        variant="default"
+        dataSource="props"
+        data={{ id: "page-id" } as any}
+        language="ru"
+        url="/"
+      />,
+    );
+    return new DOMParser().parseFromString(html, "text/html");
+  }
+  for (const state of ["links", "widgets", "external"] as const) {
+    const doc = render(state);
+    expect(doc.querySelectorAll('[aria-hidden="true"]')).toHaveLength(1);
+    expect(
+      doc
+        .querySelector('[aria-hidden="true"]')
+        ?.compareDocumentPosition(doc.querySelector("article")!),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  }
+  for (const state of ["empty", undefined] as const) {
+    const doc = render(state);
+    expect(doc.querySelector('[aria-hidden="true"]')).toBeNull();
+    expect(doc.querySelector("article")).not.toBeNull();
+  }
 });
 
 it.each([true, false])(

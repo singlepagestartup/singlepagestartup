@@ -16,6 +16,8 @@ export interface IProps {
   host: string;
   /** The caller owns detail queries, including per-record access denials. */
   metadataOnly?: boolean;
+  /** Reports a successful array read. Hydrated lists include the source IDs before access filtering. */
+  onCollectionRead?: (ids?: readonly string[]) => void;
   catchErrors?: boolean;
   tag?: string;
   revalidate?: number;
@@ -98,10 +100,12 @@ async function loadRecords<T>(
       }),
     );
   }
-  return ids.flatMap((id) => {
+  const data = ids.flatMap((id) => {
     const record = records.get(id);
     return record === undefined ? [] : [record];
   });
+  props.onCollectionRead?.(ids);
+  return data;
 }
 
 export async function readCollection(
@@ -165,6 +169,9 @@ export async function action<T>(
     throw new Error("Missing collection metadata marker");
   }
   if (json.metadataOnly !== true || props.metadataOnly || !data?.length) {
+    if (Array.isArray(data)) {
+      props.onCollectionRead?.();
+    }
     return data;
   }
   // A filter can make the list private. Each detail has its own authorization

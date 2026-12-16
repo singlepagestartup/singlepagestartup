@@ -3,6 +3,7 @@ import {
   defineMarkdownRelation,
   renderMarkdownDefault,
   type IContentRenderer,
+  type IContentSdk,
   type IContentRelationVariant,
   type IMarkdownModelOverride,
 } from "@sps/shared-frontend-api";
@@ -31,6 +32,7 @@ function fixture(
   render?: IContentRenderer,
   entryOverride?: IMarkdownModelOverride,
   entryView = placement.view,
+  placementReader?: IContentSdk["find"],
 ) {
   const rows = [
     { id: firstId, variant: "default", title: "First", adminTitle: "Private" },
@@ -90,7 +92,7 @@ function fixture(
       relations: {
         "pages-to-entries": defineMarkdownRelation(
           {
-            api: { find: findPlacements },
+            api: { find: placementReader ?? findPlacements },
             variants: { default: { ...placement, view: entryView } },
           },
           { renderers: { default: renderPlacement } },
@@ -298,4 +300,41 @@ it("counts renderer output against the text budget and drops non-public image UR
     "en",
   );
   await expect(limited.blocks(pageSource, page)).rejects.toThrow("text limit");
+});
+
+it("continues after a full metadata page of denied placements", async () => {
+  const { document, page } = fixture(
+    undefined,
+    undefined,
+    undefined,
+    async (props) => {
+      if (props?.params?.offset === 0) {
+        props.onCollectionRead?.(
+          Array.from({ length: props.params.limit }, (_, i) => String(i)),
+        );
+        return [];
+      }
+      props?.onCollectionRead?.([firstId]);
+      return [
+        {
+          id: firstId,
+          variant: "default",
+          pageId,
+          entryId: firstId,
+          orderIndex: 100,
+        },
+      ];
+    },
+  );
+
+  await expect(document.blocks(pageSource, page)).resolves.toEqual({
+    blocks: [
+      { type: "heading", level: 1, text: "Page" },
+      {
+        type: "list",
+        ordered: false,
+        items: [[{ type: "heading", level: 2, text: "First" }]],
+      },
+    ],
+  });
 });

@@ -19,6 +19,7 @@ export function Component(props: IComponentPropsExtended) {
         language={props.language}
         isServer={props.isServer}
         variant="find"
+        skeleton={props.skeleton}
         apiProps={{
           params: {
             filters: {
@@ -44,13 +45,14 @@ export function Component(props: IComponentPropsExtended) {
             ?.toSorted(
               (a, b) => a.orderIndex - b.orderIndex || a.id.localeCompare(b.id),
             )
-            .map((entity) => (
+            .map((entity, index) => (
               <WidgetsToExternalWidgets
                 key={entity.id}
                 isServer={props.isServer}
                 variant={entity.variant as any}
                 dataSource="props"
                 data={entity}
+                skeleton={index === 0 ? props.skeleton : undefined}
                 url={props.url}
                 language={props.language}
               />

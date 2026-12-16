@@ -19,6 +19,7 @@ import {
   authorRouteParam,
   getPageRouteSourceProvider,
   type IRouteSource,
+  type IRouteRecord,
   type RouteSourceProvider,
 } from "./routing";
 import type { IPageUrl } from "@sps/host/models/page/sdk/model";
@@ -55,7 +56,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   private scopedRouting = new RoutingService();
   private explicitRouting?: RoutingService;
   private readonly seoService = new SeoService({
-    findByUrl: (props) => this.findByUrl(props),
+    findByUrl: (props, records) => this.findByUrl(props, records),
   });
   private readonly contentService = new ContentService({
     findByUrl: ({ url, ...options }) => this.resolvePage(url, options),
@@ -147,11 +148,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     );
   }
 
-  async findByUrl(props: FindByUrlServiceProps) {
-    return this.resolvePage(props.url);
+  async findByUrl(
+    props: FindByUrlServiceProps,
+    routeRecords?: Map<string, IRouteRecord>,
+  ) {
+    return this.resolvePage(props.url, undefined, routeRecords);
   }
 
-  private async resolvePage(url: string, content?: IFindContentPage) {
+  private async resolvePage(
+    url: string,
+    content?: IFindContentPage,
+    routeRecords?: Map<string, IRouteRecord>,
+  ) {
     if (url.includes("?")) {
       throw new Error("Validation error. Query parameters are not allowed");
     }
@@ -172,11 +180,15 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         }
         break;
       }
-      if (["hidden", "draft"].includes(page.variant))
+      if (["hidden", "draft"].includes(page.variant)) {
         throw new Error("Not Found error. Page not found");
+      }
+      routeRecords?.clear();
       // Application pages resolve their route shell here; authenticated data
       // remains in the client-side domain readers.
-      if (page.variant === "noindex") return { ...page, routeParams };
+      if (page.variant === "noindex") {
+        return { ...page, routeParams };
+      }
       let exists = true;
       for (const [key, value] of Object.entries(routeParams)) {
         if (key.includes(":pagination:")) {
@@ -218,8 +230,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         if (variant === "hidden" || variant === "draft") {
           throw new Error("Not Found error. Page not found");
         }
+        routeRecords?.set(key, records[0]);
       }
-      if (exists) return { ...page, routeParams };
+      if (exists) {
+        return { ...page, routeParams };
+      }
     }
     throw new Error("Not Found error. Page not found");
   }

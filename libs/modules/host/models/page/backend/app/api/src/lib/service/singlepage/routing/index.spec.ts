@@ -2,7 +2,7 @@ import { api as roleApi } from "@sps/rbac/models/role/sdk/server";
 jest.mock("@sps/rbac/models/role/sdk/server", () => ({
   api: { publicResourceIds: jest.fn() },
 }));
-import { Service as RoutingService } from "./index";
+import { Service as RoutingService, type IRouteRecord } from "./index";
 const sources = [
   {
     name: "social.profiles",
@@ -52,16 +52,128 @@ it("does not permit arbitrary unregistered endpoint reads", async () => {
     new RoutingService(sources).find("other.private"),
   ).rejects.toThrow("Unknown route source");
 });
-it("enumerates all API pages instead of truncating at one batch", async () => {
-  const routing = new RoutingService(sources);
-  const find = jest
-    .spyOn(routing, "find")
-    .mockResolvedValueOnce(
-      Array.from({ length: 100 }, (_, i) => ({ id: String(i) })),
-    )
-    .mockResolvedValueOnce([{ id: "last" }]);
-  expect(await routing.all("custom.items")).toHaveLength(101);
-  expect(find.mock.calls[1][1]?.offset).toBe(100);
+function itemId(index: number) {
+  return `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+}
+
+it("uses the Startup find override for both enumeration and search", async () => {
+  const record = { id: itemId(1), slug: "startup" };
+  class StartupRouting extends RoutingService {
+    override async find() {
+      return [record];
+    }
+  }
+  const routing = new StartupRouting(sources);
+  const request = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () =>
+      Response.json({ data: [{ id: itemId(1), slug: "base" }] }),
+    );
+  try {
+    const rows = await routing.all("custom.items");
+    const steps: { id: string; record?: IRouteRecord }[] = [];
+    for await (const step of routing.searchRecords({
+      name: "custom.items",
+      signal: new AbortController().signal,
+      exactIds: new Map(),
+    })) {
+      steps.push(step);
+    }
+    expect(rows).toEqual([record]);
+    expect(steps).toEqual([{ id: record.id, record }]);
+    expect(request).not.toHaveBeenCalled();
+  } finally {
+    request.mockRestore();
+  }
+});
+
+it("keeps the original offset across denied relations and reads each visible target once", async () => {
+  const request = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/api/custom/links") {
+        const offset = Number(url.searchParams.get("offset"));
+        const data = Array.from({ length: offset ? 1 : 100 }, (_, index) => ({
+          id: itemId(offset + index),
+        }));
+        return Response.json({ metadataOnly: true, data });
+      }
+      const id = url.pathname.split("/").at(-1);
+      if (id === itemId(99)) {
+        return Response.json({ message: "private" }, { status: 403 });
+      }
+      return Response.json({ data: { id, customTarget: "target-" + id } });
+    });
+  try {
+    const rows = await new RoutingService(sources).enumerate(
+      "custom.links",
+      "id",
+    );
+    expect(rows).toHaveLength(100);
+    expect(rows.at(-1)).toEqual({
+      id: itemId(100),
+      customTarget: "target-" + itemId(100),
+    });
+    expect(rows.some(({ id }) => id === itemId(99))).toBe(false);
+    expect(request).toHaveBeenCalledTimes(103);
+  } finally {
+    request.mockRestore();
+  }
+});
+
+it("resumes search past an entire denied batch without exposing its metadata", async () => {
+  const publicId = itemId(33);
+  const request = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/api/custom/items") {
+        const last = url.searchParams.get("filters[and][0][value]");
+        const data =
+          last === itemId(32)
+            ? [{ id: publicId }]
+            : Array.from({ length: 32 }, (_, i) => ({ id: itemId(i + 1) }));
+        return Response.json({ metadataOnly: true, data });
+      }
+      if (url.pathname.endsWith("/" + publicId)) {
+        return Response.json({ data: { id: publicId, slug: "visible" } });
+      }
+      return Response.json({ message: "private" }, { status: 403 });
+    });
+  try {
+    const steps: { id: string; record?: IRouteRecord }[] = [];
+    for await (const step of new RoutingService(sources).searchRecords({
+      name: "custom.items",
+      signal: new AbortController().signal,
+      exactIds: new Map(),
+    })) {
+      steps.push(step);
+    }
+    expect(steps).toHaveLength(33);
+    expect(steps[31]).toEqual({ id: itemId(32), record: undefined });
+    expect(steps[32]).toEqual({
+      id: publicId,
+      record: { id: publicId, slug: "visible" },
+    });
+  } finally {
+    request.mockRestore();
+  }
+});
+
+it("uses complete collection rows without requesting missing detail routes", async () => {
+  const rows = [{ id: itemId(1), slug: "visible", title: "Full response" }];
+  const request = jest
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(Response.json({ data: rows }));
+  try {
+    await expect(
+      new RoutingService(sources).resolve("custom.items", "slug", "visible"),
+    ).resolves.toEqual(rows);
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally {
+    request.mockRestore();
+  }
 });
 
 it("reads a permitted exact ID through the SDK without requesting its collection", async () => {
@@ -160,20 +272,37 @@ it("uses the same exact public records to resolve non-ID URL fields", async () =
   ]);
   expect(await routing.resolve("custom.items", "slug", "other")).toEqual([]);
 });
-it("omits denied detail URLs even when their collection is public and propagates outages", async () => {
-  const routing = new RoutingService(sources);
-  jest
-    .spyOn(routing, "all")
-    .mockResolvedValue([{ id: "public" }, { id: "private" }]);
-  jest.spyOn(routing, "findById").mockImplementation(async (_name, id) => {
-    if (id === "private") throw { status: 403 };
-    return { id };
-  });
-  expect(await routing.enumerate("custom.items", "id")).toEqual([
-    { id: "public" },
-  ]);
-  jest.spyOn(routing, "all").mockRejectedValue({ status: 503 });
-  await expect(routing.enumerate("custom.items")).rejects.toEqual({
-    status: 503,
-  });
+it("omits missing and denied detail URLs and propagates outages", async () => {
+  const request = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/items")) {
+        return Response.json({
+          metadataOnly: true,
+          data: [1, 2, 3].map((n) => ({ id: itemId(n) })),
+        });
+      }
+      if (path.endsWith(itemId(1))) {
+        return Response.json({ data: { id: itemId(1), slug: "visible" } });
+      }
+      return Response.json(
+        { message: "unavailable" },
+        { status: path.endsWith(itemId(2)) ? 403 : 404 },
+      );
+    });
+  try {
+    const routing = new RoutingService(sources);
+    await expect(routing.enumerate("custom.items", "slug")).resolves.toEqual([
+      { id: itemId(1), slug: "visible" },
+    ]);
+    request.mockResolvedValueOnce(
+      Response.json({ message: "outage" }, { status: 503 }),
+    );
+    await expect(routing.enumerate("custom.items")).rejects.toMatchObject({
+      status: 503,
+    });
+  } finally {
+    request.mockRestore();
+  }
 });

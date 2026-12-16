@@ -1,3 +1,4 @@
+import { Service as PageService } from "../index";
 import { Service as SeoService } from "./index";
 import type { IModel as IMetadata } from "@sps/host/models/metadata/sdk/model";
 import { api as metadata } from "@sps/host/models/metadata/sdk/server";
@@ -12,6 +13,7 @@ jest.mock("@sps/host/relations/pages-to-metadata/sdk/server", () => ({
   api: { find: jest.fn() },
 }));
 jest.mock("@sps/shared-configuration", () => ({
+  ...jest.requireActual("@sps/shared-configuration"),
   internationalization: {
     languages: [{ code: "ru" }, { code: "en" }, { code: "en-GB" }],
     defaultLanguage: { code: "ru" },
@@ -102,6 +104,94 @@ beforeEach(() => {
     }),
   ]);
 });
+it("reads SEO from the permitted slug detail once per request and rechecks publication on the next", async () => {
+  const source = {
+    name: "custom.items",
+    route: "/api/custom/items",
+    resource: {
+      table: "items",
+      columns: ["id", "slug", "variant"],
+      references: [],
+    },
+  };
+  const id = "440a13f6-cebb-4b9d-9e2d-adfc3e4544ee";
+  let variant = "default";
+  let denied = false;
+  const request = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path === source.route) {
+        return Response.json({
+          metadataOnly: true,
+          data: [{ id, slug: "one" }],
+        });
+      }
+      if (path !== source.route + "/" + id) {
+        throw new Error("Unexpected route " + path);
+      }
+      if (denied) {
+        return Response.json({ message: "denied" }, { status: 403 });
+      }
+      return Response.json({
+        data: {
+          id,
+          slug: "one",
+          variant,
+          name: { ru: "Название" },
+          summary: { ru: "Описание" },
+        },
+      });
+    });
+  try {
+    const owner = Object.create(PageService.prototype) as PageService;
+    const template = page({ url: "/portfolio/[custom.items.slug]" });
+    owner.find = jest.fn().mockResolvedValue([template]);
+    owner.routing = new RoutingService([source]);
+    const reader = new SeoService(owner);
+    reader.routing = owner.routing;
+    jest.mocked(metadata.find).mockResolvedValue([
+      metadataFixture({
+        title: "[custom.items.name]",
+        description: "[custom.items.summary]",
+        opengraphImage: "https://example.com/image.jpg",
+      }),
+    ]);
+    const url = "/ru/portfolio/one";
+    const title = "Название";
+    const description = "Описание";
+    const result = await reader.resolve(url);
+    expect(result.metadata).toMatchObject({
+      title,
+      description,
+      openGraph: { title, description },
+      twitter: { title, description },
+    });
+    expect(result.structuredData[0]).toMatchObject({
+      name: title,
+      description,
+    });
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(result.page).toEqual({
+      ...template,
+      routeParams: { "custom.items.slug": "one" },
+    });
+    for (const state of ["hidden", "draft"]) {
+      variant = state;
+      await expect(reader.resolve(url)).rejects.toThrow("Not Found");
+    }
+    variant = "default";
+    denied = true;
+    await expect(reader.resolve(url)).rejects.toThrow("Not Found");
+    denied = false;
+    await expect(reader.resolve(url)).resolves.toMatchObject({
+      metadata: { title },
+    });
+  } finally {
+    request.mockRestore();
+  }
+});
+
 it("uses related Metadata masks for any registered source without inferring entity SEO", async () => {
   find.mockResolvedValue([
     {
@@ -439,9 +529,7 @@ it("preserves an already resolved path identical to its language", async () => {
 it("resolves its Page through the owning service before reading related Metadata", async () => {
   pages.findByUrl.mockResolvedValue(page());
   await seo.resolve("/ru/about");
-  expect(pages.findByUrl).toHaveBeenCalledWith({
-    url: "/about",
-  });
+  expect(pages.findByUrl.mock.calls[0][0]).toEqual({ url: "/about" });
   expect(linksApi.find).toHaveBeenCalledWith(
     expect.objectContaining({
       params: expect.objectContaining({

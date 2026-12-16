@@ -47,6 +47,7 @@ export function createMetadataContext(
   page: IResolvedPage,
   language: string,
   routing: RoutingService,
+  routeRecords?: ReadonlyMap<string, IRouteRecord>,
 ) {
   const roots = new Map<string, Promise<IRouteRecord | undefined>>();
   const reads = new Map<string, Promise<IRouteRecord[]>>();
@@ -115,6 +116,10 @@ export function createMetadataContext(
       (key) => key.startsWith(name + ".") && !key.includes(":"),
     );
     if (!key) throw new MetadataMaskError("No route context for " + name);
+    const resolved = routeRecords?.get(key);
+    if (resolved) {
+      return resolved;
+    }
     const field = key.slice(name.length + 1);
     const value = decodeRouteValue(page.routeParams[key]!);
     const promise = read(name, field, value).then((records) => {

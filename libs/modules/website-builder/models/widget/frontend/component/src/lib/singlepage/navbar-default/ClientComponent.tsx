@@ -39,7 +39,7 @@ export function Component(props: IClientComponentProps) {
         props.className,
       )}
     >
-      <div className="mx-auto grid min-h-20 w-full max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 sm:px-6 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-6 lg:px-8">
+      <div className="mx-auto grid w-full max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 sm:px-6 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-2 lg:px-4 xl:gap-x-6 xl:px-8">
         <div className="min-w-0 py-4">{props.logotype}</div>
         <nav
           ref={navigation}
@@ -55,7 +55,7 @@ export function Component(props: IClientComponentProps) {
         >
           {props.content}
         </nav>
-        <div className="col-start-2 row-start-1 flex min-h-20 shrink-0 items-center justify-end gap-2 lg:col-start-3">
+        <div className="col-start-2 row-start-1 flex min-h-[var(--layout-before-height,--spacing(20))] shrink-0 items-center justify-end gap-2 lg:col-start-3">
           {props.children}
           <button
             ref={toggle}
