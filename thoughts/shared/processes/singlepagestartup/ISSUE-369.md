@@ -3,7 +3,7 @@ issue_number: 369
 issue_title: "Certbot обновляет сертификат MCP, но Traefik продолжает отдавать просроченную копию"
 repository: singlepagestartup
 created_at: 2026-12-16T21:39:58Z
-last_updated: 2026-12-16T22:16:27Z
+last_updated: 2026-12-16T22:19:47Z
 status: complete
 current_phase: complete
 ---
@@ -51,7 +51,7 @@ current_phase: complete
 
 ## Incident Log
 
-<!-- incident-count: 6 -->
+<!-- incident-count: 7 -->
 
 ### Incident 1 — Описание браузерного входа устарело
 
@@ -112,6 +112,16 @@ current_phase: complete
 - **Fix**: Явно задан `check=False` там, где код возврата проверяется вызывающей стороной. Исправлены контексты, типы исключений и импорты. Проверка для Python 3.10 прошла.
 - **Preventive Action**: Проверять совместимость с системным Python на Ubuntu 22.04.
 - **References**: `tools/deployer/traefik/`.
+
+### Incident 7 — Версия TLS в проверочном клиенте зависела от окружения
+
+- **Phase**: Implement, проверка PR
+- **Occurrences**: 1
+- **Symptom**: [Проверка CodeQL](https://github.com/singlepagestartup/singlepagestartup/runs/153852791932) отметила возможное использование TLS 1.0 и 1.1.
+- **Root Cause**: Клиент полагался на настройки `ssl.create_default_context()`. Предупреждение не подтверждает соединение по старому протоколу.
+- **Fix**: Минимальная версия TLS в клиенте проверки сертификатов задана явно. Поддерживаются TLS 1.2 и более новые версии.
+- **Preventive Action**: При настройке проверочного клиента задавать минимальную версию и сохранять проверку цепочки и имени.
+- **References**: [Рекомендация CodeQL](https://codeql.github.com/codeql-query-help/python/py-insecure-protocol/), `tools/deployer/traefik/certificates.py`.
 
 ## Reusable Learnings
 

@@ -36,7 +36,7 @@ completed_date: 2026-12-16T22:16:27Z
 
 ## Incident Log
 
-<!-- incident-count: 3 -->
+<!-- incident-count: 4 -->
 
 ### Incident 1 — Тестовый центр сертификации не создал просроченную пару
 
@@ -68,6 +68,16 @@ completed_date: 2026-12-16T22:16:27Z
 - **Preventive Action**: Проверять совместимость с системным Python на Ubuntu 22.04.
 - **References**: `tools/deployer/traefik/`.
 
+### Incident 4 — Версия TLS в проверочном клиенте зависела от окружения
+
+- **Phase**: Implement, проверка PR
+- **Occurrences**: 1
+- **Symptom**: [Проверка CodeQL](https://github.com/singlepagestartup/singlepagestartup/runs/153852791932) отметила возможное использование TLS 1.0 и 1.1.
+- **Root Cause**: Клиент полагался на настройки `ssl.create_default_context()`. Предупреждение не подтверждает соединение по старому протоколу.
+- **Fix**: Минимальная версия TLS в клиенте проверки сертификатов задана явно. Поддерживаются TLS 1.2 и более новые версии.
+- **Preventive Action**: При настройке проверочного клиента задавать минимальную версию и сохранять проверку цепочки и имени.
+- **References**: [Рекомендация CodeQL](https://codeql.github.com/codeql-query-help/python/py-insecure-protocol/), `tools/deployer/traefik/certificates.py`.
+
 ## Summary
 
 ### Changes Made
@@ -87,4 +97,4 @@ completed_date: 2026-12-16T22:16:27Z
 - [x] All automated verification passed
 - [ ] Issue marked as Done (после слияния)
 
-**Last updated**: 2026-12-16T22:16:27Z
+**Last updated**: 2026-12-16T22:19:47Z

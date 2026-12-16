@@ -78,6 +78,7 @@ def publish(changes, stage: Path):
 
 def verify_served(expected: dict[str, bytes], attempts=6):
     context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     pending = dict(expected)
     failures = {}
     for attempt in range(attempts):
