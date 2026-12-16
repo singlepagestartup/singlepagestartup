@@ -1,6 +1,7 @@
 "use client";
 import { internationalization } from "@sps/shared-configuration";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
+import { LinkSignInMethods } from "../../../../identity/settings-default/actions/LinkSignInMethods";
 import type { IComponentPropsExtended } from "./interface";
 export function Component(props: IComponentPropsExtended) {
   const language = props.language || internationalization.defaultLanguage.code;
@@ -47,17 +48,25 @@ export function Component(props: IComponentPropsExtended) {
           </span>
         </div>
       ) : (
-        identities.data?.map((identity) => (
-          <Subject
-            language={props.language}
-            key={identity.id}
-            isServer={false}
-            variant="me-identity-id-settings-ai-chat"
-            data={props.data}
-            identity={identity}
-            canRemove={(identities.data?.length || 0) > 1}
+        <>
+          {identities.data?.map((identity) => (
+            <Subject
+              language={props.language}
+              key={identity.id}
+              isServer={false}
+              variant="me-identity-id-settings-ai-chat"
+              data={props.data}
+              identity={identity}
+              canRemove={(identities.data?.length || 0) > 1}
+            />
+          ))}
+          <LinkSignInMethods
+            subjectId={props.data.id}
+            identities={identities.data ?? []}
+            ru={ru}
+            onChanged={identities.refetch}
           />
-        ))
+        </>
       )}
     </>
   );

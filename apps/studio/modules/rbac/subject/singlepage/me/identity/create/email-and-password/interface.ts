@@ -6,6 +6,7 @@ export interface IIdentityCreateProps {
   connected?: boolean;
   account?: string;
   reconnect?: boolean;
+  access?: "ready" | "sign-in-required" | "conflict";
   onComplete: (account: string) => void;
 }
 

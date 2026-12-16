@@ -1,13 +1,19 @@
 export const variant = "me-authentication-select-method-default";
 
 export type TAuthenticationMethod =
-  | "email-and-password"
-  | "ethereum-virtual-machine"
-  | "oauth";
+  "email-and-password" | "ethereum-virtual-machine" | "oauth";
+
+export interface IAccountRecovery {
+  method: "password" | "google";
+  email?: string;
+  recoveryHref?: string;
+  returnHref?: string;
+}
 
 export interface ISelectMethodProps {
   variant?: "me-authentication-select-method-default";
   initialMethod?: TAuthenticationMethod;
+  recovery?: IAccountRecovery;
 
   onSuccess?: (email: string) => void;
 }

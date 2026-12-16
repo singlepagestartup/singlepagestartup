@@ -24,6 +24,7 @@ const identity = {
   password: "bcrypt-hash",
   salt: "bcrypt-salt",
   code: "reset-code",
+  emailVerifiedAt: new Date("2026-05-10T00:46:04.443Z"),
 };
 
 const publicIdentity = {

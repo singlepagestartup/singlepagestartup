@@ -1,4 +1,10 @@
-/** @jest-environment jsdom */
+/**
+ * BDD Suite: Password authentication forms.
+ * Given: a guest viewing a standalone or embedded form.
+ * When: the user signs in or confirms registration.
+ * Then: only success updates the session and navigates to the allowed destination.
+ * @jest-environment jsdom
+ */
 
 import {
   act,
@@ -10,6 +16,7 @@ import {
 import { renderToString } from "react-dom/server";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Cookies, CookiesProvider } from "react-cookie";
+import { toast } from "sonner";
 
 const mockRouter = { push: jest.fn(), refresh: jest.fn(), replace: jest.fn() };
 let mockPathname =
@@ -22,11 +29,20 @@ const mockMe = jest.fn(async (..._args: unknown[]) => ({
   variant: "default",
   authenticated: mockAuthenticated,
 }));
+const mockChallenge = {
+  challengeId: "test-challenge",
+  expiresInSeconds: 600,
+  retryAfterSeconds: 60,
+};
+const mockRequestCode = jest.fn(async (..._args: unknown[]) => mockChallenge);
 const mockAuthenticate = jest.fn(async (..._args: unknown[]) => {
   mockAuthenticated = true;
   return { jwt: mockIssuedJwt, refresh: "account-refresh" };
 });
 
+jest.mock("sonner", () => ({
+  toast: { error: jest.fn(), dismiss: jest.fn() },
+}));
 jest.mock("next/navigation", () => ({
   useRouter: () => mockRouter,
   usePathname: () => mockPathname,
@@ -76,12 +92,18 @@ jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
     authenticationMe: (...args: any[]) => mockMe(...args),
     authenticationEmailAndPasswordRegistration: (...args: any[]) =>
       mockAuthenticate(...args),
+    authenticationEmailAndPasswordRegistrationCode: (...args: any[]) =>
+      mockRequestCode(...args),
     authenticationEmailAndPasswordAuthentication: (...args: any[]) =>
       mockAuthenticate(...args),
   },
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   Provider: ({ children }: any) => children,
+  AUTHENTICATION_STORAGE_EVENT: "sps-rbac-auth-storage-change",
+  readAuthenticationTokens: jest.requireActual(
+    "../../../../../../../../sdk/client/src/lib/singlepage/authentication/persist-authentication-tokens",
+  ).readAuthenticationTokens,
   api: {
     authenticationMe: jest.requireActual(
       "../../../../../../../../sdk/client/src/lib/singlepage/authentication/me",
@@ -89,6 +111,9 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     authenticationEmailAndPasswordRegistration: jest.requireActual(
       "../../../../../../../../sdk/client/src/lib/singlepage/authentication/email-and-password/registration",
     ).action,
+    authenticationEmailAndPasswordRegistrationCode: jest.requireActual(
+      "../../../../../../../../sdk/client/src/lib/singlepage/authentication/email-and-password/registration",
+    ).requestCode,
     authenticationEmailAndPasswordAuthentication: jest.requireActual(
       "../../../../../../../../sdk/client/src/lib/singlepage/authentication/email-and-password/authentication",
     ).action,
@@ -129,6 +154,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockAuthenticated = false;
   mockIssuedJwt = "account-token";
+  mockRequestCode.mockReset().mockResolvedValue(mockChallenge);
   document.cookie = "rbac.subject.jwt=visitor-token; path=/";
 });
 
@@ -322,22 +348,47 @@ it.each([
     fireEvent.change(screen.getByLabelText("Email"), {
       target: { value: "test@example.com" },
     });
-    fireEvent.change(screen.getByLabelText(/^Password/), {
-      target: { value: "test-password" },
-    });
     if (mode === "registration") {
+      expect(screen.queryByLabelText("Password")).toBeNull();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Send verification code" }),
+      );
+      const code = await screen.findByRole("textbox", {
+        name: "Verification code",
+      });
+      expect(document.activeElement).toBe(code);
+      expect(mockAuthenticate).not.toHaveBeenCalled();
+      expect(mockRouter.push).not.toHaveBeenCalled();
+      expect(localStorage.getItem("rbac.subject.refresh")).toBeNull();
+      expect(screen.getByText("Guest menu")).toBeTruthy();
+      fireEvent.change(code, { target: { value: "031 502" } });
       fireEvent.change(screen.getByLabelText("Confirm password"), {
         target: { value: "test-password" },
       });
       fireEvent.click(screen.getByRole("checkbox"));
     }
+    fireEvent.change(screen.getByLabelText(/^Password/), {
+      target: { value: "test-password" },
+    });
     await act(async () => {
       fireEvent.click(
         screen.getByRole("button", {
-          name: mode === "registration" ? "Create an account" : "Sign in",
+          name: mode === "registration" ? "Create account" : "Sign in",
         }),
       );
     });
+    if (mode === "registration") {
+      expect(mockAuthenticate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            login: "test@example.com",
+            password: "test-password",
+            challengeId: mockChallenge.challengeId,
+            code: "031502",
+          },
+        }),
+      );
+    }
 
     await waitFor(() =>
       expect(mockRouter.push).toHaveBeenCalledWith(destination),
@@ -347,3 +398,127 @@ it.each([
     expect(mockRouter.replace).not.toHaveBeenCalled();
   },
 );
+
+function openRegistration(language = "en") {
+  render(
+    <QueryClientProvider client={queryClient}>
+      <PublicForm
+        language={language}
+        isServer={false}
+        variant="authentication-email-and-password-form-default"
+        mode="registration"
+      />
+    </QueryClientProvider>,
+  );
+}
+
+it("returns focus to email after a delivery error and requests another code", async () => {
+  mockRequestCode.mockRejectedValueOnce(
+    Object.assign(new Error("Delivery failed"), { status: 500 }),
+  );
+  openRegistration();
+
+  const email = screen.getByRole("textbox", { name: "Email" });
+  fireEvent.change(email, { target: { value: "test@example.com" } });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Send verification code" }),
+  );
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "We couldn’t send the code.",
+  );
+  expect(document.activeElement).toBe(email);
+  expect(mockRouter.push).not.toHaveBeenCalled();
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Send verification code" }),
+  );
+  expect(
+    await screen.findByRole("textbox", { name: "Verification code" }),
+  ).toBeTruthy();
+  expect(mockRequestCode).toHaveBeenCalledTimes(2);
+  expect(mockAuthenticate).not.toHaveBeenCalled();
+});
+
+it("shows a rejected code below the submit button and clears the error after a resend", async () => {
+  mockRequestCode.mockResolvedValue({ ...mockChallenge, retryAfterSeconds: 0 });
+  mockAuthenticate.mockRejectedValueOnce(
+    Object.assign(new Error("Invalid code"), { status: 400 }),
+  );
+  openRegistration();
+  fireEvent.change(screen.getByLabelText("Email"), {
+    target: { value: "test@example.com" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Send verification code" }),
+  );
+  const code = await screen.findByLabelText("Verification code");
+  fireEvent.change(code, { target: { value: "031502" } });
+  for (const label of [/^Password/, "Confirm password"]) {
+    fireEvent.change(screen.getByLabelText(label), {
+      target: { value: "test-password" },
+    });
+  }
+  fireEvent.click(screen.getByRole("checkbox"));
+  const submit = screen.getByRole("button", { name: "Create account" });
+  fireEvent.click(submit);
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("This code is incorrect or has expired.");
+  expect(
+    submit.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(code.getAttribute("aria-invalid")).toBe("true");
+  expect(code.getAttribute("aria-describedby")).toBe(alert.id);
+  expect(document.activeElement).toBe(code);
+  expect(toast.error).toHaveBeenCalledTimes(1);
+  expect(toast.error).toHaveBeenCalledWith(alert.textContent, { id: alert.id });
+  expect(mockRouter.push).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Send a new code" }));
+  await waitFor(() => expect((code as HTMLInputElement).readOnly).toBe(false));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(code.hasAttribute("aria-invalid")).toBe(false);
+  expect(code.hasAttribute("aria-describedby")).toBe(false);
+  expect(toast.dismiss).toHaveBeenCalledWith(alert.id);
+});
+
+it("resends using the prior challenge and clears the form when the visitor changes", async () => {
+  mockRequestCode.mockResolvedValue({ ...mockChallenge, retryAfterSeconds: 0 });
+  openRegistration();
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Email" }), {
+    target: { value: "test@example.com" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Send verification code" }),
+  );
+  const code = await screen.findByRole("textbox", {
+    name: "Verification code",
+  });
+  fireEvent.change(code, { target: { value: "031502" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send a new code" }));
+  await waitFor(() => {
+    expect(mockRequestCode).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: {
+          login: "test@example.com",
+          previousChallengeId: mockChallenge.challengeId,
+        },
+      }),
+    );
+    expect((code as HTMLInputElement).value).toBe("");
+  });
+
+  await act(async () => {
+    document.cookie = "rbac.subject.jwt=another-visitor; path=/";
+    window.dispatchEvent(new Event("sps-rbac-auth-storage-change"));
+  });
+  expect(
+    screen.queryByRole("textbox", { name: "Verification code" }),
+  ).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain(
+    "Your session changed.",
+  );
+  expect(mockRouter.push).not.toHaveBeenCalled();
+  expect(mockAuthenticate).not.toHaveBeenCalled();
+});

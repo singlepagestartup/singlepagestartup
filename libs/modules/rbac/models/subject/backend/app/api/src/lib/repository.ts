@@ -2160,6 +2160,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.withScopedLocks("rbac.wallet", keys, operation, savepoint);
   }
 
+  withAuthenticationLocks<T>(keys: string[], operation: () => Promise<T>) {
+    return this.withScopedLocks("rbac.authentication", keys, operation);
+  }
+
   private withScopedLocks<T>(
     namespace: string,
     keys: string[],

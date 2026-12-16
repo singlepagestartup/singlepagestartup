@@ -89,6 +89,8 @@ import { Service as Init } from "../startup/init";
 import type { IExecuteProps as IInitExecuteProps } from "./init";
 import { Service as RecordActivity } from "../startup/record-activity";
 import type { IExecuteProps as IRecordActivityExecuteProps } from "./record-activity";
+import { Service as PasswordRegistration } from "../startup/authentication/email-and-password/registration";
+import type { ICodeRequest } from "./authentication/email-and-password/registration";
 import { Service as AuthenticationEmailAndPassword } from "../startup/authentication/email-and-password";
 import type { IExecuteProps as IAuthenticationEmailAndPasswordExecuteProps } from "./authentication/email-and-password";
 import type {
@@ -666,12 +668,17 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     }).execute(props);
   }
 
+  async authenticationEmailAndPasswordRegistrationCode(props: ICodeRequest) {
+    return new PasswordRegistration(this).request(props);
+  }
+
   async authenticationLoginAndPassowrd({
     guestToken,
     ...props
   }: IAuthenticationEmailAndPasswordExecuteProps & { guestToken?: string }) {
     const authentication = await new AuthenticationEmailAndPassword(
       this.repository,
+      this,
     ).execute(props);
 
     const result = await this.completeUserAuthentication(
@@ -707,13 +714,15 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   async authenticationOAuthStart(props: IAuthenticationOAuthStartExecuteProps) {
-    return new AuthenticationOAuthStart(this.repository).execute(props);
+    return new AuthenticationOAuthStart(this.repository, this).execute(props);
   }
 
   async authenticationOAuthCallback(
     props: IAuthenticationOAuthCallbackExecuteProps,
   ) {
-    return new AuthenticationOAuthCallback(this.repository).execute(props);
+    return new AuthenticationOAuthCallback(this.repository, this).execute(
+      props,
+    );
   }
 
   async authenticationOAuthExchange({

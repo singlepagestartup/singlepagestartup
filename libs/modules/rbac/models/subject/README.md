@@ -374,7 +374,8 @@ To resume an existing invoice, the server follows its links through Billing to e
 - `POST /rbac/subjects/authentication/refresh`: exchange a refresh token for a new JWT/refresh pair.
 - `POST /rbac/subjects/authentication/logout`: revoke every token of the presented access token's subject.
 - `POST /rbac/subjects/authentication/email-and-password/authentication`: login by email+password.
-- `POST /rbac/subjects/authentication/email-and-password/registration`: register by email+password.
+- `POST /rbac/subjects/authentication/email-and-password/registration/code` sends a verification code.
+- `POST /rbac/subjects/authentication/email-and-password/registration` completes registration or adds a password.
 - `POST /rbac/subjects/authentication/email-and-password/forgot-password`: request reset code.
 - `POST /rbac/subjects/authentication/email-and-password/reset-password`: reset password by code.
 - `POST /rbac/subjects/authentication/ethereum-virtual-machine/nonce` issues a single-use wallet message.
@@ -400,6 +401,50 @@ on the API during migration. These timestamp signatures can be replayed for
 five minutes and lack site and owner binding. Keep this option off by default.
 The API rejects future timestamps unless `RBAC_EVM_MAX_CLOCK_SKEW_IN_SECONDS`
 allows a measured clock difference.
+
+### Password registration and existing installations
+
+1. Use `authenticationEmailAndPasswordRegistrationCode` with `data.login` and
+   optional `data.roles` (an array of objects with a `slug`). The API returns
+   HTTP 202 with `data.challengeId`, `expiresInSeconds` and `retryAfterSeconds`
+   after SES accepts the message. Keep the current session. A visitor without
+   a session sends `previousChallengeId` when requesting a replacement.
+2. Call `authenticationEmailAndPasswordRegistration` in the same context with
+   the same login, purpose and roles, plus `password`, `challengeId` and the
+   six-digit `code`. The password must have at least eight characters and fit
+   in 72 UTF-8 bytes. Only the HTTP 201 response carries `data.jwt` and
+   `data.refresh`. A 400 for a spent or expired code requires a fresh request.
+   A 401 requires checking the session. A 409 means the verified address
+   already has a sign-in method. On 429, wait for `Retry-After`.
+
+The default purpose is `registration`. For `add-password`, sign in to the
+Google account first and use the address on its linked Identity. The API
+checks the same Subject, address and Google account again on completion.
+Adding a method leaves the Subject's roles and existing profile in place.
+
+The code expires after ten minutes. One well-formed attempt for the matching
+context spends it, even when the digits are wrong. Sends for an address and
+purpose are at least 60 seconds apart. The Action payload stores HMACs keyed
+by `RBAC_SECRET_KEY` for the request context, code and resend limit. It omits
+the address, digits and password. Consumption removes the code and context
+HMACs. Normal Action cleanup removes expired rows on later writes.
+
+Before upgrading, check Google identities for missing provider account IDs
+and ambiguous ownership. Resolve those cases with verified provider records
+or assisted account recovery. Never infer a Google ID from an email match.
+Keep existing passwords and stable Google IDs. No verification backfill is
+required. Configure SES and Redis, run `npx nx run api:db:migrate` and
+`npx nx run api:db:seed`, and deploy both registration steps together.
+Review the new POST permission for `/registration/code` against project
+restrictions, including Startup overrides. Check custom forms, SDKs and
+redirects. A client missing the code gets 400. If the code route is missing,
+stop registration and keep sign-in available.
+
+For rollback, block both registration routes, direct Identity registration
+and Google linking at ingress. Keep the protected Google callback or disable
+Google sign-in until the fix is restored. Leave the nullable column in place.
+Verify password sign-in on an existing account before reopening registration
+with a compatible API and client.
 
 ### Password recovery and browser sign-in
 
@@ -798,15 +843,15 @@ instances refuse them once their 30-second cache entries expire.
 ## OAuth Subject Resolution Rules
 
 - OAuth callback stores temporary data in `rbac.action` records (`oauth-state`, `oauth-exchange`) and consumes them to prevent replay. Consumption is a conditional update (`POST /rbac/actions/{id}/consume`), so two requests holding the same state or the same code cannot both proceed. The exchange row is consumed before any token is signed.
-- Priority for selecting target subject:
-
-1. Existing `oauth_google` identity by provider account (`account`) and its linked subject.
-2. Existing `email_and_password` identity with same verified email and its linked subject.
-3. Current authenticated subject from OAuth start JWT (`sourceSubjectId`), if present.
-4. New subject creation.
-
-- If OAuth identity is already linked to another subject, login is performed into that already linked subject.
-- In `flow=link`, authenticated source subject is required.
+- Returning Google users keep the Subject linked to their stable Google `sub`.
+  An email match alone never transfers an Identity. A new Google ID matching
+  an existing address requires sign-in with the existing method first. With
+  no match, sign-in reuses an eligible visitor or creates a new Subject.
+- For `flow=link`, verify the current password address in account settings.
+  Submit the owner's access token, `identityId` and `verificationId` at OAuth
+  start. The callback checks token expiry and revocation, ownership and the
+  matching address before claiming the one-use proof. A successful link
+  returns `?oauthLinked=google` and preserves the current session.
 - Callback redirects to a path on the host origin with either:
 
 1. `?oauthExchange=<provider>` on success, with the code in the HttpOnly `rbac.oauth.exchange-code` cookie. `?code=<oauth-exchange-action-id>` is added as well while `RBAC_OAUTH_EXCHANGE_CODE_IN_QUERY` is on.

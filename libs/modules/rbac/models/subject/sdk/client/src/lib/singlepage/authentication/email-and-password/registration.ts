@@ -2,10 +2,10 @@
 
 import { route, clientHost } from "@sps/rbac/models/subject/sdk/model";
 import {
-  DefaultError,
+  type DefaultError,
   useMutation,
   useQueryClient,
-  UseMutationOptions,
+  type UseMutationOptions,
 } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { globalActionsStore } from "@sps/shared-frontend-client-store";
@@ -19,86 +19,122 @@ import { saturateHeaders } from "@sps/shared-frontend-client-utils";
 import {
   clearRejectedAccessToken,
   persistAuthenticationTokens,
+  readAuthenticationTokens,
 } from "../persist-authentication-tokens";
 
+const registrationPath = `${route}/authentication/email-and-password/registration`;
 const rejectedVisitorSession =
   /^Authentication error\. (Invalid token(?: type)?|Token expired|Token revoked|No subject provided in the token|Subject not found|The visitor session is unavailable)$/i;
 
-export type IProps = {
+type TRegistrationProps =
+  IParentProps["IAuthenticationEmailAndPasswordRegistrationProps"];
+type TCodeProps =
+  IParentProps["IAuthenticationEmailAndPasswordRegistrationCodeProps"];
+
+export interface IProps {
   reactQueryOptions?: Partial<UseMutationOptions<any, DefaultError, any>>;
-};
+}
+
+export interface ICodeProps {
+  reactQueryOptions?: Partial<
+    UseMutationOptions<ICodeResult, DefaultError, TCodeProps>
+  >;
+}
 
 export type IResult =
   IParentResult["IAuthenticationEmailAndPasswordRegistrationResult"];
+export type ICodeResult =
+  IParentResult["IAuthenticationEmailAndPasswordRegistrationCodeResult"];
 
 export function action(props: IProps) {
   const queryClient = useQueryClient();
 
-  return useMutation<
-    IResult,
-    DefaultError,
-    IParentProps["IAuthenticationEmailAndPasswordRegistrationProps"]
-  >({
-    mutationKey: [`${route}/authentication/email-and-password/registration`],
-    mutationFn: async (
-      mutationFunctionProps: IParentProps["IAuthenticationEmailAndPasswordRegistrationProps"],
-    ) => {
-      const headers = new Headers(
-        saturateHeaders(mutationFunctionProps.options?.headers),
-      );
-      const authorization = headers.get("Authorization");
-      const register = () =>
-        api.authenticationEmailAndPasswordRegistration({
-          ...mutationFunctionProps,
+  return useMutation<IResult, DefaultError, TRegistrationProps>({
+    mutationKey: [registrationPath],
+    gcTime: 0,
+    mutationFn: async (registration) => {
+      const previousSession = readAuthenticationTokens();
+      try {
+        const result = await api.authenticationEmailAndPasswordRegistration({
+          ...registration,
           options: {
-            ...mutationFunctionProps.options,
-            headers: Object.fromEntries(headers),
+            ...registration.options,
+            headers: saturateHeaders(registration.options?.headers),
           },
           host: clientHost,
-          // Registration can fail with 401 for reasons other than the visitor token.
           onUnauthorized: () => undefined,
         });
 
-      try {
-        const result = await register().catch((error: unknown) => {
-          if (
-            !authorization ||
-            !(error instanceof Error) ||
-            !("status" in error) ||
-            error.status !== 401 ||
-            !rejectedVisitorSession.test(error.message)
-          ) {
-            throw error;
-          }
-
-          // The API rejected the optional visitor session before creating an account.
-          clearRejectedAccessToken(authorization);
-          headers.delete("Authorization");
-          return register();
-        });
+        registration.options?.signal?.throwIfAborted();
+        const currentSession = readAuthenticationTokens();
+        if (
+          currentSession.jwt !== previousSession.jwt ||
+          currentSession.refresh !== previousSession.refresh
+        ) {
+          const error = new Error(
+            "The session changed. Request a new verification code.",
+          );
+          error.name = "RegistrationSessionChangedError";
+          throw error;
+        }
 
         persistAuthenticationTokens(result);
         await queryClient.resetQueries();
 
+        globalActionsStore.getState().addAction({
+          type: "mutation",
+          name: registrationPath,
+          props: {},
+          timestamp: Date.now(),
+          requestId: createId(),
+        });
         return result;
-      } catch (error: any) {
-        toast.error(error.message);
-
+      } catch (error) {
+        if (error instanceof Error && !props.reactQueryOptions?.onError) {
+          toast.error(error.message);
+        }
         throw error;
       }
     },
-    onSuccess(data) {
-      globalActionsStore.getState().addAction({
-        type: "mutation",
-        name: `${route}/authentication/email-and-password/registration`,
-        props: this,
-        result: data,
-        timestamp: Date.now(),
-        requestId: createId(),
-      });
+    ...props.reactQueryOptions,
+  });
+}
 
-      return data;
+export function requestCode(props: ICodeProps) {
+  return useMutation<ICodeResult, DefaultError, TCodeProps>({
+    mutationKey: [`${registrationPath}/code`],
+    mutationFn: async (request) => {
+      const headers = new Headers(saturateHeaders(request.options?.headers));
+      const authorization = headers.get("Authorization");
+      const send = () =>
+        api.authenticationEmailAndPasswordRegistrationCode({
+          ...request,
+          options: { ...request.options, headers: Object.fromEntries(headers) },
+          host: clientHost,
+          onUnauthorized: () => undefined,
+        });
+
+      try {
+        return await send();
+      } catch (error) {
+        if (
+          !authorization ||
+          request.data.purpose === "add-password" ||
+          request.data.previousChallengeId ||
+          !(error instanceof Error) ||
+          !("status" in error) ||
+          error.status !== 401 ||
+          !rejectedVisitorSession.test(error.message)
+        ) {
+          throw error;
+        }
+
+        request.onUnauthorized?.();
+        clearRejectedAccessToken(authorization);
+        headers.delete("Authorization");
+        return send();
+      }
     },
-    ...props?.reactQueryOptions,
+    ...props.reactQueryOptions,
   });
 }

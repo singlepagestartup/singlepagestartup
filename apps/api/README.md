@@ -99,10 +99,18 @@ list explicitly.
 ## Creating an administrator
 
 Run `./apps/api/create_rbac_subject.sh`. It uses the API URL, operator key,
-email and password from `apps/api/.env`. After assigning the role, it signs
-in and verifies the subject and its role. A timeout at this last step does
-not undo the assignment. Sign in with the same account and open the admin
-panel to check access.
+email and password from `apps/api/.env`. For a new administrator, set
+`RBAC_SUBJECT_IDENTITY_EMAIL` to a mailbox you can access, configure Amazon SES
+delivery and run the script in a terminal. The script requests a registration
+code. Enter the six digits when prompted. The terminal hides the input.
+
+For unattended runs, configure an account that has already completed
+registration. This also applies when `SCENARIO_ENSURE_SUBJECT=1` runs the
+script from a scenario without a terminal. The script signs in using the
+configured password, checks that the signed-in Subject owns the Identity,
+then adds the `admin` role. It signs in again and verifies the role after the
+assignment. Running it again with the same account reuses the Subject and its
+existing role link.
 
 The script makes up to three attempts for transient connection failures.
 It retries a write only when the connection failed before it could send the

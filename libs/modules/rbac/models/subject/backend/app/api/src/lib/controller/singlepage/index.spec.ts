@@ -7,6 +7,8 @@
  */
 
 import { OPEN_ROUTER_ASSISTANT_MODEL } from "@sps/shared-utils";
+import { Provider as StoreProvider } from "@sps/providers-kv";
+import { HTTPException } from "hono/http-exception";
 
 const mockChatModels = jest.fn();
 const mockSubjectsToSocialModuleProfilesFind = jest.fn();
@@ -26,6 +28,9 @@ jest.mock("@sps/shared-utils", () => {
     ...actual,
     RBAC_JWT_SECRET: "test-jwt-secret",
     RBAC_SECRET_KEY: "test-rbac-secret-key",
+    RBAC_RATE_LIMIT_ENABLED: true,
+    RBAC_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_ADDRESS: 2,
+    RBAC_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_ACCOUNT: 2,
   };
 });
 
@@ -88,6 +93,91 @@ async function requestCatalog(subjectId?: string) {
     headers: await createHeaders(subjectId),
   });
 }
+
+it("keeps separate registration address and normalized account budgets for requesting and verifying a code", async () => {
+  const counters = new Map<string, number>();
+  const store = {
+    incr: async ({ prefix, key }: { prefix: string; key: string }) => {
+      const location = `${prefix}:${key}`;
+      const count = (counters.get(location) ?? 0) + 1;
+      counters.set(location, count);
+      return count;
+    },
+    get: async () => null,
+  };
+  const provider = jest.mocked(StoreProvider);
+  const clock = jest.spyOn(Date, "now").mockReturnValue(120_000);
+  provider.mockImplementation(() => store as unknown as StoreProvider);
+  try {
+    const challengeId = "18fac5b2-a0db-49f7-98db-924d7482ab65";
+    const issue = jest.fn().mockResolvedValue({
+      challengeId,
+      expiresInSeconds: 600,
+      retryAfterSeconds: 60,
+    });
+    const verify = jest
+      .fn()
+      .mockResolvedValue({ jwt: "access", refresh: "refresh" });
+    const app = createApp({
+      authenticationEmailAndPasswordRegistrationCode: issue,
+      authenticationLoginAndPassowrd: verify,
+    });
+    app.onError((error, c) => {
+      if (error instanceof HTTPException) {
+        return c.text(error.message, error.status);
+      }
+      throw error;
+    });
+
+    function register(stage: "" | "/code", address: string, login: string) {
+      const body = new FormData();
+      body.set(
+        "data",
+        JSON.stringify({
+          login,
+          challengeId,
+          code: "031502",
+          password: "example-password",
+        }),
+      );
+      return app.request(
+        `/authentication/email-and-password/registration${stage}`,
+        { method: "POST", body },
+        { requestIP: () => ({ address }) },
+      );
+    }
+
+    const email = "owner@example.com";
+    expect((await register("/code", "203.0.113.1", email)).status).toBe(202);
+    expect(
+      (await register("/code", "203.0.113.2", ` ${email.toUpperCase()} `))
+        .status,
+    ).toBe(202);
+    const accountLimited = await register("/code", "203.0.113.3", email);
+    expect(accountLimited.status).toBe(429);
+    expect(Number(accountLimited.headers.get("retry-after"))).toBeGreaterThan(
+      0,
+    );
+    expect((await register("", "203.0.113.1", email)).status).toBe(201);
+
+    const address = "203.0.113.4";
+    expect((await register("", address, "another@example.com")).status).toBe(
+      201,
+    );
+    expect((await register("", address, "third@example.com")).status).toBe(201);
+    const addressLimited = await register("", address, "fourth@example.com");
+    expect(addressLimited.status).toBe(429);
+    expect(addressLimited.headers.get("cache-control")).toBe("no-store");
+    expect(
+      (await register("/code", address, "fourth@example.com")).status,
+    ).toBe(202);
+    expect(issue).toHaveBeenCalledTimes(3);
+    expect(verify).toHaveBeenCalledTimes(3);
+  } finally {
+    provider.mockReset();
+    clock.mockRestore();
+  }
+});
 
 it("runs publication deletion only for the authenticated Subject in the path", async () => {
   const subjectId = "953d7800-7492-42fa-96b2-0cdf07729bdf";

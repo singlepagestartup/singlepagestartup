@@ -30,6 +30,12 @@ Notifications store delivery metadata for messages sent to users.
 
 ## Delivery, retries and provider limits
 
+`sendVerificationCode` sends the six digits directly through SES. The optional
+`purpose` selects the registration or add-password message. Omitting it keeps
+the change-of-address message. The method waits for an SES message ID and
+does not save the message as a Notification. A delivery error cancels the
+pending registration challenge. Only the RBAC service can activate it.
+
 All Notification Telegram sends use the shared Telegram transport. It also covers
 message edits/deletes, Telegram service replies and best-effort server error
 alerts. Email delivery, including verification codes, uses the shared SES transport.

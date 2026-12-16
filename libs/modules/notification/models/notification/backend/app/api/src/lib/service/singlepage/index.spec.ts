@@ -14,9 +14,13 @@ const mockTelegramSendDocument = jest.fn();
 const mockTelegramSendMessage = jest.fn();
 const mockTelegramEditMessageCaption = jest.fn();
 const mockTelegramEditMessageText = jest.fn();
+const mockSesSendEmail = jest.fn();
 
 jest.mock("@sps/shared-third-parties", () => ({
   ...jest.requireActual("@sps/shared-third-parties"),
+  AWS: function () {
+    return { ses: { sendEmail: mockSesSendEmail } };
+  },
   TelegramBot: function (...args: unknown[]) {
     return new (jest.requireMock("grammy").Bot)(...args);
   },
@@ -36,6 +40,7 @@ jest.mock("grammy", () => ({
 
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
+  AWS_SES_FROM_EMAIL: "auth@example.com",
   RBAC_SECRET_KEY: "test-rbac-secret",
   TELEGRAM_SERVICE_BOT_TOKEN: "test-telegram-token",
 }));
@@ -88,6 +93,50 @@ function createService(overrides: Record<string, jest.Mock> = {}) {
     ...overrides,
   }) as Service & Record<string, jest.Mock>;
 }
+
+describe("Given a verification code for an email address", () => {
+  beforeEach(() => {
+    mockSesSendEmail.mockReset();
+    mockSesSendEmail.mockResolvedValue({ MessageId: "accepted" });
+  });
+
+  it.each([
+    [undefined, "Confirm your email change"],
+    ["registration", "Confirm your email to create your account"],
+    ["add-password", "Confirm your email to add a password"],
+  ] as const)(
+    "sends the code with the subject for %s",
+    async (purpose, subject) => {
+      const service = createService();
+      await expect(
+        service.sendVerificationCode({
+          email: "reader@example.com",
+          code: "123456",
+          purpose,
+        }),
+      ).resolves.toEqual({ sent: true });
+      expect(mockSesSendEmail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: "auth@example.com",
+          to: "reader@example.com",
+          subject,
+          html: expect.stringContaining("<strong>123456</strong>"),
+        }),
+      );
+    },
+  );
+
+  it("reports failure when SES does not accept the message", async () => {
+    mockSesSendEmail.mockResolvedValue({});
+    await expect(
+      createService().sendVerificationCode({
+        email: "reader@example.com",
+        code: "123456",
+        purpose: "registration",
+      }),
+    ).rejects.toThrow("could not be sent");
+  });
+});
 
 describe("notification send service", () => {
   it("keeps a waiting in-app notice out of immediate and provider delivery", async () => {

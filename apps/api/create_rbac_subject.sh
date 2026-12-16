@@ -1,6 +1,7 @@
 #!/bin/bash
 
 set -euo pipefail
+set +x
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SCRIPT_DIR/../../tools/deployer/get_env.sh"
@@ -71,6 +72,18 @@ request() {
     local method="$1"
     local path="$2"
     shift 2
+    request_with_form "$method" "$path" "" "$@"
+}
+
+request_with_form() {
+    local method="$1"
+    local path="$2"
+    local form_data="$3"
+    shift 3
+
+    if [ -n "$form_data" ]; then
+        set -- --form 'data=<-' "$@"
+    fi
 
     local response_file metrics bytes_sent transfer_ready_at curl_status
     local attempt=1
@@ -85,7 +98,7 @@ request() {
             -w "%{http_code} %{size_request} %{time_pretransfer}" \
             -X "$method" \
             "$API_URL$path" \
-            "$@"); then
+            "$@" <<< "$form_data"); then
             HTTP_CODE="${metrics%% *}"
             RESPONSE_BODY="$(cat "$response_file")"
             rm -f "$response_file"
@@ -142,9 +155,6 @@ require_success() {
     fi
 
     echo "Error: $context failed with HTTP code $HTTP_CODE" >&2
-    if [ -n "$RESPONSE_BODY" ]; then
-        echo "Response: $RESPONSE_BODY" >&2
-    fi
     exit 1
 }
 
@@ -158,18 +168,16 @@ json_contains() {
 }
 
 auth_payload() {
-    jq -n -c \
+    printf '%s' "$RBAC_SUBJECT_IDENTITY_PASSWORD" | jq -Rsc \
       --arg login "$RBAC_SUBJECT_IDENTITY_EMAIL" \
-      --arg password "$RBAC_SUBJECT_IDENTITY_PASSWORD" \
-      '{ login: $login, password: $password }'
+      '{ login: $login, password: . }'
 }
 
 authenticate_subject() {
     local payload
     payload="$(auth_payload)"
 
-    request "POST" "/api/rbac/subjects/authentication/email-and-password/authentication" \
-      --form-string "data=$payload"
+    request_with_form "POST" "/api/rbac/subjects/authentication/email-and-password/authentication" "$payload"
 
     AUTH_RESPONSE_BODY="$RESPONSE_BODY"
     AUTH_JWT_TOKEN=""
@@ -183,7 +191,6 @@ authenticate_subject() {
 
     if [ -z "$AUTH_JWT_TOKEN" ]; then
         echo "Error: Could not extract JWT token after authentication" >&2
-        echo "Auth Response: $AUTH_RESPONSE_BODY" >&2
         exit 1
     fi
 
@@ -192,11 +199,12 @@ authenticate_subject() {
       -H "Cache-Control: no-store"
     require_success "Fetching authenticated subject"
 
-    AUTH_SUBJECT_ID="$(printf "%s" "$RESPONSE_BODY" | jq -r '.data.id // empty')"
+    AUTH_SUBJECT_ID="$(printf "%s" "$RESPONSE_BODY" | jq -r '
+      .data | select(.authenticated == true) | .id // empty
+    ')"
 
     if [ -z "$AUTH_SUBJECT_ID" ]; then
         echo "Error: Could not extract subject ID after authentication" >&2
-        echo "ME Response: $RESPONSE_BODY" >&2
         exit 1
     fi
 
@@ -214,7 +222,6 @@ load_admin_role() {
 
     if [ -z "$ADMIN_ROLE_ID" ]; then
         echo "Error: Could not find admin role ID" >&2
-        echo "Roles response: $RESPONSE_BODY" >&2
         exit 1
     fi
 
@@ -223,7 +230,9 @@ load_admin_role() {
 
 load_identity() {
     local email
-    email="$(printf "%s" "$RBAC_SUBJECT_IDENTITY_EMAIL" | tr '[:upper:]' '[:lower:]')"
+    email="$(jq -nr --arg email "$RBAC_SUBJECT_IDENTITY_EMAIL" '
+      $email | gsub("^\\s+|\\s+$"; "") | ascii_downcase
+    ')"
 
     secret_request "GET" "/api/rbac/identities"
     require_success "Fetching RBAC identities"
@@ -268,7 +277,6 @@ create_subject_for_identity() {
 
     if [ -z "$SUBJECT_ID" ]; then
         echo "Error: Could not extract created subject ID" >&2
-        echo "Subject response: $RESPONSE_BODY" >&2
         exit 1
     fi
 
@@ -294,41 +302,82 @@ load_subject_for_identity() {
     ')"
 }
 
+read_registration_code() (
+    tty_mode="$(stty -g)" || exit 1
+    trap 'stty "$tty_mode"' EXIT
+    trap 'exit 1' HUP INT TERM
+    stty -echo || exit 1
+
+    printf 'Enter the six-digit registration code from your mailbox: ' >&2
+    if ! IFS= read -r code; then
+        printf '\n' >&2
+        exit 1
+    fi
+    printf '\n' >&2
+    printf '%s' "$code"
+)
+
 register_identity() {
-    echo "No existing identity found. Registering RBAC subject..."
+    if [ ! -t 0 ]; then
+        echo "Error: Creating the first administrator requires a terminal and access to the configured mailbox." >&2
+        echo "For unattended runs, configure an account that has already completed registration." >&2
+        exit 1
+    fi
 
-    local payload
-    payload="$(auth_payload)"
+    local path="/api/rbac/subjects/authentication/email-and-password/registration"
+    local payload challenge_id code
+    payload="$(jq -nc --arg login "$RBAC_SUBJECT_IDENTITY_EMAIL" '{ login: $login }')"
+    request_with_form "POST" "$path/code" "$payload"
+    if [ "$HTTP_CODE" != "202" ]; then
+        echo "Error: Could not send the administrator registration code (HTTP $HTTP_CODE). Check registration permissions and email delivery." >&2
+        exit 1
+    fi
 
-    request "POST" "/api/rbac/subjects/authentication/email-and-password/registration" \
-      --form-string "data=$payload"
+    if ! challenge_id="$(jq -er '.data.challengeId | strings | select(length > 0)' <<< "$RESPONSE_BODY")"; then
+        echo "Error: The registration code request returned no challenge ID." >&2
+        exit 1
+    fi
 
-    if is_success_code "$HTTP_CODE"; then
+    if ! code="$(read_registration_code)"; then
+        echo "Error: No registration code was entered." >&2
+        exit 1
+    fi
+    if [[ ! "$code" =~ ^[0-9]{6}$ ]]; then
+        echo "Error: The registration code must contain six digits." >&2
+        exit 1
+    fi
+
+    payload="$(printf '%s\0%s' "$RBAC_SUBJECT_IDENTITY_PASSWORD" "$code" | jq -Rsc \
+      --arg login "$RBAC_SUBJECT_IDENTITY_EMAIL" \
+      --arg challengeId "$challenge_id" '
+        split("\u0000") | { login: $login, challengeId: $challengeId, password: .[0], code: .[1] }
+      ')"
+    unset code
+    request_with_form "POST" "$path" "$payload"
+    unset payload
+
+    if [ "$HTTP_CODE" = "201" ]; then
         return 0
     fi
 
-    local registration_http_code
-    local registration_response_body
-    registration_http_code="$HTTP_CODE"
-    registration_response_body="$RESPONSE_BODY"
-
-    if json_contains "$RESPONSE_BODY" "Identity already exists"; then
-        echo "Identity appeared during registration. Reusing existing identity..."
-        return 0
-    fi
-
+    local registration_http_code="$HTTP_CODE"
     load_identity
 
     if [ -n "$IDENTITY_ID" ]; then
-        echo "Registration did not complete cleanly, but identity now exists. Repairing RBAC links..."
+        echo "The Identity now exists. Checking its owner by signing in..."
         return 0
     fi
 
     echo "Error: Registration failed with HTTP code $registration_http_code" >&2
-    if [ -n "$registration_response_body" ]; then
-        echo "Response: $registration_response_body" >&2
-    fi
     exit 1
+}
+
+verify_identity_owner() {
+    if [ -z "$SUBJECT_ID" ] || [ "$AUTH_SUBJECT_ID" != "$SUBJECT_ID" ]; then
+        echo "Error: The authenticated Subject does not own the configured Identity." >&2
+        exit 1
+    fi
+    echo "Authenticated subject ID: $SUBJECT_ID"
 }
 
 ensure_identity_and_subject() {
@@ -349,8 +398,7 @@ ensure_identity_and_subject() {
     load_subject_for_identity
 
     if authenticate_subject; then
-        SUBJECT_ID="$AUTH_SUBJECT_ID"
-        echo "Authenticated subject ID: $SUBJECT_ID"
+        verify_identity_owner
         return 0
     fi
 
@@ -360,8 +408,7 @@ ensure_identity_and_subject() {
         fi
 
         if authenticate_subject; then
-            SUBJECT_ID="$AUTH_SUBJECT_ID"
-            echo "Authenticated subject ID: $SUBJECT_ID"
+            verify_identity_owner
             return 0
         fi
     fi
@@ -369,9 +416,6 @@ ensure_identity_and_subject() {
     echo "Error: Existing identity could not authenticate with the provided password." >&2
     echo "The script will not create another login for this email." >&2
     echo "Auth HTTP code: $HTTP_CODE" >&2
-    if [ -n "$AUTH_RESPONSE_BODY" ]; then
-        echo "Auth Response: $AUTH_RESPONSE_BODY" >&2
-    fi
     exit 1
 }
 
@@ -393,27 +437,6 @@ ensure_admin_role_for_subject() {
         return 0
     fi
 
-    local existing_relation
-    existing_relation="$(printf "%s" "$RESPONSE_BODY" | jq -c \
-      --arg subjectId "$SUBJECT_ID" '
-      first(.data[]? | select(.subjectId == $subjectId)) // empty
-    ')"
-
-    if [ -n "$existing_relation" ]; then
-        local existing_relation_id
-        local updated_relation
-        existing_relation_id="$(printf "%s" "$existing_relation" | jq -r '.id')"
-        updated_relation="$(printf "%s" "$existing_relation" | jq -c \
-          --arg adminRoleId "$ADMIN_ROLE_ID" \
-          '.roleId = $adminRoleId')"
-
-        echo "Updating existing subject-to-role relation to admin: $existing_relation_id"
-        secret_request "PATCH" "/api/rbac/subjects-to-roles/$existing_relation_id" \
-          --form-string "data=$updated_relation"
-        require_success "Updating subject-to-role relation"
-        return 0
-    fi
-
     local relation_payload
     relation_payload="$(jq -n -c \
       --arg subjectId "$SUBJECT_ID" \
@@ -431,9 +454,6 @@ verify_final_state() {
 
     if ! authenticate_subject; then
         echo "Error: Final authentication failed with HTTP code $HTTP_CODE" >&2
-        if [ -n "$AUTH_RESPONSE_BODY" ]; then
-            echo "Auth Response: $AUTH_RESPONSE_BODY" >&2
-        fi
         exit 1
     fi
 

@@ -14,3 +14,10 @@ const meta = {
 } satisfies Meta<typeof Component>;
 export default meta;
 export const Default: StoryObj<typeof meta> = {};
+
+export const ExistingPasswordAccount: StoryObj<typeof meta> = {
+  args: { recovery: { method: "password", email: "alex@example.com" } },
+};
+export const ExistingGoogleAccount: StoryObj<typeof meta> = {
+  args: { recovery: { method: "google", email: "alex@gmail.com" } },
+};

@@ -56,8 +56,7 @@ export function action(props: IProps) {
       globalActionsStore.getState().addAction({
         type: "mutation",
         name: `${route}/authentication/oauth/start`,
-        props: this,
-        result: data,
+        props: {},
         timestamp: Date.now(),
         requestId: createId(),
       });

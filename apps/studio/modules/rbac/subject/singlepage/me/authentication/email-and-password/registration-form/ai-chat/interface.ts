@@ -1,3 +1,5 @@
+import type { IRegistrationPreview } from "../default/interface";
+
 export const variant =
   "me-authentication-email-and-password-registration-form-ai-chat";
 
@@ -11,6 +13,7 @@ export interface IRegisterCopy {
 export interface IRegisterProps {
   variant?: "me-authentication-email-and-password-registration-form-ai-chat";
   copy?: IRegisterCopy;
+  preview?: IRegistrationPreview;
 }
 
 export interface IRegisterErrors {

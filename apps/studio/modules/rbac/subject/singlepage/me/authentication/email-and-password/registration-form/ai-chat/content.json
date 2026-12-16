@@ -1,27 +1,49 @@
 {
   "title": "Создать аккаунт",
-  "description": [
-    "После входа вы сможете открыть счёт для оплаты услуг."
-  ],
+  "description": ["Отправим код подтверждения на вашу электронную почту."],
   "successDescription": [
     "Перейдите в чат проекта и добавьте заметки, файлы и изображения."
   ],
   "labels": {
+    "demo-note": "В предпросмотре используется пример кода.",
     "email-label": "Электронная почта",
     "email-placeholder": "you@example.com",
+    "send-label": "Отправить код подтверждения",
+    "sending-label": "Отправляем код…",
+    "change-email-label": "Изменить адрес",
+    "confirmation-title": "Проверьте почту",
+    "sent-to-label": "Мы отправили код на адрес",
+    "code-label": "Код подтверждения",
+    "code-hint": "В предпросмотре введите код {code}.",
+    "resend-label": "Отправить новый код",
+    "resend-wait-label": "Новый код можно отправить через {seconds} с",
     "password-label": "Пароль",
+    "password-placeholder": "Не менее 8 символов",
     "repeat-password-label": "Повторите пароль",
-    "terms-label": "Как обрабатываются и хранятся материалы",
-    "terms-href": "/ai-chat/social/profiles/create#how-your-materials-are-processed-and-stored",
+    "show-password-label": "Показать",
+    "hide-password-label": "Скрыть",
+    "terms-label": "условия использования",
+    "privacy-label": "политику конфиденциальности",
+    "terms-href": "/terms",
+    "privacy-href": "/privacy",
+    "agreement-label": "Я принимаю",
+    "terms-join-label": "и",
     "submit": "Создать аккаунт",
+    "verifying-label": "Проверяем код…",
     "sign-in-label": "Войти",
     "sign-in-href": "/rbac/subject/authentication/email-and-password",
     "existing-account": "Уже есть аккаунт?",
     "continue-label": "Открыть чат проекта",
     "continue-href": "/ai-chat/social/profiles/create",
     "email-error": "Введите корректный адрес электронной почты.",
-    "password-error": "Введите пароль.",
+    "incomplete-code": "Введите шестизначный код.",
+    "wrong-code": "Код неверный. Запросите новый код.",
+    "expired-code": "Срок действия кода истёк. Запросите новый код.",
+    "delivery-error": "Не удалось отправить код. Попробуйте ещё раз.",
+    "rate-limited": "Слишком много запросов. Подождите перед повторной отправкой.",
+    "password-error": "Введите не менее 8 символов.",
     "repeat-password-error": "Введите одинаковый пароль в оба поля.",
-    "success-message": "Аккаунт готов."
+    "agreement-error": "Примите условия, чтобы создать аккаунт.",
+    "success-message": "Аккаунт готов"
   }
 }

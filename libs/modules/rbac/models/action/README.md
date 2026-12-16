@@ -26,6 +26,13 @@ Typical RBAC usages:
 
 Common payload types in authentication flows:
 
+- `password-registration-code` reserves a send before email delivery. The
+  server hashes the code with the stored Action ID and verification context.
+  The first matching attempt removes both verification hashes. The resend
+  key remains until the expired row is cleaned up.
+- `email-change-code` confirms the current or replacement address.
+  `email-change-current-verified` permits a single address change or Google
+  link for the same owner. Neither operation creates a session on its own.
 - `oauth-state`: provider/start-flow state before callback.
 - `oauth-exchange`: one-time exchange code mapped to `subjectId` after callback.
 

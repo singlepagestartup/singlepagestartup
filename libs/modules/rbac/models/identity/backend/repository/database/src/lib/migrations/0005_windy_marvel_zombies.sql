@@ -1,0 +1,1 @@
+ALTER TABLE "sps_rc_identity" ADD COLUMN "email_verified_at" timestamp with time zone;

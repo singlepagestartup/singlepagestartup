@@ -1,5 +1,7 @@
 import { IRepository } from "@sps/shared-backend-api";
-import { isUniqueConstraintError as isSharedUniqueConstraintError } from "@sps/backend-utils";
+import type { Service as SubjectService } from "../../index";
+import { Service as GoogleAccount } from "../../../startup/authentication/oauth/google-account";
+import type { IGoogleProfile, ILinkProof } from "./google-account";
 import {
   API_SERVICE_URL,
   NEXT_PUBLIC_HOST_SERVICE_URL,
@@ -18,12 +20,6 @@ import {
 } from "./utils";
 import { api as rbacActionApi } from "@sps/rbac/models/action/sdk/server";
 import { api as rbacSubjectsToActionsApi } from "@sps/rbac/relations/subjects-to-actions/sdk/server";
-import { api as rbacSubjectApi } from "@sps/rbac/models/subject/sdk/server";
-import { api as rbacIdentityApi } from "@sps/rbac/models/identity/sdk/server";
-import { api as rbacSubjectsToIdentitiesApi } from "@sps/rbac/relations/subjects-to-identities/sdk/server";
-import { api as rbacRoleApi } from "@sps/rbac/models/role/sdk/server";
-import { api as rbacSubjectsToRolesApi } from "@sps/rbac/relations/subjects-to-roles/sdk/server";
-
 type TOAuthFlow = "signin" | "link";
 
 type TOAuthStatePayload = {
@@ -32,16 +28,10 @@ type TOAuthStatePayload = {
     provider?: string;
     flow?: TOAuthFlow;
     sourceSubjectId?: string | null;
+    linkProof?: ILinkProof;
     redirectTo?: string;
     consumedAt?: string | null;
   };
-};
-
-type TGoogleProfile = {
-  providerAccountId: string;
-  email?: string;
-  emailVerified: boolean;
-  name?: string;
 };
 
 export type IExecuteProps = {
@@ -69,7 +59,10 @@ export type IResult = {
 export class Service {
   repository: IRepository;
 
-  constructor(repository: IRepository) {
+  constructor(
+    repository: IRepository,
+    private readonly owner?: SubjectService,
+  ) {
     this.repository = repository;
   }
 
@@ -168,94 +161,41 @@ export class Service {
       return this.errorResult("oauth_link_requires_subject", redirectPath);
     }
 
-    let providerIdentity = await this.findProviderIdentity({
-      provider: "oauth_google",
-      account: profile.providerAccountId,
-      email: profile.email,
-    });
-
-    let existingProviderIdentitySubjectId;
-    if (providerIdentity) {
-      existingProviderIdentitySubjectId = await this.findSubjectIdByIdentityId(
-        providerIdentity.id,
+    if (!this.owner) {
+      throw new Error(
+        "Configuration error. Google sign-in requires the Subject service",
       );
-    } else {
-      existingProviderIdentitySubjectId = undefined;
     }
-
-    let targetSubjectId: string | undefined = undefined;
-    let matchedEmailPasswordSubjectId: string | undefined = undefined;
-    let targetSubjectOrigin: "oauth" | "email_and_password" | "source" | "new" =
-      "new";
-
-    if (existingProviderIdentitySubjectId) {
-      targetSubjectId = existingProviderIdentitySubjectId;
-      targetSubjectOrigin = "oauth";
-    }
-
-    if (!targetSubjectId && profile.email && profile.emailVerified) {
-      const emailAndPasswordIdentity = await this.findIdentity({
-        provider: "email_and_password",
-        email: profile.email.toLowerCase(),
+    const accounts = new GoogleAccount(this.owner);
+    let target: Awaited<ReturnType<GoogleAccount["resolve"]>>;
+    try {
+      target = await accounts.resolve(profile, {
+        flow,
+        sourceSubjectId,
+        linkProof: oauthPayload.linkProof,
       });
-
-      if (emailAndPasswordIdentity) {
-        matchedEmailPasswordSubjectId = await this.findSubjectIdByIdentityId(
-          emailAndPasswordIdentity.id,
-        );
-        if (matchedEmailPasswordSubjectId) {
-          targetSubjectId = matchedEmailPasswordSubjectId;
-          targetSubjectOrigin = "email_and_password";
-        }
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message.startsWith("Conflict error.")
+      ) {
+        return this.errorResult("oauth_existing_account", redirectPath);
       }
+      throw error;
     }
-
-    if (!targetSubjectId && sourceSubjectId) {
-      targetSubjectId = sourceSubjectId;
-      targetSubjectOrigin = "source";
+    if ("error" in target) {
+      return this.errorResult(target.error, redirectPath);
     }
-
-    if (!targetSubjectId) {
-      targetSubjectId = await this.createFromProfile(profile);
-      targetSubjectOrigin = "new";
-    }
-
-    if (!targetSubjectId) {
-      return this.errorResult("oauth_target_subject_not_found", redirectPath);
-    }
-
-    if (!providerIdentity) {
-      providerIdentity = await this.createOauthGoogleIdentity(profile);
-    }
-
-    let providerIdentitySubjects =
-      (await this.findIdentitySubjects({
-        identityId: providerIdentity.id,
-      })) || [];
-
-    if (!providerIdentitySubjects?.length) {
-      await this.linkIdentityToSubject({
-        subjectId: targetSubjectId,
-        identityId: providerIdentity.id,
-      });
-      providerIdentitySubjects =
-        (await this.findIdentitySubjects({
-          identityId: providerIdentity.id,
-        })) || [];
-    }
-
-    if (providerIdentitySubjects?.[0]?.subjectId !== targetSubjectId) {
-      // Existing OAuth link has priority; authenticate into already linked subject.
-      targetSubjectId = providerIdentitySubjects[0].subjectId;
-    }
-
-    const shouldAssignDefaultRoles =
-      flow === "signin" && targetSubjectOrigin === "new";
-
-    if (shouldAssignDefaultRoles) {
-      await this.assignRegistrationRolesIfMissing({
-        subjectId: targetSubjectId,
-      });
+    const targetSubjectId = target.subjectId;
+    if (flow === "link") {
+      // Linking changes the owner's methods. It must not issue a session to the callback browser.
+      return {
+        redirectPath,
+        redirectUrl: this.buildHostRedirectUrl({
+          path: redirectPath,
+          params: { oauthLinked: props.provider },
+        }),
+      };
     }
 
     const exchangeAction = await rbacActionApi.create({
@@ -308,404 +248,9 @@ export class Service {
     };
   }
 
-  protected async createFromProfile(profile: TGoogleProfile) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC_SECRET_KEY not set");
-    }
-
-    const subject = await rbacSubjectApi.create({
-      data: {
-        name: (
-          profile.email ||
-          profile.name ||
-          profile.providerAccountId
-        ).toLowerCase(),
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-        },
-      },
-    });
-
-    return subject.id;
-  }
-
-  protected async findIdentity(props: {
-    provider: string;
-    account?: string;
-    email?: string;
-  }) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC_SECRET_KEY not set");
-    }
-
-    const filters = [
-      {
-        column: "provider",
-        method: "eq",
-        value: props.provider,
-      },
-    ];
-
-    if (props.account) {
-      filters.push({
-        column: "account",
-        method: "eq",
-        value: props.account,
-      });
-    }
-
-    if (props.email) {
-      filters.push({
-        column: "email",
-        method: "eq",
-        value: props.email,
-      });
-    }
-
-    const identities = await rbacIdentityApi.find({
-      params: {
-        filters: {
-          and: filters,
-        },
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          "Cache-Control": "no-store",
-        },
-      },
-    });
-
-    if (!identities?.length) {
-      return undefined;
-    }
-
-    if (identities.length > 1) {
-      throw new Error("Validation error. Multiple identities found");
-    }
-
-    return identities[0];
-  }
-
-  protected async findProviderIdentity(props: {
-    provider: string;
-    account: string;
-    email?: string;
-  }) {
-    // Primary key for OAuth identity matching.
-    const byAccount = await this.findIdentities({
-      provider: props.provider,
-      account: props.account,
-    });
-
-    const accountIdentity = await this.pickOauthIdentity(byAccount);
-
-    if (accountIdentity) {
-      return accountIdentity;
-    }
-
-    if (!props.email) {
-      return undefined;
-    }
-
-    // Backward compatibility: some records may exist only with OAuth email.
-    const byEmail = await this.findIdentities({
-      provider: props.provider,
-      email: props.email.toLowerCase(),
-    });
-
-    const emailIdentity = await this.pickOauthIdentity(byEmail);
-
-    if (!emailIdentity) {
-      return undefined;
-    }
-
-    if (!emailIdentity.account || emailIdentity.account !== props.account) {
-      try {
-        if (!RBAC_SECRET_KEY) {
-          throw new Error("Configuration error. RBAC_SECRET_KEY not set");
-        }
-
-        const updated = await rbacIdentityApi.update({
-          id: emailIdentity.id,
-          data: {
-            ...emailIdentity,
-            account: props.account,
-          },
-          options: {
-            headers: {
-              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            },
-          },
-        });
-
-        return updated;
-      } catch (error) {
-        return emailIdentity;
-      }
-    }
-
-    return emailIdentity;
-  }
-
-  protected async pickOauthIdentity(identities: any[] = []) {
-    if (!identities?.length) {
-      return undefined;
-    }
-
-    if (identities.length === 1) {
-      return identities[0];
-    }
-
-    for (const identity of identities) {
-      const subjectId = await this.findSubjectIdByIdentityId(identity.id).catch(
-        () => undefined,
-      );
-      if (subjectId) {
-        return identity;
-      }
-    }
-
-    return identities[0];
-  }
-
-  protected async findIdentities(props: {
-    provider: string;
-    account?: string;
-    email?: string;
-  }) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC_SECRET_KEY not set");
-    }
-
-    const filters = [
-      {
-        column: "provider",
-        method: "eq",
-        value: props.provider,
-      },
-    ];
-
-    if (props.account) {
-      filters.push({
-        column: "account",
-        method: "eq",
-        value: props.account,
-      });
-    }
-
-    if (props.email) {
-      filters.push({
-        column: "email",
-        method: "eq",
-        value: props.email,
-      });
-    }
-
-    return rbacIdentityApi.find({
-      params: {
-        filters: {
-          and: filters,
-        },
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          "Cache-Control": "no-store",
-        },
-      },
-    });
-  }
-
-  protected async findSubjectIdByIdentityId(identityId: string) {
-    const links = await this.findIdentitySubjects({
-      identityId,
-    });
-
-    if (!links?.length) {
-      return undefined;
-    }
-
-    if (links.length > 1) {
-      throw new Error("Validation error. Multiple subjects for identity");
-    }
-
-    return links[0].subjectId;
-  }
-
-  protected async findIdentitySubjects(props: { identityId: string }) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC_SECRET_KEY not set");
-    }
-
-    return rbacSubjectsToIdentitiesApi.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "identityId",
-              method: "eq",
-              value: props.identityId,
-            },
-          ],
-        },
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          "Cache-Control": "no-store",
-        },
-      },
-    });
-  }
-
-  protected async createOauthGoogleIdentity(profile: TGoogleProfile) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC_SECRET_KEY not set");
-    }
-
-    try {
-      return await rbacIdentityApi.create({
-        data: {
-          provider: "oauth_google",
-          account: profile.providerAccountId,
-          email: profile.email?.toLowerCase(),
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
-      });
-    } catch (error) {
-      if (!this.isUniqueConstraintError(error)) {
-        throw error;
-      }
-
-      const existingIdentity = await this.findIdentity({
-        provider: "oauth_google",
-        account: profile.providerAccountId,
-      });
-
-      if (!existingIdentity) {
-        throw error;
-      }
-
-      return existingIdentity;
-    }
-  }
-
-  protected async linkIdentityToSubject(props: {
-    subjectId: string;
-    identityId: string;
-  }) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC_SECRET_KEY not set");
-    }
-
-    try {
-      await rbacSubjectsToIdentitiesApi.create({
-        data: {
-          subjectId: props.subjectId,
-          identityId: props.identityId,
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
-      });
-    } catch (error) {
-      if (!this.isUniqueConstraintError(error)) {
-        throw error;
-      }
-    }
-  }
-
-  protected isUniqueConstraintError(error: unknown) {
-    return isSharedUniqueConstraintError(error);
-  }
-
-  protected async assignRegistrationRolesIfMissing(props: {
-    subjectId: string;
-  }) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC_SECRET_KEY not set");
-    }
-
-    const [roles, subjectsToRoles] = await Promise.all([
-      rbacRoleApi.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "availableOnRegistration",
-                method: "eq",
-                value: "true",
-              },
-            ],
-          },
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            "Cache-Control": "no-store",
-          },
-        },
-      }),
-      rbacSubjectsToRolesApi.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "subjectId",
-                method: "eq",
-                value: props.subjectId,
-              },
-            ],
-          },
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            "Cache-Control": "no-store",
-          },
-        },
-      }),
-    ]);
-
-    if (!roles?.length) {
-      return;
-    }
-
-    const existingRoleIds = new Set(
-      (subjectsToRoles || []).map((subjectToRole) => subjectToRole.roleId),
-    );
-
-    for (const role of roles) {
-      if (existingRoleIds.has(role.id)) {
-        continue;
-      }
-
-      await rbacSubjectsToRolesApi.create({
-        data: {
-          subjectId: props.subjectId,
-          roleId: role.id,
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
-      });
-    }
-  }
-
   protected async getGoogleProfile(props: {
     code: string;
-  }): Promise<TGoogleProfile> {
+  }): Promise<IGoogleProfile> {
     if (!RBAC_OAUTH_GOOGLE_CLIENT_ID || !RBAC_OAUTH_GOOGLE_CLIENT_SECRET) {
       throw new Error(
         "Configuration error. Google OAuth credentials are not configured",
@@ -761,17 +306,22 @@ export class Service {
       sub?: string;
       email?: string;
       email_verified?: boolean;
+      hd?: string;
       name?: string;
     };
 
-    if (!profileJson.sub) {
+    if (typeof profileJson.sub !== "string" || !profileJson.sub.trim()) {
       throw new Error("Authentication error. OAuth profile account id missing");
     }
 
+    const email = profileJson.email?.trim().toLowerCase() || undefined;
+    const hosted =
+      email?.endsWith("@gmail.com") ||
+      (typeof profileJson.hd === "string" && !!profileJson.hd.trim());
     return {
       providerAccountId: profileJson.sub,
-      email: profileJson.email?.toLowerCase(),
-      emailVerified: Boolean(profileJson.email_verified),
+      email,
+      emailVerified: !!email && profileJson.email_verified === true && hosted,
       name: profileJson.name,
     };
   }

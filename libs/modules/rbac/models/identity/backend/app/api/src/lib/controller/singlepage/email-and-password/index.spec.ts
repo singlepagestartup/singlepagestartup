@@ -37,13 +37,13 @@ function createService(method: "emailAndPassowrd" | "changePassword") {
   } as any;
 }
 
-function createContext(props?: { privileged?: boolean }) {
+function createContext(props?: { privileged?: boolean; body?: object }) {
   return {
     header: jest.fn(),
     req: {
-      parseBody: jest
-        .fn()
-        .mockResolvedValue({ data: JSON.stringify({ login: "one" }) }),
+      parseBody: jest.fn().mockResolvedValue({
+        data: JSON.stringify(props?.body ?? { login: "one" }),
+      }),
       param: jest.fn().mockReturnValue("identity-1"),
     },
     get: jest.fn((key: string) =>
@@ -56,6 +56,23 @@ function createContext(props?: { privileged?: boolean }) {
 }
 
 describe("Given: an identity handler that builds its own response", () => {
+  it("refuses password registration before calling the Identity service", async () => {
+    const c = createContext({
+      body: {
+        type: "registration",
+        login: "one@example.com",
+        password: "password",
+      },
+    });
+    const service = createService("emailAndPassowrd");
+    const handler = new EmailAndPasswordHandler(service);
+
+    await expect(handler.execute(c, jest.fn())).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining("Request a registration code"),
+    });
+    expect(service.emailAndPassowrd).not.toHaveBeenCalled();
+  });
   /**
    * BDD Scenario
    * Given: a caller logs in over the public route.

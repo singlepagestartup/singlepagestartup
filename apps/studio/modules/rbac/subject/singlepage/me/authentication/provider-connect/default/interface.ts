@@ -4,6 +4,10 @@ export interface IProviderConnectProps {
   variant?: "me-authentication-provider-connect-default";
   provider?: string;
   account?: string;
+  access?: "ready" | "sign-in-required" | "conflict";
+  verifyGoogleEmail?: boolean;
+  signInHref?: string;
+  recoveryHref?: string;
   onComplete?: (account: string) => void;
   onCancel?: () => void;
 }

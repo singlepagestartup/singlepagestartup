@@ -3,22 +3,17 @@ import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/identity/backend/repository/database";
-import {
-  ADDRESS_VERIFYING_PROVIDERS,
-  RBAC_JWT_SECRET,
-  RBAC_SECRET_KEY,
-} from "@sps/shared-utils";
-import { api } from "@sps/rbac/models/identity/sdk/server";
+import { RBAC_JWT_SECRET, RBAC_SECRET_KEY } from "@sps/shared-utils";
 import bcrypt from "bcrypt";
 import { createHmac, randomBytes } from "node:crypto";
 import { IModel } from "@sps/rbac/models/identity/sdk/model";
-import { assertCredentialColumnsAreHashed } from "@sps/backend-utils";
+import { isBcryptHash, isBcryptSalt } from "@sps/backend-utils";
 
 import type { Repository } from "../../repository";
 
 export type IEmailAndPassword = {
   data: {
-    type: "login" | "registration";
+    type: "authentication" | "login" | "registration";
     login: string;
     password: string;
   };
@@ -31,6 +26,17 @@ export type IChangePassword = {
     newPassword: string;
   };
 };
+
+interface IPreparedPassword {
+  passwordHash: string;
+  salt: string;
+}
+
+interface IGoogleEmail {
+  account: string;
+  email?: string | null;
+  emailVerified: boolean;
+}
 
 /**
  * Salt for the bcrypt round a sign-in spends when no usable identity answers
@@ -65,7 +71,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.createOutbound(provider, secret);
   }
 
-  protected override insert(data: any) {
+  private assertGenericWrite(data: Partial<typeof Table.$inferInsert>) {
     if (
       data.usage === "outbound_api" ||
       data.provider === "openai" ||
@@ -75,45 +81,141 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         "Permission error. Set the provider key on the agent Subject",
       );
     }
-    assertCredentialColumnsAreHashed(data);
+    if (
+      ["password", "salt", "code", "emailVerifiedAt"].some((field) =>
+        Object.hasOwn(data, field),
+      )
+    ) {
+      throw new Error(
+        "Permission error. Use the Identity credential or verification operation",
+      );
+    }
+  }
+
+  protected override insert(data: Partial<typeof Table.$inferInsert>) {
+    this.assertGenericWrite(data);
     return super.insert(data);
   }
 
-  /**
-   * Rejects a credential column the generic update path would otherwise write
-   * verbatim (issue #270). The admin form posts the whole model back, so an
-   * edit that never touched the password field would still send one — empty
-   * once the output schema stopped returning it — and silently lock the account
-   * out. Registration, `changePassword`, reset-password and forgot-password all
-   * store bcrypt output, so they pass unchanged.
-   */
+  override async findOrCreate(props: {
+    data: Partial<typeof Table.$inferInsert>;
+  }) {
+    this.assertGenericWrite(props.data);
+    return super.findOrCreate(props);
+  }
+
   async update(props: {
     id: string;
-    data: (typeof Table)["$inferSelect"];
+    data: Partial<typeof Table.$inferSelect>;
   }): Promise<(typeof Table)["$inferSelect"] | null> {
-    if (
-      props.data.usage === "outbound_api" ||
-      props.data.provider === "openai" ||
-      props.data.provider === "openrouter"
-    ) {
-      throw new Error(
-        "Permission error. Set the provider key on the agent Subject",
-      );
-    }
-    assertCredentialColumnsAreHashed(props.data);
+    this.assertGenericWrite(props.data);
     const existing = await this.findById({ id: props.id });
     if (!existing) {
       return null;
     }
 
-    // A link sent to the previous address must not reset the new credentials.
     if (
-      Object.hasOwn(props.data, "email") ||
-      Object.hasOwn(props.data, "password")
+      props.data.provider === "email_and_password" &&
+      existing.provider !== "email_and_password"
     ) {
-      return super.update({ ...props, data: { ...props.data, code: null } });
+      throw new Error(
+        "Permission error. Use password registration for this Identity",
+      );
+    }
+
+    if (
+      props.data.email !== undefined ||
+      props.data.account !== undefined ||
+      props.data.provider !== undefined
+    ) {
+      return this.repository.updateIdentityBinding({
+        ...props,
+        expectedProvider: existing.provider,
+      });
     }
     return super.update(props);
+  }
+
+  emailIdentities({ email }: { email: string }) {
+    return this.repository.emailIdentities({
+      email: email.trim().toLowerCase(),
+    });
+  }
+
+  emailIdentityEvidence(props: { id: string }) {
+    return this.repository.emailIdentityEvidence(props);
+  }
+
+  async preparePasswordRegistration({
+    password,
+  }: {
+    password: string;
+  }): Promise<IPreparedPassword> {
+    const salt = await bcrypt.genSalt(10);
+    const passwordHash = await bcrypt.hash(password, salt);
+    return { passwordHash, salt };
+  }
+
+  async createVerifiedPasswordIdentity(
+    props: { email: string } & IPreparedPassword,
+  ): Promise<IModel> {
+    if (!isBcryptHash(props.passwordHash) || !isBcryptSalt(props.salt)) {
+      throw new Error("Validation error. Invalid password credential data");
+    }
+    return this.repository.createEmailIdentity({
+      data: {
+        provider: "email_and_password",
+        email: props.email.trim().toLowerCase(),
+        password: props.passwordHash,
+        salt: props.salt,
+      },
+      emailVerifiedAt: new Date(),
+    });
+  }
+
+  async verifyPasswordIdentityEmail(props: {
+    id: string;
+    currentEmail: string;
+    email: string;
+  }): Promise<IModel> {
+    const identity = await this.repository.setVerifiedPasswordEmail({
+      id: props.id,
+      currentEmail: props.currentEmail.trim().toLowerCase(),
+      email: props.email.trim().toLowerCase(),
+      verifiedAt: new Date(),
+    });
+    if (!identity) {
+      throw new Error(
+        "Conflict error. The Identity email changed during verification",
+      );
+    }
+    return identity;
+  }
+
+  createGoogleIdentity(props: IGoogleEmail): Promise<IModel> {
+    const email = props.email?.trim().toLowerCase() || null;
+    return this.repository.createEmailIdentity({
+      data: { provider: "oauth_google", account: props.account, email },
+      emailVerifiedAt: email && props.emailVerified ? new Date() : null,
+    });
+  }
+
+  async updateGoogleSignInIdentity(
+    props: IGoogleEmail & { id: string },
+  ): Promise<IModel> {
+    const email = props.email?.trim().toLowerCase() || null;
+    const identity = await this.repository.setGoogleSignInEmail({
+      id: props.id,
+      account: props.account,
+      email,
+      verifiedAt: email && props.emailVerified ? new Date() : null,
+    });
+    if (!identity) {
+      throw new Error(
+        "Conflict error. The Google account changed during sign-in",
+      );
+    }
+    return identity;
   }
 
   private passwordResetDigest(code: string): string {
@@ -127,6 +229,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   async issuePasswordResetCode(identity: { id: string; email: string }) {
+    const credential = await this.repository.passwordIdentity(
+      "id",
+      identity.id,
+    );
+    if (
+      !credential?.password ||
+      !credential.salt ||
+      !isBcryptHash(credential.password) ||
+      !isBcryptSalt(credential.salt)
+    ) {
+      return null;
+    }
     const expiresAt = Date.now() + PASSWORD_RESET_LIFETIME_MS;
     const code = `${expiresAt}.${randomBytes(32).toString("base64url")}`;
     const digest = this.passwordResetDigest(code);
@@ -138,6 +252,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         and: [
           { column: "email", method: "eq", value: identity.email },
           { column: "provider", method: "eq", value: "email_and_password" },
+          { column: "password", method: "eq", value: credential.password },
+          { column: "salt", method: "eq", value: credential.salt },
         ],
       },
     );
@@ -165,7 +281,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     }
 
     const identity = await this.repository.passwordResetIdentity(storedCode);
-    if (!identity) throw new Error(invalidCode);
+    if (
+      !identity?.password ||
+      !identity.salt ||
+      !isBcryptHash(identity.password) ||
+      !isBcryptSalt(identity.salt)
+    ) {
+      throw new Error(invalidCode);
+    }
 
     const salt = await bcrypt.genSalt(10);
     const password = await bcrypt.hash(props.password, salt);
@@ -182,6 +305,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
             value: new Date(Date.now() - PASSWORD_RESET_LIFETIME_MS),
           },
           { column: "provider", method: "eq", value: "email_and_password" },
+          { column: "password", method: "eq", value: identity.password },
+          { column: "salt", method: "eq", value: identity.salt },
         ],
       },
     );
@@ -202,98 +327,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     }
 
     if (props.data.type === "registration") {
-      const identities = await api.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "email",
-                method: "eq",
-                value: props.data.login.toLowerCase(),
-              },
-              {
-                column: "provider",
-                method: "eq",
-                value: "email_and_password",
-              },
-            ],
-          },
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            "Cache-Control": "no-store",
-          },
-        },
-      });
-
-      if (identities?.length) {
-        throw new Error("Conflict error. Identity already exists");
-      }
-
-      /**
-       * Interim guard for #280. Registration proves nothing about who controls
-       * the address, while the OAuth callback links accounts by one and trusts
-       * the provider's verification flag to do it, so whoever registers first
-       * can receive the owner's next provider sign-in.
-       *
-       * REPLACE THIS when #280 lands. Once registration confirms its own
-       * address with a mailed code, an address held elsewhere stops being a
-       * reason to refuse and becomes a reason to link, after both sides are
-       * proven; keeping this would then block a legitimate second identity.
-       */
-      const claimedElsewhere = await api.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "email",
-                method: "eq",
-                value: props.data.login.toLowerCase(),
-              },
-              {
-                column: "provider",
-                method: "inArray",
-                value: [...ADDRESS_VERIFYING_PROVIDERS],
-              },
-            ],
-          },
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            "Cache-Control": "no-store",
-          },
-        },
-      });
-
-      if (claimedElsewhere?.length) {
-        throw new Error(
-          "Validation error. This email is already used to sign in with " +
-            "another method. Sign in with that method instead.",
-        );
-      }
-
-      const salt = await bcrypt.genSalt(10);
-
-      const saltedPassword = await bcrypt.hash(props.data.password, salt);
-
-      const identity = await this.create({
-        data: {
-          email: props.data.login.toLowerCase(),
-          password: saltedPassword,
-          provider: "email_and_password",
-          salt,
-        },
-      });
-
-      const { password, salt: storedSalt, code, ...profile } = identity;
-      return profile;
+      throw new Error(
+        "Validation error. Request a registration code to create a password",
+      );
     }
 
     const identity = await this.repository.passwordIdentity(
       "email",
-      props.data.login.toLowerCase(),
+      props.data.login.trim().toLowerCase(),
     );
 
     /**
@@ -320,7 +361,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       );
     }
 
-    const { password, salt, code, ...profile } = identity;
+    const { password, salt, code, emailVerifiedAt, ...profile } = identity;
     return profile;
   }
 
@@ -341,7 +382,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       throw new Error("Not Found error. Identity not found");
     }
 
-    if (!identity.salt) {
+    if (
+      !identity.salt ||
+      !isBcryptSalt(identity.salt) ||
+      !isBcryptHash(identity.password)
+    ) {
       throw new Error("Not Found error. No salt found for this identity");
     }
 

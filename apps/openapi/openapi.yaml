@@ -190,6 +190,8 @@ paths:
     $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1authentication~1email-and-password~1authentication"
   /rbac/subjects/authentication/email-and-password/registration:
     $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1authentication~1email-and-password~1registration"
+  /rbac/subjects/authentication/email-and-password/registration/code:
+    $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1authentication~1email-and-password~1registration~1code"
   /rbac/subjects/authentication/email-and-password/forgot-password:
     $ref: "../../libs/modules/rbac/models/subject/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects~1authentication~1email-and-password~1forgot-password"
   /rbac/subjects/authentication/email-and-password/reset-password:

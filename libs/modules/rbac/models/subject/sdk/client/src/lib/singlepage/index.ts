@@ -125,8 +125,11 @@ import {
 } from "./authentication/email-and-password/authentication";
 import {
   action as authenticationEmailAndPasswordRegistration,
+  requestCode as authenticationEmailAndPasswordRegistrationCode,
   type IProps as IAuthenticationEmailAndPasswordRegistrationProps,
+  type ICodeProps as IAuthenticationEmailAndPasswordRegistrationCodeProps,
   type IResult as IAuthenticationEmailAndPasswordRegistrationResult,
+  type ICodeResult as IAuthenticationEmailAndPasswordRegistrationCodeResult,
 } from "./authentication/email-and-password/registration";
 import {
   action as authenticationRefresh,
@@ -137,6 +140,7 @@ export {
   AUTHENTICATION_STORAGE_EVENT,
   clearAuthenticationTokens,
   persistAuthenticationTokens,
+  readAuthenticationTokens,
 } from "./authentication/persist-authentication-tokens";
 import {
   action as authenticationEmailAndPasswordForgotPassword,
@@ -543,6 +547,7 @@ export type IProps = {
   IAuthenticationEthereumVirtualMachineNonceProps: IAuthenticationEthereumVirtualMachineNonceProps;
   IAuthenticationEmailAndPasswordAuthenticationProps: IAuthenticationEmailAndPasswordAuthenticationProps;
   IAuthenticationEmailAndPasswordRegistrationProps: IAuthenticationEmailAndPasswordRegistrationProps;
+  IAuthenticationEmailAndPasswordRegistrationCodeProps: IAuthenticationEmailAndPasswordRegistrationCodeProps;
   IAuthenticationIsAuthorizedProps: IAuthenticationIsAuthorizedProps;
   IAuthenticationRefreshProps: IAuthenticationRefreshProps;
   IAuthenticationEmailAndPasswordForgotPasswordProps: IAuthenticationEmailAndPasswordForgotPasswordProps;
@@ -641,6 +646,7 @@ export type IResult = {
   IAuthenticationEthereumVirtualMachineNonceResult: IAuthenticationEthereumVirtualMachineNonceResult;
   IAuthenticationEmailAndPasswordAuthenticationResult: IAuthenticationEmailAndPasswordAuthenticationResult;
   IAuthenticationEmailAndPasswordRegistrationResult: IAuthenticationEmailAndPasswordRegistrationResult;
+  IAuthenticationEmailAndPasswordRegistrationCodeResult: IAuthenticationEmailAndPasswordRegistrationCodeResult;
   IAuthenticationIsAuthorizedResult: IAuthenticationIsAuthorizedResult;
   IAuthenticationRefreshResult: IAuthenticationRefreshResult;
   IAuthenticationEmailAndPasswordForgotPasswordResult: IAuthenticationEmailAndPasswordForgotPasswordResult;
@@ -771,6 +777,7 @@ export const api = {
   authenticationEthereumVirtualMachineNonce,
   authenticationEmailAndPasswordAuthentication,
   authenticationEmailAndPasswordRegistration,
+  authenticationEmailAndPasswordRegistrationCode,
   authenticationIsAuthorized,
   authenticationRefresh,
   authenticationEmailAndPasswordForgotPassword,

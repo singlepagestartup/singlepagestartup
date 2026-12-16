@@ -719,12 +719,27 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "POST",
+        path: "/authentication/email-and-password/registration/code",
+        handler: this.authenticationEmailAndPasswordRegistrationCode,
+        middlewares: [
+          new RequestRateLimit().init({
+            name: "email-and-password-registration-code",
+            attemptsPerAddress: RBAC_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_ADDRESS,
+            attemptsPerAccount: RBAC_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_ACCOUNT,
+            accountField: "login",
+          }),
+        ],
+      },
+      {
+        method: "POST",
         path: "/authentication/email-and-password/registration",
         handler: this.authenticationEmailAndPasswordRegistraion,
         middlewares: [
           new RequestRateLimit().init({
             name: "email-and-password-registration",
             attemptsPerAddress: RBAC_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_ADDRESS,
+            attemptsPerAccount: RBAC_RATE_LIMIT_CREDENTIAL_ATTEMPTS_PER_ACCOUNT,
+            accountField: "login",
           }),
         ],
       },
@@ -1571,6 +1586,14 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
     return new AuthenticationEmailAndPasswordResetPassword(
       this.service,
     ).execute(c, next);
+  }
+
+  async authenticationEmailAndPasswordRegistrationCode(
+    c: Context,
+  ): Promise<Response> {
+    return new AuthenticationEmailAndPasswordRegistraion(
+      this.service,
+    ).requestCode(c);
   }
 
   async authenticationEmailAndPasswordRegistraion(

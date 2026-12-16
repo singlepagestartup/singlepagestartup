@@ -10,16 +10,10 @@ const mockActionFindById = jest.fn();
 const mockActionCreate = jest.fn();
 const mockActionConsume = jest.fn();
 const mockSubjectsToActionsCreate = jest.fn();
-const mockSubjectCreate = jest.fn();
-const mockIdentityFind = jest.fn();
-const mockIdentityCreate = jest.fn();
-const mockSubjectsToIdentitiesFind = jest.fn();
-const mockSubjectsToIdentitiesCreate = jest.fn();
-const mockRoleFind = jest.fn();
-const mockSubjectsToRolesFind = jest.fn();
-const mockSubjectsToRolesCreate = jest.fn();
+const mockResolve = jest.fn();
 
 jest.mock("@sps/shared-utils", () => ({
+  ...jest.requireActual("@sps/shared-utils"),
   API_SERVICE_URL: "https://api.example",
   NEXT_PUBLIC_HOST_SERVICE_URL: "https://host.example",
   RBAC_OAUTH_EXCHANGE_CODE_IN_QUERY: false,
@@ -45,39 +39,11 @@ jest.mock("@sps/rbac/relations/subjects-to-actions/sdk/server", () => ({
   },
 }));
 
-jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
-  api: {
-    create: (...args: unknown[]) => mockSubjectCreate(...args),
+jest.mock("../../../startup/authentication/oauth/google-account", () => ({
+  Service: class {
+    resolve = mockResolve;
   },
 }));
-
-jest.mock("@sps/rbac/models/identity/sdk/server", () => ({
-  api: {
-    find: (...args: unknown[]) => mockIdentityFind(...args),
-    create: (...args: unknown[]) => mockIdentityCreate(...args),
-  },
-}));
-
-jest.mock("@sps/rbac/relations/subjects-to-identities/sdk/server", () => ({
-  api: {
-    find: (...args: unknown[]) => mockSubjectsToIdentitiesFind(...args),
-    create: (...args: unknown[]) => mockSubjectsToIdentitiesCreate(...args),
-  },
-}));
-
-jest.mock("@sps/rbac/models/role/sdk/server", () => ({
-  api: {
-    find: (...args: unknown[]) => mockRoleFind(...args),
-  },
-}));
-
-jest.mock("@sps/rbac/relations/subjects-to-roles/sdk/server", () => ({
-  api: {
-    find: (...args: unknown[]) => mockSubjectsToRolesFind(...args),
-    create: (...args: unknown[]) => mockSubjectsToRolesCreate(...args),
-  },
-}));
-
 import { Service } from "./callback";
 
 const exchangeActionId = "action-exchange";
@@ -103,25 +69,26 @@ function createStateAction(props?: {
   };
 }
 
-function mockGoogleProfileResponses() {
-  (global.fetch as jest.Mock)
-    .mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ access_token: "google-access-token" }),
-    })
-    .mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
+function mockGoogleProfileResponses(profile: Record<string, unknown> = {}) {
+  jest
+    .spyOn(global, "fetch")
+    .mockReset()
+    .mockResolvedValueOnce(
+      Response.json({ access_token: "google-access-token" }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
         sub: "google-account-id",
         email: "person@example.com",
         email_verified: true,
         name: "Person",
+        ...profile,
       }),
-    });
+    );
 }
 
 async function executeCallback() {
-  const service = new Service({} as any);
+  const service = new Service({} as any, {} as any);
 
   return service.execute({
     provider: "google",
@@ -134,7 +101,6 @@ describe("Given: a completed Google sign-in returns to the callback", () => {
   beforeEach(() => {
     jest.clearAllMocks();
 
-    global.fetch = jest.fn();
     mockGoogleProfileResponses();
 
     mockActionFindById.mockResolvedValue(createStateAction());
@@ -143,27 +109,49 @@ describe("Given: a completed Google sign-in returns to the callback", () => {
     }));
     mockActionCreate.mockResolvedValue({ id: exchangeActionId });
     mockSubjectsToActionsCreate.mockResolvedValue({ id: "subject-action" });
-    mockSubjectCreate.mockResolvedValue({ id: "subject-new" });
-    mockIdentityFind.mockResolvedValue([]);
-    mockIdentityCreate.mockResolvedValue({ id: "identity-google" });
-    // The link exists only once it has been created, so the two lookups the
-    // service makes around linking answer differently.
-    mockSubjectsToIdentitiesFind.mockImplementation(async () =>
-      mockSubjectsToIdentitiesCreate.mock.calls.length
-        ? [
-            {
-              id: "subject-identity",
-              subjectId: "subject-new",
-              identityId: "identity-google",
-            },
-          ]
-        : [],
+    mockResolve.mockResolvedValue({ subjectId: "subject-new" });
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each([
+    [{ email: "person@gmail.com" }, true],
+    [{ email: "person@work.example", hd: "work.example" }, true],
+    [{ email: "person@gmail.com", email_verified: "true" }, false],
+    [{ email: undefined, hd: "work.example" }, false],
+  ] as const)(
+    "checks the address and strict verification flag for %j",
+    async (profile, expected) => {
+      mockGoogleProfileResponses(profile);
+      await executeCallback();
+      expect(mockResolve).toHaveBeenCalledWith(
+        expect.objectContaining({ emailVerified: expected }),
+        expect.anything(),
+      );
+    },
+  );
+
+  it("treats a third-party Google mailbox as unverified, even with email_verified", async () => {
+    await executeCallback();
+    expect(mockResolve).toHaveBeenCalledWith(
+      expect.objectContaining({ emailVerified: false }),
+      expect.anything(),
     );
-    mockSubjectsToIdentitiesCreate.mockResolvedValue({
-      id: "subject-identity",
+  });
+
+  it("returns a link result without exchanging the owner's session in the redirecting browser", async () => {
+    const state = createStateAction();
+    Object.assign(state.payload.oauth, {
+      flow: "link",
+      sourceSubjectId: "subject-new",
     });
-    mockRoleFind.mockResolvedValue([]);
-    mockSubjectsToRolesFind.mockResolvedValue([]);
+    mockActionFindById.mockResolvedValue(state);
+    const result = await executeCallback();
+    expect(new URL(result.redirectUrl).searchParams.get("oauthLinked")).toBe(
+      "google",
+    );
+    expect(result.exchangeCode).toBeUndefined();
+    expect(mockActionCreate).not.toHaveBeenCalled();
   });
 
   /**

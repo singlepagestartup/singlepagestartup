@@ -1,3 +1,7 @@
+import { z } from "zod";
+import type { Service as SubjectService } from "../../index";
+import { Service as GoogleAccount } from "../../../startup/authentication/oauth/google-account";
+import type { ILinkProof } from "./google-account";
 import { IRepository } from "@sps/shared-backend-api";
 import {
   API_SERVICE_URL,
@@ -19,6 +23,8 @@ export type IExecuteProps = {
   data?: {
     flow?: "signin" | "link";
     redirectTo?: string;
+    identityId?: string;
+    verificationId?: string;
   };
 };
 
@@ -30,7 +36,10 @@ export type IResult = {
 export class Service {
   repository: IRepository;
 
-  constructor(repository: IRepository) {
+  constructor(
+    repository: IRepository,
+    private readonly owner?: SubjectService,
+  ) {
     this.repository = repository;
   }
 
@@ -54,12 +63,46 @@ export class Service {
       throw new Error("Validation error. Invalid oauth flow");
     }
 
-    const sourceSubjectId = await this.getSourceSubjectId(props.authorization);
+    const source = await this.getSourceSession(props.authorization);
+    const sourceSubjectId = source?.id;
 
     if (flow === "link" && !sourceSubjectId) {
       throw new Error(
         "Validation error. Link flow requires authenticated subject",
       );
+    }
+
+    let linkProof: ILinkProof | undefined;
+    if (flow === "link") {
+      const identityId = z.uuid().safeParse(props.data?.identityId);
+      const verificationId = z.uuid().safeParse(props.data?.verificationId);
+      if (
+        !this.owner ||
+        !source ||
+        !identityId.success ||
+        !verificationId.success ||
+        typeof source.issuedAt !== "number" ||
+        typeof source.expiresAt !== "number"
+      ) {
+        throw new Error(
+          "Validation error. Verify your current email before connecting Google",
+        );
+      }
+      linkProof = {
+        identityId: identityId.data,
+        verificationId: verificationId.data,
+        issuedAt: source.issuedAt,
+        expiresAt: source.expiresAt,
+      };
+      const verifiedEmail = await new GoogleAccount(this.owner).checkLink(
+        source.id,
+        linkProof,
+      );
+      if (!verifiedEmail) {
+        throw new Error(
+          "Validation error. Verify your current email before connecting Google",
+        );
+      }
     }
 
     const oauthStateAction = await rbacActionApi.create({
@@ -72,6 +115,7 @@ export class Service {
           oauth: {
             provider: props.provider,
             flow,
+            linkProof,
             sourceSubjectId: sourceSubjectId || null,
             // Validated here as well as at the callback, so a target that will
             // never be honoured is not carried around in the database.
@@ -132,7 +176,7 @@ export class Service {
    * out since the token was signed; anything else starts the flow without a
    * source subject.
    */
-  protected async getSourceSubjectId(authorization?: string) {
+  protected async getSourceSession(authorization?: string) {
     if (!authorization || !RBAC_JWT_SECRET) {
       return undefined;
     }
@@ -156,7 +200,7 @@ export class Service {
         return undefined;
       }
 
-      return subjectId;
+      return { id: subjectId, issuedAt: decoded.iat, expiresAt: decoded.exp };
     } catch (error) {
       return undefined;
     }

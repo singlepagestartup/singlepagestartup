@@ -9,6 +9,7 @@ export function Component(props: IComponentPropsExtended) {
       variant="identity-settings-default"
       data={props.data}
       className={props.className}
+      apiProps={props.apiProps}
     />
   );
 }

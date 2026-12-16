@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import { Button } from "@sps/shared-ui-shadcn";
-import { cn } from "@sps/shared-frontend-client-utils";
+import { cn, getLocalizedHref } from "@sps/shared-frontend-client-utils";
 import { userStories } from "@sps/shared-configuration";
 import { IComponentPropsExtended } from "./interface";
 import { Component as AuthenticationEmailAndPasswordAuthenticationFormDefault } from "../email-and-password/authentication-form-default";
@@ -24,6 +24,8 @@ const oauthErrors: Record<string, string> = {
   oauth_state_expired: "OAuth state is expired.",
   oauth_profile_failed: "Unable to read OAuth profile.",
   oauth_link_requires_subject: "OAuth link flow requires authenticated user.",
+  oauth_link_requires_verification:
+    "Verify your current email in Settings before connecting Google.",
   oauth_identity_already_linked: "OAuth identity is already linked.",
   oauth_target_subject_not_found: "OAuth target subject not found.",
   unsupported_provider: "OAuth provider is not supported.",
@@ -38,12 +40,16 @@ function getOAuthErrorText(errorCode?: string | null) {
 }
 
 export function Component(props: IComponentPropsExtended) {
+  const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
   const processedExchangeRef = useRef<string | null>(null);
   const [provider, setProvider] = useState<TAuthProvider>("email");
   const [localError, setLocalError] = useState("");
   const oauthError = searchParams.get("oauthError");
+  const existingAccount =
+    oauthError === "oauth_existing_account" ||
+    oauthError === "oauth_identity_already_linked";
   const oauthCode = searchParams.get("code");
   // The callback marks the landing URL with the provider and hands the code
   // over as an HttpOnly cookie. `code` is only in the query while a project
@@ -148,8 +154,25 @@ export function Component(props: IComponentPropsExtended) {
         </div>
       ) : null}
 
-      {errorText ? (
-        <div className="text-sm text-destructive">
+      {existingAccount ? (
+        <div role="alert" className="space-y-2 text-sm text-foreground">
+          <p>
+            {props.language === "ru"
+              ? "Для этого адреса уже есть аккаунт. Войдите существующим способом, затем подключите Google в разделе «Способы входа»."
+              : "This email already belongs to an account. Sign in with your existing method, then connect Google in Sign-in methods."}
+          </p>
+          <Link
+            className="underline underline-offset-4"
+            href={getLocalizedHref(
+              pathname,
+              "/rbac/subject/authentication/email-and-password/forgot-password",
+            )}
+          >
+            {props.language === "ru" ? "Восстановить доступ" : "Recover access"}
+          </Link>
+        </div>
+      ) : errorText ? (
+        <div role="alert" className="text-sm text-destructive">
           {errorText}{" "}
           <Link
             className="underline"

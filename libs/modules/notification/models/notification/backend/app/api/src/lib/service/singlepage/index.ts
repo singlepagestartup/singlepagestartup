@@ -34,6 +34,12 @@ import {
 
 type INotificationAttachment = NonNullable<IModel["attachments"]>[number];
 
+interface IVerificationCodeEmail {
+  email: string;
+  code: string;
+  purpose?: "email-change" | "registration" | "add-password";
+}
+
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
@@ -102,18 +108,33 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return undefined;
   }
 
-  async sendVerificationCode(props: { email: string; code: string }) {
+  async sendVerificationCode(props: IVerificationCodeEmail) {
     if (!AWS_SES_FROM_EMAIL) {
       throw new Error("Configuration error. Email delivery is not configured.");
     }
     if (!/^\d{6}$/.test(props.code)) {
       throw new Error("Validation error. Invalid verification code");
     }
+    const messages = {
+      "email-change": {
+        subject: "Confirm your email change",
+        request: "an email change",
+      },
+      registration: {
+        subject: "Confirm your email to create your account",
+        request: "an account",
+      },
+      "add-password": {
+        subject: "Confirm your email to add a password",
+        request: "to add a password",
+      },
+    };
+    const message = messages[props.purpose ?? "email-change"];
     const response = await new AWS().ses.sendEmail({
       to: props.email,
       from: AWS_SES_FROM_EMAIL,
-      subject: "Confirm your email change",
-      html: `<p>Your email verification code is <strong>${props.code}</strong>.</p><p>This code expires in 10 minutes. If you did not request an email change, ignore this message.</p>`,
+      subject: message.subject,
+      html: `<p>Your email verification code is <strong>${props.code}</strong>.</p><p>This code expires in 10 minutes. If you did not request ${message.request}, ignore this message.</p>`,
     });
     if (!response.MessageId) {
       throw new Error(

@@ -23,7 +23,14 @@ export class Handler {
         string | File
       >;
 
-      let data: { flow?: "signin" | "link"; redirectTo?: string } | undefined;
+      let data:
+        | {
+            flow?: "signin" | "link";
+            redirectTo?: string;
+            identityId?: string;
+            verificationId?: string;
+          }
+        | undefined;
       if (typeof body["data"] === "string" && body["data"].trim()) {
         data = JSON.parse(body["data"]);
       }
