@@ -4,7 +4,7 @@
   "main": "./src/index.js",
   "typings": "./src/index.d.ts",
   "dependencies": {
-    "@nx/devkit": "24.0.6",
+    "@nx/devkit": "24.1.1",
     "tslib": "^2.9.1"
   },
   "generators": "./generators.json"
