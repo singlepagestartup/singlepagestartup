@@ -3,13 +3,18 @@
   hosts: all
   become: yes
   tasks:
-    - name: Remove certbot_renew_ssl_and_update_traefik.sh script
-      file:
-        path: /home/code/certbot_renew_ssl_and_update_traefik.sh
-        state: absent
-
     - name: Remove crontab entry for certbot_renew_ssl_and_update_traefik.sh
       cron:
         name: "Renew Let's Encrypt certificates and reload Traefik"
         state: absent
         user: root
+
+    - name: Remove certbot_renew_ssl_and_update_traefik.sh script
+      file:
+        path: /home/code/certbot_renew_ssl_and_update_traefik.sh
+        state: absent
+
+    - name: Remove the Certbot delivery tools
+      ansible.builtin.file:
+        path: /usr/local/lib/traefik-certificates
+        state: absent

@@ -31,16 +31,14 @@ if [ "$1" != "down" ]; then
           DOMAIN=$DOMAIN \
           STATE=present \
           SERVICE_URL=$SERVICE_URL"
+    ansible-playbook ./traefik/add_service_cert_to_traefik.yaml \
+      -e "SERVICE_URL=$SERVICE_URL"
   else
-    echo "[INFO] Issuing Let's Encrypt certificate via Certbot for $SERVICE_URL"
+    echo "[INFO] Issuing and registering Let's Encrypt certificate for $SERVICE_URL"
     ansible-playbook ./certbot/create_ssl_certificate.yaml \
       -e "SERVICE_URL=$SERVICE_URL \
           CERTBOT_EMAIL=$CERTBOT_EMAIL"
   fi
-
-  echo "[INFO] Registering certificate with Traefik"
-  ansible-playbook ./traefik/add_service_cert_to_traefik.yaml \
-    -e "SERVICE_URL=$SERVICE_URL"
 else
   echo "[INFO] Removing DNS record for $SERVICE_URL"
   ansible-playbook ./traefik/remove_service_cert_from_traefik.yaml \
