@@ -750,11 +750,10 @@ No `Content-Security-Policy` and no frame policy are sent: pages embed widgets
 in frames, and a content policy has to be written for each application.
 
 Each service defines its middleware in its own labels, beside its router.
-Traefik restarts on every service deployment, because `domain.sh` forces a
-Traefik update to load the service certificate, and a middleware defined on the
-Traefik service's own labels can be missing after a restart
-([traefik/traefik#9363](https://github.com/traefik/traefik/issues/9363)); every
-router that references a missing middleware stops being served.
+Traefik restarts when the deployer applies changed certificates. A middleware
+defined on Traefik's own labels can be missing after a restart
+([traefik/traefik#9363](https://github.com/traefik/traefik/issues/9363)).
+Every router that references a missing middleware then stops serving requests.
 
 `./traefik.sh up` applies the access log, and each service's own script applies
 its headers. `./up.sh` runs both.
@@ -963,6 +962,89 @@ the Lightsail firewall first; Certbot has not contacted Let's Encrypt yet. If
 DNS was just changed, wait for the public record to resolve to `ANSIBLE_HOST`
 and rerun the affected service deployment. Certificate failures stop the
 deployment instead of registering an unusable certificate path in Traefik.
+
+### How Traefik gets renewed certificates
+
+The root job runs at 04:00 server time and writes to
+`/var/log/letsencrypt/renew.log`. After each `certbot renew` it checks the
+certificates already on disk, including on days when nothing was issued.
+If renewal fails, the job still tries delivery and returns a failure.
+
+On the Swarm manager, delivery reads enabled services with a TLS router and a
+single literal `Host` rule. It skips HTTP-only routers and services scaled to
+zero, and checks each hostname once. During provisioning, `domain.sh` also
+supplies the hostname of the service about to start. For example, an empty
+`MCP_SERVICE_SUBDOMAIN` resolves to `mcp.<DOMAIN>` in `mcp.sh`. Renewal reads
+that name directly from the deployed router.
+
+Each active name must have one matching pair of paths in
+`/home/code/traefik.yml` and a Certbot lineage under
+`/etc/letsencrypt/live/<hostname>/`. Delivery checks all registrations,
+private keys, names, expiry dates and trust chains before replacing files in
+`/home/code/certs`. An error in one route stops the batch. Repair that route
+and retry. Unused registrations do not require a Certbot lineage.
+
+Changed files or a new registration trigger one forced update of
+`traefik_traefik`. Its single replica stops before the replacement starts,
+briefly interrupting HTTPS. A failed update is retried on the next run.
+Even when all files match, the job connects to each public hostname on port
+443 with SNI, validates TLS and compares the leaf SHA-256 fingerprint with
+the Certbot source. The manager must be able to reach those addresses.
+
+### Upgrade one existing Let's Encrypt installation
+
+1. Review the project's `tools/deployer/.env`, Ansible inventory, DNS and
+   active Swarm routes. Confirm the intended manager and `CERTBOT_SERVICE_NAME`.
+   Check custom routing rules, shared managers, wildcard certificates and
+   nonstandard lineage names separately before applying this procedure.
+   With `USE_CLOUDFLARE_SSL=true`, use the Cloudflare Origin CA workflow.
+   The public edge certificate differs from the origin. Check for an old
+   renewal job separately when switching providers.
+2. Schedule a maintenance window. Securely back up the root cron entry,
+   `/home/code/certbot_renew_ssl_and_update_traefik.sh`, any installed
+   `/usr/local/lib/sps-certbot` tools, `/home/code/traefik.yml` and working
+   certificate pairs with their permissions. Keep private keys off Git.
+3. After updating the project, run `./certbot.sh up` from `tools/deployer` on
+   the Ansible controller. This applies the Certbot installation, HTTP-01
+   service and `certbot/generate_certbot_renew_script.yaml`. Updating an
+   application image alone leaves the old job in place. If a service lacks
+   its certificate or registration, review the cause and run that service's
+   provisioning script, for example `./mcp.sh up`.
+4. On the manager, run
+   `sudo python3 /usr/local/lib/sps-certbot/sync_certificates.py` to deliver
+   existing certificates without requesting new ones. Confirm exit status
+   zero and a verified fingerprint for every active name. Repeat once.
+   Unchanged files should leave the running Traefik task in place.
+5. From outside the installation, check each hostname. In Bash, substitute
+   the actual address and compare the fingerprint with step 4.
+
+   ```bash
+   set -o pipefail
+   name=mcp.example.com
+   openssl s_client -connect "$name:443" -servername "$name" \
+     -verify_hostname "$name" -verify_return_error </dev/null |
+     openssl x509 -noout -dates -fingerprint -sha256
+   ```
+
+   For MCP, open `/` and confirm the OAuth connection page shows the full
+   `/mcp` URL. Check discovery and an anonymous `POST /mcp` (401 with an OAuth
+   challenge). Sign in with PKCE and check `initialize` and `tools/list`.
+
+If verification fails, compare DNS, the registered paths and the source and
+served fingerprints. Check the Swarm update state and the renewal log. To
+roll back, pause the job, restore the saved configuration, tools and still
+valid pairs, force one Traefik update, and repeat the external checks before
+restoring the schedule. Recheck the next scheduled run.
+
+### Local certificate tests
+
+From the repository root, use Python 3.10+ with PyYAML, Jinja2, cryptography
+and the OpenSSL CLI. To include a loopback Traefik instance, first make
+`traefik:v3.7` available locally and set `SPS_TEST_TRAEFIK=1`.
+
+```bash
+python3 -B -m unittest discover -s tools/deployer/traefik -p 'test_*.py' -v
+```
 
 ## GitHub Actions deployment
 

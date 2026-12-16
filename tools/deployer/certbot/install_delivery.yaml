@@ -1,0 +1,27 @@
+---
+- name: Install certificate validation dependencies
+  ansible.builtin.apt:
+    name: [python3-yaml, openssl, ca-certificates]
+    state: present
+    lock_timeout: 120
+
+- name: Create the private certificate delivery directory
+  ansible.builtin.file:
+    path: /usr/local/lib/sps-certbot
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Install the Traefik certificate delivery tools
+  ansible.builtin.copy:
+    src: "../traefik/{{ item }}"
+    dest: "/usr/local/lib/sps-certbot/{{ item }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop:
+    - tls_routes.py
+    - yaml_editor.py
+    - certificates.py
+    - sync_certificates.py

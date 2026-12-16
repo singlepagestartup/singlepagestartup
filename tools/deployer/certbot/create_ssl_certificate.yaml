@@ -6,6 +6,15 @@
     fqdn: "{{ SERVICE_URL }}"
     email: "{{ CERTBOT_EMAIL }}"
   tasks:
+    - name: Validate the service hostname before using it as a certificate name
+      ansible.builtin.assert:
+        that:
+          - fqdn | length <= 253
+          - fqdn is match('^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+\Z')
+        fail_msg: "Invalid service hostname for Let's Encrypt: {{ fqdn }}"
+
+    - ansible.builtin.import_tasks: install_delivery.yaml
+
     - name: Ensure webroot path exists
       file:
         path: /home/code/certbot/.well-known/acme-challenge
@@ -52,25 +61,23 @@
     - name: Create SSL certificate using certbot webroot
       command: >
         certbot certonly --webroot -w /home/code/certbot
-        -d {{ fqdn }}
+        --cert-name {{ fqdn }} -d {{ fqdn }}
         --email {{ email }}
         --agree-tos --no-eff-email --non-interactive
       args:
         creates: "/etc/letsencrypt/live/{{ fqdn }}/fullchain.pem"
 
-    - name: Copy fullchain.pem to /certs
-      copy:
-        remote_src: yes
-        src: "/etc/letsencrypt/live/{{ fqdn }}/fullchain.pem"
-        dest: "/home/code/certs/{{ fqdn }}.crt"
-
-    - name: Copy privkey.pem to /certs
-      copy:
-        remote_src: yes
-        src: "/etc/letsencrypt/live/{{ fqdn }}/privkey.pem"
-        dest: "/home/code/certs/{{ fqdn }}.key"
-
     - name: Delete ACME webroot routing probe
       ansible.builtin.file:
         path: /home/code/certbot/.well-known/acme-challenge/sps-webroot-check
         state: absent
+
+    - name: Register the service, synchronize active routes and verify public TLS
+      ansible.builtin.command:
+        argv:
+          - python3
+          - /usr/local/lib/sps-certbot/sync_certificates.py
+          - --add
+          - "{{ fqdn }}"
+      register: delivery
+      changed_when: "'Applying changed TLS files' in delivery.stdout"
