@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import { expect, userEvent, within } from "storybook/test";
 import { Component as Subject } from "../../../../../index";
 import type { IProviderConnectProps } from "./interface";
 function Component(props: IProviderConnectProps) {
@@ -34,5 +35,43 @@ export const Wallet: StoryObj<typeof meta> = {
 };
 
 export const Email: StoryObj<typeof meta> = {
-  args: { provider: "email_and_password" },
+  args: { provider: "email_and_password", account: "alex@gmail.com" },
+};
+
+export const SessionExpired: StoryObj<typeof meta> = {
+  args: {
+    provider: "email_and_password",
+    account: "alex@gmail.com",
+    access: "sign-in-required",
+  },
+};
+
+export const ExistingAccountConflict: StoryObj<typeof meta> = {
+  args: { access: "conflict" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Продолжить через Google" }),
+    );
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Подтвердить подключение" }),
+    );
+    await expect(
+      canvas.getByRole("link", { name: "Восстановить доступ" }),
+    ).toBeVisible();
+  },
+};
+
+export const GoogleEmailVerification: StoryObj<typeof meta> = {
+  args: { account: "alex@example.com", verifyGoogleEmail: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Продолжить через Google" }),
+    );
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Подтвердить подключение" }),
+    );
+    await expect(canvas.getByLabelText("Код подтверждения")).toBeVisible();
+  },
 };

@@ -297,8 +297,11 @@ import {
 } from "./authentication/email-and-password/authentication";
 import {
   action as authenticationEmailAndPasswordRegistration,
+  requestCode as authenticationEmailAndPasswordRegistrationCode,
   type IProps as IAuthenticationEmailAndPasswordRegistrationProps,
+  type ICodeProps as IAuthenticationEmailAndPasswordRegistrationCodeProps,
   type IResult as IAuthenticationEmailAndPasswordRegistrationResult,
+  type ICodeResult as IAuthenticationEmailAndPasswordRegistrationCodeResult,
 } from "./authentication/email-and-password/registration";
 import {
   action as authenticationOAuthStart,
@@ -629,6 +632,7 @@ export type IProps = {
   IAuthenticationEthereumVirtualMachineNonceProps: IAuthenticationEthereumVirtualMachineNonceProps;
   IAuthenticationEmailAndPasswordAuthenticationProps: IAuthenticationEmailAndPasswordAuthenticationProps;
   IAuthenticationEmailAndPasswordRegistrationProps: IAuthenticationEmailAndPasswordRegistrationProps;
+  IAuthenticationEmailAndPasswordRegistrationCodeProps: IAuthenticationEmailAndPasswordRegistrationCodeProps;
   IAuthenticationEmailAndPasswordForgotPasswordProps: IAuthenticationEmailAndPasswordForgotPasswordProps;
   IAuthenticationEmailAndPasswordResetPasswordProps: IAuthenticationEmailAndPasswordResetPasswordProps;
   IAuthenticationLogoutProps: IAuthenticationLogoutProps;
@@ -746,6 +750,7 @@ export type IResult = {
   IAuthenticationEthereumVirtualMachineNonceResult: IAuthenticationEthereumVirtualMachineNonceResult;
   IAuthenticationEmailAndPasswordAuthenticationResult: IAuthenticationEmailAndPasswordAuthenticationResult;
   IAuthenticationEmailAndPasswordRegistrationResult: IAuthenticationEmailAndPasswordRegistrationResult;
+  IAuthenticationEmailAndPasswordRegistrationCodeResult: IAuthenticationEmailAndPasswordRegistrationCodeResult;
   IAuthenticationEmailAndPasswordForgotPasswordResult: IAuthenticationEmailAndPasswordForgotPasswordResult;
   IAuthenticationEmailAndPasswordResetPasswordResult: IAuthenticationEmailAndPasswordResetPasswordResult;
   IAuthenticationLogoutResult: IAuthenticationLogoutResult;
@@ -886,6 +891,7 @@ export const api = {
   authenticationEthereumVirtualMachineNonce,
   authenticationEmailAndPasswordAuthentication,
   authenticationEmailAndPasswordRegistration,
+  authenticationEmailAndPasswordRegistrationCode,
   authenticationEmailAndPasswordForgotPassword,
   authenticationEmailAndPasswordResetPassword,
   authenticationLogout,

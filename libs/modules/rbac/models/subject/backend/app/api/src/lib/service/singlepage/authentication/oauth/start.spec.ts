@@ -37,6 +37,7 @@ jest.mock("@sps/rbac/relations/subjects-to-actions/sdk/server", () => ({
   },
 }));
 
+import { randomUUID } from "node:crypto";
 import * as jwt from "hono/jwt";
 import { signJwt } from "@sps/backend-utils";
 import { Service } from "./start";
@@ -129,10 +130,39 @@ describe("Given: a caller starts the Google link flow", () => {
     tokensValidAfter: null as Date | null,
   };
 
+  const identityId = randomUUID();
   function createService(storedSubject: typeof subject = subject) {
-    return new Service({
-      findFirstByField: jest.fn().mockResolvedValue(storedSubject),
-    } as any);
+    const owner = {
+      findById: async () => storedSubject,
+      module: {
+        identity: {
+          emailIdentityEvidence: async () => ({
+            id: identityId,
+            provider: "email_and_password",
+            email: "owner@example.test",
+            emailVerifiedAt: new Date(),
+          }),
+        },
+        subjectsToIdentities: { find: async () => [{ subjectId: subject.id }] },
+        action: {
+          findById: async () => ({
+            expiresAt: new Date(Date.now() + 60000),
+            payload: {
+              type: "email-change-current-verified",
+              identityId,
+              subjectId: subject.id,
+              currentEmail: "owner@example.test",
+            },
+          }),
+        },
+      },
+    };
+    return new Service(
+      {
+        findFirstByField: jest.fn().mockResolvedValue(storedSubject),
+      } as any,
+      owner as any,
+    );
   }
 
   function signToken(type: "access" | "refresh") {
@@ -158,12 +188,23 @@ describe("Given: a caller starts the Google link flow", () => {
     await createService().execute({
       provider: "google",
       authorization: await signToken("access"),
-      data: { flow: "link" },
+      data: { flow: "link", identityId, verificationId: randomUUID() },
     });
 
     expect(
       mockActionCreate.mock.calls[0][0].data.payload.oauth.sourceSubjectId,
     ).toBe(subject.id);
+  });
+
+  it("does not accept an access token alone as proof for linking", async () => {
+    await expect(
+      createService().execute({
+        provider: "google",
+        authorization: await signToken("access"),
+        data: { flow: "link" },
+      }),
+    ).rejects.toThrow("Verify your current email");
+    expect(mockActionCreate).not.toHaveBeenCalled();
   });
 
   /**

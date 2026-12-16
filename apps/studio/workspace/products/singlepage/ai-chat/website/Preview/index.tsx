@@ -34,8 +34,8 @@ export interface IAIChatPreviewProps {
 }
 const servicePages = {
   landing: "ai-chat",
-  register: "rbac-module-subject-me-authentication-registration-ai-chat",
-  login: "rbac-module-subject-me-authentication-select-method-ai-chat",
+  register: "rbac-module-subject-me-authentication-registration-split",
+  login: "rbac-module-subject-me-authentication-select-method-split",
   "account-settings": "rbac-module-subject-me-settings-ai-chat",
   help: "ai-chat-help",
   tokens:
@@ -81,9 +81,9 @@ function Pages({
       {serviceVariant === "ai-chat" ? (
         <HostModulePage variant="ai-chat" content={landingCopy} />
       ) : serviceVariant ===
-        "rbac-module-subject-me-authentication-select-method-ai-chat" ? (
+        "rbac-module-subject-me-authentication-select-method-split" ? (
         <HostModulePage
-          variant="rbac-module-subject-me-authentication-select-method-ai-chat"
+          variant="rbac-module-subject-me-authentication-select-method-split"
           copy={loginCopy}
         />
       ) : (

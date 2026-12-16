@@ -1,60 +1,92 @@
 import { serverHost, route } from "@sps/rbac/models/subject/sdk/model";
 import {
-  NextRequestOptions,
+  type NextRequestOptions,
   prepareFormDataToSend,
   responsePipe,
   transformResponseItem,
 } from "@sps/shared-utils";
 import QueryString from "qs";
 
-export interface IProps {
+interface IRegistrationContext {
+  login: string;
+  purpose?: "registration" | "add-password";
+  roles?: { slug: string }[];
+}
+
+interface ITransportProps {
   host?: string;
   onUnauthorized?: () => void;
-  params?: {
-    [key: string]: any;
-  };
+  params?: Record<string, any>;
   options?: Partial<NextRequestOptions>;
-  data: {
-    login: string;
+}
+
+export interface IProps extends ITransportProps {
+  data: IRegistrationContext & {
     password: string;
+    challengeId?: string;
+    code?: string;
   };
 }
 
-export type IResult = {
+export interface ICodeProps extends ITransportProps {
+  data: IRegistrationContext & {
+    previousChallengeId?: string;
+    language?: string;
+  };
+}
+
+export interface IResult {
   jwt: string;
   refresh: string;
-};
+}
 
-export async function action(props: IProps): Promise<IResult> {
+export interface ICodeResult {
+  challengeId: string;
+  expiresInSeconds: number;
+  retryAfterSeconds: number;
+}
+
+async function post<TResult>(
+  props: IProps | ICodeProps,
+  suffix: "" | "/code",
+): Promise<TResult> {
   const { params, data, options, host = serverHost } = props;
 
-  const formData = prepareFormDataToSend({ data });
-
-  const stringifiedQuery = QueryString.stringify(params, {
-    encodeValuesOnly: true,
-  });
-
-  const requestOptions: NextRequestOptions = {
+  const request: NextRequestOptions = {
     credentials: "include",
-    method: "POST",
-    body: formData,
     ...options,
-    next: {
-      ...options?.next,
-    },
+    method: "POST",
+    body: prepareFormDataToSend({ data }),
+    redirect: "error",
+    cache: "no-store",
+    next: { ...options?.next, revalidate: 0, cache: "no-store" },
   };
-
-  const res = await fetch(
-    `${host}${route}/authentication/email-and-password/registration?${stringifiedQuery}`,
-    requestOptions,
+  const response = await fetch(
+    `${host}${route}/authentication/email-and-password/registration${suffix}?${QueryString.stringify(params, { encodeValuesOnly: true })}`,
+    request,
   );
 
-  const json = await responsePipe<{ data: IResult }>({
-    res,
-    onUnauthorized: props.onUnauthorized,
-  });
+  try {
+    const json = await responsePipe<{ data: TResult }>({
+      res: response,
+      onUnauthorized: props.onUnauthorized,
+    });
+    return transformResponseItem<TResult>(json);
+  } catch (error) {
+    if (response.status === 429 && error instanceof Error) {
+      const retryAfterSeconds = Number(response.headers.get("Retry-After"));
+      if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
+        Object.assign(error, { retryAfterSeconds });
+      }
+    }
+    throw error;
+  }
+}
 
-  const transformedData = transformResponseItem<IResult>(json);
+export function action(props: IProps): Promise<IResult> {
+  return post(props, "");
+}
 
-  return transformedData;
+export function requestCode(props: ICodeProps): Promise<ICodeResult> {
+  return post(props, "/code");
 }

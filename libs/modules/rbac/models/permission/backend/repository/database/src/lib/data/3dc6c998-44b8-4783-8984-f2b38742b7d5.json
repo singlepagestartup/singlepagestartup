@@ -1,0 +1,9 @@
+{
+  "id": "3dc6c998-44b8-4783-8984-f2b38742b7d5",
+  "createdAt": "2026-12-16T17:33:46.559Z",
+  "updatedAt": "2026-12-16T17:33:46.559Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/authentication/email-and-password/registration/code"
+}

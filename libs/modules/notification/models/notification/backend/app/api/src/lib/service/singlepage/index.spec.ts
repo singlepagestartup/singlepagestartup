@@ -14,9 +14,13 @@ const mockTelegramSendDocument = jest.fn();
 const mockTelegramSendMessage = jest.fn();
 const mockTelegramEditMessageCaption = jest.fn();
 const mockTelegramEditMessageText = jest.fn();
+const mockSesSendEmail = jest.fn();
 
 jest.mock("@sps/shared-third-parties", () => ({
   ...jest.requireActual("@sps/shared-third-parties"),
+  AWS: function () {
+    return { ses: { sendEmail: mockSesSendEmail } };
+  },
   TelegramBot: function (...args: unknown[]) {
     return new (jest.requireMock("grammy").Bot)(...args);
   },
@@ -36,6 +40,7 @@ jest.mock("grammy", () => ({
 
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
+  AWS_SES_FROM_EMAIL: "auth@example.com",
   RBAC_SECRET_KEY: "test-rbac-secret",
   TELEGRAM_SERVICE_BOT_TOKEN: "test-telegram-token",
 }));
@@ -88,6 +93,70 @@ function createService(overrides: Record<string, jest.Mock> = {}) {
     ...overrides,
   }) as Service & Record<string, jest.Mock>;
 }
+
+describe("Given a verification code for an email address", () => {
+  const renderVerificationCode = jest.fn();
+  const service = createService();
+  Object.defineProperty(service, "module", {
+    value: { template: { renderVerificationCode } },
+  });
+  const mail = { email: "reader@example.com", code: "012345" };
+  const rendered = { subject: "Подтвердите адрес", html: "<p>Код 012345</p>" };
+
+  beforeEach(() => {
+    mockSesSendEmail.mockReset().mockResolvedValue({ MessageId: "accepted" });
+    renderVerificationCode.mockReset().mockResolvedValue(rendered);
+  });
+
+  it("sends the localized Host result once without putting the recipient in the render payload", async () => {
+    await expect(
+      service.sendVerificationCode({
+        ...mail,
+        purpose: "registration",
+        language: "ru",
+        expiresInMinutes: 5,
+      }),
+    ).resolves.toEqual({ sent: true });
+    expect(renderVerificationCode).toHaveBeenCalledWith({
+      language: "ru",
+      data: { purpose: "registration", code: mail.code, expiresInMinutes: 5 },
+    });
+    expect(mockSesSendEmail).toHaveBeenCalledTimes(1);
+    expect(mockSesSendEmail).toHaveBeenCalledWith({
+      from: "auth@example.com",
+      to: mail.email,
+      ...rendered,
+    });
+  });
+
+  it("preserves the email change purpose for older callers", async () => {
+    await service.sendVerificationCode(mail);
+    expect(renderVerificationCode).toHaveBeenCalledWith({
+      data: { code: mail.code, purpose: "email-change", expiresInMinutes: 10 },
+    });
+  });
+
+  it("stops before delivery for invalid codes and failed renders", async () => {
+    await expect(
+      service.sendVerificationCode({ ...mail, code: "123" }),
+    ).rejects.toThrow("Invalid verification code");
+    expect(renderVerificationCode).not.toHaveBeenCalled();
+    renderVerificationCode.mockRejectedValueOnce(
+      new Error("Template unavailable"),
+    );
+    await expect(service.sendVerificationCode(mail)).rejects.toThrow(
+      "Template unavailable",
+    );
+    expect(mockSesSendEmail).not.toHaveBeenCalled();
+  });
+
+  it("reports failure when SES does not accept the message", async () => {
+    mockSesSendEmail.mockResolvedValue({});
+    await expect(service.sendVerificationCode(mail)).rejects.toThrow(
+      "could not be sent",
+    );
+  });
+});
 
 describe("notification send service", () => {
   it("keeps a waiting in-app notice out of immediate and provider delivery", async () => {

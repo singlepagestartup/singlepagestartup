@@ -54,6 +54,46 @@ HTML parse mode. Do not insert it with `dangerouslySetInnerHTML`. Source and
 resolved content are limited to 32000 characters; the default Telegram variant
 allows at most 4000 encoded characters.
 
+## Email verification codes
+
+The built-in `email-verification-code` React Email component works without
+seed data. It renders a localized introduction, the six digits, the lifetime
+and a reminder for recipients who did not request a code. The built-in copy
+supports Russian and English. Template first tries the requested project
+language, then its base language and finally the project default.
+
+For the SinglePageStartup layout, select the
+`singlepagestartup-email-verification-code` variant on a saved Template.
+Use the slug `email-verification-code` for all three operations. Leave Title
+and Content blank to keep the localized messages. The layout shows the
+subject as a heading, draws the wordmark without external images and displays
+the code in lime on a dark background. Other installations keep the standard
+layout until they select this variant.
+
+To customize registration in Russian, create a Template in Admin v2 with the
+slug `email-verification-code-registration-ru`. Choose the layout on this
+record too. A more specific record supplies the entire template. To reproduce
+the SinglePageStartup example, select `singlepagestartup-email-verification-code`,
+set Title to “Подтвердите почту” and Content to “Введите этот код на странице
+регистрации, чтобы создать аккаунт.” Title sets the subject. Content replaces
+the introduction. For this request the first matching slug wins:
+
+1. `email-verification-code-registration-ru`
+2. `email-verification-code-registration`
+3. `email-verification-code-ru`
+4. `email-verification-code`
+
+Use `add-password` or `email-change` in place of `registration` for the
+other two operations. Leave the code out of Content to keep the separate
+code block. Content can also use `{{code}}`, `{{expiresInMinutes}}` and
+`{{purpose}}`. Store placeholders only. The API substitutes the values for
+each send and passes them to Host in the protected POST body.
+
+To change the layout, override the component in Startup or select a
+registered email variant that displays the code. For example, include
+`{{code}}` in Content when using `content-email`. Rendering fails if the
+selected template uses another channel or the result omits the code.
+
 ## Project-specific presentation
 
 Add an email component under

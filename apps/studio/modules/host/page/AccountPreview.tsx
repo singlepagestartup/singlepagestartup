@@ -19,9 +19,9 @@ export interface IAccountPreviewProps {
 
 const routes = {
   "/rbac/subject/authentication/email-and-password":
-    "rbac-module-subject-me-authentication-select-method-ai-chat",
+    "rbac-module-subject-me-authentication-select-method-split",
   "/rbac/subject/authentication/email-and-password/registration":
-    "rbac-module-subject-me-authentication-registration-ai-chat",
+    "rbac-module-subject-me-authentication-registration-split",
   "/rbac/subjects/settings": "rbac-module-subject-me-settings-ai-chat",
   "/framework/help": "ai-chat-help",
   "/ecommerce":
@@ -65,7 +65,7 @@ export function AccountPreview({
       <NavigationProvider navigate={onNavigate}>
         <div onClick={followLink} data-preview-href={initialHref}>
           {variant ===
-          "rbac-module-subject-me-authentication-select-method-ai-chat" ? (
+          "rbac-module-subject-me-authentication-select-method-split" ? (
             <Page variant={variant} copy={loginCopy} />
           ) : (
             <Page variant={variant} />

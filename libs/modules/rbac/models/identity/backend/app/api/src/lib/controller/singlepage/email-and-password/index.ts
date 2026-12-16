@@ -20,6 +20,11 @@ export class Handler {
       }
 
       const data = parseJsonFormData(body.data);
+      if (data?.type === "registration") {
+        throw new Error(
+          "Validation error. Request a registration code to create a password",
+        );
+      }
 
       const entity = await this.service.emailAndPassowrd({
         data,

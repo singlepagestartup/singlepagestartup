@@ -1,0 +1,27 @@
+{
+  "id": "rbac.subject.me-authentication-email-and-password-authentication-form-card",
+  "title": "me-authentication-email-and-password-authentication-form-card",
+  "layer": "singlepage",
+  "state": "draft",
+  "description": "Email and password sign-in card.",
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "figma": {
+    "componentName": "rbac.subject",
+    "pageName": "rbac",
+    "variantName": "me-authentication-email-and-password-authentication-form-card",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  },
+  "source": {
+    "module": "rbac",
+    "entityType": "model",
+    "entity": "subject",
+    "variant": "me-authentication-email-and-password-authentication-form-card"
+  },
+  "contentSlots": []
+}

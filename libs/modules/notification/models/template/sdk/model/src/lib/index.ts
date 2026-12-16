@@ -12,6 +12,17 @@ import {
 } from "@sps/shared-utils";
 import { z } from "zod";
 
+export const verificationCodeSchema = z.strictObject({
+  code: z
+    .string()
+    .length(6)
+    .regex(/^[0-9]+$/),
+  purpose: z.enum(["registration", "add-password", "email-change"]),
+  expiresInMinutes: z.number().int().positive(),
+});
+
+export type IVerificationCode = z.infer<typeof verificationCodeSchema>;
+
 // API → Host rendering input. `data` retains each component's existing contract;
 // `template` contains saved copy with scalar placeholders already substituted.
 export interface IRenderRequest {
@@ -60,6 +71,8 @@ export const variants = [
   "generate-telegram-ecommerce-order-status-changed-default",
   "generate-telegram-ecommerce-order-status-changed-admin",
   "reset-password",
+  "email-verification-code",
+  "singlepagestartup-email-verification-code",
   "generate-email-agent-result-admin",
   "generate-email-crm-form-request-created-admin",
   "generate-telegram-crm-form-request-created-admin",

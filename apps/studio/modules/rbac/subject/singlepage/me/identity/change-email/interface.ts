@@ -6,7 +6,9 @@ export interface IIdentityChangeProps {
   variant?: "me-identity-change-email";
   subjectId?: string;
   identity: RbacIdentity;
-  onUpdate: (identity: RbacIdentity) => void;
+  mode?: "change" | "verify";
+  onUpdate?: (identity: RbacIdentity) => void;
+  onVerified?: (identity: RbacIdentity) => void;
 }
 
 type IVariantInputs = NonNullable<IIdentityChangeProps>;

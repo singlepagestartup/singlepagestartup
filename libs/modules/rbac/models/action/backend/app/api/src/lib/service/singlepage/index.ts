@@ -42,7 +42,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   async create(data: any) {
-    const superResult = super.create(data);
+    const superResult = await super.create(data);
 
     const expiredActions = await this.repository.find({
       params: {
@@ -58,12 +58,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       },
     });
 
-    Promise.allSettled(
-      expiredActions.map((action) =>
-        this.delete({ id: action.id }).catch((error) => {
-          //
-        }),
-      ),
+    // The caller can own a transaction. No cleanup query may outlive it.
+    await Promise.allSettled(
+      expiredActions.map((action) => this.delete({ id: action.id })),
     );
 
     return superResult;

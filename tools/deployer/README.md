@@ -425,8 +425,10 @@ On a developer checkout whose data is disposable: stop the `apps/db` and
 `apps/redis` stacks, move aside `apps/api/.env`, `apps/db/.env`,
 `apps/redis/.env`, `apps/mcp/.env` and `apps/telegram/.env`, remove
 `apps/db/db_data` and `apps/redis/redis_data`, then run `./up.sh`,
-`npx nx run api:db:seed` and `cd apps/api && bash create_rbac_subject.sh`. Copy
-the administrator password the bootstrap prints into `.agents/.env` as
+`npx nx run api:db:seed`. Set a reachable administrator email in `apps/api/.env`,
+configure email delivery and run `./apps/api/create_rbac_subject.sh` in a
+terminal to enter the registration code. Copy the administrator password from
+`apps/api/.env` into `.agents/.env` as
 `API_RBAC_SUBJECT_IDENTITY_PASSWORD` if browser tests are run. Keep the data
 instead by rotating value by value, as below.
 
@@ -1140,6 +1142,42 @@ new schema, [restore the pre-upgrade backup](#nightly-database-dumps) into a
 separate PostgreSQL instance. Validate the restored schema and data. Switch to
 the matching image, stack configuration, and files together. Reconcile writes
 accepted after the backup before switching traffic.
+
+### Upgrading password registration
+
+Before rollout, check that staging can deliver the registration code and that
+its RBAC permissions allow both registration requests for the intended callers.
+Apply the Identity migration and seed the updated permissions. Release the API,
+Host, SDKs and any project-specific registration forms together. Pause new
+registrations and sign-in method linking until the old API instances are out
+of service. Rehearse sign-in with existing passwords and linked Google accounts.
+
+Before enabling code requests, check that the API can reach Host at
+`NEXT_PUBLIC_HOST_SERVICE_URL` and both servers use the same private
+`RBAC_SECRET_KEY`. Host must serve the updated email generator. Try a code in
+each supported language. Check [project templates](../../libs/modules/notification/models/template/README.md#email-verification-codes)
+and Startup overrides for registration, adding a password and changing email.
+The built-in layout requires no template records.
+
+Follow the password recovery link from sign-in and check that the email form
+appears. Open the reset link and verify that it shows both password fields.
+If either page shows only the layout, check the saved variants of its
+[RBAC Widget](../../libs/modules/rbac/models/widget/README.md#upgrading-saved-variants)
+and linked [Website Builder Widget](../../libs/modules/website-builder/models/widget/README.md#framework-presentation).
+Keep any working Startup overrides. For retired base variants, update the
+existing records through their owning SDKs and export the changes with the
+standard dump.
+
+From a terminal, create a staging administrator with an address you can read
+and rerun the script using the same account. Verify that both runs resolve to
+the same Subject with one administrator role link. Use a previously registered
+account when automating this step. [Creating an administrator](../../apps/api/README.md#creating-an-administrator)
+
+If the rollout needs a rollback, pause new registrations and linking. Keep the
+database migration and existing Identity links in place. Roll back to an API
+revision that still requires email confirmation and pair it with the matching
+Host and SDKs. Reopen signup after testing existing sign-in, code delivery and
+both steps of registration.
 
 ### Upgrading from 0.0.337 to 0.0.339
 

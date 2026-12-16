@@ -370,41 +370,49 @@ import { Component as SocialModuleProfile } from ".../social/profile";
 | Ecommerce Order                                            | Token purchase preview                                                |
 | Website Builder Widget / Logotype / Buttons Array / Button | Header, logo, navigation and Help                                     |
 
-Authentication and registration belong to Subject. Variant folders follow the
-method and form, with appearance last:
+Subject owns the authentication forms, validation and preview state. The last
+segment of a variant describes its presentation.
 
 ```text
-rbac/subject/singlepage/authentication/
+rbac/subject/singlepage/me/authentication/
   email-and-password/
-    authentication-form/{default,ai-chat}/
-    registration-form/{default,ai-chat}/
+    authentication-form/{default,card}/
+    registration-form/{default,card}/
     forgot-password-form/default/
     reset-password-form/default/
     account-change/default/
   ethereum-virtual-machine/default/
   oauth/authorization/default/
-  select-method/{default,ai-chat}/
+  select-method/{default,card}/
   provider-connect/default/
 ```
 
-The public Subject key mirrors the path, for example
-`authentication-email-and-password-registration-form-ai-chat`. Host Pages call this entry. Subject owns local validation, copy,
-stories and callbacks for connected-method actions and form submission. The AI Chat login Page calls the email/password form directly. The ordinary
-Select Method places Email/password, EVM and OAuth tabs inside the centered card
-and preserves each method’s state while switching tabs.
-EVM and OAuth expose idle, approval, completion and error states through Controls.
-They contact no wallet or provider. Identity displays connected accounts and
-receives action slots from Subject. Registration uses the visitor Subject and
-requires no existing Identity.
+The `default` forms include a centered container. The `card` forms fill the space
+provided by the parent. For example, `me-authentication-email-and-password-registration-form-card`
+renders the registration steps inside a card. The default method selector keeps
+the state of the password, EVM and OAuth tabs when the visitor switches methods.
+Studio uses local examples for verification, wallet approval and OAuth.
 
-AI Chat authentication Pages compose Layout `ai-chat-dashboard`, Website Builder
-Widget `content-ai-chat-authentication` and the Subject form in the Widget’s
-`children` slot. The Widget owns the introduction, photography and
-information card. Host chooses its content, media presentation and card icon.
-Subject forms own their fields, validation and result feedback;
-they render independently in Storybook. The content publisher writes separate
-Widget and form fixtures. Login overrides use `{ content, form }` so each owner
-receives only its own data.
+The `split` pages place the form on the left and photographs on the right.
+On narrow screens the photographs follow the form. Host Page selects the RBAC
+Widget, which passes the Subject card to a Website Builder Widget as `children`.
+The latter owns the introduction, photographs and information panel.
+
+| Host Page suffix                     | RBAC Widget                                     | Website Builder Widget         |
+| ------------------------------------ | ----------------------------------------------- | ------------------------------ |
+| `authentication-select-method-split` | `subject-me-authentication-select-method-split` | `content-authentication-split` |
+| `authentication-registration-split`  | `subject-me-authentication-registration-split`  | `content-registration-split`   |
+
+Website Builder also provides `content-forgot-password-split` and
+`content-reset-password-split`. Each presentation lives under
+`content/<operation>/split/`. Login overrides use `{ content, form }` so each
+owner receives its own copy.
+
+For existing Studio overrides and links, replace the previous product suffix
+with `card` on Subject forms and the method selector, and with `split` on RBAC
+Widgets and Host Pages. The independent Workspace preview renders the entire
+two-column screen in its Subject entry, so its forms use `split`. The Host
+application keeps its saved authentication variants and URLs.
 
 AccountProvider supplies one user profile and its balance directly to Subject
 `account`. ProfilesProvider supplies local project identities; the project

@@ -1,9 +1,24 @@
+/**
+ * BDD Suite: Choosing an account for password sign-in.
+ * Given: a guest session or an existing login.
+ * When: the user registers or signs in.
+ * Then: the operation returns tokens for the correct Subject.
+ */
 const mockIdentity = jest.fn();
 const mockSubjectCreate = jest.fn();
 const mockSubjectFind = jest.fn();
 const mockLinkCreate = jest.fn();
 const mockLinkFind = jest.fn();
 const mockRoleCreate = jest.fn();
+const mockVerify = jest.fn();
+jest.mock(
+  "../../../startup/authentication/email-and-password/registration-code",
+  () => ({
+    Service: class {
+      verify = mockVerify;
+    },
+  }),
+);
 jest.mock("@sps/shared-utils", () => ({
   RBAC_SECRET_KEY: "test-secret",
   RBAC_JWT_SECRET: "test-jwt-secret",
@@ -25,18 +40,34 @@ jest.mock("@sps/rbac/relations/subjects-to-identities/sdk/server", () => ({
     find: (props: any) => mockLinkFind(props),
   },
 }));
-jest.mock("@sps/rbac/models/role/sdk/server", () => ({
-  api: {
-    find: jest.fn(async () => [
-      { id: "user-role", availableOnRegistration: true },
-    ]),
-  },
-}));
-jest.mock("@sps/rbac/relations/subjects-to-roles/sdk/server", () => ({
-  api: { create: (props: any) => mockRoleCreate(props) },
-}));
 import { verify } from "hono/jwt";
 import { Service } from "./index";
+
+function registration() {
+  const subject = {
+    repository: {
+      withAuthenticationLocks: async (
+        _keys: string[],
+        run: () => Promise<unknown>,
+      ) => run(),
+      withSubjectLock: async (_scope: unknown, run: () => Promise<unknown>) =>
+        run(),
+    },
+    findById: mockSubjectFind,
+    create: mockSubjectCreate,
+    module: {
+      identity: {
+        emailIdentities: async () => [],
+        preparePasswordRegistration: async () => ({}),
+        createVerifiedPasswordIdentity: mockIdentity,
+      },
+      subjectsToIdentities: { find: mockLinkFind, create: mockLinkCreate },
+      role: { find: async () => [{ id: "user-role" }] },
+      subjectsToRoles: { find: async () => [], create: mockRoleCreate },
+    },
+  };
+  return new Service(subject.repository as any, subject as any);
+}
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -63,11 +94,16 @@ beforeEach(() => {
 });
 
 it("registers the current visitor Subject instead of creating a second Subject", async () => {
-  const result = await new Service({} as any).execute({
+  const result = await registration().execute({
     type: "registration",
     subjectId: "visitor",
-    roles: [] as any,
-    data: { login: "test@example.com", password: "test-password" },
+    roles: [],
+    data: {
+      login: "test@example.com",
+      password: "test-password",
+      code: "123456",
+      challengeId: "challenge",
+    },
   });
   expect(mockSubjectCreate).not.toHaveBeenCalled();
   expect(mockLinkCreate).toHaveBeenCalledWith(
@@ -86,10 +122,15 @@ it("registers the current visitor Subject instead of creating a second Subject",
 });
 
 it("creates an account Subject when registration has no visitor session", async () => {
-  await new Service({} as any).execute({
+  await registration().execute({
     type: "registration",
-    roles: [] as any,
-    data: { login: "test@example.com", password: "test-password" },
+    roles: [],
+    data: {
+      login: "test@example.com",
+      password: "test-password",
+      code: "123456",
+      challengeId: "challenge",
+    },
   });
   expect(mockSubjectCreate).toHaveBeenCalledTimes(1);
   expect(mockLinkCreate.mock.calls[0][0].data.subjectId).toBe("new-account");
@@ -100,11 +141,16 @@ it("rejects registration on an existing account before creating another Identity
     { subjectId: "account", identityId: "existing" },
   ]);
   await expect(
-    new Service({} as any).execute({
+    registration().execute({
       type: "registration",
       subjectId: "account",
-      roles: [] as any,
-      data: { login: "test@example.com", password: "test-password" },
+      roles: [],
+      data: {
+        login: "test@example.com",
+        password: "test-password",
+        code: "123456",
+        challengeId: "challenge",
+      },
     }),
   ).rejects.toThrow("already has an account");
   expect(mockIdentity).not.toHaveBeenCalled();
@@ -112,7 +158,7 @@ it("rejects registration on an existing account before creating another Identity
 });
 
 it("signs in to the existing account instead of using a caller's visitor Subject", async () => {
-  const result = await new Service({} as any).execute({
+  const result = await registration().execute({
     type: "authentication",
     data: { login: "test@example.com", password: "test-password" },
   });
@@ -121,4 +167,35 @@ it("signs in to the existing account instead of using a caller's visitor Subject
   expect(
     (await verify(result.jwt, "test-jwt-secret", "HS256")).subject,
   ).toEqual(expect.objectContaining({ id: "existing-account" }));
+});
+
+it("cannot use the legacy call to create an unverified password", async () => {
+  await expect(
+    registration().execute({
+      type: "registration",
+      roles: [],
+      data: { login: "test@example.com", password: "test-password" },
+    }),
+  ).rejects.toThrow("verification code");
+  expect(mockIdentity).not.toHaveBeenCalled();
+  expect(mockSubjectCreate).not.toHaveBeenCalled();
+});
+it("leaves a visitor unchanged if code verification fails", async () => {
+  mockVerify.mockRejectedValueOnce(new Error("expired"));
+  await expect(
+    registration().execute({
+      type: "registration",
+      subjectId: "visitor",
+      roles: [],
+      data: {
+        login: "test@example.com",
+        password: "test-password",
+        code: "123456",
+        challengeId: "challenge",
+      },
+    }),
+  ).rejects.toThrow("expired");
+  expect(mockIdentity).not.toHaveBeenCalled();
+  expect(mockLinkCreate).not.toHaveBeenCalled();
+  expect(mockRoleCreate).not.toHaveBeenCalled();
 });

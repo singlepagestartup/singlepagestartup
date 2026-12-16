@@ -5,6 +5,7 @@
  * When the host generator returns a failed render response
  * Then the service returns null instead of propagating generator output as content
  */
+import { internationalization } from "@sps/shared-configuration";
 import { Service } from ".";
 import { IModel } from "@sps/notification/models/template/sdk/model";
 
@@ -163,5 +164,88 @@ describe("template render service", () => {
     await expect(
       service.render({ id: "template-id", type: "telegram" }),
     ).rejects.toThrow("does not match delivery channel");
+  });
+});
+
+describe("verification email templates", () => {
+  const data = {
+    code: "012345",
+    purpose: "registration",
+    expiresInMinutes: 10,
+  } as const;
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it.each([
+    ["registration", "en", "Confirm your email to create your account"],
+    ["add-password", "ru", "Подтвердите почту, чтобы добавить вход по паролю"],
+    ["email-change", "en", "Confirm your email change"],
+  ] as const)(
+    "renders %s with the built-in %s subject without seeding a project",
+    async (purpose, language, subject) => {
+      const fetch = jest
+        .spyOn(global, "fetch")
+        .mockResolvedValue(new Response("<p>012345</p>"));
+      const service = createService({ find: jest.fn().mockResolvedValue([]) });
+      const result = await service.renderVerificationCode({
+        language,
+        data: { ...data, purpose },
+      });
+      expect(result).toEqual({ subject, html: "<p>012345</p>" });
+      const [url, request] = fetch.mock.calls[0];
+      expect(String(url)).toMatch(/\/api\/email-generator\/index.html$/);
+      expect(request?.method).toBe("POST");
+      expect(JSON.parse(request?.body as string)).toEqual({
+        language,
+        variant: "email-verification-code",
+        template: { title: subject, content: null },
+        data: { ...data, purpose },
+      });
+    },
+  );
+
+  it("prefers an exact purpose and language over the shared template and interpolates its copy", async () => {
+    const fetch = jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue(new Response("<p>Код 012345</p>"));
+    const service = createService({
+      find: jest.fn().mockResolvedValue([
+        createTemplate({
+          slug: "email-verification-code",
+          variant: "email-verification-code",
+        }),
+        createTemplate({
+          slug: "email-verification-code-registration-ru",
+          variant: "project-email",
+          title: "Ваша регистрация",
+          content: "Код {{code}} на {{expiresInMinutes}} мин.",
+        }),
+      ]),
+    });
+    const result = await service.renderVerificationCode({
+      language: "ru-RU",
+      data,
+    });
+    expect(result.subject).toBe("Ваша регистрация");
+    expect(JSON.parse(fetch.mock.calls[0][1]?.body as string)).toMatchObject({
+      language: "ru",
+      variant: "project-email",
+      template: { title: result.subject, content: "Код 012345 на 10 мин." },
+    });
+  });
+
+  it("uses the project language when omitted and rejects markup without the code", async () => {
+    const fetch = jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue(new Response("<p>Missing</p>"));
+    const service = createService({ find: jest.fn().mockResolvedValue([]) });
+    await expect(service.renderVerificationCode({ data })).rejects.toThrow(
+      "Could not render",
+    );
+    expect(JSON.parse(fetch.mock.calls[0][1]?.body as string).language).toBe(
+      internationalization.defaultLanguage.code,
+    );
   });
 });

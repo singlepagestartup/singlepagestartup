@@ -13,10 +13,12 @@ export function Component({
   connected = false,
   account: login,
   reconnect = false,
+  access = "ready",
   onComplete,
 }: IComponentProps) {
   const { account } = useStudioAccount();
   const [open, setOpen] = useState(false);
+  const [added, setAdded] = useState(false);
   const meta = getIdentityProviderMeta("email_and_password");
   const Glyph = meta.icon;
   return (
@@ -29,27 +31,34 @@ export function Component({
     >
       <button
         type="button"
-        disabled={connected}
+        disabled={connected || added}
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-border px-4 py-3 text-left text-sm hover:bg-muted focus-visible:outline-2 disabled:cursor-default disabled:text-muted-foreground"
       >
         <Glyph className="size-5 shrink-0" />
         <span className="min-w-0 flex-1">
-          {reconnect ? "Подключить заново" : meta.title}
+          {reconnect ? "Подключить заново" : "Добавить пароль"}
         </span>
-        {connected && <span className="text-xs">Подключено</span>}
+        {(connected || added) && <span className="text-xs">Подключено</span>}
       </button>
       {open && (
         <ProviderConnect
           provider="email_and_password"
-          account={login}
+          account={login ?? account.email}
+          access={access}
           onCancel={() => setOpen(false)}
           onComplete={(value) => {
             onComplete(value);
+            setAdded(true);
             setOpen(false);
           }}
         />
+      )}
+      {added && (
+        <p role="status" className="mt-2 text-sm text-muted-foreground">
+          Пароль добавлен. Теперь можно входить через Google или с паролем.
+        </p>
       )}
     </div>
   );

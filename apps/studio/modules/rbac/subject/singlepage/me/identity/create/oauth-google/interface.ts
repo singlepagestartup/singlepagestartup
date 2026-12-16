@@ -1,3 +1,5 @@
+import type { RbacIdentity } from "../../../../../../shared";
+
 export const variant = "me-identity-create-oauth-google";
 
 export interface IIdentityCreateProps {
@@ -6,6 +8,9 @@ export interface IIdentityCreateProps {
   connected?: boolean;
   account?: string;
   reconnect?: boolean;
+  access?: "ready" | "sign-in-required" | "conflict";
+  passwordIdentityToVerify?: RbacIdentity;
+  verifyGoogleEmail?: boolean;
   onComplete: (account: string) => void;
 }
 

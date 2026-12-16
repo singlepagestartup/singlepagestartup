@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Framework pages and navigation in Studio.
+ * Given the public Host Page entry and local content.
+ * When a visitor opens a page or follows a Framework link.
+ * Then the chosen story renders the matching content and controls.
+ */
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { existsSync } from "node:fs";
@@ -138,6 +144,33 @@ describe("Module-owned Framework pages", () => {
       ),
     ).toBe("https://github.com/singlepagestartup/singlepagestartup");
   });
+  for (const { path, variant, action, photos } of [
+    {
+      path: "/rbac/subject/authentication/email-and-password",
+      variant: "rbac-module-subject-me-authentication-select-method-split",
+      action: "Войти",
+      photos: 1,
+    },
+    {
+      path: "/rbac/subject/authentication/email-and-password/registration",
+      variant: "rbac-module-subject-me-authentication-registration-split",
+      action: "Отправить код подтверждения",
+      photos: 2,
+    },
+  ] as const) {
+    test(`the link to ${path} opens the form beside its photos`, () => {
+      expect(resolveFrameworkLink(path)).toEqual({
+        href: `/?path=/story/modules-host-models-page-singlepage-${variant}--default`,
+        target: "_top",
+      });
+      const html = render({ variant });
+      const form = html.match(/<form\b[\s\S]*?<\/form>/)?.[0];
+      expect(form).toContain('type="email"');
+      expect(form).toContain(action);
+      const gallery = html.match(/<aside\b[\s\S]*?<\/aside>/)?.[0];
+      expect(gallery?.match(/<img\b/g)).toHaveLength(photos);
+    });
+  }
   test("the wallet page leads to exchange and explains how agent work is charged", () => {
     const html = render({ variant: "ecommerce-module-token-find" });
     expect(html).toContain("Обмен RUB на USD");

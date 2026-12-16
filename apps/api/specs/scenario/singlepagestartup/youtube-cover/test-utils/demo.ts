@@ -9,8 +9,9 @@ import { createServices } from "@sps/rbac/backend/app/api/src/lib/services";
 import { setupFinance, verifyCover } from "./finance";
 import { createCoverStore, prepareCoverFunnel } from "./funnel";
 import { connectAgentProvider } from "../../../test-utils/agent-provider";
+import { registerLocalAccount } from "../../../test-utils/registration";
 
-const host = "http://localhost:4000";
+const host = process.env.API_SERVICE_URL || "http://localhost:4000";
 const directory = "../../.artifacts/youtube-cover";
 const assembly = createAppAssembly();
 const subject = createService(assembly);
@@ -18,7 +19,7 @@ new App(new ExceptionFilter(), assembly).configureRecordAccess();
 async function account() {
   const login = "cover-" + randomUUID() + "@example.test";
   const password = randomUUID() + "aA7!";
-  const { jwt } = await api.authenticationEmailAndPasswordRegistration({
+  const { jwt } = await registerLocalAccount({
     host,
     data: { login, password },
   });

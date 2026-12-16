@@ -24,4 +24,4 @@ export interface ISkeletonProps {
   rows?: number;
 }
 
-export type { ILoginPageProps } from "./singlepage/rbac-module-subject-me-authentication-select-method-ai-chat/interface";
+export type { ILoginPageProps } from "./singlepage/rbac-module-subject-me-authentication-select-method-split/interface";

@@ -12,11 +12,14 @@ Identities store authentication credentials, external account identifiers and pr
 - `salt`: password salt.
 - `account`: external provider account identifier (used for OAuth providers, e.g. Google `sub`).
 - `email`: email address.
+- `emailVerifiedAt` records when ownership of the current address was confirmed.
+  A null value means the evidence is unknown. Existing users keep their sign-in
+  methods. Changing or resetting a password leaves this field unchanged.
 - `provider`: auth provider (`email_and_password`, `oauth_google`, `ethereum_virtual_machine`, etc.).
 - `createdAt`: creation timestamp.
 - `updatedAt`: last update timestamp.
 - `variant`: display variant.
-- `code`: verification/reset code.
+- `code` holds password reset data. Registration challenges belong to RBAC Action.
 
 ## Natural keys
 
@@ -43,6 +46,18 @@ different subjects and authentication methods.
 
 ## Credential changes
 
+Use the [Subject registration operations](../subject/README.md#password-registration-and-existing-installations)
+to create a password. Generic writes cannot set credential or verification
+fields. Verification of a replacement address writes the address and timestamp
+together. The Identity service checks the current binding under a row lock
+before it updates or clears the verification timestamp. A generic change to the
+address, provider or external account clears the timestamp in the same
+transaction.
+An inbound Google Identity uses the provider account ID for sign-in. A fresh
+Google response can establish address ownership with `email_verified: true`
+for Gmail or a hosted domain with `hd`. Other addresses require a mailbox
+code for linking.
+
 `changePassword` reads and updates through the effective Identity service,
 validates the current password against its bcrypt hash, and stores only the new
 hash. It does not call its own HTTP API. The Subject-owned endpoint checks both
@@ -60,7 +75,7 @@ reads the key for an authorized provider call. Someone who can read the Identity
 table or a full database backup can read the provider key.
 
 The generic repository projects Identity rows to public fields for every caller.
-HTTP, SDK and MCP responses omit `password`, `salt` and `code`, including for
+HTTP, SDK and MCP responses omit `password`, `salt`, `code` and `emailVerifiedAt`, including for
 operators. Generic filters and sorting use the same public field list. Keep
 credential values out of Action payloads, logs, model prompts and error messages.
 The Identity repository disables both JSON dump and seed.

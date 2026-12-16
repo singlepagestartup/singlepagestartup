@@ -47,11 +47,11 @@ const pageContent = {
       items: [
         {
           title: "back-label",
-          text: "Назад к AI Chat",
+          text: "На главную",
         },
         {
           title: "back-href",
-          text: "/ai-chat/",
+          text: "/",
         },
         {
           title: "email-label",
@@ -126,8 +126,8 @@ const pageContent = {
     },
   },
   labels: {
-    "back-label": "Назад к AI Chat",
-    "back-href": "/ai-chat/",
+    "back-label": "На главную",
+    "back-href": "/",
     "email-label": "Электронная почта",
     "email-placeholder": "you@example.com",
     "password-label": "Пароль",

@@ -539,7 +539,11 @@ paths:
       tags:
         - "rbac-subject"
       summary: OAuth start
-      description: Start OAuth flow and get provider authorization URL
+      description: |
+        Start Google sign-in or connect Google to the signed-in account.
+        For link, pass the owner's bearer token, password identityId and the
+        verificationId from confirming the current address. The callback
+        links only the matching address and returns without issuing a session.
       parameters:
         - name: provider
           in: path
@@ -556,24 +560,28 @@ paths:
               properties:
                 data:
                   type: string
-                  description: JSON string
+                  description: JSON with flow (signin or link), redirectTo and, for link, identityId and verificationId.
                   example: '{"flow":"signin","redirectTo":"/rbac/subject/authentication/oauth/callback"}'
       responses:
-        "200":
+        "201":
           description: OAuth state and authorization URL
           content:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
-                  state:
-                    type: string
-                    format: uuid
-                  authorizationUrl:
-                    type: string
-                required:
-                  - state
-                  - authorizationUrl
+                  data:
+                    type: object
+                    required: [state, authorizationUrl]
+                    properties:
+                      state:
+                        type: string
+                        format: uuid
+                      authorizationUrl:
+                        type: string
+        "400":
+          description: The account or current address still needs verification.
 
   /rbac/subjects/authentication/oauth/{provider}/callback:
     get:
@@ -821,12 +829,18 @@ paths:
                   - jwt
                   - refresh
 
-  /rbac/subjects/authentication/email-and-password/registration:
+  /rbac/subjects/authentication/email-and-password/registration/code:
     post:
       tags:
         - "rbac-subject"
-      summary: Registration by email and password
-      description: Register using email and password
+      summary: Request an email verification code
+      description: >
+        Request a code to register or add a password. Add-password requests require
+        the account owner's access token. Supply the previous challenge ID to
+        replace a code when the request has no visitor session.
+      security:
+        - {}
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -836,25 +850,118 @@ paths:
               properties:
                 data:
                   type: string
-                  description: JSON string
-                  example: '{"login": "user@example.com", "password": "Password123!"}'
+                  description: >
+                    JSON object encoded as text. Supply login as an email address.
+                    Optional fields are purpose (registration by default, or
+                    add-password), roles (an array of objects with slug strings),
+                    previousChallengeId (a UUID for a resend), and language
+                    (a project language code of 1 to 35 characters for the email).
               required:
                 - data
       responses:
-        "200":
-          description: Tokens
+        "202":
+          description: The delivery service accepted the email. No session credentials are issued.
           content:
             application/json:
               schema:
                 type: object
-                properties:
-                  jwt:
-                    type: string
-                  refresh:
-                    type: string
                 required:
-                  - jwt
-                  - refresh
+                  - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                      - challengeId
+                      - expiresInSeconds
+                      - retryAfterSeconds
+                    properties:
+                      challengeId:
+                        type: string
+                        format: uuid
+                      expiresInSeconds:
+                        type: integer
+                        minimum: 1
+                      retryAfterSeconds:
+                        type: integer
+                        minimum: 0
+        "400":
+          description: The request body is invalid.
+        "401":
+          description: The access token is invalid or adding a password requires a signed-in account.
+        "429":
+          description: The request reached a rate limit or another code was sent recently.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before the caller can retry.
+        "500":
+          description: The delivery service could not accept the email.
+
+  /rbac/subjects/authentication/email-and-password/registration:
+    post:
+      tags:
+        - "rbac-subject"
+      summary: Complete email and password registration
+      description: >
+        Verify the code and create a password sign-in. Use the same email address,
+        purpose, roles and session as the code request. Adding a password to an
+        existing account requires its owner's access token.
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: string
+                  description: >
+                    JSON object encoded as text. The required fields are login
+                    (email address), password (at least eight characters and at
+                    most 72 UTF-8 bytes), challengeId (UUID) and code (six-digit
+                    string). Optional fields are purpose (registration by default,
+                    or add-password) and roles (an array of objects with slug strings).
+              required:
+                - data
+      responses:
+        "201":
+          description: Access and refresh tokens for the signed-in account.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                      - jwt
+                      - refresh
+                    properties:
+                      jwt:
+                        type: string
+                      refresh:
+                        type: string
+        "400":
+          description: The request is invalid or the caller must request a new code.
+        "401":
+          description: The access token is invalid or adding a password requires a signed-in account.
+        "409":
+          description: The verified address conflicts with an existing sign-in method.
+        "429":
+          description: The request reached a rate limit.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Seconds before the caller can retry.
 
   /rbac/subjects/authentication/email-and-password/forgot-password:
     post:

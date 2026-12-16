@@ -1,0 +1,55 @@
+import { createAppAssembly, ExceptionFilter } from "@sps/shared-backend-api";
+import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { App } from "@sps/rbac/backend/app/api/src/lib/app";
+import { api } from "@sps/rbac/models/subject/sdk/server";
+
+interface IRegistration {
+  host: string;
+  data: { login: string; password: string };
+  guest?: { id: string; jwt: string };
+}
+
+/** Only the test process receives the message. The API still has to verify its code. */
+export async function registerLocalAccount({
+  host,
+  data,
+  guest,
+}: IRegistration) {
+  const url = new URL(host);
+  if (
+    !["localhost", "127.0.0.1"].includes(url.hostname) ||
+    !data.login.endsWith("@example.test")
+  ) {
+    throw new Error("Use a local API and a test mailbox for account fixtures");
+  }
+
+  const assembly = createAppAssembly();
+  const subject = createService(assembly);
+  new App(new ExceptionFilter(), assembly).configureRecordAccess();
+  let code: string | undefined;
+  subject.modules.notification.notification.sendVerificationCode = async (
+    message,
+  ) => {
+    if (message.email !== data.login) throw new Error("Unexpected destination");
+    code = message.code;
+    return { sent: true };
+  };
+  const { challengeId } =
+    await subject.authenticationEmailAndPasswordRegistrationCode({
+      data: { login: data.login },
+      roles: [],
+      subjectId: guest?.id,
+    });
+  try {
+    if (!code) throw new Error("Registration email was not delivered");
+    return await api.authenticationEmailAndPasswordRegistration({
+      host,
+      options: guest
+        ? { headers: { Authorization: "Bearer " + guest.jwt } }
+        : undefined,
+      data: { ...data, code, challengeId },
+    });
+  } finally {
+    await subject.module.action.delete({ id: challengeId });
+  }
+}

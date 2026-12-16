@@ -7,21 +7,24 @@ import {
 } from "@sps/shared-utils";
 import { api as identityApi } from "@sps/rbac/models/identity/sdk/server";
 import { api as subjectsToIdentitiesApi } from "@sps/rbac/relations/subjects-to-identities/sdk/server";
-import { api as roleApi } from "@sps/rbac/models/role/sdk/server";
+import type { Service as SubjectService } from "../../index";
 import { api } from "@sps/rbac/models/subject/sdk/server";
-import { api as subjectsToRolesApi } from "@sps/rbac/relations/subjects-to-roles/sdk/server";
+import { Service as Registration } from "../../../startup/authentication/email-and-password/registration";
 import { signJwt } from "@sps/backend-utils";
 
 export type IExecuteProps = {
   data: {
     login: string;
     password: string;
+    challengeId?: string;
+    code?: string;
+    purpose?: "registration" | "add-password";
   };
 } & (IRegistrationDTO | IAuthenticationDTO);
 
 export interface IRegistrationDTO {
   type: "registration";
-  roles: [{ slug: string }];
+  roles: { slug: string }[];
   subjectId?: string;
 }
 
@@ -29,17 +32,15 @@ export interface IAuthenticationDTO {
   type: "authentication";
 }
 
-export type IDTO = {
-  data: {
-    login: string;
-    password: string;
-  };
-} & (IRegistrationDTO | IAuthenticationDTO);
+export type IDTO = IExecuteProps;
 
 export class Service {
   repository: IRepository;
 
-  constructor(repository: IRepository) {
+  constructor(
+    repository: IRepository,
+    private readonly owner?: SubjectService,
+  ) {
     this.repository = repository;
   }
 
@@ -56,170 +57,21 @@ export class Service {
       );
     }
 
-    const options = {
-      headers: {
-        "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-        "Cache-Control": "no-store",
-      },
-    };
-    let currentSubject;
-    if (props.type === "registration" && props.subjectId) {
-      currentSubject = await api.findById({ id: props.subjectId, options });
-    } else {
-      currentSubject = undefined;
-    }
-    if (props.type === "registration" && props.subjectId) {
-      if (!currentSubject || currentSubject.variant !== "default")
-        throw new Error(
-          "Authentication error. The visitor session is unavailable",
-        );
-      const identities = await subjectsToIdentitiesApi.find({
-        params: {
-          filters: {
-            and: [
-              { column: "subjectId", method: "eq", value: props.subjectId },
-            ],
-          },
-          limit: 1,
-        },
-        options,
-      });
-      if (identities?.length)
-        throw new Error("Conflict error. This session already has an account");
-    }
-
-    const identity = await identityApi.emailAndPassword({
-      data: { ...props.data, type: props.type },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-        },
-      },
-    });
-
-    if (!identity) {
-      throw new Error("Authentication error. Invalid credentials");
-    }
-
+    let subjectId: string;
     if (props.type === "registration") {
-      const subject =
-        currentSubject ??
-        (await api.create({
-          data: {
-            name: props.data.login.toLowerCase(),
-          },
-          options: {
-            headers: {
-              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            },
-          },
-        }));
-
-      const subjectsToIdentities = await subjectsToIdentitiesApi.create({
-        data: {
-          identityId: identity.id,
-          subjectId: subject.id,
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
-      });
-
-      const rolesFilters = props.roles.length
-        ? [
-            {
-              column: "slug",
-              method: "inArray",
-              value: props.roles?.map((role) => role.slug),
-            },
-          ]
-        : [];
-
-      const roles = await roleApi.find({
-        params: {
-          filters: {
-            and: [
-              ...rolesFilters,
-              {
-                column: "availableOnRegistration",
-                method: "eq",
-                value: "true",
-              },
-            ],
-          },
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            "Cache-Control": "no-store",
-          },
-        },
-      });
-
-      if (!roles?.length) {
-        throw new Error("Not Found error. No roles found");
+      if (!this.owner) {
+        throw new Error(
+          "Configuration error. Registration requires the Subject service",
+        );
       }
-
-      for (const role of roles) {
-        const subjectsToRoles = await subjectsToRolesApi.create({
-          data: {
-            roleId: role.id,
-            subjectId: subject.id,
-          },
-          options: {
-            headers: {
-              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            },
-          },
-        });
-      }
-    }
-
-    const subjectsToIdentities = await subjectsToIdentitiesApi.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "identityId",
-              method: "eq",
-              value: identity.id,
-            },
-          ],
-        },
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          "Cache-Control": "no-store",
-        },
-      },
-    });
-
-    if (!subjectsToIdentities?.length) {
-      throw new Error(
-        "Not Found error. No authentications subjects associated with this identity",
-      );
-    }
-
-    const subject = await api.findById({
-      id: subjectsToIdentities[0].subjectId,
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          "Cache-Control": "no-store",
-        },
-      },
-    });
-
-    if (!subject) {
-      throw new Error("Not Found error. No subject found");
+      subjectId = await new Registration(this.owner).register(props);
+    } else {
+      subjectId = await this.authenticate(props);
     }
 
     const jwtToken = await signJwt(
       {
-        subjectId: subject.id,
+        subjectId,
         type: "access",
         lifetimeInSeconds: RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS,
       },
@@ -228,7 +80,7 @@ export class Service {
 
     const refreshToken = await signJwt(
       {
-        subjectId: subject.id,
+        subjectId,
         type: "refresh",
         lifetimeInSeconds: RBAC_JWT_REFRESH_TOKEN_LIFETIME_IN_SECONDS,
       },
@@ -236,5 +88,43 @@ export class Service {
     );
 
     return { jwt: jwtToken, refresh: refreshToken };
+  }
+
+  private async authenticate(props: IExecuteProps & IAuthenticationDTO) {
+    const options = {
+      headers: {
+        "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY!,
+        "Cache-Control": "no-store",
+      },
+    };
+    const identity = await identityApi.emailAndPassword({
+      data: {
+        login: props.data.login,
+        password: props.data.password,
+        type: "authentication",
+      },
+      options,
+    });
+    if (!identity) {
+      throw new Error("Authentication error. Invalid credentials");
+    }
+    const links = await subjectsToIdentitiesApi.find({
+      params: {
+        filters: {
+          and: [{ column: "identityId", method: "eq", value: identity.id }],
+        },
+      },
+      options,
+    });
+    if (!links?.length) {
+      throw new Error(
+        "Not Found error. No authentications subjects associated with this identity",
+      );
+    }
+    const subject = await api.findById({ id: links[0].subjectId, options });
+    if (!subject) {
+      throw new Error("Not Found error. No subject found");
+    }
+    return subject.id;
   }
 }

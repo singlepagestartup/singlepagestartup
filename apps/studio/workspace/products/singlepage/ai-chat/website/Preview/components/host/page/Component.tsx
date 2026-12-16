@@ -1,8 +1,8 @@
 import type { ComponentProps, ComponentType } from "react";
 import { Component as AiChat } from "./singlepage/ai-chat/index";
 import { Component as AiChatHelp } from "./singlepage/ai-chat-help/index";
-import { Component as RbacModuleSubjectMeAuthenticationRegistrationAiChat } from "./singlepage/rbac-module-subject-me-authentication-registration-ai-chat/index";
-import { Component as RbacModuleSubjectMeAuthenticationSelectMethodAiChat } from "./singlepage/rbac-module-subject-me-authentication-select-method-ai-chat/index";
+import { Component as RbacModuleSubjectMeAuthenticationRegistrationSplit } from "./singlepage/rbac-module-subject-me-authentication-registration-split/index";
+import { Component as RbacModuleSubjectMeAuthenticationSelectMethodSplit } from "./singlepage/rbac-module-subject-me-authentication-select-method-split/index";
 import { Component as RbacModuleSubjectMeSettingsAiChat } from "./singlepage/rbac-module-subject-me-settings-ai-chat/index";
 import { Component as RbacModuleSubjectMeEcommerceModuleOrderCheckoutTokensAiChat } from "./singlepage/rbac-module-subject-me-ecommerce-module-order-checkout-tokens-ai-chat/index";
 import { Component as RbacModuleSubjectMeSocialModuleProfileCreateAiChat } from "./singlepage/rbac-module-subject-me-social-module-profile-create-ai-chat/index";
@@ -12,10 +12,10 @@ import { Component as RbacModuleSubjectMeSocialModuleProfileIdChatIdThreadCreate
 const variants = {
   "ai-chat": AiChat,
   "ai-chat-help": AiChatHelp,
-  "rbac-module-subject-me-authentication-registration-ai-chat":
-    RbacModuleSubjectMeAuthenticationRegistrationAiChat,
-  "rbac-module-subject-me-authentication-select-method-ai-chat":
-    RbacModuleSubjectMeAuthenticationSelectMethodAiChat,
+  "rbac-module-subject-me-authentication-registration-split":
+    RbacModuleSubjectMeAuthenticationRegistrationSplit,
+  "rbac-module-subject-me-authentication-select-method-split":
+    RbacModuleSubjectMeAuthenticationSelectMethodSplit,
   "rbac-module-subject-me-settings-ai-chat": RbacModuleSubjectMeSettingsAiChat,
   "rbac-module-subject-me-ecommerce-module-order-checkout-tokens-ai-chat":
     RbacModuleSubjectMeEcommerceModuleOrderCheckoutTokensAiChat,

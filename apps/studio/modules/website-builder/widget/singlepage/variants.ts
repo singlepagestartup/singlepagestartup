@@ -30,12 +30,12 @@ import { Component as ContentHero } from "./content-hero/index";
 import { Component as ContentPageHeader } from "./content-page-header/index";
 import { Component as ContentRich } from "./content-rich/index";
 import { Component as ContentTestimonials } from "./content-testimonials/index";
-import { Component as ContentAiChatAuthentication } from "./content/ai-chat/authentication/index";
-import { Component as ContentAiChatForgotPassword } from "./content/ai-chat/forgot-password/index";
+import { Component as ContentAuthenticationSplit } from "./content/authentication/split/index";
+import { Component as ContentForgotPasswordSplit } from "./content/forgot-password/split/index";
 import { Component as ContentAiChatHelp } from "./content/ai-chat/help/index";
 import { Component as ContentAiChatMaterialsProcessing } from "./content/ai-chat/materials-processing/index";
-import { Component as ContentAiChatRegistration } from "./content/ai-chat/registration/index";
-import { Component as ContentAiChatResetPassword } from "./content/ai-chat/reset-password/index";
+import { Component as ContentRegistrationSplit } from "./content/registration/split/index";
+import { Component as ContentResetPasswordSplit } from "./content/reset-password/split/index";
 import { Component as ContentSocialChatDefault } from "./content/social/chat-default/index";
 import { Component as FooterCompact } from "./footer-compact/index";
 import { Component as FooterDefault } from "./footer-default/index";
@@ -77,12 +77,12 @@ export const variants = {
   "content-page-header": ContentPageHeader,
   "content-rich": ContentRich,
   "content-testimonials": ContentTestimonials,
-  "content-ai-chat-authentication": ContentAiChatAuthentication,
-  "content-ai-chat-forgot-password": ContentAiChatForgotPassword,
+  "content-authentication-split": ContentAuthenticationSplit,
+  "content-forgot-password-split": ContentForgotPasswordSplit,
   "content-ai-chat-help": ContentAiChatHelp,
   "content-ai-chat-materials-processing": ContentAiChatMaterialsProcessing,
-  "content-ai-chat-registration": ContentAiChatRegistration,
-  "content-ai-chat-reset-password": ContentAiChatResetPassword,
+  "content-registration-split": ContentRegistrationSplit,
+  "content-reset-password-split": ContentResetPasswordSplit,
   "content-social-chat-default": ContentSocialChatDefault,
   "footer-compact": FooterCompact,
   "footer-default": FooterDefault,

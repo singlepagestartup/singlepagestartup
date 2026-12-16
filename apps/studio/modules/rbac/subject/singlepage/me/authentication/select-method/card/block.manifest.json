@@ -1,0 +1,27 @@
+{
+  "id": "rbac.subject.me-authentication-select-method-card",
+  "title": "me-authentication-select-method-card",
+  "layer": "singlepage",
+  "state": "draft",
+  "description": "Sign-in card for email and password or Google account recovery.",
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "source": {
+    "module": "rbac",
+    "entityType": "model",
+    "entity": "subject",
+    "variant": "me-authentication-select-method-card"
+  },
+  "contentSlots": [],
+  "figma": {
+    "componentName": "rbac.subject",
+    "pageName": "rbac",
+    "variantName": "me-authentication-select-method-card",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  }
+}

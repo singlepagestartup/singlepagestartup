@@ -19,7 +19,11 @@ import {
 } from "@sps/shared-utils";
 import { api as notificationsToTemplatesApi } from "@sps/notification/relations/notifications-to-templates/sdk/server";
 import { api as templateApi } from "@sps/notification/models/template/sdk/server";
-import { IModel as ITemplate } from "@sps/notification/models/template/sdk/model";
+import {
+  type IModel as ITemplate,
+  type IVerificationCode,
+  verificationCodeSchema,
+} from "@sps/notification/models/template/sdk/model";
 import { InputFile } from "grammy";
 import { InlineKeyboardButton } from "@grammyjs/types";
 import {
@@ -33,6 +37,14 @@ import {
 } from "@sps/notification/models/notification/sdk/model";
 
 type INotificationAttachment = NonNullable<IModel["attachments"]>[number];
+
+interface IVerificationCodeEmail {
+  email: string;
+  code: string;
+  purpose?: IVerificationCode["purpose"];
+  language?: string;
+  expiresInMinutes?: number;
+}
 
 @injectable()
 @injectFromBase()
@@ -102,18 +114,29 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return undefined;
   }
 
-  async sendVerificationCode(props: { email: string; code: string }) {
+  async sendVerificationCode(props: IVerificationCodeEmail) {
     if (!AWS_SES_FROM_EMAIL) {
       throw new Error("Configuration error. Email delivery is not configured.");
     }
-    if (!/^\d{6}$/.test(props.code)) {
+    const payload = verificationCodeSchema.safeParse({
+      code: props.code,
+      purpose: props.purpose ?? "email-change",
+      expiresInMinutes: props.expiresInMinutes ?? 10,
+    });
+    if (!payload.success) {
       throw new Error("Validation error. Invalid verification code");
     }
+    const { subject, html } = await this.module.template.renderVerificationCode(
+      {
+        language: props.language,
+        data: payload.data,
+      },
+    );
     const response = await new AWS().ses.sendEmail({
       to: props.email,
       from: AWS_SES_FROM_EMAIL,
-      subject: "Confirm your email change",
-      html: `<p>Your email verification code is <strong>${props.code}</strong>.</p><p>This code expires in 10 minutes. If you did not request an email change, ignore this message.</p>`,
+      subject,
+      html,
     });
     if (!response.MessageId) {
       throw new Error(

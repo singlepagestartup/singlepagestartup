@@ -15,7 +15,7 @@ export interface ISkeletonProps {
   rows?: number;
 }
 
-export type { IAuthenticationContent } from "./singlepage/content/ai-chat/authentication/interface";
+export type { IAuthenticationContent } from "./singlepage/content/authentication/split/interface";
 
 export type { INavbarAiChatProps } from "./singlepage/navbar/ai-chat/index";
 

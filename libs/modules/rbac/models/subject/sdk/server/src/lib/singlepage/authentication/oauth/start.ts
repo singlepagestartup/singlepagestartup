@@ -17,6 +17,8 @@ export interface IProps {
   data?: {
     flow?: "signin" | "link";
     redirectTo?: string;
+    identityId?: string;
+    verificationId?: string;
   };
 }
 

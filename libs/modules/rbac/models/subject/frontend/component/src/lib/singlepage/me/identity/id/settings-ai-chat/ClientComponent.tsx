@@ -26,22 +26,26 @@ export const Component = memo(function Component(
         {props.identity.email}
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
-        <ChangeEmail
-          language={props.language}
-          data={props.data}
-          identity={props.identity}
-          isServer={false}
-          variant="me-identity-change-email"
-          className="contents"
-        />
-        <ChangePassword
-          language={props.language}
-          data={props.data}
-          identity={props.identity}
-          isServer={false}
-          variant="me-identity-change-password"
-          className="contents"
-        />
+        {props.identity.provider === "email_and_password" && (
+          <>
+            <ChangeEmail
+              language={props.language}
+              data={props.data}
+              identity={props.identity}
+              isServer={false}
+              variant="me-identity-change-email"
+              className="contents"
+            />
+            <ChangePassword
+              language={props.language}
+              data={props.data}
+              identity={props.identity}
+              isServer={false}
+              variant="me-identity-change-password"
+              className="contents"
+            />
+          </>
+        )}
         <button
           type="button"
           disabled={!props.canRemove || remove.isPending}

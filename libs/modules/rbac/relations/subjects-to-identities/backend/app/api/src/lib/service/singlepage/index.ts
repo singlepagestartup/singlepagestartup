@@ -63,7 +63,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           "Permission error. An inbound identity is required for sign-in",
         );
       }
+      return identity;
     }
+    return undefined;
   }
 
   protected override async insert(data: any) {
@@ -77,11 +79,56 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     data: Partial<typeof Table.$inferSelect>;
   }) {
     this.assertLoginVariant(props.data.variant);
-    await this.assertLoginIdentity(props.data.identityId);
+    const targetIdentity = await this.assertLoginIdentity(
+      props.data.identityId,
+    );
+    if (
+      props.data.subjectId === undefined &&
+      props.data.identityId === undefined
+    ) {
+      const updated = await this.repository.consumeFirstByField(
+        "id",
+        props.id,
+        props.data,
+      );
+      return updated ?? null;
+    }
+
+    const existing = await this.findById({ id: props.id });
+    if (!existing) {
+      return null;
+    }
+
+    const movesSubject =
+      props.data.subjectId !== undefined &&
+      props.data.subjectId !== existing.subjectId;
+    const changesIdentity =
+      props.data.identityId !== undefined &&
+      props.data.identityId !== existing.identityId;
+    if (movesSubject || changesIdentity) {
+      const currentIdentity = await this.assertLoginIdentity(
+        existing.identityId,
+      );
+      if (
+        currentIdentity?.provider !== "email" ||
+        (targetIdentity && targetIdentity.provider !== "email")
+      ) {
+        throw new Error(
+          "Permission error. Sign-in Identity links cannot be reassigned",
+        );
+      }
+    }
+
     const updated = await this.repository.consumeFirstByField(
       "id",
       props.id,
       props.data,
+      {
+        and: [
+          { column: "subjectId", method: "eq", value: existing.subjectId },
+          { column: "identityId", method: "eq", value: existing.identityId },
+        ],
+      },
     );
     return updated ?? null;
   }

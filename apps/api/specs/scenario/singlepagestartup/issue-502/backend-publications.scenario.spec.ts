@@ -34,6 +34,7 @@ import {
 } from "@sps/social/models/profile/sdk/model";
 import { api as profileApi } from "@sps/social/models/profile/sdk/server";
 import { getApiUrl, getRequiredEnv } from "../issue-152/test-utils/env";
+import { registerLocalAccount } from "../../test-utils/registration";
 
 const host = getApiUrl();
 const cleanup: Array<() => Promise<unknown>> = [];
@@ -514,7 +515,7 @@ it("provisions a personal author profile on local account registration without a
       await identity.delete({ id: address.id });
     }
   });
-  const { jwt } = await api.authenticationEmailAndPasswordRegistration({
+  const { jwt } = await registerLocalAccount({
     host,
     data: { login, password: randomUUID() + "aA7!" },
   });

@@ -31,8 +31,8 @@ export const POST = async (request: NextRequest) => {
         "Cache-Control": "no-store",
       },
     });
-  } catch (error) {
-    console.error("Email generator render failed:", error);
+  } catch {
+    console.error("Email generator render failed");
     return NextResponse.json(
       { error: "Not Found error. Template unavailable" },
       { status: 404 },

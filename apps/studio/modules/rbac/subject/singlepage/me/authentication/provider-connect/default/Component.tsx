@@ -12,6 +12,7 @@ import {
   useState as useStatePresentation,
   type ButtonHTMLAttributes as ButtonControlProps,
   useId,
+  useRef,
   useState,
 } from "react";
 import type IconGlyphs from "../../../../../../../shared/icon/singlepage/phosphor/icons.json";
@@ -88,215 +89,302 @@ export function Component({
   variant = "me-authentication-provider-connect-default",
   provider = "oauth_google",
   account = "",
+  access = "ready",
+  verifyGoogleEmail = false,
+  signInHref = "/rbac/subject/authentication/email-and-password",
+  recoveryHref = "/rbac/subject/authentication/email-and-password/forgot-password",
   onComplete,
   onCancel,
 }: IComponentProps = {}) {
   const meta = getIdentityProviderMeta(provider);
-  const credentials = meta.kind === "credentials";
-  const [password, setPassword] = useState("");
-  const [code, setCode] = useState("");
-  const [error, setError] = useState("");
+  const credentials = provider === "email_and_password";
+  const google = provider === "oauth_google";
   const wallet = provider === "ethereum_virtual_machine";
-  const [stage, setStage] = useState<"me-account" | "approve" | "complete">(
-    "me-account",
+  const title = credentials ? "Добавить пароль" : `Подключить ${meta.title}`;
+  const [stage, setStage] = useState<
+    "account" | "approve" | "verification" | "conflict" | "complete"
+  >("account");
+  const [value, setValue] = useState(
+    account || (credentials || google ? "alex@example.com" : ""),
   );
-  const [value, setValue] = useState(account);
   const id = useId();
+
+  function complete() {
+    if (access === "conflict") {
+      setStage("conflict");
+      return;
+    }
+    setStage("complete");
+    onComplete?.(value.trim());
+  }
+
   return (
     <section
-      className="mt-5 min-w-0 rounded-xl border border-border bg-muted p-4 sm:p-5"
-      aria-label={`Connect ${meta.title}`}
+      className="mt-5 grid min-w-0 gap-4 rounded-xl border border-border bg-muted p-4 sm:p-5"
+      aria-labelledby={id}
       data-ds-block="rbac.subject.me-authentication-provider-connect-default"
       data-module="rbac"
       data-model="subject"
       data-variant={variant}
     >
-      <h4 className="font-semibold">Подключить {meta.title}</h4>
-      <p className="mt-2 text-sm leading-6 text-muted-foreground">
-        {credentials
-          ? "Укажите почту и пароль, затем подтвердите адрес."
-          : wallet
-            ? "Выберите кошелёк и подтвердите владение подписью. Платёж не требуется."
-            : `Продолжите через ${meta.title}, затем подтвердите вход.`}
-      </p>
-      <p className="mt-2 text-xs text-muted-foreground">
-        Предварительный просмотр. Внешний аккаунт и кошелёк не подключаются.
-      </p>
-      {stage === "me-account" ? (
+      <h4 id={id} className="font-semibold">
+        {title}
+      </h4>
+      {access === "sign-in-required" || stage === "conflict" ? (
+        <div className="grid gap-3">
+          <p role="status" className="text-sm leading-6">
+            {stage === "conflict"
+              ? credentials
+                ? "Этот адрес уже связан с другим аккаунтом. Войдите в него через Google."
+                : "Этот адрес уже используется для входа с паролем. Войдите в существующий аккаунт."
+              : credentials
+                ? "Снова войдите через связанный аккаунт Google, чтобы добавить пароль."
+                : "Снова войдите своим паролем, чтобы подключить Google."}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            После входа вернитесь в настройки, раздел «Способы входа».
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <a className={actionLink} href={signInHref}>
+              {credentials ? "Войти через Google" : "Войти с паролем"}
+            </a>
+            <a className={actionLink} href={recoveryHref}>
+              Восстановить доступ
+            </a>
+            {onCancel && (
+              <Button variant="plain" onClick={onCancel}>
+                Отмена
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : stage === "complete" ? (
+        <div className="grid gap-3">
+          <p role="status" className="text-sm">
+            {credentials
+              ? "Пароль добавлен. Теперь можно входить через Google или с паролем."
+              : `${meta.title} подключён.`}
+          </p>
+          {onCancel && (
+            <Button variant="secondary" onClick={onCancel}>
+              Готово
+            </Button>
+          )}
+        </div>
+      ) : stage === "verification" ? (
+        <EmailVerification
+          email={value}
+          setPassword={credentials}
+          onComplete={complete}
+          onCancel={onCancel}
+        />
+      ) : stage === "approve" ? (
+        <div className="grid gap-3">
+          <p className="break-all text-sm font-medium">{value}</p>
+          <p className="text-sm leading-6 text-muted-foreground">
+            {wallet
+              ? "Подпишите запрос, чтобы подтвердить владение кошельком."
+              : `Подтвердите, что хотите использовать ${meta.title} для входа.`}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              onClick={() =>
+                google && verifyGoogleEmail
+                  ? setStage("verification")
+                  : complete()
+              }
+            >
+              {wallet ? "Подтвердить подпись" : "Подтвердить подключение"}
+            </Button>
+            <Button variant="secondary" onClick={() => setStage("account")}>
+              Назад
+            </Button>
+          </div>
+        </div>
+      ) : credentials || google ? (
+        <div className="grid gap-3">
+          <p className="text-sm leading-6 text-muted-foreground">
+            {credentials
+              ? "Отправим код на адрес связанного аккаунта Google."
+              : "Выберите в Google аккаунт с адресом, подтверждённым в настройках."}
+          </p>
+          <p className="break-all text-sm font-medium">{value}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              onClick={() => setStage(credentials ? "verification" : "approve")}
+            >
+              {credentials ? "Отправить код" : "Продолжить через Google"}
+            </Button>
+            {onCancel && (
+              <Button variant="secondary" onClick={onCancel}>
+                Отмена
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : (
         <form
-          className="mt-5 grid min-w-0 max-w-xl gap-4"
+          className="grid min-w-0 max-w-xl gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             setStage("approve");
           }}
         >
-          <label
-            className="grid min-w-0 gap-2 text-sm font-medium"
-            htmlFor={id}
-          >
-            {wallet
-              ? "Адрес кошелька"
-              : provider === "telegram"
-                ? "Имя пользователя Telegram"
-                : "Почта аккаунта"}
+          <label className="grid min-w-0 gap-2 text-sm font-medium">
+            {wallet ? "Адрес кошелька" : "Имя пользователя Telegram"}
             <input
               autoFocus
-              id={id}
-              type={
-                provider === "oauth_google" || credentials ? "email" : "text"
-              }
               required
-              className={kit.field}
+              className={kitPresentation.field}
               value={value}
               onChange={(event) => setValue(event.target.value)}
               pattern={wallet ? "0x[a-fA-F0-9]{40}" : undefined}
-              placeholder={
-                wallet
-                  ? "0x…"
-                  : provider === "telegram"
-                    ? "@username"
-                    : "you@example.com"
-              }
+              placeholder={wallet ? "0x…" : "@username"}
             />
           </label>
-          {credentials && (
-            <PasswordField
-              label="Пароль"
-              name="password"
-              autoComplete="new-password"
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-          )}
           <div className="flex flex-wrap gap-2">
             <Button type="submit">
-              {credentials
-                ? "Отправить код"
-                : wallet
-                  ? "Продолжить с кошельком"
-                  : `Продолжить через ${meta.title}`}
+              {wallet
+                ? "Продолжить с кошельком"
+                : `Продолжить через ${meta.title}`}
             </Button>
-            <Button variant="secondary" type="button" onClick={onCancel}>
-              Отмена
-            </Button>
+            {onCancel && (
+              <Button variant="secondary" onClick={onCancel}>
+                Отмена
+              </Button>
+            )}
           </div>
         </form>
-      ) : stage === "approve" && credentials ? (
-        <form
-          className="mt-5 grid min-w-0 max-w-xl gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (code !== "123456") {
-              setError("Код неверный. В этом примере используйте 123456.");
-              return;
-            }
-            onComplete?.(value.trim().toLowerCase());
-            setPassword("");
-            setCode("");
-            setStage("complete");
-          }}
-        >
-          <p className="break-all text-sm">Verify {value}</p>
-          <label className="grid min-w-0 gap-2 text-sm font-medium">
-            Код подтверждения
-            <input
-              autoFocus
-              required
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              className={kit.field}
-              value={code}
-              onChange={(event) => {
-                setCode(event.target.value);
-                setError("");
-              }}
-            />
-          </label>
-          <p className="text-xs text-muted-foreground">
-            Код для примера: 123456. Письмо не отправляется, пароли не
-            сохраняются.
-          </p>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit">Подключить почту</Button>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                setStage("me-account");
-                setCode("");
-                setError("");
-              }}
-            >
-              Back
-            </Button>
-            <Button type="button" variant="plain" onClick={onCancel}>
-              Отмена
-            </Button>
-          </div>
-        </form>
-      ) : stage === "approve" ? (
-        <div className="mt-5 space-y-4">
-          <p className="break-all text-sm font-medium">{value}</p>
-          <p className="text-sm leading-6 text-muted-foreground">
-            {wallet
-              ? "Подпишите запрос, чтобы подтвердить владение кошельком."
-              : `Approve the sign-in request for this ${meta.title} account.`}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              onClick={() => {
-                onComplete?.(value.trim());
-                setStage("complete");
-              }}
-            >
-              {wallet ? "Подтвердить подпись" : "Подтвердить подключение"}
-            </Button>
-            <Button variant="secondary" onClick={() => setStage("me-account")}>
-              Back
-            </Button>
-            <Button variant="plain" onClick={onCancel}>
-              Отмена
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="mt-5 space-y-4">
-          <p role="status" className="text-sm">
-            {meta.title} подключено in this preview.
-          </p>
-          <Button variant="secondary" onClick={onCancel}>
-            Готово
-          </Button>
-        </div>
       )}
     </section>
   );
 }
-const focusPresentation =
-  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
-const buttonBasePresentation =
-  "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold transition motion-reduce:transition-none enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
-const focus =
-  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
+
+interface IEmailVerificationProps {
+  email: string;
+  setPassword: boolean;
+  onComplete: () => void;
+  onCancel?: () => void;
+}
+
+function EmailVerification({
+  email,
+  setPassword,
+  onComplete,
+  onCancel,
+}: IEmailVerificationProps) {
+  const [code, updateCode] = useState("");
+  const [password, updatePassword] = useState("");
+  const [confirmation, updateConfirmation] = useState("");
+  const [error, setError] = useState("");
+  const [codeSpent, setCodeSpent] = useState(false);
+  const codeInput = useRef<HTMLInputElement>(null);
+  const errorId = useId();
+
+  return (
+    <form
+      className="grid min-w-0 max-w-xl gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (setPassword && password !== confirmation) {
+          setError("Пароли не совпадают.");
+          return;
+        }
+        if (code !== "123456") {
+          setError("Код неверный. Запросите новый код.");
+          setCodeSpent(true);
+          updateCode("");
+          return;
+        }
+        onComplete();
+      }}
+    >
+      <p className="text-sm leading-6">
+        Код отправлен на <span className="break-all font-medium">{email}</span>.
+        Введите его в течение 10 минут.
+      </p>
+      <label className="grid min-w-0 gap-2 text-sm font-medium">
+        Код подтверждения
+        <input
+          autoFocus
+          ref={codeInput}
+          required
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="[0-9]{6}"
+          maxLength={6}
+          readOnly={codeSpent}
+          aria-invalid={codeSpent || undefined}
+          aria-describedby={codeSpent ? errorId : undefined}
+          className={kitPresentation.field}
+          value={code}
+          onChange={(event) =>
+            updateCode(event.target.value.replace(/\D/g, ""))
+          }
+        />
+      </label>
+      <p className="text-xs text-muted-foreground">
+        Код для предпросмотра: 123456.
+      </p>
+      {setPassword && (
+        <>
+          <PasswordField
+            label="Новый пароль"
+            autoComplete="new-password"
+            required
+            minLength={8}
+            hint="Не менее 8 символов."
+            value={password}
+            onChange={(event) => updatePassword(event.target.value)}
+          />
+          <PasswordField
+            label="Повторите пароль"
+            autoComplete="new-password"
+            required
+            minLength={8}
+            value={confirmation}
+            onChange={(event) => updateConfirmation(event.target.value)}
+          />
+        </>
+      )}
+      {error && (
+        <p id={errorId} role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={codeSpent}>
+          {setPassword ? "Добавить пароль" : "Подтвердить почту"}
+        </Button>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            updateCode("");
+            setCodeSpent(false);
+            setError("");
+            codeInput.current?.focus();
+          }}
+        >
+          Отправить код повторно
+        </Button>
+        {onCancel && (
+          <Button variant="plain" onClick={onCancel}>
+            Отмена
+          </Button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+const actionLink =
+  "inline-flex min-h-11 items-center rounded-xl border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-2";
+
 const kitPresentation = {
   field:
     "min-h-12 w-full min-w-0 rounded-xl border border-border bg-card px-4 py-2 text-base text-foreground outline-none transition motion-reduce:transition-none placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60 [&[readonly]]:bg-muted aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive",
   muted: "text-muted-foreground",
   label: "text-sm font-semibold text-foreground",
-};
-const buttonBase =
-  "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold transition motion-reduce:transition-none enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
-const kit = {
-  field:
-    "min-h-12 w-full min-w-0 rounded-xl border border-border bg-card px-4 py-2 text-base text-foreground outline-none transition motion-reduce:transition-none placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-card)] disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60 [&[readonly]]:bg-muted aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive",
 };
 function Button({
   variant = "primary",
