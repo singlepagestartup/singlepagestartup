@@ -268,7 +268,10 @@ export async function sendNestedWork(
     });
   });
   if ([400, 401, 402, 403, 404, 413, 422, 429].includes(response.status)) {
-    throw new ProviderRejected("Provider declined the operation");
+    throw new ProviderRejected(
+      "Provider declined the operation",
+      response.status,
+    );
   }
   const payload: unknown = await response.json().catch(() => null);
   const bodyId = z

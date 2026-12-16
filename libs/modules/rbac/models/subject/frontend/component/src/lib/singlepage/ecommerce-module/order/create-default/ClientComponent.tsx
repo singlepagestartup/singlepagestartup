@@ -183,8 +183,10 @@ export function Component(props: IComponentPropsExtended) {
   const startsServiceDiscussion =
     props.openServiceDiscussionOnSubmit && usesServiceDiscussion;
   const workFundingRequired = Boolean(workQuery.data?.workFundingRequired);
+  const bookingBlocked =
+    workFundingRequired || workQuery.data?.workAgentUnavailable;
   const serviceUnavailable =
-    workFundingRequired ||
+    bookingBlocked ||
     (props.openServiceDiscussionOnSubmit &&
       offerUsesOrderDiscussion(consultationOffer?.settings) &&
       !workQuery.isPending &&
@@ -1260,7 +1262,7 @@ export function Component(props: IComponentPropsExtended) {
                   : "You can finish fulfillment, address and services in the cart. Complete the selection before payment."}
               </p>
             ) : null}
-            {!workFundingRequired && (
+            {!bookingBlocked && (
               <Button
                 type="submit"
                 variant="primary"
@@ -1287,7 +1289,7 @@ export function Component(props: IComponentPropsExtended) {
                         : "Add to cart"}
               </Button>
             )}
-            {!workFundingRequired &&
+            {!bookingBlocked &&
               workQuery.data?.workPaymentMode === "fixed-result" && (
                 <p className="text-xs text-muted-foreground">
                   {ru
@@ -1346,7 +1348,7 @@ export function Component(props: IComponentPropsExtended) {
           {ru ? "Открыть обсуждение" : "Open discussion"}
         </Link>
       )}
-      {!workFundingRequired &&
+      {!bookingBlocked &&
         !usesServiceDiscussion &&
         !meteredOffer &&
         props.checkoutSlot?.(configuration, {

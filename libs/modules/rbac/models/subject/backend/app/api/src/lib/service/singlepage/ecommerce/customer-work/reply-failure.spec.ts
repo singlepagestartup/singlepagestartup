@@ -311,6 +311,24 @@ it("publishes a terminal failure if the reply was paused for store funding", asy
   expect(f.remove).toHaveBeenCalledTimes(1);
 });
 
+it("explains a rejected agent key once and does not ask the buyer to retry", async () => {
+  const f = fixture();
+  await f.service.ack({
+    eventId: f.event.id,
+    failed: true,
+    replyFailure: "agent-key",
+  });
+  await f.service.ack({ eventId: f.event.id, failed: true });
+  expect(f.message.description).toContain(
+    "Владелец магазина должен проверить подключение агента",
+  );
+  expect(f.message.description).not.toContain("Отправьте сообщение ещё раз");
+  expect(f.message.metadata).toMatchObject({
+    customerWorkReplyFailure: "agent-key",
+  });
+  expect(f.create).toHaveBeenCalledTimes(1);
+});
+
 it("keeps the attachment and model identifiable in the language of the stage without publishing a local path", async () => {
   const f = fixture();
   await f.service.ack({

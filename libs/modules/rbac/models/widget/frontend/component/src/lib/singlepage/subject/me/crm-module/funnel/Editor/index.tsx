@@ -3,6 +3,7 @@ import { Select } from "@sps/ui-adapter";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
+  canInvoiceApprovedResult,
   linearFunnelDefinition,
   stageSchema,
   serviceFunnelAssignee,
@@ -150,6 +151,9 @@ export function Editor({
     [changes, drafts, savedDefinition, savedStageIds],
   );
   const selected = stages.find((stage) => stage.id === selectedId) ?? stages[0];
+  const previous = stages
+    .slice(0, stages.indexOf(selected))
+    .findLast((stage) => !stage.archived);
   const [removing, setRemoving] = useState<IFunnelStage>();
   const [pending, setPending] = useState<TFeedback["scope"]>();
   const [feedback, setFeedback] = useState<TFeedback>();
@@ -586,6 +590,7 @@ export function Editor({
               kind={kind}
               language={language}
               key={selected.id}
+              canInvoiceOnApproval={canInvoiceApprovedResult(previous)}
               stage={
                 kind === "individual-service"
                   ? {

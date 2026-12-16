@@ -30,6 +30,7 @@ interface IStageEditorProps {
   kind: TFunnelKind;
   language: string;
   canSave: boolean;
+  canInvoiceOnApproval?: boolean;
   canRemove: boolean;
   onSave?: () => void;
   onRemove: () => void;
@@ -43,12 +44,21 @@ export function StageEditor({
   kind,
   language,
   canSave,
+  canInvoiceOnApproval,
   canRemove,
   onSave,
   onRemove,
   onChange,
 }: IStageEditorProps) {
   const russian = language === "ru";
+  const fileOutput = stage.output === "pdf" || stage.output === "image";
+  const invoiceLabel = fileOutput
+    ? russian
+      ? "Выставить счёт после отправки черновика"
+      : "Invoice after sending the preview"
+    : russian
+      ? "Выставить счёт после одобрения последнего черновика клиентом"
+      : "Invoice after the customer approves the latest preview";
   const removeLabel = russian ? "Удалить этап" : "Delete stage";
   const modelLabel = russian ? "Используемая модель" : "Model in use";
   const decisionModelLabel = russian
@@ -195,7 +205,9 @@ export function StageEditor({
                   const output = selectedValue as IFunnelStage["output"];
                   onChange({
                     output,
-                    ...(output === "chat" && { invoiceAfterResult: undefined }),
+                    ...((output === "chat" || !fileOutput) && {
+                      invoiceAfterResult: undefined,
+                    }),
                     ...((output === "image") !== (stage.output === "image") && {
                       provider: undefined,
                     }),
@@ -219,20 +231,22 @@ export function StageEditor({
             </Field>
           )}
           {kind === "individual-service" &&
-            (stage.output === "pdf" || stage.output === "image") && (
+            !stage.behavior &&
+            (fileOutput ||
+              canInvoiceOnApproval ||
+              stage.invoiceAfterResult) && (
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox
                   checked={stage.invoiceAfterResult === true}
                   disabled={stage.archived}
                   onCheckedChange={(value) =>
                     onChange({
+                      ...(!fileOutput && { output: "chat" }),
                       invoiceAfterResult: value === true || undefined,
                     })
                   }
                 />
-                {russian
-                  ? "Выставить счёт после отправки черновика"
-                  : "Invoice after sending the preview"}
+                {invoiceLabel}
               </label>
             )}
           {(!stage.behavior || agent) && (

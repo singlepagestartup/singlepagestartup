@@ -31,6 +31,12 @@ it("requires a verified payment from the same order before the assigned agent ad
   const payment = { id: randomUUID() };
   const stage = { id: "draft", name: "Draft", invoiceAfterResult: true };
   const next = { id: "review", name: "Review" };
+  const stages = [
+    { id: "insertedBefore" },
+    stage,
+    { id: "archived", archived: true },
+    next,
+  ];
   const event = {
     id: randomUUID(),
     kind: "customer-work-resumed",
@@ -74,16 +80,7 @@ it("requires a verified payment from the same order before the assigned agent ad
               review: "pending",
             },
           }),
-          getFunnel: async () => ({
-            definition: {
-              stages: [
-                { id: "insertedBefore" },
-                stage,
-                { id: "archived", archived: true },
-                next,
-              ],
-            },
-          }),
+          getFunnel: async () => ({ definition: { stages } }),
           withTask: (_: unknown, run: (current: object) => Promise<unknown>) =>
             run(task),
           applyStageDecision: transition,
@@ -223,6 +220,33 @@ it("requires a verified payment from the same order before the assigned agent ad
       variant: "queued-stage-entry",
     },
   });
+
+  // When payment is the final stage, the same verified event closes the task.
+  stages.pop();
+  const finalCheck = await service.stageCheckContext(input);
+  expect(finalCheck.decision.choices.map(({ value }) => value)).toEqual([
+    "stay",
+    "complete",
+  ]);
+  transition.mockResolvedValueOnce({
+    applied: true,
+    task: { ...task, status: "closed", outcome: "completed" },
+  });
+  await expect(
+    service.completeStageCheck(input, randomUUID(), {
+      ...decision,
+      outcome: "complete",
+    }),
+  ).resolves.toBe(true);
+  expect(transition).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      decision: "advance",
+      destinationStageId: undefined,
+    }),
+    event.id,
+    undefined,
+  );
+  expect(linkQueuedEntry).toHaveBeenCalledTimes(1);
 });
 
 it("discards a production decision if the next stage changed during the call", async () => {
@@ -583,12 +607,21 @@ it.each([
     next: { id: "await-payment", behavior: "external-event" },
   },
   { outcome: "advance_result", next: { id: "draw", output: "image" } },
+  {
+    outcome: "advance_reply",
+    next: { id: "invoice", output: "chat", invoiceAfterResult: true },
+  },
 ] as const)(
   "records $outcome and keeps a same-message result pending until delivery",
   async ({ outcome, next }) => {
-    const stage = { id: "brief", output: "chat" };
+    const stage =
+      outcome === "advance_reply"
+        ? { id: "draft", output: "image" }
+        : { id: "brief", output: "chat" };
     const task = {
       id: randomUUID(),
+      orderId: randomUUID(),
+      customerId: randomUUID(),
       storeId: randomUUID(),
       stageId: stage.id,
       revision: 3,
@@ -613,9 +646,14 @@ it.each([
     const profile = { id: randomUUID() };
     const markRead = jest.fn();
     const link = jest.fn();
+    const requestFixedResultPayment = jest.fn();
+    const findByOrder = jest.fn();
     const service = new Service({
       executionStages: { link },
       modules: {
+        ecommerce: {
+          order: { work: { findByOrder, requestFixedResultPayment } },
+        },
         social: { profilesToMessages: { markRead } },
         crm: {
           task: {
@@ -635,7 +673,11 @@ it.each([
           },
           tasksToStages: {
             findById: async () => event,
-            stateForTask: async () => ({ id: "next-stage-state", revision: 4 }),
+            stateForTask: async () => ({
+              id: "next-stage-state",
+              revision: 4,
+              variant: "current",
+            }),
           },
         },
       },
@@ -644,7 +686,11 @@ it.each([
       requireInputEvent: () => Promise<typeof event>;
       replyChannel: () => Promise<{ chatId: string }>;
       assignedAgentProfile: () => Promise<typeof profile>;
-      readyStageEntry: () => Promise<{ chatId: string }>;
+      readyStageEntry: () => Promise<{ chatId: string } | undefined>;
+      customerProfiles: () => Promise<Set<string>>;
+      messages: () => Promise<unknown[]>;
+      threadHistoryThroughMessage: () => Promise<unknown[]>;
+      isExecutionOutput: () => Promise<boolean>;
     };
     jest.spyOn(internals, "requireInputEvent").mockResolvedValue(event);
     jest
@@ -653,7 +699,9 @@ it.each([
     jest.spyOn(internals, "assignedAgentProfile").mockResolvedValue(profile);
     jest
       .spyOn(internals, "readyStageEntry")
-      .mockResolvedValue({ chatId: "original-chat" });
+      .mockResolvedValue(
+        outcome === "advance_reply" ? undefined : { chatId: "original-chat" },
+      );
     jest
       .spyOn(service, "assignStageEmployee")
       .mockImplementation(async (task) => task);
@@ -668,6 +716,71 @@ it.each([
       assignmentRevision: 1,
     };
     const resultId = randomUUID();
+    const file = { id: randomUUID(), previewFileId: randomUUID() };
+    if (outcome === "advance_reply") {
+      const approval = {
+        profileId: randomUUID(),
+        message: { id: event.detail.messageId, description: "Approved" },
+      };
+      const preview = {
+        id: randomUUID(),
+        variant: "customer-work",
+        workReplyKey: "attempt:" + randomUUID(),
+        metadata: {
+          orderResultFileId: file.previewFileId,
+          customerWorkAttachments: [
+            {
+              id: file.previewFileId,
+              name: "cover.png",
+              mimeType: "image/png",
+              digest: "a".repeat(64),
+            },
+          ],
+        },
+      };
+      const order = {
+        taskId: task.id,
+        orderId: task.orderId,
+        customerId: task.customerId,
+        storeId: task.storeId,
+        kind: "individual-service",
+        workPricing: { mode: "fixed-result" },
+        files: [file],
+      };
+      jest.spyOn(internals, "messages").mockResolvedValue([approval]);
+      jest
+        .spyOn(internals, "customerProfiles")
+        .mockResolvedValue(new Set([approval.profileId]));
+      jest
+        .spyOn(internals, "threadHistoryThroughMessage")
+        .mockResolvedValue([{ message: preview }, approval]);
+      jest.spyOn(internals, "isExecutionOutput").mockResolvedValue(true);
+      jest
+        .spyOn(service, "requesterId")
+        .mockResolvedValueOnce(randomUUID())
+        .mockResolvedValue(task.customerId);
+      for (const invalid of [
+        order, // The first reply belongs to a different customer.
+        { ...order, customerId: randomUUID() },
+        {
+          ...order,
+          files: [file, { id: randomUUID(), previewFileId: randomUUID() }],
+        },
+        { ...order, files: [{ ...file, invalidatedByCartEdit: true }] },
+      ]) {
+        findByOrder.mockResolvedValue(invalid);
+        await expect(
+          service.completeStageCheck(input, resultId, {
+            stageId: stage.id,
+            publicationId: null,
+            outcome,
+          }),
+        ).resolves.toBe(false);
+      }
+      expect(apply).not.toHaveBeenCalled();
+      expect(requestFixedResultPayment).not.toHaveBeenCalled();
+      findByOrder.mockResolvedValue(order);
+    }
     await expect(
       service.completeStageCheck(input, resultId, {
         stageId: stage.id,
@@ -685,7 +798,17 @@ it.each([
       crmModuleTaskStageId: "next-stage-state",
       ...(outcome === "advance_result" && { appliedRevision: 4 }),
     });
-    if (outcome === "advance_result") {
+    if (outcome === "advance_reply") {
+      expect(requestFixedResultPayment).toHaveBeenCalledTimes(1);
+      expect(requestFixedResultPayment).toHaveBeenCalledWith({
+        orderId: task.orderId,
+        customerId: task.customerId,
+        storeId: task.storeId,
+        taskId: task.id,
+        fileId: file.id,
+      });
+      expect(queueEntry).not.toHaveBeenCalled();
+    } else if (outcome === "advance_result") {
       expect(queueEntry).not.toHaveBeenCalled();
       expect(markRead).not.toHaveBeenCalled();
     } else {

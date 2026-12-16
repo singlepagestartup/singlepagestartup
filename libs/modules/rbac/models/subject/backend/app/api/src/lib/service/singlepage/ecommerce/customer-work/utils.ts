@@ -207,6 +207,7 @@ export function serviceStageContext(
 }
 
 const customerWorkReplyFailure = z.enum([
+  "agent-key",
   "wallet-balance",
   "wallet-unavailable",
   "attachment",
@@ -269,6 +270,11 @@ export function customerWorkReplyFailureText(
     return russian
       ? `Для ответа не хватает средств в валюте заказа. Откройте [кошельки](${url}), пополните счёт и отправьте запрос ещё раз.`
       : `There are insufficient funds in the order currency for this reply. Open [Wallets](${url}), add funds and send your request again.`;
+  }
+  if (reason === "agent-key") {
+    return russian
+      ? "Сервис ИИ отклонил ключ магазина. Владелец магазина должен проверить подключение агента. После этого можно продолжить в этом чате."
+      : "The AI provider rejected the store’s key. The store owner needs to check the agent connection. You can continue in this chat once it’s fixed.";
   }
   if (reason === "prompt") {
     return russian

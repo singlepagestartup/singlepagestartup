@@ -1,4 +1,5 @@
 import {
+  canInvoiceApprovedResult,
   systemEvidence,
   serviceFunnelAssignee,
   type IFunnelDefinition,
@@ -18,11 +19,8 @@ export function validateFunnelDefinition(
   if (stageIds.size !== definition.stages.length) {
     throw new Error("Validation error. Funnel stage IDs must be unique");
   }
-  const activeStageIds = new Set(
-    definition.stages
-      .filter((stage) => !stage.archived)
-      .map((stage) => stage.id),
-  );
+  const stages = definition.stages.filter((stage) => !stage.archived);
+  const activeStageIds = new Set(stages.map((stage) => stage.id));
   if (!activeStageIds.has(definition.initialStageId)) {
     throw new Error(
       "Validation error. The initial stage must be in the funnel",
@@ -33,9 +31,17 @@ export function validateFunnelDefinition(
       "Validation error. Select one store AI employee for the entire service funnel",
     );
   }
-  for (const stage of definition.stages) {
-    if (stage.archived) {
-      continue;
+  for (const [index, stage] of stages.entries()) {
+    if (
+      stage.invoiceAfterResult &&
+      stage.output === "chat" &&
+      (kind !== "individual-service" ||
+        stage.behavior ||
+        !canInvoiceApprovedResult(stages[index - 1]))
+    ) {
+      throw new Error(
+        "Validation error. Invoice an approved file immediately after a file stage without an invoice",
+      );
     }
     if (stage.operations?.length && definition.maintenanceSourceId) {
       throw new Error(

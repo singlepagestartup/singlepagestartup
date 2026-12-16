@@ -5,7 +5,10 @@ import { catalogFixedPriceLabel, catalogUsagePriceLabel } from "./utils";
  * When: the buyer requests availability for the selected offer.
  * Then: the response gives the wallet rates for the published model selections.
  */
-import { OPEN_AI_STAGE_TEXT_DEFAULT } from "@sps/shared-utils";
+import {
+  OPEN_AI_STAGE_TEXT_DEFAULT,
+  OPEN_AI_STAGE_DECISION_MODEL,
+} from "@sps/shared-utils";
 import type { IModel as CrmTaskEvent } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
 import {
   AI_EXECUTION_ACTION_VARIANT,
@@ -110,6 +113,7 @@ function fixture(
     catalogTariff,
     readTariff: subject.modules.ecommerce.storesToProducts.workPricing,
     providerConnections,
+    connection: subject.module.subjectsToIdentities.providerConnection,
   };
 }
 
@@ -207,10 +211,11 @@ it("quotes the configured text, retrieval and decision rates in USD", async () =
         },
         {
           capability: "decision",
-          model: "gpt-4.1-mini",
-          input: "0.0000008",
-          cachedInput: "0.0000002",
-          output: "0.0000032",
+          model: OPEN_AI_STAGE_DECISION_MODEL,
+          input: "0.0000002",
+          cachedInput: "0.00000002",
+          cacheWrite: "0.00000025",
+          output: "0",
         },
       ],
     },
@@ -356,6 +361,28 @@ it("uses the current offer tariff for each execution and checks order ownership"
   );
 });
 
+it("checks the assigned agent before booking and rechecks under the offer lock", async () => {
+  const { service, readTariff, connection, credentialForDispatch } = fixture();
+  readTariff.mockResolvedValue({
+    mode: "fixed-result",
+    currencyId: "rub",
+    price: "500",
+  });
+  await expect(service.availability(scope)).resolves.toMatchObject({
+    order: true,
+  });
+  connection.mockResolvedValue(undefined);
+  await expect(service.assertOrderFunding(scope)).rejects.toThrow(
+    "service agent is unavailable",
+  );
+  await expect(service.availability(scope)).resolves.toEqual({
+    consultation: false,
+    order: false,
+    workAgentUnavailable: true,
+  });
+  expect(credentialForDispatch).not.toHaveBeenCalled();
+});
+
 it("opens fixed-result orders when the store offer has accepted commercial terms", async () => {
   const { service, readTariff } = fixture();
   readTariff.mockResolvedValue(undefined);
@@ -392,6 +419,7 @@ it("uses one persistent funding-delay message per event for fixed and metered or
     storeId: scope.storeId,
     orderId: "order",
     stageId: "file",
+    assigneeKind: "ai",
     assigneeId: scope.assigneeId,
     assignmentRevision: 3,
     status: "active",
@@ -404,6 +432,7 @@ it("uses one persistent funding-delay message per event for fixed and metered or
   };
   const event = {
     id: scope.eventId,
+    kind: "customer-message",
     pending: true,
     taskId: task.id,
     assignmentRevision: 3,

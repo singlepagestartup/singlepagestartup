@@ -2889,18 +2889,23 @@ export class Service extends CRUDService<IModel> {
       });
       if (error instanceof WorkInputFileRejected) {
         await this.rejectInputFile(input, error);
-      } else if (
-        error instanceof ImageWorkProviderRejected &&
-        error.parameter
-      ) {
-        await this.modules.rbac.subject.customerWork.ack({
-          eventId: input.eventId,
-          messageId: input.messageId,
-          stageEntry: input.stageEntry,
-          assignmentRevision: input.assignmentRevision,
-          failed: true,
-          replyFailure: error.parameter,
-        });
+      } else if (rejected) {
+        const replyFailure =
+          error.status === 401
+            ? "agent-key"
+            : error instanceof ImageWorkProviderRejected
+              ? error.parameter
+              : undefined;
+        if (replyFailure) {
+          await this.modules.rbac.subject.customerWork.ack({
+            eventId: input.eventId,
+            messageId: input.messageId,
+            stageEntry: input.stageEntry,
+            assignmentRevision: input.assignmentRevision,
+            failed: true,
+            replyFailure,
+          });
+        }
       }
       return { id: execution.id, state };
     }
@@ -3268,6 +3273,19 @@ export class Service extends CRUDService<IModel> {
   }
 
   wakeCustomerWork(taskId: string) {
+    // The worker reads on a separate connection. The order can still be opening
+    // when an early wake and its empty-queue retry both run.
+    const transaction = consistencyContext.getStore();
+    if (transaction?.database) {
+      transaction.commitEffects?.push(async () =>
+        this.wakeCommittedWork(taskId),
+      );
+      return;
+    }
+    this.wakeCommittedWork(taskId);
+  }
+
+  private wakeCommittedWork(taskId: string) {
     const current = this.taskWakeups.get(taskId);
     if (current) {
       current.requested = true;

@@ -14,6 +14,17 @@ import { ThreadCustomerWork, ThreadOrderStage } from "./ThreadCustomerWork";
 import { OrderPaymentButtons } from "./OrderPaymentButtons";
 import { OrderResult } from "../../../../../../../ecommerce-module/order/create-default/customer-work/OrderResult";
 
+jest.mock(
+  "../../../../../../../ecommerce-module/order/checkout-default/WalletCheckout",
+  () => ({
+    WalletCheckout: (props: { orderId: string; currencyId: string }) => (
+      <div>
+        {props.orderId} / {props.currencyId}
+      </div>
+    ),
+  }),
+);
+
 const mockChatCheckout = jest.fn();
 const mockOrderWorkRead = jest.fn();
 jest.mock("next/navigation", () => ({
@@ -466,6 +477,30 @@ it("shows an assigned manager by name without a second handoff", () => {
   expect(
     within(manager).queryByRole("button", { name: "Позвать менеджера" }),
   ).toBeNull();
+});
+
+it("offers the wallet only on the active fixed-result invoice", () => {
+  const view = (messageId: string) => (
+    <OrderPaymentButtons
+      subjectId="buyer"
+      work={{
+        ...work,
+        workflow: {
+          title: "Cover",
+          stageTitle: "Pay",
+          checkoutCurrencyId: "rub",
+          checkoutPromptId: "current",
+        },
+      }}
+      language="ru"
+      messageId={messageId}
+      rows={[[{ text: "Dummy", callback_data: "method:dummy" }]]}
+    />
+  );
+  const { rerender } = render(view("current"));
+  expect(screen.getByText("order / rub")).toBeTruthy();
+  rerender(view("previous"));
+  expect(screen.queryByText("order / rub")).toBeNull();
 });
 
 it("sends the clicked message and callback through the same chat command, and renders a provider URL as a link", async () => {

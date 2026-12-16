@@ -2371,6 +2371,40 @@ it.each(["revoke", "rotate"] as const)(
   },
 );
 
+it("releases the store hold and identifies a rejected agent key without exposing the provider response", async () => {
+  const { input, prepared, service, releaseByReservationId } =
+    await prepareStageExecution("openai", false);
+  const internals = service as unknown as {
+    prepare: Service["prepare"];
+    change: Service["change"];
+  };
+  jest.spyOn(internals, "prepare").mockResolvedValue(prepared);
+  jest.spyOn(internals, "change").mockResolvedValue(prepared.execution);
+  const ack = jest.fn();
+  const subject = service.modules.rbac.subject;
+  Object.assign(subject.customerWork, { ack });
+  Object.assign(subject.providerConnections, {
+    startRequest: async () => ({
+      response: Promise.resolve(
+        Response.json({ error: "private provider detail" }, { status: 401 }),
+      ),
+    }),
+  });
+  await expect(service["execute"](input)).resolves.toMatchObject({
+    state: "failed",
+  });
+  expect(releaseByReservationId).toHaveBeenCalledWith(
+    input.storeId,
+    "reservation",
+  );
+  expect(ack).toHaveBeenCalledWith({
+    eventId: input.eventId,
+    assignmentRevision: input.assignmentRevision,
+    failed: true,
+    replyFailure: "agent-key",
+  });
+});
+
 it("releases an unsent reservation when a manager takes over before provider dispatch", async () => {
   const { input, prepared, service, releaseByReservationId } =
     await prepareStageExecution("openai", false);

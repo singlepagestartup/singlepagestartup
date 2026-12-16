@@ -55,6 +55,14 @@ export function stageCompletionCondition(stage: IFunnelStage) {
   );
 }
 
+export function canInvoiceApprovedResult(previous?: IFunnelStage) {
+  return (
+    (previous?.output === "image" || previous?.output === "pdf") &&
+    !previous.invoiceAfterResult &&
+    !previous.behavior
+  );
+}
+
 export function linearFunnelDefinition(
   definition: IFunnelDefinition,
 ): IFunnelDefinition {

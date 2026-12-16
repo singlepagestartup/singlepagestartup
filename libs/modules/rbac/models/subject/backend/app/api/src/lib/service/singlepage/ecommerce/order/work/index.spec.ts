@@ -441,7 +441,20 @@ it.each([
 );
 
 it.each([
-  { state: "paid", status: "active", outcome: null, deliver: true },
+  {
+    state: "paid",
+    status: "active",
+    outcome: null,
+    deliver: true,
+    paymentOnly: true,
+  },
+  {
+    state: "paid",
+    status: "active",
+    outcome: null,
+    deliver: true,
+    paymentOnly: false,
+  },
   { state: "canceled", status: "active", outcome: null, deliver: false },
   {
     state: "paid",
@@ -450,8 +463,8 @@ it.each([
     deliver: false,
   },
 ])(
-  "receipts a verified invoice across retries for $state work and a $status task with outcome $outcome",
-  async ({ state, status, outcome, deliver }) => {
+  "receipts a verified invoice across retries for $state work and a $status task with outcome $outcome (payment only: $paymentOnly)",
+  async ({ state, status, outcome, deliver, paymentOnly }) => {
     const purchase = {
       orderId: "order",
       taskId: "task",
@@ -481,6 +494,10 @@ it.each([
       ...purchase,
       id: purchase.taskId,
       stageId: "invoice",
+      assigneeKind: "ai",
+      assigneeId: "designer",
+      revision: 3,
+      assignmentRevision: 1,
       status,
       outcome,
     };
@@ -495,6 +512,11 @@ it.each([
       .mockResolvedValueOnce({ id: "decision" })
       .mockResolvedValue(undefined);
     const releaseOrderFile = jest.fn().mockResolvedValue(file);
+    const applyStageDecision = jest.fn(async () => {
+      expect(posted.get("order-result:original")).toBe("original");
+      task.status = "closed";
+      return { applied: true, task };
+    });
     const service = new Service({
       modules: {
         ecommerce: {
@@ -513,10 +535,20 @@ it.each([
               run(task),
             getFunnel: async () => ({
               definition: {
-                stages: [{ id: task.stageId, invoiceAfterResult: true }],
+                stages: [
+                  {
+                    id: task.stageId,
+                    output: "chat",
+                    invoiceAfterResult: true,
+                    evidenceInstruction: paymentOnly
+                      ? undefined
+                      : "Confirm receipt with the buyer",
+                  },
+                ],
               },
             }),
             queueSystemReply,
+            applyStageDecision,
           },
         },
       },
@@ -533,8 +565,10 @@ it.each([
       }),
     ).rejects.toThrow("payment event");
     expect(releaseOrderFile).not.toHaveBeenCalled();
+    expect(applyStageDecision).not.toHaveBeenCalled();
     await service.consumePayment({ orderId: "order", eventId: payment.id });
     await service.consumePayment({ orderId: "order", eventId: payment.id });
+    if (!paymentOnly) expect(applyStageDecision).not.toHaveBeenCalled();
     if (!deliver) {
       expect([...posted]).toEqual([["order-receipt:event", "receipt"]]);
       expect(releaseOrderFile).not.toHaveBeenCalled();
@@ -549,6 +583,19 @@ it.each([
       expect.objectContaining({ fileId: file.id }),
       expect.any(Function),
     );
+    if (paymentOnly) {
+      expect(applyStageDecision).toHaveBeenCalledTimes(1);
+      expect(applyStageDecision).toHaveBeenCalledWith(
+        expect.objectContaining({
+          taskId: task.id,
+          stageId: task.stageId,
+          decision: "advance",
+          assigneeId: task.assigneeId,
+        }),
+      );
+      expect(queueSystemReply).not.toHaveBeenCalled();
+      return;
+    }
     expect(queueSystemReply).toHaveBeenLastCalledWith(task, {
       eventId: payment.id,
     });

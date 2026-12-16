@@ -18,6 +18,8 @@ import {
   type IModel as CrmTask,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import {
+  canInvoiceApprovedResult,
+  serviceFunnelAssignee,
   stageCompletionCondition,
   stageWorkModelSelection,
   type IFunnelDefinition,
@@ -104,6 +106,7 @@ import type {
   TCustomerWorkCommand,
 } from "@sps/rbac/models/subject/sdk/model";
 import type { Service as SubjectService } from "../../index";
+import { AgentCredentialUnavailable } from "../../provider-connections";
 import { ProductAgent } from "./product-agent";
 import { nextServiceStage } from "../../crm/task/utils";
 import { Service as AssignmentCandidates } from "../../crm/workspace/assignment-candidates";
@@ -468,11 +471,44 @@ export class Service {
     return view;
   }
 
+  private async serviceAgentAvailable(
+    storeId: string,
+    definition: IFunnelDefinition,
+  ) {
+    const employeeId = serviceFunnelAssignee(definition);
+    if (!employeeId) return false;
+    try {
+      await this.subject.providerConnections.activeAgentConnection(
+        storeId,
+        employeeId,
+      );
+      return true;
+    } catch (error) {
+      if (error instanceof AgentCredentialUnavailable) return false;
+      throw error;
+    }
+  }
+
   async assertOrderFunding(scope: ICustomerWorkOfferScope) {
     const selection = await this.selection(scope, true);
     if (!selection?.workPricing) {
       throw new Error(
         "Configuration error. Set up the store offer work pricing before opening a new order",
+      );
+    }
+    const funnel =
+      await this.subject.modules.ecommerce.storesToProductsToCrmModuleFunnels.resolve(
+        {
+          ...scope,
+          kind: "individual-service",
+        },
+      );
+    if (
+      !funnel ||
+      !(await this.serviceAgentAvailable(scope.storeId, funnel.definition))
+    ) {
+      throw new Error(
+        "Conflict error. The service agent is unavailable for new orders",
       );
     }
   }
@@ -506,6 +542,18 @@ export class Service {
             selection.workPricing.mode === "metered",
           ))),
     );
+    if (
+      service &&
+      workOrder &&
+      order &&
+      !(await this.serviceAgentAvailable(scope.storeId, order.definition))
+    ) {
+      return {
+        consultation: Boolean(consultation),
+        order: false,
+        workAgentUnavailable: true,
+      };
+    }
     const meter = selection.workTariff;
     const workMetered = Boolean(meter);
     const tariff =
@@ -912,7 +960,11 @@ export class Service {
             kind: "individual-service",
           },
         );
-      return Boolean(funnel && selection.workPricing);
+      return Boolean(
+        funnel &&
+        selection.workPricing &&
+        (await this.serviceAgentAvailable(scope.storeId, funnel.definition)),
+      );
     } catch (error) {
       if (getHttpErrorType(error).status === 409) {
         return false;
@@ -1712,10 +1764,18 @@ export class Service {
     }
     let orderStep: NonNullable<ICustomerWorkView["workflow"]>["orderStep"];
     let checkoutPromptId: string | undefined;
+    let checkoutCurrencyId: string | undefined;
     if (task.orderId && stage && primary.threadId === channel.threadId) {
       const checkout = await this.checkout.context(task, stage);
       if (checkout) {
-        checkoutPromptId = this.checkout.current(checkout.work)?.promptId;
+        const current = this.checkout.current(checkout.work);
+        checkoutPromptId = current?.promptId;
+        if (
+          current?.step === "method" &&
+          checkout.work.workPricing?.mode === "fixed-result"
+        ) {
+          checkoutCurrencyId = checkout.work.workPricing.currencyId;
+        }
         orderStep = "ecommerce-module-order-payment";
       } else if (
         stage.actions.some(({ evidence }) => evidence.includes("delivery"))
@@ -1745,6 +1805,7 @@ export class Service {
             stageTitle: stage.name,
             orderStep,
             checkoutPromptId,
+            checkoutCurrencyId,
           }
         : undefined,
       status: task.status,
@@ -2047,6 +2108,15 @@ export class Service {
           );
         }
 
+        // New orders check the agent under the offer lock. An existing cart skips that step.
+        if (
+          adoption &&
+          !(await this.serviceAgentAvailable(input.storeId, funnel.definition))
+        ) {
+          throw new Error(
+            "Conflict error. The service agent is unavailable for new orders",
+          );
+        }
         let orderId = adoption ? input.orderId : undefined;
         let consultationTaskId: string | undefined;
         if (input.operation === "add") {
@@ -2858,6 +2928,13 @@ export class Service {
     await this.subject.module.subjectsToSocialModuleProfiles.create({
       data: { subjectId, socialModuleProfileId: profile.id },
     });
+    if (role === "customer") {
+      const owner = await this.subject.repository.personalRoleId(subjectId);
+      await this.subject.repository.issueRecordPermissions(
+        [`/api/rbac/subjects/${subjectId}/social-module/profiles`],
+        [owner],
+      );
+    }
     return profile.id;
   }
 
@@ -7575,10 +7652,17 @@ export class Service {
         return false;
       }
       const messageId = await this.stageCheckMessageId(input, event);
-      if (cancelling) {
+      const invoiceApprovedResult =
+        !cancelling &&
+        nextStage?.output === "chat" &&
+        nextStage.invoiceAfterResult;
+      let approvedFileId: string | undefined;
+      if (cancelling || invoiceApprovedResult) {
         const source = await this.customerDecisionSource(event);
         if (
           input.stageOutputMessageId ||
+          (invoiceApprovedResult &&
+            (!canInvoiceApprovedResult(stage) || input.stageEntry)) ||
           !source ||
           !messageId ||
           (decision.legacyRefusalMessageId &&
@@ -7598,12 +7682,16 @@ export class Service {
         ) {
           return false;
         }
-      } else if (stage.invoiceAfterResult) {
+      }
+      if (!cancelling && stage.invoiceAfterResult) {
         const order = await this.individualServiceOrder(task);
         if (!order?.paid) {
           return false;
         }
-      } else if (stage.output === "image" || stage.output === "pdf") {
+      } else if (
+        !cancelling &&
+        (stage.output === "image" || stage.output === "pdf")
+      ) {
         if ((!messageId && !this.isHandback(event)) || !task.orderId) {
           return false;
         }
@@ -7614,8 +7702,27 @@ export class Service {
             ? this.threadHistoryThroughMessage(channel, messageId)
             : this.conversationForRun(channel, event),
         ]);
-        if (!(await this.stageResultFiles(task, stage, order, history)).size) {
-          return false;
+        const delivered = await this.stageResultFiles(
+          task,
+          stage,
+          order,
+          history,
+        );
+        if (!delivered.size) return false;
+        if (invoiceApprovedResult) {
+          // A previous draft in the same thread cannot stand in for the latest revision.
+          const file = order?.files.at(-1);
+          if (
+            !file ||
+            order?.workPricing?.mode !== "fixed-result" ||
+            !history.some(
+              ({ message }) =>
+                delivered.get(message.id) === "preview" &&
+                message.metadata?.orderResultFileId === file.previewFileId,
+            )
+          )
+            return false;
+          approvedFileId = file.id;
         }
       }
       const next = cancelling ? undefined : nextStage;
@@ -7645,6 +7752,17 @@ export class Service {
           input.messageId,
         );
       if (!applied) return false;
+      if (approvedFileId && task.orderId) {
+        await this.subject.modules.ecommerce.order.work.requestFixedResultPayment(
+          {
+            orderId: task.orderId,
+            taskId: task.id,
+            customerId: task.customerId,
+            storeId: task.storeId,
+            fileId: approvedFileId,
+          },
+        );
+      }
       if (transitioned.status === "closed") {
         if (cancelling && task.orderId) {
           await this.subject.modules.ecommerce.order.cancelUnfulfilledWork(
