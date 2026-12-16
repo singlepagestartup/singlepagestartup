@@ -16,7 +16,7 @@ import {
 } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { KV_PROVIDER, prepareFormDataToSend } from "@sps/shared-utils";
 import { Provider as KvProvider } from "@sps/providers-kv";
-import { Service as Registration } from "./registration";
+import { type ICodeRequest, Service as Registration } from "./registration";
 import { Service as ChangeEmail } from "./change-email";
 import { Service as GoogleAccount } from "../oauth/google-account";
 import { Service } from "./registration-code";
@@ -146,44 +146,44 @@ async function withVisitor(run: (id: string, email: string) => Promise<void>) {
   }
 }
 
-async function requestCode(
-  subjectId: string,
-  login: string,
-  purpose: "registration" | "add-password",
-) {
+function signup(subjectId: string, login: string): ICodeRequest {
+  return { subjectId, roles: [], data: { login, purpose: "registration" } };
+}
+
+async function requestCode(context: ICodeRequest) {
   const mail = jest
     .spyOn(subject.modules.notification.notification, "sendVerificationCode")
     .mockResolvedValue({ sent: true });
-  const context = { subjectId, roles: [], data: { login, purpose } };
   const { challengeId } = await registration.request(context);
   const { code } = mail.mock.calls.at(-1)![0];
-  return {
-    ...context,
-    data: { ...context.data, challengeId, code },
-  };
+  return { challengeId, code };
 }
 
-function completeRegistration(proof: Awaited<ReturnType<typeof requestCode>>) {
+function completeRegistration(
+  context: ICodeRequest,
+  proof: Awaited<ReturnType<typeof requestCode>>,
+) {
   return registration.register({
-    ...proof,
-    data: { ...proof.data, password: randomUUID() },
+    ...context,
+    data: { ...context.data, ...proof, password: randomUUID() },
   });
 }
 
 it("rolls back Identity and the visitor's account link if assigning roles fails, keeping the code spent", async () => {
   await withVisitor(async (subjectId, email) => {
-    const request = await requestCode(subjectId, email, "registration");
+    const request = signup(subjectId, email);
+    const proof = await requestCode(request);
     jest
       .spyOn(subject.module.role, "find")
       .mockRejectedValueOnce(new Error("role assignment failed"));
-    await expect(completeRegistration(request)).rejects.toThrow(
+    await expect(completeRegistration(request, proof)).rejects.toThrow(
       "role assignment failed",
     );
     expect(await identity.emailIdentities({ email })).toHaveLength(0);
     expect(await subject.authenticationMe({ subjectId })).toMatchObject({
       authenticated: false,
     });
-    await expect(completeRegistration(request)).rejects.toThrow(
+    await expect(completeRegistration(request, proof)).rejects.toThrow(
       "Invalid or expired",
     );
   });
@@ -236,15 +236,19 @@ it("keeps a verified guest separate from an existing Google owner and does not t
       await subjectsToIdentities.create({
         data: { subjectId: owner.id, identityId: googleId.id },
       });
-      const guest = await requestCode(visitorId, email, "registration");
+      const guest = signup(visitorId, email);
+      const proof = await requestCode(guest);
       await expect(
-        completeRegistration({
-          ...guest,
-          subjectId: owner.id,
-          data: { ...guest.data, purpose: "add-password" },
-        }),
+        completeRegistration(
+          {
+            ...guest,
+            subjectId: owner.id,
+            data: { ...guest.data, purpose: "add-password" },
+          },
+          proof,
+        ),
       ).rejects.toThrow("Invalid or expired");
-      await expect(completeRegistration(guest)).rejects.toThrow(
+      await expect(completeRegistration(guest, proof)).rejects.toThrow(
         "Sign in with Google",
       );
       expect(
@@ -252,7 +256,7 @@ it("keeps a verified guest separate from an existing Google owner and does not t
       ).toMatchObject({ authenticated: false });
       expect(await identity.emailIdentities({ email })).toHaveLength(1);
       expect(
-        (await action.findById({ id: guest.data.challengeId }))?.consumedAt,
+        (await action.findById({ id: proof.challengeId }))?.consumedAt,
       ).toBeInstanceOf(Date);
     } finally {
       await subject.delete({ id: owner.id });
@@ -280,8 +284,9 @@ it("keeps an existing password and owner when a visitor confirms the same email"
         data: { subjectId: owner.id, identityId: original.id },
       });
 
-      const request = await requestCode(visitorId, email, "registration");
-      await expect(completeRegistration(request)).rejects.toThrow(
+      const request = signup(visitorId, email);
+      const proof = await requestCode(request);
+      await expect(completeRegistration(request, proof)).rejects.toThrow(
         "Identity already exists",
       );
 
@@ -336,15 +341,16 @@ it("adds a password to the owner of the Google sub without granting roles or acc
       (await identity.emailIdentityEvidence({ id: initial.id }))
         ?.emailVerifiedAt,
     ).toBeNull();
+    const request: ICodeRequest = {
+      subjectId,
+      data: { login: email, purpose: "add-password" },
+      roles: [],
+    };
     await expect(
-      registration.request({
-        subjectId: randomUUID(),
-        data: { login: email, purpose: "add-password" },
-        roles: [],
-      }),
+      registration.request({ ...request, subjectId: randomUUID() }),
     ).rejects.toThrow("Authorization");
-    const request = await requestCode(subjectId, email, "add-password");
-    expect(await completeRegistration(request)).toBe(subjectId);
+    const proof = await requestCode(request);
+    expect(await completeRegistration(request, proof)).toBe(subjectId);
     const credentials = await identity.emailIdentities({ email });
     expect(credentials).toHaveLength(2);
     expect(
