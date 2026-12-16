@@ -385,10 +385,10 @@ View the issue: [ISSUE_URL]
 
 ## Studio before libs
 
-A plan that touches a product surface routes the work through Studio
-before `libs/modules`, and says which blocks the change needs in
-`apps/studio/modules`. Sequence and reasoning:
-`.agents/workflows/design-to-implementation.md`.
+For a product surface, include the field and action map, the owning
+components and associations, and the Storybook acceptance cases in the plan.
+Follow the [design-to-implementation workflow](../../design-to-implementation.md)
+before planning the transfer to `libs/modules`.
 
 ## Final editorial pass
 
