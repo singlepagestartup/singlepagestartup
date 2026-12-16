@@ -3,7 +3,8 @@ issue_number: 369
 issue_title: "Certbot обновляет сертификат MCP, но Traefik продолжает отдавать просроченную копию"
 start_date: 2026-12-16T21:59:15Z
 plan_file: thoughts/shared/plans/singlepagestartup/ISSUE-369.md
-status: in_progress
+status: complete
+completed_date: 2026-12-16T22:16:27Z
 ---
 
 # Implementation Progress: ISSUE-369 - Доставка сертификатов в Traefik
@@ -77,8 +78,8 @@ status: in_progress
 
 ### Pull Request
 
-- [ ] PR created: —
-- [ ] PR number: —
+- [x] PR created: [Синхронизация сертификатов Traefik](https://github.com/singlepagestartup/singlepagestartup/pull/526)
+- [x] PR number: 526
 
 ### Final Status
 
@@ -86,4 +87,4 @@ status: in_progress
 - [x] All automated verification passed
 - [ ] Issue marked as Done (после слияния)
 
-**Last updated**: 2026-12-16T22:12:31Z
+**Last updated**: 2026-12-16T22:16:27Z

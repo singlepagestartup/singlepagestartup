@@ -3,9 +3,9 @@ issue_number: 369
 issue_title: "Certbot обновляет сертификат MCP, но Traefik продолжает отдавать просроченную копию"
 repository: singlepagestartup
 created_at: 2026-12-16T21:39:58Z
-last_updated: 2026-12-16T22:12:31Z
-status: active
-current_phase: implement
+last_updated: 2026-12-16T22:16:27Z
+status: complete
+current_phase: complete
 ---
 
 # Process Log: ISSUE-369 - Certbot обновляет сертификат MCP, но Traefik продолжает отдавать просроченную копию
@@ -19,9 +19,9 @@ current_phase: implement
 - Create: completed
 - Research: completed
 - Plan: completed
-- Implement: in_progress
-- Current phase: implement
-- Next step: передать PR на проверку.
+- Implement: completed
+- Current phase: complete
+- Next step: проверка кода и решение о слиянии.
 
 ## Phase Notes
 
@@ -46,6 +46,8 @@ current_phase: implement
 ### Implement
 
 - [Ход реализации](../../handoffs/singlepagestartup/ISSUE-369-progress.md). Серверы проектов исключены. Исправлена общая доставка сертификатов. Локальные тесты подтвердили замену устаревшей копии, проверку TLS и отсутствие перезапуска при повторе.
+- [PR #526](https://github.com/singlepagestartup/singlepagestartup/pull/526), [описание и результаты проверок](../../prs/526_description.md). Коммит `98ba7644b7` проверен относительно `main` на `5fdfbd6141`. Изменения в Paykeeper, checkout и материалах других задач в ветку не вошли.
+- На одну установку приходится один комплект путей и сертификатов. При отдельном применении Ansible нужно сверить публичный HTTPS и выполнить проверки MCP из плана.
 
 ## Incident Log
 
