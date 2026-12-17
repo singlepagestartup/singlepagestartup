@@ -10,6 +10,7 @@ import {
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { createService as createOrderLines } from "@sps/ecommerce/relations/orders-to-products/backend/app/api/src/lib/bootstrap";
 import { createService as createLineHierarchy } from "@sps/ecommerce/relations/orders-to-products-to-orders-to-products/backend/app/api/src/lib/bootstrap";
+import { createService as createActions } from "@sps/rbac/models/action/backend/app/api/src/lib/bootstrap";
 import { Repository as SubjectRepository } from "../../../../repository";
 import { Configuration as SubjectConfiguration } from "../../../../configuration";
 import { configureSubjectRecordAccess } from "../../../../bootstrap";
@@ -90,8 +91,6 @@ async function fixture() {
     if (key === "order") {
       service.lockForLifecycle = (props: { id: string }) =>
         repository.lockForLifecycle(props);
-      service.purchaseKeyForOrder = (id: string) =>
-        repository.purchaseKeyForOrder(id);
     }
     if (key === "payment") {
       service.lockOffers = (props: { offerIds: string[] }) =>
@@ -247,6 +246,7 @@ async function fixture() {
   const subjectService: any = {
     repository: subjects,
     module: {
+      action: createActions(appAssembly),
       subjectsToIdentities: { find: jest.fn().mockResolvedValue([]) },
       subjectsToEcommerceModuleOrders: services.owner,
     },

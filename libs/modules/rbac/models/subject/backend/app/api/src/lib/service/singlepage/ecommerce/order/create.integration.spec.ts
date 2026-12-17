@@ -16,13 +16,21 @@ import { Provider as KvProvider } from "@sps/providers-kv";
 import { Service as StoreOffers } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service";
 import { createService as createOrderLines } from "@sps/ecommerce/relations/orders-to-products/backend/app/api/src/lib/bootstrap";
 import { createService as createLineOffers } from "@sps/ecommerce/relations/orders-to-products-to-stores-to-products/backend/app/api/src/lib/bootstrap";
+import { createService as createActions } from "@sps/rbac/models/action/backend/app/api/src/lib/bootstrap";
+import { Table as Action } from "@sps/rbac/models/action/backend/repository/database";
+import { db } from "@sps/providers-db";
+import { eq } from "drizzle-orm";
 import { Repository as SubjectRepository } from "../../../../repository";
 import { Configuration as SubjectConfiguration } from "../../../../configuration";
 import { configureSubjectRecordAccess } from "../../../../bootstrap";
 import { Service as Create } from "./create";
 import { Service as FindOpenCart } from "./find-open-cart-order-with-product";
 import { Service as CartSelection } from "./selection";
-import { purchaseIdentity } from "./purchase-attempt";
+import {
+  purchaseActionId,
+  purchaseIdentity,
+  purchaseOperationType,
+} from "./purchase-attempt";
 
 const paths = {
   product: "@sps/ecommerce/models/product",
@@ -36,6 +44,7 @@ const paths = {
   stores: "@sps/ecommerce/relations/stores-to-orders",
   currencies: "@sps/ecommerce/relations/orders-to-billing-module-currencies",
   action: "@sps/rbac/models/action",
+  actionOwners: "@sps/rbac/relations/subjects-to-actions",
 };
 
 const cleanup: (() => Promise<unknown>)[] = [];
@@ -65,6 +74,8 @@ async function fixture() {
     let service: any;
     if (key === "lines") {
       service = createOrderLines(assembly);
+    } else if (key === "action") {
+      service = createActions(assembly);
     } else {
       const { Repository } = await import(
         `${path}/backend/app/api/src/lib/repository`
@@ -87,12 +98,6 @@ async function fixture() {
     if (key === "payments") {
       service.lockOffers = (props: { offerIds: string[] }) =>
         repository.lockOffers(props);
-    }
-    if (key === "order") {
-      service.findPurchaseAttempt =
-        repository.findPurchaseAttempt.bind(repository);
-      service.attachPurchaseAttempt =
-        repository.attachPurchaseAttempt.bind(repository);
     }
     services[key] = service;
   }
@@ -149,6 +154,7 @@ async function fixture() {
   const dependencies: any = {
     module: {
       subjectsToEcommerceModuleOrders: services.owners,
+      subjectsToActions: services.actionOwners,
       action: services.action,
     },
     modules: {
@@ -242,6 +248,8 @@ it("reuses one order graph when the same purchase request reaches two instances"
     quantity: f.props.quantity,
   })!;
   const props = { ...f.props, purchase };
+  const actionId = purchaseActionId(purchase.key);
+  cleanup.push(() => db.delete(Action).where(eq(Action.id, actionId)));
   const [first, second] = await Promise.all([
     f.create.execute(props),
     f.otherInstance.execute(props),
@@ -250,6 +258,29 @@ it("reuses one order graph when the same purchase request reaches two instances"
   expect(await f.owners()).toEqual([
     expect.objectContaining({ ecommerceModuleOrderId: first.orderId }),
   ]);
+  expect(
+    await f.services.action.findOperation({
+      id: actionId,
+      type: purchaseOperationType,
+    }),
+  ).toMatchObject({
+    payload: {
+      type: purchaseOperationType,
+      ecommerceModuleOrderId: first.orderId,
+      requestFingerprint: purchase.requestFingerprint,
+      cartFingerprint: expect.any(String),
+    },
+    expiresAt: null,
+  });
+  expect(
+    await f.services.actionOwners.find({
+      params: {
+        filters: {
+          and: [{ column: "actionId", method: "eq", value: actionId }],
+        },
+      },
+    }),
+  ).toEqual([expect.objectContaining({ subjectId: f.props.subjectId })]);
   expect(await f.services.lines.findById({ id: first.lineId })).toMatchObject({
     orderId: first.orderId,
     offerId: f.offer.id,
@@ -292,7 +323,6 @@ it("keeps the purchase key and recovery state outside ordinary Order reads and w
   for (const field of Object.keys(privateData)) {
     expect(updated).not.toHaveProperty(field);
   }
-  expect(await f.services.order.findPurchaseAttempt(key)).toBeUndefined();
   await expect(
     f.services.order.find({
       params: {
@@ -470,13 +500,26 @@ it("rejects a direct multiple-fulfillment request before creating a cart graph",
 
 it("rolls back the complete graph on a relation failure and permits a clean retry", async () => {
   const f = await fixture();
+  const purchase = purchaseIdentity(f.props.subjectId, f.props.productId, {
+    provider: "dummy",
+    requestId: randomUUID(),
+  })!;
+  const props = { ...f.props, purchase };
+  const actionId = purchaseActionId(purchase.key);
+  cleanup.push(() => db.delete(Action).where(eq(Action.id, actionId)));
   const failedWrite = jest
-    .spyOn(f.services.stores, "create")
+    .spyOn(f.services.actionOwners, "create")
     .mockRejectedValueOnce(new Error("fixture relation failure"));
-  await expect(f.create.execute(f.props)).rejects.toThrow(
+  await expect(f.create.execute(props)).rejects.toThrow(
     "fixture relation failure",
   );
   expect(await f.owners()).toHaveLength(0);
+  expect(
+    await f.services.action.findOperation({
+      id: actionId,
+      type: purchaseOperationType,
+    }),
+  ).toBeUndefined();
   const lines = await f.services.lines.find({
     params: {
       filters: {
@@ -486,7 +529,7 @@ it("rolls back the complete graph on a relation failure and permits a clean retr
   });
   expect(lines).toHaveLength(0);
   failedWrite.mockRestore();
-  await f.create.execute(f.props);
+  await f.create.execute(props);
   expect(await f.owners()).toHaveLength(1);
 });
 

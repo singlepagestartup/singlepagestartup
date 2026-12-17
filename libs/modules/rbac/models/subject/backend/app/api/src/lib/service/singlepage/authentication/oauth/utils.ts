@@ -106,13 +106,17 @@ export function resolveRedirectTarget(props: {
   );
 }
 
+export function hasLiveActionExpiry(expiresAt: unknown): boolean {
+  if (expiresAt instanceof Date) {
+    return expiresAt.getTime() > Date.now();
+  }
+  return typeof expiresAt === "string" && Date.parse(expiresAt) > Date.now();
+}
+
 /**
  * Claims an OAuth action row - a state or an exchange code - exactly once.
  *
- * The "not consumed yet" test travels with the write, so two requests holding
- * the same state or the same code cannot both proceed. `null` is the loser's
- * answer, and the caller turns it into the already-consumed error it already
- * has for that case.
+ * The write requires an unexpired row with no prior consumption mark.
  */
 export async function consumeOauthAction(props: {
   id: string;
@@ -140,6 +144,11 @@ export async function consumeOauthAction(props: {
         {
           column: "consumedAt",
           method: "isNull",
+        },
+        {
+          column: "expiresAt",
+          method: "gt",
+          value: consumedAt,
         },
       ],
     },

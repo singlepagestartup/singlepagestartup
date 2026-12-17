@@ -42,6 +42,8 @@ import { Service as SetOrderCurrency } from "../startup/ecommerce/order/set-curr
 import type { IExecuteProps as ISetOrderCurrencyProps } from "./ecommerce/order/set-currency";
 import { Service as ResolveOrderCurrency } from "../startup/ecommerce/order/resolve-currency";
 import type { IExecuteProps as IResolveOrderCurrencyProps } from "./ecommerce/order/resolve-currency";
+import { PurchaseRetention } from "./ecommerce/order/purchase-retention";
+import { PurchaseAttempts } from "./ecommerce/order/purchase-attempt";
 import { Service as OrderPurchaseDetails } from "../startup/ecommerce/order/purchase-details";
 import type { IExecuteProps as IOrderPurchaseDetailsProps } from "./ecommerce/order/purchase-details";
 import { Service as RetryableOrderIds } from "../startup/ecommerce/order/retryable-ids";
@@ -239,6 +241,15 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get protectedFile() {
     return new ProtectedFile(this);
+  }
+
+  async cleanUpActions() {
+    await new PurchaseRetention(this).execute();
+    await this.module.action.purgeExpired();
+  }
+
+  get purchaseAttempts() {
+    return new PurchaseAttempts(this.module, this.modules.ecommerce);
   }
 
   get orderWork() {

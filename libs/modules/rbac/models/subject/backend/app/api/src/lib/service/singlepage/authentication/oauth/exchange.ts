@@ -8,7 +8,7 @@ import {
 import { api as rbacActionApi } from "@sps/rbac/models/action/sdk/server";
 import { api as rbacSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { signJwt } from "@sps/backend-utils";
-import { consumeOauthAction } from "./utils";
+import { consumeOauthAction, hasLiveActionExpiry } from "./utils";
 
 type TOAuthExchangePayload = {
   type?: string;
@@ -77,10 +77,7 @@ export class Service {
       throw new Error("Authentication error. OAuth exchange code is consumed");
     }
 
-    const expired =
-      new Date(`${oauthExchangeAction.expiresAt}`).getTime() <= Date.now();
-
-    if (expired) {
+    if (!hasLiveActionExpiry(oauthExchangeAction.expiresAt)) {
       throw new Error("Authentication error. OAuth exchange code is expired");
     }
 

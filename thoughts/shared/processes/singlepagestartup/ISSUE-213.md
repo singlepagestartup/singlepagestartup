@@ -3,7 +3,7 @@ issue_number: 213
 issue_title: "Make cross-module operations concurrency-safe and idempotent"
 repository: singlepagestartup
 created_at: 2026-07-20T23:32:10Z
-last_updated: 2026-12-17T12:40:21Z
+last_updated: 2026-12-17T20:25:20Z
 status: active
 current_phase: implement
 ---
@@ -45,14 +45,17 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 
 ### Implement
 
-- Summary: The operator approved the four phases. The project passed Ready for Dev and remains In Dev. The implementation and tests are in the original working directory.
+- Summary: The operator approved the four phases. The project moved to Code Review after PR #532 was marked ready. The implementation and tests are in the original working directory.
 - Outputs: [Progress](../../handoffs/singlepagestartup/ISSUE-213-progress.md) and [PR #532](https://github.com/singlepagestartup/singlepagestartup/pull/532) against `main` with its [verification checklist](../../prs/532_description.md).
 - Notes: The final checks covered 5,082 unit tests across the scoped run and reruns, 282 tests in all changed integration suites and 39 scenario checks. The browser exercised two tabs and two API processes. See the progress file for outstanding manual checks, the Telegram alert caveat and the existing repository-wide failures. The operator requested a pull request for review.
 - Review follow-up: removed the seven reverse test imports. The Nx graph has zero cycles. The 125 affected Jest checks and ten checker tests passed. Four separate TypeScript dependency targets remain blocked, detailed in incident 28. Host passed its production build after the type exports in incident 29.
+- CRM review: the operator requires all submissions to belong to the Subject authenticated by JWT, including guest sessions. Removed the direct Form action. All 108 affected tests passed. Chromium confirmed one Request for concurrent retries across two API processes and a separate Request for a second guest. See the [verification notes](../../handoffs/singlepagestartup/ISSUE-213-progress.md#crm-after-review).
+
+- Purchase review: Subject now records the request in an internal Action. Billing retains the payment context and PayKeeper receipt items. Broadcast handles document and notification delivery. Scheduled cleanup retains unresolved payments, retires completed attempts for 30 days and removes expired Actions. The [verification record](../../handoffs/singlepagestartup/ISSUE-213-progress.md#purchase-recovery-after-review) covers the migration, renderer outage, browser replay and automated checks.
 
 ## Incident Log
 
-<!-- incident-count: 29 -->
+<!-- incident-count: 33 -->
 
 ### Incident 1 — GitHub API unavailable in the restricted sandbox
 
@@ -343,6 +346,46 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 - **Fix**: Export `IPurchaseAttempt`, `IIndexAttempt` and `ICartOrder` in their owning files. All 14 affected files emitted declarations without diagnostics. The JavaScript emitted for the three edited files was identical before and after the change.
 - **Preventive Action**: Check declarations when changing inferred public types. Include services and Startup schemas that pass those types through.
 - **References**: `npm run host:build`, [PR #532](https://github.com/singlepagestartup/singlepagestartup/pull/532)
+
+### Incident 30 — Guest submissions failed permission resolution
+
+- **Phase**: Implement / Phase 3 review
+- **Occurrences**: 1
+- **Symptom**: The running API returned 403 when a guest submitted a form as its own Subject.
+- **Root Cause**: The seeded permission template omitted the Form ID. The direct submission route bypassed the Subject operation.
+- **Fix**: Keep submission on Subject, validate the active JWT even alongside a privileged credential and register the two-ID permission template. Retire the obsolete unlinked grants through the Permission SDK and export the standard dump.
+- **Preventive Action**: Test access through the global permission decision and the mounted Subject controller. Check that the guest cannot write directly to CRM Requests.
+- **References**: `apps/api/specs/integration/crm-submission.integration.spec.ts`, [Subject CRM submissions](../../../../libs/modules/rbac/models/subject/README.md#crm-submissions)
+
+### Incident 31 — A renderer failure reached checkout after settlement
+
+- **Phase**: Implement / Phase 1 review
+- **Occurrences**: 1
+- **Symptom**: One of two API requests returned 500 after payment succeeded.
+- **Root Cause**: The immediate receipt attempt propagated a Host connection error after the transaction had already committed.
+- **Fix**: Release the receipt claim, log the deferred delivery and let the next check retry. Keep the notification pending until document delivery succeeds.
+- **Preventive Action**: Exercise a missing Host, a controlled renderer outage and a lost client response separately.
+- **References**: `libs/modules/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/payment-effects.ts`
+
+### Incident 32 — A retention fixture left Redis connected
+
+- **Phase**: Implement / Phase 1 review
+- **Occurrences**: 1
+- **Symptom**: Jest passed the assertions but did not exit.
+- **Root Cause**: The assembled Subject opened a Redis client in addition to PostgreSQL.
+- **Fix**: Disconnect the KV client in fixture teardown. The rerun exited normally.
+- **Preventive Action**: Close both database and KV clients after exercising an assembled Subject.
+- **References**: `libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/purchase-retention.integration.spec.ts`
+
+### Incident 33 — The checkout scenario reused a local variable name
+
+- **Phase**: Implement / Phase 1 review
+- **Occurrences**: 1
+- **Symptom**: TypeScript reported TS2451 for two declarations in the same scope.
+- **Root Cause**: Both the HTTP responses and the stored Action rows were named attempts.
+- **Fix**: Name the stored rows actions. The scenario and declaration checks passed.
+- **Preventive Action**: Check scenarios alongside production files because Jest transpilation alone does not guarantee type safety.
+- **References**: `apps/api/specs/scenario/singlepagestartup/issue-213/checkout.scenario.spec.ts`
 
 ## Reusable Learnings
 

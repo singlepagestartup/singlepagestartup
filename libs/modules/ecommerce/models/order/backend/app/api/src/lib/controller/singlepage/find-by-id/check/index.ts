@@ -174,7 +174,7 @@ export class Handler {
           }
         }
       } else if (entity.status === "paid") {
-        await this.service.receipts.recover(entity);
+        await this.service.paymentEffects.recoverReceipt(entity.id);
         await this.service.deliverConfirmedWork(entity.id);
       } else if (
         ["delivering", "requested_cancelation"].includes(entity.status)

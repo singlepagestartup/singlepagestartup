@@ -361,8 +361,24 @@ connection loss. The one-step form retains the submitted purchase while the
 view is open. After leaving, the buyer can look up the order in the cart or
 purchase history. The Subject checks ownership before returning existing
 invoices or resuming payment preparation. Changes to the request or saved
-unpaid cart require a new confirmation with a new ID. Removing the cart
-blocks replay of its purchase request for 30 days.
+unpaid cart require a new confirmation with a new ID.
+
+Subject saves one internal Action and its ownership link in the cart transaction.
+The server derives the Action UUID from the operation type, authenticated Subject
+and request ID. Its payload stores the Order ID, request and cart fingerprints,
+and the selected deposit wallet when needed. A retry checks both the Action
+owner and the current Order owner. Moving a guest cart to an account therefore
+does not authorize the guest to retry that purchase.
+
+The scheduled `rbac-module-subjects-check` retires up to 100 purchase Actions
+per run. A settled or canceled Order keeps its retry record for 30 days from
+the first check that observes settlement or cancellation. Removing a cart
+replaces its Action payload with a cancellation marker for 30 days. Other
+inactive attempts become eligible for removal after 30 days without changes
+to the Order or Action. An unresolved payment or an open or draft invoice
+keeps the operation active until reconciliation. Cleanup removes only the
+technical record and its links. After the retry window, check order history
+before buying again. An expired request ID can be treated as a new purchase.
 
 ### Retry an unpaid order
 
@@ -1194,19 +1210,31 @@ those mutation effects.
 
 ### CRM submissions
 
-The Subject CRM Request endpoint requires the user JWT to match the Subject ID,
-including when a privileged secret is present. Global route permissions govern
-the selected Form endpoint; Form has no Subject/tenant ownership field. The
-service validates that each submitted Step, Input and Option belongs to that
-Form, using the current linked definitions.
+Submit a form through the Subject SDK method `api.crmModuleFromRequestCreate`
+(`POST /api/rbac/subjects/:id/crm-module/form/:crmModuleFormId/request`).
+Pass the current Subject ID as `id`, the form ID as `crmModuleFormId` and
+`data: { submissionId, steps }`. Guests use the access JWT issued by
+`GET /api/rbac/subjects/authentication/init`. After login, use the active
+account's JWT and Subject ID. The route checks the session and matches the
+JWT owner to `:id` even when the caller provides an operator credential.
+The server ignores any `subjectId` in the submitted values.
 
-Controllers call `crmModuleFormRequestCreate`; its protected factory permits
-startup specialization. The service resolves notification configuration before
-writing. CRM Form saves the Request and its form link, opens any configured
-customer task and queues each recipient's notification in one transaction.
-The worker sends the server-assembled multi-Step payload after commit. The typed
-SDK response distinguishes a saved Request from notification readiness. Repeated
-submission IDs return the same saved receipt and do not resend notifications.
+The controller calls `crmModuleFormRequestCreate`. Startup can override its
+protected factory. Subject validates the linked Steps, Inputs and Options
+and resolves notification recipients. In one transaction, CRM Form saves
+the Request and its form link, then calls Subject to open any configured
+customer task and queue notifications. The worker delivers them after commit.
+
+Reuse the same UUID and values when retrying. The same Subject, Form and
+`submissionId` return the saved receipt without repeating the work. Changing
+the values under that key returns HTTP 409. A new submission needs a new UUID.
+
+Projects that used `requestCreate` on the CRM Form SDK must switch to the
+Subject method above. Seed the HTTP permission for
+`POST /api/rbac/subjects/[rbac.subjects.id]/crm-module/form/[crm.forms.id]/request`
+with `npx nx run api:db:seed`. Check local role and billing links before
+retiring obsolete permissions. Reserve CRM Form and Request writes for admin
+CRUD.
 
 ### Public session compositions
 

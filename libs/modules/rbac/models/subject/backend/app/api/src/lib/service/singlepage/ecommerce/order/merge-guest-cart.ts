@@ -298,7 +298,6 @@ export class Service {
           orderId: cart.id,
         });
         await new PurchaseAttempts(this.service.module, ecommerce).removeCart(
-          cart.owner.subjectId,
           cart.id,
         );
         result.removedOrderIds.push(cart.id);

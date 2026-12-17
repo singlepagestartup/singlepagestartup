@@ -231,6 +231,12 @@ async function physicalFixture() {
     }
     // Remove the fixture's evidence and payment selections before their file and line.
     await getPostgresClient().begin(async (sql) => {
+      const effectKeys = [`receipt:${orderId}`, `notification:${orderId}`];
+      await sql`delete from sps_bt_message as message
+        using sps_bt_cs_to_ms_34z as link, sps_bt_channel as channel
+        where message.id = link.me_id and link.cl_id = channel.id
+          and channel.slug = 'ecommerce-order-payment-effects'
+          and link.delivery_key = any(${effectKeys}::text[])`;
       await sql`delete from sps_ee_payment_order_line where order_line_id in
         (select id from sps_ee_os_to_ps_d4c where or_id = ${orderId})`;
     });

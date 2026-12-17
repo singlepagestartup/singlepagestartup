@@ -259,15 +259,25 @@ describe("Given: a completed Google sign-in returns to the callback", () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  /**
-   * BDD Scenario: the consume is conditional, not a read followed by a write.
-   *
-   * Given: the state row is unconsumed.
-   * When: the callback claims it.
-   * Then: the claim carries the "not consumed yet" predicate and marks both the
-   * column and the payload, so an instance on the previous release agrees.
-   */
-  it("claims the state row with a not-yet-consumed predicate", async () => {
+  it.each([null, "invalid", new Date(0)])(
+    "rejects a state without future expiry (%s) before claiming it",
+    async (expiresAt) => {
+      mockActionFindById.mockResolvedValue({
+        ...createStateAction(),
+        expiresAt,
+      });
+
+      const result = await executeCallback();
+
+      expect(new URL(result.redirectUrl).searchParams.get("oauthError")).toBe(
+        "oauth_state_expired",
+      );
+      expect(mockActionConsume).not.toHaveBeenCalled();
+      expect(global.fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("claims the state row while it is unconsumed and unexpired", async () => {
     await executeCallback();
 
     const [claim] = mockActionConsume.mock.calls[0];
@@ -278,6 +288,11 @@ describe("Given: a completed Google sign-in returns to the callback", () => {
         {
           column: "consumedAt",
           method: "isNull",
+        },
+        {
+          column: "expiresAt",
+          method: "gt",
+          value: claim.data.consumedAt,
         },
       ],
     });

@@ -36,7 +36,7 @@ function fixture(status = "succeeded") {
   };
   const service = {
     findById: jest.fn().mockResolvedValue(order),
-    receipts: { recover: jest.fn().mockResolvedValue(undefined) },
+    paymentEffects: { recoverReceipt: jest.fn().mockResolvedValue(undefined) },
     deliverConfirmedWork: jest.fn().mockResolvedValue(undefined),
     completePaymentStatus: jest
       .fn()
@@ -101,9 +101,7 @@ it("replays delivery for a previously confirmed payment", async () => {
   service.findById.mockResolvedValue({ ...order, status: "paid" });
   await new Handler(service as any).execute(context as any, undefined);
   expect(service.completePaymentStatus).not.toHaveBeenCalled();
-  expect(service.receipts.recover).toHaveBeenCalledWith(
-    expect.objectContaining({ id: order.id, status: "paid" }),
-  );
+  expect(service.paymentEffects.recoverReceipt).toHaveBeenCalledWith(order.id);
   expect(service.deliverConfirmedWork).toHaveBeenCalledWith(order.id);
 });
 

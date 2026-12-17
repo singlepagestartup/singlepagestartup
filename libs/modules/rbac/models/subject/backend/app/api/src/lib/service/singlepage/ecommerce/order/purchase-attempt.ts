@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { v5 } from "uuid";
 import type {
   IEcommerceCartSelection,
   IEcommerceProductCheckoutInput,
@@ -6,11 +7,32 @@ import type {
 import type { SubjectServiceDependencies } from "../../index";
 
 const canceledPurchaseVariant = "ecommerce-product-purchase-canceled";
-const canceledPurchaseRetentionMs = 30 * 24 * 60 * 60 * 1000;
+export const purchaseOperationType = "ecommerce-product-purchase";
+export const purchaseRetentionMs = 30 * 24 * 60 * 60 * 1000;
 
 export interface IPurchaseIdentity {
   key: string;
   requestFingerprint: string;
+}
+
+export interface IPendingPurchaseOperationPayload {
+  type: typeof purchaseOperationType;
+  ecommerceModuleOrderId: string;
+  requestFingerprint: string;
+  cartFingerprint: string;
+  depositWalletId?: string;
+}
+
+interface ICanceledPurchaseOperationPayload {
+  type: typeof purchaseOperationType;
+  canceled: true;
+}
+
+export type IPurchaseOperationPayload =
+  IPendingPurchaseOperationPayload | ICanceledPurchaseOperationPayload;
+
+export function purchaseActionId(key: string): string {
+  return v5(`${purchaseOperationType}:${key}`, v5.URL);
 }
 
 function digest(value: unknown): string {
@@ -43,7 +65,7 @@ export function purchaseIdentity(
   ) {
     throw new Error("Validation error. Invalid purchase request ID");
   }
-  const key = digest(["ecommerce-product-purchase", subjectId, data.requestId]);
+  const key = digest([purchaseOperationType, subjectId, data.requestId]);
   const services = (data.services ?? [])
     .map(({ offerId, quantity }) => JSON.stringify([offerId, quantity]))
     .sort();
@@ -68,9 +90,15 @@ export function purchaseIdentity(
 
 type Module = Pick<
   SubjectServiceDependencies["module"],
-  "action" | "subjectsToEcommerceModuleOrders"
+  "action" | "subjectsToActions" | "subjectsToEcommerceModuleOrders"
 >;
 type Ecommerce = SubjectServiceDependencies["modules"]["ecommerce"];
+
+export interface IPurchaseReplay {
+  orderId: string;
+  cartFingerprint: string;
+  depositWalletId?: string;
+}
 
 export class PurchaseAttempts {
   constructor(
@@ -78,7 +106,68 @@ export class PurchaseAttempts {
     private readonly ecommerce: Ecommerce,
   ) {}
 
-  async find(subjectId: string, identity: IPurchaseIdentity) {
+  async find(
+    subjectId: string,
+    identity: IPurchaseIdentity,
+  ): Promise<IPurchaseReplay | undefined> {
+    const stored =
+      await this.module.action.findOperation<IPurchaseOperationPayload>({
+        id: purchaseActionId(identity.key),
+        type: purchaseOperationType,
+      });
+    if (!stored) {
+      await this.assertNoLegacyCancellation(identity.key);
+      return undefined;
+    }
+    if ("canceled" in stored.payload) {
+      throw new Error("Conflict error. Purchase attempt was canceled");
+    }
+    const {
+      ecommerceModuleOrderId: orderId,
+      requestFingerprint,
+      cartFingerprint,
+      depositWalletId,
+    } = stored.payload;
+    if (!orderId || !cartFingerprint) {
+      throw new Error("Conflict error. Purchase attempt is unavailable");
+    }
+    const [requestOwners, orderOwners] = await Promise.all([
+      this.module.subjectsToActions.find({
+        params: {
+          filters: {
+            and: [{ column: "actionId", method: "eq", value: stored.id }],
+          },
+        },
+      }),
+      this.module.subjectsToEcommerceModuleOrders.find({
+        params: {
+          filters: {
+            and: [
+              {
+                column: "ecommerceModuleOrderId",
+                method: "eq",
+                value: orderId,
+              },
+            ],
+          },
+        },
+      }),
+    ]);
+    if (
+      !requestOwners.length ||
+      requestOwners.some((owner) => owner.subjectId !== subjectId) ||
+      !orderOwners.length ||
+      orderOwners.some((owner) => owner.subjectId !== subjectId)
+    ) {
+      throw new Error("Permission error. Purchase attempt is unavailable");
+    }
+    if (requestFingerprint !== identity.requestFingerprint) {
+      throw new Error("Conflict error. Purchase request terms changed");
+    }
+    return { orderId, cartFingerprint, depositWalletId };
+  }
+
+  private async assertNoLegacyCancellation(key: string) {
     const canceled = await this.module.action.find({
       params: {
         filters: {
@@ -87,7 +176,7 @@ export class PurchaseAttempts {
             {
               column: "payload->>purchaseKey",
               method: "eq",
-              value: identity.key,
+              value: key,
             },
             {
               column: "expiresAt",
@@ -102,58 +191,81 @@ export class PurchaseAttempts {
     if (canceled.length) {
       throw new Error("Conflict error. Purchase attempt was canceled");
     }
-    const stored = await this.ecommerce.order.findPurchaseAttempt(identity.key);
-    if (!stored) {
-      return undefined;
-    }
-    const owners = await this.module.subjectsToEcommerceModuleOrders.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "ecommerceModuleOrderId",
-              method: "eq",
-              value: stored.orderId,
-            },
-          ],
-        },
-      },
-    });
-    if (
-      !owners.length ||
-      owners.some((owner) => owner.subjectId !== subjectId)
-    ) {
-      throw new Error("Permission error. Purchase attempt is unavailable");
-    }
-    if (stored.attempt?.requestFingerprint !== identity.requestFingerprint) {
-      throw new Error("Conflict error. Purchase request terms changed");
-    }
-    return { orderId: stored.orderId, ...stored.attempt };
   }
 
   async save(props: {
+    subjectId: string;
     orderId: string;
     identity: IPurchaseIdentity;
     depositWalletId?: string;
-  }) {
+  }): Promise<Omit<IPurchaseReplay, "orderId">> {
     const { fingerprint } = await this.cart(props.orderId);
-    const attempt = {
+    await this.record({
+      subjectId: props.subjectId,
+      key: props.identity.key,
+      ecommerceModuleOrderId: props.orderId,
       requestFingerprint: props.identity.requestFingerprint,
       cartFingerprint: fingerprint,
       depositWalletId: props.depositWalletId,
-    };
-    await this.ecommerce.order.attachPurchaseAttempt({
-      id: props.orderId,
-      key: props.identity.key,
-      attempt,
     });
     return {
-      cartFingerprint: attempt.cartFingerprint,
-      depositWalletId: attempt.depositWalletId,
+      cartFingerprint: fingerprint,
+      depositWalletId: props.depositWalletId,
     };
   }
 
-  async assertCart(orderId: string, expectedFingerprint: string) {
+  // The upgrade also records an already accepted cart without repricing it.
+  async record({
+    subjectId,
+    key,
+    ...terms
+  }: Omit<IPendingPurchaseOperationPayload, "type"> & {
+    subjectId: string;
+    key: string;
+  }) {
+    const payload: IPendingPurchaseOperationPayload = {
+      ...terms,
+      type: purchaseOperationType,
+    };
+    const stored =
+      await this.module.action.createOperation<IPurchaseOperationPayload>({
+        id: purchaseActionId(key),
+        payload,
+      });
+    if (
+      "canceled" in stored.payload ||
+      stored.payload.ecommerceModuleOrderId !==
+        payload.ecommerceModuleOrderId ||
+      stored.payload.requestFingerprint !== payload.requestFingerprint ||
+      stored.payload.cartFingerprint !== payload.cartFingerprint ||
+      stored.payload.depositWalletId !== payload.depositWalletId
+    ) {
+      throw new Error("Conflict error. Purchase attempt is unavailable");
+    }
+    const owner = await this.module.subjectsToActions.create({
+      data: { actionId: stored.id, subjectId },
+    });
+    if (!owner) {
+      throw new Error(
+        "Conflict error. Purchase attempt ownership was not saved",
+      );
+    }
+  }
+
+  async assertCart(
+    subjectId: string,
+    identity: IPurchaseIdentity,
+    orderId: string,
+    expectedFingerprint: string,
+  ) {
+    const attempt = await this.find(subjectId, identity);
+    if (
+      !attempt ||
+      attempt.orderId !== orderId ||
+      attempt.cartFingerprint !== expectedFingerprint
+    ) {
+      throw new Error("Conflict error. Purchase attempt is unavailable");
+    }
     const cart = await this.cart(orderId);
     if (cart.fingerprint !== expectedFingerprint) {
       throw new Error("Conflict error. Purchase cart changed before checkout");
@@ -203,21 +315,39 @@ export class PurchaseAttempts {
     };
   }
 
-  async removeCart(subjectId: string, orderId: string) {
-    const key = await this.ecommerce.order.purchaseKeyForOrder(orderId);
-    if (key) {
-      await this.module.action.create({
-        data: {
-          variant: canceledPurchaseVariant,
-          expiresAt: new Date(Date.now() + canceledPurchaseRetentionMs),
-          payload: {
-            type: canceledPurchaseVariant,
-            subjectId,
-            purchaseKey: key,
-          },
+  private async findByOrder(orderId: string) {
+    const [operation] =
+      await this.module.action.findOperations<IPendingPurchaseOperationPayload>(
+        {
+          type: purchaseOperationType,
+          payload: { ecommerceModuleOrderId: orderId },
+          limit: 1,
         },
-      });
-      await this.ecommerce.order.releasePurchaseAttempt({ id: orderId, key });
+      );
+    return operation;
+  }
+
+  async hasOrder(orderId: string): Promise<boolean> {
+    const operation = await this.findByOrder(orderId);
+    return Boolean(operation);
+  }
+
+  async removeCart(orderId: string) {
+    const operation = await this.findByOrder(orderId);
+    if (operation) {
+      const canceled =
+        await this.module.action.updateOperation<ICanceledPurchaseOperationPayload>(
+          {
+            id: operation.id,
+            expiresAt: new Date(Date.now() + purchaseRetentionMs),
+            payload: { type: purchaseOperationType, canceled: true },
+          },
+        );
+      if (!canceled) {
+        throw new Error(
+          "Conflict error. Purchase attempt changed during cart removal",
+        );
+      }
     }
     await this.ecommerce.order.delete({ id: orderId });
   }

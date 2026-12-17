@@ -1,6 +1,7 @@
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
+import { validate, version } from "uuid";
 import { Service } from "./checkout";
-import { purchaseIdentity } from "../order/purchase-attempt";
+import { purchaseActionId, purchaseIdentity } from "../order/purchase-attempt";
 
 it.each([0, -1, 1.5, quantityBounds.max + 1])(
   "rejects quantity %s before reading the product",
@@ -43,6 +44,9 @@ it("uses the buyer, request ID and all accepted terms to distinguish purchase re
     ],
   };
   const original = purchaseIdentity("buyer", "product", data)!;
+  const actionId = purchaseActionId(original.key);
+  expect(validate(actionId)).toBe(true);
+  expect(version(actionId)).toBe(5);
   expect(
     purchaseIdentity("buyer", "product", {
       ...data,

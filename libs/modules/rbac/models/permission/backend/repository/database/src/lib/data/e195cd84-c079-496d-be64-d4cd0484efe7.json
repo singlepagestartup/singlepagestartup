@@ -1,0 +1,9 @@
+{
+  "id": "e195cd84-c079-496d-be64-d4cd0484efe7",
+  "createdAt": "2026-12-17T14:15:45.269Z",
+  "updatedAt": "2026-12-17T14:15:45.269Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/crm-module/form/[crm.forms.id]/request"
+}

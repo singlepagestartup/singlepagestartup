@@ -23,18 +23,19 @@ Requests store submitted form payloads for CRM processing.
 
 ## Validated submissions
 
-Subject form submissions use the public `IRequestSubmission` contract: a UUID
-`submissionId` and Steps/Inputs addressed by their IDs. RBAC loads the selected
-Form's Step/Input/Option relations and validates every submitted identifier,
-required field and value type before calling Request service. Stored labels,
-Form metadata and selected Option records come from those services.
+Guests and signed-in users submit forms through the [current Subject](../../../rbac/models/subject/README.md#crm-submissions)
+with an active access JWT. The Request API provides admin CRUD.
+`IRequestSubmission` carries a UUID `submissionId` and the IDs of each Step
+and Input. RBAC checks the submitted IDs, required fields and value types
+against the Form's linked Steps, Inputs and Options. The server supplies
+labels, Form metadata and selected Option records from those definitions.
 
-Request service creates the Request and Form–Request relation in one database
-transaction. Operation-local service and repository clones retain the effective
-startup prototypes and share the transaction without changing singleton
+The internal CRM Form service creates the Request and Form–Request relation in
+one database transaction. Service and repository clones retain the effective
+Startup prototypes and share the transaction without changing singleton
 repositories. A transaction-scoped advisory lock serializes a key derived from
 Subject, Form and submission ID. The stored digest rejects reuse with different
-values; repeated identical submissions return the same Request.
+values. Repeated identical submissions return the same Request.
 
 PostgreSQL capture records Request and Form–Request writes in the same
 transaction. The shared dispatcher invalidates registered reads and bridges

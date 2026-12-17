@@ -15,6 +15,8 @@ import { Table as ChannelMessage } from "@sps/broadcast/relations/channels-to-me
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as OrderFile } from "@sps/ecommerce/relations/orders-to-file-storage-module-files/backend/repository/database";
 import { Table as OrderIntent } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
+import { Table as Action } from "@sps/rbac/models/action/backend/repository/database";
+import { Table as SubjectAction } from "@sps/rbac/relations/subjects-to-actions/backend/repository/database";
 import { Table as SubjectOrder } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/backend/repository/database";
 import { Table as Notification } from "@sps/notification/models/notification/backend/repository/database";
 import { getCartStateFromDb } from "../issue-152/test-utils/db";
@@ -50,10 +52,15 @@ async function orderIds(subjectId: string) {
 
 async function cleanupOrders(subjectId: string) {
   const ids = await orderIds(subjectId);
+  const database = getDrizzle({});
+  const actions = database
+    .select({ id: SubjectAction.actionId })
+    .from(SubjectAction)
+    .where(eq(SubjectAction.subjectId, subjectId));
+  await database.delete(Action).where(inArray(Action.id, actions));
   if (!ids.length) {
     return;
   }
-  const database = getDrizzle({});
   const files = await database
     .select()
     .from(OrderFile)
@@ -229,6 +236,14 @@ it("returns one settled invoice and one order for the same free purchase across 
   ]);
   const ids = await orderIds(buyer.id);
   expect(ids).toHaveLength(1);
+  const actions = await getDrizzle({})
+    .select({
+      orderId: sql<string>`${Action.payload}->>'ecommerceModuleOrderId'`,
+    })
+    .from(SubjectAction)
+    .innerJoin(Action, eq(SubjectAction.actionId, Action.id))
+    .where(eq(SubjectAction.subjectId, buyer.id));
+  expect(actions).toEqual([{ orderId: ids[0] }]);
   for (const host of [primary, secondary]) {
     const replay = await ok<ICheckoutResult>(host, start);
     expect(replay.data.billingModule.invoices.map(({ id }) => id)).toEqual([

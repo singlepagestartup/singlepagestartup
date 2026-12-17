@@ -37,15 +37,6 @@ const service = new Service(subject);
 const written = new Set<string>();
 
 beforeEach(() => {
-  // Challenge creation also sweeps unrelated expired Actions.
-  const find = action.repository.find.bind(action.repository);
-  jest.spyOn(action.repository, "find").mockImplementation((props) => {
-    const filters = props?.params?.filters?.and;
-    if (filters?.length === 1 && filters[0].column === "expiresAt") {
-      return Promise.resolve([]);
-    }
-    return find(props);
-  });
   const create = action.create.bind(action);
   jest.spyOn(action, "create").mockImplementation(async (props) => {
     const result = await create(props);

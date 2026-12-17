@@ -117,63 +117,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return super.count(props);
   }
 
-  async findPurchaseAttempt(key: string) {
-    await trackRepositoryRead(Table, this.db);
-    const [row] = await this.db
-      .select({
-        orderId: Table.id,
-        key: Table.purchaseKey,
-        attempt: Table.purchaseAttempt,
-      })
-      .from(Table)
-      .where(eq(Table.purchaseKey, key));
-    return row;
-  }
-
-  async purchaseKeyForOrder(id: string) {
-    await trackRepositoryRead(Table, this.db, {
-      and: [{ column: "id", method: "eq", value: id }],
-    });
-    const [row] = await this.db
-      .select({ key: Table.purchaseKey })
-      .from(Table)
-      .where(eq(Table.id, id));
-    return row?.key;
-  }
-
-  async attachPurchaseAttempt(props: {
-    id: string;
-    key: string;
-    attempt: NonNullable<(typeof Table.$inferSelect)["purchaseAttempt"]>;
-  }) {
-    const [row] = await this.db
-      .update(Table)
-      .set({ purchaseKey: props.key, purchaseAttempt: props.attempt })
-      .where(and(eq(Table.id, props.id), isNull(Table.purchaseKey)))
-      .returning({ id: Table.id });
-    if (!row) {
-      throw new Error("Conflict error. Order already has a purchase attempt");
-    }
-  }
-
-  async releasePurchaseAttempt(props: { id: string; key: string }) {
-    const [row] = await this.db
-      .update(Table)
-      .set({ purchaseKey: null, purchaseAttempt: null })
-      .where(
-        and(
-          eq(Table.id, props.id),
-          eq(Table.purchaseKey, props.key),
-          eq(Table.type, "cart"),
-          eq(Table.status, "new"),
-        ),
-      )
-      .returning({ id: Table.id });
-    if (!row) {
-      throw new Error("Conflict error. Cart purchase attempt changed");
-    }
-  }
-
   async insertBankQuote(quote: IBankQuote) {
     const { id, ...bankQuote } = quote;
     await this.db
@@ -343,58 +286,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .orderBy(asc(Table.updatedAt), asc(Table.id))
       .limit(limit);
     return rows.flatMap(({ work }) => (work ? [storedWork(work)] : []));
-  }
-
-  async recordPaymentEffects(
-    id: string,
-    data: {
-      paymentReceiptPending?: boolean;
-      fulfillmentNotificationStatus?: string | null;
-    },
-    expectedNotificationStatus?: string,
-  ) {
-    await this.db
-      .update(Table)
-      .set(data)
-      .where(
-        and(
-          eq(Table.id, id),
-          expectedNotificationStatus === undefined
-            ? undefined
-            : eq(
-                Table.fulfillmentNotificationStatus,
-                expectedNotificationStatus,
-              ),
-        ),
-      );
-  }
-
-  async pendingPaymentEffects(limit: number, ids?: string[], after?: string) {
-    if (ids && !ids.length) {
-      return [];
-    }
-    await trackRepositoryRead(Table, this.db, {
-      and: ids ? [{ column: "id", method: "inArray", value: ids }] : [],
-    });
-    return this.db
-      .select({
-        id: Table.id,
-        receipt: Table.paymentReceiptPending,
-        notification: Table.fulfillmentNotificationStatus,
-      })
-      .from(Table)
-      .where(
-        and(
-          ids ? inArray(Table.id, ids) : undefined,
-          after ? sql`${Table.id} > ${after}` : undefined,
-          or(
-            eq(Table.paymentReceiptPending, true),
-            isNotNull(Table.fulfillmentNotificationStatus),
-          ),
-        ),
-      )
-      .orderBy(asc(Table.id))
-      .limit(limit);
   }
 
   withLifecycleLock<T>(

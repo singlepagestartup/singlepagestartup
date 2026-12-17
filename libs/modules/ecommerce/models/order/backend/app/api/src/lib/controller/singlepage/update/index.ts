@@ -117,7 +117,7 @@ export class Handler {
       previousEntity &&
       ["paying", "canceling", "canceled"].includes(previousEntity.status)
     ) {
-      await this.service.receipts.issue(entity);
+      await this.service.paymentEffects.recoverReceipt(uuid);
     }
   }
 }

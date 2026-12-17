@@ -43,6 +43,7 @@ function fixture() {
       .fn()
       .mockResolvedValue("currency"),
     module: {
+      action: { findOperations: jest.fn().mockResolvedValue([]) },
       subjectsToEcommerceModuleOrders: {
         find: jest.fn(async ({ params }) => {
           const orderId = params.filters.and.find(
@@ -98,7 +99,6 @@ function fixture() {
             return [source, ...carts].find((order) => order.id === id);
           }),
           lockForLifecycle: jest.fn(),
-          purchaseKeyForOrder: jest.fn(),
           delete: jest.fn(),
           create: jest.fn().mockResolvedValue({ id: "new-order" }),
           update: jest.fn(),

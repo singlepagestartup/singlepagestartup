@@ -52,9 +52,8 @@ interface ILifecycleLookup {
 
 export interface IPaidFulfillmentEffect {
   accepted: true;
-  extendedOrder: IExtendedEcommerceModuleOrder;
-  status: string;
-  subscriptionCancellationOrderIds?: string[];
+  orderId: string;
+  subscriptionCancellationOrderIds: string[];
 }
 
 type ISubjectsToEcommerceModuleOrder = Awaited<
@@ -152,7 +151,6 @@ export class Service {
     maxSize: 10_000,
   });
   private scanCursors = new Map<string, string>();
-  private paymentEffectsCursor?: string;
 
   private readonly ecommerceOrderRenewal: IRenewal;
 
@@ -178,7 +176,7 @@ export class Service {
         value: scopedOrderIds,
       });
     }
-    await this.recoverPaymentEffects(ownedIds);
+    await this.drainPaymentEffects(ownedIds);
     const candidateOrders = await this.candidateOrders(
       scopeFilters,
       props.subjectId ?? "*",
@@ -659,46 +657,29 @@ export class Service {
     return this.applyPaidStatus(current);
   }
 
-  private async recoverPaymentEffects(ownedIds?: string[]) {
-    const order = this.modules.ecommerce.order;
-    const pending = await order.receipts.pending(
-      ECOMMERCE_ORDER_PROCEED_BATCH_LIMIT,
-      ownedIds,
-      ownedIds ? undefined : this.paymentEffectsCursor,
-    );
-    if (!ownedIds) {
-      this.paymentEffectsCursor = pending.at(-1)?.id;
-    }
-    for (const effect of pending) {
-      try {
-        const current = await order.findById({ id: effect.id });
-        if (!current) {
-          continue;
-        }
-        if (effect.receipt) {
-          await order.receipts.recover(current);
-        }
-        if (effect.notification) {
+  private async drainPaymentEffects(orderIds?: string[]) {
+    try {
+      await this.modules.ecommerce.order.paymentEffects.drain({
+        orderIds,
+        deliverNotification: async ({ orderId, status }) => {
           const extendedOrder = await this.getExtendedEcommerceModuleOrderById({
-            id: effect.id,
+            id: orderId,
           });
-          await this.dispatchPaidEffects({
-            accepted: true,
-            extendedOrder,
-            status: effect.notification,
-          });
-        }
-      } catch (error) {
-        logger.error("Order payment follow-up is pending", {
-          orderId: effect.id,
-          error,
-        });
-      }
+          const delivery = {
+            extendedEcommerceModuleOrder: { ...extendedOrder, status },
+            status,
+          };
+          await this.notifyAdmin(delivery);
+          await this.notifyOrderOwner(delivery);
+        },
+      });
+    } catch (error) {
+      logger.error("Failed to read pending order payment effects", { error });
     }
   }
 
   async dispatchPaidEffects(result: IPaidFulfillmentEffect) {
-    for (const id of result.subscriptionCancellationOrderIds ?? []) {
+    for (const id of result.subscriptionCancellationOrderIds) {
       try {
         await this.modules.ecommerce.order.stopSubscriptionRenewal({ id });
       } catch (error) {
@@ -708,23 +689,7 @@ export class Service {
         });
       }
     }
-    const orderId = result.extendedOrder.id;
-    try {
-      const receipts = this.modules.ecommerce.order.receipts;
-      const [effect] = await receipts.pending(1, [orderId]);
-      if (effect?.receipt || effect?.notification !== result.status) {
-        return;
-      }
-      const delivery = {
-        extendedEcommerceModuleOrder: result.extendedOrder,
-        status: result.status,
-      };
-      await this.notifyAdmin(delivery);
-      await this.notifyOrderOwner(delivery);
-      await receipts.finishNotification(orderId, result.status);
-    } catch (error) {
-      logger.error("Order notification is pending", { orderId, error });
-    }
+    await this.drainPaymentEffects([result.orderId]);
   }
 
   async fromPaidStatus(props: ILifecycleProps) {
@@ -1065,14 +1030,13 @@ export class Service {
       }
     }
 
-    await this.modules.ecommerce.order.receipts.queueNotification(
+    await this.modules.ecommerce.order.paymentEffects.enqueueNotification(
       props.order.id,
       updateEcommerceOrderData.status,
     );
     return {
       accepted: true,
-      extendedOrder: props.extendedOrder,
-      status: updateEcommerceOrderData.status,
+      orderId: props.order.id,
       subscriptionCancellationOrderIds,
     };
   }

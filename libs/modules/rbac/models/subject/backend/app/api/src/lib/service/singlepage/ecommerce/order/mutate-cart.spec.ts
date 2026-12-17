@@ -6,6 +6,7 @@ function fixture() {
   const service = {
     ecommerceModuleOrderAssertAccess: jest.fn(),
     module: {
+      action: { findOperations: jest.fn().mockResolvedValue([]) },
       subjectsToEcommerceModuleOrders: {
         find: jest.fn().mockResolvedValue(owners),
       },
@@ -23,7 +24,6 @@ function fixture() {
         order: {
           lockForLifecycle: jest.fn(),
           findById: jest.fn().mockResolvedValue(order),
-          purchaseKeyForOrder: jest.fn(),
           delete: jest.fn(),
           ordersToBillingModulePaymentIntents: {
             find: jest.fn().mockResolvedValue([]),

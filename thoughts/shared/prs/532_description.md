@@ -6,12 +6,22 @@ Closes #213
 
 ## Changes
 
-- **[Покупка](https://github.com/singlepagestartup/singlepagestartup/blob/d6664739505c4e2c012f69eaa1fc4a5bacc1550e/libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/purchase-attempt.ts) и [оплата](https://github.com/singlepagestartup/singlepagestartup/blob/d6664739505c4e2c012f69eaa1fc4a5bacc1550e/libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/payment-dispatch.ts).** Заказ хранит ключ и условия попытки. При повторе сервис проверяет владельца и состав корзины. Если исход внешней оплаты неизвестен, результат нужно сверить с провайдером до новой отправки.
+- **[Покупка](https://github.com/singlepagestartup/singlepagestartup/blob/codex/issue-213/libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/purchase-attempt.ts) и [оплата](https://github.com/singlepagestartup/singlepagestartup/blob/codex/issue-213/libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/payment-dispatch.ts).** Subject сохраняет служебную Action вместе с корзиной, при повторе проверяет владельца и состав заказа. Для завершённой или отменённой покупки действует окно повтора в 30 дней. Если исход оплаты неизвестен, запись сохраняется до сверки. Billing по-прежнему формирует позиции чека PayKeeper. За подготовку документа SPS и отправку уведомлений отвечает очередь Broadcast.
 - **[Telegram и Social](https://github.com/singlepagestartup/singlepagestartup/blob/d6664739505c4e2c012f69eaa1fc4a5bacc1550e/libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/chat/message-create.ts), фоновые задания.** Сервисы передают идентификатор входящего события при создании темы и сообщения. Обработка уведомлений, аудио и платных заданий учитывает уже выполненные шаги.
-- **[CRM](https://github.com/singlepagestartup/singlepagestartup/blob/d6664739505c4e2c012f69eaa1fc4a5bacc1550e/libs/modules/crm/models/form/backend/app/api/src/lib/service/singlepage/direct-submission.ts), [файлы](https://github.com/singlepagestartup/singlepagestartup/blob/d6664739505c4e2c012f69eaa1fc4a5bacc1550e/libs/modules/file-storage/models/file/backend/app/api/src/lib/service/singlepage/public-upload.ts) и [Knowledge](https://github.com/singlepagestartup/singlepagestartup/blob/d6664739505c4e2c012f69eaa1fc4a5bacc1550e/libs/modules/knowledge/models/source/backend/app/api/src/lib/service/singlepage/index.ts).** Прямая отправка формы и отправка от имени пользователя используют `Form.submit`. Анонимный повтор возвращает 409, чтобы не раскрыть сохранённый ответ. Перед публикацией файла, аватара или индекса сервис проверяет актуальность версии.
+- **[CRM](https://github.com/singlepagestartup/singlepagestartup/blob/codex/issue-213/libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/form/request.ts), [файлы](https://github.com/singlepagestartup/singlepagestartup/blob/d6664739505c4e2c012f69eaa1fc4a5bacc1550e/libs/modules/file-storage/models/file/backend/app/api/src/lib/service/singlepage/public-upload.ts) и [Knowledge](https://github.com/singlepagestartup/singlepagestartup/blob/d6664739505c4e2c012f69eaa1fc4a5bacc1550e/libs/modules/knowledge/models/source/backend/app/api/src/lib/service/singlepage/index.ts).** Форму отправляет только Subject с действующим JWT, включая гостя. Повтор с тем же Subject, формой и `submissionId` возвращает сохранённую заявку. Изменение данных при повторе даёт 409. В API Form и Request остался административный CRUD. Перед публикацией файла, аватара или индекса сервис проверяет актуальность версии.
 - **[Граф Nx](https://github.com/singlepagestartup/singlepagestartup/blob/d6664739505c4e2c012f69eaa1fc4a5bacc1550e/tools/agents/module-dependencies.mjs).** Тесты, которым нужны глобальные middleware или рендеринг Host, перенесены в приложения. Удалены семь обратных импортов. Проверка зависимостей теперь ищет циклы во всём графе проектов Nx.
 
 ## Verification
+
+### Покупка и очистка после ревью
+
+- [x] Прошли 224 модульных и 116 интеграционных тестов, шесть сценариев #213 и три сценария исполнения заказа #418. Сборка API, TypeScript и ESLint для 54 файлов прошли. Consistency охватывает все 212 ресурсов.
+- [x] Две вкладки Chromium повторили покупку после потери ответа. В БД остались один заказ, один платёж и один счёт. При недоступности генератора документ и уведомление ждали в очереди. После восстановления и повторной обработки появился один приватный файл чека.
+
+**После ревью CRM**
+
+- [x] Прошли 108 тестов в 13 наборах и сборка API. TypeScript и ESLint проверили семь затронутых файлов без ошибок. Проверены JWT гостя, Subject со связанной учётной записью, попытка подменить автора и отозванная сессия.
+- [x] Две вкладки Chromium отправили одну заявку через два экземпляра API. Оба ответа содержали один ID. Другой гость получил свой ID. Авторы обеих заявок совпали с владельцами JWT. Тест использовал временную форму и имитацию отправки уведомлений.
 
 **После исправления экспорта типов**
 
@@ -34,13 +44,17 @@ Closes #213
 
 **Открытые проверки**
 
+- [ ] Сборку OpenAPI блокируют ссылки с неверным регистром имён файлов. Сравнение с предыдущей ревизией по 477 YAML-файлам показало те же 200 несовпадений.
+
 - [ ] `npx nx run @sps/rbac:tsc:build --parallel=1` доходит до четырёх зависимостей с ошибками TypeScript. Все 17 диагностик воспроизведены на исходниках или конфигурации `37c2efd385`.
 - [ ] `npm run check:module-dependencies` показывает 46 проектов и **0 циклов**. Остались пять прежних нарушений порядка импортов. Общий ESLint выявил восемь дублирующихся импортов в неизменённых файлах. `node tools/dev/audit-consistency-reads.mjs` даёт те же 145 замечаний, что и на базовой ревизии.
 - [ ] До слияния проверить потерю ответа реального платёжного провайдера на тестовом магазине, команды и голосовые сообщения в изолированной группе Telegram и результат повторных операций в авторизованном Admin.
 
 ## Downstream migration
 
-Перед запуском обновлённых API и обработчиков примените миграции Order `0010` и Knowledge Source `0002` через `npx nx run api:db:migrate`. Сохраните незавершённые попытки, сверьте неизвестные результаты оплаты и доставки.
+Остановите API и фоновые обработчики, затем выполните `npx nx run api:db:migrate`. Для установок с Order `0010` команда применит Action `0010`, перенесёт попытки покупки и ожидающие задания до удаления четырёх полей в Order `0011`. При неоднозначном владельце исправьте связи заказа и повторите команду. Проверьте Knowledge Source `0002`. После запуска включите `rbac-module-subjects-check` для повторной доставки и очистки. Сверьте неизвестные результаты оплаты с провайдером.
+
+Если проект вызывал `requestCreate` из SDK формы, перейдите на `api.crmModuleFromRequestCreate` из SDK Subject. Передавайте JWT текущего Subject, его ID, ID формы и `data: { submissionId, steps }`. Загрузите разрешение для маршрута с обоими ID через `npx nx run api:db:seed`. Перед удалением старых разрешений проверьте связи с ролями и оплатой.
 
 Проверьте собственные SDK и переопределения Startup. Повтор должен передавать исходный `requestId`, `submissionId` или ID события Telegram. Сохраните проверки владельца и версии. Тесты с глобальными middleware размещайте в API, с рендерером Host — в Host.
 
@@ -48,6 +62,6 @@ Closes #213
 
 ## Notes
 
-Клиенты без ключа сохраняют прежнее поведение. При одновременной смене аватара один из файлов может остаться без связи с профилем. Сервис сохраняет его, поскольку другие объекты могут ссылаться на этот файл. Подробности и ограничения собраны в [отчёте по #213](https://github.com/singlepagestartup/singlepagestartup/blob/codex/issue-213/thoughts/shared/handoffs/singlepagestartup/ISSUE-213-progress.md).
+Для отправки CRM-формы обязателен `submissionId`. При одновременной смене аватара один из файлов может остаться без связи с профилем. Сервис сохраняет его, поскольку другие объекты могут ссылаться на этот файл. Подробности и ограничения собраны в [отчёте по #213](https://github.com/singlepagestartup/singlepagestartup/blob/codex/issue-213/thoughts/shared/handoffs/singlepagestartup/ISSUE-213-progress.md).
 
 **Для журнала изменений.** Повтор покупки, отправки формы или входящего события с прежним идентификатором учитывает результат первой попытки. Устранены циклы в графе проектов Nx.

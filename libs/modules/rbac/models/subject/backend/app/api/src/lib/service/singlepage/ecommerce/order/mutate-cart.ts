@@ -181,7 +181,7 @@ export class Service {
           await new PurchaseAttempts(
             service.module,
             service.modules.ecommerce,
-          ).removeCart(props.subjectId, props.orderId);
+          ).removeCart(props.orderId);
           return;
         }
         if (

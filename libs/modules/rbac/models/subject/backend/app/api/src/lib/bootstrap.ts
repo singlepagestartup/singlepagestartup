@@ -97,6 +97,9 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
   (container, assembly) => {
     const modules = assembly.getOrCreate(createModules);
     const module = assembly.getOrCreate(createModule);
+    modules.ecommerce.order.configureDeletionGuard((orderId) =>
+      container.get<Service>(DI.IService).purchaseAttempts.hasOrder(orderId),
+    );
     modules.ecommerce.order.configureStatusDelivery((order, previousStatus) =>
       container
         .get<Service>(DI.IService)

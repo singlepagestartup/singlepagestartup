@@ -13,6 +13,9 @@ npx nx run @sps/website-builder:repository-migrate
 npx nx run @sps/notification:repository-migrate
 npx nx run @sps/billing:repository-migrate
 npx nx run @sps/crm:repository-migrate
+# Upgrade the operation store before Order 0011 retires the review-build fields.
+npx nx run @sps/rbac:models:action:repository-migrate
+bun --cwd apps/api src/db/order-purchase-operations.ts
 npx nx run @sps/ecommerce:repository-migrate
 npx nx run @sps/knowledge:repository-migrate
 npx nx run @sps/rbac:repository-natural-key-repair-apply

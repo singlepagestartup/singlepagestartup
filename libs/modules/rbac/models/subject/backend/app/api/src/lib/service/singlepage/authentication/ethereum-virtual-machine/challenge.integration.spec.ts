@@ -24,13 +24,7 @@ const wallet = privateKeyToAccount(generatePrivateKey());
 const address = wallet.address;
 const written: string[] = [];
 
-beforeAll(() => {
-  // Action.create also sweeps unrelated expired rows. Keep this test isolated.
-  jest.spyOn(action.repository, "find").mockResolvedValue([]);
-});
-
 afterAll(async () => {
-  jest.restoreAllMocks();
   try {
     for (const id of written) {
       await action.delete({ id });

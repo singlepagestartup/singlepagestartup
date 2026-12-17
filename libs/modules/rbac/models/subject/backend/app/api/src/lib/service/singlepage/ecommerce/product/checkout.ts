@@ -82,8 +82,8 @@ export class Service {
     if (!cartFingerprint) {
       throw new Error("Conflict error. Purchase attempt is unavailable");
     }
-    return this.checkout(id, data, orderId, depositWalletId, (id) =>
-      attempts.assertCart(id, cartFingerprint),
+    return this.checkout(id, data, orderId, depositWalletId, (cartId) =>
+      attempts.assertCart(id, identity, cartId, cartFingerprint),
     );
   }
 

@@ -1,4 +1,3 @@
-import { OrderReceipts } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/receipts";
 import { Service as OrderLifecycleService } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/startup/lifecycle";
 import { randomUUID } from "node:crypto";
 import { Service } from "./proceed";
@@ -70,6 +69,17 @@ describe("paid order atomic fulfillment", () => {
   });
 
   it("rolls back subscription delivery and Role on failure, then retries without changing the wallet", async () => {
+    const queuedOrders: string[] = [];
+    cleanup.push(async () => {
+      const keys = queuedOrders.map((id) => `notification:${id}`);
+      await getPostgresClient()`
+        DELETE FROM sps_bt_message AS message
+        USING sps_bt_cs_to_ms_34z AS link, sps_bt_channel AS channel
+        WHERE message.id = link.me_id AND link.cl_id = channel.id
+          AND channel.slug = 'ecommerce-order-payment-effects'
+          AND link.delivery_key = ANY(${keys}::text[])
+      `;
+    });
     const suffix = randomUUID();
     const subject = await subjects.insert({ slug: `issue-376-${suffix}` });
     cleanup.push(() => subjects.deleteFirstByField("id", subject.id));
@@ -119,6 +129,7 @@ describe("paid order atomic fulfillment", () => {
       comment: "issue-376-atomic-fulfillment",
     });
     cleanup.push(() => orders.deleteFirstByField("id", order.id));
+    queuedOrders.push(order.id);
     const invoice = await invoices.insert({
       status: "paid",
       amount: 0,
@@ -193,7 +204,8 @@ describe("paid order atomic fulfillment", () => {
         social: {} as any,
         ecommerce: {
           order: {
-            receipts: new OrderReceipts({ repository: orders } as never),
+            paymentEffects:
+              subjectService.modules.ecommerce.order.paymentEffects,
             paymentIntent: PaymentIntent.prototype,
             hasSharedSubscriptionRenewal: async () => false,
             lockForLifecycle: (props) => orders.lockForLifecycle(props),
@@ -330,12 +342,15 @@ describe("paid order atomic fulfillment", () => {
         .subscriptionPeriodInvoiceId,
     ).toBe(invoice.id);
     expect(await total()).toBe("37.125");
+    expect(admin).toHaveBeenCalledTimes(1);
+    expect(notifyOwner).toHaveBeenCalledTimes(1);
 
     const secondOrder = await orders.insert({
       type: "history",
       status: "paid",
     });
     cleanup.push(() => orders.deleteFirstByField("id", secondOrder.id));
+    queuedOrders.push(secondOrder.id);
     const secondInvoice = await invoices.insert({
       status: "paid",
       amount: 0,
@@ -352,9 +367,12 @@ describe("paid order atomic fulfillment", () => {
     expect((await orders.findFirstByField("id", secondOrder.id)).status).toBe(
       "delivering",
     );
+    expect(admin).toHaveBeenCalledTimes(2);
+    expect(notifyOwner).toHaveBeenCalledTimes(2);
 
     const packOrder = await orders.insert({ type: "history", status: "paid" });
     cleanup.push(() => orders.deleteFirstByField("id", packOrder.id));
+    queuedOrders.push(packOrder.id);
     checkoutCurrency = paymentCurrency;
     checkoutAmount = 20;
     const packInvoice = await invoices.insert({

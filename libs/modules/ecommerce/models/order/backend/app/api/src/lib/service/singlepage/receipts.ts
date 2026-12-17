@@ -124,15 +124,7 @@ export class OrderReceipts {
             id: entity.id,
             billingModuleCurrencyId: selectedLinks[0].billingModuleCurrencyId,
           });
-    const {
-      fulfillmentWork,
-      bankQuote,
-      purchaseKey,
-      purchaseAttempt,
-      paymentReceiptPending,
-      fulfillmentNotificationStatus,
-      ...order
-    } = entity;
+    const { fulfillmentWork, bankQuote, ...order } = entity;
     return {
       ...order,
       checkoutAttributesByCurrency,
@@ -156,31 +148,6 @@ export class OrderReceipts {
     const bytes =
       await this.order.modules.fileStorage.file.renderOrderReceipt(data);
     return { bytes, mimeType: "image/png", name: `receipt-${order.id}.png` };
-  }
-
-  pending(limit: number, ids?: string[], after?: string) {
-    return this.order.repository.pendingPaymentEffects(limit, ids, after);
-  }
-
-  queueNotification(id: string, status: string) {
-    return this.order.repository.recordPaymentEffects(id, {
-      fulfillmentNotificationStatus: status,
-    });
-  }
-
-  finishNotification(id: string, status: string) {
-    return this.order.repository.recordPaymentEffects(
-      id,
-      { fulfillmentNotificationStatus: null },
-      status,
-    );
-  }
-
-  async recover(entity: OrderRecord) {
-    const [effect] = await this.pending(1, [entity.id]);
-    if (effect?.receipt) {
-      await this.issue(entity);
-    }
   }
 
   private async linked(orderId: string, fileId: string, variant: string) {
@@ -231,9 +198,6 @@ export class OrderReceipts {
       }
       await this.attachProducts(data);
     }
-    await this.order.repository.recordPaymentEffects(id, {
-      paymentReceiptPending: false,
-    });
   }
 
   private async attachProducts(

@@ -5,7 +5,6 @@ import { injectFromBase, injectable } from "inversify";
 import { CRUDService, withConsistencyDatabase } from "@sps/shared-backend-api";
 import { Table } from "@sps/crm/models/form/backend/repository/database";
 import { Repository } from "../../repository";
-import { DirectSubmission, type IDirectSubmission } from "./direct-submission";
 
 @injectable()
 @injectFromBase()
@@ -19,10 +18,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   declare repository: Repository;
-  submitDirect(props: IDirectSubmission) {
-    return new DirectSubmission(this).execute(props);
-  }
-
   async submit(
     props: {
       key: string;

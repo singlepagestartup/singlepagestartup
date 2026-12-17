@@ -15,6 +15,7 @@ import {
 import {
   consumeOauthAction,
   getHostRedirectOrigins,
+  hasLiveActionExpiry,
   resolveDefaultRedirectPath,
   resolveRedirectTarget,
 } from "./utils";
@@ -128,9 +129,7 @@ export class Service {
       return this.errorResult("oauth_state_consumed", redirectPath);
     }
 
-    const expired =
-      new Date(`${oauthStateAction.expiresAt}`).getTime() <= Date.now();
-    if (expired) {
+    if (!hasLiveActionExpiry(oauthStateAction.expiresAt)) {
       return this.errorResult("oauth_state_expired", redirectPath);
     }
 

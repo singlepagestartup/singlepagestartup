@@ -655,10 +655,9 @@ function createService(props?: {
         ordersToProducts: { find: jest.fn().mockResolvedValue([]) },
         order: {
           paymentIntent: PaymentIntent.prototype,
-          receipts: {
-            pending: jest.fn().mockResolvedValue([]),
-            queueNotification: jest.fn(),
-            finishNotification: jest.fn(),
+          paymentEffects: {
+            drain: jest.fn().mockResolvedValue(undefined),
+            enqueueNotification: jest.fn(),
           },
           find: ecommerceModuleOrderFind,
           walletSettlement: {

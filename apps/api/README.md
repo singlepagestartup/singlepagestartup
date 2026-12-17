@@ -109,6 +109,18 @@ from an RBAC test would make RBAC depend on middleware that already uses
 RBAC. Run `npm run check:module-dependencies` to see project cycles and the
 separate module ownership findings.
 
+## Upgrading purchase recovery
+
+Stop API writers and background workers before running `npx nx run api:db:migrate`.
+On installations that ran Order migration `0010`, the upgrade applies Action
+`0010`, transfers saved purchase attempts to their owners and queues pending
+documents and notifications before Order `0011` drops the four old columns.
+The transfer runs in one transaction. If an order has no unambiguous owner or
+invalid purchase data, correct the affected records and rerun the command.
+The standalone Order migration refuses to drop untransferred work.
+Restart the API and scheduled workers together. Keep
+`rbac-module-subjects-check` enabled for retries and cleanup.
+
 ## Testing retries across API processes
 
 Start Host and two local API processes on distinct ports with the same migrated

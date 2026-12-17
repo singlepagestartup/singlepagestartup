@@ -309,6 +309,7 @@ export class Service {
           return { orderId: order.id, lineId: primary.id };
         }
         const purchase = await attempts.save({
+          subjectId: props.subjectId,
           orderId: order.id,
           identity: props.purchase,
           depositWalletId: props.purchase.depositWalletId,

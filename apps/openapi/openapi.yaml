@@ -627,8 +627,6 @@ paths:
     $ref: "../../libs/modules/crm/models/form/sdk/model/src/lib/paths.yaml#/paths/~1crm~1forms~1count"
   /crm/forms/{id}:
     $ref: "../../libs/modules/crm/models/form/sdk/model/src/lib/paths.yaml#/paths/~1crm~1forms~1{id}"
-  /crm/forms/{id}/requests:
-    $ref: "../../libs/modules/crm/models/form/sdk/model/src/lib/paths.yaml#/paths/~1crm~1forms~1{id}~1requests"
 
   # crm/input
   /crm/inputs:

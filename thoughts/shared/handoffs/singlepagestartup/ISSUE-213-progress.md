@@ -19,7 +19,7 @@ status: in_progress
 - [ ] Completed: awaiting operator acceptance
 - [x] Automated verification: behavioral tests passed for purchase, payment recovery, provider confirmation, inventory and the two-store Startup fixture.
 
-**Notes**: The checkout form, SDKs and Agent pass a stable request ID. Subject validates the buyer and the selection. Order holds the private purchase record and tracks pending receipt and notification work. Billing records the dispatch result. Unknown outcomes require reconciliation. Order migration 0010 and Knowledge Source migration 0002 are additive.
+**Notes**: The checkout form, SDKs and Agent pass a stable request ID. Subject records the retry in a private Action with the cart and its owner. Billing retains the payment and dispatch outcome. Broadcast queues document and notification delivery. Unknown payment outcomes require reconciliation.
 
 ### Phase 2: Telegram, Social and background work
 
@@ -35,7 +35,7 @@ status: in_progress
 - [ ] Completed: awaiting operator acceptance
 - [x] Automated verification: behavioral tests passed for CRM replay, file versions, avatar conflicts and Knowledge publication.
 
-**Notes**: Direct and Subject submissions use Form.submit. File writes use separate versions and a durable cleanup job. Avatar changes recheck the profile after upload. Knowledge Source uses a private indexing attempt and revalidates the input before publishing.
+**Notes**: Only the current Subject submits a form. The internal CRM Form service saves the Request and its relation. File writes use separate versions and a durable cleanup job. Avatar changes recheck the profile after upload. Knowledge Source uses a private indexing attempt and revalidates the input before publishing.
 
 ### Phase 4: Compatibility and acceptance
 
@@ -52,6 +52,21 @@ status: in_progress
 - The scoped integration run reported four failed tests in RBAC and API. All four passed on dedicated reruns after the fixture fixes. In the final run of all 28 changed integration suites, all 282 tests passed without forcing Jest to exit. Six unrelated API cases were disabled by their database environment flags for page search and the Social profile to article relation.
 - The final database check returned the initial 12 orders in the connected development database. No new orders, payment transactions or matching scenario fixtures remained in the checked interval.
 - After moving the middleware and rendering tests, 125 checks across ten affected Jest suites passed. All ten dependency checker tests passed, including the direct middleware cycle and an indirect cycle through Host. These reruns overlap the earlier counts.
+
+### Purchase recovery after review
+
+- Action migration `0010` reserves open-ended expiry for internal operations. Order `0011` drops four technical columns and the old index. The development database had 12 Orders and no attempts or pending effects to transfer. In a rollback fixture, the transfer rejected a missing owner, then moved one owned purchase to an Action and two Broadcast tasks. A second pass left the counts unchanged.
+- The scheduled Subject check retires up to 100 purchases per run. Completed purchases and cancellations have a 30-day retry window. Inactive attempts with no unresolved payment expire after 30 days. Cleanup skips locked rows and deletes up to 500 expired Actions. Global delivery checks remove completed receipt and notification jobs after seven days.
+- 224 unit tests and 116 integration tests passed. All six #213 scenarios and the three #418 order fulfillment scenarios passed on two API processes. The API bundle, ESLint, TypeScript including declarations for 54 files and the placement check passed. Consistency covered 212 of 212 resources with no lag. The project graph had 46 nodes and no cycles. The same five module findings and 145 SQL read findings remain.
+- Two Chromium tabs used a local test page with the running API processes on ports 4000 and 4001. After dropping the first successful response, a double click and a second-tab retry returned the same invoice three times. Changing quantity returned 409. With the Host renderer returning 503, both tasks stayed pending. After restoring Host and advancing only the fixture leases, two Subject checks completed both jobs and produced one private receipt.
+- Verification restored the baseline of 12 Orders, 278 Payment Intents and no Actions or Subject–Action links. No fixture delivery tasks or test channel remained. Host and both API processes stopped. The real payment provider was not contacted.
+
+### CRM after review
+
+- The previous direct Form route and SDK method have been removed. The browser already uses the Subject SDK. The active access token must identify the Subject in the path. Guests use the JWT from session initialization.
+- All 108 tests in 13 suites passed, including the CRM form rendering and field mapping tests. The integration test covers the guest permission, a second Subject with an identity, author spoofing, a missing or mismatched JWT, a changed payload and duplicate notifications. The controller test rejects a revoked token even with an operator key.
+- Two Chromium tabs submitted the same values through two local API processes. The response IDs matched. A later retry returned that ID, changed values returned 409 and another guest received a separate ID. Both rows belonged to the correct Subjects. The browser used a test form and the real APIs with notification delivery stubbed. All test rows were removed.
+- TypeScript and ESLint passed for the seven affected sources. Bun built the API. OpenAPI bundling still fails on filename case. Comparing 477 YAML files with the previous revision found the same 200 case mismatches and no new broken references.
 
 ### Repository checks
 
@@ -81,7 +96,7 @@ status: in_progress
 
 Read this section and the [process log](../../processes/singlepagestartup/ISSUE-213.md) before debugging. Use Node 24.22.3 and Jest VM modules. The process log records five existing dependency violations in incident 6.
 
-<!-- incident-count: 23 -->
+<!-- incident-count: 27 -->
 
 ### Incident 1 — System Bun could not load the database client
 
@@ -290,19 +305,55 @@ Read this section and the [process log](../../processes/singlepagestartup/ISSUE-
 - **Fix**: Export `IPurchaseAttempt`, `IIndexAttempt` and `ICartOrder` in their owning files. All 14 affected files emitted declarations without diagnostics. The JavaScript emitted for the three edited files was identical before and after the change.
 - **Reusable Pattern**: Check declarations when changing inferred public types. Include services and Startup schemas that pass those types through.
 
+### Incident 24 — Guest submissions failed permission resolution
+
+- **Stage**: Phase 3 review
+- **Occurrences**: 1
+- **Symptom**: A guest with the correct access JWT received 403 before the Subject controller ran.
+- **Root Cause**: The permission template omitted the Form ID. The direct Form endpoint also allowed submissions without a verified Subject.
+- **Fix**: Remove direct submission. Register the complete Subject route through the Permission SDK and dump the permission snapshots. Verify the active session before the controller accepts the form.
+- **Reusable Pattern**: Test both the global route permission and the token owner with a guest JWT from the running API.
+
+### Incident 25 — A renderer failure reached checkout after settlement
+
+- **Stage**: Phase 1 review
+- **Occurrences**: 1
+- **Symptom**: One of two API requests returned 500 after payment succeeded.
+- **Root Cause**: The immediate receipt attempt propagated a Host connection error after the transaction had already committed.
+- **Fix**: Release the receipt claim, log the deferred delivery and let the next check retry. Keep the notification pending until document delivery succeeds.
+- **Reusable Pattern**: Exercise a missing Host, a controlled renderer outage and a lost client response separately.
+
+### Incident 26 — A retention fixture left Redis connected
+
+- **Stage**: Phase 1 review
+- **Occurrences**: 1
+- **Symptom**: Jest passed the assertions but did not exit.
+- **Root Cause**: The assembled Subject opened a Redis client in addition to PostgreSQL.
+- **Fix**: Disconnect the KV client in fixture teardown. The rerun exited normally.
+- **Reusable Pattern**: Close both database and KV clients after exercising an assembled Subject.
+
+### Incident 27 — The checkout scenario reused a local variable name
+
+- **Stage**: Phase 1 review
+- **Occurrences**: 1
+- **Symptom**: TypeScript reported TS2451 for two declarations in the same scope.
+- **Root Cause**: Both the HTTP responses and the stored Action rows were named attempts.
+- **Fix**: Name the stored rows actions. The scenario and declaration checks passed.
+- **Reusable Pattern**: Check scenarios alongside production files because Jest transpilation alone does not guarantee type safety.
+
 ## Summary
 
 ### Changes Made
 
 - Implementation started on `37c2efd385`. The changes are in the original checkout. The review branch is `codex/issue-213`.
-- The two generated migrations add private fields to Order and Knowledge Source. Both applied to the connected development database. The database consistency coverage check passed.
-- Retain the same request ID for a retry. A new ID means a new operation. Legacy clients without a key keep their previous behavior. An anonymous CRM replay returns a conflict to avoid disclosing a saved response.
+- The connected development database includes Knowledge Source 0002, Action 0010 and Order 0011. Use the full API migration sequence to transfer data from Order 0010 before dropping the old columns.
+- Retain the same request ID for a retry. A new ID means a new operation. For CRM, the same Subject, Form and submission ID return the saved receipt. Changing the submitted values returns 409.
 - A lost provider response may require review, including a legacy Stripe request without an invoice. A stale avatar upload cannot replace the winning selection. An already published File from the losing upload can remain unlinked because it can have other readers.
 - Knowledge prepares ordinary updates and file replacements outside its write lock. Existing aggregate import and training calls that already own a transaction still control its lifetime.
 
 ### Pull Request
 
-- [x] Opened [PR #532](https://github.com/singlepagestartup/singlepagestartup/pull/532) from `codex/issue-213` into `main` as a draft. The review helper leaves draft issues In Dev.
+- [x] Opened [PR #532](https://github.com/singlepagestartup/singlepagestartup/pull/532) from `codex/issue-213` into `main`. The pull request is ready for review.
 
 ### Final Status
 
@@ -312,4 +363,4 @@ Read this section and the [process log](../../processes/singlepagestartup/ISSUE-
 
 ---
 
-**Last updated**: 2026-12-17T12:40:21Z
+**Last updated**: 2026-12-17T20:25:20Z

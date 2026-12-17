@@ -90,7 +90,9 @@ them and the cron dispatcher runs each one on its interval.
 
 - `billing-module-payment-intents-check` (`* * * * *`).
 - `ecommerce-module-orders-check` (`* * * * *`).
-- `rbac-module-subjects-check` (`* * * * *`): processes subject orders.
+- `rbac-module-subjects-check` (`* * * * *`) processes Subject orders, retries
+  pending receipt and notification jobs, retires completed purchase attempts
+  and removes expired Actions. See [checkout retention](../../../rbac/models/subject/README.md#ecommerce-checkout-routes).
 - `rbac-module-subjects-delete-anonymous` (`0 0 * * *`): deletes one bounded
   batch of inactive anonymous subjects per run by calling
   `POST /api/rbac/subjects/delete-anonymous`. The retention rules and the batch

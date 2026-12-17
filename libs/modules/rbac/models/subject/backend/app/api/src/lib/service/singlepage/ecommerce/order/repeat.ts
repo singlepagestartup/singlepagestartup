@@ -229,7 +229,7 @@ export class Service {
           service.modules.ecommerce,
         );
         for (const cart of replaceable) {
-          await purchases.removeCart(props.subjectId, cart.id);
+          await purchases.removeCart(cart.id);
         }
         const order = await service.modules.ecommerce.order.create({
           data: { type: "cart", status: "new" },

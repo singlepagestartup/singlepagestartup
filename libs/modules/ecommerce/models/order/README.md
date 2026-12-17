@@ -216,7 +216,10 @@ in that transaction. A hook must not update its own locked Order through
 self-HTTP, because that separate request waits for the hook's transaction.
 The payment lock permits a separate request to create a child relation that
 references the Order without updating it.
-Receipts and attachments run after the paid transition commits.
+The paid transition queues receipt and attachment work in Broadcast. The Order
+check renders them after commit, and Subject Proceed retries unfinished jobs.
+Fulfillment queues notifications in its own transaction. Subject Proceed
+submits them to Notification after the receipt and attachments are ready.
 
 RBAC Subject connects its order conversations to Order status changes and
 confirmed payments when its service is created. For a paid service with a draft,
@@ -249,11 +252,19 @@ allocation and provider context rather than current catalog prices or retry
 request terms. An unknown provider outcome keeps the attempt and reservation
 pending for reconciliation.
 
-Direct Product checkout stores a private purchase key and accepted terms with
-the Order. The Order API omits those fields from ordinary reads and writes.
-RBAC Subject validates the buyer and compares the saved cart before payment.
-A committed payment retry uses its saved allocation and invoices. The Subject
-cart removal operation records cancellation before deleting the Order.
+For a direct Product purchase, the caller records the request and its cart in
+one transaction. The caller registers a deletion guard during service assembly.
+Both explicit deletion and scheduled cancellation cleanup check the guard under
+the Order lock. A retry of a prepared payment uses the saved allocation and
+invoices. See [Subject checkout](../../../rbac/models/subject/README.md#ecommerce-checkout-routes)
+for the retry window.
+
+The private Broadcast channel `ecommerce-order-payment-effects` stores the Order
+ID and the task kind. A notification task also carries the accepted status.
+The global Subject check removes up to 100 completed tasks older than seven
+days per run. A failed render leaves the task available for retry. This queue
+handles the SPS document and attachments. PayKeeper still builds its fiscal
+items from the original checkout metadata.
 
 ## Order fulfillment
 

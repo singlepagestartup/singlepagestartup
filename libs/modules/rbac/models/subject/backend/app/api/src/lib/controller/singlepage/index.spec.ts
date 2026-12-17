@@ -2,8 +2,8 @@
  * BDD Suite: subject controller route guards.
  *
  * Given: the subject controller's route table mounted the way the module app mounts it.
- * When: a caller requests a chat model catalog, order lines or an ecommerce checkout.
- * Then: each route checks ownership before invoking the requested service.
+ * When: a caller requests a chat model catalog, order lines or an ecommerce checkout, or submits a CRM form.
+ * Then: each route checks ownership before invoking the service, and CRM form submission requires an active session.
  */
 
 import { OPEN_ROUTER_ASSISTANT_MODEL } from "@sps/shared-utils";
@@ -578,6 +578,38 @@ describe.each([
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(execute).toHaveBeenCalledWith("buyer", command, expect.anything());
   });
+});
+
+it("rejects a revoked CRM submitter's token alongside a valid operator credential", async () => {
+  const crmModuleFormRequestCreate = jest.fn();
+  const getSubjectId = jest
+    .fn()
+    .mockRejectedValue(new Error("Authentication error. Token revoked"));
+  const app = createApp({
+    crmModuleFormRequestCreate,
+    isAuthorizedService: { getSubjectId },
+  });
+  const body = new FormData();
+  body.set(
+    "data",
+    JSON.stringify({ submissionId: crypto.randomUUID(), steps: [] }),
+  );
+
+  const response = await app.request(
+    `/buyer/crm-module/form/${crypto.randomUUID()}/request`,
+    {
+      method: "POST",
+      headers: {
+        ...(await createHeaders("buyer")),
+        "X-RBAC-SECRET-KEY": "test-rbac-secret-key",
+      },
+      body,
+    },
+  );
+
+  expect(response.status).toBe(401);
+  expect(await response.text()).toContain("Token revoked");
+  expect(crmModuleFormRequestCreate).not.toHaveBeenCalled();
 });
 
 const checkoutSubjectId = "subject-owner";
