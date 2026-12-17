@@ -17,7 +17,7 @@ export interface IExecuteProps {
   purchase?: IPurchaseIdentity & { depositWalletId?: string };
 }
 
-interface ICartOrder {
+export interface ICartOrder {
   orderId: string;
   lineId: string;
   purchase?: { cartFingerprint: string; depositWalletId?: string };

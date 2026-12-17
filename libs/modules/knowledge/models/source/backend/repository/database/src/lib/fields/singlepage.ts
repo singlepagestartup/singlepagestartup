@@ -1,7 +1,7 @@
 import { randomWordsGenerator } from "@sps/shared-utils";
 import * as pgCore from "drizzle-orm/pg-core";
 
-interface IIndexAttempt {
+export interface IIndexAttempt {
   id: string;
   status: "running" | "published" | "failed" | "uncertain";
   sequence: number;

@@ -3,7 +3,7 @@ import * as pgCore from "drizzle-orm/pg-core";
 import type { IBankQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model/src/lib/bank";
 import type { IOrderWork } from "@sps/ecommerce/models/order/sdk/model/src/lib/work";
 
-interface IPurchaseAttempt {
+export interface IPurchaseAttempt {
   requestFingerprint: string;
   cartFingerprint: string;
   depositWalletId?: string;

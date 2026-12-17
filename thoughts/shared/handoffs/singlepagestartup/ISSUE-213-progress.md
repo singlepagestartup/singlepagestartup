@@ -55,6 +55,10 @@ status: in_progress
 
 ### Repository checks
 
+- The first published commit passed 143 tests across 14 Jest suites, 10 dependency tests and 12 Admin relation checks. These focused reruns overlap the earlier counts.
+- Bun built API and Telegram with `NODE_PATH="$PWD/node_modules/next/dist/compiled"` exported at the workspace root. Without that setting the bundler could not resolve the optional `@opentelemetry/api` package supplied with Next.js.
+- After exporting the three interfaces in incident 23, `npm run host:build` passed type checking and generated all eight static pages. All 52 tests in four Order, cart and Knowledge suites passed. API and Telegram built again with the same environment. The API bundle matched the previous output byte for byte.
+
 - TypeScript reported zero diagnostics in 225 changed source files using the workspace source paths. ESLint passed on the same files. Code placement and `git diff --check` passed.
 - The project graph has 46 projects and no cycles. The RBAC build now starts and reaches the four independent compilation failures in incident 22. The project-wide lint run reported eight duplicate imports in seven untouched files in Ecommerce and RBAC.
 - The module checker found the same five imports at the same locations as `37c2efd385`. The consistency read inventory reported 145 findings on each revision. The comparison used the repository audit on the original and current contents of the affected files, including deleted and new paths. No new finding appeared on an edited line. These checks still exit with a failure status.
@@ -77,7 +81,7 @@ status: in_progress
 
 Read this section and the [process log](../../processes/singlepagestartup/ISSUE-213.md) before debugging. Use Node 24.22.3 and Jest VM modules. The process log records five existing dependency violations in incident 6.
 
-<!-- incident-count: 22 -->
+<!-- incident-count: 23 -->
 
 ### Incident 1 — System Bun could not load the database client
 
@@ -277,6 +281,15 @@ Read this section and the [process log](../../processes/singlepagestartup/ISSUE-
 - **Fix**: Reproduced 16 source diagnostics against the original source files, using the compiled dependency declarations for the DB provider. The original PDF configuration also reproduces TS5107. These separate compilation errors remain open.
 - **Reusable Pattern**: Verify project ordering and compilation separately. Keep the original errors visible without disabling compiler checks.
 
+### Incident 23 — Host could not name three types in public declarations
+
+- **Stage**: Phase 4
+- **Occurrences**: 1
+- **Symptom**: Host compiled the application and then reported 21 TS4023 and TS4053 errors when checking declarations for Order, Knowledge Source and Subject.
+- **Root Cause**: Exported Drizzle fields and service return values referred to three interfaces that only their declaring files could name. The earlier check for syntax and semantic errors skipped declaration generation.
+- **Fix**: Export `IPurchaseAttempt`, `IIndexAttempt` and `ICartOrder` in their owning files. All 14 affected files emitted declarations without diagnostics. The JavaScript emitted for the three edited files was identical before and after the change.
+- **Reusable Pattern**: Check declarations when changing inferred public types. Include services and Startup schemas that pass those types through.
+
 ## Summary
 
 ### Changes Made
@@ -289,7 +302,7 @@ Read this section and the [process log](../../processes/singlepagestartup/ISSUE-
 
 ### Pull Request
 
-- [Review branch and pull requests](https://github.com/singlepagestartup/singlepagestartup/pulls?q=head%3Acodex%2Fissue-213) against `main`.
+- [x] Opened [PR #532](https://github.com/singlepagestartup/singlepagestartup/pull/532) from `codex/issue-213` into `main` as a draft. The review helper leaves draft issues In Dev.
 
 ### Final Status
 
@@ -299,4 +312,4 @@ Read this section and the [process log](../../processes/singlepagestartup/ISSUE-
 
 ---
 
-**Last updated**: 2026-12-17T12:28:52Z
+**Last updated**: 2026-12-17T12:40:21Z

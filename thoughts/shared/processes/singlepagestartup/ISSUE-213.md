@@ -3,7 +3,7 @@ issue_number: 213
 issue_title: "Make cross-module operations concurrency-safe and idempotent"
 repository: singlepagestartup
 created_at: 2026-07-20T23:32:10Z
-last_updated: 2026-12-17T12:15:55Z
+last_updated: 2026-12-17T12:40:21Z
 status: active
 current_phase: implement
 ---
@@ -21,7 +21,7 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 - Plan: completed
 - Implement: in_progress
 - Current phase: implement
-- Next step: operator review of `codex/issue-213` against `main` and the open manual checks.
+- Next step: operator review of [PR #532](https://github.com/singlepagestartup/singlepagestartup/pull/532) and the remaining manual checks.
 
 ## Phase Notes
 
@@ -46,13 +46,13 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 ### Implement
 
 - Summary: The operator approved the four phases. The project passed Ready for Dev and remains In Dev. The implementation and tests are in the original working directory.
-- Outputs: [Progress](../../handoffs/singlepagestartup/ISSUE-213-progress.md).
+- Outputs: [Progress](../../handoffs/singlepagestartup/ISSUE-213-progress.md) and [PR #532](https://github.com/singlepagestartup/singlepagestartup/pull/532) against `main` with its [verification checklist](../../prs/532_description.md).
 - Notes: The final checks covered 5,082 unit tests across the scoped run and reruns, 282 tests in all changed integration suites and 39 scenario checks. The browser exercised two tabs and two API processes. See the progress file for outstanding manual checks, the Telegram alert caveat and the existing repository-wide failures. The operator requested a pull request for review.
-- Review follow-up: removed the seven reverse test imports. The Nx graph has zero cycles. The 125 affected Jest checks and ten checker tests passed. Four separate TypeScript dependency targets remain blocked, detailed in incident 28.
+- Review follow-up: removed the seven reverse test imports. The Nx graph has zero cycles. The 125 affected Jest checks and ten checker tests passed. Four separate TypeScript dependency targets remain blocked, detailed in incident 28. Host passed its production build after the type exports in incident 29.
 
 ## Incident Log
 
-<!-- incident-count: 28 -->
+<!-- incident-count: 29 -->
 
 ### Incident 1 — GitHub API unavailable in the restricted sandbox
 
@@ -333,6 +333,16 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 - **Fix**: Reproduced 16 source diagnostics against the original source files, using the compiled dependency declarations for the DB provider. The original PDF configuration also reproduces TS5107. These separate compilation errors remain open.
 - **Preventive Action**: Verify project ordering and compilation separately. Keep the original errors visible without disabling compiler checks.
 - **References**: `libs/providers/db`, `libs/shared/third-parties`, `libs/shared/frontend/components`, `libs/shared/frontend/client/pdf/tsconfig.json`
+
+### Incident 29 — Host could not name three types in public declarations
+
+- **Phase**: Implement / Phase 4
+- **Occurrences**: 1
+- **Symptom**: Host compiled the application and then reported 21 TS4023 and TS4053 errors when checking declarations for Order, Knowledge Source and Subject.
+- **Root Cause**: Exported Drizzle fields and service return values referred to three interfaces that only their declaring files could name. The earlier check for syntax and semantic errors skipped declaration generation.
+- **Fix**: Export `IPurchaseAttempt`, `IIndexAttempt` and `ICartOrder` in their owning files. All 14 affected files emitted declarations without diagnostics. The JavaScript emitted for the three edited files was identical before and after the change.
+- **Preventive Action**: Check declarations when changing inferred public types. Include services and Startup schemas that pass those types through.
+- **References**: `npm run host:build`, [PR #532](https://github.com/singlepagestartup/singlepagestartup/pull/532)
 
 ## Reusable Learnings
 
