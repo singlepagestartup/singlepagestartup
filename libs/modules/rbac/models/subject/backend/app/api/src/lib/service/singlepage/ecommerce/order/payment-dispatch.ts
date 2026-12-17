@@ -80,21 +80,6 @@ export class Service {
       account,
     });
 
-    if (durableDispatch) {
-      const claimed = await this.service.claimCheckoutDispatch({
-        id: entity.id,
-        provider,
-      });
-      if (!claimed) {
-        const current = await this.service.findById({ id: entity.id });
-        if (!current) {
-          throw new Error("Not Found error. Payment intent not found");
-        }
-        return this.recoverInvoice(current, provider);
-      }
-      entity = claimed;
-    }
-
     if (!durableDispatch) {
       await paymentIntentsToCurrenciesApi.create({
         data: {
@@ -109,6 +94,35 @@ export class Service {
       });
     }
 
+    const normalizeSubscription =
+      entity.amount !== 0 &&
+      entity.type === "subscription" &&
+      (["0xprocessing", "paykeeper", "telegram-star"].includes(provider) ||
+        provider.includes("payselection"));
+    if (normalizeSubscription && !durableDispatch) {
+      await api.update({
+        id: entity.id,
+        data: { type: "one_off" },
+        options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },
+      });
+    }
+
+    if (durableDispatch) {
+      const claimed = await this.service.claimCheckoutDispatch({
+        id: entity.id,
+        provider,
+        ...(normalizeSubscription && { normalizeSubscription: true }),
+      });
+      if (!claimed) {
+        const current = await this.service.findById({ id: entity.id });
+        if (!current) {
+          throw new Error("Not Found error. Payment intent not found");
+        }
+        return this.recoverInvoice(current, provider);
+      }
+      entity = claimed;
+    }
+
     logger.debug("currency", currency);
 
     let result: unknown;
@@ -118,18 +132,6 @@ export class Service {
     }
 
     const metadata = { ...data.metadata, paymentIntentId: entity.id };
-    if (
-      entity.type === "subscription" &&
-      (["0xprocessing", "paykeeper", "telegram-star"].includes(provider) ||
-        provider.includes("payselection"))
-    ) {
-      await api.update({
-        id: entity.id,
-        data: { type: "one_off" },
-        options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },
-      });
-    }
-
     if (provider === "stripe") {
       result = await this.service.stripe({
         entity,

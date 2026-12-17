@@ -16,9 +16,6 @@ jest.mock("@sps/shared-utils", () => ({
   RBAC_SECRET_KEY: "test-key",
 }));
 jest.mock("@sps/backend-utils", () => ({ logger: { error: jest.fn() } }));
-jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
-  api: { notify: (...a: unknown[]) => mockNotify(...a) },
-}));
 jest.mock("@sps/rbac/relations/subjects-to-roles/sdk/server", () => ({
   api: { create: jest.fn(), delete: jest.fn() },
 }));
@@ -55,24 +52,11 @@ function fixture(Ctor: typeof Service) {
           { subjectId: "admin-subject", roleId: "admin-role" },
         ]),
     );
-  jest
-    .spyOn(module.subjectsToIdentities, "find")
-    .mockImplementation(
-      jest.fn().mockResolvedValue([{ identityId: "identity" }]),
-    );
-  jest
-    .spyOn(module.identity, "find")
-    .mockImplementation(
-      jest
-        .fn()
-        .mockResolvedValue([
-          { id: "identity", provider: "telegram", account: "-1001" },
-        ]),
-    );
   const service = new Ctor({
     repository: new Repository(new Configuration()),
     module,
     modules,
+    notify: mockNotify,
     ecommerceProductCheckout: jest.fn(),
   });
   const order = {
@@ -112,7 +96,7 @@ it("preserves framework admin selection", async () => {
     status: "approving",
   });
   expect(mockNotify).toHaveBeenCalledWith(
-    expect.objectContaining({ id: "admin-subject" }),
+    expect.objectContaining({ subjectId: "admin-subject" }),
   );
 });
 /**
@@ -148,7 +132,7 @@ it("allows channel selection without promoting that subject to admin", async () 
   expect(service.module.role.find).not.toHaveBeenCalled();
   expect(mockNotify).toHaveBeenCalledWith(
     expect.objectContaining({
-      id: "channel-subject",
+      subjectId: "channel-subject",
       data: expect.objectContaining({
         fileStorage: { files: [{ id: "attachment", file: "/attachment.png" }] },
       }),

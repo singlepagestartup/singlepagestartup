@@ -71,6 +71,15 @@ describe("Given: an oauth exchange code is redeemed", () => {
     mockJwtSign.mockResolvedValue("signed-token");
   });
 
+  it("can redeem the same code after a temporary Subject lookup failure", async () => {
+    mockSubjectFindById.mockRejectedValueOnce(new Error("Lookup unavailable"));
+    await expect(redeem()).rejects.toThrow("Lookup unavailable");
+    expect(mockActionConsume).not.toHaveBeenCalled();
+    expect(mockJwtSign).not.toHaveBeenCalled();
+    await expect(redeem()).resolves.toMatchObject({ jwt: "signed-token" });
+    expect(mockActionConsume).toHaveBeenCalledTimes(1);
+  });
+
   /**
    * BDD Scenario: the first redemption.
    *

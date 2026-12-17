@@ -84,23 +84,92 @@ it("ignores client labels and uses only the linked Option's stored metadata", as
   );
 });
 
-it("preflights notification configuration before writing anything", async () => {
-  const { service, props, deps, repository } = fixture();
-  deps.modules.notification.template.find.mockResolvedValue([]);
-  await expect(service.execute(props)).rejects.toThrow("templates not found");
-  expect(repository.submit).not.toHaveBeenCalled();
+it.each(["no templates", "no admins", "lookup error", "queue error"])(
+  "recovers the saved Request after fixing %s",
+  async (problem) => {
+    const { service, props, deps, repository } = fixture();
+    if (problem === "no templates") {
+      deps.modules.notification.template.find.mockResolvedValueOnce([]);
+    } else if (problem === "no admins") {
+      deps.module.role.find.mockResolvedValueOnce([]);
+    } else if (problem === "lookup error") {
+      deps.module.subjectsToRoles.find.mockRejectedValueOnce(
+        new Error("Unavailable"),
+      );
+    } else {
+      mockNotify.mockRejectedValueOnce(new Error("Could not insert job"));
+    }
+    const first = await service.execute(props);
+    expect(first.submissionResult).toMatchObject({
+      saved: true,
+      notificationStatus: "failed",
+      replayed: false,
+    });
+    expect((await service.execute(props)).submissionResult).toEqual({
+      ...first.submissionResult,
+      notificationStatus: "sent",
+      replayed: true,
+    });
+    await service.execute(props);
+    expect(repository.submit).toHaveBeenCalledTimes(1);
+    expect(mockNotify).toHaveBeenCalledTimes(problem === "queue error" ? 2 : 1);
+  },
+);
+
+it("uses the store's team only, even when one member has several assignments", async () => {
+  const { service, props, deps } = fixture();
+  deps.modules.ecommerce.storesToCrmModuleFunnels.resolveFormIntake.mockResolvedValue(
+    { storeId: "shop", funnel: { id: "funnel" } },
+  );
+  deps.module.subjectsToEcommerceModuleStores.find.mockResolvedValue([
+    { subjectId: "owner" },
+    { subjectId: "manager" },
+    { subjectId: "manager" },
+  ]);
+  await service.execute(props);
+  expect(deps.module.role.find).not.toHaveBeenCalled();
+  expect(deps.module.subjectsToEcommerceModuleStores.find).toHaveBeenCalledWith(
+    {
+      params: {
+        filters: {
+          and: [
+            { column: "ecommerceModuleStoreId", method: "eq", value: "shop" },
+            {
+              column: "variant",
+              method: "inArray",
+              value: ["owner", "crm-manager", "crm-manager-finance"],
+            },
+          ],
+        },
+      },
+    },
+  );
+  expect(mockNotify.mock.calls.map(([call]) => call.subjectId)).toEqual([
+    "owner",
+    "manager",
+  ]);
 });
 
-it("rolls back a submission when scheduling fails and reuses the submission ID on retry", async () => {
-  const { service, props, repository } = fixture();
-  mockNotify.mockRejectedValueOnce(new Error("Could not insert job"));
-  await expect(service.execute(props)).rejects.toThrow("Could not insert job");
+it("keeps the eligible delivery when another template has no matching contact", async () => {
+  const { service, props, deps, notificationTemplate } = fixture();
+  const email = {
+    ...notificationTemplate,
+    id: "email",
+    variant: "generate-email-crm-form-request-created-admin",
+  };
+  deps.modules.notification.template.find.mockResolvedValue([
+    email,
+    notificationTemplate,
+    email,
+  ]);
+  mockNotify
+    .mockResolvedValueOnce({
+      notificationService: { notifications: [{ status: "new" }] },
+    })
+    .mockResolvedValueOnce({ notificationService: { notifications: [] } });
   const result = await service.execute(props);
-  expect(result.submissionResult.replayed).toBe(false);
-  expect(mockNotify.mock.calls[1][0].data.eventKey).toBe(
-    `crm:form-request:${result.submissionResult.requestId}`,
-  );
-  expect(repository.setSubmissionNotificationStatus).toHaveBeenCalledTimes(1);
+  expect(result.submissionResult.notificationStatus).toBe("queued");
+  expect(mockNotify).toHaveBeenCalledTimes(2);
 });
 
 it("reports saved state after delivery failure and replays without another Request or notification", async () => {
@@ -126,19 +195,21 @@ it("reports saved state after delivery failure and replays without another Reque
   await expect(service.execute(props)).rejects.toThrow("different values");
 });
 
-it("returns the committed queued receipt if notification-status persistence fails", async () => {
+it("keeps the Request retryable when scheduling and its checkpoint roll back", async () => {
   const { service, props, repository } = fixture();
-  repository.setSubmissionNotificationStatus.mockRejectedValueOnce(
+  repository.scheduleSubmissionNotifications.mockRejectedValueOnce(
     new Error("DB unavailable after delivery"),
   );
   const first = await service.execute(props);
   expect(first.submissionResult).toMatchObject({
     saved: true,
-    notificationStatus: "queued",
+    notificationStatus: "failed",
   });
-  expect((await service.execute(props)).submissionResult.requestId).toBe(
-    first.submissionResult.requestId,
-  );
+  expect((await service.execute(props)).submissionResult).toMatchObject({
+    requestId: first.submissionResult.requestId,
+    notificationStatus: "sent",
+    replayed: true,
+  });
   expect(mockNotify).toHaveBeenCalledTimes(1);
 });
 
@@ -166,7 +237,7 @@ it("lets concurrent identical submissions share one Request and one notification
     second.submissionResult.requestId,
   );
   expect(mockNotify).toHaveBeenCalledTimes(1);
-  expect(repository.setSubmissionNotificationStatus).toHaveBeenCalledTimes(1);
+  expect(repository.scheduleSubmissionNotifications).toHaveBeenCalledTimes(1);
 });
 
 it.each([
@@ -196,9 +267,7 @@ it.each([
       saved: true,
       notificationStatus: expected,
     });
-    expect(repository.setSubmissionNotificationStatus).toHaveBeenCalledWith(
-      expect.objectContaining({ status: expected }),
-    );
+    expect(repository.scheduleSubmissionNotifications).toHaveBeenCalledTimes(1);
   },
 );
 
@@ -229,3 +298,30 @@ it.each([
     });
   },
 );
+
+it("resumes only the missing store job without reopening the task or rerouting the form", async () => {
+  const { service, props, deps } = fixture();
+  const resolve =
+    deps.modules.ecommerce.storesToCrmModuleFunnels.resolveFormIntake;
+  resolve.mockResolvedValueOnce({ storeId: "shop", funnel: { id: "funnel" } });
+  deps.module.subjectsToEcommerceModuleStores.find.mockResolvedValue([
+    { subjectId: "manager" },
+    { subjectId: "owner" },
+  ]);
+  mockNotify.mockRejectedValueOnce(new Error("queue unavailable"));
+  const first = await service.execute(props);
+  expect(first.submissionResult.notificationStatus).toBe("failed");
+  expect((await service.execute(props)).submissionResult).toMatchObject({
+    requestId: first.submissionResult.requestId,
+    notificationStatus: "sent",
+    replayed: true,
+  });
+  expect(mockNotify.mock.calls.map(([call]) => call.subjectId)).toEqual([
+    "manager",
+    "owner",
+    "manager",
+  ]);
+  expect(resolve).toHaveBeenCalledTimes(1);
+  expect(deps.customerWork.openFromForm).toHaveBeenCalledTimes(1);
+  expect(deps.module.role.find).not.toHaveBeenCalled();
+});

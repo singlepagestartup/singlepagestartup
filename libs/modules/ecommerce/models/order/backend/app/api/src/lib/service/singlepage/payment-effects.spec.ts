@@ -20,18 +20,23 @@ function fixture() {
       kind: "notification",
       orderId,
       status: "delivering",
+      scheduled: [],
     }),
   };
   const queue = {
     reserve: jest.fn(),
     start: jest.fn().mockResolvedValue(true),
     states: jest.fn().mockResolvedValue([{ finishedAt: null }]),
+    checkpoint: jest.fn().mockResolvedValue(true),
     acknowledge: jest.fn().mockResolvedValue(true),
     release: jest.fn().mockResolvedValue(true),
     removeCompleted: jest.fn().mockResolvedValue(0),
   };
   const issue = jest.fn().mockResolvedValue(undefined);
   const effects = new OrderPaymentEffects({
+    repository: {
+      db: { transaction: (run: () => Promise<unknown>) => run() },
+    },
     findById: jest.fn().mockResolvedValue(order),
     modules: {
       broadcast: {
@@ -79,4 +84,22 @@ it("releases a failed HTTP receipt attempt so the next payment check can finish 
   await effects.recoverReceipt(order.id);
   expect(queue.acknowledge).toHaveBeenCalledTimes(1);
   expect(queue.acknowledge).toHaveBeenCalledWith(receipt);
+});
+
+it("prevents a worker that lost the order lease from queuing another recipient", async () => {
+  const { notification, queue, effects, order } = fixture();
+  const enqueue = jest.fn().mockResolvedValue(undefined);
+  queue.reserve.mockResolvedValue([notification]);
+  queue.states.mockResolvedValue([]);
+  queue.checkpoint.mockResolvedValueOnce(false);
+
+  await effects.drain({
+    orderIds: [order.id],
+    deliverNotification: async ({ enqueueOnce }) => {
+      await enqueueOnce("buyer", enqueue);
+    },
+  });
+  expect(queue.checkpoint).toHaveBeenCalledTimes(1);
+  expect(enqueue).not.toHaveBeenCalled();
+  expect(queue.acknowledge).not.toHaveBeenCalled();
 });

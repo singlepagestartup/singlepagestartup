@@ -53,13 +53,16 @@ try{
   await create(subjectService.module.subjectsToRoles,{subjectId:admin.id,roleId:role.id});
   let [topic]=await notifications.topic.find(filter("slug","information"));
   if(!topic)topic=await create(notifications.topic,{slug:"information",title:"Information"});
-  const fixtureTemplate=await create(notifications.template,{slug:prefix+"-template",title:"CRM acceptance",variant:"crm-form-request-created-admin"});
-  const templates=await notifications.template.find(filter("variant","crm-form-request-created-admin","ilike"));
+  const variants=["generate-email-crm-form-request-created-admin","generate-telegram-crm-form-request-created-admin"];
+  for(const variant of variants) {
+   if(!(await notifications.template.find(filter("variant",variant))).length) {
+    await create(notifications.template,{slug:prefix+"-"+variant,title:"CRM acceptance",variant});
+   }
+  }
   const admins=await subjectService.module.subjectsToRoles.find(filter("roleId",role.id));
   const recipientIds=[...new Set(admins.map(link=>link.subjectId))];
-  assert(templates.some(template=>template.id===fixtureTemplate.id));
   assert(recipientIds.includes(admin.id));
-  expectedDeliveries=templates.length*recipientIds.length;
+  expectedDeliveries=variants.length*recipientIds.length;
   assert(expectedDeliveries>0);
 
   form=await create(crm.form,{slug:prefix+"-form",title:{en:"Stored contact form"}});

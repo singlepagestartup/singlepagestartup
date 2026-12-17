@@ -230,9 +230,13 @@ the adapter. A successful adapter result records `exposed`.
 
 A fresh service can resume `prepared` using the saved context and the existing
 Payment Intent and reservation. The provider route validates that context before
-claiming the attempt. Concurrent requests share the same claim. A `dispatching`
-attempt without a confirmed invoice result stays open for reconciliation, even
-after the standard expiry time. A verified payment notification can complete it.
+claiming the attempt. A failed prerequisite or a confirmed rejection of invoice
+creation returns the intent to `prepared` so checkout can retry with the same
+payment details. An unsent intent can expire through the payment initialization
+check, which releases its order reservation. Concurrent requests share the same
+claim. A `dispatching` attempt without a confirmed invoice result stays open
+for reconciliation, even after the standard expiry time. A verified payment
+notification can complete it.
 Existing invoice links remain reusable, including separate currency invoices and
 paid members of a partially paid selection. Legacy Payment Intents keep their
 invoice-based recovery rules. A legacy Stripe request without a prepared or

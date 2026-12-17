@@ -6,7 +6,6 @@ import type {
 } from "@sps/rbac/models/subject/sdk/model";
 import type { SubjectServiceDependencies } from "../../index";
 
-const canceledPurchaseVariant = "ecommerce-product-purchase-canceled";
 export const purchaseOperationType = "ecommerce-product-purchase";
 export const purchaseRetentionMs = 30 * 24 * 60 * 60 * 1000;
 
@@ -116,7 +115,6 @@ export class PurchaseAttempts {
         type: purchaseOperationType,
       });
     if (!stored) {
-      await this.assertNoLegacyCancellation(identity.key);
       return undefined;
     }
     if ("canceled" in stored.payload) {
@@ -167,32 +165,6 @@ export class PurchaseAttempts {
     return { orderId, cartFingerprint, depositWalletId };
   }
 
-  private async assertNoLegacyCancellation(key: string) {
-    const canceled = await this.module.action.find({
-      params: {
-        filters: {
-          and: [
-            { column: "variant", method: "eq", value: canceledPurchaseVariant },
-            {
-              column: "payload->>purchaseKey",
-              method: "eq",
-              value: key,
-            },
-            {
-              column: "expiresAt",
-              method: "gt",
-              value: new Date().toISOString(),
-            },
-          ],
-        },
-        limit: 1,
-      },
-    });
-    if (canceled.length) {
-      throw new Error("Conflict error. Purchase attempt was canceled");
-    }
-  }
-
   async save(props: {
     subjectId: string;
     orderId: string;
@@ -200,36 +172,16 @@ export class PurchaseAttempts {
     depositWalletId?: string;
   }): Promise<Omit<IPurchaseReplay, "orderId">> {
     const { fingerprint } = await this.cart(props.orderId);
-    await this.record({
-      subjectId: props.subjectId,
-      key: props.identity.key,
+    const payload: IPendingPurchaseOperationPayload = {
+      type: purchaseOperationType,
       ecommerceModuleOrderId: props.orderId,
       requestFingerprint: props.identity.requestFingerprint,
       cartFingerprint: fingerprint,
       depositWalletId: props.depositWalletId,
-    });
-    return {
-      cartFingerprint: fingerprint,
-      depositWalletId: props.depositWalletId,
-    };
-  }
-
-  // The upgrade also records an already accepted cart without repricing it.
-  async record({
-    subjectId,
-    key,
-    ...terms
-  }: Omit<IPendingPurchaseOperationPayload, "type"> & {
-    subjectId: string;
-    key: string;
-  }) {
-    const payload: IPendingPurchaseOperationPayload = {
-      ...terms,
-      type: purchaseOperationType,
     };
     const stored =
       await this.module.action.createOperation<IPurchaseOperationPayload>({
-        id: purchaseActionId(key),
+        id: purchaseActionId(props.identity.key),
         payload,
       });
     if (
@@ -243,13 +195,17 @@ export class PurchaseAttempts {
       throw new Error("Conflict error. Purchase attempt is unavailable");
     }
     const owner = await this.module.subjectsToActions.create({
-      data: { actionId: stored.id, subjectId },
+      data: { actionId: stored.id, subjectId: props.subjectId },
     });
     if (!owner) {
       throw new Error(
         "Conflict error. Purchase attempt ownership was not saved",
       );
     }
+    return {
+      cartFingerprint: fingerprint,
+      depositWalletId: props.depositWalletId,
+    };
   }
 
   async assertCart(

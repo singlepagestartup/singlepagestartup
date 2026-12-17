@@ -854,56 +854,65 @@ it("refreshes the cart after an ambiguous outcome without retrying the purchase 
   await waitFor(() => expect(mockCheckout).toHaveBeenCalledTimes(1));
 });
 
-it("retries the same submitted purchase after a lost response and coalesces double submissions", async () => {
-  let reject!: (error: Error) => void;
-  mockCheckout
-    .mockImplementationOnce(
-      () =>
-        new Promise((_resolve, fail) => {
-          reject = fail;
-        }),
-    )
-    .mockResolvedValueOnce({
-      billingModule: {
-        invoices: [
-          { id: "retried", paymentUrl: `${window.location.origin}/#retried` },
-        ],
-      },
+it.each([
+  new TypeError("Failed to fetch"),
+  Object.assign(new Error("Payment provider rejected invoice creation"), {
+    status: 500,
+  }),
+  Object.assign(new Error("Rate limit error"), { status: 429 }),
+])(
+  "retries the same submitted purchase after %s and coalesces double submissions",
+  async (cause) => {
+    let reject!: (error: Error) => void;
+    mockCheckout
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, fail) => {
+            reject = fail;
+          }),
+      )
+      .mockResolvedValueOnce({
+        billingModule: {
+          invoices: [
+            { id: "retried", paymentUrl: `${window.location.origin}/#retried` },
+          ],
+        },
+      });
+    const view = render(
+      <Component {...props} purchaseConfiguration={purchaseConfiguration} />,
+    );
+    fireEvent.change(screen.getByLabelText("Email for a bill"), {
+      target: { value: "customer@example.com" },
     });
-  const view = render(
-    <Component {...props} purchaseConfiguration={purchaseConfiguration} />,
-  );
-  fireEvent.change(screen.getByLabelText("Email for a bill"), {
-    target: { value: "customer@example.com" },
-  });
-  const form = screen
-    .getByRole("button", { name: "Continue to payment" })
-    .closest("form")!;
-  await act(async () => {
-    fireEvent.submit(form);
-    fireEvent.submit(form);
-  });
-  expect(mockCheckout).toHaveBeenCalledTimes(1);
-  const originalPurchase = mockCheckout.mock.calls[0][0];
-  expect(originalPurchase.data.requestId).toMatch(/^.{1,128}$/);
+    const form = screen
+      .getByRole("button", { name: "Continue to payment" })
+      .closest("form")!;
+    await act(async () => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
+    expect(mockCheckout).toHaveBeenCalledTimes(1);
+    const originalPurchase = mockCheckout.mock.calls[0][0];
+    expect(originalPurchase.data.requestId).toMatch(/^.{1,128}$/);
 
-  view.rerender(
-    <Component {...props} purchaseConfiguration={null} hideWhenIdle />,
-  );
-  await act(async () => reject(new TypeError("Failed to fetch")));
-  fireEvent.change(screen.getByLabelText("Email for a bill"), {
-    target: { value: "another@example.com" },
-  });
-  await act(async () => {
-    const retry = screen.getByRole("button", { name: "Retry checkout" });
-    fireEvent.click(retry);
-    fireEvent.click(retry);
-  });
+    view.rerender(
+      <Component {...props} purchaseConfiguration={null} hideWhenIdle />,
+    );
+    await act(async () => reject(cause));
+    fireEvent.change(screen.getByLabelText("Email for a bill"), {
+      target: { value: "another@example.com" },
+    });
+    await act(async () => {
+      const retry = screen.getByRole("button", { name: "Retry checkout" });
+      fireEvent.click(retry);
+      fireEvent.click(retry);
+    });
 
-  expect(mockCheckout).toHaveBeenCalledTimes(2);
-  expect(mockCheckout).toHaveBeenLastCalledWith(originalPurchase);
-  expect(window.location.hash).toBe("#retried");
-});
+    expect(mockCheckout).toHaveBeenCalledTimes(2);
+    expect(mockCheckout).toHaveBeenLastCalledWith(originalPurchase);
+    expect(window.location.hash).toBe("#retried");
+  },
+);
 
 it.each(["subject", "product", "store"] as const)(
   "ignores a late checkout result after the %s scope changes",

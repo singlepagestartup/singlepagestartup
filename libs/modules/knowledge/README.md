@@ -33,9 +33,22 @@ The server computes SHA-256 `contentHash` from content with normalized line endi
 An indexing request records a private claim for the Source, text hash, ordered
 attachment versions and embedding configuration. Concurrent requests for that
 revision share one computation. An explicit reindex after publication starts
-a new calculation. An interrupted provider attempt keeps its claim so another
-worker cannot interpret a missing result as permission to resend it. A later
-index of a different revision can proceed.
+a new calculation.
+
+A missing key, an authorization failure before dispatch or an explicit
+provider rejection such as HTTP 401 or 429 marks the attempt as `failed`.
+After correcting the configuration or waiting for the rate limit to reset,
+run indexing again on the same Source. A worker that had already read the
+previous attempt cannot trigger a duplicate retry. OpenAI retries recompute
+all batches for the Source, including any earlier successful batches.
+A rolled-back publication also permits a new computation, which can incur
+another provider charge. If the publication committed and the worker lost
+its acknowledgement, ordinary indexing skips the published revision.
+
+A lost connection, HTTP timeout, server error or unreadable success response
+leaves the attempt `uncertain`. The provider may have processed the request.
+Even `force: true` cannot resend it for the same revision. A different
+revision can proceed.
 
 Search accepts only chunks whose Source hashes match. OpenAI vectors carry a provider, model and dimension identity compatible with existing paid Knowledge indexes. The query ranks only matching vectors. Global search excludes personal notes before reading chunk text. `searchAuthorizedSources` takes explicit Source IDs from the owning authorization service and can include personal notes in that scope. When both employee and personal Source IDs are present, it embeds the query once and reserves part of the result for each scope. Neighbor retrieval stays in the same Source version and embedding index.
 

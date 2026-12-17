@@ -82,10 +82,19 @@ export class MessageDelivery {
   }
 
   private async audioState(message: SocialMessage) {
-    const status = getAudioTranscriptionStatus(message);
-    if (status === "processing") return "waiting";
-    if (status === "failed") return "failed";
-    if (status === "completed") return "ready";
+    const attempt = getAudioTranscriptionMetadata(message);
+    if (
+      attempt?.status === "processing" ||
+      (attempt?.status === "failed" && attempt.error?.retryable === true)
+    ) {
+      return "waiting";
+    }
+    if (attempt?.status === "failed") {
+      return "failed";
+    }
+    if (attempt?.status === "completed") {
+      return "ready";
+    }
     // The creation transaction may commit before the transcriber marks its input.
     const { social, fileStorage } = this.subject.modules;
     const links = await social.messagesToFileStorageModuleFiles.find(

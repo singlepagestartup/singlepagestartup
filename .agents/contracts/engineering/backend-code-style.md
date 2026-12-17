@@ -37,6 +37,27 @@
   A change to the shared seed or migration path needs a downstream use case
   and a check against data from another project.
 
+## Migration baseline
+
+Compare the final change with the PR target branch (normally `main`) and any
+confirmed supported deployment. A commit, review build or migration applied
+only in the connected development database does not establish a deployed version.
+
+- If a schema, payload or API existed only in an undeployed iteration of this
+  branch, remove it directly. Do not ship transfers, backfills, fallback reads,
+  compatibility routes, startup checks or tests for that intermediate state.
+- Keep migrations already on the target branch. Restore the owning repository's
+  migration files and metadata from that baseline before regenerating any
+  remaining schema change with `repository-generate`. If the final schema matches
+  the baseline, the PR should contain no migrations for that entity. Check for
+  pairs of migrations that add and then drop the same fields.
+- Resolve any local drift in the [connected development database](repository-context.md#connected-development-database)
+  separately. Verify its schema and migration history first and preserve unrelated
+  data. Keep local cleanup out of the installation and upgrade paths.
+- For a compatibility step, identify the supported version or deployment that
+  wrote the data and test the upgrade from that state. Preserve migrations used
+  by that deployment even if they predate the merge.
+
 ## Domain data and relations
 
 - A pair of business entities has one many-to-many relation. Either endpoint

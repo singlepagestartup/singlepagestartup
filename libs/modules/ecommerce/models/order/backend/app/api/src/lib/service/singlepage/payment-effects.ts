@@ -1,5 +1,9 @@
 import { logger } from "@sps/backend-utils";
-import { consistencyContext } from "@sps/shared-backend-api";
+import { createHash } from "node:crypto";
+import {
+  consistencyContext,
+  withConsistencyTransaction,
+} from "@sps/shared-backend-api";
 import { z } from "zod";
 import type { Service as Order } from ".";
 
@@ -15,16 +19,23 @@ const effectSchema = z.discriminatedUnion("kind", [
     kind: z.literal("notification"),
     orderId: z.uuid(),
     status: z.string().min(1),
+    scheduled: z.array(z.string()),
   }),
 ]);
 
 type PaymentEffect = z.infer<typeof effectSchema>;
 type Queue = Order["modules"]["broadcast"]["channel"]["queue"];
 type Job = Awaited<ReturnType<Queue["reserve"]>>[number];
-type DeliverNotification = (effect: {
+export interface IOrderNotificationEffect {
   orderId: string;
   status: string;
-}) => Promise<void>;
+  enqueueOnce<T>(
+    key: string,
+    enqueue: () => Promise<T>,
+  ): Promise<T | undefined>;
+}
+
+type DeliverNotification = (effect: IOrderNotificationEffect) => Promise<void>;
 
 function effectKey(kind: PaymentEffect["kind"], orderId: string) {
   return `${kind}:${orderId}`;
@@ -38,7 +49,12 @@ export class OrderPaymentEffects {
   }
 
   enqueueNotification(orderId: string, status: string) {
-    return this.enqueue({ kind: "notification", orderId, status });
+    return this.enqueue({
+      kind: "notification",
+      orderId,
+      status,
+      scheduled: [],
+    });
   }
 
   private async findChannel() {
@@ -202,7 +218,36 @@ export class OrderPaymentEffects {
       if (receipt && !receipt.finishedAt) {
         return;
       }
-      await deliverNotification(effect);
+      const scheduled = new Set(effect.scheduled);
+      await deliverNotification({
+        orderId: effect.orderId,
+        status: effect.status,
+        enqueueOnce: async (key, enqueue) => {
+          const part = createHash("sha256").update(key).digest("hex");
+          if (scheduled.has(part)) {
+            return;
+          }
+          // The notification and its checkpoint must commit together. Losing
+          // this lease rolls back both, even if a new worker already started.
+          const result = await withConsistencyTransaction(
+            this.order.repository.db,
+            async () => {
+              const payload = JSON.stringify({
+                ...effect,
+                scheduled: [...scheduled, part],
+              });
+              if (!(await queue.checkpoint(job, payload))) {
+                throw new Error(
+                  "Conflict error. Order notification lease lost",
+                );
+              }
+              return enqueue();
+            },
+          );
+          scheduled.add(part);
+          return result;
+        },
+      });
     }
     await queue.acknowledge(job);
   }

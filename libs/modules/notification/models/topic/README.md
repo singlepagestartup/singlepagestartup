@@ -50,8 +50,11 @@ message unread until the participant views it.
 `topic.sendBounded` creates or resumes a notification, ensures its Topic and
 Template links exist, and delegates provider delivery to Notification. A failed
 link prevents the provider call and leaves the notification retryable. Retries
-share a stable ID and a three-attempt budget; an already sent notification is
-not sent again. The caller retains its Broadcast lease throughout the operation.
+share a stable ID and a three-attempt budget. A confirmed rejection allows
+another attempt or channel fallback. If the provider may have accepted the send
+and no receipt was saved, the notification stays in `requires_reconciliation`.
+That status and `sent` both stop further delivery through either channel. The
+caller retains its Broadcast lease throughout the operation.
 
 Topic owns association orchestration. Notification owns its record updates,
 provider limits and delivery. Templates store content; Host components render it.

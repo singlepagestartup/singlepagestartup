@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { imageSize } from "image-size";
-import { Provider } from "@sps/providers-file-storage";
+import { Provider, UploadRejected } from "@sps/providers-file-storage";
 import { consistencyContext } from "@sps/shared-backend-api";
 import {
   AWS_S3_BUCKET_NAME,
@@ -360,14 +360,31 @@ export class PublicUpload {
     }
 
     let location;
+    let started = false;
     try {
-      location = await this.provider().uploadFile({
+      const provider = this.provider();
+      await provider.connect();
+      started = true;
+      location = await provider.uploadFile({
         file: new File([new Uint8Array(bytes)], payload.name, {
           type: file.type,
         }),
         options: { fileName: filename },
       });
     } catch (error) {
+      // Keep uncertain writes reserved for cleanup. A rejected upload left no
+      // object behind, so the same key can reserve a new path immediately.
+      if (
+        !started ||
+        error instanceof UploadRejected ||
+        (FILE_STORAGE_PROVIDER === "local" &&
+          error instanceof Error &&
+          "code" in error &&
+          ["EACCES", "EPERM", "EROFS", "ENOTDIR"].includes(String(error.code)))
+      ) {
+        await queue.acknowledge(owner, JSON.stringify(payload));
+        throw error;
+      }
       if (
         error instanceof Error &&
         (error.name === "PreconditionFailed" ||

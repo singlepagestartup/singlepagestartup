@@ -222,7 +222,7 @@ export type IServiceProceedProps =
     };
 
 interface IConstructorProps {
-  checkout: Pick<ProviderCheckout, "run">;
+  checkout: Pick<ProviderCheckout, "prepare" | "run">;
   invoice: Pick<InvoiceService, "findById">;
   paymentIntentsToInvoices: Pick<PaymentIntentsToInvoicesService, "find">;
   settle: (props: ISettlementProps) => Promise<void>;
@@ -431,7 +431,10 @@ export class Service {
         },
       };
 
-      const securityToken = await this.getSecurityToken();
+      const securityToken = await this.dependencies.checkout.prepare(
+        props.entity,
+        () => this.getSecurityToken(),
+      );
       return this.dependencies.checkout.run(
         props.entity,
         {
@@ -462,6 +465,7 @@ export class Service {
             body: formData,
           });
 
+          ProviderCheckoutRejected.checkResponse("PayKeeper", response);
           const paykeeperResponse: IPayKeeperPaymentResponse = z
             .object({
               invoice_id: z.string().optional(),
@@ -472,7 +476,7 @@ export class Service {
             .parse(await response.json());
 
           if (
-            (response.ok || [400, 401, 403, 422].includes(response.status)) &&
+            (response.ok || [400, 422].includes(response.status)) &&
             paykeeperResponse.result === "fail" &&
             !paykeeperResponse.invoice_id
           ) {

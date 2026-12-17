@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
+import { GrammyError } from "grammy";
 import type { Service as NotificationService } from "@sps/notification/models/notification/backend/app/api/src/lib/service";
+import {
+  isConfirmedDeliveryRejection,
+  type IDeliveryProgress,
+} from "@sps/notification/models/notification/backend/app/api/src/lib/service/singlepage/delivery";
 import type { IModel as ITemplate } from "@sps/notification/models/template/sdk/model";
 import { api as topicsToNotificationsApi } from "@sps/notification/relations/topics-to-notifications/sdk/server";
 import { api as notificationsToTemplatesApi } from "@sps/notification/relations/notifications-to-templates/sdk/server";
@@ -36,6 +41,14 @@ export class Service {
     if (previous?.status === "sent") {
       return { id, status: "sent" };
     }
+    if (previous?.status === "requires_reconciliation") {
+      return { id, status: previous.status };
+    }
+    if (previous?.status === "sending") {
+      const status = "requires_reconciliation";
+      await this.notification.updateDelivery({ id, data: { status } });
+      return { id, status };
+    }
     const attempts = Number(previous?.data?.attempts) || 0;
     if (attempts >= 3 || Date.now() > props.expiresAt) {
       return { id, status: "error" };
@@ -50,7 +63,7 @@ export class Service {
     const data = { ...props.data, attempts: attempts + 1 };
     const values = {
       variant: `bounded-${props.method}`,
-      status: "sending",
+      status: "error",
       title: props.template.title,
       reciever: props.receiver,
       data,
@@ -61,6 +74,45 @@ export class Service {
       await this.notification.updateDelivery({ id, data: values });
     }
 
+    let dispatched = false;
+    const sendTracked = async <T>(send: () => Promise<T>) => {
+      const saved = await this.notification.updateDelivery({
+        id,
+        data: { status: "sending" },
+      });
+      if (!saved) {
+        throw new Error(
+          "Internal error. Notification delivery could not start",
+        );
+      }
+      dispatched = true;
+      try {
+        const result = await send();
+        return result;
+      } catch (error) {
+        if (isConfirmedDeliveryRejection(error)) {
+          dispatched = false;
+        }
+        throw error;
+      }
+    };
+    const delivery: IDeliveryProgress = {
+      verifyContent: async () => {},
+      email: sendTracked,
+      telegram: (previous, method, payload, signal) =>
+        sendTracked(async () => {
+          const response = await previous(method, payload, signal);
+          if (!response.ok) {
+            throw new GrammyError(
+              "Notification delivery rejected",
+              response,
+              method,
+              payload,
+            );
+          }
+          return response;
+        }),
+    };
     try {
       await this.linkTopic(id, props.topicId);
       await this.linkTemplate(id, props.template.id);
@@ -72,6 +124,7 @@ export class Service {
         template: props.template,
         timeoutMs: 5000,
         singleMessage: true,
+        delivery,
       });
       return { id, status: result.status };
     } catch {
@@ -80,8 +133,13 @@ export class Service {
         transport: props.method,
         notificationId: id,
       });
-      await this.notification.updateDelivery({ id, data: { status: "error" } });
-      return { id, status: "error" };
+      const current = await this.notification.findById({ id });
+      if (current?.status === "sent") {
+        return { id, status: current.status };
+      }
+      const status = dispatched ? "requires_reconciliation" : "error";
+      await this.notification.updateDelivery({ id, data: { status } });
+      return { id, status };
     }
   }
 

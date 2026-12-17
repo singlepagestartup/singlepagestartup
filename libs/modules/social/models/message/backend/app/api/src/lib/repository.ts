@@ -9,6 +9,15 @@ type Message = typeof Table.$inferSelect;
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async lockMetadata(id: string) {
+    const [message] = await this.db
+      .select({ metadata: Table.metadata })
+      .from(Table)
+      .where(eq(Table.id, id))
+      .for("update");
+    return message?.metadata;
+  }
+
   async updateMetadataIfCurrent(props: {
     before: Message;
     namespace: string;

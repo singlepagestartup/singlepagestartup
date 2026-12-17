@@ -424,6 +424,77 @@ describe("Given: rbac social message create author relation", () => {
     expect(mockSocialModuleMessageCreate).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["telegram", "ai-chat"])(
+    "loads the saved attachment for a replay of an audio message in %s",
+    async (variant) => {
+      const service = createService();
+      const saved = {
+        id: "incoming-voice",
+        description: "",
+        metadata: {
+          audioTranscription: { status: "failed", error: { retryable: true } },
+        },
+      };
+      const file = { id: "voice", file: "voice.ogg", mimeType: "audio/ogg" };
+      service.repository.telegramMessageBySource.mockResolvedValue({
+        id: saved.id,
+        inThread: true,
+      });
+      service.modules.social.chat.findById.mockResolvedValue({
+        id: "chat-1",
+        variant,
+      });
+      service.modules.social.message.find.mockResolvedValue([saved]);
+      service.modules.social.message.findById = jest
+        .fn()
+        .mockResolvedValue(saved);
+      service.modules.social.chatsToMessages.find.mockResolvedValue([
+        { messageId: saved.id },
+      ]);
+      service.modules.social.threadsToMessages.find.mockResolvedValue([
+        { messageId: saved.id },
+      ]);
+      service.modules.social.profilesToMessages.find = jest
+        .fn()
+        .mockResolvedValue([{ profileId: "profile-1" }]);
+      service.modules.social.messagesToFileStorageModuleFiles.find.mockResolvedValue(
+        [{ fileStorageModuleFileId: file.id, orderIndex: 0 }],
+      );
+      service.modules.fileStorage = {
+        file: { find: jest.fn().mockResolvedValue([file]) },
+      };
+      const handler = new Handler(service);
+      const transcription = jest.spyOn(
+        handler.audioTranscriptionService,
+        "prepareAndRun",
+      );
+      transcription.mockResolvedValue({
+        ...saved,
+        metadata: { audioTranscription: { status: "processing" } },
+      } as never);
+
+      const context = createContext([], {
+        sourceSystemId: "469",
+        description: "",
+      });
+      const result = await handler.execute(context, jest.fn());
+
+      expect(transcription).toHaveBeenCalledWith(
+        expect.objectContaining({
+          fileStorageModuleFiles: [file],
+          socialModuleMessage: saved,
+        }),
+      );
+      expect(result).toMatchObject({
+        data: {
+          id: saved.id,
+          metadata: { audioTranscription: { status: "processing" } },
+        },
+      });
+      expect(mockSocialModuleMessageCreate).not.toHaveBeenCalled();
+    },
+  );
+
   it.each([
     ["1234", true, "social-prompt"],
     ["1234", false, null],

@@ -55,7 +55,8 @@ status: in_progress
 
 ### Purchase recovery after review
 
-- Action migration `0010` reserves open-ended expiry for internal operations. Order `0011` drops four technical columns and the old index. The development database had 12 Orders and no attempts or pending effects to transfer. In a rollback fixture, the transfer rejected a missing owner, then moved one owned purchase to an Action and two Broadcast tasks. A second pass left the counts unchanged.
+- Action migration `0010` reserves open-ended expiry for internal operations. The Order schema and migration history match `main`. The operator confirmed that no intermediate build was deployed.
+- After removing the intermediate checkout format, 147 unit tests and 103 integration tests passed. The API build, TypeScript, ESLint and Order migration checks passed. Drizzle found no schema changes. The development database kept all 12 Orders and 278 Payment Intents. The local API and Host processed the test events. Consistency reported 212 of 212 resources covered and zero lag.
 - The scheduled Subject check retires up to 100 purchases per run. Completed purchases and cancellations have a 30-day retry window. Inactive attempts with no unresolved payment expire after 30 days. Cleanup skips locked rows and deletes up to 500 expired Actions. Global delivery checks remove completed receipt and notification jobs after seven days.
 - 224 unit tests and 116 integration tests passed. All six #213 scenarios and the three #418 order fulfillment scenarios passed on two API processes. The API bundle, ESLint, TypeScript including declarations for 54 files and the placement check passed. Consistency covered 212 of 212 resources with no lag. The project graph had 46 nodes and no cycles. The same five module findings and 145 SQL read findings remain.
 - Two Chromium tabs used a local test page with the running API processes on ports 4000 and 4001. After dropping the first successful response, a double click and a second-tab retry returned the same invoice three times. Changing quantity returned 409. With the Host renderer returning 503, both tasks stayed pending. After restoring Host and advancing only the fixture leases, two Subject checks completed both jobs and produced one private receipt.
@@ -63,10 +64,20 @@ status: in_progress
 
 ### CRM after review
 
+- General forms use the admin role and linked Identities. Store forms retain their store team. The HTTP integration test exercised actual Notification, template and Topic links and Broadcast delivery jobs in PostgreSQL. It triggered a database error after enqueueing email and verified that the Request, form association and Telegram jobs survived. The same submission ID returned the saved receipt without further jobs.
+- The six focused Jest suites passed 76 tests. Both Host generators returned HTTP 200 with the answer and Subject ID on a local server. No external messages were sent. The API build, TypeScript and ESLint for eight files passed. Consistency covered 212 resources with zero lag after dispatch.
 - The previous direct Form route and SDK method have been removed. The browser already uses the Subject SDK. The active access token must identify the Subject in the path. Guests use the JWT from session initialization.
 - All 108 tests in 13 suites passed, including the CRM form rendering and field mapping tests. The integration test covers the guest permission, a second Subject with an identity, author spoofing, a missing or mismatched JWT, a changed payload and duplicate notifications. The controller test rejects a revoked token even with an operator key.
 - Two Chromium tabs submitted the same values through two local API processes. The response IDs matched. A later retry returned that ID, changed values returned 409 and another guest received a separate ID. Both rows belonged to the correct Subjects. The browser used a test form and the real APIs with notification delivery stubbed. All test rows were removed.
 - TypeScript and ESLint passed for the seven affected sources. Bun built the API. OpenAPI bundling still fails on filename case. Comparing 477 YAML files with the previous revision found the same 200 case mismatches and no new broken references.
+
+### Retry audit across the pull request
+
+- The focused run passed 229 unit tests and 140 integration tests. These totals overlap earlier runs. Bun built the API. TypeScript, ESLint and Prettier passed on 65 files.
+- Nine #213 scenarios and one #258 scenario passed against Host and two API processes. The [Knowledge scenarios](../../../../apps/api/specs/scenario/singlepagestartup/issue-213/knowledge-retry.scenario.spec.ts) used a loopback embedding provider. The second API retried after HTTP 401 and 429. After a lost response it returned 503 without another provider call.
+- A PostgreSQL rollback after embedding had left the attempt running. The regression test now verifies that another worker can publish the same revision. An acknowledged provider call may incur a second charge if publication rolls back. When only the database acknowledgement is lost, ordinary indexing skips the committed revision.
+- CRM resumes failed scheduling per Subject and template. An operator can return an unexpired Notification from error to new after three confirmed failures. The queue retains successful parts and keeps uncertain sends blocked.
+- The checkout test timed out during concurrent verification. Both sequential reruns and the final scenario run passed. Provider credentials and destinations were synthetic or disabled. These runs did not exercise live delivery.
 
 ### Repository checks
 
@@ -104,7 +115,7 @@ Read this section and the [process log](../../processes/singlepagestartup/ISSUE-
 - **Occurrences**: 1
 - **Symptom**: The role preflight stopped during the undici import, before the migration started.
 - **Root Cause**: Bun 1.3.6 lacks worker_threads.markAsUncloneable required by undici 8.12.4.
-- **Fix**: Prepending node_modules/.bin selected Bun 1.4.4. The role and database checks passed and Order migration 0010 applied to the connected development database.
+- **Fix**: Prepending node_modules/.bin selected Bun 1.4.4. The role and database checks passed on the connected development database.
 - **Reusable Pattern**: Check both Node and Bun versions before direct execution. Use the local Bun binary.
 
 ### Incident 2 — Outdated test doubles for local services and observer completion
@@ -346,7 +357,7 @@ Read this section and the [process log](../../processes/singlepagestartup/ISSUE-
 ### Changes Made
 
 - Implementation started on `37c2efd385`. The changes are in the original checkout. The review branch is `codex/issue-213`.
-- The connected development database includes Knowledge Source 0002, Action 0010 and Order 0011. Use the full API migration sequence to transfer data from Order 0010 before dropping the old columns.
+- The connected development database includes Knowledge Source 0002 and Action 0010. Order remains at 0009.
 - Retain the same request ID for a retry. A new ID means a new operation. For CRM, the same Subject, Form and submission ID return the saved receipt. Changing the submitted values returns 409.
 - A lost provider response may require review, including a legacy Stripe request without an invoice. A stale avatar upload cannot replace the winning selection. An already published File from the losing upload can remain unlinked because it can have other readers.
 - Knowledge prepares ordinary updates and file replacements outside its write lock. Existing aggregate import and training calls that already own a transaction still control its lifetime.
@@ -363,4 +374,4 @@ Read this section and the [process log](../../processes/singlepagestartup/ISSUE-
 
 ---
 
-**Last updated**: 2026-12-17T20:25:20Z
+**Last updated**: 2026-12-17T22:32:42Z

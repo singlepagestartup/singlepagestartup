@@ -437,6 +437,9 @@ export class Service {
       if (result.status === "sent") {
         return true;
       }
+      if (result.status === "requires_reconciliation") {
+        return false;
+      }
     }
     return false;
   }

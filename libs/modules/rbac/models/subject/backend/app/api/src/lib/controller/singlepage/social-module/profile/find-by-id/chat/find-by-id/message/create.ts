@@ -1,5 +1,6 @@
 import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 import { TelegramMessageDelivery } from "../../../../../../../../service/singlepage/telegram/message-delivery";
+import { getAudioTranscriptionMetadata } from "../../../../../../../../service/singlepage/social-module/chat/audio-transcription";
 import { Service as AudioTranscriptionService } from "../../../../../../../../service/startup/social-module/chat/audio-transcription";
 import { Service as ChatAttachments } from "../../../../../../../../service/startup/social-module/chat/attachments";
 import { Service as History } from "../../../../../../../../service/startup/social-module/chat/history";
@@ -309,16 +310,33 @@ export class Handler {
               "Conflict error. This request key belongs to another message",
             );
           }
+          let message = existingMessage;
           if (chat?.variant === "telegram") {
             await messageCreate.assertSameTelegramMessage(existingMessage, {
               profileId: socialModuleProfileId,
               data: parsedBody.data ?? {},
               fingerprint,
             });
+            message = await this.resumeAudioTranscription(
+              message,
+              attachmentScope,
+            );
             await this.service.messageDelivery.handleTelegramRequest(
               existingMessage.id,
               id,
               authorization(c),
+            );
+          } else if (
+            chat?.variant === "ai-chat" &&
+            (files.length || getAudioTranscriptionMetadata(existingMessage)) &&
+            (await messageCreate.isAuthoredBy(
+              existingMessage.id,
+              socialModuleProfileId,
+            ))
+          ) {
+            message = await this.resumeAudioTranscription(
+              message,
+              attachmentScope,
             );
           }
           if (chat?.variant === "default") {
@@ -331,7 +349,7 @@ export class Handler {
           c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
           return this.existingMessageResponse(
             c,
-            existingMessage,
+            message,
             attachmentScope,
             chat?.variant,
           );
@@ -473,10 +491,27 @@ export class Handler {
       let socialModuleMessage = created.message;
       if (created.existing) {
         if (chat?.variant === "telegram") {
+          socialModuleMessage = await this.resumeAudioTranscription(
+            socialModuleMessage,
+            attachmentScope,
+          );
           await this.service.messageDelivery.handleTelegramRequest(
             socialModuleMessage.id,
             id,
             authorization(c),
+          );
+        } else if (
+          chat?.variant === "ai-chat" &&
+          (files.length ||
+            getAudioTranscriptionMetadata(socialModuleMessage)) &&
+          (await messageCreate.isAuthoredBy(
+            socialModuleMessage.id,
+            socialModuleProfileId,
+          ))
+        ) {
+          socialModuleMessage = await this.resumeAudioTranscription(
+            socialModuleMessage,
+            attachmentScope,
           );
         }
         this.service.wakeMessage(socialModuleMessage.id);
@@ -490,53 +525,14 @@ export class Handler {
       }
 
       operation.stage = "message.read";
-      const socialModuleMessagesToFileStorageModuleFiles =
-        await this.service.modules.social.messagesToFileStorageModuleFiles.find(
-          {
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "messageId",
-                    method: "eq",
-                    value: socialModuleMessage.id,
-                  },
-                ],
-              },
-            },
-          },
-        );
-
-      let fileStorageModuleFiles: IFileStorageModuleFile[] | undefined;
-
-      if (socialModuleMessagesToFileStorageModuleFiles?.length) {
-        fileStorageModuleFiles =
-          await this.service.modules.fileStorage.file.find({
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "id",
-                    method: "inArray",
-                    value: socialModuleMessagesToFileStorageModuleFiles.map(
-                      (socialModuleMessagesToFileStorageModuleFile) =>
-                        socialModuleMessagesToFileStorageModuleFile.fileStorageModuleFileId,
-                    ),
-                  },
-                ],
-              },
-            },
-          });
-      }
-
-      socialModuleMessage = await this.audioTranscriptionService.prepareAndRun({
-        fileStorageModuleFiles,
-        rbacModuleSubjectId: id,
-        socialModuleChatId,
+      const savedAttachments = await this.readAttachments(
+        socialModuleMessage.id,
+      );
+      socialModuleMessage = await this.resumeAudioTranscription(
         socialModuleMessage,
-        socialModuleProfileId,
-        socialModuleThreadId,
-      });
+        attachmentScope,
+        savedAttachments,
+      );
 
       if (chat?.variant === "telegram") {
         await this.service.messageDelivery.handleTelegramRequest(
@@ -557,20 +553,71 @@ export class Handler {
         data: {
           ...socialModuleMessage,
           authorProfileIds: [socialModuleProfileId],
-          attachments: [...(socialModuleMessagesToFileStorageModuleFiles || [])]
-            .sort((a, b) => (a.orderIndex || 0) - (b.orderIndex || 0))
-            .flatMap((link) => {
-              const file = fileStorageModuleFiles?.find(
-                (file) => file.id === link.fileStorageModuleFileId,
-              );
-              return file ? [file] : [];
-            }),
+          attachments: savedAttachments,
         },
       });
     } catch (error: unknown) {
       const { status, message, details } = getHttpErrorType(error);
       throw new HTTPException(status, { message, cause: details });
     }
+  }
+
+  private async readAttachments(
+    messageId: string,
+  ): Promise<IFileStorageModuleFile[]> {
+    const links =
+      await this.service.modules.social.messagesToFileStorageModuleFiles.find({
+        params: {
+          filters: {
+            and: [{ column: "messageId", method: "eq", value: messageId }],
+          },
+        },
+      });
+    if (!links?.length) {
+      return [];
+    }
+    const files = await this.service.modules.fileStorage.file.find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "id",
+              method: "inArray",
+              value: links.map((link) => link.fileStorageModuleFileId),
+            },
+          ],
+        },
+      },
+    });
+    const filesById = new Map(files?.map((file) => [file.id, file]));
+    return [...links]
+      .sort((a, b) => a.orderIndex - b.orderIndex || a.id.localeCompare(b.id))
+      .flatMap((link) => {
+        const file = filesById.get(link.fileStorageModuleFileId);
+        return file ? [file] : [];
+      });
+  }
+
+  private async resumeAudioTranscription(
+    message: ISocialModuleMessage,
+    scope: {
+      subjectId: string;
+      profileId: string;
+      chatId: string;
+      threadId: string;
+    },
+    attachments?: IFileStorageModuleFile[],
+  ) {
+    const fileStorageModuleFiles =
+      attachments ?? (await this.readAttachments(message.id));
+    return this.audioTranscriptionService.prepareAndRun({
+      fileStorageModuleFiles,
+      rbacModuleSubjectId: scope.subjectId,
+      socialModuleChatId: scope.chatId,
+      socialModuleMessage: message,
+      socialModuleProfileId: scope.profileId,
+      socialModuleThreadId: scope.threadId,
+    });
   }
 
   private async existingMessageResponse(

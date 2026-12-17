@@ -4,6 +4,8 @@ import { Provider as AWSS3Provider } from "./aws-s3";
 import { IProvider } from "./interface";
 import { AWS_REGION, AWS_S3_BUCKET_NAME } from "@sps/shared-utils";
 
+export { UploadRejected } from "./interface";
+
 export class Provider implements IProvider {
   folder: string;
   client: LocalProvider | VercelBlobProvider | AWSS3Provider;

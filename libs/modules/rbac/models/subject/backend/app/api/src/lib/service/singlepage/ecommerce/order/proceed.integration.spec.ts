@@ -230,6 +230,7 @@ describe("paid order atomic fulfillment", () => {
         } as any,
         notification: { template: { find: async () => [] } } as any,
       },
+      notify: (props) => subjectService.notify(props),
       ecommerceProductCheckout: async () => undefined,
     });
     const admin = jest

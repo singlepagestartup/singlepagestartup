@@ -422,10 +422,9 @@ describe("notification send service", () => {
         socialModule: { thread: { sourceSystemId: "42" } },
       },
     });
-    const error = createNotification({ ...notification, status: "error" });
     const service = createService({
       findById: jest.fn().mockResolvedValue(notification),
-      update: jest.fn().mockResolvedValue(error),
+      update: jest.fn(),
       provider: jest
         .fn()
         .mockRejectedValue(new Error("Bad Request: message thread not found")),
@@ -436,14 +435,11 @@ describe("notification send service", () => {
     templateFindMock.mockResolvedValue([
       { id: "t", variant: "generate-telegram-social-module-message-created" },
     ]);
-    await expect(service.sendNow({ id: notification.id })).resolves.toBe(error);
-    expect(service.provider).toHaveBeenCalledTimes(1);
-    expect(service.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: notification.id,
-        data: expect.objectContaining({ status: "error" }),
-      }),
+    await expect(service.sendNow({ id: notification.id })).rejects.toThrow(
+      "message thread not found",
     );
+    expect(service.provider).toHaveBeenCalledTimes(1);
+    expect(service.update).not.toHaveBeenCalled();
   });
 
   it("does not send if a conversation template omits the required Telegram topic", async () => {

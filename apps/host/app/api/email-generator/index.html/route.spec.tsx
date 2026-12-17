@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { POST } from "./route";
+import { createRequestSubmissionFixture } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/form/request.fixture";
 import { PassThrough } from "node:stream";
 import { renderToPipeableStream } from "react-dom/server";
 import type { ReactNode } from "react";
@@ -53,6 +54,28 @@ function createRequest(
 describe("Host email rendering", () => {
   beforeEach(() => jest.spyOn(console, "error").mockImplementation(() => {}));
   afterEach(() => jest.restoreAllMocks());
+
+  it("renders both CRM steps and the submitting Subject with the admin email template", async () => {
+    const { service, props, deps, notificationTemplate } =
+      createRequestSubmissionFixture();
+    notificationTemplate.variant =
+      "generate-email-crm-form-request-created-admin";
+    await service.execute(props);
+    const [{ data }] = deps.notify.mock.calls[0];
+    const response = await POST(
+      createRequest({
+        variant: notificationTemplate.variant,
+        template: { title: notificationTemplate.title, content: null },
+        data: data.notification.notification.data,
+      }),
+    );
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("User text");
+    expect(html).toContain("Live chosen option");
+    expect(html).toContain("Second step notes");
+    expect(html).toContain(props.subjectId);
+  });
 
   it("renders editable copy in the Host layout and escapes it exactly once", async () => {
     const response = await POST(

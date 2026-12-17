@@ -503,7 +503,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.checkoutDispatch.prepare(props);
   }
 
-  claimCheckoutDispatch(props: { id: string; provider: string }) {
+  claimCheckoutDispatch(props: {
+    id: string;
+    provider: string;
+    normalizeSubscription?: true;
+  }) {
     return this.repository.withPaymentIntentLock(props.id, () =>
       this.checkoutDispatch.claim(props),
     );
@@ -512,6 +516,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   markCheckoutExposed(props: { id: string }) {
     return this.repository.withPaymentIntentLock(props.id, () =>
       this.checkoutDispatch.markExposed(props.id),
+    );
+  }
+
+  releaseCheckoutDispatchClaim(id: string) {
+    return this.repository.withPaymentIntentLock(id, () =>
+      this.checkoutDispatch.releaseClaim(id),
     );
   }
 
@@ -765,7 +775,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         },
       });
       if (links?.length) return intent;
-      return this.update({ id, data: { ...intent, status: "failed" } });
+      await this.failUnpaidIntent(id, intent.status);
+      return this.findById({ id });
     });
   }
 
@@ -805,6 +816,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           props.requireCheckoutInvoice &&
           ((!isStripeCheckout && typeof issuedId !== "string") ||
             intent.checkoutProvider !== "stripe" ||
+            intent.checkoutDispatchState === "prepared" ||
             ["failed", "canceled"].includes(intent.status))
         )
           throw new Error("Not Found error. Pending Stripe invoice not found");
@@ -1477,15 +1489,21 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       return await send();
     } catch (error) {
       if (
-        error instanceof Stripe.errors.StripeInvalidRequestError &&
-        error.statusCode === 400
+        (error instanceof Stripe.errors.StripeInvalidRequestError &&
+          error.statusCode === 400) ||
+        error instanceof Stripe.errors.StripeAuthenticationError ||
+        error instanceof Stripe.errors.StripePermissionError ||
+        error instanceof Stripe.errors.StripeRateLimitError
       ) {
         const settled = await provider.reject(
           intent.id,
           attempt.invoice.id,
           "stripe",
         );
-        if (settled) return settled;
+        if (settled) {
+          return settled;
+        }
+        throw new ProviderCheckoutRejected(error.message, { cause: error });
       }
       throw error;
     }
@@ -1567,162 +1585,168 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         props.entity.interval === "four_weeks" ? "week" : props.entity.interval;
       const recurringCount = props.entity.interval === "four_weeks" ? 4 : 1;
 
-      let stripeProduct: any;
-      let stripePrice: any;
-      let checkout:
-        | Stripe.Response<Stripe.Checkout.Session>
-        | Stripe.Response<Stripe.Subscription>
-        | IInvoice
-        | undefined;
+      const provider = new ProviderCheckout(this);
+      const sendCheckout = await provider.prepare(props.entity, async () => {
+        let stripeProduct: any;
+        let stripePrice: any;
 
-      if (props.entity.type === "subscription") {
-        stripeProduct = await stripe.products.search({
-          query: `name:'${props.entity.amount}' AND active:'true'`,
-        });
+        if (props.entity.type === "subscription") {
+          stripeProduct = await stripe.products.search({
+            query: `name:'${props.entity.amount}' AND active:'true'`,
+          });
 
-        if (!stripeProduct?.data?.length) {
-          stripeProduct = await stripe.products.create({
-            name: `${props.entity.amount}`,
-            default_price_data: {
+          if (!stripeProduct?.data?.length) {
+            stripeProduct = await stripe.products.create({
+              name: `${props.entity.amount}`,
+              default_price_data: {
+                unit_amount: stripeMinorAmount,
+                currency: props.currency,
+                recurring: {
+                  interval: recurringInterval as any,
+                  interval_count: recurringCount,
+                },
+              },
+            });
+          } else {
+            stripeProduct = stripeProduct.data[0];
+          }
+
+          const priceQuery = await stripe.prices.list({
+            product: stripeProduct.id,
+            active: true,
+            currency: props.currency,
+            limit: 100,
+          });
+
+          const filteredPrices = priceQuery.data.filter((price) => {
+            return (
+              price.recurring &&
+              price.recurring.interval === recurringInterval &&
+              price.recurring.interval_count === recurringCount &&
+              price.unit_amount === stripeMinorAmount
+            );
+          });
+
+          if (filteredPrices.length) {
+            stripePrice = filteredPrices[0];
+          } else {
+            stripePrice = await stripe.prices.create({
               unit_amount: stripeMinorAmount,
               currency: props.currency,
               recurring: {
                 interval: recurringInterval as any,
                 interval_count: recurringCount,
               },
-            },
-          });
-        } else {
-          stripeProduct = stripeProduct.data[0];
-        }
+              product: stripeProduct.id,
+            });
+          }
 
-        const priceQuery = await stripe.prices.list({
-          product: stripeProduct.id,
-          active: true,
-          currency: props.currency,
-          limit: 100,
-        });
-
-        const filteredPrices = priceQuery.data.filter((price) => {
-          return (
-            price.recurring &&
-            price.recurring.interval === recurringInterval &&
-            price.recurring.interval_count === recurringCount &&
-            price.unit_amount === stripeMinorAmount
-          );
-        });
-
-        if (filteredPrices.length) {
-          stripePrice = filteredPrices[0];
-        } else {
-          stripePrice = await stripe.prices.create({
-            unit_amount: stripeMinorAmount,
-            currency: props.currency,
-            recurring: {
-              interval: recurringInterval as any,
-              interval_count: recurringCount,
-            },
-            product: stripeProduct.id,
-          });
-        }
-
-        let customer: Stripe.Customer | undefined;
-        const customers = await stripe.customers.list({
-          email: props.email,
-          limit: 1,
-        });
-
-        if (!customers?.data?.length) {
-          customer = await stripe.customers.create({
+          let customer: Stripe.Customer | undefined;
+          const customers = await stripe.customers.list({
             email: props.email,
+            limit: 1,
           });
-        } else {
-          customer = customers.data[0];
-        }
 
-        if (!customer) {
-          throw new Error("Not Found error. Customer not found");
-        }
+          if (!customers?.data?.length) {
+            customer = await stripe.customers.create({
+              email: props.email,
+            });
+          } else {
+            customer = customers.data[0];
+          }
 
-        checkout = await this.createStripeCheckout(props.entity, () =>
-          stripe.subscriptions.create(
-            {
-              customer: customer.id,
-              items: [{ price: stripePrice.id }],
-              payment_behavior: "default_incomplete",
-              expand: ["latest_invoice.payment_intent"],
-              metadata: {
-                ...props.metadata,
-              },
-              ...(firstOnlyMinorAmount > 0
-                ? {
-                    add_invoice_items: [
-                      {
-                        price_data: {
-                          currency: props.currency,
-                          product: stripeProduct.id,
-                          unit_amount: firstOnlyMinorAmount,
+          if (!customer) {
+            throw new Error("Not Found error. Customer not found");
+          }
+
+          return () =>
+            stripe.subscriptions.create(
+              {
+                customer: customer.id,
+                items: [{ price: stripePrice.id }],
+                payment_behavior: "default_incomplete",
+                expand: ["latest_invoice.payment_intent"],
+                metadata: {
+                  ...props.metadata,
+                },
+                ...(firstOnlyMinorAmount > 0
+                  ? {
+                      add_invoice_items: [
+                        {
+                          price_data: {
+                            currency: props.currency,
+                            product: stripeProduct.id,
+                            unit_amount: firstOnlyMinorAmount,
+                          },
+                          quantity: 1,
                         },
-                        quantity: 1,
-                      },
-                    ],
-                  }
-                : {}),
-            },
-            { idempotencyKey: `sps:${props.entity.id}:subscription` },
-          ),
-        );
-      } else {
-        stripeProduct = await stripe.products.search({
-          query: `name:'${props.entity.amount}' AND active:'true'`,
-        });
-
-        if (!stripeProduct?.data?.length) {
-          stripeProduct = await stripe.products.create({
-            name: `${props.entity.amount}`,
-          });
-        } else {
-          stripeProduct = stripeProduct.data[0];
-        }
-
-        const prices = await stripe.prices.list({
-          product: stripeProduct.id,
-          active: true,
-          currency: props.currency,
-          limit: 100,
-        });
-
-        const matchingPrice = prices.data.find(
-          (price) =>
-            price.unit_amount === stripeMinorAmount && !price.recurring,
-        );
-        if (matchingPrice) {
-          stripePrice = matchingPrice;
-        } else {
-          stripePrice = await stripe.prices.create({
-            unit_amount: stripeMinorAmount,
-            currency: props.currency,
-            product: stripeProduct.id,
-          });
-        }
-
-        checkout = await this.createStripeCheckout(props.entity, () =>
-          stripe.checkout.sessions.create(
-            {
-              line_items: [{ price: stripePrice.id, quantity: 1 }],
-              mode: "payment",
-              customer_email: props.email,
-              success_url: `${STRIPE_RETURN_URL}`,
-              cancel_url: `${STRIPE_RETURN_URL}`,
-              metadata: {
-                email: props.metadata.email,
-                paymentIntentId: props.metadata.paymentIntentId,
+                      ],
+                    }
+                  : {}),
               },
-            },
-            { idempotencyKey: `sps:${props.entity.id}:checkout` },
-          ),
-        );
-      }
+              {
+                idempotencyKey: `sps:${props.entity.id}:subscription`,
+                maxNetworkRetries: 0,
+              },
+            );
+        } else {
+          stripeProduct = await stripe.products.search({
+            query: `name:'${props.entity.amount}' AND active:'true'`,
+          });
+
+          if (!stripeProduct?.data?.length) {
+            stripeProduct = await stripe.products.create({
+              name: `${props.entity.amount}`,
+            });
+          } else {
+            stripeProduct = stripeProduct.data[0];
+          }
+
+          const prices = await stripe.prices.list({
+            product: stripeProduct.id,
+            active: true,
+            currency: props.currency,
+            limit: 100,
+          });
+
+          const matchingPrice = prices.data.find(
+            (price) =>
+              price.unit_amount === stripeMinorAmount && !price.recurring,
+          );
+          if (matchingPrice) {
+            stripePrice = matchingPrice;
+          } else {
+            stripePrice = await stripe.prices.create({
+              unit_amount: stripeMinorAmount,
+              currency: props.currency,
+              product: stripeProduct.id,
+            });
+          }
+
+          return () =>
+            stripe.checkout.sessions.create(
+              {
+                line_items: [{ price: stripePrice.id, quantity: 1 }],
+                mode: "payment",
+                customer_email: props.email,
+                success_url: `${STRIPE_RETURN_URL}`,
+                cancel_url: `${STRIPE_RETURN_URL}`,
+                metadata: {
+                  email: props.metadata.email,
+                  paymentIntentId: props.metadata.paymentIntentId,
+                },
+              },
+              {
+                idempotencyKey: `sps:${props.entity.id}:checkout`,
+                maxNetworkRetries: 0,
+              },
+            );
+        }
+      });
+      const checkout = await this.createStripeCheckout<
+        | Stripe.Response<Stripe.Checkout.Session>
+        | Stripe.Response<Stripe.Subscription>
+      >(props.entity, sendCheckout);
 
       if (!checkout) {
         throw new Error("Not Found error. Checkout not found");
@@ -2000,6 +2024,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
             method: "POST",
             body: formData,
           });
+          ProviderCheckoutRejected.checkResponse("0xProcessing", response);
+          if (!response.ok) {
+            throw new Error("0xProcessing did not confirm invoice creation");
+          }
           const checkout = z
             .object({ redirectUrl: z.httpUrl(), id: z.number() })
             .parse(await response.json());
@@ -2321,6 +2349,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
               body: payload,
             },
           );
+          ProviderCheckoutRejected.checkResponse("Payselection", response);
           const checkout = z
             .union([
               z.object({ Id: z.string(), Url: z.httpUrl() }),
@@ -2328,17 +2357,15 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
             ])
             .parse(await response.json());
 
-          if ("Id" in checkout) {
+          if ("Id" in checkout && response.ok) {
             return { providerId: checkout.Id, paymentUrl: checkout.Url };
           }
-          if ([400, 401, 403, 422].includes(response.status)) {
+          if ("Code" in checkout && [400, 422].includes(response.status)) {
             throw new ProviderCheckoutRejected(
               `Payselection rejected invoice creation: ${checkout.Code}`,
             );
           }
-          throw new Error(
-            `Payselection did not confirm invoice creation: ${checkout.Code}`,
-          );
+          throw new Error("Payselection did not confirm invoice creation");
         },
       );
     } else {

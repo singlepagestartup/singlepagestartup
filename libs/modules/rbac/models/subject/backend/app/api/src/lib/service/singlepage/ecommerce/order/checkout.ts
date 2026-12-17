@@ -1503,34 +1503,6 @@ export class Service {
     if (internal?.deferProviderCheckout) {
       return { billingModule: { invoices: [] as IInvoice[] } };
     }
-    const exposedPaymentIntentIds = new Set<string>();
-    const preserveFailedCheckout = async (error: unknown): Promise<never> => {
-      await Promise.allSettled(
-        billingModulePaymentIntents.map(
-          async ({ billingModulePaymentIntent }) => {
-            if (exposedPaymentIntentIds.has(billingModulePaymentIntent.id)) {
-              return;
-            }
-            const current =
-              await this.modules.ecommerce.order.paymentIntent.findById({
-                id: billingModulePaymentIntent.id,
-              });
-            if (
-              current &&
-              !["succeeded", "failed", "canceled"].includes(current.status)
-            ) {
-              await this.modules.ecommerce.order.paymentIntent.failUnpaidIntent(
-                current.id,
-                current.status,
-              );
-            }
-          },
-        ),
-      );
-      // Committed attempts stay in history; later cart changes must survive.
-      throw error;
-    };
-
     const settledFreeOrderIds = new Set(
       billingModulePaymentIntents
         .filter((attempt) => attempt.billingModulePaymentIntent.amount === 0)
@@ -1541,7 +1513,7 @@ export class Service {
       subjectId: props.id,
       provider: claim.invoices?.[0]?.provider || props.provider,
       freeOrderIds: settledFreeOrderIds,
-    }).catch(preserveFailedCheckout);
+    });
 
     if (claim.invoices) {
       if (claim.preparedPaymentIntentIds?.length) {
@@ -1555,33 +1527,28 @@ export class Service {
     }
 
     for (const billingModulePaymentIntent of billingModulePaymentIntents) {
-      exposedPaymentIntentIds.add(
-        billingModulePaymentIntent.billingModulePaymentIntent.id,
-      );
-      await subjectPaymentApi
-        .ecommerceModuleOrderPaymentProvider({
-          id: billingModulePaymentIntent.billingModulePaymentIntent.id,
-          data: {
-            provider: props.provider,
-            metadata: {
-              ...metadata,
-              ecommerceModule: {
-                ...metadata.ecommerceModule,
-                orders: metadata.ecommerceModule.orders.filter(
-                  (order: { id: string }) =>
-                    billingModulePaymentIntent.orderIds.includes(order.id),
-                ),
-              },
-            },
-            currencyId: billingModulePaymentIntent.billingModuleCurrencyId,
-          },
-          options: {
-            headers: {
-              "X-RBAC-SECRET-KEY": rbacSecretKey,
+      await subjectPaymentApi.ecommerceModuleOrderPaymentProvider({
+        id: billingModulePaymentIntent.billingModulePaymentIntent.id,
+        data: {
+          provider: props.provider,
+          metadata: {
+            ...metadata,
+            ecommerceModule: {
+              ...metadata.ecommerceModule,
+              orders: metadata.ecommerceModule.orders.filter(
+                (order: { id: string }) =>
+                  billingModulePaymentIntent.orderIds.includes(order.id),
+              ),
             },
           },
-        })
-        .catch(preserveFailedCheckout);
+          currencyId: billingModulePaymentIntent.billingModuleCurrencyId,
+        },
+        options: {
+          headers: {
+            "X-RBAC-SECRET-KEY": rbacSecretKey,
+          },
+        },
+      });
     }
 
     for (const id of settledFreeOrderIds) {

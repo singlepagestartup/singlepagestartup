@@ -402,10 +402,11 @@ async function fixture(type = "one_off", walletDeposit = false) {
   }
   const module = assembly.getOrCreate(createModule);
   const modules = assembly.getOrCreate(createModules);
-  const proceed = new Proceed({
+  const proceed: Proceed = new Proceed({
     repository: subjectRepository,
     module,
     modules,
+    notify: (props) => subject.notify(props),
     ecommerceProductCheckout: async () => {
       throw new Error("Unexpected automatic checkout");
     },
@@ -904,32 +905,6 @@ it("rejects a changed or removed purchase cart before reaching the provider", as
     await f.services.owners.find(where("subjectId", f.buyer.id)),
   ).toHaveLength(0);
   expect(provider).not.toHaveBeenCalled();
-});
-
-it("honors the cancellation from an earlier checkout deployment", async () => {
-  const f = await fixture();
-  const input = {
-    id: f.buyer.id,
-    productId: f.item.id,
-    data: { requestId: randomUUID(), provider: "dummy" },
-  };
-  const identity = purchaseIdentity(input.id, input.productId, input.data)!;
-  const variant = "ecommerce-product-purchase-canceled";
-  await track(f.subject.module.action).create({
-    data: {
-      variant,
-      expiresAt: new Date(Date.now() + purchaseRetentionMs),
-      payload: {
-        type: variant,
-        purchaseKey: identity.key,
-        subjectId: input.id,
-      },
-    },
-  });
-  await expect(f.subject.ecommerceProductCheckout(input)).rejects.toThrow(
-    "Purchase attempt was canceled",
-  );
-  expect(await f.cartsFor()).toHaveLength(0);
 });
 
 it("replays inherited and overridden Startup checkout without changing the saved store or invoice", async () => {
@@ -2684,41 +2659,80 @@ it.each(["one_off", "subscription"])(
   },
 );
 
-it("releases the committed reservation when checkout observer registration fails", async () => {
+it("retries the same purchase after a checkout observer failure", async () => {
   const f = await fixture();
   const cart = await f.createCart();
-  jest
+  const observer = jest
     .spyOn(channelApi, "pushMessage")
-    .mockRejectedValue(new Error("checkout-observer-failed"));
-  const provider = jest.spyOn(
-    subjectPaymentApi,
-    "ecommerceModuleOrderPaymentProvider",
+    .mockRejectedValueOnce(new Error("checkout-observer-failed"))
+    .mockResolvedValue({} as any);
+  const input = {
+    id: f.buyer.id,
+    provider: "stripe",
+    email: "buyer@example.test",
+    ecommerceModule: { orders: [{ id: cart.id }] },
+  };
+  jest.spyOn(f.intents, "isProviderAllowed").mockReturnValue(true);
+  installProviderRoutes(f);
+  const adapter = jest
+    .spyOn(f.intents, "stripe")
+    .mockImplementation(async ({ entity }: any) => {
+      const invoice = await f.invoices.create({
+        data: {
+          amount: entity.amount,
+          provider: "stripe",
+          status: "open",
+          paymentUrl: "https://fixture.test/observed-checkout",
+        },
+      });
+      await f.order.modules.billing.paymentIntentsToInvoices.create({
+        data: { paymentIntentId: entity.id, invoiceId: invoice.id },
+      });
+      return invoice;
+    });
+
+  await expect(f.subject.ecommerceOrderCheckout(input)).rejects.toThrow(
+    "checkout-observer-failed",
   );
-
-  await expect(
-    f.subject.ecommerceOrderCheckout({
-      id: f.buyer.id,
-      provider: "stripe",
-      email: "buyer@example.test",
-      ecommerceModule: { orders: [{ id: cart.id }] },
-    }),
-  ).rejects.toThrow("checkout-observer-failed");
-
+  expect(adapter).not.toHaveBeenCalled();
   const reservations = await f.order.ordersToBillingModulePaymentIntents.find(
     where("orderId", cart.id),
   );
   expect(reservations).toHaveLength(1);
-  expect(reservations[0].reservationStatus).toBe("released");
-  const failedIntent = await f.intents.findById({
-    id: reservations[0].billingModulePaymentIntentId,
+  expect(reservations[0].reservationStatus).toBe("held");
+  const intentId = reservations[0].billingModulePaymentIntentId;
+  expect(await f.intents.findById({ id: intentId })).toMatchObject({
+    checkoutDispatchState: "prepared",
+    status: "requires_payment_method",
   });
-  expect(failedIntent.status).toBe("failed");
-  const reservedQuantities =
-    await f.order.ordersToBillingModulePaymentIntents.reservedQuantities({
-      offerIds: [reservations[0].offerId],
-    });
-  expect(reservedQuantities).toEqual({ [reservations[0].offerId]: 0 });
-  expect(provider).not.toHaveBeenCalled();
+
+  await expect((await freshCheckout()).execute(input)).resolves.toMatchObject({
+    billingModule: {
+      invoices: [{ paymentUrl: "https://fixture.test/observed-checkout" }],
+    },
+  });
+  expect(observer).toHaveBeenCalledTimes(4);
+  expect(adapter).toHaveBeenCalledTimes(1);
+  expect(adapter.mock.calls[0][0]).toMatchObject({ entity: { id: intentId } });
+  expect(
+    await f.order.ordersToBillingModulePaymentIntents.find(
+      where("orderId", cart.id),
+    ),
+  ).toEqual(reservations);
+});
+
+it("releases a prepared checkout reservation when the unsent payment expires", async () => {
+  const f = await fixture();
+  const saved = await committedPreparedCheckout(f);
+  const expired = await f.order.paymentIntent.failUninitializedPaymentIntent(
+    saved.intent.id,
+    new Date(Date.now() + 1_000),
+  );
+  expect(expired).toMatchObject({ status: "failed" });
+  const [reservation] = await f.order.ordersToBillingModulePaymentIntents.find(
+    where("orderId", saved.cart.id),
+  );
+  expect(reservation.reservationStatus).toBe("released");
 });
 
 it("rolls back local payment preparation and leaves the original cart editable", async () => {

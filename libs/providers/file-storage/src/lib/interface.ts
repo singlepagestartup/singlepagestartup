@@ -8,3 +8,6 @@ export interface IProvider {
   getFile: (props: { name: string }) => Promise<Buffer | Blob | null>;
   deleteFile: (props: { name: string }) => Promise<void>;
 }
+
+// The provider confirmed that this attempt did not create an object.
+export class UploadRejected extends Error {}

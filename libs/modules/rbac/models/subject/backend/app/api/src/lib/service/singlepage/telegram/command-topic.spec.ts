@@ -115,27 +115,62 @@ it("creates one Telegram topic for the original update and gives another update 
   expect(f.thread.create).toHaveBeenCalledTimes(2);
 });
 
-it("reports an unknown outcome and avoids another create call after Telegram's response is lost", async () => {
-  const f = fixture();
-  const fetch = jest
-    .spyOn(globalThis, "fetch")
-    .mockRejectedValue(new TypeError("connection lost"));
+it.each([
+  ["the connection is lost", new TypeError("connection lost")],
+  ["Telegram returns HTTP 408", Response.json({ ok: false }, { status: 408 })],
+])(
+  "preserves an unknown outcome on replay after %s",
+  async (_scenario, failure) => {
+    const f = fixture();
+    const fetch = jest
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => {
+        if (failure instanceof Error) {
+          throw failure;
+        }
+        return failure;
+      });
 
-  await expect(f.service.execute(f.input)).rejects.toThrow(
-    "needs reconciliation",
-  );
-  await expect(f.service.execute(f.input)).rejects.toThrow(
-    "needs reconciliation",
-  );
+    await expect(f.service.execute(f.input)).rejects.toThrow(
+      "needs reconciliation",
+    );
+    await expect(f.service.execute(f.input)).rejects.toThrow(
+      "needs reconciliation",
+    );
 
-  expect(fetch).toHaveBeenCalledTimes(1);
-  expect(f.thread.create).not.toHaveBeenCalled();
-  expect(f.action.update).toHaveBeenCalledWith(
-    expect.objectContaining({
-      data: { payload: expect.objectContaining({ status: "unknown" }) },
-    }),
-  );
-});
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(f.thread.create).not.toHaveBeenCalled();
+    expect(f.action.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { payload: expect.objectContaining({ status: "unknown" }) },
+      }),
+    );
+  },
+);
+
+it.each([401, 429])(
+  "retries the same update after Telegram rejects it with HTTP %s",
+  async (status) => {
+    const f = fixture();
+    const fetch = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(null, { status }))
+      .mockResolvedValueOnce(
+        Response.json({
+          ok: true,
+          result: { message_thread_id: 42, name: "Help" },
+        }),
+      );
+
+    await expect(f.service.execute(f.input)).rejects.toThrow(String(status));
+    await expect(f.service.execute(f.input)).resolves.toMatchObject({
+      sourceSystemId: "42",
+    });
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(f.thread.create).toHaveBeenCalledTimes(1);
+  },
+);
 
 it("reuses Telegram's confirmed topic when SPS must retry recording the Social thread", async () => {
   const f = fixture();

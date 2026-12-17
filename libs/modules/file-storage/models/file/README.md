@@ -22,7 +22,10 @@ Internal callers can pass an optional `requestId` to `createUpload` or
 `storePublicImage` after checking access to the owning operation. Include that
 operation and its resource in the key. A repeat with the same file returns the
 File recorded in the upload receipt. The same key with changed input returns a
-conflict. Ordinary multipart uploads derive their staging keys on the API.
+conflict. After a configuration check fails or the provider refuses the
+write, the same key can reserve a new path immediately. A lost response keeps
+the original reservation until cleanup checks the staged object. Ordinary
+multipart uploads derive their staging keys on the API.
 
 ## Fields
 

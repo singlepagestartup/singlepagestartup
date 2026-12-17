@@ -71,7 +71,7 @@ export function createRequestSubmissionFixture(
           payload: {
             ...payload,
             submissionDigest: digest,
-            notificationStatus: "queued",
+            notificationStatus: "failed",
           },
         };
         records.set(key, request);
@@ -84,15 +84,24 @@ export function createRequestSubmissionFixture(
         return { request, created: true };
       },
     ),
-    setSubmissionNotificationStatus: jest.fn(async ({ key, status }: any) => {
+    scheduleSubmissionNotifications: jest.fn(async ({ key }: any, schedule) => {
       const record = records.get(key);
+      const { status, retry } = await schedule(
+        record,
+        record.payload.notificationRetry,
+      );
       record.payload.notificationStatus = status;
+      record.payload.notificationRetry = retry;
       return record;
     }),
   };
   const find = (rows: any[]) => jest.fn(async () => rows);
   const deps = {
     notify,
+    repository: {
+      db: { transaction: <T>(run: (tx: object) => Promise<T>) => run({}) },
+    },
+    customerWork: { openFromForm: jest.fn() },
     findById: jest.fn(async () => ({ id: subjectId })),
     modules: {
       ecommerce: {
@@ -131,13 +140,13 @@ export function createRequestSubmissionFixture(
         request: repository,
       },
       notification: {
-        topic: { find: find([{ id: "information" }]) },
         template: {
           find: find([notificationTemplate]),
         },
       },
     },
     module: {
+      subjectsToEcommerceModuleStores: { find: find([]) },
       role: { find: find([{ id: "admin" }]) },
       subjectsToRoles: { find: find([{ subjectId: "admin-subject" }]) },
     },

@@ -62,25 +62,30 @@ export class Service {
     message: ISocialModuleMessage,
     input: Pick<ICreateInput, "profileId" | "data" | "fingerprint">,
   ) {
-    const authors = await this.service.modules.social.profilesToMessages.find({
-      params: {
-        filters: {
-          and: [
-            { column: "messageId", method: "eq", value: message.id },
-            { column: "profileId", method: "eq", value: input.profileId },
-          ],
-        },
-      },
-    });
+    const authored = await this.isAuthoredBy(message.id, input.profileId);
     const savedFingerprint = message.metadata?.[telegramMessageFingerprintKey];
     const changed = savedFingerprint
       ? savedFingerprint !== input.fingerprint
       : (message.description ?? "") !== (input.data.description ?? "");
-    if (!authors?.length || changed) {
+    if (!authored || changed) {
       throw new Error(
         "Conflict error. This Telegram request key belongs to another message",
       );
     }
+  }
+
+  async isAuthoredBy(messageId: string, profileId: string) {
+    const authors = await this.service.modules.social.profilesToMessages.find({
+      params: {
+        filters: {
+          and: [
+            { column: "messageId", method: "eq", value: messageId },
+            { column: "profileId", method: "eq", value: profileId },
+          ],
+        },
+      },
+    });
+    return Boolean(authors?.length);
   }
 
   async create(

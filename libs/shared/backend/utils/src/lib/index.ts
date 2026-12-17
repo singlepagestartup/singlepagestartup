@@ -2,6 +2,7 @@ export { util as authorization } from "./authorization";
 export {
   DeliveryRateLimit,
   DeliveryDeferredError,
+  DeliveryNotDispatchedError,
 } from "./delivery-rate-limit";
 export { estimateAiContextTokens } from "./ai-context-tokens";
 export {

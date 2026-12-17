@@ -245,12 +245,13 @@ export class Service {
               },
             },
           );
+          ProviderCheckoutRejected.checkResponse("CloudPayments", response);
           const data = (await response.json()) as {
             Success?: unknown;
             Model?: { InternalId?: unknown } | null;
           } | null;
           if (
-            (response.ok || [400, 401, 403, 422].includes(response.status)) &&
+            (response.ok || [400, 422].includes(response.status)) &&
             data?.Success === false &&
             !data.Model?.InternalId
           ) {

@@ -45,17 +45,21 @@ async function telegramApiRequest<T>(props: {
       body: JSON.stringify(props.body),
     },
   );
-  const payload = (await response.json()) as ITelegramApiResponse<T>;
-
-  if (payload.ok === false && response.status >= 400 && response.status < 500) {
-    throw new TelegramForumTopicRejected(
-      `Telegram topic sync error. ${payload.description || response.statusText}`,
-    );
+  const payload: ITelegramApiResponse<T> | undefined = await response
+    .json()
+    .catch(() => undefined);
+  const hint = payload?.description || response.statusText || response.status;
+  if (
+    [401, 403, 429].includes(response.status) ||
+    (payload?.ok === false &&
+      response.status >= 400 &&
+      response.status < 500 &&
+      response.status !== 408)
+  ) {
+    throw new TelegramForumTopicRejected(`Telegram topic sync error. ${hint}`);
   }
-  if (!response.ok || !payload.ok || !payload.result) {
-    throw new Error(
-      `Telegram topic sync error. ${payload.description || response.statusText}`,
-    );
+  if (!response.ok || !payload?.ok || !payload.result) {
+    throw new Error(`Telegram topic sync error. ${hint}`);
   }
 
   return payload.result;

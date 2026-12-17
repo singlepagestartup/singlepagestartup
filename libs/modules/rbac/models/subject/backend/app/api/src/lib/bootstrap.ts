@@ -83,6 +83,7 @@ const bindings = new ContainerModule(({ bind }) => {
         repository: get<Repository>(DI.IRepository),
         module: assembly.getOrCreate(createModule),
         modules: assembly.getOrCreate(createModules),
+        notify: (props) => get<Service>(DI.IService).notify(props),
         ecommerceProductCheckout: (props) =>
           get<Service>(DI.IService).ecommerceProductCheckout(props),
         ecommerceOrderRenewal: (props) =>

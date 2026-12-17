@@ -6,6 +6,7 @@
  * Then: the redirect URL stays on the host origin and carries no exchange code.
  */
 
+let mockGoogleSecret = "test-google-client-secret";
 const mockActionFindById = jest.fn();
 const mockActionCreate = jest.fn();
 const mockActionConsume = jest.fn();
@@ -19,7 +20,9 @@ jest.mock("@sps/shared-utils", () => ({
   RBAC_OAUTH_EXCHANGE_CODE_IN_QUERY: false,
   RBAC_OAUTH_EXCHANGE_LIFETIME_IN_SECONDS: 120,
   RBAC_OAUTH_GOOGLE_CLIENT_ID: "test-google-client-id",
-  RBAC_OAUTH_GOOGLE_CLIENT_SECRET: "test-google-client-secret",
+  get RBAC_OAUTH_GOOGLE_CLIENT_SECRET() {
+    return mockGoogleSecret;
+  },
   RBAC_OAUTH_GOOGLE_REDIRECT_URI: "",
   RBAC_OAUTH_SUCCESS_REDIRECT_PATH: "/",
   RBAC_SECRET_KEY: "test-rbac-secret",
@@ -113,6 +116,22 @@ describe("Given: a completed Google sign-in returns to the callback", () => {
   });
 
   afterEach(() => jest.restoreAllMocks());
+
+  it("keeps a live state usable until the Google credentials are configured", async () => {
+    mockGoogleSecret = "";
+    try {
+      expect((await executeCallback()).redirectUrl).toContain(
+        "oauth_profile_failed",
+      );
+      expect(mockActionConsume).not.toHaveBeenCalled();
+      expect(global.fetch).not.toHaveBeenCalled();
+    } finally {
+      mockGoogleSecret = "test-google-client-secret";
+    }
+    await expect(executeCallback()).resolves.toMatchObject({
+      exchangeCode: exchangeActionId,
+    });
+  });
 
   it.each([
     [{ email: "person@gmail.com" }, true],

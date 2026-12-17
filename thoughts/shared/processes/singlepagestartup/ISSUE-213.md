@@ -51,7 +51,7 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 - Review follow-up: removed the seven reverse test imports. The Nx graph has zero cycles. The 125 affected Jest checks and ten checker tests passed. Four separate TypeScript dependency targets remain blocked, detailed in incident 28. Host passed its production build after the type exports in incident 29.
 - CRM review: the operator requires all submissions to belong to the Subject authenticated by JWT, including guest sessions. Removed the direct Form action. All 108 affected tests passed. Chromium confirmed one Request for concurrent retries across two API processes and a separate Request for a second guest. See the [verification notes](../../handoffs/singlepagestartup/ISSUE-213-progress.md#crm-after-review).
 
-- Purchase review: Subject now records the request in an internal Action. Billing retains the payment context and PayKeeper receipt items. Broadcast handles document and notification delivery. Scheduled cleanup retains unresolved payments, retires completed attempts for 30 days and removes expired Actions. The [verification record](../../handoffs/singlepagestartup/ISSUE-213-progress.md#purchase-recovery-after-review) covers the migration, renderer outage, browser replay and automated checks.
+- Purchase review: Subject now records the request in an internal Action. Billing retains the payment context and PayKeeper receipt items. Broadcast handles document and notification delivery. Scheduled cleanup retains unresolved payments, retires completed attempts for 30 days and removes expired Actions. The [verification record](../../handoffs/singlepagestartup/ISSUE-213-progress.md#purchase-recovery-after-review) covers the Action migration, renderer outage, browser replay and automated checks. The operator confirmed that the branch had no deployments. Order keeps the schema and migrations from `main`.
 
 ## Incident Log
 
@@ -123,7 +123,7 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 - **Occurrences**: 1
 - **Symptom**: The role preflight stopped during the undici import, before the migration started.
 - **Root Cause**: Bun 1.3.6 lacks worker_threads.markAsUncloneable required by undici 8.12.4.
-- **Fix**: Prepending node_modules/.bin selected Bun 1.4.4. The role and database checks passed and Order migration 0010 applied to the connected development database.
+- **Fix**: Prepending node_modules/.bin selected Bun 1.4.4. The role and database checks passed on the connected development database.
 - **Preventive Action**: Check both Node and Bun versions before direct execution. Use the local Bun binary.
 - **References**: `apps/api/src/db/check-application-role.ts`, `libs/modules/ecommerce/project.json`.
 

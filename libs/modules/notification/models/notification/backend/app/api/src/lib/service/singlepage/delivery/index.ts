@@ -4,6 +4,7 @@ import type { Service as ChannelService } from "@sps/broadcast/models/channel/ba
 import type { Service as NotificationService } from "..";
 import {
   DeliveryDeferredError,
+  DeliveryNotDispatchedError,
   logger,
   getHttpErrorType,
 } from "@sps/backend-utils";
@@ -27,6 +28,25 @@ export interface IDeliveryProgress {
   verifyContent: (content: string) => Promise<void>;
   telegram: Transformer;
   email: (send: () => Promise<IEmailReceipt>) => Promise<IEmailReceipt>;
+}
+
+export function isConfirmedDeliveryRejection(error: unknown) {
+  if (
+    error instanceof DeliveryDeferredError ||
+    error instanceof DeliveryNotDispatchedError
+  ) {
+    return true;
+  }
+  let status: number | undefined;
+  if (error instanceof GrammyError) {
+    status = error.error_code;
+  } else if (error instanceof Error && "$metadata" in error) {
+    const metadata = error.$metadata as { httpStatusCode?: number } | undefined;
+    status = metadata?.httpStatusCode;
+  }
+  return (
+    status !== undefined && status >= 400 && status < 500 && status !== 408
+  );
 }
 
 export class Service {
@@ -100,6 +120,11 @@ export class Service {
       partKey: string,
       send: () => Promise<T>,
     ): Promise<T> => {
+      if (progress.unconfirmedPart !== undefined) {
+        throw new Error(
+          "Conflict error. Previous notification delivery outcome is unknown",
+        );
+      }
       if (Object.hasOwn(progress.parts, partKey)) {
         return progress.parts[partKey] as T;
       }
@@ -109,17 +134,21 @@ export class Service {
       if (!(await queue.renew(job, 120))) {
         throw new Error("Conflict error. Notification delivery lease was lost");
       }
-      progress.unconfirmedPart = partKey;
-      if (!(await queue.checkpoint(job, JSON.stringify(progress)))) {
+      const dispatching = JSON.stringify({
+        ...progress,
+        unconfirmedPart: partKey,
+      });
+      if (!(await queue.checkpoint(job, dispatching))) {
         throw new Error(
           "Conflict error. Notification delivery checkpoint was lost",
         );
       }
+      progress.unconfirmedPart = partKey;
       let result: T;
       try {
         result = await send();
       } catch (error) {
-        if (this.isConfirmedRejection(error)) {
+        if (isConfirmedDeliveryRejection(error)) {
           delete progress.unconfirmedPart;
           if (!(await queue.checkpoint(job, JSON.stringify(progress)))) {
             throw new Error(
@@ -152,6 +181,7 @@ export class Service {
           );
         }
         progress.contentHash = contentHash;
+        partIndex = 0;
         if (!(await queue.checkpoint(job, JSON.stringify(progress)))) {
           throw new Error(
             "Conflict error. Notification delivery lease was lost",
@@ -207,6 +237,15 @@ export class Service {
           "Conflict error. Previous notification delivery outcome is unknown",
         );
       }
+      // Only an explicit reset from error to new reopens an exhausted job.
+      // Keep confirmed parts and the original content and request digests.
+      if (progress.failures >= 3) {
+        const current = await this.notifications.findById({ id });
+        if (current?.status !== "new") {
+          return current;
+        }
+        progress.failures = 0;
+      }
       const result = await this.notifications.sendNow({ id }, delivery);
       if (!result || result.status !== "new") {
         progress.complete = true;
@@ -232,7 +271,9 @@ export class Service {
       } else {
         progress.failures = Math.min(3, progress.failures + 1);
         progress.nextAt = Date.now() + progress.failures * 60000;
-        progress.complete = progress.failures >= 3;
+        if (progress.failures >= 3) {
+          progress.nextAt = 0;
+        }
       }
       logger.warn({
         event: "notification.delivery.deferred",
@@ -257,7 +298,7 @@ export class Service {
           ...current,
           status: unknown
             ? "requires_reconciliation"
-            : progress.complete
+            : progress.failures >= 3
               ? "error"
               : "new",
           ...(progress.nextAt > 0 && { sendAfter: new Date(progress.nextAt) }),
@@ -270,28 +311,6 @@ export class Service {
     } finally {
       await queue.acknowledge(job, JSON.stringify(progress));
     }
-  }
-
-  private isConfirmedRejection(error: unknown) {
-    if (error instanceof DeliveryDeferredError) {
-      return true;
-    }
-    if (error instanceof GrammyError) {
-      return (
-        error.error_code >= 400 &&
-        error.error_code < 500 &&
-        error.error_code !== 408
-      );
-    }
-    if (error instanceof Error && "$metadata" in error) {
-      const metadata = error.$metadata as
-        { httpStatusCode?: number } | undefined;
-      const status = metadata?.httpStatusCode;
-      return (
-        status !== undefined && status >= 400 && status < 500 && status !== 408
-      );
-    }
-    return false;
   }
 
   async cleanup() {

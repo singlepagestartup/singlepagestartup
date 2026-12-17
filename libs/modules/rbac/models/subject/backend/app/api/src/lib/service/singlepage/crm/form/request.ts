@@ -1,3 +1,4 @@
+import { FormNotifications } from "./notifications";
 import type { FindServiceProps } from "@sps/shared-backend-api";
 import { createHash } from "node:crypto";
 import {
@@ -6,7 +7,7 @@ import {
   type IRequestInput as ICrmRequestInput,
 } from "@sps/crm/models/request/sdk/model";
 import type { Service as SubjectService } from "../../index";
-import type { TNotificationStatus } from "@sps/crm/models/request/backend/app/api/src/lib/service";
+import { logger } from "@sps/backend-utils";
 
 export interface IExecuteProps {
   subjectId: string;
@@ -34,7 +35,39 @@ export class Service {
       key,
       digest,
     });
-    if (previous) return this.result(entity, previous, true);
+    const schedule = () =>
+      this.service.modules.crm.request.scheduleSubmissionNotifications(
+        { key, digest },
+        (request, progress) => {
+          const form: unknown = request.payload?.form;
+          if (!form || typeof form !== "object" || Array.isArray(form)) {
+            throw new Error("Invalid saved CRM submission");
+          }
+          return new FormNotifications(this.service).enqueue(
+            {
+              requestId: request.id,
+              storeId: request.payload?.storeId,
+              form: { ...form },
+              author: entity,
+            },
+            progress,
+          );
+        },
+      );
+    if (previous) {
+      if (!previous.payload?.notificationRetry) {
+        return this.result(entity, previous, true);
+      }
+      try {
+        return this.result(entity, await schedule(), true);
+      } catch {
+        logger.warn({
+          event: "crm.request.retry-failed",
+          requestId: previous.id,
+        });
+        return this.result(entity, previous, true);
+      }
+    }
     const form = await this.service.modules.crm.form.findById({
       id: props.crmModuleFormId,
     });
@@ -44,8 +77,7 @@ export class Service {
       await this.service.modules.ecommerce.storesToCrmModuleFunnels.resolveFormIntake(
         form.id,
       );
-    const recipients = await this.notificationRecipients(intake?.storeId);
-    let status: TNotificationStatus = "sent";
+    let scheduled: Awaited<ReturnType<typeof schedule>> | undefined;
     const saved = await this.service.modules.crm.form.submit(
       {
         key,
@@ -56,6 +88,8 @@ export class Service {
           formId: form.id,
           submissionId: submission.submissionId,
           form: normalized,
+          storeId: intake?.storeId,
+          notificationRetry: { completed: [] },
         },
       },
       async (requestId) => {
@@ -69,55 +103,15 @@ export class Service {
             title: form.title?.ru ?? form.title?.en ?? form.adminTitle,
           });
         }
-        for (const { subjectId, template } of recipients) {
-          const delivered = await this.service.notify({
-            subjectId,
-            data: {
-              eventKey: `crm:form-request:${requestId}`,
-              notification: {
-                topic: { slug: "information" },
-                template: { id: template.id },
-                notification: {
-                  title: template.title,
-                  data: {
-                    crm: { form: normalized },
-                    rbac: { subject: entity },
-                  },
-                },
-              },
-            },
-          });
-          const notifications = delivered?.notificationService.notifications;
-          if (
-            !Array.isArray(notifications) ||
-            !notifications.length ||
-            notifications.some((notification) =>
-              ["error", "failed"].includes(notification.status),
-            )
-          ) {
-            status = "failed";
-          } else if (
-            status !== "failed" &&
-            notifications.some((notification) => notification.status !== "sent")
-          ) {
-            status = "queued";
-          }
+        try {
+          scheduled = await schedule();
+        } catch {
+          // A failed savepoint rolls back both the jobs and their progress.
+          logger.warn({ event: "crm.request.schedule-failed", requestId });
         }
       },
     );
-    if (!saved.created) return this.result(entity, saved.request, true);
-    try {
-      const request =
-        await this.service.modules.crm.request.setSubmissionNotificationStatus({
-          id: saved.request.id,
-          key,
-          status,
-        });
-      return this.result(entity, request, false);
-    } catch {
-      // The submission is committed. A status-write failure must not invite a duplicate submission or notification.
-      return this.result(entity, saved.request, false);
-    }
+    return this.result(entity, scheduled ?? saved.request, !saved.created);
   }
   private result(entity: any, request: any, replayed: boolean) {
     const status = request.payload?.notificationStatus;
@@ -132,92 +126,6 @@ export class Service {
         replayed,
       },
     };
-  }
-  private async notificationRecipients(storeId?: string) {
-    const topics = await this.service.modules.notification.topic.find({
-      params: {
-        filters: {
-          and: [{ column: "slug", method: "eq", value: "information" }],
-        },
-      },
-    });
-    if (!topics?.length)
-      throw new Error("Configuration error. CRM notification topic not found");
-    const templates = await this.service.modules.notification.template.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "variant",
-              method: "ilike",
-              value: "crm-form-request-created-admin",
-            },
-          ],
-        },
-      },
-    });
-    if (!templates?.length)
-      throw new Error(
-        "Configuration error. CRM notification templates not found",
-      );
-    if (storeId) {
-      const memberships =
-        await this.service.module.subjectsToEcommerceModuleStores.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "ecommerceModuleStoreId",
-                  method: "eq",
-                  value: storeId,
-                },
-                {
-                  column: "variant",
-                  method: "inArray",
-                  value: ["owner", "crm-manager", "crm-manager-finance"],
-                },
-              ],
-            },
-          },
-        });
-      const subjects = [
-        ...new Set(memberships.map(({ subjectId }) => subjectId)),
-      ];
-      return templates.flatMap((template) =>
-        subjects.map((subjectId) => ({ subjectId, template })),
-      );
-    }
-    const roles = await this.service.module.role.find({
-      params: {
-        filters: { and: [{ column: "slug", method: "eq", value: "admin" }] },
-      },
-    });
-    let links;
-    if (roles.length) {
-      links = await this.service.module.subjectsToRoles.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "roleId",
-                method: "inArray",
-                value: roles.map((role) => role.id),
-              },
-            ],
-          },
-        },
-      });
-    } else {
-      links = [];
-    }
-    const subjects = [...new Set<string>(links.map((link) => link.subjectId))];
-    if (!subjects.length)
-      throw new Error(
-        "Configuration error. CRM notification recipients not found",
-      );
-    return templates.flatMap((template) =>
-      subjects.map((subjectId) => ({ subjectId, template })),
-    );
   }
   private async normalize(form: any, submission: ICrmRequestSubmission) {
     const crm = this.service.modules.crm;

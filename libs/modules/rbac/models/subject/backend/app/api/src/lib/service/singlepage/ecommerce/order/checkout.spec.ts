@@ -907,7 +907,7 @@ it.each([false, true])(
   },
 );
 
-it("keeps every committed history recoverable after a multi-currency provider failure", async () => {
+it("keeps the unsent currencies prepared after a multi-currency provider failure", async () => {
   jest.clearAllMocks();
   const { service, checkoutOrders } = createTestContext({
     productType: "one_off",
@@ -991,7 +991,7 @@ it("keeps every committed history recoverable after a multi-currency provider fa
   expect([...intents.values()].map((intent) => intent.status)).toEqual([
     "requires_payment_method",
     "requires_payment_method",
-    "failed",
+    "requires_payment_method",
   ]);
   expect(deleteLink).not.toHaveBeenCalled();
   expect(links.map((link) => link.orderId)).toEqual([
@@ -1178,7 +1178,7 @@ it("registers timeout recovery after commit and before calling the provider", as
   });
 });
 
-it("fails every unexposed intent when recovery observer registration fails", async () => {
+it("keeps every unsent intent prepared when recovery observer registration fails", async () => {
   jest.clearAllMocks();
   const { service, checkoutOrders } = createTestContext({
     productType: "one_off",
@@ -1206,10 +1206,7 @@ it("fails every unexposed intent when recovery observer registration fails", asy
     }),
   ).rejects.toThrow("observer-failed");
   expect(mockBillingModulePaymentIntentProvider).not.toHaveBeenCalled();
-  expect(mockBillingModulePaymentIntentUpdate.mock.calls).toEqual([
-    [{ id: "first-intent", data: { status: "failed" } }],
-    [{ id: "second-intent", data: { status: "failed" } }],
-  ]);
+  expect(mockBillingModulePaymentIntentUpdate).not.toHaveBeenCalled();
   expect(checkoutOrders).toEqual([
     expect.objectContaining({ id: "first", type: "history", status: "paying" }),
     expect.objectContaining({

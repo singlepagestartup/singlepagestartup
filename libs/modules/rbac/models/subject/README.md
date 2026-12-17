@@ -388,7 +388,7 @@ In **Account settings → Purchases**, the buyer can repeat an unpaid order. Aft
 
 The purchase history response includes `purchaseDetails.canRepeatPayment`. An unpaid history order may be `paying`, `canceling`, `canceled` or the legacy `failed`. A succeeded intent, a paid invoice or a recorded subscription period makes it ineligible. The repeat endpoint checks these conditions again before writing.
 
-Checkout claims the cart, prepares payment intents and links each intent to its orders in one Subject transaction. A failure during preparation rolls back that transaction. Provider calls start after commit. If a provider times out, the committed orders remain in history for reconciliation or retry. A subsequent cart replacement therefore keeps the buyer's latest selections.
+Checkout claims the cart, prepares payment intents and links each intent to its orders in one Subject transaction. A failure during preparation rolls back that transaction. Provider calls start after commit. If observer registration fails or the provider confirms that it rejected invoice creation, checkout can resume with the original payment details and reservation. If the provider times out while creating an invoice, the order remains in history for reconciliation. A subsequent cart replacement keeps the buyer's latest selections.
 
 To resume an existing invoice, the server follows its links through Billing to every order it covers. Checkout returns the invoice only when the buyer selected the complete group. New subscriptions receive separate payment intents so each renewal can be stopped independently.
 
@@ -1220,14 +1220,35 @@ JWT owner to `:id` even when the caller provides an operator credential.
 The server ignores any `subjectId` in the submitted values.
 
 The controller calls `crmModuleFormRequestCreate`. Startup can override its
-protected factory. Subject validates the linked Steps, Inputs and Options
-and resolves notification recipients. In one transaction, CRM Form saves
-the Request and its form link, then calls Subject to open any configured
-customer task and queue notifications. The worker delivers them after commit.
+protected factory. Subject validates the linked Steps, Inputs and Options.
+In one transaction, CRM Form saves the Request and its form link, then calls
+Subject to open any configured customer task and queue notifications.
+
+For a general form, Subject selects recipients with the `admin` role slug.
+For a form bound to a store funnel, only that store's `owner`, `crm-manager`
+and `crm-manager-finance` members receive the submission. An empty store team
+never falls back to global administrators.
+
+Use the `information` Topic and one Template per enabled channel. Subject
+uses the recipient's linked Identities for each matching template.
+
+- `generate-email-crm-form-request-created-admin` uses Identity `email`.
+- `generate-telegram-crm-form-request-created-admin` uses `account` on a
+  `telegram` Identity. Use a numeric Telegram user ID for direct delivery
+  or a chat ID for a group or channel where the bot can post.
+
+Both templates receive the normalized `crm.form` and the submitting
+`rbac.subject`. The [Notification worker](../../../notification/models/notification/README.md)
+sends queued messages after commit through `notification-module-topics-send-all`.
+Each recipient and template has its own savepoint. A scheduling error keeps
+the Request and the other queued notifications intact.
 
 Reuse the same UUID and values when retrying. The same Subject, Form and
-`submissionId` return the saved receipt without repeating the work. Changing
-the values under that key returns HTTP 409. A new submission needs a new UUID.
+`submissionId` identify one Request. If routing or scheduling failed, the
+retry uses the saved form and original store, checks current recipients and
+skips recipient and template pairs already queued. It never opens a second
+customer task. Changing the submitted values under that key returns HTTP 409.
+A new submission needs a new UUID.
 
 Projects that used `requestCreate` on the CRM Form SDK must switch to the
 Subject method above. Seed the HTTP permission for
@@ -1395,6 +1416,16 @@ selection in [Startup](backend/app/api/src/lib/service/startup/ecommerce/order/s
 ## Order notification recipients
 
 Order processing resolves its service through `service/startup/ecommerce/order/proceed`. Override protected `getAdminNotificationSubjectIds()` there to select a project channel; the shared default selects unique admin subjects. A dedicated notification recipient does not need an admin role. Configure service actors with `variant="agent"` and an identity through runtime SDKs.
+
+For a paid Order, Subject queues notifications for admins and owners before
+starting immediate delivery. The event, audience, Subject ID and template ID
+identify each step. A retry preserves the status from the original transition
+and reads current Order details only for unfinished deliveries. The original
+messages keep their saved content. Each provider has its own delivery progress.
+
+Enable `rbac-module-subjects-check` to resume interrupted Order processing
+and `notification-module-topics-send-all` to [dispatch queued messages](../../../notification/models/notification/README.md)
+after a restart.
 
 ## Store overview
 
@@ -1631,6 +1662,9 @@ uses editable Host records.
 The transcriber claims an input version on the Social message before calling
 the provider. A conditional write publishes the transcript and resumes the
 message delivery job in one transaction. Replaying a completed input resumes
-delivery without a second transcription. A processing attempt with no result
-after 30 minutes is marked `failed` with category `outcome-unknown` for review.
+delivery without a second transcription. Replaying a Telegram or AI chat
+message after a failure before dispatch or an explicit provider rejection resumes
+transcription from the first unfinished attachment. Telegram delivery waits for
+the transcript. A processing attempt with no result after 30 minutes is marked
+`failed` with category `outcome-unknown` for review.
 Check the provider's records before authorizing a replacement attempt.

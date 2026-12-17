@@ -83,8 +83,19 @@ class OpenAiCompatibleEmbeddingClient implements IKnowledgeEmbeddingClient {
     input: string,
     options?: IKnowledgeEmbeddingOptions,
   ): Promise<number[]> {
-    const [embedding] = await this.embedMany([input], options);
-    return embedding;
+    try {
+      const [embedding] = await this.embedMany([input], options);
+      return embedding;
+    } catch (cause) {
+      // A search uses the server's credentials. Never interpret a provider's
+      // HTTP status as an authentication failure for the caller.
+      if (cause instanceof ProviderRejected && cause.status) {
+        throw Object.assign(new Error(cause.message, { cause }), {
+          status: 503,
+        });
+      }
+      throw cause;
+    }
   }
 
   async embedMany(
@@ -97,10 +108,12 @@ class OpenAiCompatibleEmbeddingClient implements IKnowledgeEmbeddingClient {
 
     let res: Response;
     const agentAuthorization = typeof this.authorization === "function";
+    let requestStarted = false;
 
     try {
-      const send = (secret?: string) =>
-        this.fetcher(`${this.baseUrl}${this.endpointPath}`, {
+      const send = (secret?: string) => {
+        requestStarted = true;
+        return this.fetcher(`${this.baseUrl}${this.endpointPath}`, {
           method: "POST",
           redirect: "error",
           signal: AbortSignal.timeout(60_000),
@@ -116,15 +129,18 @@ class OpenAiCompatibleEmbeddingClient implements IKnowledgeEmbeddingClient {
             ...this.requestBody,
           }),
         });
+      };
       res =
         this.authorization === undefined
           ? await send()
           : await startWorkRequest(this.authorization, send);
     } catch (error) {
       if (agentAuthorization) {
-        if (error instanceof ProviderRejected) {
-          throw new Error(
-            "Conflict error. The agent provider credential changed before Knowledge indexing.",
+        if (!requestStarted) {
+          throw new ProviderRejected(
+            error instanceof ProviderRejected
+              ? "Conflict error. The agent provider credential changed before Knowledge indexing."
+              : "The agent could not authorize Knowledge indexing.",
           );
         }
         throw new Error(
@@ -135,8 +151,11 @@ class OpenAiCompatibleEmbeddingClient implements IKnowledgeEmbeddingClient {
     }
 
     if (!res.ok) {
+      const rejected = [400, 401, 402, 403, 404, 413, 415, 422, 429].includes(
+        res.status,
+      );
       let body;
-      if (this.verifyResponseIdentity || agentAuthorization) {
+      if (rejected || this.verifyResponseIdentity || agentAuthorization) {
         await res.body?.cancel().catch(() => undefined);
       } else {
         body = await res.text();
@@ -146,9 +165,11 @@ class OpenAiCompatibleEmbeddingClient implements IKnowledgeEmbeddingClient {
       const hint = agentAuthorization
         ? "Check the agent's provider connection and embedding model."
         : this.failureHint;
-      throw new Error(
-        `${this.requestName} failed with status ${res.status}.${details} ${hint}`,
-      );
+      const message = `${this.requestName} failed with status ${res.status}.${details} ${hint}`;
+      if (rejected) {
+        throw new ProviderRejected(message, res.status);
+      }
+      throw new Error(message);
     }
 
     const json = (await res.json().catch((error) => {
@@ -261,7 +282,7 @@ export class OpenAiEmbeddingClient extends OpenAiCompatibleEmbeddingClient {
     options?: IKnowledgeEmbeddingOptions,
   ) {
     if (inputs.length && !this.apiKey) {
-      throw new Error(
+      throw new ProviderRejected(
         "Configuration error. OPEN_AI_API_KEY is required when KNOWLEDGE_EMBEDDING_PROVIDER=openai.",
       );
     }

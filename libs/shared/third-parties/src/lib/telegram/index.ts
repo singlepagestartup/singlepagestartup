@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import { Bot, type Context, type Transformer } from "grammy";
 import { Provider } from "@sps/providers-kv";
-import { DeliveryRateLimit, DeliveryDeferredError } from "@sps/backend-utils";
+import {
+  DeliveryRateLimit,
+  DeliveryDeferredError,
+  DeliveryNotDispatchedError,
+} from "@sps/backend-utils";
 import {
   KV_PROVIDER,
   NOTIFICATION_DELIVERY_WAIT_MS,
@@ -64,20 +68,28 @@ export function telegramDeliveryRateLimit(token: string): Transformer {
     try {
       // Negative IDs are groups/channels. Usernames are treated conservatively.
       const privateChat = /^\d+$/.test(String(chat));
-      await limiter.acquire({
-        key: `${globalKey}:chat:${chat}`,
-        intervalMs: privateChat ? chatInterval : groupInterval,
-        cost,
-        deadline,
-        signal: controller.signal,
-      });
-      await limiter.acquire({
-        key: globalKey,
-        intervalMs: Math.ceil(1000 / rate),
-        cost,
-        deadline,
-        signal: controller.signal,
-      });
+      try {
+        await limiter.acquire({
+          key: `${globalKey}:chat:${chat}`,
+          intervalMs: privateChat ? chatInterval : groupInterval,
+          cost,
+          deadline,
+          signal: controller.signal,
+        });
+        await limiter.acquire({
+          key: globalKey,
+          intervalMs: Math.ceil(1000 / rate),
+          cost,
+          deadline,
+          signal: controller.signal,
+        });
+        controller.signal.throwIfAborted();
+      } catch (error) {
+        if (error instanceof DeliveryDeferredError) {
+          throw error;
+        }
+        throw new DeliveryNotDispatchedError(error);
+      }
       // Paid broadcasts must never be enabled by user-authored templates.
       const response = await previous(
         method,
@@ -86,11 +98,10 @@ export function telegramDeliveryRateLimit(token: string): Transformer {
       );
       if (!response.ok && response.error_code === 429) {
         const seconds = Number(response.parameters?.retry_after ?? 60);
-        const retryAt = await limiter.pause(
+        await limiter.deferAfterRejection(
           globalKey,
           Number.isFinite(seconds) ? seconds * 1000 : 60000,
         );
-        throw new DeliveryDeferredError(retryAt);
       }
       return response;
     } finally {

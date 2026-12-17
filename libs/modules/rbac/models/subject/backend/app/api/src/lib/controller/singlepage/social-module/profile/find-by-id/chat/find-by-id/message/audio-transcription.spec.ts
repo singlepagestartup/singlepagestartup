@@ -72,6 +72,8 @@ import {
   AUDIO_TRANSCRIPTION_ACTION_TYPE,
   AUDIO_TRANSCRIPTION_METADATA_KEY,
 } from "@sps/shared-utils";
+import { OpenAI } from "@sps/shared-third-parties";
+import { APIError } from "openai";
 
 function transcriber() {
   let current: any;
@@ -306,12 +308,12 @@ describe("Given: RBAC audio transcription service", () => {
     const consoleErrorSpy = jest
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
-    mockTranscribeAudio.mockRejectedValueOnce(
-      new Error("Configuration error. OPEN_AI_API_KEY is not set"),
-    );
+    jest.mocked(OpenAI).mockImplementationOnce(() => {
+      throw new Error("Configuration error. OPEN_AI_API_KEY is not set");
+    });
     const service = transcriber();
 
-    await service.prepareAndRun({
+    const props = {
       fileStorageModuleFiles: [
         {
           id: "file-1",
@@ -330,7 +332,8 @@ describe("Given: RBAC audio transcription service", () => {
       } as any,
       socialModuleProfileId: "profile-1",
       socialModuleThreadId: "thread-1",
-    });
+    };
+    await service.prepareAndRun(props);
 
     await flushBackgroundTasks();
 
@@ -348,6 +351,7 @@ describe("Given: RBAC audio transcription service", () => {
             [AUDIO_TRANSCRIPTION_METADATA_KEY]: expect.objectContaining({
               error: {
                 category: "transcription",
+                retryable: true,
               },
               status: "failed",
             }),
@@ -356,8 +360,111 @@ describe("Given: RBAC audio transcription service", () => {
       }),
     );
 
+    const failed = mockMessageUpdate.mock.lastCall![0].data;
+    await service.prepareAndRun({ ...props, socialModuleMessage: failed });
+    await flushBackgroundTasks();
+
+    expect(mockTranscribeAudio).toHaveBeenCalledTimes(1);
+    expect(mockMessageUpdate.mock.lastCall![0].data.description).toBe(
+      "transcribed audio",
+    );
+
     consoleErrorSpy.mockRestore();
   });
+
+  it.each([401, 429])(
+    "resumes from the rejected attachment after OpenAI returns HTTP %s",
+    async (status) => {
+      jest.spyOn(console, "error").mockImplementation(() => undefined);
+      mockTranscribeAudio
+        .mockResolvedValueOnce({ text: "first", metadata: {} })
+        .mockRejectedValueOnce(
+          APIError.generate(status, undefined, "rejected", new Headers()),
+        )
+        .mockResolvedValueOnce({ text: "second", metadata: {} });
+      const service = transcriber();
+      const props = {
+        fileStorageModuleFiles: ["first", "second"].map((id) => ({
+          id,
+          file: `https://files.example.com/${id}.ogg`,
+          mimeType: "audio/ogg",
+          size: 1024,
+        })) as never,
+        rbacModuleSubjectId: "buyer",
+        socialModuleChatId: "chat",
+        socialModuleProfileId: "profile",
+        socialModuleThreadId: "thread",
+        socialModuleMessage: {
+          id: "message",
+          metadata: {},
+          description: "",
+        } as never,
+      };
+
+      await service.prepareAndRun(props);
+      await flushBackgroundTasks();
+      const failed = mockMessageUpdate.mock.lastCall![0].data;
+      await Promise.all([
+        service.prepareAndRun({ ...props, socialModuleMessage: failed }),
+        service.prepareAndRun({ ...props, socialModuleMessage: failed }),
+      ]);
+      await flushBackgroundTasks();
+
+      expect(
+        mockTranscribeAudio.mock.calls.map(([{ file }]) => file.name),
+      ).toEqual(["first.ogg", "second.ogg", "second.ogg"]);
+      expect(mockMessageUpdate.mock.lastCall![0].data.description).toBe(
+        "first\n\nsecond",
+      );
+    },
+  );
+
+  it.each([
+    ["a lost response", new TypeError("connection lost")],
+    ["HTTP 408", APIError.generate(408, undefined, "timeout", new Headers())],
+  ])(
+    "retains an unknown outcome on replay after %s",
+    async (_scenario, failure) => {
+      jest.spyOn(console, "error").mockImplementation(() => undefined);
+      mockTranscribeAudio.mockRejectedValueOnce(failure);
+      const service = transcriber();
+      const props = {
+        fileStorageModuleFiles: [
+          {
+            id: "voice",
+            file: "https://files.example.com/voice.ogg",
+            mimeType: "audio/ogg",
+            size: 1024,
+          },
+        ] as never,
+        rbacModuleSubjectId: "buyer",
+        socialModuleChatId: "chat",
+        socialModuleProfileId: "profile",
+        socialModuleThreadId: "thread",
+        socialModuleMessage: {
+          id: "message",
+          metadata: {},
+          description: "",
+        } as never,
+      };
+
+      await service.prepareAndRun(props);
+      await flushBackgroundTasks();
+      const failed = mockMessageUpdate.mock.lastCall![0].data;
+      await expect(
+        service.prepareAndRun({ ...props, socialModuleMessage: failed }),
+      ).resolves.toMatchObject({
+        metadata: {
+          [AUDIO_TRANSCRIPTION_METADATA_KEY]: {
+            status: "failed",
+            error: { category: "outcome-unknown" },
+          },
+        },
+      });
+
+      expect(mockTranscribeAudio).toHaveBeenCalledTimes(1);
+    },
+  );
   /**
    * BDD Scenario
    * Given: an attached voice note carries no audible speech.

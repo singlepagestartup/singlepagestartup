@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { ProviderRejected } from "@sps/shared-third-parties";
 import {
   createKnowledgeEmbeddingClient,
   IKnowledgeEmbeddingClient,
@@ -263,37 +264,39 @@ export class KnowledgeIndexer {
       return published ? "indexed" : "stale";
     }
 
-    // Keep an interrupted provider call claimed. A timeout does not prove that
-    // the provider stopped before computing the vectors.
+    // A provider timeout can still represent a billed request. Once vectors
+    // arrive, a local rollback is retryable. The conditional update leaves
+    // a committed publication intact if only its acknowledgement was lost.
     let vectors;
     try {
       vectors = await this.embedChunks(chunks);
+      const published = await this.source.publishChunks(
+        sourceId,
+        contentHash,
+        this.indexedChunks(chunks, vectors),
+        claim,
+      );
+      if (published) {
+        return "indexed";
+      }
     } catch (error) {
+      const rejected =
+        error instanceof Error && error.cause instanceof ProviderRejected;
       await this.source.failIndexAttempt(
         sourceId,
         claim.key,
         claim.attemptId,
-        "uncertain",
+        vectors !== undefined || rejected ? "failed" : "uncertain",
       );
       throw error;
     }
-    const inputs = this.indexedChunks(chunks, vectors);
-    const published = await this.source.publishChunks(
+    await this.source.failIndexAttempt(
       sourceId,
-      contentHash,
-      inputs,
-      claim,
+      claim.key,
+      claim.attemptId,
+      "failed",
     );
-    if (!published) {
-      await this.source.failIndexAttempt(
-        sourceId,
-        claim.key,
-        claim.attemptId,
-        "failed",
-      );
-      return "stale";
-    }
-    return "indexed";
+    return "stale";
   }
 
   private async waitForPublication(
@@ -380,12 +383,13 @@ export class KnowledgeIndexer {
       }
       return embeddings;
     } catch (cause) {
-      throw Object.assign(
-        new Error("Knowledge Source indexing is temporarily unavailable.", {
-          cause,
-        }),
-        { status: 503 },
-      );
+      let message = "Knowledge Source indexing is temporarily unavailable.";
+      if (cause instanceof ProviderRejected) {
+        message = cause.status
+          ? `Knowledge embedding request was rejected (HTTP ${cause.status}).`
+          : "Knowledge embedding request could not be authorized.";
+      }
+      throw Object.assign(new Error(message, { cause }), { status: 503 });
     }
   }
 }

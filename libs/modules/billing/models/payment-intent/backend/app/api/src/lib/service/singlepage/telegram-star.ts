@@ -79,8 +79,7 @@ export class Service {
           } catch (error) {
             if (
               error instanceof GrammyError &&
-              error.error_code >= 400 &&
-              error.error_code < 500
+              [400, 401, 403, 404, 429].includes(error.error_code)
             ) {
               throw new ProviderCheckoutRejected(
                 "Telegram rejected invoice creation",

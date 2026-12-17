@@ -303,17 +303,11 @@ it("reuses one order graph when the same purchase request reaches two instances"
   expect(f.services.offers.quote).not.toHaveBeenCalled();
 });
 
-it("keeps the purchase key and recovery state outside ordinary Order reads and writes", async () => {
+it("keeps bank quotes and fulfillment work private in ordinary Order requests", async () => {
   const f = await fixture();
-  const key = randomUUID();
   const privateData = {
-    purchaseKey: key,
-    purchaseAttempt: {
-      requestFingerprint: "forged",
-      cartFingerprint: "forged",
-    },
-    paymentReceiptPending: true,
-    fulfillmentNotificationStatus: "pending",
+    bankQuote: { operationType: "exchange" },
+    fulfillmentWork: { expertArchive: [] },
   };
   const order = await f.services.order.create({ data: privateData });
   const updated = await f.services.order.update({
@@ -326,7 +320,15 @@ it("keeps the purchase key and recovery state outside ordinary Order reads and w
   await expect(
     f.services.order.find({
       params: {
-        filters: { and: [{ column: "purchaseKey", method: "eq", value: key }] },
+        filters: {
+          and: [
+            {
+              column: "bankQuote->>operationType",
+              method: "eq",
+              value: "exchange",
+            },
+          ],
+        },
       },
     }),
   ).rejects.toThrow("Unknown public Order column");

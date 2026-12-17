@@ -679,7 +679,13 @@ export class Service extends CRUDService<Source> {
       ) {
         return { id: previous.id, start: false };
       }
-      if (previous?.status === "failed" && !props.force) {
+      // Only a new request that observed this failure may retry. A concurrent
+      // request that was waiting for the lock belongs to the failed attempt.
+      if (
+        previous?.status === "failed" &&
+        (props.observed?.status !== "failed" ||
+          props.observed.id !== previous.id)
+      ) {
         throw new Error(
           "Conflict error. Knowledge indexing attempt failed. Request reindexing.",
         );

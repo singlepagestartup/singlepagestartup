@@ -29,6 +29,8 @@ import {
   createKnowledgeServices as assembleKnowledgeServices,
   type IKnowledgeCompositionProps,
 } from "./composition";
+import { OpenAiEmbeddingClient } from "./embedding";
+import type { TWorkRequestAuthorization } from "@sps/shared-third-parties";
 import { KnowledgeIndexer } from "./indexer";
 import { Service as KnowledgeService } from "./service";
 import { Service as StartupSourceService } from "@sps/knowledge/models/source/backend/app/api/src/lib/service/startup";
@@ -160,6 +162,177 @@ it("publishes learned text with its index or rolls back and leaves the previous 
     indexedContentHash: created.indexedContentHash,
   });
   expect(await search()).toEqual(original);
+});
+
+function embeddingFetch() {
+  return Object.assign(jest.fn(), { preconnect: jest.fn() });
+}
+
+function embeddingService(
+  apiKey: TWorkRequestAuthorization,
+  fetcher: typeof fetch,
+) {
+  return new KnowledgeService({
+    source: createKnowledgeServices({ processing: false }).source,
+    embeddingClient: new OpenAiEmbeddingClient({
+      baseUrl: "https://embeddings.test/v1",
+      model: "text-embedding-3-large",
+      apiKey,
+      fetcher,
+    }),
+  });
+}
+
+it.each([401, 429, "missing key", "authorization revoked"] as const)(
+  "indexes the same Source after correcting an embedding rejection (%s)",
+  async (failure) => {
+    const current = await source("Retry rejected embedding");
+    const fetcher = embeddingFetch();
+    if (typeof failure === "number") {
+      fetcher.mockResolvedValueOnce(
+        new Response("private response", { status: failure }),
+      );
+    }
+    let key: TWorkRequestAuthorization = "first-key";
+    if (failure === "missing key") {
+      key = "";
+    } else if (failure === "authorization revoked") {
+      key = async () => {
+        throw new Error("private connection details");
+      };
+    }
+    const index = (service: KnowledgeService) =>
+      failure === "missing key"
+        ? service.indexAuthorizedSource({ sourceId: current.id })
+        : service.reindexSource(current.id);
+    await expect(index(embeddingService(key, fetcher))).rejects.toMatchObject({
+      status: 503,
+      message:
+        typeof failure === "number"
+          ? `Knowledge embedding request was rejected (HTTP ${failure}).`
+          : "Knowledge embedding request could not be authorized.",
+    });
+    expect(fetcher).toHaveBeenCalledTimes(typeof failure === "number" ? 1 : 0);
+    expect(
+      Object.values(await repository.indexAttempts(current.id)),
+    ).toMatchObject([{ status: "failed" }]);
+
+    fetcher.mockResolvedValueOnce(
+      Response.json({
+        model: "text-embedding-3-large",
+        data: [{ index: 0, embedding: vector }],
+      }),
+    );
+    await expect(
+      index(embeddingService("valid-key", fetcher)),
+    ).resolves.toMatchObject({ indexed: 1 });
+    expect(await repository.findSourceById(current.id)).toMatchObject({
+      indexedContentHash: current.contentHash,
+    });
+    expect(
+      Object.values(await repository.indexAttempts(current.id)),
+    ).toMatchObject([{ status: "published", sequence: 2 }]);
+  },
+);
+
+it.each(["rollback", "committed"])(
+  "resolves an indexing attempt after a publication error (%s)",
+  async (outcome) => {
+    const current = await source("Publication recovery");
+    const fetcher = embeddingFetch();
+    fetcher.mockImplementation(async () =>
+      Response.json({
+        model: "text-embedding-3-large",
+        data: [{ index: 0, embedding: vector }],
+      }),
+    );
+    const service = embeddingService("valid-key", fetcher);
+    const publish = service.source.publishChunks.bind(service.source);
+    jest
+      .spyOn(service.source, "publishChunks")
+      .mockImplementationOnce(async (id, hash, chunks, claim) => {
+        if (outcome === "rollback") {
+          return publish(id, hash, [{ ...chunks[0], embedding: [1] }], claim);
+        }
+        await publish(id, hash, chunks, claim);
+        throw new Error("Lost publication acknowledgment");
+      });
+    await expect(service.reindexSource(current.id)).rejects.toThrow();
+    const committed = outcome === "committed";
+    expect(
+      Object.values(await repository.indexAttempts(current.id)),
+    ).toMatchObject([{ status: committed ? "published" : "failed" }]);
+    await expect(
+      embeddingService("valid-key", fetcher).indexAuthorizedSource({
+        sourceId: current.id,
+      }),
+    ).resolves.toMatchObject({ indexed: committed ? 0 : 1 });
+    expect(fetcher).toHaveBeenCalledTimes(committed ? 1 : 2);
+    expect(await repository.findSourceById(current.id)).toMatchObject({
+      indexedContentHash: current.contentHash,
+    });
+  },
+);
+
+it.each(["disconnect", 408, 503, "invalid response"] as const)(
+  "blocks a second provider call when the embedding outcome is unknown (%s)",
+  async (failure) => {
+    const current = await source("Unconfirmed embedding");
+    const fetcher = embeddingFetch();
+    if (failure === "disconnect") {
+      fetcher.mockRejectedValueOnce(new Error("connection lost after sending"));
+    } else {
+      fetcher.mockResolvedValueOnce(
+        new Response("invalid", {
+          status: typeof failure === "number" ? failure : 200,
+        }),
+      );
+    }
+    await expect(
+      embeddingService("first-key", fetcher).reindexSource(current.id),
+    ).rejects.toMatchObject({ status: 503 });
+    await expect(
+      embeddingService("new-key", fetcher).reindexSource(current.id),
+    ).rejects.toMatchObject({
+      status: 503,
+      message: expect.stringContaining("outcome is unknown"),
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("does not resend a rejected request from a worker that read the Source before the failure", async () => {
+  const current = await source("Concurrent embedding rejection");
+  const fetcher = embeddingFetch();
+  fetcher.mockResolvedValueOnce(new Response(null, { status: 429 }));
+  const first = embeddingService("first-key", fetcher);
+  const second = embeddingService("first-key", fetcher);
+  const claim = second.source.claimIndex.bind(second.source);
+  jest
+    .spyOn(second.source, "claimIndex")
+    .mockImplementationOnce(async (props) => {
+      await expect(first.reindexSource(current.id)).rejects.toMatchObject({
+        status: 503,
+      });
+      return claim(props);
+    });
+  await expect(second.reindexSource(current.id)).rejects.toThrow(
+    "indexing attempt failed",
+  );
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a provider's 401 separate from the caller's search authorization", async () => {
+  const fetcher = embeddingFetch();
+  fetcher.mockResolvedValueOnce(
+    new Response("private response", { status: 401 }),
+  );
+  await expect(
+    embeddingService("wrong-key", fetcher).search({ query: "search" }),
+  ).rejects.toMatchObject({
+    status: 503,
+    cause: expect.objectContaining({ status: 401 }),
+  });
 });
 
 it("shares one indexing computation across independent Source services and permits a later explicit reindex", async () => {
@@ -887,11 +1060,22 @@ describe("Knowledge Source transactions", () => {
     });
     sourceIds.push(personal.id);
     const embeddingIndex = "openai:text-embedding-3-large:768:v1";
+    // Keep both candidates equally close without tying with earlier tests
+    // that published the same model and vector into the global top ten.
+    const scopeVector = [...vector].reverse();
     await repository.publishChunks(shared.id, shared.contentHash, [
-      { ...chunk("Shared verified fact"), metadata: { embeddingIndex } },
+      {
+        ...chunk("Shared verified fact"),
+        embedding: scopeVector,
+        metadata: { embeddingIndex },
+      },
     ]);
     await repository.publishChunks(personal.id, personal.contentHash, [
-      { ...chunk("Personal verified fact"), metadata: { embeddingIndex } },
+      {
+        ...chunk("Personal verified fact"),
+        embedding: scopeVector,
+        metadata: { embeddingIndex },
+      },
       { ...chunk("Old unknown vector"), chunkIndex: 1 },
       {
         ...chunk("Previous OpenAI model"),
@@ -900,7 +1084,7 @@ describe("Knowledge Source transactions", () => {
       },
     ]);
 
-    const query = { embedding: vector, embeddingIndex, topK: 10 };
+    const query = { embedding: scopeVector, embeddingIndex, topK: 10 };
     const global = await repository.searchChunks(query);
     expect(global.map(({ sourceId }) => sourceId)).toContain(shared.id);
     expect(global.map(({ sourceId }) => sourceId)).not.toContain(personal.id);
@@ -944,7 +1128,7 @@ describe("Knowledge Source transactions", () => {
       }),
     ]);
     const legacy = await repository.searchChunks({
-      embedding: vector,
+      embedding: scopeVector,
       topK: 10,
       sourceIds: [shared.id],
     });

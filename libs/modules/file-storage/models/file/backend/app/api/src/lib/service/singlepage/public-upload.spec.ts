@@ -1,4 +1,7 @@
-jest.mock("@sps/providers-file-storage", () => ({ Provider: jest.fn() }));
+jest.mock("@sps/providers-file-storage", () => ({
+  Provider: jest.fn(),
+  UploadRejected: class extends Error {},
+}));
 jest.mock("@sps/backend-utils", () => ({
   ...jest.requireActual("@sps/backend-utils"),
   logger: { error: jest.fn() },
@@ -43,11 +46,12 @@ function fixture() {
     reserve: jest.fn().mockResolvedValue([]),
     removeCompleted: jest.fn(),
   };
+  const connect = jest.fn().mockResolvedValue(undefined);
   const uploadFile = jest.fn(async ({ file }) => `${folder}/${file.name}`);
   const deleteFile = jest.fn().mockResolvedValue(undefined);
   jest
     .mocked(Provider)
-    .mockImplementation(() => ({ uploadFile, deleteFile }) as never);
+    .mockImplementation(() => ({ connect, uploadFile, deleteFile }) as never);
   const files = new Map<string, { id: string; file: string; slug?: string }>();
   const file = {
     isProtectedPublicReceipt: jest.fn().mockResolvedValue(false),

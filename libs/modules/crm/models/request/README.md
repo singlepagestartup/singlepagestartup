@@ -42,16 +42,20 @@ transaction. The shared dispatcher invalidates registered reads and bridges
 legacy subscribers. Submissions require no publisher registration in the API
 host. Notification delivery remains outside the database transaction.
 
-Notification configuration is checked before the first save; delivery starts
-after commit. The response includes `submissionResult.saved`, `requestId`,
-`formId`, `notificationStatus` and `replayed`. Status is `sent`, `failed` or
-`queued`. A nonempty notification result is `sent` only when every Notification
-record has status `sent`. Error records make the receipt `failed`; pending or
-unknown statuses keep it `queued`. Failure takes precedence across recipients.
-`queued` includes an interrupted delivery/status-write whose result is
-unknown. Every returned receipt refers to a saved Request. Retrying a saved
-submission does not send its notifications again. Failed or interrupted delivery
-requires explicit follow-up rather than automatic resubmission.
+The response includes `submissionResult.saved`, `requestId`, `formId`,
+`notificationStatus` and `replayed`. The status records the outcome at
+submission time. A missing contact for one channel is skipped. When no
+delivery is possible or any scheduling attempt fails, the receipt reports
+`failed`. Pending notifications report `queued`, and `sent` requires all
+scheduled notifications to have been sent. The Request keeps a temporary
+`notificationRetry` record in its payload until scheduling finishes. The record
+contains hashes of completed recipient and template pairs and their combined
+status. The jobs and this record commit together. If that write fails, the
+Request survives and its receipt reports `failed`.
+
+Retrying the same submission resumes unfinished scheduling under the submission
+lock. Notification owns subsequent provider retries. See [Subject CRM submissions](../../../rbac/models/subject/README.md#crm-submissions)
+for recipient selection and delivery configuration.
 
 Submission creation and linking belong to [Form](../form/README.md#submission-transaction).
 Request exposes transaction-scoped operations that preserve startup overrides;

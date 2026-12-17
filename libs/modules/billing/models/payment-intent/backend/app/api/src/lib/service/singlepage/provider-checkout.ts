@@ -2,19 +2,78 @@ import type { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
 import { parseExactMonetaryAmount } from "@sps/backend-utils";
 import type { Service as Payments } from "./index";
 
-export class ProviderCheckoutRejected extends Error {}
+export class ProviderCheckoutRejected extends Error {
+  readonly status = 503;
+
+  static checkResponse(provider: string, { status }: Response) {
+    if ([401, 403, 429].includes(status)) {
+      throw new ProviderCheckoutRejected(
+        `${provider} rejected invoice creation (HTTP ${status})`,
+      );
+    }
+  }
+}
 
 type InvoiceTerms = Pick<IInvoice, "provider" | "amount" | "status"> &
   Partial<Pick<IInvoice, "successUrl" | "cancelUrl">>;
 type ProviderResult = Partial<Pick<IInvoice, "providerId" | "paymentUrl">>;
 
+interface ICheckoutIntent {
+  id: string;
+  checkoutDispatchStartedAt?: Date | null;
+}
+
 export class ProviderCheckout {
   constructor(private readonly payments: Payments) {}
 
-  async open(intent: { id: string }, terms: InvoiceTerms) {
-    return this.payments.repository.withPaymentIntentLock(
-      intent.id,
-      async () => {
+  async prepare<T>(
+    intent: ICheckoutIntent,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await operation();
+    } catch (error) {
+      if (intent.checkoutDispatchStartedAt) {
+        const released = await this.payments.repository.withPaymentIntentLock(
+          intent.id,
+          async () => {
+            const current = await this.payments.findById({ id: intent.id });
+            if (
+              current?.checkoutDispatchStartedAt?.getTime() !==
+              intent.checkoutDispatchStartedAt?.getTime()
+            ) {
+              return;
+            }
+            const links =
+              await this.payments.module.paymentIntentsToInvoices.find({
+                params: {
+                  filters: {
+                    and: [
+                      {
+                        column: "paymentIntentId",
+                        method: "eq",
+                        value: intent.id,
+                      },
+                    ],
+                  },
+                },
+              });
+            if (!links.length) {
+              return this.payments.releaseCheckoutDispatchClaim(intent.id);
+            }
+          },
+        );
+        if (released && error instanceof Error) {
+          throw new ProviderCheckoutRejected(error.message, { cause: error });
+        }
+      }
+      throw error;
+    }
+  }
+
+  async open(intent: ICheckoutIntent, terms: InvoiceTerms) {
+    const prepareInvoice = () =>
+      this.payments.repository.withPaymentIntentLock(intent.id, async () => {
         const current = await this.payments.findById({ id: intent.id });
         if (!current || ["failed", "canceled"].includes(current.status)) {
           throw new Error("Conflict error. The payment attempt is closed");
@@ -63,8 +122,8 @@ export class ProviderCheckout {
           data: { paymentIntentId: current.id, invoiceId: saved.id },
         });
         return { invoice: saved, send: true };
-      },
-    );
+      });
+    return this.prepare(intent, prepareInvoice);
   }
 
   async reject(intentId: string, invoiceId: string, provider: string) {
@@ -97,6 +156,9 @@ export class ProviderCheckout {
           !["open", "draft"].includes(current.status)
         )
           return;
+        const canRetry =
+          intent.checkoutDispatchState === "dispatching" &&
+          intent.status === "requires_payment_method";
         if (current.variant === "service-result") {
           const reopened = await invoice.reopenServiceInvoice(
             invoiceId,
@@ -108,17 +170,24 @@ export class ProviderCheckout {
               "Conflict error. The issued service invoice changed",
             );
           await paymentIntentsToInvoices.delete({ id: links[0].id });
+        } else if (canRetry) {
+          await paymentIntentsToInvoices.delete({ id: links[0].id });
+          await invoice.delete({ id: current.id });
         } else {
           await invoice.update({ id: current.id, data: { status: "failed" } });
         }
-        await this.payments.failUnpaidIntent(intent.id, intent.status, true);
+        if (canRetry) {
+          await this.payments.releaseCheckoutDispatchClaim(intent.id);
+        } else {
+          await this.payments.failUnpaidIntent(intent.id, intent.status, true);
+        }
         return;
       },
     );
   }
 
   async run(
-    intent: { id: string },
+    intent: ICheckoutIntent,
     terms: InvoiceTerms & { provider: string },
     send: (invoice: IInvoice) => Promise<ProviderResult>,
   ) {

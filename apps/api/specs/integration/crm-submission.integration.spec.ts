@@ -1,10 +1,11 @@
 /**
  * Given a form, a guest and an account with their own access tokens
  * When a visitor retries a submission or changes the claimed author
- * Then the JWT owner keeps one receipt and another visitor cannot replay it.
+ * Then each author keeps one Request, and a failed email job does not undo Telegram delivery.
  */
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
+import { sql } from "drizzle-orm";
 import { signJwt } from "@sps/backend-utils";
 import { bootstrap as bootstrapForm } from "@sps/crm/models/form/backend/app/api/src/lib/bootstrap";
 import type { IRequestSubmission } from "@sps/crm/models/request/sdk/model";
@@ -47,6 +48,18 @@ it("accepts a guest JWT only for its own Subject and scopes CRM retries to that 
       await crm.formsToSteps.create({
         data: { formId: form.id, stepId: step.id },
       });
+      const input = await crm.input.create({
+        data: {
+          variant: "text-default",
+          type: "text",
+          title: { en: "Question" },
+          isRequired: true,
+        },
+      });
+      await crm.stepsToInputs.create({
+        data: { stepId: step.id, inputId: input.id },
+      });
+      const answer = { id: input.id, string: "Please contact me." };
       const visitor = async (email?: string) => {
         const { id } = await subject.create({ data: {} });
         if (email) {
@@ -64,14 +77,17 @@ it("accepts a guest JWT only for its own Subject and scopes CRM retries to that 
         return { id, jwt };
       };
       const first = await visitor();
-      const other = await visitor(`${randomUUID()}@example.test`);
+      const outsider = `${randomUUID()}@example.test`;
+      const other = await visitor(outsider);
       const submissionId = randomUUID();
       const route = (id: string) =>
         `/api/rbac/subjects/${id}/crm-module/form/${form.id}/request`;
       const submit = (
         path: string,
         jwt?: string,
-        steps: IRequestSubmission["steps"] = [{ id: step.id, inputs: [] }],
+        steps: IRequestSubmission["steps"] = [
+          { id: step.id, inputs: [answer] },
+        ],
       ) => {
         const body = new FormData();
         body.set(
@@ -96,7 +112,34 @@ it("accepts a guest JWT only for its own Subject and scopes CRM retries to that 
             },
           },
         });
-      const notify = jest.spyOn(subject, "notify").mockResolvedValue(null);
+      const { module: rbac } = subject;
+      const { notification, broadcast } = subject.modules;
+      const where = (column: string, value: string) => ({
+        params: {
+          filters: { and: [{ column, method: "eq" as const, value }] },
+        },
+      });
+      const [role] = await rbac.role.find(where("slug", "admin"));
+      const adminEmail = `${randomUUID()}@example.test`;
+      const chatId = `-100${Date.now()}`;
+      const userId = String(Date.now());
+      const emailAdmin = await visitor(adminEmail);
+      const telegramAdmin = await visitor();
+      for (const account of [chatId, userId]) {
+        const telegram = await rbac.identity.create({
+          data: { provider: "telegram", account },
+        });
+        await rbac.subjectsToIdentities.create({
+          data: { subjectId: telegramAdmin.id, identityId: telegram.id },
+        });
+      }
+      for (const recipient of [emailAdmin, telegramAdmin, await visitor()]) {
+        await rbac.subjectsToRoles.create({
+          data: { subjectId: recipient.id, roleId: role.id },
+        });
+      }
+      const deliveries = (receiver: string) =>
+        notification.notification.find(where("reciever", receiver));
       const canPost = (path: string) =>
         subject.isAuthorized({
           permission: { type: "HTTP", method: "POST", route: path },
@@ -114,7 +157,8 @@ it("accepts a guest JWT only for its own Subject and scopes CRM retries to that 
       expect((await submit(route(first.id))).status).toBe(400);
       expect((await submit(route(first.id), other.jwt)).status).toBe(401);
       expect(await links()).toHaveLength(0);
-      expect(notify).not.toHaveBeenCalled();
+      expect(await deliveries(adminEmail)).toHaveLength(0);
+      expect(await deliveries(chatId)).toHaveLength(0);
 
       const receipt = async ({ id, jwt }: typeof first) => {
         const response = await submit(route(id), jwt);
@@ -131,20 +175,112 @@ it("accepts a guest JWT only for its own Subject and scopes CRM retries to that 
           payload: { subjectId: first.id, formId: form.id, submissionId },
         },
       );
-      const queued = notify.mock.calls.length;
-      expect(queued).toBeGreaterThan(0);
+      expect(saved).toMatchObject({ notificationStatus: "queued" });
+      const [channel] = await broadcast.channel.find(
+        where("slug", "notification-delivery"),
+      );
+      const [topic] = await notification.topic.find(
+        where("slug", "information"),
+      );
+      for (const [receiver, variant] of [
+        [adminEmail, "generate-email-crm-form-request-created-admin"],
+        [chatId, "generate-telegram-crm-form-request-created-admin"],
+        [userId, "generate-telegram-crm-form-request-created-admin"],
+      ]) {
+        const rows = await deliveries(receiver);
+        expect(rows).toHaveLength(1);
+        const [row] = rows;
+        expect(row).toMatchObject({
+          status: "new",
+          data: {
+            crm: {
+              form: {
+                id: form.id,
+                steps: [
+                  {
+                    id: step.id,
+                    inputs: [{ ...answer, title: { en: "Question" } }],
+                  },
+                ],
+              },
+            },
+            rbac: { subject: { id: first.id } },
+          },
+        });
+        const [link] = await notification.notificationsToTemplates.find(
+          where("notificationId", row.id),
+        );
+        expect(
+          await notification.template.findById({ id: link.templateId }),
+        ).toMatchObject({ variant });
+        expect(
+          await notification.topicsToNotifications.find(
+            where("notificationId", row.id),
+          ),
+        ).toMatchObject([{ topicId: topic.id }]);
+        expect(
+          await broadcast.channel.queue.states(channel.id, [row.id]),
+        ).toHaveLength(1);
+      }
+      expect(await deliveries(outsider)).toHaveLength(0);
       expect(await receipt(first)).toMatchObject({
         requestId: saved.requestId,
         replayed: true,
       });
       expect((await submit(route(first.id), first.jwt, [])).status).toBe(409);
-      expect(notify).toHaveBeenCalledTimes(queued);
+      expect(await deliveries(adminEmail)).toHaveLength(1);
+      expect(await deliveries(chatId)).toHaveLength(1);
+      // Abort the SQL statement after the actual email job has been written.
+      // Only that savepoint should roll back, including its delivery job.
+      const notify = subject.notify.bind(subject);
+      let failedId: string | undefined;
+      const failEmail = jest
+        .spyOn(subject, "notify")
+        .mockImplementation(async (props) => {
+          const result = await notify(props);
+          const email = result?.notificationService.notifications.find(
+            (row) => row.reciever === adminEmail,
+          );
+          if (email) {
+            failedId = email.id;
+            await subject.repository.db.execute(sql`select 1 / 0`);
+          }
+          return result;
+        });
       const separate = await receipt(other);
+      failEmail.mockRestore();
+      expect(separate).toMatchObject({
+        saved: true,
+        notificationStatus: "failed",
+        replayed: false,
+      });
+      if (!failedId) {
+        throw new Error("The email job was never scheduled");
+      }
+      expect(
+        await broadcast.channel.queue.states(channel.id, [failedId]),
+      ).toHaveLength(0);
+      expect(await receipt(other)).toMatchObject({
+        ...separate,
+        notificationStatus: "queued",
+        replayed: true,
+      });
+      expect(
+        await broadcast.channel.queue.states(channel.id, [failedId]),
+      ).toHaveLength(1);
+      await receipt(other);
+      expect(await deliveries(adminEmail)).toHaveLength(2);
+      expect(await deliveries(chatId)).toHaveLength(2);
       expect(separate.requestId).not.toBe(saved.requestId);
       expect(
         await crm.request.findById({ id: separate.requestId }),
       ).toMatchObject({
-        payload: { subjectId: other.id, formId: form.id, submissionId },
+        payload: {
+          subjectId: other.id,
+          formId: form.id,
+          submissionId,
+          notificationStatus: "queued",
+        },
       });
       expect(await links()).toHaveLength(2);
       throw rollback;

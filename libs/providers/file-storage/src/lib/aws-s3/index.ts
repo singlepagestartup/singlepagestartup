@@ -4,7 +4,7 @@ import {
   GetObjectCommand,
   DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
-import { IProvider } from "../interface";
+import { IProvider, UploadRejected } from "../interface";
 import * as stream from "stream";
 import { promisify } from "util";
 import { logger } from "@sps/backend-utils";
@@ -73,6 +73,14 @@ export class Provider implements IProvider {
     } catch (error) {
       if (error instanceof Error && error.name === "PreconditionFailed") {
         throw error;
+      }
+      const status = (error as { $metadata?: { httpStatusCode?: number } })
+        ?.$metadata?.httpStatusCode;
+      if (
+        (status && [400, 401, 403, 404, 413, 429].includes(status)) ||
+        (error instanceof Error && error.name === "CredentialsProviderError")
+      ) {
+        throw new UploadRejected("S3 rejected the file upload");
       }
       logger.error("Error uploading to S3:", error);
       throw new Error("Validation error. Failed to upload file to S3");

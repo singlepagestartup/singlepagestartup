@@ -87,18 +87,6 @@ export class Service {
       );
     }
 
-    // Claimed before any token is signed, so a lost race cannot end with two
-    // sessions issued for one code.
-    const consumedExchange = await consumeOauthAction({
-      id: oauthExchangeAction.id,
-      payload,
-      secretKey: RBAC_SECRET_KEY,
-    });
-
-    if (!consumedExchange) {
-      throw new Error("Authentication error. OAuth exchange code is consumed");
-    }
-
     const subject = await rbacSubjectApi.findById({
       id: payload.oauth.subjectId,
       options: {
@@ -111,6 +99,18 @@ export class Service {
 
     if (!subject) {
       throw new Error("Not Found error. OAuth subject not found");
+    }
+
+    // Claimed before any token is signed, so a lost race cannot end with two
+    // sessions issued for one code.
+    const consumedExchange = await consumeOauthAction({
+      id: oauthExchangeAction.id,
+      payload,
+      secretKey: RBAC_SECRET_KEY,
+    });
+
+    if (!consumedExchange) {
+      throw new Error("Authentication error. OAuth exchange code is consumed");
     }
 
     const jwtToken = await signJwt(

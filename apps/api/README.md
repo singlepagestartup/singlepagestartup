@@ -109,17 +109,10 @@ from an RBAC test would make RBAC depend on middleware that already uses
 RBAC. Run `npm run check:module-dependencies` to see project cycles and the
 separate module ownership findings.
 
-## Upgrading purchase recovery
+## Purchase retries and cleanup
 
-Stop API writers and background workers before running `npx nx run api:db:migrate`.
-On installations that ran Order migration `0010`, the upgrade applies Action
-`0010`, transfers saved purchase attempts to their owners and queues pending
-documents and notifications before Order `0011` drops the four old columns.
-The transfer runs in one transaction. If an order has no unambiguous owner or
-invalid purchase data, correct the affected records and rerun the command.
-The standalone Order migration refuses to drop untransferred work.
-Restart the API and scheduled workers together. Keep
-`rbac-module-subjects-check` enabled for retries and cleanup.
+Run `npx nx run api:db:migrate` and enable `rbac-module-subjects-check` to
+retry pending receipts and notifications and remove expired Actions.
 
 ## Testing retries across API processes
 
@@ -146,6 +139,14 @@ subjects, products and invoices. They check simultaneous purchases and cart
 changes, duplicate payment confirmations, Telegram event identity and single
 use of OAuth state and exchange codes. Telegram input starts at the application
 boundary. The payment callback uses a local fixture.
+
+To include the Knowledge recovery scenarios, start both API processes with
+`KNOWLEDGE_EMBEDDING_PROVIDER=llm` and `LLM_SERVICE_URL=http://127.0.0.1:18765`.
+Leave that loopback port free and set `SCENARIO_KNOWLEDGE_LLM_PORT=18765`
+on the test command. The scenario starts its own gateway and verifies that
+both APIs point to it before indexing any document. It checks recovery from
+HTTP 401 and 429 on the second API and counts provider calls after a lost
+response.
 
 ## Creating an administrator
 

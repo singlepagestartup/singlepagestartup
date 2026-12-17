@@ -1,6 +1,15 @@
 import { BLOB_READ_WRITE_TOKEN } from "@sps/shared-utils";
-import { IProvider } from "../interface";
-import { del, list, put } from "@vercel/blob";
+import { IProvider, UploadRejected } from "../interface";
+import {
+  BlobAccessError,
+  BlobClientTokenExpiredError,
+  BlobServiceRateLimited,
+  BlobStoreNotFoundError,
+  BlobStoreSuspendedError,
+  del,
+  list,
+  put,
+} from "@vercel/blob";
 
 export class Provider implements IProvider {
   folder: string;
@@ -44,18 +53,31 @@ export class Provider implements IProvider {
 
     const fileName = props.options?.fileName ?? crypto.randomUUID();
 
-    const result = await this.client.put(
-      `${this.folder}/${fileName}.${extension}`,
-      props.file,
-      {
-        access: "public",
-        addRandomSuffix: false,
-        allowOverwrite: false,
-        multipart: props.options?.multipart || false,
-      },
-    );
+    try {
+      const result = await this.client.put(
+        `${this.folder}/${fileName}.${extension}`,
+        props.file,
+        {
+          access: "public",
+          addRandomSuffix: false,
+          allowOverwrite: false,
+          multipart: props.options?.multipart || false,
+        },
+      );
 
-    return result.url;
+      return result.url;
+    } catch (error) {
+      if (
+        error instanceof BlobAccessError ||
+        error instanceof BlobClientTokenExpiredError ||
+        error instanceof BlobServiceRateLimited ||
+        error instanceof BlobStoreNotFoundError ||
+        error instanceof BlobStoreSuspendedError
+      ) {
+        throw new UploadRejected("Blob storage rejected the file upload");
+      }
+      throw error;
+    }
   }
 
   async getFile(props: { name: string }): Promise<Buffer | Blob | null> {

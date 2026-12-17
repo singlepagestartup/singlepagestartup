@@ -52,12 +52,15 @@ export class Service {
       OPEN_AI_TRANSCRIPTION_MODEL ||
       AUDIO_TRANSCRIPTION_DEFAULT_MODEL;
 
-    const response = await this.client.audio.transcriptions.create({
-      file: props.file,
-      language: props.language,
-      model,
-      prompt: props.prompt,
-    });
+    const response = await this.client.audio.transcriptions.create(
+      {
+        file: props.file,
+        language: props.language,
+        model,
+        prompt: props.prompt,
+      },
+      { maxRetries: 0 },
+    );
 
     const text = response.text.trim();
 

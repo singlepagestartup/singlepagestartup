@@ -260,7 +260,12 @@ invoices. See [Subject checkout](../../../rbac/models/subject/README.md#ecommerc
 for the retry window.
 
 The private Broadcast channel `ecommerce-order-payment-effects` stores the Order
-ID and the task kind. A notification task also carries the accepted status.
+ID and the task kind. A notification task also carries the accepted status
+and a digest for each recipient and template that Subject has processed.
+Each checkpoint and its Notification jobs commit in one transaction under
+the current Broadcast lease. If the lease expires, the next worker skips
+completed recipients. A failed recipient stays eligible for retry while
+the others continue. Notification tracks provider delivery separately.
 The global Subject check removes up to 100 completed tasks older than seven
 days per run. A failed render leaves the task available for retry. This queue
 handles the SPS document and attachments. PayKeeper still builds its fiscal

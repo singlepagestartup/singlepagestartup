@@ -15,7 +15,10 @@ import {
 } from "@sps/shared-utils";
 
 import { Provider } from "@sps/providers-kv";
-import { DeliveryRateLimit, DeliveryDeferredError } from "@sps/backend-utils";
+import {
+  DeliveryRateLimit,
+  DeliveryNotDispatchedError,
+} from "@sps/backend-utils";
 
 interface IQuota {
   version: string;
@@ -129,48 +132,50 @@ export class Service {
       "",
     ].join("\r\n");
 
-    try {
-      const command = new SendRawEmailCommand({
-        RawMessage: {
-          Data: Buffer.from(rawMessage),
-        },
-      });
+    const command = new SendRawEmailCommand({
+      RawMessage: { Data: Buffer.from(rawMessage) },
+    });
 
-      await limiter.acquire({
-        key,
-        intervalMs: Math.ceil(1000 / quota.rate),
-        deadline: Date.now() + NOTIFICATION_DELIVERY_WAIT_MS,
-        signal,
-        allowance: {
-          version: quota.version,
-          remaining: quota.remaining,
-          resetAt: quota.resetAt,
-        },
-      });
+    await limiter.acquire({
+      key,
+      intervalMs: Math.ceil(1000 / quota.rate),
+      deadline: Date.now() + NOTIFICATION_DELIVERY_WAIT_MS,
+      signal,
+      allowance: {
+        version: quota.version,
+        remaining: quota.remaining,
+        resetAt: quota.resetAt,
+      },
+    });
 
-      const send = () =>
-        this.client.send(command, {
+    const send = async () => {
+      if (signal.aborted) {
+        throw new DeliveryNotDispatchedError(signal.reason);
+      }
+      try {
+        const result = await this.client.send(command, {
           abortSignal: signal,
         });
-      if (props.deliver) {
-        return await props.deliver(send);
+        return result;
+      } catch (error: unknown) {
+        if (
+          error instanceof Error &&
+          (error.name === "Throttling" ||
+            error.name === "ThrottlingException" ||
+            ("$metadata" in error &&
+              (error.$metadata as { httpStatusCode?: number } | undefined)
+                ?.httpStatusCode === 429))
+        ) {
+          const daily = error.message.includes("Daily message quota exceeded");
+          await limiter.deferAfterRejection(key, daily ? 900000 : 60000);
+        }
+        throw error;
       }
-      const result = await send();
-      return result;
-    } catch (error: any) {
-      if (
-        error?.name === "Throttling" ||
-        error?.name === "ThrottlingException" ||
-        error?.$metadata?.httpStatusCode === 429
-      ) {
-        const daily = String(error.message).includes(
-          "Daily message quota exceeded",
-        );
-        const retryAt = await limiter.pause(key, daily ? 900000 : 60000);
-        throw new DeliveryDeferredError(retryAt);
-      }
-      throw error;
+    };
+    if (props.deliver) {
+      return props.deliver(send);
     }
+    return send();
   }
 
   private async quota(

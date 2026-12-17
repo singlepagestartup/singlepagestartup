@@ -74,7 +74,7 @@ function canRetryCheckout(cause: unknown) {
     (cause instanceof Error &&
       "status" in cause &&
       typeof cause.status === "number" &&
-      ([408, 502, 503, 504].includes(cause.status) ||
+      ([408, 429, 500, 502, 503, 504].includes(cause.status) ||
         (cause.status === 409 &&
           /provider outcome is unknown|already in progress or its outcome is unknown/i.test(
             cause.message,

@@ -318,9 +318,35 @@ it("stores one private signal with the message and resumes it only after the SDK
             data: {
               description: "",
               metadata: {
-                [AUDIO_TRANSCRIPTION_METADATA_KEY]: { status: "processing" },
+                [AUDIO_TRANSCRIPTION_METADATA_KEY]: {
+                  status: "failed",
+                  confirmedParts: [{ text: "forged transcript" }],
+                },
               },
             },
+          });
+          expect(
+            voice.metadata?.[AUDIO_TRANSCRIPTION_METADATA_KEY],
+          ).toBeUndefined();
+          await social.message.updateMetadataIfCurrent({
+            before: voice,
+            namespace: AUDIO_TRANSCRIPTION_METADATA_KEY,
+            value: { status: "processing" },
+          });
+          const edited = await social.message.update({
+            id: voice.id,
+            data: {
+              metadata: {
+                [AUDIO_TRANSCRIPTION_METADATA_KEY]: {
+                  confirmedParts: [{ text: "another forged transcript" }],
+                },
+                label: "retained",
+              },
+            },
+          });
+          expect(edited?.metadata).toEqual({
+            [AUDIO_TRANSCRIPTION_METADATA_KEY]: { status: "processing" },
+            label: "retained",
           });
           await social.chatsToMessages.create({
             data: { chatId: commandChat.id, messageId: voice.id },
@@ -338,9 +364,23 @@ it("stores one private signal with the message and resumes it only after the SDK
             startedAt: null,
             finishedAt: expect.any(Date),
           });
+          const rejected = await social.message.updateMetadataIfCurrent({
+            before: edited!,
+            namespace: AUDIO_TRANSCRIPTION_METADATA_KEY,
+            value: { status: "failed", error: { retryable: true } },
+          });
+          await delivery["consume"](voice.id);
+          const [parkedAfterRejection] = await channels.queue.states(
+            channel.id,
+            [voice.id],
+          );
+          expect(parkedAfterRejection).toMatchObject({
+            startedAt: null,
+            finishedAt: expect.any(Date),
+          });
           const complete = () =>
             social.message.updateMetadataIfCurrent({
-              before: voice,
+              before: rejected!,
               namespace: AUDIO_TRANSCRIPTION_METADATA_KEY,
               description: "/help",
               value: {

@@ -133,6 +133,10 @@ export class Service {
       return this.errorResult("oauth_state_expired", redirectPath);
     }
 
+    if (!RBAC_OAUTH_GOOGLE_CLIENT_ID || !RBAC_OAUTH_GOOGLE_CLIENT_SECRET) {
+      return this.errorResult("oauth_profile_failed", redirectPath);
+    }
+
     const consumedState = await consumeOauthAction({
       id: oauthStateAction.id,
       payload,

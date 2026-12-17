@@ -76,7 +76,10 @@ are copied to the checkpoints.
 
 Rate deferrals keep `status=new` and advance `sendAfter` without consuming an
 attempt. Failures with a confirmed rejection, or failures before a provider
-call, use the three-attempt budget. Blocked Telegram recipients are terminal.
+call, use the three-attempt budget. After the third failure, automatic retries
+stop with `status=error`. After fixing the cause, an operator can set the
+unexpired notification to `new` to resume only its unfinished parts. Blocked
+Telegram recipients and unconfirmed sends remain terminal for this queue.
 Work yields after about 25 seconds between provider calls. Each provider call
 also has a timeout. There is no detached in-memory retry queue.
 
