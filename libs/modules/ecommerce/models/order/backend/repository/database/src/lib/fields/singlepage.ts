@@ -3,9 +3,22 @@ import * as pgCore from "drizzle-orm/pg-core";
 import type { IBankQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model/src/lib/bank";
 import type { IOrderWork } from "@sps/ecommerce/models/order/sdk/model/src/lib/work";
 
+interface IPurchaseAttempt {
+  requestFingerprint: string;
+  cartFingerprint: string;
+  depositWalletId?: string;
+}
+
 export const fields = {
   bankQuote: pgCore.jsonb("bank_quote").$type<Omit<IBankQuote, "id">>(),
   fulfillmentWork: pgCore.jsonb("fulfillment_work").$type<IOrderWork>(),
+  purchaseKey: pgCore.text("purchase_key"),
+  purchaseAttempt: pgCore.jsonb("purchase_attempt").$type<IPurchaseAttempt>(),
+  paymentReceiptPending: pgCore
+    .boolean("payment_receipt_pending")
+    .notNull()
+    .default(false),
+  fulfillmentNotificationStatus: pgCore.text("fulfillment_notification_status"),
   id: pgCore.uuid("id").primaryKey().defaultRandom(),
   createdAt: pgCore.timestamp("created_at").notNull().defaultNow(),
   updatedAt: pgCore.timestamp("updated_at").notNull().defaultNow(),

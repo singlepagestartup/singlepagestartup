@@ -12,6 +12,7 @@ function setup(
     indexedContentHash,
   };
   const repository = {
+    inIndexTransaction: jest.fn().mockReturnValue(true),
     listSourcesForIndex: jest.fn().mockResolvedValue([source]),
     hasEmbeddingIndex: jest.fn().mockResolvedValue(true),
     publishChunks: jest.fn().mockResolvedValue(true),
@@ -33,6 +34,38 @@ function setup(
 }
 
 describe("Source indexing", () => {
+  it("uses the other worker's publication when PostgreSQL owns the matching claim", async () => {
+    const { source, repository, indexer, embeddingClient } = setup();
+    const revision = {
+      sourceId: source.id,
+      contentHash: source.contentHash,
+      fileSnapshot: JSON.stringify(["file-v1", "file-v2"]),
+      fileIds: [],
+      privateFileIds: [],
+    };
+    const indexAttempts = jest.fn().mockResolvedValueOnce({});
+    const claimIndex = jest.fn(async ({ key }: { key: string }) => {
+      indexAttempts.mockResolvedValue({
+        [key]: { id: "worker-attempt", status: "published", sequence: 1 },
+      });
+      return { id: "worker-attempt", start: false };
+    });
+    repository.inIndexTransaction.mockReturnValue(false);
+    Object.assign(repository, {
+      indexRevision: jest.fn().mockResolvedValue(revision),
+      indexAttempts,
+      claimIndex,
+    });
+    await expect(
+      indexer.index({ sourceId: source.id, force: true }),
+    ).resolves.toMatchObject({
+      indexed: 0,
+      skipped: 1,
+    });
+    expect(embeddingClient.embedMany).not.toHaveBeenCalled();
+    expect(repository.publishChunks).not.toHaveBeenCalled();
+  });
+
   it("coalesces embeddings without sharing publication or rollback across repository scopes", async () => {
     const first = setup();
     const second = setup();

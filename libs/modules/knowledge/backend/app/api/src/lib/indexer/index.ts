@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import {
   createKnowledgeEmbeddingClient,
   IKnowledgeEmbeddingClient,
@@ -119,8 +121,33 @@ export class KnowledgeIndexer {
           result.sources.push(item);
           continue;
         }
+        const revision = this.source.inIndexTransaction()
+          ? undefined
+          : await this.source.indexRevision(source.id, source.contentHash);
+        const key =
+          revision &&
+          createHash("sha256")
+            .update(
+              JSON.stringify([
+                source.id,
+                source.contentHash,
+                revision.fileSnapshot,
+                this.embeddingKey,
+              ]),
+            )
+            .digest("hex");
+        const attempts =
+          revision && (await this.source.indexAttempts(source.id));
+        const matchesPublication =
+          !attempts ||
+          !key ||
+          attempts[key]?.status === "published" ||
+          !Object.values(attempts).some(
+            (attempt) => attempt.status === "published",
+          );
         if (
           !props?.force &&
+          matchesPublication &&
           source.indexedContentHash === source.contentHash &&
           (!chunks.length ||
             (await this.source.hasEmbeddingIndex(
@@ -134,17 +161,45 @@ export class KnowledgeIndexer {
           continue;
         }
         processed++;
-        const published = await this.publish(
-          source.id,
-          source.contentHash,
-          chunks,
-        );
-        if (published) {
+        let publication;
+        if (revision && key) {
+          const claim = await this.source.claimIndex({
+            revision,
+            key,
+            observed: attempts?.[key],
+            force: Boolean(props?.force),
+          });
+          if (claim?.start) {
+            publication = await this.publish(
+              source.id,
+              source.contentHash,
+              chunks,
+              {
+                revision,
+                key,
+                attemptId: claim.id,
+              },
+            );
+          } else if (claim) {
+            publication = await this.waitForPublication(
+              source.id,
+              key,
+              claim.id,
+            );
+          }
+        } else {
+          publication = await this.publish(
+            source.id,
+            source.contentHash,
+            chunks,
+          );
+        }
+        if (publication === "indexed") {
           result.indexed++;
           item.status = "indexed";
         } else if (
-          props?.sourceId ||
-          props?.authorizedSourceIds?.length === 1
+          publication !== "skipped" &&
+          (props?.sourceId || props?.authorizedSourceIds?.length === 1)
         ) {
           throw new Error(
             "Conflict error. Knowledge Source changed before its index could be published.",
@@ -192,19 +247,103 @@ export class KnowledgeIndexer {
     sourceId: string,
     contentHash: string,
     chunks: ReturnType<typeof chunkText>,
+    claim?: Parameters<SourceService["publishChunks"]>[3],
   ) {
-    const vectors = await this.computeEmbeddings(sourceId, contentHash, chunks);
-    return this.source.publishChunks(
+    if (!claim) {
+      const vectors = await this.computeEmbeddings(
+        sourceId,
+        contentHash,
+        chunks,
+      );
+      const published = await this.source.publishChunks(
+        sourceId,
+        contentHash,
+        this.indexedChunks(chunks, vectors),
+      );
+      return published ? "indexed" : "stale";
+    }
+
+    // Keep an interrupted provider call claimed. A timeout does not prove that
+    // the provider stopped before computing the vectors.
+    let vectors;
+    try {
+      vectors = await this.embedChunks(chunks);
+    } catch (error) {
+      await this.source.failIndexAttempt(
+        sourceId,
+        claim.key,
+        claim.attemptId,
+        "uncertain",
+      );
+      throw error;
+    }
+    const inputs = this.indexedChunks(chunks, vectors);
+    const published = await this.source.publishChunks(
       sourceId,
       contentHash,
-      chunks.map((chunk, index) => ({
-        ...chunk,
-        embedding: vectors[index],
-        metadata: this.embeddingIndex
-          ? { ...chunk.metadata, embeddingIndex: this.embeddingIndex }
-          : chunk.metadata,
-      })),
+      inputs,
+      claim,
     );
+    if (!published) {
+      await this.source.failIndexAttempt(
+        sourceId,
+        claim.key,
+        claim.attemptId,
+        "failed",
+      );
+      return "stale";
+    }
+    return "indexed";
+  }
+
+  private async waitForPublication(
+    sourceId: string,
+    key: string,
+    attemptId: string,
+  ) {
+    const deadline = Date.now() + 30_000;
+    while (Date.now() < deadline) {
+      const attempts = await this.source.indexAttempts(sourceId);
+      const attempt = attempts[key];
+      if (attempt?.id !== attemptId || attempt.status === "failed") {
+        return "stale";
+      }
+      if (attempt.status === "uncertain") {
+        throw Object.assign(
+          new Error("Knowledge indexing provider outcome is unknown."),
+          { status: 503 },
+        );
+      }
+      if (attempt.status === "published") {
+        return "skipped";
+      }
+      await delay(250);
+    }
+    throw Object.assign(
+      new Error(
+        "Knowledge indexing is still pending or its outcome is unknown.",
+      ),
+      { status: 503 },
+    );
+  }
+
+  async prepareChunks(content: string) {
+    const chunks = chunkText({ text: content });
+    const vectors = await this.embedChunks(chunks);
+    return this.indexedChunks(chunks, vectors);
+  }
+
+  private indexedChunks(
+    chunks: ReturnType<typeof chunkText>,
+    vectors: number[][],
+  ) {
+    return chunks.map((chunk, index) => ({
+      ...chunk,
+      embedding: vectors[index],
+      metadata: this.embeddingIndex
+        ? { ...chunk.metadata, embeddingIndex: this.embeddingIndex }
+        : chunk.metadata,
+    }));
   }
 
   private async computeEmbeddings(

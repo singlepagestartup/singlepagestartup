@@ -1,11 +1,18 @@
 /** Real PostgreSQL transactions; the tariff adapter returns deterministic quotes. */
 import { randomUUID } from "node:crypto";
 import { sign } from "hono/jwt";
-import { RBAC_JWT_SECRET } from "@sps/shared-utils";
-import { CRUDService } from "@sps/shared-backend-api";
-import { getPostgresClient } from "@sps/shared-backend-database-config";
+import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
+import { createAppAssembly, CRUDService } from "@sps/shared-backend-api";
+import {
+  getPostgresClient,
+  resetPostgresClient,
+} from "@sps/shared-backend-database-config";
+import { Provider as KvProvider } from "@sps/providers-kv";
+import { createService as createOrderLines } from "@sps/ecommerce/relations/orders-to-products/backend/app/api/src/lib/bootstrap";
+import { createService as createLineHierarchy } from "@sps/ecommerce/relations/orders-to-products-to-orders-to-products/backend/app/api/src/lib/bootstrap";
 import { Repository as SubjectRepository } from "../../../../repository";
 import { Configuration as SubjectConfiguration } from "../../../../configuration";
+import { configureSubjectRecordAccess } from "../../../../bootstrap";
 import { Service as Selection } from "./selection";
 import { Service as Access } from "./access";
 import { Service as MergeGuestCart } from "./merge-guest-cart";
@@ -20,11 +27,21 @@ afterEach(async () => {
 });
 afterAll(async () => {
   await getPostgresClient().end();
+  resetPostgresClient();
+  const kv = new KvProvider({ type: KV_PROVIDER }).client;
+  if (kv.client && "disconnect" in kv.client) {
+    kv.client.disconnect();
+  }
 });
 
 async function fixture() {
+  const appAssembly = createAppAssembly();
+  configureSubjectRecordAccess(appAssembly);
   const suffix = randomUUID();
-  const subjects = new SubjectRepository(new SubjectConfiguration());
+  const subjects = new SubjectRepository(
+    new SubjectConfiguration(),
+    appAssembly,
+  );
   const subject = await subjects.insert({
     slug: `issue414-selection-${suffix}`,
   });
@@ -45,14 +62,21 @@ async function fixture() {
   };
   const services: Record<keyof typeof paths, any> = {} as any;
   for (const [key, path] of Object.entries(paths)) {
-    const { Repository } = await import(
-      `${path}/backend/app/api/src/lib/repository`
-    );
-    const { Configuration } = await import(
-      `${path}/backend/app/api/src/lib/configuration`
-    );
-    const repository = new Repository(new Configuration());
-    const service: any = new CRUDService(repository);
+    let service: any;
+    if (key === "line") {
+      service = createOrderLines(appAssembly);
+    } else {
+      const { Repository } = await import(
+        `${path}/backend/app/api/src/lib/repository`
+      );
+      const { Configuration } = await import(
+        `${path}/backend/app/api/src/lib/configuration`
+      );
+      service = new CRUDService(
+        new Repository(new Configuration(), appAssembly),
+      );
+    }
+    const repository = service.repository;
     const create = service.create.bind(service);
     service.create = async (props: any) => {
       const record = await create(props);
@@ -66,6 +90,8 @@ async function fixture() {
     if (key === "order") {
       service.lockForLifecycle = (props: { id: string }) =>
         repository.lockForLifecycle(props);
+      service.purchaseKeyForOrder = (id: string) =>
+        repository.purchaseKeyForOrder(id);
     }
     if (key === "payment") {
       service.lockOffers = (props: { offerIds: string[] }) =>
@@ -278,21 +304,23 @@ async function fixture() {
       ).toISOString(),
     };
   }
-  const selected = (seller = 0, quantity = 1): IEcommerceCartSelection => ({
-    offerId: offers[seller][0].id,
-    quantity,
-    currencyId: currency.id,
-    destination: { address: "City address", region: "city" },
-    services: [
-      { offerId: offers[seller][1].id, quantity: 1 },
-      { offerId: offers[seller][2].id, quantity: 1 },
-    ],
-  });
+  const selected = (seller = 0, quantity = 1) =>
+    ({
+      offerId: offers[seller][0].id,
+      quantity,
+      currencyId: currency.id,
+      destination: { address: "City address", region: "city" },
+      services: [
+        { offerId: offers[seller][1].id, quantity: 1 },
+        { offerId: offers[seller][2].id, quantity: 1 },
+      ],
+    }) satisfies IEcommerceCartSelection;
   return {
     subject,
     subjectService,
     subjects,
     services,
+    lineHierarchy: createLineHierarchy(appAssembly),
     stores,
     offers,
     currency,
@@ -347,6 +375,24 @@ it("saves the clicked services with the current price and chains edits by the pe
     new Date(saved.selectionUpdatedAt).toISOString(),
   );
   expect(result.selectionUpdatedAt).not.toBe(originalRevision);
+  const children = await f.lineHierarchy.find({
+    params: {
+      filters: {
+        and: [{ column: "parentLineId", method: "eq", value: primary.id }],
+      },
+    },
+  });
+  expect(children).toHaveLength(2);
+  const serviceOffers: string[] = [];
+  for (const child of children) {
+    expect(child.variant).toBe("child");
+    const line = await f.services.line.findById({ id: child.childLineId });
+    expect(line).toMatchObject({ orderId: order.id, parentLineId: primary.id });
+    serviceOffers.push(line.offerId);
+  }
+  expect(serviceOffers.sort()).toEqual(
+    first.services.map(({ offerId }) => offerId).sort(),
+  );
   const withoutServices = { ...first, services: [] };
   await expect(save(originalRevision, [withoutServices])).rejects.toThrow(
     "Cart selection changed",

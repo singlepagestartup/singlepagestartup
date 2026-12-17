@@ -34,6 +34,9 @@ export class Handler {
           formData.get("avatar") ||
           formData.get("image"),
         reset: "reset" in data && data.reset === true,
+        requestId: "requestId" in data ? data.requestId : undefined,
+        expectedVersion:
+          "expectedVersion" in data ? data.expectedVersion : undefined,
       });
 
       return c.json({ data: result });

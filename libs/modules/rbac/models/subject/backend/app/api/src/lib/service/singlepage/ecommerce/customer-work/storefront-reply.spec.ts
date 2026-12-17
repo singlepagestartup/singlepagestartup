@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  customerWorkReplyFailureNoticeKey,
   storefrontConsultationPrefix,
   readStorefrontOrderButtons,
   storefrontOrderButtonsMetadataKey,
@@ -294,6 +295,25 @@ it("publishes the reply without a keyboard when the recommended service is unava
   const [{ message }] = queue.mock.calls[0];
   expect(message.description).toBe(text);
   expect(readStorefrontOrderButtons(message)).toBeUndefined();
+});
+
+it("records a provider notice once without blocking later customer messages", async () => {
+  const { input, service, findWorkMessage, bindWorkReply, queue, markRead } =
+    fixture();
+  const notice = {
+    ...input,
+    executionId: undefined,
+    text: "Provider unavailable",
+  };
+  const result = await service.deliverReply(notice, true);
+  const key = customerWorkReplyFailureNoticeKey(input.eventId);
+  expect(bindWorkReply).toHaveBeenCalledWith(result.messageId, key);
+  findWorkMessage.mockResolvedValueOnce([
+    { id: result.messageId, workReplyKey: key },
+  ]);
+  await expect(service.deliverReply(notice, true)).resolves.toEqual(result);
+  expect(queue).toHaveBeenCalledTimes(1);
+  expect(markRead).not.toHaveBeenCalled();
 });
 
 it("keeps the input unread when delivery fails or the published message reports a failure", async () => {

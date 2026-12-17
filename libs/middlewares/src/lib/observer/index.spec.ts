@@ -64,6 +64,7 @@ jest.mock("node:dns/promises", () => ({
 import { Hono } from "hono";
 import { lookup } from "node:dns/promises";
 import { Middleware } from "./index";
+import { signObserverPost } from "@sps/backend-utils";
 import {
   PRIVATE_RESPONSE_CONTEXT_KEY,
   READ_ONLY_OPERATION_CONTEXT_KEY,
@@ -317,4 +318,42 @@ it("resolves repeated nested observer placeholders using their matched boundarie
   } finally {
     fetchMock.mockRestore();
   }
+});
+
+it("retains a signed observer after a partial failure and removes it once after the whole pipeline succeeds", async () => {
+  const pipe = ["ecommerce/orders/order-1", "rbac/subjects/buyer-1"].map(
+    (path) => {
+      const url = "http://api:4000/api/" + path + "/check";
+      return {
+        method: "POST" as const,
+        url,
+        postSignature: signObserverPost(url),
+      };
+    },
+  );
+  const run = () =>
+    new Middleware().executePipeline({
+      message: { id: "observer" } as never,
+      pipe,
+      index: 0,
+      triggerResult: null,
+    });
+  mockFetch
+    .mockResolvedValueOnce(Response.json({}))
+    .mockResolvedValueOnce(new Response("", { status: 503 }));
+  await run();
+  expect(mockMessageDelete).not.toHaveBeenCalled();
+  mockFetch
+    .mockResolvedValueOnce(Response.json({}))
+    .mockResolvedValueOnce(Response.json({}));
+  await run();
+  expect(mockFetch).toHaveBeenCalledTimes(4);
+  expect(
+    new Headers(mockFetch.mock.calls[0][1].headers).get("X-RBAC-SECRET-KEY"),
+  ).toBe("operator-secret");
+  expect(mockMessageDelete).toHaveBeenCalledTimes(1);
+  pipe[0].url += "/changed";
+  await run();
+  expect(mockFetch).toHaveBeenCalledTimes(4);
+  expect(mockMessageDelete).toHaveBeenCalledTimes(1);
 });

@@ -14,7 +14,7 @@ import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
 import { Table as SubjectTask } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/repository/database";
 import { createService as createStoreFunnels } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/app/api/src/lib/bootstrap";
-import { createService as createSubject } from "../../../../bootstrap";
+import { configureSubjectRecordAccess } from "../../../../bootstrap";
 
 afterAll(async () => {
   await getPostgresClient().end();
@@ -32,7 +32,7 @@ it("keeps the owner and service agent relation IDs through a handover and retry"
     withConsistencyTransaction(getDrizzle({}), async () => {
       const tx = consistencyContext.getStore()!.database!;
       const assembly = createAppAssembly();
-      const subject = createSubject(assembly);
+      const subject = configureSubjectRecordAccess(assembly);
       const tasks = subject.modules.crm.task;
       const store = await subject.modules.ecommerce.store.create({ data: {} });
       const createPerson = (variant: string) =>

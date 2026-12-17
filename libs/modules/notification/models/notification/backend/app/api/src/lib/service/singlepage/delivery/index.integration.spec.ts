@@ -212,6 +212,43 @@ describe("Notification delivery on Broadcast", () => {
     expect(result?.status).toBe("error");
   });
 
+  it("keeps a send with a lost response available for reconciliation without resending", async () => {
+    const id = await create();
+    const send = jest.fn().mockRejectedValue(new Error("response lost"));
+    jest
+      .spyOn(notifications, "sendNow")
+      .mockImplementation(async (_params, delivery) => {
+        await delivery!.email(send);
+        return null;
+      });
+
+    const first = await worker().execute(id);
+    expect(first?.status).toBe("requires_reconciliation");
+    const retry = await notifications.send({ id });
+    expect(retry?.status).toBe("requires_reconciliation");
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves a lost lease's unconfirmed part when a new worker takes over", async () => {
+    const id = await create();
+    const send = jest.fn(async () => {
+      await sql`update sps_bt_cs_to_ms_34z set lease_until=clock_timestamp()-interval '1 second' where cl_id=${channelId} and delivery_key=${id}`;
+      return { MessageId: "accepted" };
+    });
+    jest
+      .spyOn(notifications, "sendNow")
+      .mockImplementation(async (_params, delivery) => {
+        await delivery!.email(send);
+        return null;
+      });
+
+    const first = await worker().execute(id);
+    expect(first?.status).toBe("new");
+    const resumed = await worker().execute(id);
+    expect(resumed?.status).toBe("requires_reconciliation");
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it("publishes and checkpoints different notifications without lock inversion", async () => {
     const batch: string[] = [];
     for (const _item of Array.from({ length: 12 })) {

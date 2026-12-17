@@ -23,6 +23,7 @@ function fixture() {
         order: {
           lockForLifecycle: jest.fn(),
           findById: jest.fn().mockResolvedValue(order),
+          purchaseKeyForOrder: jest.fn(),
           delete: jest.fn(),
           ordersToBillingModulePaymentIntents: {
             find: jest.fn().mockResolvedValue([]),

@@ -72,7 +72,8 @@ import {
   serviceBootstrap as orderBootstrap,
 } from "@sps/ecommerce/models/order/backend/app/api/src/lib/bootstrap";
 import { createService as createReservationService } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/app/api/src/lib/bootstrap";
-import { Service as SubjectService } from "../../index";
+import { Service as SubjectService } from "../../../startup";
+import { Service as ProductCheckout } from "../../../startup/ecommerce/product/checkout";
 import { Repository as SubjectRepository } from "../../../../repository";
 import { Configuration as SubjectConfiguration } from "../../../../configuration";
 import { Service as Proceed } from "./proceed";
@@ -358,13 +359,15 @@ async function fixture(type = "one_off", walletDeposit = false) {
   });
   jest.spyOn(proceed, "notifyAdmin").mockResolvedValue(undefined);
   jest.spyOn(proceed, "notifyOrderOwner").mockResolvedValue(undefined);
-  const subject = new SubjectService(
-    subjectRepository,
-    {} as any,
-    createSubjectService(assembly).isAuthorizedService,
-    proceed,
-    {} as any,
-  ).withAppAssembly(assembly);
+  const createFixtureSubject = (Subject = SubjectService) =>
+    new Subject(
+      subjectRepository,
+      {} as any,
+      createSubjectService(assembly).isAuthorizedService,
+      proceed,
+      {} as any,
+    ).withAppAssembly(assembly);
+  const subject = createFixtureSubject();
   subject.configureRoleRevocation();
 
   // SDK self-HTTP uses the actual Order routes, without a listening server.
@@ -541,6 +544,7 @@ async function fixture(type = "one_off", walletDeposit = false) {
     buyer,
     stranger,
     subject,
+    createFixtureSubject,
     proceed,
     services,
     order,
@@ -693,6 +697,305 @@ function installProviderRoutes(f: Awaited<ReturnType<typeof fixture>>) {
     return c.json({ data: result }, 201);
   });
 }
+
+it("recovers a direct purchase across cart and provider response interruptions", async () => {
+  const f = await fixture();
+  const input = {
+    id: f.buyer.id,
+    productId: f.item.id,
+    data: {
+      requestId: randomUUID(),
+      provider: "stripe",
+      email: "purchase@example.test",
+      billingModuleCurrencyId: f.money.id,
+    },
+  };
+  jest.spyOn(f.intents, "isProviderAllowed").mockReturnValue(true);
+  jest.spyOn(channelApi, "pushMessage").mockResolvedValue(undefined);
+  const interruptedCheckout = jest
+    .spyOn(f.subject, "ecommerceOrderCheckout")
+    .mockRejectedValueOnce(
+      new Error("Checkout stopped after committing the cart"),
+    );
+  await expect(f.subject.ecommerceProductCheckout(input)).rejects.toThrow(
+    "Checkout stopped after committing the cart",
+  );
+  const [cart] = await f.cartsFor();
+  expect(cart).toBeDefined();
+  interruptedCheckout.mockRestore();
+  const adapter = jest
+    .spyOn(f.subject.modules.ecommerce.order.paymentIntent, "stripe")
+    .mockImplementation(async (props) => {
+      if (props.action !== "create") {
+        throw new Error("Unexpected webhook during checkout");
+      }
+      const { entity } = props;
+      const invoice = await f.subject.modules.billing.invoice.create({
+        data: {
+          amount: entity.amount,
+          provider: "stripe",
+          status: "open",
+          paymentUrl: "https://fixture.test/direct-purchase",
+        },
+      });
+      await f.subject.modules.billing.paymentIntentsToInvoices.create({
+        data: { paymentIntentId: entity.id, invoiceId: invoice.id },
+      });
+      return invoice;
+    });
+  installProviderRoutes(f);
+  const providerRequest =
+    subjectPaymentApi.ecommerceModuleOrderPaymentProvider.bind(
+      subjectPaymentApi,
+    );
+  jest
+    .spyOn(subjectPaymentApi, "ecommerceModuleOrderPaymentProvider")
+    .mockImplementationOnce(async (request) => {
+      await providerRequest(request);
+      throw new Error("Provider response lost");
+    });
+  await expect(f.subject.ecommerceProductCheckout(input)).rejects.toThrow(
+    "Provider response lost",
+  );
+  const owners = await f.services.owners.find(where("subjectId", f.buyer.id));
+  expect(owners).toEqual([
+    expect.objectContaining({ ecommerceModuleOrderId: cart.id }),
+  ]);
+  const [payment] = await f.order.ordersToBillingModulePaymentIntents.find(
+    where("orderId", cart.id),
+  );
+  const [linkedInvoice] =
+    await f.order.modules.billing.paymentIntentsToInvoices.find(
+      where("paymentIntentId", payment.billingModulePaymentIntentId),
+    );
+  const quote = jest
+    .spyOn(f.offers, "quote")
+    .mockRejectedValue(new Error("Catalog is offline"));
+  await expect(
+    f.subject.ecommerceProductCheckout(input),
+  ).resolves.toMatchObject({
+    billingModule: {
+      invoices: [{ id: linkedInvoice.invoiceId, amount: 100, status: "open" }],
+    },
+  });
+  expect(quote).not.toHaveBeenCalled();
+  expect(adapter).toHaveBeenCalledTimes(1);
+  await expect(
+    f.subject.ecommerceProductCheckout({
+      ...input,
+      data: { ...input.data, email: "different@example.test" },
+    }),
+  ).rejects.toThrow("Purchase request terms changed");
+  await expect(
+    f.subject.ecommerceProductCheckout({ ...input, id: f.stranger.id }),
+  ).rejects.toThrow("Catalog is offline");
+  expect(adapter).toHaveBeenCalledTimes(1);
+});
+
+it("rejects a changed or removed purchase cart before reaching the provider", async () => {
+  const f = await fixture();
+  track(f.subject.module.action);
+  const input = {
+    id: f.buyer.id,
+    productId: f.item.id,
+    data: {
+      requestId: randomUUID(),
+      provider: "dummy",
+      email: "purchase@example.test",
+      billingModuleCurrencyId: f.money.id,
+    },
+  };
+  jest.spyOn(f.intents, "isProviderAllowed").mockReturnValue(true);
+  const checkout = jest
+    .spyOn(f.subject, "ecommerceOrderCheckout")
+    .mockRejectedValueOnce(new Error("Checkout interrupted"));
+  await expect(f.subject.ecommerceProductCheckout(input)).rejects.toThrow(
+    "Checkout interrupted",
+  );
+  checkout.mockRestore();
+  const [cart] = await f.cartsFor();
+  const [line] = (await f.graph(cart.id)).products;
+  await f.lines.update({ id: line.id, data: { quantity: line.quantity + 1 } });
+  const provider = jest.spyOn(
+    subjectPaymentApi,
+    "ecommerceModuleOrderPaymentProvider",
+  );
+  await expect(f.subject.ecommerceProductCheckout(input)).rejects.toThrow(
+    "Purchase cart changed",
+  );
+  await f.subject.ecommerceModuleOrderMutateCart({
+    subjectId: f.buyer.id,
+    orderId: cart.id,
+  });
+  await expect(f.subject.ecommerceProductCheckout(input)).rejects.toThrow(
+    "Purchase attempt was canceled",
+  );
+  expect(
+    await f.services.owners.find(where("subjectId", f.buyer.id)),
+  ).toHaveLength(0);
+  expect(provider).not.toHaveBeenCalled();
+});
+
+it("replays inherited and overridden Startup checkout without changing the saved store or invoice", async () => {
+  const f = await fixture();
+  const requiredRequestId = "fixture-requires-purchase-request";
+  const [defaultOffer] = await f.offers.find(where("storeId", f.store.id));
+  const configuredStore = await f.services.store.create({
+    data: {
+      slug: `retry-configured-store-${randomUUID()}`,
+      variant: requiredRequestId,
+    },
+  });
+  const configuredOffer = await f.offers.create({
+    data: {
+      productId: f.item.id,
+      storeId: configuredStore.id,
+      sku: `retry-configured-offer-${randomUUID()}`,
+    },
+  });
+  await f.offerAttributes.create({
+    data: { storesToProductsId: configuredOffer.id, attributeId: f.price.id },
+  });
+
+  class ConfiguredProductCheckout extends ProductCheckout {
+    override async execute(input: Parameters<ProductCheckout["execute"]>[0]) {
+      if (input.data.storeId && !input.data.requestId) {
+        const store = await this.service.modules.ecommerce.store.findById({
+          id: input.data.storeId,
+        });
+        if (store?.variant === requiredRequestId) {
+          throw new Error(
+            "Validation error. This store requires a purchase request ID",
+          );
+        }
+      }
+      return super.execute(input);
+    }
+  }
+  class ConfiguredSubject extends SubjectService {
+    protected override getEcommerceProductCheckoutService() {
+      return new ConfiguredProductCheckout(this);
+    }
+  }
+  const configuredSubject = f.createFixtureSubject(ConfiguredSubject);
+
+  const intent = f.subject.modules.ecommerce.order.paymentIntent;
+  const billing = f.subject.modules.billing;
+  jest.spyOn(intent, "isProviderAllowed").mockReturnValue(true);
+  jest.spyOn(channelApi, "pushMessage").mockResolvedValue(undefined);
+  const adapter = jest
+    .spyOn(intent, "stripe")
+    .mockImplementation(async (props) => {
+      if (props.action !== "create") {
+        throw new Error("Unexpected webhook during checkout");
+      }
+      const invoice = await billing.invoice.create({
+        data: {
+          amount: props.entity.amount,
+          provider: "stripe",
+          status: "open",
+          paymentUrl: `https://fixture.test/store-purchase/${props.entity.id}`,
+        },
+      });
+      await billing.paymentIntentsToInvoices.create({
+        data: { paymentIntentId: props.entity.id, invoiceId: invoice.id },
+      });
+      return invoice;
+    });
+  installProviderRoutes(f);
+
+  const inheritedInput = {
+    id: f.buyer.id,
+    productId: f.item.id,
+    data: {
+      requestId: randomUUID(),
+      provider: "stripe",
+      email: "purchase@example.test",
+      storeId: f.store.id,
+      offerId: defaultOffer.id,
+      billingModuleCurrencyId: f.money.id,
+    },
+  };
+  const configuredInput = {
+    ...inheritedInput,
+    data: {
+      ...inheritedInput.data,
+      requestId: randomUUID(),
+      storeId: configuredStore.id,
+      offerId: configuredOffer.id,
+      quantity: 2,
+    },
+  };
+  await expect(
+    configuredSubject.ecommerceProductCheckout({
+      ...configuredInput,
+      data: { ...configuredInput.data, requestId: undefined },
+    }),
+  ).rejects.toThrow("This store requires a purchase request ID");
+  expect(adapter).not.toHaveBeenCalled();
+
+  const original = await f.subject.ecommerceProductCheckout(inheritedInput);
+  await expect(
+    configuredSubject.ecommerceProductCheckout({
+      ...configuredInput,
+      data: {
+        ...configuredInput.data,
+        requestId: inheritedInput.data.requestId,
+      },
+    }),
+  ).rejects.toThrow("Purchase request terms changed");
+  const configured =
+    await configuredSubject.ecommerceProductCheckout(configuredInput);
+  expect(original.billingModule.invoices).toEqual([
+    expect.objectContaining({ amount: 100 }),
+  ]);
+  expect(configured.billingModule.invoices).toEqual([
+    expect.objectContaining({ amount: 200 }),
+  ]);
+  expect(configured.billingModule.invoices[0].id).not.toBe(
+    original.billingModule.invoices[0].id,
+  );
+
+  const quote = jest
+    .spyOn(f.offers, "quote")
+    .mockRejectedValue(new Error("Catalog is offline"));
+  const quoteMany = jest
+    .spyOn(f.offers, "quoteMany")
+    .mockRejectedValue(new Error("Catalog is offline"));
+  await expect(
+    configuredSubject.ecommerceProductCheckout(inheritedInput),
+  ).resolves.toEqual(original);
+  await expect(
+    configuredSubject.ecommerceProductCheckout(configuredInput),
+  ).resolves.toEqual(configured);
+  expect(quote).not.toHaveBeenCalled();
+  expect(quoteMany).not.toHaveBeenCalled();
+  expect(adapter).toHaveBeenCalledTimes(2);
+
+  const owners = await f.services.owners.find(where("subjectId", f.buyer.id));
+  expect(owners).toHaveLength(2);
+  const orders = await Promise.all(
+    owners.map((owner: { ecommerceModuleOrderId: string }) =>
+      f.graph(owner.ecommerceModuleOrderId),
+    ),
+  );
+  expect(orders).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        stores: [expect.objectContaining({ storeId: f.store.id })],
+        products: [
+          expect.objectContaining({ offerId: defaultOffer.id, quantity: 1 }),
+        ],
+      }),
+      expect.objectContaining({
+        stores: [expect.objectContaining({ storeId: configuredStore.id })],
+        products: [
+          expect.objectContaining({ offerId: configuredOffer.id, quantity: 2 }),
+        ],
+      }),
+    ]),
+  );
+});
 
 it.each([
   { provider: "stripe", deposit: false },
@@ -2577,6 +2880,29 @@ it("preserves explicit cancellation when a stale late-payment check tries to pub
   expect(await f.grantRows()).toHaveLength(0);
   expect(hook).not.toHaveBeenCalled();
   expect(receipts).not.toHaveBeenCalled();
+});
+
+it("finishes a failed receipt pass without repeating the committed payment hook", async () => {
+  const f = await fixture("subscription");
+  const source = await f.createCart();
+  const payment = await f.attachPayment(source.id);
+  await f.settle(payment.invoice.id);
+  const hook = jest.spyOn(PaymentCheck.prototype as any, "onPaymentSucceeded");
+  jest
+    .spyOn(OrderUpdate.prototype, "onPaymentStatusUpdated")
+    .mockRejectedValueOnce(new Error("Renderer unavailable"));
+  const interrupted = await f.http.request(
+    `/api/ecommerce/orders/${source.id}/check`,
+    { method: "POST" },
+  );
+  expect(interrupted.status).toBeGreaterThanOrEqual(400);
+  expect(await f.order.receipts.pending(1, [source.id])).toEqual([
+    expect.objectContaining({ receipt: true }),
+  ]);
+  await f.check(source.id);
+  await f.check(source.id);
+  expect(await f.order.receipts.pending(1, [source.id])).toEqual([]);
+  expect(hook).toHaveBeenCalledTimes(1);
 });
 
 it("runs one successful project hook and receipt pass for simultaneous late-payment checks", async () => {

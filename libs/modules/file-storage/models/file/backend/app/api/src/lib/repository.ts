@@ -99,6 +99,31 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return withConsistencyTransaction(this.db, run);
   }
 
+  withPublicObjectLock<T>(key: string, operation: () => Promise<T>) {
+    const run = async () => {
+      await this.db.execute(
+        sql`select pg_advisory_xact_lock(hashtext('file-storage.public-object'), hashtext(${key}))`,
+      );
+      return operation();
+    };
+    if (consistencyContext.getStore()?.database) {
+      return run();
+    }
+    return withConsistencyTransaction(this.db, run);
+  }
+
+  async referencesPublicObject(name: string) {
+    await trackRepositoryRead(Table, this.db);
+    const [existing] = await this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .where(
+        sql`regexp_replace(split_part(${Table.file}, '?', 1), '^.*/', '') = ${name}`,
+      )
+      .limit(1);
+    return Boolean(existing);
+  }
+
   async lock(ids: string[], mode: "key share" | "update" = "key share") {
     if (!ids.length) return [];
     await trackRepositoryRead(Table, this.db, {

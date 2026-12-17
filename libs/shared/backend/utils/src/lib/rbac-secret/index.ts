@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { Context } from "hono";
 import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 
@@ -11,6 +11,25 @@ import { RBAC_SECRET_KEY } from "@sps/shared-utils";
  */
 export function readRbacSecret(c: Context): string | undefined {
   return c.req.header("X-RBAC-SECRET-KEY");
+}
+
+// An observer may replay only the exact empty POST the producer signed.
+export function signObserverPost(url: string) {
+  if (!RBAC_SECRET_KEY) {
+    throw new Error("Configuration error. RBAC secret key not found");
+  }
+  return createHmac("sha256", RBAC_SECRET_KEY)
+    .update("sps.observer.post:")
+    .update(url)
+    .digest("hex");
+}
+
+export function validObserverPost(url: string, signature: string) {
+  const expected = Buffer.from(signObserverPost(url));
+  const provided = Buffer.from(signature);
+  return (
+    expected.length === provided.length && timingSafeEqual(expected, provided)
+  );
 }
 
 /**

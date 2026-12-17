@@ -4,8 +4,12 @@ import {
 } from "@sps/shared-utils";
 import { createService as createMessageLinks } from "@sps/rbac/relations/executions-to-social-module-messages/backend/app/api/src/lib/bootstrap";
 import { createService as createTransactionLinks } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
-import type { IWorkFundingSnapshot } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
+import type {
+  IWorkFundingSnapshot,
+  IWorkReceipt as IWalletOperation,
+} from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
 import { failureLocations, logger } from "@sps/backend-utils";
+import { isDeepStrictEqual } from "node:util";
 import {
   InsufficientStoreWorkBalance,
   InsufficientWorkBalance,
@@ -13,7 +17,6 @@ import {
 import { WorkRate } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-rate";
 import { McpCatalogUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/mcp/catalog";
 import { createHash } from "node:crypto";
-import type { IWorkReceipt as IWalletOperation } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
 import type {
   ICustomerWorkRunAttachment,
   ICustomerWorkStageEntry,
@@ -46,6 +49,7 @@ import {
 import {
   estimateImageWork,
   estimateWorkWithFiles,
+  needsRemoteInputCount,
   fitTextWork,
   workDecisionBody,
   estimateNestedWork,
@@ -851,6 +855,15 @@ export class Service extends CRUDService<IModel> {
     });
   }
 
+  async countProviderInput(request: IWorkRequest, secret: string) {
+    if (consistencyContext.getStore()?.database) {
+      throw new Error(
+        "Conflict error. Input counting requires a committed request",
+      );
+    }
+    return estimateWorkWithFiles(request, secret);
+  }
+
   private async prepareRequest(
     input: IDispatch,
     step?: IWorkStep,
@@ -858,6 +871,41 @@ export class Service extends CRUDService<IModel> {
   ): Promise<
     | { execution: IExecution; outgoing?: IOutgoingWork }
     | { optionsStep: IWorkStep }
+  > {
+    const prepared = await this.prepareLocked(input, step, plan);
+    if (!("countInput" in prepared)) {
+      return prepared;
+    }
+    const { request, secret } = prepared.countInput;
+    const estimate = await this.countProviderInput(request, secret);
+    // Rebuild under the same locks. Another replica may have reserved this
+    // event or the stage, input files or funding conditions may have changed.
+    const current = await this.prepareLocked(input, step, plan, {
+      request,
+      secret,
+      estimate,
+    });
+    if ("countInput" in current) {
+      throw new Error(
+        "Conflict error. The input changed during token counting",
+      );
+    }
+    return current;
+  }
+
+  private async prepareLocked(
+    input: IDispatch,
+    step?: IWorkStep,
+    plan?: IWorkPlan,
+    counted?: {
+      request: IWorkRequest;
+      secret: string;
+      estimate: Awaited<ReturnType<typeof estimateWorkWithFiles>>;
+    },
+  ): Promise<
+    | { execution: IExecution; outgoing?: IOutgoingWork }
+    | { optionsStep: IWorkStep }
+    | { countInput: { request: IWorkRequest; secret: string } }
   > {
     const { storeId, taskId, assigneeId, eventId, assignmentRevision } = input;
     const channel = step?.input.capability ?? "text";
@@ -1671,6 +1719,17 @@ export class Service extends CRUDService<IModel> {
             request.capability === "embedding"
           ) {
             estimate = estimateNestedWork(request);
+          } else if (needsRemoteInputCount(request as IWorkRequest)) {
+            if (
+              !counted ||
+              counted.secret !== secret ||
+              !isDeepStrictEqual(counted.request, request)
+            ) {
+              return {
+                countInput: { request: request as IWorkRequest, secret },
+              };
+            }
+            estimate = counted.estimate;
           } else {
             estimate = await estimateWorkWithFiles(
               request as IWorkRequest,
@@ -2573,6 +2632,13 @@ export class Service extends CRUDService<IModel> {
       });
       if (check?.state !== "delivered") {
         return undefined;
+      }
+      const paymentCheck = await new StageDecisions(this).replayPaymentCheck(
+        input,
+        check,
+      );
+      if (paymentCheck) {
+        return paymentCheck;
       }
       const [destination] = await this.stageLinks.find({
         params: {

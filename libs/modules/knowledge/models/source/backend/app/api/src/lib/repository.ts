@@ -6,11 +6,69 @@ import {
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/knowledge/models/source/backend/repository/database";
-import { and, asc, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+
+type IndexAttempts = NonNullable<(typeof Table.$inferSelect)["indexAttempts"]>;
 
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  private checkIndexAttemptQuery(
+    props?: Parameters<DatabaseRepository<typeof Table>["find"]>[0],
+  ) {
+    for (const clauses of [
+      props?.params?.filters?.and,
+      props?.params?.orderBy?.and,
+    ]) {
+      if (!Array.isArray(clauses)) {
+        continue;
+      }
+      if (
+        clauses.some(
+          (clause) =>
+            typeof clause?.column === "string" &&
+            clause.column.split("->>")[0] === "indexAttempts",
+        )
+      ) {
+        throw new Error(
+          "Validation error. Unknown public Knowledge Source column",
+        );
+      }
+    }
+  }
+
+  override async find(
+    props?: Parameters<DatabaseRepository<typeof Table>["find"]>[0],
+  ) {
+    this.checkIndexAttemptQuery(props);
+    return super.find(props);
+  }
+
+  override async count(
+    props?: Parameters<DatabaseRepository<typeof Table>["count"]>[0],
+  ) {
+    this.checkIndexAttemptQuery(props);
+    return super.count(props);
+  }
+
+  async indexAttempts(sourceId: string): Promise<IndexAttempts> {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "id", method: "eq", value: sourceId }],
+    });
+    const [row] = await this.db
+      .select({ attempts: Table.indexAttempts })
+      .from(Table)
+      .where(eq(Table.id, sourceId));
+    return row?.attempts ?? {};
+  }
+
+  async saveIndexAttempts(sourceId: string, attempts: IndexAttempts) {
+    await this.db
+      .update(Table)
+      .set({ indexAttempts: attempts })
+      .where(eq(Table.id, sourceId));
+  }
+
   transaction<T>(operation: (tx: typeof this.db) => Promise<T>) {
     return withConsistencyTransaction(this.db, () => operation(this.db));
   }

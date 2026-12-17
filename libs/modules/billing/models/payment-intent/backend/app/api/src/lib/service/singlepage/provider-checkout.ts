@@ -1,4 +1,5 @@
 import type { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
+import { parseExactMonetaryAmount } from "@sps/backend-utils";
 import type { Service as Payments } from "./index";
 
 export class ProviderCheckoutRejected extends Error {}
@@ -17,6 +18,12 @@ export class ProviderCheckout {
         const current = await this.payments.findById({ id: intent.id });
         if (!current || ["failed", "canceled"].includes(current.status)) {
           throw new Error("Conflict error. The payment attempt is closed");
+        }
+        if (
+          parseExactMonetaryAmount(current.amount) !==
+          parseExactMonetaryAmount(terms.amount)
+        ) {
+          throw new Error("Conflict error. Payment attempt amount changed");
         }
         const { invoice, paymentIntentsToInvoices } = this.payments.module;
         const links = await paymentIntentsToInvoices.find({
@@ -104,7 +111,7 @@ export class ProviderCheckout {
         } else {
           await invoice.update({ id: current.id, data: { status: "failed" } });
         }
-        await this.payments.failUnpaidIntent(intent.id, intent.status);
+        await this.payments.failUnpaidIntent(intent.id, intent.status, true);
         return;
       },
     );

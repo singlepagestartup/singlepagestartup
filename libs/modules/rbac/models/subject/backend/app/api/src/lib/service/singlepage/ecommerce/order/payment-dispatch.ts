@@ -16,12 +16,14 @@ export class Service {
     if (!RBAC_SECRET_KEY) {
       throw new Error("Configuration error. RBAC_SECRET_KEY not set");
     }
-    const entity = await this.service.findById({ id });
-    if (!entity) {
+    const saved = await this.service.findById({ id });
+    if (!saved) {
       throw new Error("Not Found error. Payment intent not found");
     }
+    let entity = saved;
     const durableDispatch =
-      entity.checkoutDispatchState && entity.checkoutDispatchState !== "legacy";
+      Boolean(saved.checkoutDispatchState) &&
+      saved.checkoutDispatchState !== "legacy";
     if (durableDispatch) {
       if (
         entity.checkoutProvider !== provider ||
@@ -41,6 +43,16 @@ export class Service {
       throw new Error(`Validation error. Provider ${provider} is not allowed`);
     }
 
+    if (durableDispatch && entity.checkoutDispatchState !== "prepared") {
+      if (
+        entity.amount === 0 &&
+        entity.checkoutDispatchState === "dispatching"
+      ) {
+        return this.settleFreePayment(entity.id, provider, true);
+      }
+      return this.recoverInvoice(entity, provider);
+    }
+
     if (!data.currencyId) {
       throw new Error("Validation error. Currency is required");
     }
@@ -52,24 +64,21 @@ export class Service {
     if (!currency) {
       throw new Error("Not Found error. Currency not found");
     }
-    if (entity.amount > 0) {
-      const slug = currency.slug.toLowerCase();
-      if (provider === "0xprocessing" && slug !== "usd")
-        throw new Error(
-          "Validation error. 0xProcessing requires a USD checkout amount",
-        );
-      if (
-        provider === "telegram-star" &&
-        !["telegram-star", "xtr"].includes(slug)
-      )
-        throw new Error(
-          "Validation error. Telegram Stars checkout requires XTR",
-        );
-    }
     providerMinorUnits(
       entity.amount,
       this.service.paymentProviderPrecision(provider, currency),
     );
+    const email =
+      typeof data.metadata?.email === "string" ? data.metadata.email : "";
+    const account =
+      typeof data.metadata?.account === "string" ? data.metadata.account : "";
+    this.service.validateCheckoutProvider({
+      entity,
+      provider,
+      currency: currency.slug,
+      email,
+      account,
+    });
 
     if (durableDispatch) {
       const claimed = await this.service.claimCheckoutDispatch({
@@ -77,47 +86,13 @@ export class Service {
         provider,
       });
       if (!claimed) {
-        const links = await this.service.module.paymentIntentsToInvoices.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "paymentIntentId",
-                  method: "eq",
-                  value: entity.id,
-                },
-              ],
-            },
-          },
-        });
-        const invoices = await this.service.module.invoice.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "inArray",
-                  value: links.map((link) => link.invoiceId),
-                },
-              ],
-            },
-          },
-        });
-        const invoice = invoices.find(
-          (entry) =>
-            entry.status === "paid" ||
-            (["open", "draft"].includes(entry.status) &&
-              (entry.paymentUrl ||
-                (provider === "telegram-star" &&
-                  entity.checkoutDispatchState === "exposed"))),
-        );
-        if (invoice) {
-          return invoice;
+        const current = await this.service.findById({ id: entity.id });
+        if (!current) {
+          throw new Error("Not Found error. Payment intent not found");
         }
-        throw new Error(
-          "Conflict error. Payment dispatch is already in progress or its outcome is unknown",
-        );
+        return this.recoverInvoice(current, provider);
       }
+      entity = claimed;
     }
 
     if (!durableDispatch) {
@@ -136,29 +111,12 @@ export class Service {
 
     logger.debug("currency", currency);
 
-    let result: any;
+    let result: unknown;
 
     if (entity.amount === 0) {
-      const paidIntent = await this.service.settleFreePayment(
-        entity.id,
-        provider,
-      );
-      if (durableDispatch) {
-        await this.service.markCheckoutExposed({ id: entity.id });
-      }
-      return this.publicResult(paidIntent);
+      return this.settleFreePayment(entity.id, provider, durableDispatch);
     }
 
-    const email =
-      typeof data.metadata?.email === "string" ? data.metadata.email : "";
-    const account =
-      typeof data.metadata?.account === "string" ? data.metadata.account : "";
-    if (provider !== "dummy" && provider !== "telegram-star" && !email) {
-      throw new Error("Validation error. Email is required");
-    }
-    if (provider === "telegram-star" && !account) {
-      throw new Error("Validation error. Telegram account is required");
-    }
     const metadata = { ...data.metadata, paymentIntentId: entity.id };
     if (
       entity.type === "subscription" &&
@@ -247,6 +205,63 @@ export class Service {
     }
     return this.publicResult(result);
   }
+
+  private async settleFreePayment(
+    id: string,
+    provider: string,
+    durable: boolean,
+  ) {
+    const paidIntent = await this.service.settleFreePayment(id, provider);
+    if (durable) {
+      await this.service.markCheckoutExposed({ id });
+    }
+    return this.publicResult(paidIntent);
+  }
+
+  private async recoverInvoice(
+    entity: NonNullable<Awaited<ReturnType<PaymentIntent["findById"]>>>,
+    provider: string,
+  ) {
+    const links = await this.service.module.paymentIntentsToInvoices.find({
+      params: {
+        filters: {
+          and: [{ column: "paymentIntentId", method: "eq", value: entity.id }],
+        },
+      },
+    });
+    if (links.length) {
+      const invoices = await this.service.module.invoice.find({
+        params: {
+          filters: {
+            and: [
+              {
+                column: "id",
+                method: "inArray",
+                value: links.map((link) => link.invoiceId),
+              },
+            ],
+          },
+        },
+      });
+      const invoiceProvider = this.service.cardInvoiceProvider(provider);
+      const invoice = invoices.find(
+        (entry) =>
+          entry.provider === invoiceProvider &&
+          (entry.status === "paid" ||
+            (["open", "draft"].includes(entry.status) &&
+              (entry.paymentUrl ||
+                (provider === "telegram-star" &&
+                  entity.checkoutDispatchState === "exposed")))),
+      );
+      if (invoice) {
+        return invoice;
+      }
+    }
+    throw new Error(
+      "Conflict error. Payment dispatch is already in progress or its outcome is unknown",
+    );
+  }
+
   private publicResult(result: unknown): unknown {
     if (!result || typeof result !== "object" || Array.isArray(result)) {
       return result;

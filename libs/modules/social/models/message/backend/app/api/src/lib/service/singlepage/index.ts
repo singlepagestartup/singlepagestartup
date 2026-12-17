@@ -56,6 +56,20 @@ export class Service extends CRUDService<Message> {
     return (this.repository as Repository).bindWorkReply(id, key, interaction);
   }
 
+  updateMetadataIfCurrent(
+    props: Parameters<Repository["updateMetadataIfCurrent"]>[0],
+  ) {
+    this.assertOrdinary(props.before);
+    const repository = this.repository as Repository;
+    return repository.inTransaction(async () => {
+      const message = await repository.updateMetadataIfCurrent(props);
+      if (message) {
+        await this.onLinked?.(message.id);
+      }
+      return message;
+    });
+  }
+
   updateWorkReplyActions(
     id: string,
     key: string,

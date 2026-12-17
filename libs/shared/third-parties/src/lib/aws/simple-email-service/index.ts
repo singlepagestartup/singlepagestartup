@@ -52,6 +52,9 @@ export class Service {
     from: string;
     filePaths?: string[];
     signal?: AbortSignal;
+    deliver?: (
+      send: () => Promise<{ MessageId?: string }>,
+    ) => Promise<{ MessageId?: string }>;
   }) {
     for (const value of [props.to, props.from, props.subject]) {
       if (/[\r\n\0]/.test(value)) {
@@ -145,10 +148,14 @@ export class Service {
         },
       });
 
-      const result = await this.client.send(command, {
-        abortSignal: signal,
-      });
-
+      const send = () =>
+        this.client.send(command, {
+          abortSignal: signal,
+        });
+      if (props.deliver) {
+        return await props.deliver(send);
+      }
+      const result = await send();
       return result;
     } catch (error: any) {
       if (

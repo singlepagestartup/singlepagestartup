@@ -52,7 +52,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
     ]);
   }
 
-  async requestCreate(c: Context, next: any): Promise<Response> {
-    return new RequestCreate(this.service).execute(c, next);
+  async requestCreate(c: Context): Promise<Response> {
+    return new RequestCreate(this.service).execute(c);
   }
 }

@@ -1,201 +1,47 @@
-import { ADMIN_EMAILS, RBAC_SECRET_KEY } from "@sps/shared-utils";
-import { Context } from "hono";
+import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { api as formsToRequestsApi } from "@sps/crm/relations/forms-to-requests/sdk/server";
-import { api as requestApi } from "@sps/crm/models/request/sdk/server";
-import { Service } from "../../../service";
-import { api as notificationNotificationApi } from "@sps/notification/models/notification/sdk/server";
-import { api as notificationNotificationsToTemplatesApi } from "@sps/notification/relations/notifications-to-templates/sdk/server";
-import { api as notificationTopicsToNotificationsApi } from "@sps/notification/relations/topics-to-notifications/sdk/server";
-import { getHttpErrorType } from "@sps/backend-utils";
+import type { Service } from "../../../service";
+import {
+  getHttpErrorType,
+  rbacSecretMatches,
+  readRbacSecret,
+} from "@sps/backend-utils";
 
 export class Handler {
-  service: Service;
+  constructor(private readonly service: Service) {}
 
-  constructor(service: Service) {
-    this.service = service;
-  }
-
-  async execute(c: Context, next: any): Promise<Response> {
+  async execute(c: Context): Promise<Response> {
     try {
-      if (!RBAC_SECRET_KEY) {
-        throw new Error("Configuration error. RBAC_SECRET_KEY not set");
-      }
-
-      const id = c.req.param("id");
-
-      if (!id) {
-        throw new Error("Validation error. Invalid id");
-      }
-
+      const formId = c.req.param("id");
       const body = await c.req.parseBody();
-
-      if (typeof body["data"] !== "string") {
-        throw new Error("Validation error. Invalid data");
+      if (
+        !formId ||
+        typeof body.data !== "string" ||
+        (body.submissionId !== undefined &&
+          typeof body.submissionId !== "string")
+      ) {
+        throw new Error("Validation error. Invalid CRM submission");
       }
-
-      const data = JSON.parse(body["data"]);
-
-      const entity = await this.service.findById({
-        id,
+      let data;
+      try {
+        data = JSON.parse(body.data);
+      } catch {
+        throw new Error("Validation error. Invalid form data");
+      }
+      const subjectId = c.get("signedInSubjectId");
+      const sender = rbacSecretMatches(readRbacSecret(c))
+        ? "service"
+        : typeof subjectId === "string" && subjectId
+          ? "subject:" + subjectId
+          : undefined;
+      const result = await this.service.submitDirect({
+        formId,
+        data,
+        submissionId: body.submissionId,
+        sender,
       });
-
-      if (!entity) {
-        throw new Error("Not Found error. Form not found");
-      }
-
-      const request = await requestApi.create({
-        data: {
-          payload: data,
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
-      });
-
-      if (!request) {
-        throw new Error("Internal error. Request not created");
-      }
-
-      const formsToRequests = await formsToRequestsApi.create({
-        data: {
-          formId: id,
-          requestId: request.id,
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
-      });
-
-      const topics = await this.service.modules.notification.topic.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "slug",
-                method: "eq",
-                value: "information",
-              },
-            ],
-          },
-        },
-      });
-
-      if (!topics?.length) {
-        throw new Error("Not Found error. No topic found");
-      }
-
-      const topic = topics[0];
-
-      const templates = await this.service.modules.notification.template.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "variant",
-                method: "eq",
-                value: "request-from-website",
-              },
-            ],
-          },
-        },
-      });
-
-      if (!templates?.length) {
-        throw new Error("Not Found error. No template found");
-      }
-
-      const template = templates[0];
-
-      const notifications: {
-        data: string;
-        method: string;
-        reciever: string;
-        attachments: string;
-      }[] = ADMIN_EMAILS.split(",").length
-        ? ADMIN_EMAILS.split(",").map((email) => {
-            return {
-              data: JSON.stringify({
-                data,
-              }),
-              method: "email",
-              reciever: email,
-              attachments: "[]",
-            };
-          })
-        : [];
-
-      for (const notification of notifications) {
-        const createdNotification = await notificationNotificationApi.create({
-          data: {
-            ...notification,
-          },
-          options: {
-            headers: {
-              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            },
-          },
-        });
-
-        if (!createdNotification) {
-          continue;
-        }
-
-        await notificationNotificationsToTemplatesApi.create({
-          data: {
-            notificationId: createdNotification.id,
-            templateId: template.id,
-          },
-          options: {
-            headers: {
-              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            },
-          },
-        });
-
-        await notificationTopicsToNotificationsApi.create({
-          data: {
-            topicId: topic.id,
-            notificationId: createdNotification.id,
-          },
-          options: {
-            headers: {
-              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            },
-          },
-        });
-
-        await notificationNotificationApi.send({
-          id: createdNotification.id,
-          options: {
-            headers: {
-              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-            },
-          },
-        });
-      }
-
-      return c.json(
-        {
-          data: {
-            ...entity,
-            formsToRequests: [
-              {
-                ...formsToRequests,
-                request: {
-                  ...request,
-                },
-              },
-            ],
-          },
-        },
-        201,
-      );
-    } catch (error: any) {
+      return c.json({ data: result }, 201);
+    } catch (error) {
       const { status, message, details } = getHttpErrorType(error);
       throw new HTTPException(status, { message, cause: details });
     }

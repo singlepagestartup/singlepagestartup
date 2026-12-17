@@ -1,8 +1,14 @@
 import { Provider } from "@sps/providers-file-storage";
 import { Service } from ".";
+import { PublicUpload } from "./public-upload";
 
 jest.mock("@sps/providers-file-storage", () => ({
   Provider: jest.fn(),
+}));
+jest.mock("@sps/shared-utils", () => ({
+  ...jest.requireActual("@sps/shared-utils"),
+  FILE_STORAGE_PROVIDER: "local",
+  FILE_STORAGE_FOLDER: "file-storage/static",
 }));
 
 describe("File Storage service", () => {
@@ -15,34 +21,54 @@ describe("File Storage service", () => {
     jest.mocked(Provider).mockImplementation(() => ({ deleteFile }) as any);
   });
 
-  it("removes stored bytes once before deleting the record without Knowledge", async () => {
+  it("removes the File record before scheduling asynchronous object cleanup", async () => {
     const repository = {
       findFirstByField: jest.fn().mockResolvedValue(file),
       deleteFirstByField: jest.fn().mockResolvedValue(file),
+      withFileLock: (_id: string, operation: () => Promise<unknown>) =>
+        operation(),
     };
     const service = new Service(repository as any);
+    const cleanup = jest
+      .spyOn(PublicUpload.prototype, "scheduleCleanup")
+      .mockResolvedValue(undefined);
 
-    await expect(service.delete({ id: file.id })).resolves.toBe(file);
-    expect(deleteFile).toHaveBeenCalledTimes(1);
-    expect(deleteFile).toHaveBeenCalledWith({ name: "report.pdf" });
-    expect(repository.deleteFirstByField).toHaveBeenCalledWith("id", file.id);
-    expect(deleteFile.mock.invocationCallOrder[0]).toBeLessThan(
-      repository.deleteFirstByField.mock.invocationCallOrder[0],
-    );
+    try {
+      await expect(service.delete({ id: file.id })).resolves.toBe(file);
+      expect(repository.deleteFirstByField).toHaveBeenCalledWith("id", file.id);
+      expect(cleanup).toHaveBeenCalledWith(file.file);
+      expect(
+        repository.deleteFirstByField.mock.invocationCallOrder[0],
+      ).toBeLessThan(cleanup.mock.invocationCallOrder[0]);
+      expect(deleteFile).not.toHaveBeenCalled();
+    } finally {
+      cleanup.mockRestore();
+    }
   });
 
-  it("keeps the record when the storage provider rejects deletion", async () => {
-    deleteFile.mockRejectedValueOnce(new Error("storage unavailable"));
+  it("keeps the provider bytes when record deletion fails", async () => {
     const repository = {
       findFirstByField: jest.fn().mockResolvedValue(file),
-      deleteFirstByField: jest.fn(),
+      deleteFirstByField: jest
+        .fn()
+        .mockRejectedValue(new Error("delete failed")),
+      withFileLock: (_id: string, operation: () => Promise<unknown>) =>
+        operation(),
     };
     const service = new Service(repository as any);
+    const cleanup = jest
+      .spyOn(PublicUpload.prototype, "scheduleCleanup")
+      .mockResolvedValue(undefined);
 
-    await expect(service.delete({ id: file.id })).rejects.toThrow(
-      "storage unavailable",
-    );
-    expect(repository.deleteFirstByField).not.toHaveBeenCalled();
+    try {
+      await expect(service.delete({ id: file.id })).rejects.toThrow(
+        "delete failed",
+      );
+      expect(cleanup).not.toHaveBeenCalled();
+      expect(deleteFile).not.toHaveBeenCalled();
+    } finally {
+      cleanup.mockRestore();
+    }
   });
 
   it("updates an ordinary file through its own repository", async () => {
@@ -63,26 +89,73 @@ describe("File Storage service", () => {
     expect(Provider).not.toHaveBeenCalled();
   });
 
+  it("keeps metadata edits from attaching an old object path or relabeling a protected receipt", async () => {
+    const repository = {
+      findFirstByField: jest.fn().mockResolvedValue(file),
+      updateFirstByField: jest.fn().mockResolvedValue(file),
+      withFileLock: (_id: string, operation: () => Promise<unknown>) =>
+        operation(),
+    };
+    const service = new Service(repository as never);
+    await expect(
+      service.updatePublicMetadata(file.id, {
+        file: "/file-storage/static/other.pdf",
+        slug: "other",
+      }),
+    ).rejects.toThrow("Replacing a file requires an upload");
+    expect(repository.updateFirstByField).not.toHaveBeenCalled();
+
+    repository.findFirstByField.mockResolvedValueOnce({
+      ...file,
+      adminTitle: "Ecommerce Module | Order ab-12 | Receipt",
+    });
+    await expect(
+      service.updatePublicMetadata(file.id, {
+        adminTitle: "Report",
+        slug: "renamed",
+      }),
+    ).rejects.toThrow("File not found");
+    expect(repository.updateFirstByField).not.toHaveBeenCalled();
+
+    await service.updatePublicMetadata(file.id, {
+      file: file.file,
+      slug: "updated",
+    });
+    expect(repository.updateFirstByField).toHaveBeenCalledWith("id", file.id, {
+      slug: "updated",
+    });
+  });
+
   it("stores a detected image and cleans up only its new object if requested", async () => {
     const png = Buffer.from(
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD1sAAAAASUVORK5CYII=",
       "base64",
     );
-    const location = "/file-storage/static/uploaded-cover.png";
-    const uploadFile = jest.fn().mockResolvedValue(location);
+    const uploadFile = jest.fn(
+      async ({ file }: { file: File }) => `/file-storage/static/${file.name}`,
+    );
     jest
       .mocked(Provider)
       .mockImplementation(() => ({ uploadFile, deleteFile }) as any);
-    const entity = { id: "image-id", file: location };
-    const repository = { insert: jest.fn().mockResolvedValue(entity) };
+    const repository = {
+      insert: jest.fn(async (data) => ({ id: "image-id", ...data })),
+      referencesPublicObject: jest
+        .fn()
+        .mockResolvedValueOnce(true)
+        .mockResolvedValue(false),
+    };
     const service = new Service(repository as any);
     const result = await service.storePublicImage(
       new File([png], "cover.png", { type: "image/png" }),
     );
-    expect(result.entity).toBe(entity);
+    const name = uploadFile.mock.calls[0][0].file.name;
+    expect(result.entity).toMatchObject({
+      id: "image-id",
+      file: `/file-storage/static/${name}`,
+    });
     expect(repository.insert).toHaveBeenCalledWith(
       expect.objectContaining({
-        file: location,
+        file: `/file-storage/static/${name}`,
         adminTitle: "cover.png",
         mimeType: "image/png",
         extension: "png",
@@ -92,7 +165,9 @@ describe("File Storage service", () => {
     );
     expect(deleteFile).not.toHaveBeenCalled();
     await result.discard();
-    expect(deleteFile).toHaveBeenCalledWith({ name: "uploaded-cover.png" });
+    expect(deleteFile).not.toHaveBeenCalled();
+    await result.discard();
+    expect(deleteFile).toHaveBeenCalledWith({ name });
   });
 
   it("rejects a spoofed image before using the public storage provider", async () => {

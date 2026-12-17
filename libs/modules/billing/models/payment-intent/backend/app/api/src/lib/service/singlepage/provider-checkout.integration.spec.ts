@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import {
   createAppAssembly,
+  configureRecordAccess,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import {
@@ -39,6 +40,19 @@ jest.mock("stripe", () => ({
   ),
 }));
 
+function fixtureServices() {
+  const assembly = createAppAssembly();
+  configureRecordAccess(
+    {
+      create: jest.fn(),
+      remove: jest.fn(),
+      visibility: async () => () => undefined,
+    },
+    assembly,
+  );
+  return createServices(assembly);
+}
+
 afterAll(async () => {
   await getPostgresClient().end();
 });
@@ -53,7 +67,7 @@ it.each(["cloudpayments", "tiptoppay"] as const)(
     try {
       await expect(
         withConsistencyTransaction(getDrizzle({}), async () => {
-          const billing = createServices(createAppAssembly());
+          const billing = fixtureServices();
           const service = billing.paymentIntent;
           const slug = provider === "cloudpayments" ? "rub" : "kzt";
           const [existing] = await service.module.currency.find({
@@ -201,6 +215,26 @@ it.each(["cloudpayments", "tiptoppay"] as const)(
           await expect(service[provider](retry)).rejects.toThrow(
             "outcome is unknown",
           );
+          if (provider === "cloudpayments") {
+            const [_url, request] = network.mock.calls[1];
+            expect(new Headers(request?.headers).get("X-Request-ID")).toBe(
+              retry.entity.id,
+            );
+            expect(
+              new Headers(network.mock.calls[0][1]?.headers).get(
+                "X-Request-ID",
+              ),
+            ).toBe(first.entity.id);
+            expect(JSON.parse(String(request?.body))).toMatchObject({
+              Email: retry.email,
+              Amount: 12.34,
+              Currency: "RUB",
+              JsonData: {
+                invoiceId: invoice.id,
+                paymentIntentId: retry.entity.id,
+              },
+            });
+          }
           await expect(
             service.prepareWalletPayment({
               amount: "12.34",
@@ -294,7 +328,7 @@ it("reconciles an issued Stripe checkout from authenticated Session metadata aft
   const rollback = new Error("Roll back Stripe checkout fixture");
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {
-      const billing = createServices(createAppAssembly());
+      const billing = fixtureServices();
       const service = billing.paymentIntent;
       const [existing] = await billing.currency.find({
         params: {
@@ -410,6 +444,9 @@ it("reconciles an issued Stripe checkout from authenticated Session metadata aft
         }),
       ).toHaveLength(1);
       expect(mockStripeSession).toHaveBeenCalledTimes(2);
+      expect(mockStripeSession.mock.calls[1][1]).toEqual({
+        idempotencyKey: `sps:${retry.entity.id}:checkout`,
+      });
       throw rollback;
     }),
   ).rejects.toBe(rollback);

@@ -152,6 +152,7 @@ export class Service {
     maxSize: 10_000,
   });
   private scanCursors = new Map<string, string>();
+  private paymentEffectsCursor?: string;
 
   private readonly ecommerceOrderRenewal: IRenewal;
 
@@ -166,15 +167,18 @@ export class Service {
     }
 
     const scopeFilters: IFindFilter[] = [];
+    let ownedIds: string[] | undefined;
     if (props.subjectId) {
       const scopedOrderIds = await this.ownedOrderIds(props.subjectId);
       if (!scopedOrderIds.length) return;
+      ownedIds = scopedOrderIds;
       scopeFilters.push({
         column: "id",
         method: "inArray",
         value: scopedOrderIds,
       });
     }
+    await this.recoverPaymentEffects(ownedIds);
     const candidateOrders = await this.candidateOrders(
       scopeFilters,
       props.subjectId ?? "*",
@@ -655,6 +659,44 @@ export class Service {
     return this.applyPaidStatus(current);
   }
 
+  private async recoverPaymentEffects(ownedIds?: string[]) {
+    const order = this.modules.ecommerce.order;
+    const pending = await order.receipts.pending(
+      ECOMMERCE_ORDER_PROCEED_BATCH_LIMIT,
+      ownedIds,
+      ownedIds ? undefined : this.paymentEffectsCursor,
+    );
+    if (!ownedIds) {
+      this.paymentEffectsCursor = pending.at(-1)?.id;
+    }
+    for (const effect of pending) {
+      try {
+        const current = await order.findById({ id: effect.id });
+        if (!current) {
+          continue;
+        }
+        if (effect.receipt) {
+          await order.receipts.recover(current);
+        }
+        if (effect.notification) {
+          const extendedOrder = await this.getExtendedEcommerceModuleOrderById({
+            id: effect.id,
+          });
+          await this.dispatchPaidEffects({
+            accepted: true,
+            extendedOrder,
+            status: effect.notification,
+          });
+        }
+      } catch (error) {
+        logger.error("Order payment follow-up is pending", {
+          orderId: effect.id,
+          error,
+        });
+      }
+    }
+  }
+
   async dispatchPaidEffects(result: IPaidFulfillmentEffect) {
     for (const id of result.subscriptionCancellationOrderIds ?? []) {
       try {
@@ -666,14 +708,23 @@ export class Service {
         });
       }
     }
-    await this.notifyAdmin({
-      extendedEcommerceModuleOrder: result.extendedOrder,
-      status: result.status,
-    }).catch(() => undefined);
-    await this.notifyOrderOwner({
-      extendedEcommerceModuleOrder: result.extendedOrder,
-      status: result.status,
-    }).catch(() => undefined);
+    const orderId = result.extendedOrder.id;
+    try {
+      const receipts = this.modules.ecommerce.order.receipts;
+      const [effect] = await receipts.pending(1, [orderId]);
+      if (effect?.receipt || effect?.notification !== result.status) {
+        return;
+      }
+      const delivery = {
+        extendedEcommerceModuleOrder: result.extendedOrder,
+        status: result.status,
+      };
+      await this.notifyAdmin(delivery);
+      await this.notifyOrderOwner(delivery);
+      await receipts.finishNotification(orderId, result.status);
+    } catch (error) {
+      logger.error("Order notification is pending", { orderId, error });
+    }
   }
 
   async fromPaidStatus(props: ILifecycleProps) {
@@ -1014,6 +1065,10 @@ export class Service {
       }
     }
 
+    await this.modules.ecommerce.order.receipts.queueNotification(
+      props.order.id,
+      updateEcommerceOrderData.status,
+    );
     return {
       accepted: true,
       extendedOrder: props.extendedOrder,
@@ -1509,6 +1564,8 @@ export class Service {
             (orderToFileStorageModuleFile) => {
               if (
                 orderToFileStorageModuleFile.variant.startsWith("receipt-") ||
+                orderToFileStorageModuleFile.variant ===
+                  "attachment-template" ||
                 !orderToFileStorageModuleFile.fileStorageModuleFile
               ) {
                 return;
@@ -1543,6 +1600,7 @@ export class Service {
           await api.notify({
             id: subjectToEcommerceModuleOrder.subjectId,
             data: {
+              eventKey: `order:${props.extendedEcommerceModuleOrder.id}:${props.status}:owner`,
               notification: {
                 topic: {
                   slug: "information",
@@ -1693,6 +1751,8 @@ export class Service {
             (orderToFileStorageModuleFile) => {
               if (
                 orderToFileStorageModuleFile.variant.startsWith("receipt-") ||
+                orderToFileStorageModuleFile.variant ===
+                  "attachment-template" ||
                 !orderToFileStorageModuleFile.fileStorageModuleFile
               ) {
                 return;
@@ -1727,6 +1787,7 @@ export class Service {
           await api.notify({
             id: subjectId,
             data: {
+              eventKey: `order:${props.extendedEcommerceModuleOrder.id}:${props.status}:admin`,
               notification: {
                 topic: {
                   slug: "information",

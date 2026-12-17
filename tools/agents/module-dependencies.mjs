@@ -189,30 +189,17 @@ function findServiceUse(node, used) {
   }
 }
 
-function serviceCycles(graph) {
+function dependencyCycles(graph) {
   const cycles = [];
   const checked = new Set();
   const ancestry = new Set();
 
   function visit(entity) {
-    for (const [target, edge] of graph.get(entity) ?? []) {
+    for (const target of graph.get(entity)?.keys() ?? []) {
       if (ancestry.has(target)) {
         const path = [...ancestry];
         const start = path.indexOf(target);
-        const cycle = [...path.slice(start), target];
-        cycles.push({
-          file: edge.trace[0].file,
-          line: edge.trace[0].line,
-          source: entity,
-          target,
-          reason: "Circular service composition",
-          cycle,
-          trace: cycle
-            .slice(0, -1)
-            .flatMap(
-              (from, index) => graph.get(from).get(cycle[index + 1]).trace,
-            ),
-        });
+        cycles.push([...path.slice(start), target]);
       } else if (!checked.has(target)) {
         ancestry.add(target);
         visit(target);
@@ -230,6 +217,38 @@ function serviceCycles(graph) {
     }
   }
   return cycles;
+}
+
+function serviceCycles(graph) {
+  return dependencyCycles(graph).map((cycle) => {
+    const source = cycle.at(-2);
+    const target = cycle.at(-1);
+    const [location] = graph.get(source).get(target).trace;
+    return {
+      file: location.file,
+      line: location.line,
+      source,
+      target,
+      reason: "Circular service composition",
+      cycle,
+      trace: cycle
+        .slice(0, -1)
+        .flatMap((from, index) => graph.get(from).get(cycle[index + 1]).trace),
+    };
+  });
+}
+
+// Nx also sees test imports and edges through applications and global middleware.
+export function projectCycles({ nodes, dependencies }) {
+  const graph = new Map();
+  for (const source of Object.keys(nodes)) {
+    const targets = new Set();
+    for (const { target } of dependencies[source] ?? []) {
+      if (Object.hasOwn(nodes, target)) targets.add(target);
+    }
+    graph.set(source, targets);
+  }
+  return dependencyCycles(graph);
 }
 
 /** Check the confirmed order, including edges hidden behind shared barrels. */
@@ -538,14 +557,25 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  const result = checkModuleDependencies(
-    process.argv[2] ??
-      resolve(dirname(fileURLToPath(import.meta.url)), "../.."),
+  const root = resolve(
+    process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), "../.."),
   );
+  const { createProjectGraphAsync, workspaceRoot } = await import("@nx/devkit");
+  let cycles = [];
+  if (root === workspaceRoot) {
+    const graph = await createProjectGraphAsync();
+    cycles = projectCycles(graph);
+    for (const cycle of cycles)
+      console.error(`Circular Nx project dependency: ${cycle.join(" -> ")}`);
+    console.log(
+      `Nx project graph: ${Object.keys(graph.nodes).length} projects, ${cycles.length} cycles.`,
+    );
+  }
+  const result = checkModuleDependencies(root);
   for (const violation of result.violations)
     console.error(JSON.stringify(violation));
   console.log(
     `Module dependencies: ${result.files} source files, ${result.violations.length} violations.`,
   );
-  if (result.violations.length) process.exitCode = 1;
+  if (cycles.length || result.violations.length) process.exitCode = 1;
 }

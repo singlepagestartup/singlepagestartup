@@ -1,26 +1,37 @@
-import { Hono } from "hono";
+/**
+ * BDD Suite for checkout revalidation.
+ * Given two clients observing the same cart
+ * When the buyer checks out a specific offer
+ * Then both clients refresh the affected records.
+ */
+import { Hono, type Context } from "hono";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type * as SharedFrontendClientApi from "@sps/shared-frontend-client-api";
-import { Service } from "./checkout";
+import { Service } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/product/checkout";
 import {
   createConsistencyRuntime,
   consistencyContext,
 } from "@sps/shared-backend-api";
-import { Middleware as RevalidationMiddleware } from "../../../../../../../../../../../../../middlewares/src/lib/revalidation";
+import { Middleware as RevalidationMiddleware } from "@sps/revalidation";
+
+interface ICacheKey {
+  prefix: string;
+  key: string;
+}
 
 let mockApp: Hono;
 let mockSubscribers: Array<(state: unknown) => void> = [];
-const mockBroadcast = jest.fn((event) => {
+const mockBroadcast = jest.fn((event: unknown) => {
   for (const callback of mockSubscribers)
     callback({ getActionsFromStoreByName: () => [{ result: event }] });
 });
 const mockValues = new Map<string, string>();
 jest.mock("@sps/providers-kv", () => ({
   Provider: class {
-    async get({ prefix, key }: any) {
+    async get({ prefix, key }: ICacheKey) {
       return mockValues.get(prefix + key);
     }
-    async set({ prefix, key, value }: any) {
+    async set({ prefix, key, value }: ICacheKey & { value: string }) {
       mockValues.set(prefix + key, value);
     }
   },
@@ -38,7 +49,7 @@ jest.mock("@sps/backend-utils", () => ({
     debug: jest.fn(),
   },
   websocketManager: {
-    broadcastMessage: (...args: any[]) => (mockBroadcast as any)(...args),
+    broadcastMessage: (event: unknown) => mockBroadcast(event),
   },
 }));
 jest.mock("@sps/shared-frontend-client-store", () => ({
@@ -56,19 +67,29 @@ it("reconciles both legacy clients after exact-offer Product checkout through th
   mockValues.clear();
   const dependency = "public.fixture|collection|0";
   let generation = "0";
+  type Store = NonNullable<
+    Parameters<typeof createConsistencyRuntime>[0]["store"]
+  >;
+  const store: Pick<Store, "status" | "versions" | "covered" | "register"> = {
+    status: async () => ({
+      epoch: "test",
+      cursor: "0",
+      oldest: "0",
+      lagMs: 0,
+      degraded: false,
+    }),
+    versions: async () => ({ [dependency]: generation }),
+    covered: async () => true,
+    register: async () => ({
+      protocol: 1,
+      ref: "ref",
+      epoch: "test",
+      cursor: "0",
+      expiresAt: new Date(Date.now() + 60000).toISOString(),
+    }),
+  };
   const runtime = createConsistencyRuntime({
-    store: {
-      status: async () => ({ epoch: "test" }),
-      versions: async () => ({ [dependency]: generation }),
-      covered: async () => true,
-      register: async () => ({
-        protocol: 1,
-        ref: "ref",
-        epoch: "test",
-        cursor: "0",
-        expiresAt: new Date(Date.now() + 60000).toISOString(),
-      }),
-    } as any,
+    store: store as Store,
     verifyAuthorization: async () => {},
   });
   const revalidation = new RevalidationMiddleware();
@@ -79,7 +100,7 @@ it("reconciles both legacy clients after exact-offer Product checkout through th
   mockApp.use(runtime.cache());
   const id = "303302a0-4eb7-4cef-af04-74d7e8e72442";
   const orders: { id: string }[] = [];
-  const reads = jest.fn((c: any) => {
+  const reads = jest.fn((c: Context) => {
     consistencyContext.getStore()!.dependencies.set(dependency, generation);
     return c.json({ data: [...orders] });
   });
@@ -106,8 +127,11 @@ it("reconciles both legacy clients after exact-offer Product checkout through th
   for (const client of clients) {
     const options = {
       queryKey: [route],
-      queryFn: async () =>
-        ((await (await mockApp.request(route)).json()) as any).data,
+      queryFn: async () => {
+        const response = await mockApp.request(route);
+        const result: { data: typeof orders } = await response.json();
+        return result.data;
+      },
       staleTime: Infinity,
       meta: { topics: ["ecommerce.orders"] },
     };
@@ -125,7 +149,6 @@ it("reconciles both legacy clients after exact-offer Product checkout through th
   }
   expect(reads).toHaveBeenCalledTimes(1);
   await new Promise((resolve) => setTimeout(resolve, 5));
-  const find = jest.fn(async () => []);
   const service = new Service({
     findById: jest.fn(async () => ({ id: "subject" })),
     ecommerceModuleOrderCreate: jest.fn(async () => {
@@ -177,7 +200,7 @@ it("reconciles both legacy clients after exact-offer Product checkout through th
         },
       },
     },
-  } as any);
+  } as unknown as ConstructorParameters<typeof Service>[0]);
   try {
     const response = await mockApp.request(rpc, { method: "POST" });
     expect(response.status).toBe(200);

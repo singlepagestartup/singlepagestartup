@@ -74,9 +74,9 @@ prevents continuing a partial send with different content; create a new
 notification for a changed message. No message text or recipient credentials
 are copied to the checkpoints.
 
-Rate deferrals keep `status=new` and advance `sendAfter`; they do not consume the
-three-failure budget. Other failures back off for one, two and three minutes;
-the third failure sets `status=error`. Blocked Telegram recipients are terminal.
+Rate deferrals keep `status=new` and advance `sendAfter` without consuming an
+attempt. Failures with a confirmed rejection, or failures before a provider
+call, use the three-attempt budget. Blocked Telegram recipients are terminal.
 Work yields after about 25 seconds between provider calls. Each provider call
 also has a timeout. There is no detached in-memory retry queue.
 
@@ -95,10 +95,10 @@ Verification emails and immediate Telegram edits/replies have bounded waits and
 return an error when deferred; they do not create stale background actions.
 Server error alerts remain best-effort and keep their existing bounded backoff.
 
-A provider may accept a message immediately before the process loses its response
-or database connection. Telegram/SES cannot atomically commit with PostgreSQL, so
-that ambiguous case can still duplicate a message on retry. Checkpoints prevent
-repeating confirmed parts; they do not guarantee exactly-once external delivery.
+Each queued provider call has a checkpoint before it starts. When a worker
+loses the response or its lease before saving a receipt, the notification stays
+in `requires_reconciliation` for operator review. `send` and `send-all` skip
+those records. Confirmed parts and their receipts survive worker restarts.
 
 ### Environment
 

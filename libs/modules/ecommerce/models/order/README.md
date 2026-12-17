@@ -249,6 +249,12 @@ allocation and provider context rather than current catalog prices or retry
 request terms. An unknown provider outcome keeps the attempt and reservation
 pending for reconciliation.
 
+Direct Product checkout stores a private purchase key and accepted terms with
+the Order. The Order API omits those fields from ordinary reads and writes.
+RBAC Subject validates the buyer and compares the saved cart before payment.
+A committed payment retry uses its saved allocation and invoices. The Subject
+cart removal operation records cancellation before deleting the Order.
+
 ## Order fulfillment
 
 The Order records its buyer, store, CRM task, files and payment in `fulfillmentWork`. The cart and product page link to the order’s Social thread. The buyer can send text and files there.

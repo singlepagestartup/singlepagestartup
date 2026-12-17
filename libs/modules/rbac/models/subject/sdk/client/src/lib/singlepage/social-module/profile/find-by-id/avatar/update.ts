@@ -11,7 +11,6 @@ import { saturateHeaders } from "@sps/shared-frontend-client-utils";
 import {
   queryClient,
   appendToListQueries,
-  removeFromListQueries,
 } from "@sps/shared-frontend-client-api";
 import { useMutation } from "@tanstack/react-query";
 import { globalActionsStore } from "@sps/shared-frontend-client-store";
@@ -41,21 +40,11 @@ export function action(_props: IProps) {
         data,
       );
       const route = "/api/social/profiles-to-file-storage-module-files";
-      const ids = new Set<string>();
-      for (const query of queryClient.getQueryCache().findAll({
+      void queryClient.invalidateQueries({
         predicate: (query) =>
-          typeof query.queryKey[0] === "string" &&
-          String(query.queryKey[0]).startsWith(route),
-      })) {
-        if (Array.isArray(query.state.data))
-          for (const link of query.state.data)
-            if (
-              link.profileId === variables.socialModuleProfileId &&
-              link.id !== data.relation?.id
-            )
-              ids.add(link.id);
-      }
-      for (const id of ids) removeFromListQueries(queryClient, route, id);
+          String(query.queryKey[0]).startsWith(route) ||
+          String(query.queryKey[0]).startsWith("/api/social/profiles/authors"),
+      });
       if (data.relation) appendToListQueries(queryClient, route, data.relation);
       if (data.file)
         appendToListQueries(queryClient, "/api/file-storage/files", data.file);

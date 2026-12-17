@@ -35,6 +35,7 @@ export function action(props: IProps) {
     ...props.reactQueryOptions,
     mutationKey: [`${route}/:id/ecommerce-module/products/:productId/checkout`],
     mutationFn: async (mutationFunctionProps: IVariables) => {
+      const requestId = mutationFunctionProps.data.requestId ?? createId();
       let result: IResult;
       try {
         result = await api.ecommerceModuleProductCheckout({
@@ -69,7 +70,7 @@ export function action(props: IProps) {
           ),
         },
         timestamp: Date.now(),
-        requestId: createId(),
+        requestId,
       });
       return result;
     },

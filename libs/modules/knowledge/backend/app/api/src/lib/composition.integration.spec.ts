@@ -18,9 +18,17 @@ jest.mock("@sps/providers-kv", () => {
   };
 });
 import { ConsistencyStore } from "@sps/providers-db";
-import { resourceIdentity, scopeDependencyKey } from "@sps/shared-backend-api";
+import {
+  configureRecordAccess,
+  createAppAssembly,
+  resourceIdentity,
+  scopeDependencyKey,
+} from "@sps/shared-backend-api";
 const consistency = new ConsistencyStore();
-import { createKnowledgeServices } from "./composition";
+import {
+  createKnowledgeServices as assembleKnowledgeServices,
+  type IKnowledgeCompositionProps,
+} from "./composition";
 import { KnowledgeIndexer } from "./indexer";
 import { Service as KnowledgeService } from "./service";
 import { Service as StartupSourceService } from "@sps/knowledge/models/source/backend/app/api/src/lib/service/startup";
@@ -36,7 +44,20 @@ import { Table as SourceFileTable } from "@sps/knowledge/relations/sources-to-fi
 import { eq, sql } from "drizzle-orm";
 import { assembleContent, hashContent } from "./service/utils";
 import { randomUUID } from "node:crypto";
-import { Provider } from "@sps/providers-file-storage";
+import { PublicUpload } from "@sps/file-storage/models/file/backend/app/api/src/lib/service/singlepage/public-upload";
+
+const assembly = createAppAssembly();
+configureRecordAccess(
+  {
+    create: jest.fn(),
+    remove: jest.fn(),
+    visibility: async () => () => undefined,
+  },
+  assembly,
+);
+function createKnowledgeServices(props?: IKnowledgeCompositionProps) {
+  return assembleKnowledgeServices({ ...props, assembly });
+}
 
 const repository = createKnowledgeServices({
   processing: false,
@@ -139,6 +160,104 @@ it("publishes learned text with its index or rolls back and leaves the previous 
     indexedContentHash: created.indexedContentHash,
   });
   expect(await search()).toEqual(original);
+});
+
+it("shares one indexing computation across independent Source services and permits a later explicit reindex", async () => {
+  const current = await source("Shared index computation");
+  const otherSource = createKnowledgeServices({ processing: false }).source;
+  let release!: () => void;
+  const allowEmbedding = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started!: () => void;
+  const startedEmbedding = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const embeddingClient = {
+    embed: jest.fn(async () => vector),
+    embedMany: jest.fn(async (texts: string[]) => texts.map(() => vector)),
+    validateEmbedding: jest.fn(),
+  };
+  embeddingClient.embedMany.mockImplementationOnce(async (texts) => {
+    started();
+    await allowEmbedding;
+    return texts.map(() => vector);
+  });
+  const first = new KnowledgeIndexer({ source: repository, embeddingClient });
+  const second = new KnowledgeIndexer({ source: otherSource, embeddingClient });
+  const args = { sourceId: current.id, force: true };
+  const owner = first.index(args);
+  await startedEmbedding;
+  const claim = otherSource.claimIndex.bind(otherSource);
+  let joined!: () => void;
+  const joinedClaim = new Promise<void>((resolve) => {
+    joined = resolve;
+  });
+  jest
+    .spyOn(otherSource, "claimIndex")
+    .mockImplementationOnce(async (props) => {
+      const result = await claim(props);
+      joined();
+      return result;
+    });
+  const waiter = second.index(args);
+  await joinedClaim;
+  release();
+  await expect(owner).resolves.toMatchObject({ indexed: 1 });
+  await expect(waiter).resolves.toMatchObject({ indexed: 0, skipped: 1 });
+  expect(embeddingClient.embedMany).toHaveBeenCalledTimes(1);
+  await expect(second.index(args)).resolves.toMatchObject({ indexed: 1 });
+  expect(embeddingClient.embedMany).toHaveBeenCalledTimes(2);
+});
+
+it("keeps a proposed Source edit searchable when the earlier embedding finishes afterward", async () => {
+  const current = await source("Original searchable version");
+  let release!: () => void;
+  const allowEmbedding = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started!: () => void;
+  const startedEmbedding = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const embedMany = jest.fn(async (texts: string[]) => texts.map(() => vector));
+  embedMany.mockImplementationOnce(async (texts) => {
+    started();
+    await allowEmbedding;
+    return texts.map(() => vector);
+  });
+  const embeddingClient = {
+    embed: jest.fn(async () => vector),
+    embedMany,
+    validateEmbedding: jest.fn(),
+  };
+  const indexer = new KnowledgeIndexer({ source: repository, embeddingClient });
+  const earlier = expect(
+    indexer.index({ sourceId: current.id }),
+  ).rejects.toThrow("Source changed");
+  await startedEmbedding;
+  const otherSource = createKnowledgeServices({ processing: false }).source;
+  const knowledge = new KnowledgeService({
+    source: otherSource,
+    embeddingClient,
+  });
+  try {
+    await knowledge.updateSource({
+      sourceId: current.id,
+      content: "Published during the earlier provider call",
+      expectedContentHash: current.contentHash,
+    });
+  } finally {
+    release();
+  }
+  await earlier;
+  const matches = await knowledge.searchAuthorizedSources({
+    query: "published",
+    sourceIds: [current.id],
+  });
+  expect(matches.map(({ text }) => text)).toEqual([
+    "Published during the earlier provider call",
+  ]);
 });
 
 it("leaves a legacy Source untouched during search and makes it searchable on explicit indexing", async () => {
@@ -952,14 +1071,17 @@ describe("Knowledge Source transactions", () => {
       ).toEqual([]);
       expect(await repository.sourceFiles(item.id)).toHaveLength(1);
     }
-    const deleteBytes = jest
-      .spyOn(Provider.prototype, "deleteFile")
+    const scheduleCleanup = jest
+      .spyOn(PublicUpload.prototype, "scheduleCleanup")
       .mockResolvedValue(undefined);
     const removed = await repository.mutateStoredFile({
       action: "delete",
       id: file.id,
     });
-    expect(deleteBytes).toHaveBeenCalledWith({ name: "shared-test.txt" });
+    expect(scheduleCleanup).toHaveBeenCalledWith(file.file);
+    expect(
+      await db.select().from(FileTable).where(eq(FileTable.id, file.id)),
+    ).toHaveLength(0);
     expect(removed.sourceIds.sort()).toEqual([first.id, second.id].sort());
     for (const item of [first, second]) {
       expect(await repository.sourceFiles(item.id)).toEqual([]);

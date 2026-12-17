@@ -154,6 +154,9 @@ Allowed responsibilities in `apps/telegram`:
   social message attachments.
 - Bootstrap Telegram users, profiles, chats, and thread mapping through the
   RBAC subject Telegram bootstrap API.
+- When a new command message needs a topic, send its bot ID, Telegram update ID
+  and message timestamp to the Subject thread route with the service credential.
+  A repeated update uses the recorded topic or reports pending reconciliation.
 - Ingest incoming Telegram messages/actions into SPS as `social.message` or
   `social.action`, including thread-aware message ingestion. The transport does
   not choose an AI reply profile; Agent dispatches every automatic profile

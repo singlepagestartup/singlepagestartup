@@ -19,7 +19,7 @@ export class Handler {
 
       logger.info("Broadcast module message delete expired started");
 
-      await this.service.modules.broadcast.channel.deleteExpired();
+      await this.service.expireBroadcastMessages();
 
       logger.info("Broadcast module message delete expired finished");
 

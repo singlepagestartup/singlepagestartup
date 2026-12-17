@@ -1,19 +1,17 @@
 import { spawnSync } from "node:child_process";
 
 it("validates the stored CRM graph, saves one Request per submission and separates notification outcomes", () => {
-  // Bun loads the effective app's top-level-await bootstrap. Only the notify
-  // transport is replaced; services, repositories and transactions stay real.
+  // Use the effective Subject and its access hooks. Only notification scheduling is replaced.
   const script = String.raw`
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {getDrizzle,getPostgresClient} from "@sps/shared-backend-database-config";
-import {withConsistencyDatabase} from "@sps/shared-backend-api";
+import {createAppAssembly,withConsistencyDatabase} from "@sps/shared-backend-api";
 import {DATABASE_OPTIONS} from "@sps/shared-utils";
-import {api as subjectApi} from "@sps/rbac/models/subject/sdk/server";
-import {app} from "@sps/rbac/models/subject/backend/app/api";
+import {configureSubjectRecordAccess} from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 
 assert(["localhost","127.0.0.1","::1"].includes(String(DATABASE_OPTIONS.host)),"Local PostgreSQL is required for rollback fixtures");
-const subjectService=app.controller.service;
+const subjectService=configureSubjectRecordAccess(createAppAssembly());
 const crm=subjectService.modules.crm;
 const notifications=subjectService.modules.notification;
 const postgres=getPostgresClient();
@@ -22,7 +20,7 @@ const created=[];
 const requestIds=[];
 const calls=[];
 const rollback=Error("ROLLBACK_CRM_ACCEPTANCE_FIXTURE");
-const originalNotify=subjectApi.notify;
+const originalNotify=subjectService.notify;
 let delivery="sent";
 let subject,form,expectedDeliveries,activeSubmissionId;
 const filter=(column,value,method="eq")=>({params:{filters:{and:[{column,method,value}]}}});
@@ -33,7 +31,7 @@ const create=async(service,data)=>{
  return record;
 };
 const formLinks=()=>crm.formsToRequests.find(filter("formId",form.id));
-subjectApi.notify=async props=>{
+subjectService.notify=async props=>{
  const links=await formLinks();
  const savedRows=await crm.request.find(filter("payload->>submissionId",activeSubmissionId));
  assert.equal(savedRows.length,1,"The active submission must already own one real Request");
@@ -43,8 +41,8 @@ subjectApi.notify=async props=>{
  assert.equal(props.data.notification.notification.data.crm.form.id,form.id);
  assert.equal(props.data.notification.notification.data.rbac.subject.id,subject.id);
  calls.push(props);
- if(delivery==="failed")throw Error("Synthetic notification transport unavailable");
- return {notificationService:{notifications:[{id:randomUUID(),status:delivery==="queued"?"new":"sent"}]}};
+ assert.equal(props.data.eventKey,"crm:form-request:"+saved.id);
+ return {notificationService:{notifications:[{id:randomUUID(),status:delivery==="queued"?"new":delivery}]}};
 };
 try{
  await getDrizzle({}).transaction(async tx=>withConsistencyDatabase(tx,async()=>{
@@ -133,7 +131,7 @@ try{
    assert.equal(normalized.steps[1].inputs[0].string,"CRM integration message");
    assert(!JSON.stringify(persisted).includes("FORGED"));
    assert.equal(calls.length-before,expectedDeliveries);
-   assert.deepEqual([...new Set(calls.slice(before).map(call=>call.id))].sort(),recipientIds.sort());
+   assert.deepEqual([...new Set(calls.slice(before).map(call=>call.subjectId))].sort(),recipientIds.sort());
    for(const call of calls.slice(before))assert.deepEqual(JSON.parse(JSON.stringify(call.data.notification.notification.data.crm.form)),normalized);
    const replay=await execute(data);
    assert.deepEqual(replay.submissionResult,{...receipt,replayed:true});
@@ -155,13 +153,13 @@ try{
  throw Error("CRM fixture transaction unexpectedly committed");
 }catch(error){if(error!==rollback)throw error;}
 finally{
- subjectApi.notify=originalNotify;
+ subjectService.notify=originalNotify;
  try{
   for(const {service,id} of created)assert(!(await service.findById({id})),"Fixture record must be rolled back: "+id);
   for(const id of requestIds)assert(!(await crm.request.findById({id})),"Request must be rolled back: "+id);
  }finally{await postgres.end();}
 }
-console.log(JSON.stringify({realDatabase:true,effectiveSubjectService:true,storedSchema:true,validationCases:6,idempotentStatuses:["failed","sent","queued"],notificationTransportOnlyStub:true,transactionRolledBack:true}));
+console.log(JSON.stringify({realDatabase:true,effectiveSubjectService:true,storedSchema:true,validationCases:6,idempotentStatuses:["failed","sent","queued"],notificationSchedulingOnlyStub:true,transactionRolledBack:true}));
 `;
   const result = spawnSync(
     "bun",

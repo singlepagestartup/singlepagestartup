@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import {
+  configureRecordAccess,
   consistencyContext,
   createAppAssembly,
   withConsistencyTransaction,
@@ -18,6 +19,19 @@ import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Table as InvoiceLink } from "@sps/billing/relations/payment-intents-to-invoices/backend/repository/database";
 
+function commerceFixture() {
+  const assembly = createAppAssembly();
+  configureRecordAccess(
+    {
+      create: jest.fn(),
+      remove: jest.fn(),
+      visibility: async () => () => undefined,
+    },
+    assembly,
+  );
+  return createCommerce(assembly);
+}
+
 afterAll(async () => {
   await getPostgresClient().end();
   resetPostgresClient();
@@ -27,7 +41,7 @@ it.each(["paid", "late-payment", "abandoned"])(
   "keeps the fixed-price order and its payment history for %s work",
   async (scenario) => {
     const lost = scenario === "late-payment";
-    const commerce = createCommerce(createAppAssembly());
+    const commerce = commerceFixture();
     const rollback = new Error("Roll back the completed test fixture");
     await expect(
       withConsistencyTransaction(getDrizzle({}), async () => {
@@ -333,7 +347,7 @@ it.each(["paid", "late-payment", "abandoned"])(
 );
 
 it("reads the current offer formula and Store reserve for an open metered order", async () => {
-  const commerce = createCommerce(createAppAssembly());
+  const commerce = commerceFixture();
   const rollback = new Error("Discard metered service fixtures");
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {

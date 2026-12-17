@@ -49,6 +49,7 @@ it("submits the exact configured item once, reconciles its owner's cart and pres
     id: "owner",
     productId: "product",
     data: {
+      requestId: "original-purchase",
       provider: "dummy",
       email: "receipt@example.com",
       offerId: "offer",
@@ -77,6 +78,7 @@ it("submits the exact configured item once, reconciles its owner's cart and pres
     expect.objectContaining({
       props: { id: "owner" },
       result: { invoiceIds: ["invoice"] },
+      requestId: "original-purchase",
     }),
   );
   expect(JSON.stringify(mockAction.mock.calls)).not.toContain(

@@ -1,6 +1,7 @@
 import { createModules } from "@sps/file-storage/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { PrivateContent, type IPrivateContentRequest } from "./private-content";
+import { PublicUpload } from "./public-upload";
 import { injectFromBase, injectable } from "inversify";
 import {
   consistencyContext,
@@ -44,6 +45,38 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get privateContent() {
     return new PrivateContent(this.repository);
+  }
+
+  private get publicUpload() {
+    return new PublicUpload(this);
+  }
+
+  createUpload(input: Parameters<PublicUpload["create"]>[0]) {
+    return this.publicUpload.create(input);
+  }
+
+  replaceUpload(id: string, input: Parameters<PublicUpload["replace"]>[1]) {
+    return this.publicUpload.replace(id, input);
+  }
+
+  updatePublicMetadata(id: string, data: Record<string, unknown>) {
+    return this.withFileLock(id, async () => {
+      const current = await this.findById({ id });
+      if (!current || (await this.isProtectedPublicReceipt(current))) {
+        throw new Error("Not Found error. File not found");
+      }
+      const { file, ...metadata } = data;
+      if (file !== undefined && file !== current.file) {
+        throw new Error(
+          "Validation error. Replacing a file requires an upload",
+        );
+      }
+      return this.update({ id, data: metadata });
+    });
+  }
+
+  drainObjectCleanup() {
+    return this.publicUpload.drain();
   }
 
   privateContentResponse(input: IPrivateContentRequest) {
@@ -464,7 +497,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  async storePublicImage(file: File) {
+  async storePublicImage(file: File, options?: { requestId: string }) {
     if (!file.size || file.size > FILE_STORAGE_MAX_UPLOAD_BYTES) {
       throw new Error(
         "Validation error. Image exceeds the file upload limit or is empty",
@@ -498,6 +531,17 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         .replace(/[\x00-\x1f\x7f/\\]/g, "_")
         .trim()
         .slice(0, 180) || `image.${detected.ext}`;
+    if (options) {
+      const upload = new File([bytes], `image.${detected.ext}`, {
+        type: detected.mime,
+      });
+      const entity = await this.createUpload({
+        upload: { name: "file", file: upload },
+        metadata: { adminTitle: name, alt: name },
+        requestId: options.requestId,
+      });
+      return { entity, discard: async () => {} };
+    }
     const storage = new Provider({
       type: FILE_STORAGE_PROVIDER,
       folder: FILE_STORAGE_FOLDER,
@@ -509,8 +553,17 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       file: upload,
       options: { fileName: filename },
     });
-    const key = location.split("/").pop()!;
-    const discard = () => storage.deleteFile({ name: key });
+    const object = this.publicUpload.storedObject(location);
+    if (object?.name !== `${filename}.${detected.ext}`) {
+      throw new Error(
+        "Conflict error. The stored object does not match the reserved path",
+      );
+    }
+    const discard = async () => {
+      if (!(await this.repository.referencesPublicObject(object.name))) {
+        await storage.deleteFile(object);
+      }
+    };
     try {
       const entity = await this.create({
         data: {
@@ -658,16 +711,17 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   async delete(props: { id: string }): Promise<typeof Table.$inferSelect> {
-    const previous = await this.findById(props);
-    const fileName = previous?.file?.split("/").pop();
-    if (fileName) {
-      const fileStorage = new Provider({
-        type: FILE_STORAGE_PROVIDER,
-        folder: FILE_STORAGE_FOLDER,
-      });
-      await fileStorage.deleteFile({ name: fileName });
-    }
-    return super.delete(props);
+    return this.withFileLock(props.id, async () => {
+      const previous = await this.findById(props);
+      if (previous && (await this.isProtectedPublicReceipt(previous))) {
+        throw new Error("Not Found error. File not found");
+      }
+      const deleted = await super.delete(props);
+      if (previous && deleted) {
+        await this.publicUpload.scheduleCleanup(previous.file);
+      }
+      return deleted;
+    });
   }
 
   async getUniqueFileName({

@@ -33,7 +33,23 @@ The admin form marks unknown identifiers as unavailable.
 
 - `id-settings-ai-chat`: personal Profile editor receiving an avatar slot and save callback from RBAC Subject.
 
-- `byline`: Studio avatar/name presentation using the stored localized title and first ordered Profile→File attachment. The larger size includes the stored subtitle. Missing media shows initials derived from the stored title or slug; names and roles have no fixture fallback.
+- `byline`: Studio avatar/name presentation using the stored localized title and current avatar. The larger size includes the stored subtitle. Missing media shows initials derived from the stored title or slug.
+
+## Avatar updates
+
+The profile editor selects the `avatar` link. Profiles that have never used
+this operation can still display their first ordered legacy attachment. A
+replacement archives the previous avatar as `avatar-history` and keeps its
+file available. An own-profile reset clears the current avatar. An assistant
+reset selects the configured default File. Other file relationships keep
+their variants and order.
+
+The RBAC avatar endpoints use the same Profile lock to publish both kinds of
+update after any upload finishes. A reset that commits during an upload
+supersedes the pending upload. The response includes a `version`, which a
+caller can pass as `expectedVersion` on its next edit. The SDK supplies a
+`requestId` for retries. The request keeps the version that it accepted until
+the corresponding RBAC Action expires.
 
 - `default`: profile card with title.
 - `overview-default`: profile hero section with description and widgets.

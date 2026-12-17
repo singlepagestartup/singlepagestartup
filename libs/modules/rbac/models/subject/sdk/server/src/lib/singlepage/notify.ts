@@ -21,6 +21,7 @@ export interface IProps {
   };
   options?: Partial<NextRequestOptions>;
   data: {
+    eventKey?: string;
     notification: {
       topic: {
         slug: string;

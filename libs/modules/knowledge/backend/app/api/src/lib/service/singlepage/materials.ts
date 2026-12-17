@@ -1,7 +1,13 @@
 import type { Service as SourceService } from "@sps/knowledge/models/source/backend/app/api/src/lib/service";
 import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
 import { Service as MediaService } from "../media";
-import { assembleContent, readUserContext } from "../utils";
+import { assembleContent, attachmentSnapshot, readUserContext } from "../utils";
+
+type SourceFile = Awaited<ReturnType<SourceService["sourceFiles"]>>[number];
+interface IMaterialInput {
+  file: SourceFile["file"];
+  relation: Pick<SourceFile["relation"], "variant">;
+}
 
 export interface MaterialServiceProps {
   source: SourceService;
@@ -30,48 +36,13 @@ export class Service {
       );
       if (!reset) continue;
       const files = await this.props.source.sourceFiles(sourceId);
-      const snapshot = this.fileSnapshot(files);
-      const parts: string[] = [];
-      for (const { file, relation } of files) {
-        try {
-          const privateMaterial = [
-            "private-image",
-            "private-material",
-          ].includes(relation.variant)
-            ? await this.props.source.readPrivateMaterial(sourceId, file.id)
-            : undefined;
-          const title =
-            file.adminTitle ||
-            getLocalizedAlternativeText(file.alt) ||
-            "Материал";
-          parts.push(
-            `### ${title}\n${await this.media.analyze(file, userContext, privateMaterial?.bytes)}`,
-          );
-        } catch (error) {
-          if (
-            this.props.media &&
-            error instanceof Error &&
-            /^(Permission|Conflict|Validation) error\./.test(error.message)
-          ) {
-            throw error;
-          }
-          throw new Error(
-            `Knowledge file analysis failed for ${file.adminTitle || file.id}: ${error instanceof Error ? error.message : String(error)}`,
-          );
-        }
-      }
-      const materials = parts.join("\n\n");
-      let overview;
-      if (materials) {
-        overview = await this.media.synthesize(materials, userContext);
-      } else {
-        overview = "";
-      }
+      const snapshot = attachmentSnapshot(files);
+      const content = await this.prepare(sourceId, userContext, files);
       const saved = await this.props.source.saveAnalyzedContent({
         sourceId,
         expectedContentHash: reset.contentHash,
         fileSnapshot: snapshot,
-        content: assembleContent(userContext, materials, overview),
+        content,
       });
       if (!saved) continue;
       return saved;
@@ -81,16 +52,46 @@ export class Service {
     );
   }
 
-  private fileSnapshot(
-    files: Awaited<ReturnType<SourceService["sourceFiles"]>>,
+  async prepare(
+    sourceId: string,
+    userContext: string,
+    files: IMaterialInput[],
   ) {
-    return JSON.stringify(
-      files.map(({ relation, file }) => [
-        relation.id,
-        relation.fileStorageModuleFileId,
-        relation.orderIndex,
-        file.updatedAt,
-      ]),
-    );
+    const parts: string[] = [];
+    for (const { file, relation } of files) {
+      try {
+        const privateMaterial = ["private-image", "private-material"].includes(
+          relation.variant,
+        )
+          ? await this.props.source.readPrivateMaterial(sourceId, file.id)
+          : undefined;
+        const title =
+          file.adminTitle ||
+          getLocalizedAlternativeText(file.alt) ||
+          "Материал";
+        const description = await this.media.analyze(
+          file,
+          userContext,
+          privateMaterial?.bytes,
+        );
+        parts.push(`### ${title}\n${description}`);
+      } catch (error) {
+        if (
+          this.props.media &&
+          error instanceof Error &&
+          /^(Permission|Conflict|Validation) error\./.test(error.message)
+        ) {
+          throw error;
+        }
+        throw new Error(
+          `Knowledge file analysis failed for ${file.adminTitle || file.id}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    const materials = parts.join("\n\n");
+    const overview = materials
+      ? await this.media.synthesize(materials, userContext)
+      : "";
+    return assembleContent(userContext, materials, overview);
   }
 }

@@ -11,6 +11,8 @@ import QueryString from "qs";
 
 export interface IProps {
   id: string;
+  /** Reuse the same ID when retrying after an interrupted response. */
+  submissionId?: string;
   host?: string;
   catchErrors?: boolean;
   params?: {
@@ -32,6 +34,7 @@ export async function action(props: IProps): Promise<IResult> {
   const { id, params, data, options, host = serverHost } = props;
 
   const formData = prepareFormDataToSend({ data });
+  formData.set("submissionId", props.submissionId ?? crypto.randomUUID());
 
   const stringifiedQuery = QueryString.stringify(params, {
     encodeValuesOnly: true,

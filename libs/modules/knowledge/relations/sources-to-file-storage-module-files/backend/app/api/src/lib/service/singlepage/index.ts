@@ -105,7 +105,7 @@ export class Service extends CRUDService<Relation> {
     });
     return [...new Set(links.map((link) => link.sourceId))];
   }
-  async sourceFiles(sourceId: string) {
+  async sourceFiles(sourceId: string, verifyBytes = true) {
     const links = await this.forSource(sourceId);
     if (!links.length) return [];
     if (!this.services)
@@ -125,8 +125,8 @@ export class Service extends CRUDService<Relation> {
         },
       },
     });
-    const safeFiles: typeof files = [];
-    for (const file of files) {
+    const safeFiles: typeof files = verifyBytes ? [] : [...files];
+    for (const file of verifyBytes ? files : []) {
       try {
         assertKnowledgeAttachmentBytes({
           bytes: new Uint8Array(),

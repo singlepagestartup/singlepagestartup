@@ -55,7 +55,7 @@ export class Provider implements IProvider {
       throw new Error("Validation error. Unsupported file type");
     }
 
-    const fileName = options?.fileName || `${Date.now()}`;
+    const fileName = options?.fileName ?? crypto.randomUUID();
     const key = `${this.folder}/${fileName}.${extension}`;
 
     // Create the command to upload the file to S3
@@ -64,12 +64,16 @@ export class Provider implements IProvider {
       Key: key,
       Body: fileData as any,
       ACL: "public-read",
+      IfNoneMatch: "*",
     });
 
     try {
       await this.s3Client.send(command);
       return `https://${this.bucketName}.s3.amazonaws.com/${key}`;
     } catch (error) {
+      if (error instanceof Error && error.name === "PreconditionFailed") {
+        throw error;
+      }
       logger.error("Error uploading to S3:", error);
       throw new Error("Validation error. Failed to upload file to S3");
     }
@@ -116,11 +120,6 @@ export class Provider implements IProvider {
       Key: key,
     });
 
-    try {
-      await this.s3Client.send(command);
-    } catch (error: any) {
-      logger.error("Error deleting file from S3:", error);
-      throw new Error(error.message, error?.["stack"]);
-    }
+    await this.s3Client.send(command);
   }
 }

@@ -16,6 +16,8 @@ jest.mock("@sps/shared-utils", () => {
     ...actual,
     API_SERVICE_URL: "http://api.test",
     RBAC_SECRET_KEY: "test-rbac-secret",
+    STRIPE_SECRET_KEY: "sk_test_fixture",
+    STRIPE_RETURN_URL: "https://checkout.example.test/return",
   };
 });
 
@@ -60,6 +62,11 @@ describe("Given: the payment-intent provider handler", () => {
     return {
       paymentProviderPrecision:
         PaymentIntent.prototype.paymentProviderPrecision,
+      cardInvoiceProvider: PaymentIntent.prototype.cardInvoiceProvider,
+      validateCheckoutProvider:
+        PaymentIntent.prototype.validateCheckoutProvider,
+      stripeCheckoutAmounts: (PaymentIntent.prototype as any)
+        .stripeCheckoutAmounts,
       isProviderAllowed: jest.fn((params: { provider: string }) => {
         return props.allowedProviders.includes(params.provider);
       }),
@@ -144,6 +151,64 @@ describe("Given: the payment-intent provider handler", () => {
     },
   );
 
+  it.each([
+    ["stripe", { email: "" }, "usd", "Email is required"],
+    [
+      "paykeeper",
+      { email: "buyer@example.test" },
+      "usd",
+      "supports RUB payments only",
+    ],
+    ["telegram-star", { account: "  " }, "xtr", "Telegram account is required"],
+    [
+      "cloudpayments",
+      { email: "buyer@example.test" },
+      "xtr",
+      "currency is unsupported",
+    ],
+  ] as const)(
+    "leaves a prepared %s payment unclaimed when its saved input is invalid",
+    async (provider, metadata, currency, reason) => {
+      const service = createService({ allowedProviders: [provider] });
+      service.findById.mockResolvedValue({
+        ...paymentIntent,
+        checkoutDispatchState: "prepared",
+        checkoutProvider: provider,
+        checkoutCurrencyId: "currency-1",
+        checkoutMetadata: metadata,
+      });
+      service.module.currency.findById.mockResolvedValue({
+        id: "currency-1",
+        slug: currency,
+      });
+
+      const response = await createPayment({ service, provider });
+
+      expect(response.status).toBe(400);
+      await expect(response.text()).resolves.toContain(reason);
+      expect(service.claimCheckoutDispatch).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("returns a conflict without dispatching an unconfirmed attempt again", async () => {
+    const service = createService({ allowedProviders: ["stripe"] });
+    service.findById.mockResolvedValue({
+      ...paymentIntent,
+      checkoutDispatchState: "dispatching",
+      checkoutProvider: "stripe",
+      checkoutCurrencyId: "currency-1",
+      checkoutMetadata: { email: "buyer@example.test" },
+    });
+    service.module.paymentIntentsToInvoices.find.mockResolvedValue([]);
+
+    const response = await createPayment({ service, provider: "stripe" });
+
+    expect(response.status).toBe(409);
+    expect(service.claimCheckoutDispatch).not.toHaveBeenCalled();
+    expect(service.stripe).not.toHaveBeenCalled();
+  });
+
   it("returns an already delivered Telegram invoice without sending a second message", async () => {
     const service = createService({ allowedProviders: ["telegram-star"] });
     service.findById.mockResolvedValue({
@@ -191,6 +256,8 @@ describe("Given: the payment-intent provider handler", () => {
       checkoutDispatchStartedAt: null,
     };
     service.findById.mockResolvedValue(durable);
+    const claimed = { ...durable, checkoutDispatchState: "dispatching" };
+    service.claimCheckoutDispatch.mockResolvedValue(claimed);
     service.stripe.mockResolvedValue(durable);
     const response = await createPayment({ service, provider: "stripe" });
     expect(response.status).toBe(201);
@@ -200,7 +267,7 @@ describe("Given: the payment-intent provider handler", () => {
     expect(service.stripe).toHaveBeenCalledWith(
       expect.objectContaining({
         email: "original@example.test",
-        entity: durable,
+        entity: claimed,
       }),
     );
     expect(service.claimCheckoutDispatch).toHaveBeenCalledWith({

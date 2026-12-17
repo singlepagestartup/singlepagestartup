@@ -18,6 +18,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(
         and(
           lt(Table.createdAt, before),
+          ne(Table.status, "requires_reconciliation"),
           or(ne(Table.variant, "in-app"), ne(Table.status, "new")),
         ),
       );

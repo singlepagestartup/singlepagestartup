@@ -23,6 +23,7 @@ import {
 import { KnowledgeSearchResult } from "../../types";
 import { Service as MaterialService } from "../materials";
 import type { MediaService } from "../media";
+import { hashContent, readUserContext } from "../utils";
 
 export interface IKnowledgePersona {
   title?: string | null;
@@ -143,21 +144,43 @@ export class Service {
     expectedContentHash?: string;
     fileIds?: string[];
   }) {
-    return this.source.withTransaction(async (source) => {
-      const updated = await source.updateSourceWithAttachments(props);
-      if (!updated) {
-        throw new Error(
-          "Conflict error. Knowledge Source changed. Refresh and retry.",
-        );
-      }
-      if (updated.attachmentsChanged) {
-        await this.rebuildFiles(props.sourceId, source);
-      } else {
-        await this.indexAuthorizedSource({ sourceId: props.sourceId }, source);
-      }
-      const saved = await source.findSourceById(props.sourceId);
-      return { source: saved! };
-    });
+    const edit = await this.source.prepareSourceEdit(props);
+    let content = props.content;
+    if (edit.newFiles.length) {
+      const materials = new MaterialService({
+        source: this.source,
+        media: this.media,
+      });
+      content = await materials.prepare(
+        props.sourceId,
+        readUserContext(content),
+        [
+          ...edit.files,
+          ...edit.newFiles.map((file) => ({
+            file,
+            relation: { variant: "default" },
+          })),
+        ],
+      );
+    }
+    const currentlyIndexed =
+      !edit.newFiles.length &&
+      edit.source.indexedContentHash === hashContent(content) &&
+      (!content.trim() ||
+        (await this.source.hasEmbeddingIndex(
+          [props.sourceId],
+          this.embeddingIndex,
+          true,
+        )));
+    const chunks = currentlyIndexed
+      ? undefined
+      : await this.indexer().prepareChunks(content);
+    const source = await this.source.publishSourceEdit(
+      { ...props, ...(edit.newFiles.length && { description: null }) },
+      edit,
+      { content, chunks },
+    );
+    return { source };
   }
 
   async deleteSource(sourceId: string) {

@@ -10,6 +10,7 @@ import { and, eq, sql } from "drizzle-orm";
 export class Repository extends DatabaseRepository<typeof Table> {
   async updateMetadataNamespace(
     props: IThreadMetadataNamespaceUpdate & { id: string },
+    replacement?: { previous: string | null; title: string },
   ) {
     if (
       !/^[a-zA-Z][a-zA-Z0-9_-]{0,127}$/.test(props.namespace) ||
@@ -23,12 +24,16 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [row] = await this.db
       .update(this.Table)
       .set({
+        ...(replacement && { title: replacement.title }),
         metadata: sql`jsonb_set(coalesce(${this.Table.metadata}, '{}'::jsonb), ARRAY[${props.namespace}]::text[], ${value}::jsonb, true)`,
         updatedAt: new Date(),
       })
       .where(
         and(
           eq(this.Table.id, props.id),
+          replacement
+            ? sql`${this.Table.title} is not distinct from ${replacement.previous}`
+            : undefined,
           sql`coalesce(${this.Table.metadata} -> ${props.namespace}, 'null'::jsonb) = ${expected}::jsonb`,
         ),
       )

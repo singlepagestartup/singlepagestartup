@@ -1,7 +1,5 @@
 import type { FindServiceProps } from "@sps/shared-backend-api";
 import { createHash } from "node:crypto";
-import { RBAC_SECRET_KEY } from "@sps/shared-utils";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
 import {
   requestSubmissionSchema as crmRequestSubmissionSchema,
   type IRequestSubmission as ICrmRequestSubmission,
@@ -18,8 +16,6 @@ export interface IExecuteProps {
 export class Service {
   constructor(readonly service: SubjectService) {}
   async execute(props: IExecuteProps) {
-    if (!RBAC_SECRET_KEY)
-      throw new Error("Configuration error. RBAC_SECRET_KEY not set");
     const entity = await this.service.findById({ id: props.subjectId });
     if (!entity) throw new Error("Not Found error. Subject not found");
     const parsed = crmRequestSubmissionSchema.safeParse(props.data);
@@ -49,17 +45,7 @@ export class Service {
         form.id,
       );
     const recipients = await this.notificationRecipients(intake?.storeId);
-    const openTask = intake
-      ? (requestId: string) =>
-          this.service.customerWork.openFromForm({
-            customerId: entity.id,
-            storeId: intake.storeId,
-            funnelId: intake.funnel.id,
-            formId: form.id,
-            requestId,
-            title: form.title?.ru ?? form.title?.en ?? form.adminTitle,
-          })
-      : undefined;
+    let status: TNotificationStatus = "sent";
     const saved = await this.service.modules.crm.form.submit(
       {
         key,
@@ -72,45 +58,54 @@ export class Service {
           form: normalized,
         },
       },
-      openTask,
-    );
-    if (!saved.created) return this.result(entity, saved.request, true);
-    let status: TNotificationStatus = "sent";
-    for (const { subjectId, template } of recipients) {
-      try {
-        const delivered = await subjectApi.notify({
-          id: subjectId,
-          data: {
-            notification: {
-              topic: { slug: "information" },
-              template,
+      async (requestId) => {
+        if (intake) {
+          await this.service.customerWork.openFromForm({
+            customerId: entity.id,
+            storeId: intake.storeId,
+            funnelId: intake.funnel.id,
+            formId: form.id,
+            requestId,
+            title: form.title?.ru ?? form.title?.en ?? form.adminTitle,
+          });
+        }
+        for (const { subjectId, template } of recipients) {
+          const delivered = await this.service.notify({
+            subjectId,
+            data: {
+              eventKey: `crm:form-request:${requestId}`,
               notification: {
-                title: template.title,
-                data: { crm: { form: normalized }, rbac: { subject: entity } },
+                topic: { slug: "information" },
+                template: { id: template.id },
+                notification: {
+                  title: template.title,
+                  data: {
+                    crm: { form: normalized },
+                    rbac: { subject: entity },
+                  },
+                },
               },
             },
-          },
-          options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },
-        });
-        const notifications = delivered?.notificationService.notifications;
-        if (
-          !Array.isArray(notifications) ||
-          !notifications.length ||
-          notifications.some((notification) =>
-            ["error", "failed"].includes(notification.status),
-          )
-        ) {
-          status = "failed";
-        } else if (
-          status !== "failed" &&
-          notifications.some((notification) => notification.status !== "sent")
-        ) {
-          status = "queued";
+          });
+          const notifications = delivered?.notificationService.notifications;
+          if (
+            !Array.isArray(notifications) ||
+            !notifications.length ||
+            notifications.some((notification) =>
+              ["error", "failed"].includes(notification.status),
+            )
+          ) {
+            status = "failed";
+          } else if (
+            status !== "failed" &&
+            notifications.some((notification) => notification.status !== "sent")
+          ) {
+            status = "queued";
+          }
         }
-      } catch {
-        status = "failed";
-      }
-    }
+      },
+    );
+    if (!saved.created) return this.result(entity, saved.request, true);
     try {
       const request =
         await this.service.modules.crm.request.setSubmissionNotificationStatus({

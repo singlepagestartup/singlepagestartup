@@ -1,4 +1,8 @@
-import { serverHost, route } from "@sps/rbac/models/subject/sdk/model";
+import {
+  serverHost,
+  route,
+  type ITelegramCommandTopicUpdate,
+} from "@sps/rbac/models/subject/sdk/model";
 import {
   NextRequestOptions,
   prepareFormDataToSend,
@@ -20,6 +24,7 @@ export interface IProps {
   options?: Partial<NextRequestOptions>;
   data: Partial<ISocialModuleThread> & {
     title: string;
+    telegramUpdate?: ITelegramCommandTopicUpdate;
   };
 }
 

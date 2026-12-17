@@ -1,18 +1,26 @@
 import { createModule } from "../module";
+import { randomUUID } from "node:crypto";
 import { createModules } from "@sps/knowledge/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService } from "@sps/shared-backend-api";
+import { consistencyContext, CRUDService } from "@sps/shared-backend-api";
 import { assertKnowledgeAttachmentBytes } from "@sps/backend-utils";
-import { Table } from "@sps/knowledge/models/source/backend/repository/database";
+import type {
+  ISelectSchema,
+  Table,
+} from "@sps/knowledge/models/source/backend/repository/database";
 import {
   AI_CHAT_ATTACHMENT_FORMATS,
   assertSupportedAiChatAttachments,
 } from "@sps/shared-utils";
 import type { Repository } from "../../repository";
 import type { Service as ChunkService } from "@sps/knowledge/models/chunk/backend/app/api/src/lib/service";
-import type { IFileRelationMutation } from "@sps/knowledge/relations/sources-to-file-storage-module-files/backend/app/api/src/lib/service";
+import type {
+  IFileRelationMutation,
+  Service as AttachmentRelationService,
+} from "@sps/knowledge/relations/sources-to-file-storage-module-files/backend/app/api/src/lib/service";
 import {
+  attachmentSnapshot,
   hashContent,
   readUserContext,
 } from "@sps/knowledge/backend/app/api/src/lib/service/utils";
@@ -22,7 +30,39 @@ import type {
   KnowledgeSearchResult,
 } from "@sps/knowledge/backend/app/api/src/lib/types";
 
-type Source = typeof Table.$inferSelect;
+type Source = ISelectSchema;
+type IndexAttempts = NonNullable<(typeof Table.$inferSelect)["indexAttempts"]>;
+
+export interface IIndexRevision {
+  sourceId: string;
+  contentHash: string;
+  fileSnapshot: string;
+  fileIds: string[];
+  privateFileIds: string[];
+}
+
+interface IIndexPublication {
+  revision: IIndexRevision;
+  key: string;
+  attemptId: string;
+}
+
+type SourceFiles = Awaited<
+  ReturnType<AttachmentRelationService["sourceFiles"]>
+>;
+type StoredFile = SourceFiles[number]["file"];
+
+interface IPreparedSourceEdit {
+  source: Source;
+  files: SourceFiles;
+  newFiles: StoredFile[];
+}
+
+interface IPreparedContent {
+  content: string;
+  chunks?: KnowledgeChunkInput[];
+}
+
 export interface IUpdateSourceProps {
   sourceId: string;
   content?: string;
@@ -36,7 +76,10 @@ export interface ISourceServices {
   inTransaction: boolean;
   transaction: <T>(operation: (source: Service) => Promise<T>) => Promise<T>;
   readSnapshot: <T>(operation: (source: Service) => Promise<T>) => Promise<T>;
-  rebuildStoredFileSource: (sourceId: string) => Promise<void>;
+  prepareStoredFileSource: (
+    source: Source,
+    files: SourceFiles,
+  ) => Promise<IPreparedContent | undefined>;
 }
 
 @injectable()
@@ -222,8 +265,12 @@ export class Service extends CRUDService<Source> {
     return files;
   }
   async validateAttachments(fileIds: string[]) {
+    await this.loadValidatedFiles(fileIds);
+  }
+
+  private async loadValidatedFiles(fileIds: string[]) {
     const ids = [...new Set(fileIds)];
-    if (!ids.length) return;
+    if (!ids.length) return [];
     const files = await this.modules.fileStorage.file.find({
       params: {
         filters: { and: [{ column: "id", method: "inArray", value: ids }] },
@@ -248,6 +295,125 @@ export class Service extends CRUDService<Source> {
         mimeType: file.mimeType || undefined,
       });
     }
+    return ids.map((id) => files.find((file) => file.id === id)!);
+  }
+
+  async prepareSourceEdit(
+    props: IUpdateSourceProps,
+  ): Promise<IPreparedSourceEdit> {
+    const source = await this.findSourceById(props.sourceId);
+    if (!source) {
+      throw new Error("Not Found error. Knowledge Source is unavailable.");
+    }
+    this.assertExpectedContent(source, props.expectedContentHash);
+    const files = await this.sourceFiles(source.id, false);
+    const oldIds = new Set(files.map(({ file }) => file.id));
+    const newFiles = await this.loadValidatedFiles(
+      (props.fileIds ?? []).filter((id) => !oldIds.has(id)),
+    );
+    return { source, files, newFiles };
+  }
+
+  async publishSourceEdit(
+    props: IUpdateSourceProps,
+    edit: IPreparedSourceEdit,
+    prepared: IPreparedContent,
+  ) {
+    const revision = this.revision(
+      edit.source.id,
+      edit.source.contentHash,
+      edit.files,
+    );
+    return this.withTransaction(async (scope) => {
+      const files = await scope.lockIndexFiles(
+        revision,
+        edit.newFiles.map(({ id }) => id),
+      );
+      for (const expected of edit.newFiles) {
+        const actual = files.find(({ id }) => id === expected.id);
+        if (!actual || !scope.sameFileVersion(actual, expected)) {
+          throw new Error(
+            "Conflict error. Knowledge attachment changed. Refresh and retry.",
+          );
+        }
+      }
+      const [source] = await scope.owner().lock([edit.source.id]);
+      await scope.lockPrivateIndexFiles(revision.privateFileIds);
+      await scope.assertPreparedRevision(source, edit);
+      await scope.module.sourcesToFileStorageModuleFiles.append(
+        edit.source.id,
+        edit.newFiles.map(({ id }) => id),
+      );
+      return scope.savePreparedContent(source, prepared, props);
+    });
+  }
+
+  private sameFileVersion(file: StoredFile, expected: StoredFile) {
+    return (
+      file.file === expected.file &&
+      file.adminTitle === expected.adminTitle &&
+      file.extension === expected.extension &&
+      file.mimeType === expected.mimeType &&
+      JSON.stringify(file.alt) === JSON.stringify(expected.alt) &&
+      new Date(file.updatedAt).getTime() ===
+        new Date(expected.updatedAt).getTime()
+    );
+  }
+
+  private assertExpectedContent(source: Source, expectedContentHash?: string) {
+    if (
+      expectedContentHash !== undefined &&
+      source.contentHash !== expectedContentHash
+    ) {
+      throw new Error(
+        "Conflict error. Knowledge Source changed. Refresh and retry.",
+      );
+    }
+  }
+
+  private async assertPreparedRevision(
+    source: Source | undefined,
+    edit: Pick<IPreparedSourceEdit, "source" | "files">,
+  ) {
+    if (
+      !source ||
+      source.contentHash !== edit.source.contentHash ||
+      new Date(source.updatedAt).getTime() !==
+        new Date(edit.source.updatedAt).getTime() ||
+      attachmentSnapshot(await this.sourceFiles(source.id, false)) !==
+        attachmentSnapshot(edit.files)
+    ) {
+      throw new Error(
+        "Conflict error. Knowledge Source changed. Refresh and retry.",
+      );
+    }
+  }
+
+  private async savePreparedContent(
+    source: Source,
+    prepared: IPreparedContent,
+    props?: IUpdateSourceProps,
+  ) {
+    if (prepared.chunks) {
+      await this.replaceChunks(source.id, prepared.chunks);
+    }
+    const contentHash = hashContent(prepared.content);
+    return (await this.saveRecord({
+      id: source.id,
+      data: {
+        ...source,
+        content: prepared.content,
+        contentHash,
+        ...(prepared.chunks && {
+          indexedContentHash: contentHash,
+          lastIndexedAt: new Date(),
+        }),
+        ...(props?.title !== undefined && { title: props.title }),
+        ...(props?.description !== undefined && {
+          description: props.description,
+        }),
+      },
+    }))!;
   }
   async updateSource(props: IUpdateSourceProps) {
     const update = await this.updateSourceWithAttachments(props);
@@ -369,19 +535,52 @@ export class Service extends CRUDService<Source> {
     sourceId: string,
     contentHash: string,
     chunks: KnowledgeChunkInput[],
+    publication?: IIndexPublication,
   ): Promise<boolean> {
     return this.withTransaction(async (scope) => {
+      if (publication) {
+        await scope.lockIndexFiles(publication.revision);
+      }
       const [source] = await scope.owner().lock([sourceId]);
       if (!source || source.contentHash !== contentHash) return false;
-      await scope.clearSourceChunks([sourceId]);
-      for (const input of chunks) {
-        const chunk = await scope.module.chunk.create({
-          data: input,
+      if (publication) {
+        const { key, attemptId, revision } = publication;
+        await scope.lockPrivateIndexFiles(revision.privateFileIds);
+        const attempts = source.indexAttempts ?? {};
+        const attempt = attempts[key];
+        if (attempt?.id !== attemptId || attempt.status !== "running") {
+          return false;
+        }
+        const fresh = await scope.indexRevision(sourceId, contentHash);
+        if (
+          Object.values(attempts).some(
+            (entry) =>
+              entry.status === "published" && entry.sequence > attempt.sequence,
+          )
+        ) {
+          return false;
+        }
+        const status =
+          fresh.fileSnapshot === revision.fileSnapshot ? "published" : "failed";
+        const remaining =
+          status === "published"
+            ? Object.fromEntries(
+                Object.entries(attempts).filter(
+                  ([, attempt]) =>
+                    attempt.status === "running" ||
+                    attempt.status === "uncertain",
+                ),
+              )
+            : attempts;
+        await scope.owner().saveIndexAttempts(sourceId, {
+          ...remaining,
+          [key]: { ...attempt, status },
         });
-        await scope.module.sourcesToChunks.create({
-          data: { sourceId, chunkId: chunk.id, orderIndex: chunk.chunkIndex },
-        });
+        if (status === "failed") {
+          return false;
+        }
       }
+      await scope.replaceChunks(sourceId, chunks);
       await scope.saveRecord({
         id: sourceId,
         data: {
@@ -391,6 +590,148 @@ export class Service extends CRUDService<Source> {
         },
       });
       return true;
+    });
+  }
+
+  private async replaceChunks(sourceId: string, chunks: KnowledgeChunkInput[]) {
+    await this.clearSourceChunks([sourceId]);
+    for (const input of chunks) {
+      const chunk = await this.module.chunk.create({ data: input });
+      await this.module.sourcesToChunks.create({
+        data: { sourceId, chunkId: chunk.id, orderIndex: chunk.chunkIndex },
+      });
+    }
+  }
+
+  inIndexTransaction() {
+    return (
+      this.dependencies().inTransaction ||
+      Boolean(consistencyContext.getStore()?.database)
+    );
+  }
+
+  async indexRevision(
+    sourceId: string,
+    contentHash: string,
+  ): Promise<IIndexRevision> {
+    const files = await this.sourceFiles(sourceId, false);
+    return this.revision(sourceId, contentHash, files);
+  }
+
+  private revision(
+    sourceId: string,
+    contentHash: string,
+    files: SourceFiles,
+  ): IIndexRevision {
+    const privateFileIds = new Set(
+      files
+        .filter(({ relation }) =>
+          ["private-image", "private-material"].includes(relation.variant),
+        )
+        .map(({ file }) => file.id),
+    );
+    return {
+      sourceId,
+      contentHash,
+      fileSnapshot: attachmentSnapshot(files),
+      fileIds: files
+        .map(({ file }) => file.id)
+        .filter((id) => !privateFileIds.has(id)),
+      privateFileIds: [...privateFileIds],
+    };
+  }
+
+  indexAttempts(sourceId: string) {
+    return this.owner().indexAttempts(sourceId);
+  }
+
+  async claimIndex(props: {
+    revision: IIndexRevision;
+    key: string;
+    observed?: IndexAttempts[string];
+    force: boolean;
+  }): Promise<{ id: string; start: boolean } | undefined> {
+    const { sourceId, contentHash } = props.revision;
+    return this.withTransaction(async (scope) => {
+      const [source] = await scope.owner().lock([sourceId]);
+      if (source?.contentHash !== contentHash) {
+        return undefined;
+      }
+      const fresh = await scope.indexRevision(sourceId, contentHash);
+      if (fresh.fileSnapshot !== props.revision.fileSnapshot) {
+        return undefined;
+      }
+      const attempts = source.indexAttempts ?? {};
+      const previous = attempts[props.key];
+      if (previous?.status === "uncertain") {
+        throw Object.assign(
+          new Error("Knowledge indexing provider outcome is unknown."),
+          { status: 503 },
+        );
+      }
+      if (
+        previous?.status === "running" ||
+        (previous?.status === "published" &&
+          source.indexedContentHash === contentHash &&
+          (!props.force ||
+            props.observed?.status !== "published" ||
+            previous.id !== props.observed.id))
+      ) {
+        return { id: previous.id, start: false };
+      }
+      if (previous?.status === "failed" && !props.force) {
+        throw new Error(
+          "Conflict error. Knowledge indexing attempt failed. Request reindexing.",
+        );
+      }
+      const id = randomUUID();
+      const sequence =
+        Math.max(
+          0,
+          ...Object.values(attempts).map((attempt) => attempt.sequence),
+        ) + 1;
+      await scope.owner().saveIndexAttempts(sourceId, {
+        ...attempts,
+        [props.key]: { id, status: "running", sequence },
+      });
+      return { id, start: true };
+    });
+  }
+
+  async failIndexAttempt(
+    sourceId: string,
+    key: string,
+    id: string,
+    status: "failed" | "uncertain",
+  ) {
+    await this.withTransaction(async (scope) => {
+      const [source] = await scope.owner().lock([sourceId]);
+      const attempts = source?.indexAttempts ?? {};
+      if (attempts[key]?.id === id && attempts[key].status === "running") {
+        await scope.owner().saveIndexAttempts(sourceId, {
+          ...attempts,
+          [key]: { ...attempts[key], status },
+        });
+      }
+    });
+  }
+
+  private async lockIndexFiles(
+    revision: IIndexRevision,
+    extraIds: string[] = [],
+  ) {
+    return this.modules.fileStorage.file.lock(
+      [...revision.fileIds, ...extraIds],
+      "update",
+    );
+  }
+
+  private async lockPrivateIndexFiles(ids: string[]) {
+    if (!ids.length) {
+      return;
+    }
+    await this.modules.fileStorage.file.privateContent.metadataByIds(ids, {
+      lock: true,
     });
   }
   async saveAnalyzedContent(props: {
@@ -404,7 +745,7 @@ export class Service extends CRUDService<Source> {
       if (!source || source.contentHash !== props.expectedContentHash)
         return null;
       if (
-        scope.fileSnapshot(await scope.sourceFiles(source.id)) !==
+        attachmentSnapshot(await scope.sourceFiles(source.id, false)) !==
         props.fileSnapshot
       )
         return null;
@@ -422,17 +763,13 @@ export class Service extends CRUDService<Source> {
   readFileBytes(file: { file: string | null }) {
     return this.modules.fileStorage.file.readBytes(file);
   }
-  sourceFiles(sourceId: string) {
-    return this.module.sourcesToFileStorageModuleFiles.sourceFiles(sourceId);
-  }
-  private fileSnapshot(files: Awaited<ReturnType<Service["sourceFiles"]>>) {
-    return JSON.stringify(
-      files.map(({ relation, file }) => [
-        relation.id,
-        relation.fileStorageModuleFileId,
-        relation.orderIndex,
-        file.updatedAt,
-      ]),
+  sourceFiles(sourceId: string, verifyBytes?: boolean) {
+    if (verifyBytes === undefined) {
+      return this.module.sourcesToFileStorageModuleFiles.sourceFiles(sourceId);
+    }
+    return this.module.sourcesToFileStorageModuleFiles.sourceFiles(
+      sourceId,
+      verifyBytes,
     );
   }
   private async invalidateSources(sources: Source[]) {
@@ -512,43 +849,83 @@ export class Service extends CRUDService<Source> {
     id: string;
     data?: any;
   }) {
+    const previous = await this.modules.fileStorage.file.findById({
+      id: props.id,
+    });
+    if (!previous) {
+      throw new Error("Not Found error. Stored file was not found.");
+    }
+    const fileLinks = await this.storedFileLinks(props.id);
+    const sourceIds = [
+      ...new Set(fileLinks.map((link) => link.sourceId)),
+    ].sort();
+    const next = { ...previous, ...props.data };
+    if (props.action === "update" && sourceIds.length) {
+      assertKnowledgeAttachmentBytes({
+        bytes: new Uint8Array(),
+        name: next.extension ? "file." + next.extension : next.file,
+        mimeType: next.mimeType || undefined,
+      });
+      assertKnowledgeAttachmentBytes({
+        bytes: await this.modules.fileStorage.file.readBytes(next),
+        name: next.file || next.adminTitle,
+        mimeType: next.mimeType || undefined,
+      });
+    }
+    const edits = await Promise.all(
+      sourceIds.map(async (id) => {
+        const source = await this.findSourceById(id);
+        if (!source) {
+          throw new Error("Conflict error. Attached Knowledge Source changed.");
+        }
+        const files = await this.sourceFiles(id, false);
+        const nextFiles = files.flatMap((entry) => {
+          if (entry.file.id !== props.id) {
+            return [entry];
+          }
+          return props.action === "delete" ? [] : [{ ...entry, file: next }];
+        });
+        const prepared = await this.dependencies().prepareStoredFileSource(
+          source,
+          nextFiles,
+        );
+        return { source, files, prepared };
+      }),
+    );
+    const revisions = edits.map(({ source, files }) =>
+      this.revision(source.id, source.contentHash, files),
+    );
     return this.withTransaction(async (scope) => {
-      await scope.lockFiles([props.id], "update", false);
-      const fileLinks = await scope.module.sourcesToFileStorageModuleFiles.find(
-        {
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "fileStorageModuleFileId",
-                  method: "eq",
-                  value: props.id,
-                },
-              ],
-            },
-          },
-        },
+      await scope.lockFiles(
+        [props.id, ...revisions.flatMap(({ fileIds }) => fileIds)],
+        "update",
+        false,
       );
-      const sourceIds = [...new Set(fileLinks.map((link) => link.sourceId))];
       const sources = await scope.owner().lock(sourceIds);
+      const byId = new Map(sources.map((source) => [source.id, source]));
+      await scope.lockPrivateIndexFiles(
+        revisions.flatMap(({ privateFileIds }) => privateFileIds),
+      );
       const fileService = scope.modules.fileStorage.file;
-      const previous = await fileService.findById({ id: props.id });
-      if (!previous)
-        throw new Error("Not Found error. Stored file was not found.");
-      if (props.action === "update" && sourceIds.length) {
-        const next = { ...previous, ...props.data };
-        assertKnowledgeAttachmentBytes({
-          bytes: new Uint8Array(),
-          name: next.extension ? "file." + next.extension : next.file,
-          mimeType: next.mimeType || undefined,
-        });
-        assertKnowledgeAttachmentBytes({
-          bytes: await fileService.readBytes(next),
-          name: next.file || next.adminTitle,
-          mimeType: next.mimeType || undefined,
-        });
+      const current = await fileService.findById({ id: props.id });
+      const currentLinks = await scope.storedFileLinks(props.id);
+      const ids = (links: typeof fileLinks) =>
+        links
+          .map(({ id }) => id)
+          .sort()
+          .join();
+      if (
+        !current ||
+        !scope.sameFileVersion(current, previous) ||
+        ids(currentLinks) !== ids(fileLinks)
+      ) {
+        throw new Error(
+          "Conflict error. Stored File or its Knowledge associations changed.",
+        );
       }
-      await scope.invalidateSources(sources);
+      for (const edit of edits) {
+        await scope.assertPreparedRevision(byId.get(edit.source.id), edit);
+      }
       let file;
       if (props.action === "delete") {
         for (const link of fileLinks) {
@@ -559,17 +936,40 @@ export class Service extends CRUDService<Source> {
       } else {
         file = await fileService.update({
           id: props.id,
-          data: { ...previous, ...props.data },
+          data: { ...current, ...props.data },
         });
+        if (!file) {
+          throw new Error(
+            "Conflict error. Stored File update did not persist.",
+          );
+        }
       }
-      for (const id of sourceIds) {
-        await scope.dependencies().rebuildStoredFileSource(id);
+      for (const edit of edits) {
+        const source = byId.get(edit.source.id)!;
+        if (edit.prepared) {
+          await scope.savePreparedContent(source, edit.prepared, {
+            sourceId: source.id,
+            description: null,
+          });
+        } else {
+          await scope.invalidateSources([source]);
+        }
       }
       if (props.action === "delete") {
         // Delete stored bytes only after every affected index has been rebuilt.
         file = await fileService.delete({ id: props.id });
       }
       return { file, sourceIds };
+    });
+  }
+
+  private storedFileLinks(id: string) {
+    return this.module.sourcesToFileStorageModuleFiles.find({
+      params: {
+        filters: {
+          and: [{ column: "fileStorageModuleFileId", method: "eq", value: id }],
+        },
+      },
     });
   }
   async attachFiles(sourceId: string, fileIds: string[]) {

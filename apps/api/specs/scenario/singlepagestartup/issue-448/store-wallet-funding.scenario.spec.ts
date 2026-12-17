@@ -1,9 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { signJwt } from "@sps/backend-utils";
-import {
-  createAppAssembly,
-  withConsistencyTransaction,
-} from "@sps/shared-backend-api";
+import { withConsistencyTransaction } from "@sps/shared-backend-api";
+import { createScenarioAssembly } from "../../test-utils/assembly";
 import {
   getDrizzle,
   getPostgresClient,
@@ -25,7 +23,7 @@ it("credits the selected store payout wallet once from the signed-in owner's USD
   const rollback = new Error("Roll back the store transfer fixture");
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {
-      const subject = createService(createAppAssembly());
+      const subject = createService(createScenarioAssembly());
       const { ecommerce, billing } = subject.modules;
       const owner = await subject.create({ data: {} });
       const identity = await subject.module.identity.create({

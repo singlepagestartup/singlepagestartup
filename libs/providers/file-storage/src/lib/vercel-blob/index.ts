@@ -33,6 +33,7 @@ export class Provider implements IProvider {
     file: Buffer | Blob;
     options?: {
       multipart?: boolean;
+      fileName?: string;
     };
   }): Promise<string> {
     const extension = (props.file as File).name.split(".").pop();
@@ -41,13 +42,15 @@ export class Provider implements IProvider {
       throw new Error("Validation error. Invalid file extension");
     }
 
-    const fileName = `${crypto.getRandomValues(new Uint32Array(1))[0].toString(16)}${crypto.getRandomValues(new Uint32Array(1))[0].toString(16)}`;
+    const fileName = props.options?.fileName ?? crypto.randomUUID();
 
     const result = await this.client.put(
       `${this.folder}/${fileName}.${extension}`,
       props.file,
       {
         access: "public",
+        addRandomSuffix: false,
+        allowOverwrite: false,
         multipart: props.options?.multipart || false,
       },
     );
@@ -79,13 +82,20 @@ export class Provider implements IProvider {
     return file;
   }
 
-  async deleteFile(props: { name: string }): Promise<void> {
+  async deleteFile(props: {
+    name: string;
+    expectedUrl?: string;
+  }): Promise<void> {
     const pathname = `${this.folder}/${props.name}`;
     const result = await this.client.get({
       prefix: pathname,
     });
 
-    const blob = result.blobs.find((blob) => blob.pathname === pathname);
+    const blob = result.blobs.find(
+      (blob) =>
+        blob.pathname === pathname &&
+        (!props.expectedUrl || blob.url === props.expectedUrl),
+    );
 
     if (!blob) {
       return;

@@ -20,14 +20,19 @@ import {
   DATABASE_OPTIONS,
   KV_PROVIDER,
 } from "@sps/shared-utils";
-import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import {
+  createService,
+  configureSubjectRecordAccess,
+} from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { criteria } from "../../ecommerce/customer-work/utils";
 import { MessageNotification } from "./message-notification";
 import { TelegramMessageDelivery } from "../../telegram/message-delivery";
 
 it("stores one private signal with the message and resumes it only after the SDK links arrive", async () => {
   expect(["localhost", "127.0.0.1", "::1"]).toContain(DATABASE_OPTIONS.host);
-  const subject = createService(createAppAssembly());
+  const assembly = createAppAssembly();
+  configureSubjectRecordAccess(assembly);
+  const subject = createService(assembly);
   const social = subject.modules.social;
   const channels = subject.modules.broadcast.channel;
   const human = jest
@@ -333,19 +338,20 @@ it("stores one private signal with the message and resumes it only after the SDK
             startedAt: null,
             finishedAt: expect.any(Date),
           });
-          await social.message.update({
-            id: voice.id,
-            data: {
+          const complete = () =>
+            social.message.updateMetadataIfCurrent({
+              before: voice,
+              namespace: AUDIO_TRANSCRIPTION_METADATA_KEY,
               description: "/help",
-              metadata: {
-                [AUDIO_TRANSCRIPTION_METADATA_KEY]: {
-                  status: "completed",
-                  agentTrigger: AUDIO_TRANSCRIPTION_ACTION_TYPE,
-                },
+              value: {
+                status: "completed",
+                agentTrigger: AUDIO_TRANSCRIPTION_ACTION_TYPE,
               },
-            },
-          });
+            });
+          const completions = await Promise.all([complete(), complete()]);
+          expect(completions.filter(Boolean)).toHaveLength(1);
           await delivery["consume"](voice.id);
+          expect(adapter.mock.calls).toEqual([[target.id, voice.id]]);
           await delivery.transcriptionCompleted(voice.id);
           await delivery["consume"](voice.id);
           expect(adapter.mock.calls).toEqual([[target.id, voice.id]]);

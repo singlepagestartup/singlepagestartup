@@ -1,0 +1,1 @@
+ALTER TABLE "sps_ke_source" ADD COLUMN "index_attempts" jsonb;

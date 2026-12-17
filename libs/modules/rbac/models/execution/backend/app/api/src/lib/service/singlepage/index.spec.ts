@@ -5,11 +5,17 @@
  * Then: the worker applies the result to that assignment and funds only the selected operations.
  */
 import { randomUUID } from "node:crypto";
+import { withConsistencyDatabase } from "@sps/shared-backend-api";
 import { Service, type IExecution } from "./index";
 import type { ICustomerWorkRunAttachment } from "@sps/rbac/models/subject/sdk/model";
 import { funnelDefinitionSchema } from "@sps/crm/models/funnel/sdk/model";
 import { ProviderConnections } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/provider-connections";
-import { OPEN_AI_IMAGE_WORK_MODEL, sendWork } from "@sps/shared-third-parties";
+import {
+  OPEN_AI_IMAGE_WORK_MODEL,
+  estimateWork,
+  sendWork,
+  type IWorkRequest,
+} from "@sps/shared-third-parties";
 import { serviceStageContext } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/utils";
 import {
   Operations,
@@ -17,7 +23,6 @@ import {
   type IWorkStep,
   type IWorkPlan,
 } from "./operations";
-import { estimateWork, type IWorkRequest } from "@sps/shared-third-parties";
 import { McpWork, type IMcpAdvice } from "./mcp";
 
 it("rejects a provider projection when the execution has lost its pinned connection", async () => {
@@ -1995,6 +2000,63 @@ it("sends the entire original PDF to the revision model while its invoice is unp
       id: "private-pdf",
       mimeType: "application/pdf",
     });
+    expect(network).toHaveBeenCalledTimes(1);
+  } finally {
+    network.mockRestore();
+  }
+});
+
+it("does not start a provider count inside a caller-owned transaction", async () => {
+  const network = jest
+    .spyOn(globalThis, "fetch")
+    .mockRejectedValue(new Error("Unexpected network call"));
+  try {
+    const findById = jest.fn().mockResolvedValue({
+      name: "draft.pdf",
+      mimeType: "application/pdf",
+      bytes: Buffer.from("%PDF-draft"),
+    });
+    await expect(
+      withConsistencyDatabase({}, () =>
+        prepareStageReply("openai", false, undefined, undefined, {
+          sources: [],
+          draftPdfId: "private-pdf",
+          findById,
+        }),
+      ),
+    ).rejects.toThrow("Input counting requires a committed request");
+    expect(network).not.toHaveBeenCalled();
+  } finally {
+    network.mockRestore();
+  }
+});
+
+it("discards the token estimate if the PDF changes before the reserve", async () => {
+  const findById = jest
+    .fn()
+    .mockResolvedValueOnce({
+      name: "draft.pdf",
+      mimeType: "application/pdf",
+      bytes: Buffer.from("%PDF-first"),
+    })
+    .mockResolvedValue({
+      name: "draft.pdf",
+      mimeType: "application/pdf",
+      bytes: Buffer.from("%PDF-changed"),
+    });
+  const network = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () =>
+      Response.json({ object: "response.input_tokens", input_tokens: 200 }),
+    );
+  try {
+    await expect(
+      prepareStageReply("openai", false, undefined, undefined, {
+        sources: [],
+        draftPdfId: "private-pdf",
+        findById,
+      }),
+    ).rejects.toThrow("input changed during token counting");
     expect(network).toHaveBeenCalledTimes(1);
   } finally {
     network.mockRestore();

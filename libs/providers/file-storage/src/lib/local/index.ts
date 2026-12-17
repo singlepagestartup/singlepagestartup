@@ -1,7 +1,6 @@
 import * as path from "path";
 import * as fs from "fs";
 import type { IProvider } from "../interface";
-import { logger } from "@sps/backend-utils";
 
 export class Provider implements IProvider {
   folder: string;
@@ -32,7 +31,7 @@ export class Provider implements IProvider {
       throw new Error("Validation error. Invalid file extension");
     }
 
-    const fileName = `${crypto.getRandomValues(new Uint32Array(1))[0].toString(16)}${crypto.getRandomValues(new Uint32Array(1))[0].toString(16)}`;
+    const fileName = props.options?.fileName ?? crypto.randomUUID();
 
     await fs.promises.mkdir(this.filesPath, { recursive: true });
 
@@ -40,7 +39,7 @@ export class Provider implements IProvider {
 
     const buffer = await (props.file as File).arrayBuffer();
 
-    await fs.promises.writeFile(filePath, Buffer.from(buffer) as any);
+    await fs.promises.writeFile(filePath, Buffer.from(buffer), { flag: "wx" });
 
     const createdFileUrl = path.join(
       "/",
@@ -64,15 +63,6 @@ export class Provider implements IProvider {
   async deleteFile(props: { name: string }): Promise<void> {
     const filePath = path.join(this.filesPath, props.name);
 
-    const fileExists = await fs.promises
-      .stat(filePath)
-      .then(async () => {
-        await fs.promises.unlink(filePath);
-      })
-      .catch((error) => {
-        logger.error("providers ~ file-storage ~ deleteFile ~ error:", error);
-
-        return false;
-      });
+    await fs.promises.rm(filePath, { force: true });
   }
 }

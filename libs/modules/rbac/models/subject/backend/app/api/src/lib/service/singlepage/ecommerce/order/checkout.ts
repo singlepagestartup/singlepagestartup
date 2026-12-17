@@ -15,6 +15,7 @@ import { orderPaymentIntentsRoute } from "@sps/rbac/models/subject/sdk/model";
 import type { ICheckoutOrderSelection } from "@sps/rbac/models/subject/sdk/model";
 import { api as broadcastModuleChannelApi } from "@sps/broadcast/models/channel/sdk/server";
 import {
+  signObserverPost,
   addMoney,
   assertSingleUnitPerOrder,
   parseExactMonetaryAmount,
@@ -86,6 +87,13 @@ export interface IConstructorProps {
   findById: ({ id }: { id: string }) => Promise<any>;
 }
 
+export interface ICheckoutOptions {
+  deferProviderCheckout?: boolean;
+  manualSubscriptionPeriod?: boolean;
+  providerContractPaymentIntentId?: string;
+  assertPurchaseCart?: (orderId: string) => Promise<void>;
+}
+
 export class Service {
   get module() {
     return this.dependencies.module;
@@ -97,14 +105,7 @@ export class Service {
 
   constructor(private readonly dependencies: IConstructorProps) {}
 
-  async execute(
-    props: IExecuteProps,
-    internal?: {
-      deferProviderCheckout?: boolean;
-      manualSubscriptionPeriod?: boolean;
-      providerContractPaymentIntentId?: string;
-    },
-  ) {
+  async execute(props: IExecuteProps, internal?: ICheckoutOptions) {
     if (!RBAC_SECRET_KEY) {
       throw new Error("Configuration error. RBAC_SECRET_KEY is required");
     }
@@ -205,7 +206,9 @@ export class Service {
     }
     await Promise.all(
       ecommerceModuleOrders.map((order) =>
-        this.dependencies.assertPaymentStage(props.id, order.id),
+        order.type === "history" && internal?.assertPurchaseCart
+          ? Promise.resolve()
+          : this.dependencies.assertPaymentStage(props.id, order.id),
       ),
     );
     const existingPaymentLinks =
@@ -240,6 +243,7 @@ export class Service {
         orderIds: ecommerceModuleOrders.map((order) => order.id),
         resumeExisting: true,
         comment: props.comment,
+        assertPurchaseCart: internal?.assertPurchaseCart,
         ...(guardedSelection ? { expectedLines: ordersToProducts } : {}),
       });
       if (existing.invoices) {
@@ -261,7 +265,10 @@ export class Service {
             "Conflict error. This payment already has a different deposit wallet",
           );
         }
-        if (existing.preparedPaymentIntentIds?.length) {
+        if (
+          !internal?.assertPurchaseCart &&
+          existing.preparedPaymentIntentIds?.length
+        ) {
           await this.validateOrderProductQuantities(ordersToProducts);
         }
         const trustedIntent =
@@ -291,6 +298,17 @@ export class Service {
           );
         }
         return { billingModule: { invoices: existing.invoices } };
+      }
+    }
+
+    if (internal?.assertPurchaseCart) {
+      for (const order of ecommerceModuleOrders) {
+        if (order.type !== "cart" || order.status !== "new") {
+          throw new Error(
+            "Conflict error. Purchase has no existing payable invoice",
+          );
+        }
+        await internal.assertPurchaseCart(order.id);
       }
     }
 
@@ -1031,6 +1049,7 @@ export class Service {
           resumeExisting: true,
           expectedLines: ordersToProducts,
           expectedCurrencies: ordersToBillingModuleCurrencies,
+          assertPurchaseCart: internal?.assertPurchaseCart,
         });
         if (claim.invoices) {
           return claim;
@@ -1525,6 +1544,13 @@ export class Service {
     }).catch(preserveFailedCheckout);
 
     if (claim.invoices) {
+      if (claim.preparedPaymentIntentIds?.length) {
+        await this.resumePreparedCheckout(claim.preparedPaymentIntentIds);
+        return this.existingAttemptInvoices(
+          claim.preparedPaymentIntentIds,
+          claim.invoices,
+        );
+      }
       return { billingModule: { invoices: claim.invoices } };
     }
 
@@ -1729,85 +1755,46 @@ export class Service {
     if (!RBAC_SECRET_KEY) {
       throw new Error("Configuration error. RBAC_SECRET_KEY is required");
     }
-    const rbacSecretKey = RBAC_SECRET_KEY;
+    const headers = { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY };
+    const check = (url: string) => ({
+      type: "request",
+      method: "POST",
+      url,
+      postSignature: signObserverPost(url),
+    });
+    const observe = async (
+      method: string,
+      url: string,
+      pipe: ReturnType<typeof check>[],
+    ) => {
+      await broadcastModuleChannelApi.pushMessage({
+        data: {
+          slug: "observer",
+          deduplicate: true,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+          payload: JSON.stringify({
+            trigger: { type: "request", method, url },
+            pipe,
+          }),
+        },
+        options: { headers },
+      });
+    };
+    const checkSubject = check(
+      `${NEXT_PUBLIC_API_SERVICE_URL}/api/rbac/subjects/${scope.subjectId}/check`,
+    );
     for (const orderId of scope.orderIds) {
+      const orderUrl = `${NEXT_PUBLIC_API_SERVICE_URL}/api/ecommerce/orders/${orderId}`;
+      const checkOrder = check(`${orderUrl}/check`);
       if (!scope.freeOrderIds?.has(orderId)) {
-        await broadcastModuleChannelApi.pushMessage({
-          data: {
-            slug: "observer",
-            payload: JSON.stringify({
-              expiresAt: new Date(
-                Date.now() + 1000 * 60 * 60 * 24,
-              ).toISOString(),
-              trigger: {
-                type: "request",
-                method: "POST",
-                url: `${NEXT_PUBLIC_API_SERVICE_URL}${orderPaymentIntentsRoute}/${scope.provider}/webhook`,
-              },
-              pipe: [
-                {
-                  type: "request",
-                  method: "POST",
-                  url: `${NEXT_PUBLIC_API_SERVICE_URL}/api/ecommerce/orders/${orderId}/check`,
-                  headers: {
-                    "X-RBAC-SECRET-KEY": rbacSecretKey,
-                  },
-                },
-                {
-                  type: "request",
-                  method: "POST",
-                  url: `${NEXT_PUBLIC_API_SERVICE_URL}/api/rbac/subjects/${scope.subjectId}/check`,
-                  headers: {
-                    "X-RBAC-SECRET-KEY": rbacSecretKey,
-                  },
-                },
-              ],
-            }),
-          },
-          options: {
-            headers: {
-              "X-RBAC-SECRET-KEY": rbacSecretKey,
-            },
-          },
-        });
+        await observe(
+          "POST",
+          `${NEXT_PUBLIC_API_SERVICE_URL}${orderPaymentIntentsRoute}/${scope.provider}/webhook`,
+          [checkOrder, checkSubject],
+        );
       }
-
-      const subjectCheckTriggers = [
-        {
-          method: "PATCH",
-          url: `${NEXT_PUBLIC_API_SERVICE_URL}/api/ecommerce/orders/${orderId}`,
-        },
-        {
-          method: "POST",
-          url: `${NEXT_PUBLIC_API_SERVICE_URL}/api/ecommerce/orders/${orderId}/check`,
-        },
-      ];
-      for (const trigger of subjectCheckTriggers) {
-        await broadcastModuleChannelApi.pushMessage({
-          data: {
-            expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24).toISOString(),
-            slug: "observer",
-            payload: JSON.stringify({
-              trigger: { type: "request", ...trigger },
-              pipe: [
-                {
-                  type: "request",
-                  method: "POST",
-                  url: `${NEXT_PUBLIC_API_SERVICE_URL}/api/rbac/subjects/${scope.subjectId}/check`,
-                  headers: {
-                    "X-RBAC-SECRET-KEY": rbacSecretKey,
-                  },
-                },
-              ],
-            }),
-          },
-          options: {
-            headers: {
-              "X-RBAC-SECRET-KEY": rbacSecretKey,
-            },
-          },
-        });
-      }
+      await observe("PATCH", orderUrl, [checkSubject]);
+      await observe("POST", checkOrder.url, [checkSubject]);
     }
   }
 }

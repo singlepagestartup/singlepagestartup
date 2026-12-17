@@ -3,10 +3,8 @@ import { workAccounts } from "../../test-utils/work-accounts";
 import { randomUUID } from "node:crypto";
 import { loadScenarioEnv } from "../issue-154/test-utils/env";
 
-import {
-  createAppAssembly,
-  withConsistencyDatabase,
-} from "@sps/shared-backend-api";
+import { withConsistencyDatabase } from "@sps/shared-backend-api";
+import { createScenarioAssembly } from "../../test-utils/assembly";
 import {
   getDrizzle,
   getPostgresClient,
@@ -16,7 +14,7 @@ import { createService } from "@sps/rbac/models/execution/backend/app/api/src/li
 import { WorkLedger } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-ledger";
 import { ProviderConnections } from "@sps/rbac/models/execution/backend/app/api/src/lib/service/singlepage/provider-connections";
 import { Provider as KvProvider } from "@sps/providers-kv";
-import { KV_PROVIDER } from "@sps/shared-utils";
+import { KV_PROVIDER, OPEN_AI_STAGE_DECISION_MODEL } from "@sps/shared-utils";
 
 const rollback = new Error("Remove nested-work scenario fixtures");
 loadScenarioEnv();
@@ -35,7 +33,7 @@ it("runs separate private steps through the employee Identity and publishes one 
   await getDrizzle({})
     .transaction(async (tx) => {
       await withConsistencyDatabase(tx, async () => {
-        const worker = createService(createAppAssembly());
+        const worker = createService(createScenarioAssembly());
         const { crm, rbac, ecommerce, billing, social, knowledge } =
           worker.modules;
         const subject = rbac.subject;
@@ -155,14 +153,59 @@ it("runs separate private steps through the employee Identity and publishes one 
             },
           });
         const completionUrl = "https://api.openai.com/v1/chat/completions";
+        const decisionUrl = "https://api.openai.com/v1/decisions";
+        const decisionResponse = (
+          url: string,
+          body: {
+            model: string;
+            questions: { name: string; choices: { value: string }[] }[];
+          },
+          name: string,
+          choice: string,
+          inputTokens: number,
+        ) => {
+          expect(url).toBe(decisionUrl);
+          expect(body.model).toBe(OPEN_AI_STAGE_DECISION_MODEL);
+          expect(body).not.toHaveProperty("reasoning");
+          expect(body).not.toHaveProperty("reasoning_effort");
+          expect(body.questions).toHaveLength(1);
+          const [question] = body.questions;
+          expect(question.name).toBe(name);
+          const offered = question.choices.map(({ value }) => value);
+          expect(offered).toContain(choice);
+          return Response.json(
+            {
+              model: body.model,
+              answers: [
+                {
+                  type: "choice",
+                  name,
+                  choice,
+                  confidence: 1,
+                  probabilities: offered.map((value) => ({
+                    value,
+                    probability: value === choice ? 1 : 0,
+                  })),
+                },
+              ],
+              usage: {
+                input_tokens: inputTokens,
+                input_tokens_details: {
+                  cached_tokens: 0,
+                  cache_write_tokens: 0,
+                },
+                output_tokens: 0,
+              },
+            },
+            { headers: { "x-request-id": randomUUID() } },
+          );
+        };
         const external = jest
           .spyOn(globalThis, "fetch")
           .mockImplementation(async (url, options) => {
-            expect(String(url)).toBe(completionUrl);
-            expect(
-              new Headers(options?.headers).get("Authorization") ===
-                `Bearer ${secret}`,
-            ).toBe(true);
+            expect(new Headers(options?.headers).get("Authorization")).toBe(
+              `Bearer ${secret}`,
+            );
             const content = String(options?.body);
             expect(content).not.toContain(secret);
             const executions = await worker.findForTask({ taskId: task.id });
@@ -179,34 +222,28 @@ it("runs separate private steps through the employee Identity and publishes one 
               ),
             ).toBe(true);
             const body = JSON.parse(content);
-            const decision = body.response_format?.type === "json_object";
-            if (decision) {
-              expect(body.model).toBe("gpt-4.1-mini");
-              expect(body).not.toHaveProperty("reasoning");
-              expect(body).not.toHaveProperty("reasoning_effort");
-            } else {
-              expect(body.messages).toContainEqual({
-                role: "system",
-                content: `Assigned employee role\n${assignedRole}`,
-              });
-              expect(body.model).toBe(legacyReplyModel);
-              expect(body.reasoning_effort).toBe("high");
+            if (String(url) === decisionUrl) {
+              return decisionResponse(
+                String(url),
+                body,
+                "route",
+                "answer",
+                1250,
+              );
             }
+            expect(String(url)).toBe(completionUrl);
+            expect(body.messages).toContainEqual({
+              role: "system",
+              content: `Assigned employee role\n${assignedRole}`,
+            });
+            expect(body.model).toBe(legacyReplyModel);
+            expect(body.reasoning_effort).toBe("high");
             return Response.json({
-              id: decision ? "fixture-child" : "fixture-reply",
+              id: "fixture-reply",
               choices: [
-                {
-                  message: {
-                    content: decision
-                      ? '{"route":"answer"}'
-                      : "The phone has a 6-inch screen.",
-                  },
-                },
+                { message: { content: "The phone has a 6-inch screen." } },
               ],
-              usage: {
-                prompt_tokens: decision ? 1250 : 30,
-                completion_tokens: decision ? 625 : 12,
-              },
+              usage: { prompt_tokens: 30, completion_tokens: 12 },
             });
           });
         try {
@@ -260,7 +297,7 @@ it("runs separate private steps through the employee Identity and publishes one 
             messageId: saved.id,
           });
           if (!message) {
-            throw new Error("Fixture event is not queued");
+            throw new Error("Fixture message is not queued");
           }
           const operationCalls = () => external.mock.calls;
           const run = { ...message, capability: "text" as const };
@@ -281,7 +318,7 @@ it("runs separate private steps through the employee Identity and publishes one 
             stepKey: "request-routing",
             executorId: assigneeId,
             providerMode: "identity",
-            result: { usage: { basis: "rate-card", usd: "0.0015" } },
+            result: { usage: { basis: "rate-card", usd: "0.000125" } },
           });
           const reservationId = (await worker.transactionIds(received.id)).get(
             "reservation",
@@ -298,7 +335,7 @@ it("runs separate private steps through the employee Identity and publishes one 
               id: recovered.get("payout"),
               senderId: owner.id,
               recipientId: assigneeId,
-              amount: "0.001500000000",
+              amount: "0.000125000000",
             }),
           ]);
           await worker.reconcile(30, store.id);
@@ -315,13 +352,22 @@ it("runs separate private steps through the employee Identity and publishes one 
               return createExecution(props);
             });
           try {
-            await worker.drain(1, run.taskId);
+            await expect(worker.dispatchAssignedMessage(run)).resolves.toEqual({
+              id: saved.id,
+              state: "queued",
+            });
             expect(operationCalls()).toHaveLength(1);
-            expect(
-              await crm.tasksToStages.findById({ id: run.eventId }),
-            ).toMatchObject({
-              pending: true,
-              detail: { preparationFailures: 1 },
+            await expect(
+              subject.customerWork.preparationFailures(saved.id),
+            ).resolves.toBe(1);
+            await expect(
+              subject.customerWork.pendingForMessage({
+                threadId: intake.threadId,
+                messageId: saved.id,
+              }),
+            ).resolves.toMatchObject({
+              eventId: saved.id,
+              messageId: saved.id,
             });
           } finally {
             outage.mockRestore();
@@ -329,7 +375,7 @@ it("runs separate private steps through the employee Identity and publishes one 
           const result = await worker.dispatch(run);
           expect(result.state).toBe("delivered");
           await expect(
-            createService(createAppAssembly()).dispatch(run),
+            createService(createScenarioAssembly()).dispatch(run),
           ).resolves.toEqual(result);
           expect(operationCalls()).toHaveLength(2);
           const [originStage, relatedStage] = await Promise.all([
@@ -380,10 +426,31 @@ it("runs separate private steps through the employee Identity and publishes one 
               ])
               .sort(),
           ).toEqual([
-            ["event", run.eventId],
             ["origin-stage", originStage.id],
             ["stage", relatedStage.id],
           ]);
+          const inputLinks = await worker.messageLinks.find({
+            params: {
+              filters: {
+                and: [
+                  {
+                    column: "executionId",
+                    method: "inArray",
+                    value: executions.map(({ id }) => id),
+                  },
+                  { column: "variant", method: "eq", value: "input" },
+                ],
+              },
+            },
+          });
+          expect(
+            inputLinks
+              .map(({ executionId, socialModuleMessageId }) => [
+                executionId,
+                socialModuleMessageId,
+              ])
+              .sort(),
+          ).toEqual(executions.map(({ id }) => [id, saved.id]).sort());
           await subject.workParticipants.create({
             data: {
               executionId: result.id,
@@ -505,8 +572,8 @@ it("runs separate private steps through the employee Identity and publishes one 
               },
             });
           });
-          await createService(createAppAssembly()).drainKnowledgeIndex();
-          await createService(createAppAssembly()).drainKnowledgeIndex();
+          await createService(createScenarioAssembly()).drainKnowledgeIndex();
+          await createService(createScenarioAssembly()).drainKnowledgeIndex();
           expect(operationCalls()).toHaveLength(3);
           const embeddingIndex = `openai:${model}:768:v1`;
           expect(
@@ -603,7 +670,7 @@ it("runs separate private steps through the employee Identity and publishes one 
               assigneeId: owner.id,
             },
           });
-          let triggerId: string | undefined;
+          let latestMessageId: string | undefined;
           for (let index = 0; index < 9; index += 1) {
             if (index === 8) {
               await subject.crmWorkspace.send(
@@ -657,18 +724,17 @@ it("runs separate private steps through the employee Identity and publishes one 
               id: link.id,
               data: { createdAt: new Date(Date.now() + index * 1000) },
             });
-            triggerId = (
-              await crm.tasksToStages.byOperation(
-                followUp.taskId,
-                `store-work:${customer.id}:${operationKey}`,
-              )
-            )?.id;
+            latestMessageId = authored.id;
           }
-          const latest = (await subject.customerWork.listPendingWork()).find(
-            (entry) => entry.eventId === triggerId,
-          );
+          if (!latestMessageId) {
+            throw new Error("Missing follow-up message");
+          }
+          const latest = await subject.customerWork.pendingForMessage({
+            threadId: followUp.threadId,
+            messageId: latestMessageId,
+          });
           if (!latest) {
-            throw new Error("Missing follow-up event");
+            throw new Error("The follow-up message is not queued");
           }
           const usage = {
             prompt_tokens: 30,
@@ -682,9 +748,13 @@ it("runs separate private steps through the employee Identity and publishes one 
             });
           external
             .mockImplementationOnce(async (url, options) => {
-              expect(String(url)).toMatch(/chat\/completions$/);
-              expect(String(options?.body)).toContain("knowledge-search");
-              return resultWith('{"tool":"knowledge-search"}');
+              return decisionResponse(
+                String(url),
+                JSON.parse(String(options?.body)),
+                "tool",
+                "knowledge-search",
+                30,
+              );
             })
             .mockImplementationOnce(async (url, options) => {
               expect(String(url)).toMatch(/chat\/completions$/);
@@ -789,7 +859,7 @@ it("runs separate private steps through the employee Identity and publishes one 
             messageId: uncertainMessage.id,
           });
           if (!uncertainRun) {
-            throw new Error("Fixture event is not queued");
+            throw new Error("Fixture message is not queued");
           }
           external.mockResolvedValueOnce(
             Response.json(
@@ -847,7 +917,9 @@ it("runs separate private steps through the employee Identity and publishes one 
             id: competing.id,
           });
         } finally {
+          const responses = external.mock.results.map(({ value }) => value);
           external.mockRestore();
+          await Promise.all(responses);
         }
         throw rollback;
       });

@@ -34,6 +34,7 @@ export const ecommerceOrderCreateSchema = ecommerceProductPurchaseSchema.extend(
 
 export const ecommerceProductCheckoutSchema =
   ecommerceProductPurchaseSchema.extend({
+    requestId: z.string().min(1).max(128).optional(),
     depositWalletId: z.uuid().optional(),
     provider: z.string().min(1).max(128),
     email: z.string().optional(),

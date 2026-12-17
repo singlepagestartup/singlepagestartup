@@ -98,6 +98,7 @@ function fixture() {
             return [source, ...carts].find((order) => order.id === id);
           }),
           lockForLifecycle: jest.fn(),
+          purchaseKeyForOrder: jest.fn(),
           delete: jest.fn(),
           create: jest.fn().mockResolvedValue({ id: "new-order" }),
           update: jest.fn(),

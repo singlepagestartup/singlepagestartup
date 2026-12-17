@@ -2191,6 +2191,7 @@ export class TelegarmBot {
     let targetSocialModuleThread;
     if (
       commandTopicTitle &&
+      props.ctx.message &&
       !this.getTelegramMessageThreadId({ ctx: props.ctx })
     ) {
       targetSocialModuleThread =
@@ -2199,10 +2200,16 @@ export class TelegarmBot {
           socialModuleChatId: socialModuleChat.id,
           data: {
             title: commandTopicTitle,
+            telegramUpdate: {
+              botId: String(props.ctx.me.id),
+              updateId: props.ctx.update.update_id,
+              messageDate: props.ctx.message.date,
+            },
           },
           options: {
             headers: {
               Authorization: "Bearer " + jwtToken,
+              "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
             },
           },
         });

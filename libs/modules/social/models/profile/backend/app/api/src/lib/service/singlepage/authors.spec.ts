@@ -216,6 +216,33 @@ it.each(["file", "link"])(
     });
   },
 );
+
+it("keeps archived avatars and other attachments out of the public avatar projection", async () => {
+  const { service, dependencies } = fixture();
+  dependencies.profilesToFiles.find.mockResolvedValue([
+    {
+      profileId: ids.human,
+      fileStorageModuleFileId: "old-avatar",
+      variant: "avatar-history",
+    },
+    {
+      profileId: ids.human,
+      fileStorageModuleFileId: "portfolio",
+      variant: "portfolio",
+    },
+    {
+      profileId: ids.human,
+      fileStorageModuleFileId: "legacy-file",
+      variant: "default",
+    },
+  ] as any);
+
+  const authors = await service.authorFind({ profileId: ids.human });
+
+  expect(authors[0]?.avatar).toBeNull();
+  expect(dependencies.file.findById).not.toHaveBeenCalled();
+});
+
 it("publishes only the validated SEO section from Profile JSON", async () => {
   const { service, dependencies } = fixture();
   const profiles = await dependencies.profile.find();

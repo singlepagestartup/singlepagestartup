@@ -15,7 +15,10 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
-import { bootstrap } from "../../../../../bootstrap";
+import {
+  bootstrap,
+  configureSubjectRecordAccess,
+} from "../../../../../bootstrap";
 import { criteria } from "../../customer-work/utils";
 
 jest.mock("@sps/shared-utils", () => ({
@@ -33,7 +36,9 @@ afterAll(async () => {
 });
 
 it("creates a multipart store product, isolates its feature edit and removes its public photo when PostgreSQL rejects the commit", async () => {
-  const { app, service: subject } = await bootstrap(createAppAssembly());
+  const assembly = createAppAssembly();
+  configureSubjectRecordAccess(assembly);
+  const { app, service: subject } = await bootstrap(assembly);
   const ecommerce = subject.modules.ecommerce;
   const http = new Hono();
   http.route("/api/rbac/subjects", app.hono);
@@ -386,7 +391,9 @@ it("creates a multipart store product, isolates its feature edit and removes its
 });
 
 it("recalculates a store product quote after a formula save and leaves a shared attribute's other product intact", async () => {
-  const { app, service: subject } = await bootstrap(createAppAssembly());
+  const assembly = createAppAssembly();
+  configureSubjectRecordAccess(assembly);
+  const { app, service: subject } = await bootstrap(assembly);
   const ecommerce = subject.modules.ecommerce;
   const http = new Hono();
   http.route("/api/rbac/subjects", app.hono);
@@ -444,19 +451,33 @@ it("recalculates a store product quote after a formula save and leaves a shared 
       primary.offer.id,
       other.offer.id,
     ]);
-    const primaryFormula = catalog.productAttributes
-      .get(primary.product.id)!
-      .find(({ key }) => key === "price_formula")!;
-    const otherFormula = catalog.productAttributes
-      .get(other.product.id)!
-      .find(({ key }) => key === "price_formula")!;
-    const [otherLink] = await ecommerce.productsToAttributes.find(
-      criteria({ productId: other.product.id, attributeId: otherFormula.id }),
-    );
-    await ecommerce.productsToAttributes.update({
-      id: otherLink.id,
-      data: { attributeId: primaryFormula.id },
-    });
+    // The catalog stores new formulas on the offer. This test exercises the
+    // inherited product formula shared by two legacy catalog entries.
+    let sharedFormulaId: string | undefined;
+    for (const { product, offer } of [primary, other]) {
+      const attributes = catalog.offerAttributes.get(offer.id) ?? [];
+      for (const attribute of attributes) {
+        if (!["price_formula", "formula_version"].includes(attribute.key)) {
+          continue;
+        }
+        const [link] = await ecommerce.storesToProductsToAttributes.find(
+          criteria({ storesToProductsId: offer.id, attributeId: attribute.id }),
+        );
+        await ecommerce.storesToProductsToAttributes.delete({ id: link.id });
+        if (attribute.key === "price_formula") {
+          sharedFormulaId ??= attribute.id;
+        }
+        await ecommerce.productsToAttributes.create({
+          data: {
+            productId: product.id,
+            attributeId:
+              attribute.key === "price_formula"
+                ? sharedFormulaId!
+                : attribute.id,
+          },
+        });
+      }
+    }
 
     const quote = async (offerId: string) =>
       ecommerce.storesToProducts.quote({

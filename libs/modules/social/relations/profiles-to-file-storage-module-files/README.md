@@ -18,6 +18,8 @@ Links profiles to uploaded files (avatars, media).
 ## Variants
 
 - `default`: renders the related file using its frontend variant.
+- `avatar`: displays the current profile image.
+- `avatar-history`: keeps previous profile images available to administrators.
 - `find`: data-fetch wrapper for querying relations.
 - `admin-form`: admin create/edit form for relation fields and IDs.
 - `admin-select-input`: admin select input for choosing a relation.

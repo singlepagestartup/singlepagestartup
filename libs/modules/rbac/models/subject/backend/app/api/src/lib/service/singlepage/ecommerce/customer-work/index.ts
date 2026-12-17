@@ -2585,8 +2585,6 @@ export class Service {
           expectedRevision: task.revision,
           operationKey,
           kind: "customer-cart-approved",
-          causeId: proposal.id,
-          causeType: "request",
           orderId,
           cartSelection: {
             proposalId,
@@ -3427,7 +3425,7 @@ export class Service {
       }
     }
     if (mayConfirmCart && stage) {
-      const proposal = this.cartProposal(prompts.toReversed());
+      const proposal = this.cartProposal(prompts.slice().reverse());
       const prompt =
         proposal &&
         prompts.find(
@@ -3577,7 +3575,7 @@ export class Service {
     let hasNextPage;
     do {
       const page = await this.messagePage(threadId, { limit, offset });
-      for (const entry of page.entries.toReversed()) {
+      for (const entry of page.entries.slice().reverse()) {
         const { message, profileId } = entry;
         if (
           profileId === agentProfileId &&
@@ -3607,7 +3605,7 @@ export class Service {
     let hasNextPage;
     do {
       const page = await this.messagePage(threadId, { limit, offset });
-      const prompt = page.entries.findLast(test);
+      const prompt = page.entries.slice().reverse().find(test);
       if (prompt) {
         return prompt;
       }
@@ -4623,7 +4621,7 @@ export class Service {
       let hasNextPage = false;
       do {
         const page = await this.messagePage(threadId, { limit, offset });
-        for (const { message } of page.entries.toReversed()) {
+        for (const { message } of page.entries.slice().reverse()) {
           if (
             message.metadata?.storefrontDialog === true ||
             message.metadata?.storefrontDialogNavigation === true ||
@@ -8486,12 +8484,15 @@ export class Service {
           .filter(({ message }) => delivered.has(message.id))
           .map(({ message }) => message.metadata?.orderResultFileId),
       );
-      previousStageResult = order.files.findLast(
-        (file) =>
-          !file.invalidatedByCartEdit &&
-          (deliveredFileIds.has(file.originalFileId) ||
-            deliveredFileIds.has(file.previewFileId)),
-      );
+      previousStageResult = order.files
+        .slice()
+        .reverse()
+        .find(
+          (file) =>
+            !file.invalidatedByCartEdit &&
+            (deliveredFileIds.has(file.originalFileId) ||
+              deliveredFileIds.has(file.previewFileId)),
+        );
     }
     if (
       orderMatches &&
@@ -8499,11 +8500,14 @@ export class Service {
       options.stageOutputAction !== "produce" &&
       (order.paid || order.workPricing?.mode === "metered")
     ) {
-      const file = order.files.findLast(
-        (file) =>
-          !file.invalidatedByCartEdit &&
-          file.originalMimeType === "application/pdf",
-      );
+      const file = order.files
+        .slice()
+        .reverse()
+        .find(
+          (file) =>
+            !file.invalidatedByCartEdit &&
+            file.originalMimeType === "application/pdf",
+        );
       if (file) {
         const original =
           await this.subject.modules.fileStorage.file.privateContent.findById({
@@ -8731,20 +8735,26 @@ ${text.slice(0, 16000)}`,
     ) {
       const file =
         previousStageResult ??
-        order.files.findLast(
-          (file) =>
-            !file.invalidatedByCartEdit &&
-            file.originalMimeType?.startsWith("image/"),
-        );
+        order.files
+          .slice()
+          .reverse()
+          .find(
+            (file) =>
+              !file.invalidatedByCartEdit &&
+              file.originalMimeType?.startsWith("image/"),
+          );
       const prior =
         file &&
-        history.findLast(
-          ({ entry: { message } }) =>
-            message.workReplyKey &&
-            [file.previewFileId, file.originalFileId].includes(
-              String(message.metadata?.orderResultFileId),
-            ),
-        );
+        history
+          .slice()
+          .reverse()
+          .find(
+            ({ entry: { message } }) =>
+              message.workReplyKey &&
+              [file.previewFileId, file.originalFileId].includes(
+                String(message.metadata?.orderResultFileId),
+              ),
+          );
       if ((!file || !prior) && previousStageResult) {
         throw new Error(
           "Conflict error. The current order image is unavailable for revision",
@@ -8776,7 +8786,8 @@ ${text.slice(0, 16000)}`,
               ? previous.result?.artifact
               : undefined;
           if (
-            artifact?.originalFileId === file.originalFileId &&
+            artifact &&
+            artifact.originalFileId === file.originalFileId &&
             artifact.imageOptions
           ) {
             messages.push({
@@ -9104,9 +9115,10 @@ ${text.slice(0, 16000)}`,
       ) {
         continue;
       }
-      const candidate = customerWorkAttachments(entry.message).findLast(
-        isCustomerWorkImage,
-      );
+      const candidate = customerWorkAttachments(entry.message)
+        .slice()
+        .reverse()
+        .find(isCustomerWorkImage);
       if (
         candidate &&
         (visual ||
@@ -9135,7 +9147,7 @@ ${text.slice(0, 16000)}`,
     if (reference === undefined) {
       // Older questions did not snapshot a source. Exclude simultaneous or later placements.
       if (files.length) {
-        reference = files.findLast(isCustomerWorkImage);
+        reference = files.slice().reverse().find(isCustomerWorkImage);
       } else {
         reference = this.selectPriorEmployeeImage(
           entries
@@ -9915,7 +9927,12 @@ ${text.slice(0, 16000)}`,
 
   async deliverReply(input: ICustomerWorkReply, failureNotice = false) {
     const replyReference = input.executionId ?? input.eventId;
-    const keys = executionReplyKeys(replyReference);
+    const replyKeys = executionReplyKeys(replyReference);
+    // A provider failure is terminal for this input even though the message
+    // remains unread. Recognize notices written under the earlier reply keys.
+    const keys = failureNotice
+      ? [customerWorkReplyFailureNoticeKey(input.eventId), ...replyKeys]
+      : replyKeys;
     const [key, previousKey] = keys;
     const service = this.crm.task;
     return service.withWork(
@@ -10034,6 +10051,9 @@ ${text.slice(0, 16000)}`,
           training ? undefined : task.customerId,
           failureNotice,
         );
+        if (failureNotice) {
+          return { messageId: message.id, queuedWork: false };
+        }
         if (!training && isServiceOrder && stage.waiting) {
           await service.waitForCustomer(task, stage);
         }

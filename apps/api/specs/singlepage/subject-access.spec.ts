@@ -1,16 +1,25 @@
+/**
+ * BDD Suite for Subject access through the API.
+ * Given private and published Subjects
+ * When a guest, an authenticated caller or an operator requests a record
+ * Then the response respects the caller's permissions and current session.
+ */
 import { Hono } from "hono";
 import { sign } from "hono/jwt";
 import { HTTPException } from "hono/http-exception";
 import { registerRecordRoute } from "@sps/shared-backend-api";
 import { route as subjectRoute } from "@sps/rbac/models/subject/sdk/model";
-import { Configuration } from "../../../configuration";
-import { Service as IsAuthorized } from "../../../service/singlepage/is-authorized";
-import { Middleware as IsAuthorizedMiddleware } from "../../../../../../../../../../../../middlewares/src/lib/is-authorized";
-import { Controller } from "..";
+import { Configuration } from "@sps/rbac/models/subject/backend/app/api/src/lib/configuration";
+import { Service as IsAuthorized } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/is-authorized";
+import { IsAuthorizedMiddleware } from "@sps/middlewares";
+import { Controller } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage";
 
 const globalAuthorization = jest.fn();
+jest.mock("hono/bun", () => ({ createBunWebSocket: jest.fn() }));
 jest.mock("nanoid", () => ({ nanoid: () => "subject-read-request" }));
-jest.mock("../../../service", () => ({ Service: class {} }));
+jest.mock("@sps/rbac/models/subject/backend/app/api/src/lib/service", () => ({
+  Service: class {},
+}));
 jest.mock("@sps/providers-kv", () => ({ Provider: jest.fn() }));
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
@@ -65,7 +74,9 @@ function fixture(props: IFixtureProps = {}) {
       authorization.execute(input),
     ),
   };
-  const controller = new Controller(service as any);
+  const controller = new Controller(
+    service as unknown as ConstructorParameters<typeof Controller>[0],
+  );
   const app = new Hono();
   app.onError((error, c) => {
     if (!(error instanceof HTTPException)) throw error;

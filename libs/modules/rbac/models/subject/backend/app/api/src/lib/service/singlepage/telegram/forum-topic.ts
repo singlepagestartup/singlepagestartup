@@ -15,6 +15,8 @@ export interface ITelegramForumTopic {
   icon_custom_emoji_id?: string;
 }
 
+export class TelegramForumTopicRejected extends Error {}
+
 function assertTelegramTopicTitle(title: string) {
   if (title.length > 128) {
     throw new Error(
@@ -45,6 +47,11 @@ async function telegramApiRequest<T>(props: {
   );
   const payload = (await response.json()) as ITelegramApiResponse<T>;
 
+  if (payload.ok === false && response.status >= 400 && response.status < 500) {
+    throw new TelegramForumTopicRejected(
+      `Telegram topic sync error. ${payload.description || response.statusText}`,
+    );
+  }
   if (!response.ok || !payload.ok || !payload.result) {
     throw new Error(
       `Telegram topic sync error. ${payload.description || response.statusText}`,
@@ -59,11 +66,11 @@ export function canMirrorTelegramTopic(props: {
 }) {
   return Boolean(
     props.socialModuleChat?.variant === "telegram" &&
-      props.socialModuleChat.sourceSystemId,
+    props.socialModuleChat.sourceSystemId,
   );
 }
 
-export async function createTelegramForumTopic(props: {
+export function validateTelegramForumTopic(props: {
   socialModuleChat: ISocialModuleChat;
   title: string;
 }) {
@@ -74,6 +81,19 @@ export async function createTelegramForumTopic(props: {
       "Validation error. Telegram chat sourceSystemId is required to create a topic",
     );
   }
+  if (!TELEGRAM_SERVICE_BOT_TOKEN) {
+    throw new Error(
+      "Configuration error. TELEGRAM_SERVICE_BOT_TOKEN is required to sync Telegram topics",
+    );
+  }
+}
+
+export async function createTelegramForumTopic(props: {
+  socialModuleChat: ISocialModuleChat;
+  title: string;
+  renameIfNeeded?: boolean;
+}) {
+  validateTelegramForumTopic(props);
 
   const topic = await telegramApiRequest<ITelegramForumTopic>({
     method: "createForumTopic",
@@ -83,7 +103,7 @@ export async function createTelegramForumTopic(props: {
     },
   });
 
-  if (topic.name !== props.title) {
+  if (props.renameIfNeeded !== false && topic.name !== props.title) {
     await editTelegramForumTopic({
       socialModuleChat: props.socialModuleChat,
       messageThreadId: String(topic.message_thread_id),
@@ -93,7 +113,7 @@ export async function createTelegramForumTopic(props: {
 
   return {
     ...topic,
-    name: props.title,
+    name: props.renameIfNeeded === false ? topic.name : props.title,
   };
 }
 

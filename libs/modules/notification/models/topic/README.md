@@ -4,6 +4,12 @@
 
 Topics group notifications and define delivery types.
 
+`topic.createForDelivery` saves a Notification, its Topic and Template links,
+and the Broadcast job in the caller's transaction. Producers can supply an
+event key to reuse the delivery for that topic, template, variant and
+recipient. A different payload under the same key returns a conflict. The
+pending notification worker sends the committed job.
+
 For a storefront chat reply, `topic.queueConversationReply` uses the Social
 message ID to queue its text, buttons and files for the verified destination.
 The first delivery runs after the message and its notification links commit.

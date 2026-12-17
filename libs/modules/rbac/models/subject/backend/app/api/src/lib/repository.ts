@@ -2148,6 +2148,50 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.withScopedLocks("rbac.chat-settings", [chatId], operation);
   }
 
+  withTelegramTopicLock<T>(scope: string, operation: () => Promise<T>) {
+    return this.withScopedLocks("rbac.telegram-topic", [scope], operation);
+  }
+
+  async telegramMessageBySource(
+    chatId: string,
+    threadId: string,
+    sourceId: string,
+  ) {
+    await trackRepositoryRead(ThreadMessage, this.db, {
+      and: [{ column: "threadId", method: "eq", value: threadId }],
+    });
+    await trackRepositoryRead(ChatMessage, this.db, {
+      and: [{ column: "chatId", method: "eq", value: chatId }],
+    });
+    await trackRepositoryRead(Message, this.db, {
+      and: [{ column: "sourceSystemId", method: "eq", value: sourceId }],
+    });
+    const inThread = exists(
+      this.db
+        .select({ id: ThreadMessage.id })
+        .from(ThreadMessage)
+        .where(
+          and(
+            eq(ThreadMessage.messageId, Message.id),
+            eq(ThreadMessage.threadId, threadId),
+          ),
+        ),
+    );
+    const [existing] = await this.db
+      .select({ id: Message.id, inThread: sql<boolean>`${inThread}` })
+      .from(Message)
+      .innerJoin(ChatMessage, eq(ChatMessage.messageId, Message.id))
+      .where(
+        and(
+          eq(ChatMessage.chatId, chatId),
+          eq(Message.sourceSystemId, sourceId),
+        ),
+      )
+      .orderBy(desc(inThread), Message.createdAt, Message.id)
+      .limit(1);
+    return existing;
+  }
+
   withStoreEmployeeLock<T>(actorId: string, operation: () => Promise<T>) {
     return this.withScopedLocks("rbac.store-employee", [actorId], operation);
   }

@@ -1,6 +1,10 @@
+import { Hono } from "hono";
+import { Handler } from "../../controller/singlepage/request/create";
+import { DirectSubmission } from "./direct-submission";
 import { ConsistencyStore } from "@sps/providers-db";
 import {
   createAppAssembly,
+  configureRecordAccess,
   resourceIdentity,
   scopeDependencyKey,
 } from "@sps/shared-backend-api";
@@ -23,6 +27,7 @@ import {
 } from "@sps/shared-backend-database-config";
 
 class EffectiveRequestService extends Service {
+  declare repository: Repository;
   override create(props: { data: any }) {
     return super.create({
       data: {
@@ -33,13 +38,23 @@ class EffectiveRequestService extends Service {
   }
 }
 class EffectiveRelationService extends FormsToRequestsService {
+  declare repository: FormsToRequestsRepository;
   override create(props: { data: any }) {
     return super.create({
       data: { ...props.data, variant: "startup-relation" },
     });
   }
 }
-const form = new FormService(new FormRepository(new FormConfiguration()));
+const recordAccess = {
+  create: jest.fn(),
+  remove: jest.fn(),
+  visibility: async () => () => undefined,
+};
+const formAssembly = createAppAssembly();
+configureRecordAccess(recordAccess, formAssembly);
+const form = new FormService(
+  new FormRepository(new FormConfiguration()),
+).withAppAssembly(formAssembly);
 
 function formWithOverrides(
   request: Service,
@@ -49,6 +64,7 @@ function formWithOverrides(
     overrideService(requestOwner, request);
     overrideService(relationOwner, relations);
   });
+  configureRecordAccess(recordAccess, assembly);
   return formOwner.createService(assembly);
 }
 
@@ -155,6 +171,81 @@ it("rolls back both records when the relation service fails after its insert", a
       }),
     ).toEqual([]);
   } finally {
+    await form.delete({ id: owner.id });
+  }
+});
+
+it("isolates direct multipart retries, hides anonymous receipts and rolls back an enqueue failure", async () => {
+  const request = new Service(new Repository(new Configuration()));
+  const relations = new FormsToRequestsService(
+    new FormsToRequestsRepository(new FormsToRequestsConfiguration()),
+  );
+  const submissions = formWithOverrides(request, relations);
+  const owner = await form.create({
+    data: { slug: `issue-213-${randomUUID()}` },
+  });
+  const submissionId = randomUUID();
+  const handler = new Handler(submissions);
+  const route = new Hono<{ Variables: { signedInSubjectId: string } }>();
+  const sender = randomUUID();
+  route.post("/:id/requests", (c) => {
+    if (c.req.header("X-Test-Authenticated"))
+      c.set("signedInSubjectId", sender);
+    return handler.execute(c);
+  });
+  const send = (data: object, authenticated = true) => {
+    const body = new FormData();
+    body.set("data", JSON.stringify(data));
+    body.set("submissionId", submissionId);
+    return route.request(`/${owner.id}/requests`, {
+      method: "POST",
+      body,
+      headers: authenticated ? { "X-Test-Authenticated": "yes" } : {},
+    });
+  };
+  const links = () =>
+    relations.find({
+      params: {
+        filters: { and: [{ column: "formId", method: "eq", value: owner.id }] },
+      },
+    });
+  const enqueue = jest
+    .spyOn(DirectSubmission.prototype as any, "enqueue")
+    .mockRejectedValueOnce(new Error("Queue unavailable"))
+    .mockResolvedValue(undefined);
+  try {
+    const data = { answer: "example", items: [1, 2] };
+    expect((await send(data)).status).toBeGreaterThanOrEqual(400);
+    expect(await links()).toEqual([]);
+    const pair = await Promise.all([
+      send(data),
+      send({ items: [1, 2], answer: "example" }),
+    ]);
+    expect(pair.map((response) => response.status)).toEqual([201, 201]);
+    const [first, second] = await Promise.all(
+      pair.map(async (response) => {
+        const body = (await response.json()) as {
+          data: {
+            formsToRequests: { request: { id: string; payload: unknown } }[];
+          };
+        };
+        return body.data.formsToRequests[0].request;
+      }),
+    );
+    expect(second.id).toBe(first.id);
+    expect(first.payload).toEqual(data);
+    expect((await send({ answer: "changed" })).status).toBe(409);
+    expect(await links()).toHaveLength(1);
+    expect(enqueue).toHaveBeenCalledTimes(2);
+    expect((await send(data, false)).status).toBe(201);
+    const replay = await send(data, false);
+    expect(replay.status).toBe(409);
+    expect(await replay.text()).not.toContain(data.answer);
+    expect(await links()).toHaveLength(2);
+  } finally {
+    enqueue.mockRestore();
+    for (const link of await links())
+      await request.delete({ id: link.requestId });
     await form.delete({ id: owner.id });
   }
 });

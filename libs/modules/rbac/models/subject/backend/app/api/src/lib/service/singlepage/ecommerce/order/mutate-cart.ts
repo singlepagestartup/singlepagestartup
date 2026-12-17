@@ -4,6 +4,7 @@ import { assertSingleUnitPerOrder } from "@sps/backend-utils";
 import type { Repository } from "../../../../repository";
 import type { SubjectServiceDependencies } from "../../index";
 import { Service as SelectionService } from "./selection";
+import { PurchaseAttempts } from "./purchase-attempt";
 
 export interface IExecuteProps {
   subjectId: string;
@@ -177,7 +178,10 @@ export class Service {
               props.orderId,
             );
           }
-          await service.modules.ecommerce.order.delete({ id: props.orderId });
+          await new PurchaseAttempts(
+            service.module,
+            service.modules.ecommerce,
+          ).removeCart(props.subjectId, props.orderId);
           return;
         }
         if (

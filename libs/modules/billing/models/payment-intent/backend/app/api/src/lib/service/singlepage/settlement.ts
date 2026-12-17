@@ -372,11 +372,12 @@ export class Service {
     const { service } = this.dependencies;
     const failed: string[] = [];
     if (
-      (invoice.variant === "service-result" &&
-        !invoice.providerId &&
+      (!invoice.providerId &&
         !invoice.paymentUrl &&
         intents.some(
-          (intent) => intent.checkoutDispatchState === "dispatching",
+          (intent) =>
+            intent.checkoutDispatchState === "dispatching" &&
+            !["failed", "canceled"].includes(intent.status),
         )) ||
       (props.provider === "stripe" &&
         (!props.providerId || props.providerId !== invoice.providerId)) ||

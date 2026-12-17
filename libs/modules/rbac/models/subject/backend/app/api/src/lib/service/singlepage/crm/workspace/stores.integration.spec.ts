@@ -22,7 +22,7 @@ import { STORE_EMPLOYEE_TRAINING_KEY_PREFIX } from "@sps/crm/models/task/sdk/mod
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as TaskOrder } from "@sps/ecommerce/relations/orders-to-crm-module-tasks/backend/repository/database";
 import { Table as StoreOrder } from "@sps/ecommerce/relations/stores-to-orders/backend/repository/database";
-import { createService } from "../../../../bootstrap";
+import { configureSubjectRecordAccess } from "../../../../bootstrap";
 
 afterAll(async () => {
   await getPostgresClient().end();
@@ -37,7 +37,7 @@ it("counts the directory and overview records visible in each granted store", as
   const rollback = new Error("Rollback workspace counts fixture");
   const test = getDrizzle({}).transaction((tx) =>
     withConsistencyDatabase(tx, async () => {
-      const subject = createService(createAppAssembly());
+      const subject = configureSubjectRecordAccess(createAppAssembly());
       const ecommerce = subject.modules.ecommerce;
       const store = await ecommerce.store.create({ data: {} });
       const owner = await subject.create({ data: {} });
@@ -240,6 +240,15 @@ it("counts the directory and overview records visible in each granted store", as
           total: 1,
         });
       }
+      await subject.providerConnections.change(owner.id, {
+        operation: "connect",
+        storeId: store.id,
+        subjectId: agent.id,
+        provider: "openai",
+        label: "Workspace fixture",
+        externalAccount: agent.id,
+        secret: "offline-workspace-fixture",
+      });
       const serviceStage = {
         id: "work",
         name: "Work",
@@ -248,7 +257,7 @@ it("counts the directory and overview records visible in each granted store", as
         evidenceInstruction: "The buyer approves.",
         defaultAssigneeSubjectId: agent.id,
         provider: { modelId: "gpt-6.2-astra" },
-        decisionModelId: "gpt-4.1-mini",
+        decisionModelId: "gpt-6.2-sol",
       };
       const serviceFunnel = {
         name: "Agent service",
@@ -634,7 +643,7 @@ it("isolates physical items, delivery and each store's share of a paid invoice",
   await expect(
     getDrizzle({}).transaction((tx) =>
       withConsistencyDatabase(tx, async () => {
-        const subject = createService(createAppAssembly());
+        const subject = configureSubjectRecordAccess(createAppAssembly());
         const { ecommerce, billing } = subject.modules;
         const [merchant, manager] = await Promise.all([
           subject.create({ data: {} }),
@@ -827,7 +836,7 @@ it("assigns the store product's funnel to every open SKU and keeps other stores 
   await expect(
     getDrizzle({}).transaction((tx) =>
       withConsistencyDatabase(tx, async () => {
-        const subject = createService(createAppAssembly());
+        const subject = configureSubjectRecordAccess(createAppAssembly());
         const { ecommerce, crm } = subject.modules;
         const store = await ecommerce.store.create({ data: {} });
         const other = await ecommerce.store.create({ data: {} });

@@ -96,6 +96,45 @@ CORS controls browser response access; it does not replace RBAC or prevent
 non-browser requests and simple cross-origin writes. Configure the production
 list explicitly.
 
+## Tests that combine modules and global middleware
+
+Put tests that mount a module with global HTTP middleware in
+[`specs/singlepage`](specs/singlepage) or, for database-backed checks, in
+[`specs/integration`](specs/integration). Keep the service tests and their
+fixtures in the owning module. Tests that render a module's result with a
+Host route belong with the route in `apps/host`.
+
+Nx includes test imports in the project graph. Importing global middleware
+from an RBAC test would make RBAC depend on middleware that already uses
+RBAC. Run `npm run check:module-dependencies` to see project cycles and the
+separate module ownership findings.
+
+## Testing retries across API processes
+
+Start Host and two local API processes on distinct ports with the same migrated
+development database, Redis, service credential and public API origin. Use
+`MIDDLEWARE_HTTP_CACHE=true`, enable the `dummy` provider alongside `stripe`
+for the free checkout, and leave external delivery and payment credentials
+unset. The exception reporter has its own Telegram credentials. Override
+`BUG_SERVICE_TELEGRAM_BOT_TOKEN`, `BUG_SERVICE_TELEGRAM_CHAT_ID` and
+`BUG_SERVICE_PROJECT` with empty strings in the environment of the test
+processes, including Host. Set each internal `API_SERVICE_URL` to the
+process's own loopback URL. A shop with receipt templates requires the Host
+renderer.
+
+With the first API on port 4000 and the second on 4001, run
+
+```sh
+SCENARIO_REUSE_API=1 SCENARIO_SECOND_API_URL=http://127.0.0.1:4001 \
+  npm run test:scenario:issue -- singlepagestartup 213
+```
+
+The [scenarios](specs/scenario/singlepagestartup/issue-213) use disposable
+subjects, products and invoices. They check simultaneous purchases and cart
+changes, duplicate payment confirmations, Telegram event identity and single
+use of OAuth state and exchange codes. Telegram input starts at the application
+boundary. The payment callback uses a local fixture.
+
 ## Creating an administrator
 
 Run `./apps/api/create_rbac_subject.sh`. It uses the API URL, operator key,

@@ -51,8 +51,11 @@ never run go first, followed by those that have waited longest. A finished
 job is eligible at the next occurrence of its cron expression after completion.
 Each tick uses one schedule cutoff as it fills newly freed slots.
 
-The API sends its internal RBAC credential and the reserved run ID to the
-agent handler. Bind the exported `AgentRun` middleware to custom scheduled
+The API sends its internal RBAC credential, the reserved run ID and
+`X-SPS-AGENT-JOB-ID` to the agent handler. The job ID identifies a scheduled
+occurrence. After lease loss the next owner receives a new run ID and the
+same job ID. Use the job ID together with the affected resource and operation
+for external idempotency. Only the current run ID may acknowledge the lease. Bind the exported `AgentRun` middleware to custom scheduled
 handlers, as the built-in routes do. It starts that ID once, renews its lease while working,
 and records completion even if the dispatching HTTP client has timed out. A
 crashed process stops renewing. After the lease expires, a later tick can

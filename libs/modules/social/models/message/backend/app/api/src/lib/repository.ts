@@ -2,13 +2,41 @@ import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { DatabaseRepository } from "@sps/shared-backend-api";
 import { Table } from "@sps/social/models/message/backend/repository/database";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 type Message = typeof Table.$inferSelect;
 
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async updateMetadataIfCurrent(props: {
+    before: Message;
+    namespace: string;
+    value: unknown;
+    description?: string;
+  }) {
+    const { before, namespace, value, description } = props;
+    const expected = JSON.stringify(before.metadata?.[namespace] ?? null);
+    const [updated] = await this.db
+      .update(Table)
+      .set({
+        metadata: sql`jsonb_set(coalesce(${Table.metadata}, '{}'::jsonb), ARRAY[${namespace}]::text[], ${JSON.stringify(value)}::jsonb, true)`,
+        description,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(Table.id, before.id),
+          eq(Table.variant, before.variant),
+          sql`${Table.workReplyKey} is null`,
+          sql`${Table.description} is not distinct from ${before.description}`,
+          sql`coalesce(${Table.metadata}->${namespace}, 'null'::jsonb) = ${expected}::jsonb`,
+        ),
+      )
+      .returning();
+    return updated;
+  }
+
   async updateWorkReplyActions(
     id: string,
     key: string,

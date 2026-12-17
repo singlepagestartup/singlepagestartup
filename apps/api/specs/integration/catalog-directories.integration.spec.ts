@@ -1,7 +1,13 @@
+/**
+ * BDD Suite for catalogue directories.
+ * Given two stores and a caller with store-specific permissions
+ * When the caller searches or updates a directory through the API
+ * Then writes require permission and only eligible attributes are available.
+ */
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { signJwt } from "@sps/backend-utils";
-import { Middleware as IsAuthorizedMiddleware } from "../../../../../../../../../../../../../middlewares/src/lib/is-authorized";
+import { IsAuthorizedMiddleware } from "@sps/middlewares";
 import {
   createAppAssembly,
   withConsistencyDatabase,
@@ -13,7 +19,12 @@ import {
 } from "@sps/shared-backend-database-config";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
-import { bootstrap } from "../../../../bootstrap";
+import {
+  bootstrap,
+  configureSubjectRecordAccess,
+} from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+
+jest.mock("hono/bun", () => ({ createBunWebSocket: jest.fn() }));
 
 afterAll(async () => {
   await getPostgresClient().end();
@@ -28,7 +39,9 @@ it("pages shared categories and keys, restricts writes and selects only eligible
   const rollback = new Error("Rollback catalog directory fixture");
   const run = getDrizzle({}).transaction((tx) =>
     withConsistencyDatabase(tx, async () => {
-      const { app, service: subject } = await bootstrap(createAppAssembly());
+      const assembly = createAppAssembly();
+      configureSubjectRecordAccess(assembly);
+      const { app, service: subject } = await bootstrap(assembly);
       const http = new Hono();
       http.use(new IsAuthorizedMiddleware().init());
       http.route("/api/rbac/subjects", app.hono);

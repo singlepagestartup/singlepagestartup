@@ -26,45 +26,7 @@ export class Handler {
         );
       }
 
-      const channels = await this.service.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "slug",
-                method: "eq",
-                value: data.slug,
-              },
-            ],
-          },
-        },
-      });
-
-      let channel = channels?.[0];
-
-      if (!channels?.length) {
-        channel = await this.service.create({
-          data: {
-            title: data.slug,
-            slug: data.slug,
-          },
-        });
-      }
-
-      if (!channel) {
-        throw new Error("Not Found error. Channel not found");
-      }
-
-      const createdMessage = await this.service.module.message.create({
-        data,
-      });
-
-      await this.service.module.channelsToMessages.create({
-        data: {
-          channelId: channel.id,
-          messageId: createdMessage.id,
-        },
-      });
+      const createdMessage = await this.service.pushMessage(data);
 
       return c.json({
         data: createdMessage,

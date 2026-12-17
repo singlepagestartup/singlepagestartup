@@ -13,10 +13,10 @@ import type {
   TCrmWorkspaceCommandResult,
 } from "@sps/rbac/models/subject/sdk/model";
 import {
-  createAppAssembly,
   recipientSockets,
   withConsistencyDatabase,
 } from "@sps/shared-backend-api";
+import { createScenarioAssembly } from "../../test-utils/assembly";
 import {
   getDrizzle,
   getPostgresClient,
@@ -66,7 +66,7 @@ afterAll(async () => {
 });
 
 it("replays only the reader's still-unread messages when an offline participant reconnects without email", async () => {
-  const subject = createService(createAppAssembly()).modules.rbac.subject;
+  const subject = createService(createScenarioAssembly()).modules.rbac.subject;
   const { social, notification: notifications } = subject.modules;
   const delivery = subject.messageDelivery;
   social.message.configureDelivery({
@@ -232,7 +232,7 @@ it("replays only the reader's still-unread messages when an offline participant 
 });
 
 it("applies the Telegram subscription guard to a Social post without an HTTP Action and handles retries once", async () => {
-  const agent = createAgent(createAppAssembly());
+  const agent = createAgent(createScenarioAssembly());
   const { social, rbac } = agent.modules;
   const { messageDelivery } = rbac.subject;
   const adapter = new TelegramMessage(agent);
@@ -546,7 +546,7 @@ it.each([
     await getDrizzle({})
       .transaction((tx) =>
         withConsistencyDatabase(tx, async () => {
-          const worker = createService(createAppAssembly());
+          const worker = createService(createScenarioAssembly());
           const { crm, billing, ecommerce, rbac, social } = worker.modules;
           const subject = rbac.subject;
           const delivery = subject.messageDelivery;
@@ -1315,7 +1315,7 @@ it.each([
               "Please send the business description and current offer.",
             );
             const confirmed = await chat.post(questions.confirm);
-            const request = await chat.pending(confirmed);
+            await chat.pending(confirmed);
             let manualMessage: string | undefined;
             takeOverDuringGeneration = async () => {
               // This new message arrives before handover and cannot invalidate the earlier Decision.

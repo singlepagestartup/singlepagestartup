@@ -15,6 +15,11 @@ import type { Service as ChunkService } from "@sps/knowledge/models/chunk/backen
 import type { Service as SourcesToChunksService } from "@sps/knowledge/relations/sources-to-chunks/backend/app/api/src/lib/service";
 import type { Service as SourcesToFilesService } from "@sps/knowledge/relations/sources-to-file-storage-module-files/backend/app/api/src/lib/service";
 import type { Service as FileStorageFileService } from "@sps/file-storage/models/file/backend/app/api/src/lib/service";
+import { readUserContext } from "../service/utils";
+
+type PrepareStoredFileSource = Parameters<
+  SourceService["configure"]
+>[0]["prepareStoredFileSource"];
 
 export interface IKnowledgeServices {
   source: SourceService;
@@ -67,16 +72,25 @@ export function configureSource(
   sourceOwner: IServiceBootstrap<SourceService>,
   rootAssembly: IAppAssembly,
 ): void {
-  const rebuildStoredFileSource = async (sourceId: string) => {
+  const prepareStoredFileSource: PrepareStoredFileSource = async (
+    source,
+    files,
+  ) => {
     if (!processing) {
       return;
     }
     const { Service: MaterialService } = await import("../service/materials");
-    await new MaterialService({ source: scope.source }).rebuild(sourceId);
+    const materials = new MaterialService({ source: scope.source });
+    const content = await materials.prepare(
+      source.id,
+      readUserContext(source.content),
+      files,
+    );
     const { KnowledgeIndexer } = await import("../indexer");
-    await new KnowledgeIndexer({ source: scope.source }).index({
-      authorizedSourceIds: [sourceId],
-    });
+    const chunks = await new KnowledgeIndexer({
+      source: scope.source,
+    }).prepareChunks(content);
+    return { content, chunks };
   };
   const createTransactionGraph = (tx: unknown) => {
     let transactionGraph: IKnowledgeServices;
@@ -110,7 +124,7 @@ export function configureSource(
 
   scope.source.configure({
     inTransaction,
-    rebuildStoredFileSource,
+    prepareStoredFileSource,
     readSnapshot(operation) {
       return (graph.source.repository as SourceRepository).readSnapshot(
         async (tx) => operation(createTransactionGraph(tx).source),

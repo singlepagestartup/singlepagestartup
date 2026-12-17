@@ -187,7 +187,7 @@ describe("Given: a clean subject and profile-specific Knowledge grant", () => {
             permission,
             authorization: { value: ownerToken },
           }),
-        ).resolves.toEqual({ ok: true });
+        ).resolves.toEqual({ ok: true, public: false });
         await expect(
           authorization.execute({
             permission,

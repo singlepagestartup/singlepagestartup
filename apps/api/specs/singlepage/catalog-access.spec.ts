@@ -1,7 +1,14 @@
+/**
+ * BDD Suite for catalogue access.
+ * Given an API with the catalogue route and permission checks
+ * When a caller submits a JSON or multipart offer
+ * Then only the signed-in owner can change the catalogue.
+ */
 import { Hono } from "hono";
 import { randomUUID } from "node:crypto";
 
 const permission = jest.fn();
+jest.mock("hono/bun", () => ({ createBunWebSocket: jest.fn() }));
 jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
   api: {
     authenticationIsAuthorized: (...args: unknown[]) => permission(...args),
@@ -14,10 +21,10 @@ jest.mock("@sps/shared-utils", () => ({
 }));
 
 import { signJwt, verifyJwt } from "@sps/backend-utils";
-import { Middleware as IsAuthorizedMiddleware } from "../../../../../../../../../../../../../middlewares/src/lib/is-authorized";
-import { Middleware as SubjectOwner } from "../../../../../../../middlewares/src/lib/request-subject-is-owner";
-import type { Service } from "../../../../service";
-import { Handler } from ".";
+import { IsAuthorizedMiddleware } from "@sps/middlewares";
+import { RequestSubjectIdOwner as SubjectOwner } from "@sps/rbac/models/subject/backend/app/middlewares";
+import type { Service } from "@sps/rbac/models/subject/backend/app/api/src/lib/service";
+import { Handler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/ecommerce-module/catalog";
 import { offerCreate } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/ecommerce-module/catalog";
 import { route } from "@sps/rbac/models/subject/sdk/model";
 

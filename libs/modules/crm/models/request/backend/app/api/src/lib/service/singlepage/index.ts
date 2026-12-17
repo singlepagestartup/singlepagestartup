@@ -52,7 +52,7 @@ export class Service extends CRUDService<Request> {
     const row = rows[0];
     if (row && row.payload?.submissionDigest !== props.digest) {
       throw new Error(
-        "Validation error. Submission ID was already used with different values",
+        "Conflict error. Submission ID was already used with different values",
       );
     }
     return row;

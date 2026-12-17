@@ -77,10 +77,18 @@ interface IStripeInvoiceProps {
   currency?: string;
   firstPeriodOnly?: boolean;
   usePreparedInvoice?: boolean;
-  requireIssuedInvoice?: boolean;
+  requireCheckoutInvoice?: boolean;
   paymentUrl?: string;
   successUrl?: string | null;
   cancelUrl?: string | null;
+}
+
+interface IValidateCheckoutProviderProps {
+  entity: typeof Table.$inferSelect;
+  provider: string;
+  currency: string;
+  email: string;
+  account: string;
 }
 
 @injectable()
@@ -131,6 +139,61 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   /** Regional Payselection checkout routes issue invoices under the shared provider name. */
   cardInvoiceProvider(provider: string | null | undefined) {
     return provider?.startsWith("payselection-") ? "payselection" : provider;
+  }
+
+  validateCheckoutProvider(props: IValidateCheckoutProviderProps) {
+    const { provider, entity, currency, email, account } = props;
+    if (entity.amount === 0 || provider === "dummy") {
+      return;
+    }
+    if (provider === "telegram-star") {
+      if (!account.trim()) {
+        throw new Error("Validation error. Telegram account is required");
+      }
+      if (!["telegram-star", "xtr"].includes(currency.toLowerCase())) {
+        throw new Error(
+          "Validation error. Telegram Stars checkout requires XTR",
+        );
+      }
+      TelegramStar.configuration();
+      return;
+    }
+    if (!email.trim()) {
+      throw new Error("Validation error. Email is required");
+    }
+    if (provider === "stripe") {
+      if (!STRIPE_SECRET_KEY) {
+        throw new Error("Configuration error. Stripe secret key not found");
+      }
+      if (entity.type !== "subscription" && !STRIPE_RETURN_URL) {
+        throw new Error("Configuration error. Stripe return URL not found");
+      }
+      this.stripeCheckoutAmounts(entity, currency);
+    } else if (provider === "cloudpayments") {
+      Cloudpayments.checkoutCurrency(currency);
+      Cloudpayments.configuration();
+    } else if (provider === "tiptoppay") {
+      Tiptoppay.checkoutCurrency(currency);
+      Tiptoppay.configuration();
+    } else if (provider === "paykeeper") {
+      Paykeeper.validateCheckoutCurrency(currency);
+      Paykeeper.configuration();
+    } else if (provider === "0xprocessing") {
+      if (currency.toLowerCase() !== "usd") {
+        throw new Error(
+          "Validation error. 0xProcessing requires a USD checkout amount",
+        );
+      }
+      this.assertOxProcessingConfiguration();
+    } else if (provider.includes("payselection")) {
+      this.payselectionConfiguration(
+        provider.includes("international") ? "INT" : "RUB",
+      );
+    } else {
+      throw new Error(
+        `Validation error. No checkout adapter for provider ${provider}`,
+      );
+    }
   }
 
   paymentProviderPrecision(
@@ -452,6 +515,49 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     );
   }
 
+  async hasUnknownCheckoutDispatch(
+    intent: Pick<
+      typeof Table.$inferSelect,
+      "id" | "status" | "checkoutDispatchState"
+    >,
+  ) {
+    if (intent.status === "requires_reconciliation") {
+      return true;
+    }
+    if (
+      intent.checkoutDispatchState !== "dispatching" ||
+      ["succeeded", "failed", "canceled"].includes(intent.status)
+    ) {
+      return false;
+    }
+    const links = await this.module.paymentIntentsToInvoices.find({
+      params: {
+        filters: {
+          and: [{ column: "paymentIntentId", method: "eq", value: intent.id }],
+        },
+      },
+    });
+    if (!links.length) {
+      return true;
+    }
+    const invoices = await this.module.invoice.find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "id",
+              method: "inArray",
+              value: links.map((link) => link.invoiceId),
+            },
+          ],
+        },
+      },
+    });
+    return !invoices.some(
+      (invoice) => invoice.providerId || invoice.paymentUrl,
+    );
+  }
+
   protected async subscriptionRenewalContext(props: { id: string }) {
     const intent = await this.findById(props);
     if (!intent) {
@@ -646,6 +752,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       if (!intent) throw new Error("Not Found error. Payment intent not found");
       if (
         ["succeeded", "failed", "canceled"].includes(intent.status) ||
+        intent.checkoutDispatchState === "dispatching" ||
+        intent.status === "requires_reconciliation" ||
         new Date(intent.updatedAt ?? intent.createdAt) >= expiresBefore
       )
         return intent;
@@ -689,9 +797,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           throw new Error("Not Found error. Payment intent not found");
         }
         const issuedId = intent.checkoutMetadata?.issuedInvoiceId;
+        const isStripeCheckout =
+          intent.checkoutDispatchState === "dispatching" &&
+          intent.checkoutProvider === "stripe" &&
+          !intent.checkoutMetadata?.providerContractPaymentIntentId;
         if (
-          props.requireIssuedInvoice &&
-          (typeof issuedId !== "string" ||
+          props.requireCheckoutInvoice &&
+          ((!isStripeCheckout && typeof issuedId !== "string") ||
             intent.checkoutProvider !== "stripe" ||
             ["failed", "canceled"].includes(intent.status))
         )
@@ -744,7 +856,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           !invoice &&
           (props.usePreparedInvoice ||
             this.usesPreparedCheckoutInvoice ||
-            typeof intent.checkoutMetadata?.issuedInvoiceId === "string")
+            isStripeCheckout ||
+            typeof issuedId === "string")
         ) {
           if (intent.status === "canceled") {
             throw new Error(
@@ -820,6 +933,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
                   providerId: props.providerId,
                   status: "open",
                   paymentUrl: props.paymentUrl || "",
+                  ...(props.successUrl !== undefined && {
+                    successUrl: props.successUrl ?? "",
+                  }),
+                  ...(props.cancelUrl !== undefined && {
+                    cancelUrl: props.cancelUrl ?? "",
+                  }),
                 },
               });
               if (!updated) {
@@ -830,7 +949,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           }
         }
         if (!invoice) {
-          if (props.requireIssuedInvoice)
+          if (props.requireCheckoutInvoice)
             throw new Error(
               "Conflict error. No bound Stripe invoice for this session",
             );
@@ -858,8 +977,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           },
         });
         if (
-          props.requireIssuedInvoice &&
-          (invoice.id !== issuedId || !links.length)
+          props.requireCheckoutInvoice &&
+          ((typeof issuedId === "string" && invoice.id !== issuedId) ||
+            !links.length)
         )
           throw new Error(
             "Conflict error. Stripe session does not match the issued invoice",
@@ -1340,8 +1460,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     intent: typeof Table.$inferSelect,
     send: () => Promise<T>,
   ): Promise<T | IInvoice> {
-    if (typeof intent.checkoutMetadata?.issuedInvoiceId !== "string")
+    if (
+      intent.checkoutDispatchState !== "dispatching" &&
+      typeof intent.checkoutMetadata?.issuedInvoiceId !== "string"
+    ) {
       return send();
+    }
     const provider = new ProviderCheckout(this);
     const attempt = await provider.open(intent, {
       provider: "stripe",
@@ -1365,6 +1489,48 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       }
       throw error;
     }
+  }
+
+  private stripeCheckoutAmounts(
+    entity: typeof Table.$inferSelect,
+    currency: string,
+  ) {
+    if (entity.checkoutMetadata?.providerContractPaymentIntentId) {
+      throw new Error(
+        "Conflict error. Subscription period payment is managed by its existing provider contract",
+      );
+    }
+    if (!entity.amount) {
+      throw new Error("Validation error. Amount is required");
+    }
+
+    if (entity.amount < 0) {
+      throw new Error("Validation error. Amount cannot be negative");
+    }
+    if (entity.type === "subscription" && !entity.interval) {
+      throw new Error(
+        "Validation error. Interval is required for subscription",
+      );
+    }
+    let recurringAmount = entity.amount;
+    if (
+      entity.type === "subscription" &&
+      entity.checkoutMetadata?.providerRecurringAmount !== undefined
+    ) {
+      const saved = entity.checkoutMetadata.providerRecurringAmount;
+      if (typeof saved !== "number" || saved <= 0 || saved > entity.amount) {
+        throw new Error("Validation error. Invalid provider recurring amount");
+      }
+      recurringAmount = saved;
+    }
+    const stripeMinorAmount = providerMinorUnits(
+      recurringAmount,
+      currencyPrecision(currency),
+    );
+    const firstOnlyMinorAmount =
+      providerMinorUnits(entity.amount, currencyPrecision(currency)) -
+      stripeMinorAmount;
+    return { stripeMinorAmount, firstOnlyMinorAmount };
   }
 
   async stripe(
@@ -1395,44 +1561,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     const stripe = new Stripe(STRIPE_SECRET_KEY);
 
     if (props.action === "create") {
-      if (props.entity.checkoutMetadata?.providerContractPaymentIntentId) {
-        throw new Error(
-          "Conflict error. Subscription period payment is managed by its existing provider contract",
-        );
-      }
-      if (!props.entity.amount) {
-        throw new Error("Validation error. Amount is required");
-      }
-
-      if (props.entity.amount < 0) {
-        throw new Error("Validation error. Amount cannot be negative");
-      }
-      let recurringAmount = props.entity.amount;
-      if (
-        props.entity.type === "subscription" &&
-        props.entity.checkoutMetadata?.providerRecurringAmount !== undefined
-      ) {
-        const saved = props.entity.checkoutMetadata.providerRecurringAmount;
-        if (
-          typeof saved !== "number" ||
-          saved <= 0 ||
-          saved > props.entity.amount
-        ) {
-          throw new Error(
-            "Validation error. Invalid provider recurring amount",
-          );
-        }
-        recurringAmount = saved;
-      }
-      const stripeMinorAmount = providerMinorUnits(
-        recurringAmount,
-        currencyPrecision(props.currency),
-      );
-      const firstOnlyMinorAmount =
-        providerMinorUnits(
-          props.entity.amount,
-          currencyPrecision(props.currency),
-        ) - stripeMinorAmount;
+      const { stripeMinorAmount, firstOnlyMinorAmount } =
+        this.stripeCheckoutAmounts(props.entity, props.currency);
       const recurringInterval =
         props.entity.interval === "four_weeks" ? "week" : props.entity.interval;
       const recurringCount = props.entity.interval === "four_weeks" ? 4 : 1;
@@ -1446,11 +1576,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         | undefined;
 
       if (props.entity.type === "subscription") {
-        if (!props.entity.interval) {
-          throw new Error(
-            "Validation error. Interval is required for subscription",
-          );
-        }
         stripeProduct = await stripe.products.search({
           query: `name:'${props.entity.amount}' AND active:'true'`,
         });
@@ -1662,7 +1787,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
               currency: data.currency,
               amount:
                 data.amount_total / 10 ** currencyPrecision(data.currency),
-              requireIssuedInvoice: true,
+              requireCheckoutInvoice: true,
             },
             (saved) =>
               this.applyStripePaymentStatus(saved, data, {
@@ -1709,7 +1834,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         }),
         invoiceId: invoice.id,
         provider: "cloudpayments",
-        providerId: invoice.providerId,
+        ...(invoice.providerId && { providerId: invoice.providerId }),
         amount: payment.Amount,
         confirmation: {
           paymentId: String(payment.TransactionId),
@@ -1738,13 +1863,21 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     }
   }
 
-  async failUnpaidIntent(id: string, expectedStatus: string) {
+  async failUnpaidIntent(
+    id: string,
+    expectedStatus: string,
+    providerRejected = false,
+  ) {
     await this.repository.withPaymentIntentLock(id, () =>
-      this.markUnpaidIntentFailed(id, expectedStatus),
+      this.markUnpaidIntentFailed(id, expectedStatus, providerRejected),
     );
   }
 
-  protected async markUnpaidIntentFailed(id: string, expectedStatus: string) {
+  protected async markUnpaidIntentFailed(
+    id: string,
+    expectedStatus: string,
+    providerRejected = false,
+  ) {
     const current = await this.findById({ id });
     if (
       !current ||
@@ -1755,26 +1888,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     ) {
       return false;
     }
-    if (
-      current.checkoutDispatchState === "dispatching" &&
-      current.checkoutMetadata?.issuedInvoiceId
-    ) {
-      const issued = await this.module.invoice.findById({
-        id: String(current.checkoutMetadata.issuedInvoiceId),
-      });
-      if (issued?.provider && ["open", "draft"].includes(issued.status)) {
-        const links = await this.module.paymentIntentsToInvoices.find({
-          params: {
-            filters: {
-              and: [
-                { column: "paymentIntentId", method: "eq", value: id },
-                { column: "invoiceId", method: "eq", value: issued.id },
-              ],
-            },
-          },
-        });
-        if (links.length) return false;
-      }
+    if (current.checkoutDispatchState === "dispatching" && !providerRejected) {
+      return false;
     }
     await this.repository.consumeFirstByField(
       "id",
@@ -1803,6 +1918,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       settle: (input) => this.settlePayment(input),
     });
     return tiptoppay.proceed(props);
+  }
+
+  private assertOxProcessingConfiguration() {
+    if (!O_X_PROCESSING_SHOP_ID) {
+      throw new Error("Configuration error. 0xProcessing shop id not found");
+    }
+
+    if (!O_X_PROCESSING_WEBHOOK_PASSWORD) {
+      throw new Error(
+        "Configuration error. 0xProcessing webhook password not found",
+      );
+    }
   }
 
   async OxProcessing(
@@ -1840,15 +1967,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       throw new Error("Configuration error. RBAC secret key not found");
     }
 
-    if (!O_X_PROCESSING_SHOP_ID) {
-      throw new Error("Configuration error. 0xProcessing shop id not found");
-    }
-
-    if (!O_X_PROCESSING_WEBHOOK_PASSWORD) {
-      throw new Error(
-        "Configuration error. 0xProcessing webhook password not found",
-      );
-    }
+    this.assertOxProcessingConfiguration();
 
     if (props.action === "create") {
       const formData = new FormData();
@@ -2061,6 +2180,41 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     }
   }
 
+  private payselectionConfiguration(type: "RUB" | "INT") {
+    const publicKey =
+      type === "RUB"
+        ? PAYSELECTION_RUB_PUBLIC_KEY
+        : PAYSELECTION_INT_PUBLIC_KEY;
+    const secretKey =
+      type === "RUB"
+        ? PAYSELECTION_RUB_SECRET_KEY
+        : PAYSELECTION_INT_SECRET_KEY;
+    const siteId =
+      type === "RUB" ? PAYSELECTION_RUB_SITE_ID : PAYSELECTION_INT_SITE_ID;
+    const siteName =
+      type === "RUB" ? PAYSELECTION_RUB_SITE_NAME : PAYSELECTION_INT_SITE_NAME;
+    const webhookUrl =
+      type === "RUB"
+        ? PAYSELECTION_RUB_WEBHOOK_URL
+        : PAYSELECTION_INT_WEBHOOK_URL;
+    if (!publicKey || !secretKey || !siteId || !siteName || !webhookUrl) {
+      throw new Error(
+        `Configuration error. Payselection ${type} configuration is incomplete`,
+      );
+    }
+    return { publicKey, secretKey, siteId, siteName, webhookUrl };
+  }
+
+  private payselectionWebhookType(siteId: string) {
+    if (siteId && siteId === PAYSELECTION_RUB_SITE_ID) {
+      return "RUB";
+    }
+    if (siteId && siteId === PAYSELECTION_INT_SITE_ID) {
+      return "INT";
+    }
+    throw new Error("Validation error. Unknown Payselection site id");
+  }
+
   async payselection(
     props:
       | {
@@ -2102,187 +2256,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       throw new Error("Configuration error. RBAC secret key not found");
     }
 
-    let PAYSELECTION_PUBLIC_KEY: string | undefined;
-    let PAYSELECTION_SITE_ID: string | undefined;
-    let PAYSELECTION_SITE_NAME: string | undefined;
-    let PAYSELECTION_WEBHOOK_URL: string | undefined;
-    let PAYSELECTION_SECRET_KEY: string | undefined;
-
-    if (props.action === "create") {
-      if (props.credentialsType === "RUB") {
-        if (!PAYSELECTION_RUB_PUBLIC_KEY) {
-          throw new Error(
-            "Configuration error. Payselection RUB public key not found",
-          );
-        }
-
-        if (!PAYSELECTION_RUB_SECRET_KEY) {
-          throw new Error(
-            "Configuration error. Payselection RUB secret key not found",
-          );
-        }
-
-        if (!PAYSELECTION_RUB_SITE_ID) {
-          throw new Error(
-            "Configuration error. Payselection RUB site id not found",
-          );
-        }
-
-        if (!PAYSELECTION_RUB_SITE_NAME) {
-          throw new Error(
-            "Configuration error. Payselection RUB site name not found",
-          );
-        }
-
-        if (!PAYSELECTION_RUB_WEBHOOK_URL) {
-          throw new Error(
-            "Configuration error. Payselection RUB webhook url not found",
-          );
-        }
-
-        PAYSELECTION_SECRET_KEY = PAYSELECTION_RUB_SECRET_KEY;
-        PAYSELECTION_SITE_ID = PAYSELECTION_RUB_SITE_ID;
-        PAYSELECTION_SITE_NAME = PAYSELECTION_RUB_SITE_NAME;
-        PAYSELECTION_WEBHOOK_URL = PAYSELECTION_RUB_WEBHOOK_URL;
-        PAYSELECTION_PUBLIC_KEY = PAYSELECTION_RUB_PUBLIC_KEY;
-      } else if (props.credentialsType === "INT") {
-        if (!PAYSELECTION_INT_PUBLIC_KEY) {
-          throw new Error(
-            "Configuration error. Payselection INT public key not found",
-          );
-        }
-
-        if (!PAYSELECTION_INT_SITE_ID) {
-          throw new Error(
-            "Configuration error. Payselection INT site id not found",
-          );
-        }
-
-        if (!PAYSELECTION_INT_SECRET_KEY) {
-          throw new Error(
-            "Configuration error. Payselection INT secret key not found",
-          );
-        }
-
-        if (!PAYSELECTION_INT_SITE_NAME) {
-          throw new Error(
-            "Configuration error. Payselection INT site name not found",
-          );
-        }
-
-        if (!PAYSELECTION_INT_WEBHOOK_URL) {
-          throw new Error(
-            "Configuration error. Payselection INT webhook url not found",
-          );
-        }
-
-        PAYSELECTION_SECRET_KEY = PAYSELECTION_INT_SECRET_KEY;
-        PAYSELECTION_SITE_ID = PAYSELECTION_INT_SITE_ID;
-        PAYSELECTION_SITE_NAME = PAYSELECTION_INT_SITE_NAME;
-        PAYSELECTION_WEBHOOK_URL = PAYSELECTION_INT_WEBHOOK_URL;
-        PAYSELECTION_PUBLIC_KEY = PAYSELECTION_INT_PUBLIC_KEY;
-      }
-    } else {
-      if (!PAYSELECTION_RUB_SITE_ID && !PAYSELECTION_INT_SITE_ID) {
-        throw new Error("Configuration error. Payselection site id not found");
-      }
-
-      if (PAYSELECTION_RUB_SITE_ID === props.headers["x-site-id"]) {
-        if (!PAYSELECTION_RUB_PUBLIC_KEY) {
-          throw new Error(
-            "Configuration error. Payselection RUB public key not found",
-          );
-        }
-
-        if (!PAYSELECTION_RUB_PUBLIC_KEY) {
-          throw new Error(
-            "Configuration error. Payselection RUB public key not found",
-          );
-        }
-
-        if (!PAYSELECTION_RUB_SECRET_KEY) {
-          throw new Error(
-            "Configuration error. Payselection RUB secret key not found",
-          );
-        }
-
-        if (!PAYSELECTION_RUB_SITE_ID) {
-          throw new Error(
-            "Configuration error. Payselection RUB site id not found",
-          );
-        }
-
-        if (!PAYSELECTION_RUB_SITE_NAME) {
-          throw new Error(
-            "Configuration error. Payselection RUB site name not found",
-          );
-        }
-
-        if (!PAYSELECTION_RUB_WEBHOOK_URL) {
-          throw new Error(
-            "Configuration error. Payselection RUB webhook url not found",
-          );
-        }
-
-        PAYSELECTION_SECRET_KEY = PAYSELECTION_RUB_SECRET_KEY;
-        PAYSELECTION_SITE_ID = PAYSELECTION_RUB_SITE_ID;
-        PAYSELECTION_SITE_NAME = PAYSELECTION_RUB_SITE_NAME;
-        PAYSELECTION_WEBHOOK_URL = PAYSELECTION_RUB_WEBHOOK_URL;
-        PAYSELECTION_PUBLIC_KEY = PAYSELECTION_RUB_PUBLIC_KEY;
-      } else if (PAYSELECTION_INT_SITE_ID === props.headers["x-site-id"]) {
-        if (!PAYSELECTION_INT_PUBLIC_KEY) {
-          throw new Error(
-            "Configuration error. Payselection INT public key not found",
-          );
-        }
-
-        if (!PAYSELECTION_INT_SITE_ID) {
-          throw new Error(
-            "Configuration error. Payselection INT site id not found",
-          );
-        }
-
-        if (!PAYSELECTION_INT_SECRET_KEY) {
-          throw new Error(
-            "Configuration error. Payselection INT secret key not found",
-          );
-        }
-
-        if (!PAYSELECTION_INT_SITE_NAME) {
-          throw new Error(
-            "Configuration error. Payselection INT site name not found",
-          );
-        }
-
-        if (!PAYSELECTION_INT_WEBHOOK_URL) {
-          throw new Error(
-            "Configuration error. Payselection INT webhook url not found",
-          );
-        }
-
-        PAYSELECTION_SECRET_KEY = PAYSELECTION_INT_SECRET_KEY;
-        PAYSELECTION_SITE_ID = PAYSELECTION_INT_SITE_ID;
-        PAYSELECTION_SITE_NAME = PAYSELECTION_INT_SITE_NAME;
-        PAYSELECTION_WEBHOOK_URL = PAYSELECTION_INT_WEBHOOK_URL;
-        PAYSELECTION_PUBLIC_KEY = PAYSELECTION_INT_PUBLIC_KEY;
-      }
-    }
-
-    if (!PAYSELECTION_PUBLIC_KEY) {
-      throw new Error("Configuration error. Payselection public key not found");
-    }
-
-    if (!PAYSELECTION_SECRET_KEY) {
-      throw new Error("Configuration error. Payselection secret key not found");
-    }
-
-    if (!PAYSELECTION_SITE_ID) {
-      throw new Error("Configuration error. Payselection site id not found");
-    }
-
-    if (!PAYSELECTION_SITE_NAME) {
-      throw new Error("Configuration error. Payselection site name not found");
-    }
+    const credentialsType =
+      props.action === "create"
+        ? props.credentialsType
+        : this.payselectionWebhookType(props.headers["x-site-id"]);
+    const { publicKey, secretKey, siteId, siteName, webhookUrl } =
+      this.payselectionConfiguration(credentialsType);
 
     if (props.action === "create") {
       if (!props.entity.amount) {
@@ -2323,9 +2302,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
           const method = "POST";
           const signature = crypto
-            .createHmac("sha256", PAYSELECTION_PUBLIC_KEY)
+            .createHmac("sha256", publicKey)
             .update(
-              `${method}\n${PAYSELECTION_SITE_NAME}\n${PAYSELECTION_SITE_ID}\n${invoice.id}\n${payload}`,
+              `${method}\n${siteName}\n${siteId}\n${invoice.id}\n${payload}`,
             )
             .digest("hex");
 
@@ -2334,7 +2313,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
             {
               method,
               headers: {
-                "X-SITE-ID": PAYSELECTION_SITE_ID,
+                "X-SITE-ID": siteId,
                 "X-REQUEST-ID": invoice.id,
                 "X-REQUEST-SIGNATURE": signature,
                 "Content-Type": "application/json",
@@ -2363,10 +2342,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         },
       );
     } else {
-      if (!PAYSELECTION_WEBHOOK_URL) {
-        throw new Error(
-          "Configuration error. PAYSELECTION_WEBHOOK_URL not found",
-        );
+      if (!webhookUrl) {
+        throw new Error("Configuration error. webhookUrl not found");
       }
 
       const { OrderId } = props.data;
@@ -2386,10 +2363,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       }
 
       const signature = crypto
-        .createHmac("sha256", PAYSELECTION_SECRET_KEY)
-        .update(
-          `POST\n${PAYSELECTION_WEBHOOK_URL}\n${PAYSELECTION_SITE_ID}\n${props.rawBody}`,
-        )
+        .createHmac("sha256", secretKey)
+        .update(`POST\n${webhookUrl}\n${siteId}\n${props.rawBody}`)
         .digest("hex");
 
       if (signature !== props.headers["x-webhook-signature"]) {

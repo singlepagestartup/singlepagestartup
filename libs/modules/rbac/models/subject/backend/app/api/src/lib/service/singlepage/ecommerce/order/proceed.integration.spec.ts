@@ -1,3 +1,4 @@
+import { OrderReceipts } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/receipts";
 import { Service as OrderLifecycleService } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/startup/lifecycle";
 import { randomUUID } from "node:crypto";
 import { Service } from "./proceed";
@@ -22,18 +23,25 @@ import {
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
 import { createAppAssembly, scopeDependencyKey } from "@sps/shared-backend-api";
-import { createService as createSubjectService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { configureSubjectRecordAccess } from "../../../../bootstrap";
 import { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 
 describe("paid order atomic fulfillment", () => {
-  const subjects = new SubjectRepository(new SubjectConfiguration());
-  const orders = new OrderRepository(new OrderConfiguration());
-  const invoices = new InvoiceRepository(new InvoiceConfiguration());
-  const roles = new RoleRepository(new RoleConfiguration());
-  const currencies = new CurrencyRepository(new CurrencyConfiguration());
-  const grantRepository = new GrantsRepository(new GrantsConfiguration());
+  const assembly = createAppAssembly();
+  const subjectService = configureSubjectRecordAccess(assembly);
+  const subjects = new SubjectRepository(new SubjectConfiguration(), assembly);
+  const orders = new OrderRepository(new OrderConfiguration(), assembly);
+  const invoices = new InvoiceRepository(new InvoiceConfiguration(), assembly);
+  const roles = new RoleRepository(new RoleConfiguration(), assembly);
+  const currencies = new CurrencyRepository(
+    new CurrencyConfiguration(),
+    assembly,
+  );
+  const grantRepository = new GrantsRepository(
+    new GrantsConfiguration(),
+    assembly,
+  );
   const grants = new GrantsService(grantRepository);
-  const subjectService = createSubjectService(createAppAssembly());
   const { wallet, walletsToCurrencies, transaction } =
     subjectService.modules.billing;
   const owners = subjectService.module.subjectsToBillingModuleWallets;
@@ -185,6 +193,7 @@ describe("paid order atomic fulfillment", () => {
         social: {} as any,
         ecommerce: {
           order: {
+            receipts: new OrderReceipts({ repository: orders } as never),
             paymentIntent: PaymentIntent.prototype,
             hasSharedSubscriptionRenewal: async () => false,
             lockForLifecycle: (props) => orders.lockForLifecycle(props),

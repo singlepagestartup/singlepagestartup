@@ -27,7 +27,12 @@ export { parseJsonFormData } from "./json-form-data";
 export { parseSingleFileUpload } from "./single-file-upload";
 export { util as blobifyFiles } from "./blobify-files";
 export { util as telegramMarkdownFormatter } from "./telegram-markdown-formatter";
-export { rbacSecretMatches, readRbacSecret } from "./rbac-secret";
+export {
+  rbacSecretMatches,
+  readRbacSecret,
+  signObserverPost,
+  validObserverPost,
+} from "./rbac-secret";
 export { assertOutboundUrl, fetchOutboundUrl } from "./outbound-url";
 export {
   normalizeLocalizedField,

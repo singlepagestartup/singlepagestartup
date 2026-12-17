@@ -66,7 +66,10 @@ export class Provider implements IProvider {
     return await this.client.getFile(props);
   }
 
-  async deleteFile(props: { name: string }): Promise<void> {
+  async deleteFile(props: {
+    name: string;
+    expectedUrl?: string;
+  }): Promise<void> {
     return await this.client.deleteFile(props);
   }
 }

@@ -43,3 +43,17 @@ A relation failure rolls back both rows and their consistency events.
 Request keeps submission lookup and notification-status updates, without importing
 FormsToRequests. Direct callers move `request.submit` to `form.submit`; Subject's
 form-request API and payload stay unchanged.
+
+### Direct submissions
+
+Send `POST /api/crm/forms/:id/requests` as multipart with JSON in `data` and an
+optional `submissionId` alongside it. Pass the same top-level `submissionId` to
+the server SDK on every retry of one submission. If omitted, each call gets a
+new ID. The direct endpoint and the Subject endpoint use separate scopes.
+
+The direct endpoint returns the same `formsToRequests` entry for the same form,
+verified sender and input. Reusing an ID with different values returns HTTP 409.
+Without a verified sender the first request can succeed, but a replay returns
+409 without the previous receipt. A Request, its form link and each configured
+recipient's delivery job commit together. Delivery runs after commit. A retry
+does not send a second notification or open another task.

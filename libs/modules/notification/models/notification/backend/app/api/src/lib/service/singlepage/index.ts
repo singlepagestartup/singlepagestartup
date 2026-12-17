@@ -954,25 +954,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         const aws = new AWS();
 
         const from = AWS_SES_FROM_EMAIL;
-        const sendEmail = () =>
-          aws.ses.sendEmail({
-            to: entity.reciever,
-            subject:
-              entity.title ||
-              props.template.title ||
-              "Notification from Single Page Startup",
-            html: renderResult,
-            from,
-            filePaths: validAttachments.map((attachment) => attachment.url),
-            signal: AbortSignal.timeout(props.timeoutMs ?? 15000),
-          });
-
-        let response;
-        if (props.delivery) {
-          response = await props.delivery.email(sendEmail);
-        } else {
-          response = await sendEmail();
-        }
+        const response = await aws.ses.sendEmail({
+          to: entity.reciever,
+          subject:
+            entity.title ||
+            props.template.title ||
+            "Notification from Single Page Startup",
+          html: renderResult,
+          from,
+          filePaths: validAttachments.map((attachment) => attachment.url),
+          signal: AbortSignal.timeout(props.timeoutMs ?? 15000),
+          ...(props.delivery && { deliver: props.delivery.email }),
+        });
         if (response.MessageId) {
           sourceSystemId = String(response.MessageId);
         }
@@ -1402,6 +1395,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new Delivery(this, this.modules.broadcast.channel).execute(
       params.id,
     );
+  }
+
+  async enqueueDelivery(id: string, requestDigest?: string) {
+    const delivery = new Delivery(this, this.modules.broadcast.channel);
+    await delivery.enqueue(id, requestDigest);
   }
 
   async sendPending() {

@@ -89,7 +89,8 @@ export function Component(props: IComponentPropsExtended) {
   );
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [error, setError] = useState("");
-  const [added, setAdded] = useState(false);
+  const [addedOfferId, setAddedOfferId] = useState<string>();
+  const submitting = useRef(false);
   const [quotedQuantityPolicy, setQuotedQuantityPolicy] =
     useState<IQuantityPolicy>();
   const productId = props.ecommerceModuleProduct.id;
@@ -447,7 +448,7 @@ export function Component(props: IComponentPropsExtended) {
     draftRef.current = next;
     setDraft(next);
     setError("");
-    setAdded(false);
+    setAddedOfferId(undefined);
     if (wait) timer.current = setTimeout(() => setRequestedDraft(next), 350);
     else setRequestedDraft(next);
   }
@@ -622,9 +623,15 @@ export function Component(props: IComponentPropsExtended) {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const configuration = cartConfiguration;
-    if (!configuration || pending || (meteredOffer && !canBookMeteredOffer))
+    if (
+      !configuration ||
+      pending ||
+      submitting.current ||
+      (meteredOffer && !canBookMeteredOffer)
+    )
       return;
     setError("");
+    submitting.current = true;
     const submittedSignature = signature;
     const submittedIdentity = currentIdentity.current;
     try {
@@ -690,7 +697,7 @@ export function Component(props: IComponentPropsExtended) {
           selectionOf(draftRef.current, configuration.selection.offerId),
         ) === submittedSignature
       )
-        setAdded(true);
+        setAddedOfferId(configuration.selection.offerId);
     } catch (cause) {
       if (
         submittedIdentity !== currentIdentity.current ||
@@ -714,6 +721,8 @@ export function Component(props: IComponentPropsExtended) {
       ) {
         await quote.refetch();
       }
+    } finally {
+      submitting.current = false;
     }
   }
   const currencyUnavailable = Boolean(
@@ -771,6 +780,14 @@ export function Component(props: IComponentPropsExtended) {
   );
   const hideWhenIdle =
     !newServiceOrder && Boolean(props.hideConfiguration || allOffersExcluded);
+  useEffect(() => {
+    if (
+      addedOfferId &&
+      (hideWhenIdle || props.excludedOfferIds?.includes(addedOfferId))
+    ) {
+      setAddedOfferId(undefined);
+    }
+  }, [addedOfferId, hideWhenIdle, props.excludedOfferIds]);
   useOfferPriceSelection(
     draft.manualPriceSelection && !hideWhenIdle && selected && draft.currencyId
       ? {
@@ -1297,7 +1314,7 @@ export function Component(props: IComponentPropsExtended) {
                     : "The draft and invoice will appear in the order chat."}
                 </p>
               )}
-            {added ? (
+            {addedOfferId ? (
               <p role="status" className="text-xs text-muted-foreground">
                 {ru ? "Товар в корзине." : "Added to your cart."}
               </p>

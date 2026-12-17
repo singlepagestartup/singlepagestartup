@@ -1,3 +1,9 @@
+/**
+ * BDD Suite for Agent cron requests.
+ * Given an API with the Agent route and global middleware
+ * When a caller submits a tick or retries it while work is running
+ * Then the route enforces permissions and rate limits and starts one run.
+ */
 jest.mock("nanoid", () => ({ nanoid: () => "test-request-id" }));
 jest.mock("hono/bun", () => ({ createBunWebSocket: jest.fn() }));
 jest.mock("@sps/shared-utils", () => ({
@@ -25,10 +31,10 @@ import {
   ObserverMiddleware,
   RevalidationMiddleware,
 } from "@sps/middlewares";
-import { App } from "../../app";
-import { Configuration } from "../../configuration";
-import { Controller } from "../startup";
-import { Service as AgentRun } from "../../service/singlepage/agent-run";
+import { App } from "@sps/agent/models/agent/backend/app/api/src/lib/app";
+import { Configuration } from "@sps/agent/models/agent/backend/app/api/src/lib/configuration";
+import { Controller } from "@sps/agent/models/agent/backend/app/api/src/lib/controller/startup";
+import { Service as AgentRun } from "@sps/agent/models/agent/backend/app/api/src/lib/service/singlepage/agent-run";
 import type { IModel as IAgent } from "@sps/agent/models/agent/sdk/model";
 
 async function createApp() {
@@ -41,7 +47,9 @@ async function createApp() {
   };
   const model = new App(
     new ExceptionFilter(),
-    new Controller(service as any),
+    new Controller(
+      service as unknown as ConstructorParameters<typeof Controller>[0],
+    ),
     new Configuration(),
   );
   await model.init();
@@ -95,7 +103,7 @@ it("applies the minute limit only to POST on the Agent cron route", async () => 
     404,
   );
   for (const headers of [
-    {},
+    undefined,
     { Authorization: "Bearer authorized-for-other-routes" },
   ]) {
     const response = await model.hono.request("/cron", {

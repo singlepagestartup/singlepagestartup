@@ -355,6 +355,15 @@ Order checkout selects the requested orders linked to that Subject through `subj
 
 In the cart and direct checkout forms, the receipt email defaults to an email linked to the current Subject. The buyer can edit it before submitting. Checkout sends the displayed address to the payment provider. An edited receipt address on a signed-in account does not change its login or add an identity.
 
+Product checkout accepts an optional `data.requestId` of 1–128 characters.
+Create the ID at confirmation and reuse it with the original payload after a
+connection loss. The one-step form retains the submitted purchase while the
+view is open. After leaving, the buyer can look up the order in the cart or
+purchase history. The Subject checks ownership before returning existing
+invoices or resuming payment preparation. Changes to the request or saved
+unpaid cart require a new confirmation with a new ID. Removing the cart
+blocks replay of its purchase request for 30 days.
+
 ### Retry an unpaid order
 
 In **Account settings → Purchases**, the buyer can repeat an unpaid order. After confirmation, the Subject's open cart is replaced with the original products and quantities. Checkout uses current prices and lets the buyer choose a payment method. The original order and its invoices stay in history. An earlier payment still being processed by the provider may also settle.
@@ -910,6 +919,15 @@ After verifying the payment, record the paid Invoice and its successful Payment 
 - `slug`: URL-friendly unique identifier.
 - `tokensValidAfter`: revocation mark written by logout; tokens of the subject signed in or before its second are refused. Empty until the first logout.
 
+## Telegram command topics
+
+Telegram command topics use the bot and update IDs as their request identity.
+The Subject records the attempt before calling Telegram and saves Telegram's
+topic ID before linking its Social thread. A lost provider response leaves an
+Action for reconciliation. Retrying within seven days reuses a confirmed
+topic. Telegram message retries check the chat, thread, sender and submitted
+content before reusing a saved message.
+
 ## Telegram Personal AI Agent
 
 Telegram bootstrap maintains two different RBAC subjects for one user:
@@ -1184,8 +1202,9 @@ Form, using the current linked definitions.
 
 Controllers call `crmModuleFormRequestCreate`; its protected factory permits
 startup specialization. The service resolves notification configuration before
-writing, delegates the atomic Request/association command to CRM Request service,
-then delivers the server-assembled multi-Step payload after commit. The typed
+writing. CRM Form saves the Request and its form link, opens any configured
+customer task and queues each recipient's notification in one transaction.
+The worker sends the server-assembled multi-Step payload after commit. The typed
 SDK response distinguishes a saved Request from notification readiness. Repeated
 submission IDs return the same saved receipt and do not resend notifications.
 
@@ -1578,3 +1597,12 @@ in Startup to customize profile eligibility or product selection.
 Keep server-side ownership checks in each replacement. The
 [page composition](../widget/README.md#publishing-from-the-account-menu)
 uses editable Host records.
+
+### Audio recovery
+
+The transcriber claims an input version on the Social message before calling
+the provider. A conditional write publishes the transcript and resumes the
+message delivery job in one transaction. Replaying a completed input resumes
+delivery without a second transcription. A processing attempt with no result
+after 30 minutes is marked `failed` with category `outcome-unknown` for review.
+Check the provider's records before authorizing a replacement attempt.

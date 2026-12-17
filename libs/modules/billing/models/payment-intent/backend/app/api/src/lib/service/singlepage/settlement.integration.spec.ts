@@ -20,7 +20,10 @@ import { Configuration as IntentConfiguration } from "../../configuration";
 import { Service as IntentService } from "./index";
 import { createService as createInvoiceLinks } from "@sps/billing/relations/payment-intents-to-invoices/backend/app/api/src/lib/bootstrap";
 import { createService } from "../../bootstrap";
-import { createAppAssembly } from "@sps/shared-backend-api";
+import {
+  createAppAssembly,
+  withConsistencyTransaction,
+} from "@sps/shared-backend-api";
 import {
   Service as Settlement,
   type IExecuteProps,
@@ -927,6 +930,82 @@ it("does not expire an orphan that acquired a relation before the lock was taken
   expect((await f.service.findById({ id: f.intent.id }))?.status).toBe(
     "succeeded",
   );
+});
+
+it("keeps an unknown payment open through cleanup and records one late confirmation", async () => {
+  const f = await fixture("cloudpayments");
+  const [currency] = await f.service.module.currency.find({
+    params: {
+      filters: { and: [{ column: "slug", method: "eq", value: "usd" }] },
+    },
+  });
+  const intent = await f.service.create({ data: { amount: 100 } });
+  removals.push(() => f.service.delete({ id: intent.id }));
+  await withConsistencyTransaction(getDrizzle({}), () =>
+    f.service.prepareCheckoutDispatch({
+      id: intent.id,
+      provider: "cloudpayments",
+      currencyId: currency.id,
+      metadata: { email: "customer@example.test" },
+    }),
+  );
+  await f.service.claimCheckoutDispatch({
+    id: intent.id,
+    provider: "cloudpayments",
+  });
+
+  const expiresBefore = new Date(Date.now() + 1000);
+  await f.service.failUninitializedPaymentIntent(intent.id, expiresBefore);
+  await f.service.failUnpaidIntent(intent.id, intent.status);
+  expect(await f.service.findById({ id: intent.id })).toMatchObject({
+    status: "requires_payment_method",
+    checkoutDispatchState: "dispatching",
+  });
+
+  const { invoice: invoices, paymentIntentsToInvoices: links } =
+    f.service.module;
+  const invoice = await invoices.create({
+    data: { provider: "cloudpayments", amount: 100, status: "open" },
+  });
+  removals.push(() => removeInvoice(invoices, invoice.id));
+  const link = await links.create({
+    data: { paymentIntentId: intent.id, invoiceId: invoice.id },
+  });
+  removals.push(() => links.delete({ id: link.id }));
+  await f.service.module.paymentIntentsToCurrencies.create({
+    data: { paymentIntentId: intent.id, currencyId: currency.id },
+  });
+  await f.service.expireInvoice({
+    invoiceId: invoice.id,
+    provider: "cloudpayments",
+    expiresBefore,
+  });
+  expect(await invoices.findById({ id: invoice.id })).toMatchObject({
+    status: "open",
+  });
+
+  const receipt = {
+    invoiceId: invoice.id,
+    provider: "cloudpayments",
+    amount: 100,
+    confirmation: { paymentId: randomUUID(), currency: "USD" },
+  };
+  await Promise.all([
+    f.service.settlePayment(receipt),
+    f.service.settlePayment(receipt),
+  ]);
+  expect(await f.service.findById({ id: intent.id })).toMatchObject({
+    status: "succeeded",
+  });
+  expect(
+    await f.service.module.invoicesToTransactions.find({
+      params: {
+        filters: {
+          and: [{ column: "invoiceId", method: "eq", value: invoice.id }],
+        },
+      },
+    }),
+  ).toHaveLength(1);
 });
 
 it("keeps one provider payment across redelivery, adds late IDs and rejects conflicting evidence", async () => {

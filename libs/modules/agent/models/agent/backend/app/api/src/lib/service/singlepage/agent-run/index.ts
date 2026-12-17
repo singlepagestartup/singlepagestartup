@@ -9,6 +9,7 @@ import {
   IModel as IAgentAgent,
   route,
   runIdHeader,
+  scheduledJobHeader,
 } from "@sps/agent/models/agent/sdk/model";
 import { CronExpressionParser } from "cron-parser";
 import { logger } from "@sps/backend-utils";
@@ -54,6 +55,7 @@ export interface IAgentRunDispatch {
 export interface IAgentRunClaim {
   agent: IAgentAgent;
   runId: string;
+  jobId?: string;
   supersedes?: string;
 }
 
@@ -272,6 +274,7 @@ export class Service {
             "Content-Type": "application/json",
             "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
             [runIdHeader]: runId,
+            ...(props.jobId && { [scheduledJobHeader]: props.jobId }),
           },
           signal: AbortSignal.timeout(
             AGENT_CRON_DISPATCH_TIMEOUT_IN_SECONDS * 1000,

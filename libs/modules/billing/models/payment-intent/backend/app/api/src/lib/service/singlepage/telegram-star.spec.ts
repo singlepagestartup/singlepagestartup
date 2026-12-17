@@ -66,6 +66,7 @@ const checkout = new ProviderCheckout({
   },
   findById: async () => ({
     id: "payment-intent-1",
+    amount: 1,
     status: "requires_payment_method",
   }),
   module: {

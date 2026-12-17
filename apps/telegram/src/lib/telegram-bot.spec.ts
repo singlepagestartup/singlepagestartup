@@ -1608,7 +1608,9 @@ describe("Given: Telegram transport controls", () => {
         ctx: {
           chat: { id: 1 },
           from: { id: 2 },
-          message: { text: command },
+          message: { text: command, date: 1720000000 },
+          me: { id: 3 },
+          update: { update_id: 17 },
         },
         data: {
           description: command,
@@ -1621,10 +1623,12 @@ describe("Given: Telegram transport controls", () => {
         socialModuleChatId: "chat-id",
         data: {
           title: `Тред команды ${commandName}`,
+          telegramUpdate: { botId: "3", updateId: 17, messageDate: 1720000000 },
         },
         options: {
           headers: {
             Authorization: "Bearer jwt-token",
+            "X-RBAC-SECRET-KEY": "rbac-secret",
           },
         },
       });

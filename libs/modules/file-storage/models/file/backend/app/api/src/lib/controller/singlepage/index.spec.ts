@@ -91,6 +91,14 @@ function createService() {
     create: jest.fn(async (props: { data: Record<string, unknown> }) => {
       return { id: "file-1", ...props.data };
     }),
+    createUpload: jest.fn(async () => ({
+      id: "created",
+      file: uploadedFileUrl,
+    })),
+    replaceUpload: jest.fn(async (id: string) => ({
+      id,
+      file: uploadedFileUrl,
+    })),
     createPrivateFile: jest.fn(async (file: File) => ({
       id: "private-file-1",
       name: file.name,
@@ -103,6 +111,12 @@ function createService() {
       async (props: { id: string; data: Record<string, unknown> }) => {
         return { id: props.id, ...props.data };
       },
+    ),
+    updatePublicMetadata: jest.fn(
+      async (id: string, metadata: Record<string, unknown>) => ({
+        id,
+        ...metadata,
+      }),
     ),
     findById: jest.fn(async () => {
       return { id: "file-1", file: "/file-storage/static/previous.svg" };
@@ -201,7 +215,9 @@ describe("file upload routes", () => {
 
   it("does not write a public upload while updating a UUID hidden from the normal File repository", async () => {
     const { hono, service } = await createApp();
-    service.findById.mockResolvedValueOnce(null as any);
+    service.replaceUpload.mockRejectedValueOnce(
+      new Error("Not Found error. File not found"),
+    );
     const request = await multipart([["file", logo()]]);
     const response = await hono.request("/private-file-id", {
       method: "PATCH",
@@ -231,45 +247,40 @@ describe("file upload routes", () => {
       const response = await hono.request(path, { method, ...request });
 
       expect(response.status).toBe(201);
-      expect(mockUploadFile).toHaveBeenCalledTimes(1);
-      expect(
-        method === "POST" ? service.create : service.update,
-      ).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            file: uploadedFileUrl,
-            adminTitle: "Logo",
-          }),
-        }),
-      );
+      const upload = {
+        upload: { name: "file", file: expect.any(File) },
+        metadata: { adminTitle: "Logo" },
+      };
+      if (method === "POST") {
+        expect(service.createUpload).toHaveBeenCalledWith(upload);
+      } else {
+        expect(service.replaceUpload).toHaveBeenCalledWith("file-1", upload);
+      }
     },
   );
 
   /**
    * BDD Scenario
-   * Given: a create request carrying one SVG file under the field `file`.
+   * Given: a multipart request carries an upload and a caller-supplied request ID.
    * When: it is posted to the create route.
-   * Then: the file is uploaded once and one record is created with its URL and SVG type.
+   * Then: the route hands the file to ordinary upload without granting access to keyed upload receipts.
    */
-  it("When: one file is uploaded Then: it is stored as one record", async () => {
+  it("does not promote a multipart request ID to an internal upload key", async () => {
     const { hono, service } = await createApp();
     const request = await multipart([
-      ["data", JSON.stringify({ adminTitle: "Logo" })],
+      ["data", JSON.stringify({ adminTitle: "Logo", requestId: "known-key" })],
       ["file", logo()],
     ]);
 
     const response = await hono.request("/", { method: "POST", ...request });
 
     expect(response.status).toBe(201);
-    expect(mockUploadFile).toHaveBeenCalledTimes(1);
-    expect(service.create).toHaveBeenCalledTimes(1);
-    expect(service.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        adminTitle: "Logo",
-        file: uploadedFileUrl,
-        extension: "svg",
-        mimeType: "image/svg+xml",
-      }),
+    expect(await response.json()).toEqual({
+      data: { id: "created", file: uploadedFileUrl },
+    });
+    expect(service.createUpload).toHaveBeenCalledWith({
+      upload: { name: "file", file: expect.any(File) },
+      metadata: { adminTitle: "Logo", requestId: "known-key" },
     });
   });
 
@@ -292,7 +303,7 @@ describe("file upload routes", () => {
     expect(response.status).toBe(400);
     expect(await response.text()).toContain("Multiple files are not allowed");
     expect(mockUploadFile).not.toHaveBeenCalled();
-    expect(service.create).not.toHaveBeenCalled();
+    expect(service.createUpload).not.toHaveBeenCalled();
   });
 
   /**
@@ -312,14 +323,14 @@ describe("file upload routes", () => {
 
     expect(response.status).toBe(400);
     expect(mockUploadFile).not.toHaveBeenCalled();
-    expect(service.create).not.toHaveBeenCalled();
+    expect(service.createUpload).not.toHaveBeenCalled();
   });
 
   /**
    * BDD Scenario
    * Given: an update request carrying one replacement file.
    * When: it is sent to the update route of an existing record.
-   * Then: the file is uploaded, the record is updated with its URL and the previous file is deleted.
+   * Then: the route hands the exact record and replacement file to File Storage.
    */
   it("When: one replacement file is uploaded Then: the record is updated", async () => {
     const { hono, service } = await createApp();
@@ -331,12 +342,13 @@ describe("file upload routes", () => {
     });
 
     expect(response.status).toBe(201);
-    expect(mockUploadFile).toHaveBeenCalledTimes(1);
-    expect(service.update).toHaveBeenCalledWith({
-      id: "file-1",
-      data: expect.objectContaining({ file: uploadedFileUrl }),
+    expect(await response.json()).toEqual({
+      data: { id: "file-1", file: uploadedFileUrl },
     });
-    expect(mockDeleteFile).toHaveBeenCalledWith({ name: "previous.svg" });
+    expect(service.replaceUpload).toHaveBeenCalledWith("file-1", {
+      upload: { name: "file", file: expect.any(File) },
+      metadata: undefined,
+    });
   });
 
   /**
@@ -359,7 +371,7 @@ describe("file upload routes", () => {
 
     expect(response.status).toBe(400);
     expect(mockUploadFile).not.toHaveBeenCalled();
-    expect(service.update).not.toHaveBeenCalled();
+    expect(service.replaceUpload).not.toHaveBeenCalled();
     expect(mockDeleteFile).not.toHaveBeenCalled();
   });
 
@@ -383,7 +395,7 @@ describe("file upload routes", () => {
       "Payload Too Large error. The upload limit is 256 bytes",
     );
     expect(mockUploadFile).not.toHaveBeenCalled();
-    expect(service.create).not.toHaveBeenCalled();
+    expect(service.createUpload).not.toHaveBeenCalled();
   });
 
   /**
@@ -405,7 +417,7 @@ describe("file upload routes", () => {
     expect(response.status).toBe(413);
     expect(await response.text()).toContain("Payload Too Large");
     expect(mockUploadFile).not.toHaveBeenCalled();
-    expect(service.create).not.toHaveBeenCalled();
+    expect(service.createUpload).not.toHaveBeenCalled();
   });
 
   /**
@@ -428,7 +440,7 @@ describe("file upload routes", () => {
 
     expect(response.status).toBe(413);
     expect(mockUploadFile).not.toHaveBeenCalled();
-    expect(service.update).not.toHaveBeenCalled();
+    expect(service.replaceUpload).not.toHaveBeenCalled();
   });
 
   /**

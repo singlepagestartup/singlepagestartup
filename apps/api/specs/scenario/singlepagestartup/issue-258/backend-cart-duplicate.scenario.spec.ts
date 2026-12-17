@@ -5,8 +5,6 @@
  * When: concurrent add requests arrive, then the accepted Order moves to history.
  * Then: exactly one open cart is created, rejected requests write nothing, and a repeat purchase succeeds.
  */
-import qs from "qs";
-import type { IModel as IOrderLine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 import type { IResult as ISubjectResult } from "@sps/rbac/models/subject/sdk/server";
 import { getPostgresClient } from "@sps/shared-backend-database-config";
 import { getCartStateFromDb } from "../issue-152/test-utils/db";
@@ -22,33 +20,19 @@ let token: string | undefined;
 
 afterAll(async () => {
   try {
-    if (fixtures) {
-      const lines = await expectOk<{ data: IOrderLine[] }>({
-        method: "GET",
-        path:
-          "/api/ecommerce/orders-to-products?" +
-          qs.stringify({
-            filters: {
-              and: [
-                {
-                  column: "productId",
-                  method: "eq",
-                  value: fixtures.productId,
-                },
-              ],
-            },
-          }),
-        includeSecret: true,
+    if (subjectId && fixtures) {
+      // Read both cart and history IDs from this scenario's disposable Subject.
+      const { subjectOrders } = await getCartStateFromDb({
+        subjectId,
+        productId: fixtures.productId,
       });
-      const ids = new Set<string>(
-        lines.payload.data.map((line) => line.orderId),
-      );
-      for (const id of ids)
+      for (const { ecommerceModuleOrderId } of subjectOrders) {
         await expectOk({
           method: "DELETE",
-          path: `/api/ecommerce/orders/${id}`,
+          path: `/api/ecommerce/orders/${ecommerceModuleOrderId}`,
           includeSecret: true,
         });
+      }
     }
     if (subjectId)
       await expectOk({

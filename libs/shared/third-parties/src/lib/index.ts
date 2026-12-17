@@ -44,6 +44,7 @@ export {
   fitWorkMessages,
   fitTextWork,
   estimateWorkWithFiles,
+  needsRemoteInputCount,
   ProviderRejected,
   WorkInputFileRejected,
   ProviderOutcomeUnknown,

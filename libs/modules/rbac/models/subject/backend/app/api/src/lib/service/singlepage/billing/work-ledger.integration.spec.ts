@@ -21,7 +21,7 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { Table as Parties } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
 import { Table as Settlements } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
 import { Table as Operation } from "@sps/billing/models/transaction/backend/repository/database";
@@ -42,7 +42,7 @@ import { Table as ExecutionStages } from "@sps/rbac/relations/executions-to-crm-
 import { Table as Execution } from "@sps/rbac/models/execution/backend/repository/database";
 import { Table as SubjectTransactions } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database";
 
-const service = createService(createAppAssembly());
+const service = configureSubjectRecordAccess(createAppAssembly());
 const storeId = randomUUID(),
   currencyId = randomUUID(),
   taskId = randomUUID();

@@ -18,17 +18,24 @@ The service combines these descriptions with user context into Source content. F
 
 Content contains `Контекст пользователя`, `Сведения из материалов`, and `Общее описание` sections. The `knowledge:user` Markdown markers separate confirmed notes from generated file descriptions so reconstruction preserves the notes. AI Chat hides these internal delimiters and the enclosing header in its editor, Preview, and Markdown downloads. The editor changes the notes; Preview includes notes and analyzed materials. Generated descriptions are also available under Analyzed materials. Saving notes preserves the generated sections. A Source without Files can use ordinary text content.
 
-Direct file-relation CRUD invalidates generated content and chunks for every affected Source. Editing attachments through the profile analyzes the current Files and rebuilds the index in the same transaction. Physical File deletion captures affected Sources before cascade. Source deletion and relation detachment preserve stored Files. When analysis or embedding fails, the operation rolls back and the previous text, attachment links and searchable chunks remain available. Conditional publication rejects a changed content hash or attachment snapshot.
+Direct file-relation CRUD invalidates generated content and chunks for every affected Source. When the Knowledge Source update changes text or adds Files, the service prepares the analysis and vectors against the proposed revision before the write transaction. It then locks and rechecks the affected File and Source rows and publishes the text, links and chunks together. Analysis or embedding failures leave the previous text, links and searchable chunks available. Source deletion and public File detachment preserve the stored originals.
 
 Stored File updates and deletions that affect Knowledge go through
-`KnowledgeService.updateStoredFile` and `deleteStoredFile`. Knowledge captures
-the affected Sources and rebuilds each from its updated attachments in the same transaction. Deletion removes the original file after the rebuilds succeed. File Storage
-has no dependency on Knowledge and does not start analysis itself. Its service
-owns deletion of the original stored bytes and the File record.
+`KnowledgeService.updateStoredFile` and `deleteStoredFile`. Knowledge prepares
+the replacement indexes, then locks the File and affected Sources and verifies
+that the attachment versions still match. The database changes publish together.
+File Storage owns deletion of the original bytes and the File record.
 
 ## Indexing and search
 
 The server computes SHA-256 `contentHash` from content with normalized line endings and outer whitespace. Saving knowledge to a profile or through chat indexes the proposed content, validates embedding count and dimensions, and commits the Source, its links and its chunks together. An unavailable embedding provider returns HTTP 503 and leaves the previous version intact. Creating or editing a Source through the generic admin CRUD saves its text and content hash without calling an embedding provider. It publishes only if the Source still has the processed hash. Success sets `indexedContentHash` and `lastIndexedAt` through ordinary framework CRUD.
+
+An indexing request records a private claim for the Source, text hash, ordered
+attachment versions and embedding configuration. Concurrent requests for that
+revision share one computation. An explicit reindex after publication starts
+a new calculation. An interrupted provider attempt keeps its claim so another
+worker cannot interpret a missing result as permission to resend it. A later
+index of a different revision can proceed.
 
 Search accepts only chunks whose Source hashes match. OpenAI vectors carry a provider, model and dimension identity compatible with existing paid Knowledge indexes. The query ranks only matching vectors. Global search excludes personal notes before reading chunk text. `searchAuthorizedSources` takes explicit Source IDs from the owning authorization service and can include personal notes in that scope. When both employee and personal Source IDs are present, it embeds the query once and reserves part of the result for each scope. Neighbor retrieval stays in the same Source version and embedding index.
 
@@ -92,7 +99,7 @@ When a manager uploads or reanalyzes files in an employee agent’s Knowledge, t
 | `KNOWLEDGE_PDF_INFO_COMMAND`         | `pdfinfo`                              |
 | `KNOWLEDGE_PDF_RENDER_COMMAND`       | `pdftoppm`                             |
 
-Install Poppler and FFmpeg for local processing; the application Docker image includes them. Current per-file limits are 100 MB, 200 PDF pages, and 3600 seconds of audio/video. A synthesis input over one million characters is rejected. Empty, failed, or truncated model responses are not published. Errors are returned by the operation or logged; Source has no persisted processing-status fields.
+Install Poppler and FFmpeg for local processing. The application Docker image includes them. Current per-file limits are 100 MB, 200 PDF pages, and 3600 seconds of audio/video. A synthesis input over one million characters is rejected. Empty, failed, or truncated model responses leave the saved version available.
 
 Set `KNOWLEDGE_NATIVE_MEDIA_ENABLED=false` in the API environment and restart the API to disable local PDF, image, audio and video analysis. With the deployer, set it in `tools/deployer/.env` and redeploy the API. UTF-8 text analysis stays available. A Source rebuild clears the previous generated description and index before analyzing its attachments. If native analysis is disabled and a binary attachment needs processing, the original files and user notes remain available for retry. This setting applies to Knowledge media analysis; Telegram voice normalization and RBAC chat audio transcription have their own handlers.
 

@@ -75,6 +75,13 @@ jest.mock("@sps/rbac/relations/subjects-to-identities/sdk/server", () => ({
 import { Service } from "./bootstrap";
 import { verifyJwt } from "@sps/backend-utils";
 
+function withThreadPlacementLock<T>(
+  _chatId: string,
+  operation: () => Promise<T>,
+) {
+  return operation();
+}
+
 it("issues a customer access JWT only for a personal sender with one Telegram identity", async () => {
   const identity = { id: "telegram-identity", usage: "inbound" };
   const findIdentity = jest.fn().mockResolvedValue([identity]);
@@ -83,6 +90,7 @@ it("issues a customer access JWT only for a personal sender with one Telegram id
     .fn()
     .mockResolvedValue({ id: "buyer", variant: "default" });
   const service = new Service({
+    withThreadPlacementLock,
     identity: { find: findIdentity },
     subjectsToIdentities: { find: findOwner },
     findById,
@@ -129,6 +137,7 @@ it("issues a customer access JWT only for a personal sender with one Telegram id
 it("keeps a completed Telegram discussion as the default thread when support exists", async () => {
   const discussion = { id: "work", variant: "closed" };
   const service = new Service({
+    withThreadPlacementLock,
     social: {
       chatsToThreads: {
         find: async () => [
@@ -156,21 +165,34 @@ it("keeps a completed Telegram discussion as the default thread when support exi
   ).resolves.toEqual(discussion);
 });
 
+function titleService() {
+  let attempt: unknown = null;
+  return {
+    updateMetadataNamespace: jest.fn(async ({ expectedValue, value }) => {
+      if (attempt !== expectedValue) {
+        return null;
+      }
+      attempt = value;
+      return { id: "thread-1", title: "Telegram topic 42" };
+    }),
+    replaceTitle: (id: string, previous: string, title: string) =>
+      mockSocialModuleThreadUpdate(id, previous, title),
+  };
+}
+
 describe("Given: Telegram bootstrap initializes a topic thread", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockOpenRouterGenerate.mockReset();
     mockSocialModuleThreadCreate.mockResolvedValue({
       id: "thread-1",
       variant: "telegram",
       title: "Telegram topic 42",
       sourceSystemId: "42",
     });
-    mockSocialModuleThreadUpdate.mockImplementation(async (props) => {
-      return {
-        id: props.id,
-        ...props.data,
-      };
-    });
+    mockSocialModuleThreadUpdate.mockImplementation(
+      async (id, _previous, title) => ({ id, title }),
+    );
     mockOpenRouterGenerate.mockResolvedValue({
       text: JSON.stringify({ title: "🦘 Где кенгуру" }),
       billing: null,
@@ -198,16 +220,37 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
      * When: the first user message arrives with message_thread_id.
      * Then: SPS creates the fallback thread, generates a contextual title, and mirrors it to Telegram.
      */
+    it("requests one title when the same topic is delivered twice", async () => {
+      const thread = titleService();
+      const bootstrap = new Service({ social: { thread } } as never);
+      const topic = {
+        socialModuleThread: { id: "thread-1", title: "Telegram topic 42" },
+        socialModuleChat: { sourceSystemId: "550809313" },
+        messageText: "Где живут кенгуру?",
+        messageThreadId: "42",
+        headers: {},
+      };
+      await Promise.all(
+        [1, 2].map(() =>
+          bootstrap["applyGeneratedTitleToTelegramThread"](topic as never),
+        ),
+      );
+      expect(mockOpenRouterGenerate).toHaveBeenCalledTimes(1);
+      expect(mockSocialModuleThreadUpdate).toHaveBeenCalledTimes(1);
+    });
     it("Then: creates thread and applies generated title", async () => {
       const service = new Service({
+        withThreadPlacementLock,
         createOwnedChat: jest.fn(),
         findById: jest.fn(),
         identity: {} as any,
         subjectsToIdentities: {} as any,
         subjectsToSocialModuleProfiles: {} as any,
         social: {
+          thread: { ...titleService(), create: mockSocialModuleThreadCreate },
           chatsToThreads: {
             find: jest.fn().mockResolvedValue([]),
+            create: mockSocialModuleChatsToThreadsCreate,
           },
         } as any,
       });
@@ -232,11 +275,6 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
           title: "Telegram topic 42",
           sourceSystemId: "42",
           slug: "telegram-thread-chat-1-42",
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": "test-rbac-secret",
-          },
         },
       });
       expect(mockOpenRouterGenerate).toHaveBeenCalledWith({
@@ -271,17 +309,11 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
           },
         ],
       });
-      expect(mockSocialModuleThreadUpdate).toHaveBeenCalledWith({
-        id: "thread-1",
-        data: {
-          title: "Где кенгуру 🦘",
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": "test-rbac-secret",
-          },
-        },
-      });
+      expect(mockSocialModuleThreadUpdate).toHaveBeenCalledWith(
+        "thread-1",
+        expect.any(String),
+        "Где кенгуру 🦘",
+      );
       expect(global.fetch).toHaveBeenCalledWith(
         "https://api.telegram.org/bottest-telegram-token/editForumTopic",
         expect.objectContaining({
@@ -311,13 +343,16 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
         billing: null,
       });
       const service = new Service({
+        withThreadPlacementLock,
         createOwnedChat: jest.fn(),
         findById: jest.fn(),
         identity: {} as any,
         subjectsToIdentities: {} as any,
         subjectsToSocialModuleProfiles: {} as any,
         social: {
+          thread: { ...titleService(), create: mockSocialModuleThreadCreate },
           chatsToThreads: {
+            create: mockSocialModuleChatsToThreadsCreate,
             find: jest.fn().mockResolvedValue([]),
           },
         } as any,
@@ -350,17 +385,11 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
           ],
         }),
       );
-      expect(mockSocialModuleThreadUpdate).toHaveBeenCalledWith({
-        id: "thread-1",
-        data: {
-          title: "Келлеры в ЖК 🏢",
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": "test-rbac-secret",
-          },
-        },
-      });
+      expect(mockSocialModuleThreadUpdate).toHaveBeenCalledWith(
+        "thread-1",
+        expect.any(String),
+        "Келлеры в ЖК 🏢",
+      );
       expect(result).toMatchObject({
         id: "thread-1",
         title: "Келлеры в ЖК 🏢",
@@ -375,6 +404,7 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
      */
     it("Then: derives a title source from an addressed /learn command", () => {
       const service = new Service({
+        withThreadPlacementLock,
         createOwnedChat: jest.fn(),
         findById: jest.fn(),
         identity: {} as any,
@@ -405,6 +435,7 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
         billing: null,
       });
       const service = new Service({
+        withThreadPlacementLock,
         createOwnedChat: jest.fn(),
         findById: jest.fn(),
         identity: {} as any,
@@ -434,6 +465,7 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
         billing: null,
       });
       const service = new Service({
+        withThreadPlacementLock,
         createOwnedChat: jest.fn(),
         findById: jest.fn(),
         identity: {} as any,
@@ -457,6 +489,7 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
      */
     it("Then: repairs an already persisted loose title field label", async () => {
       const service = new Service({
+        withThreadPlacementLock,
         createOwnedChat: jest.fn(),
         findById: jest.fn(),
         identity: {} as any,
@@ -473,6 +506,7 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
             ]),
           },
           thread: {
+            ...titleService(),
             find: jest.fn().mockResolvedValue([
               {
                 id: "thread-1",
@@ -500,17 +534,11 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
       });
 
       expect(mockOpenRouterGenerate).not.toHaveBeenCalled();
-      expect(mockSocialModuleThreadUpdate).toHaveBeenCalledWith({
-        id: "thread-1",
-        data: {
-          title: "Келлеры 💬",
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": "test-rbac-secret",
-          },
-        },
-      });
+      expect(mockSocialModuleThreadUpdate).toHaveBeenCalledWith(
+        "thread-1",
+        expect.any(String),
+        "Келлеры 💬",
+      );
       expect(global.fetch).toHaveBeenCalledWith(
         "https://api.telegram.org/bottest-telegram-token/editForumTopic",
         expect.objectContaining({
@@ -536,6 +564,7 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
      */
     it("Then: does not regenerate non-fallback title", async () => {
       const service = new Service({
+        withThreadPlacementLock,
         createOwnedChat: jest.fn(),
         findById: jest.fn(),
         identity: {} as any,
@@ -552,6 +581,7 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
             ]),
           },
           thread: {
+            ...titleService(),
             find: jest.fn().mockResolvedValue([
               {
                 id: "thread-1",
@@ -602,13 +632,16 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
       });
 
       const service = new Service({
+        withThreadPlacementLock,
         createOwnedChat: jest.fn(),
         findById: jest.fn(),
         identity: {} as any,
         subjectsToIdentities: {} as any,
         subjectsToSocialModuleProfiles: {} as any,
         social: {
+          thread: { ...titleService(), create: mockSocialModuleThreadCreate },
           chatsToThreads: {
+            create: mockSocialModuleChatsToThreadsCreate,
             find: jest.fn().mockResolvedValue([]),
           },
         } as any,
@@ -628,17 +661,11 @@ describe("Given: Telegram bootstrap initializes a topic thread", () => {
         },
       });
 
-      expect(mockSocialModuleThreadUpdate).toHaveBeenCalledWith({
-        id: "thread-1",
-        data: {
-          title: "История интернета сейчас 💬",
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": "test-rbac-secret",
-          },
-        },
-      });
+      expect(mockSocialModuleThreadUpdate).toHaveBeenCalledWith(
+        "thread-1",
+        expect.any(String),
+        "История интернета сейчас 💬",
+      );
       expect(result).toMatchObject({
         id: "thread-1",
         title: "История интернета сейчас 💬",
@@ -702,6 +729,7 @@ describe("Given: Telegram automatic chat participants", () => {
       }),
     };
     const service = new Service({
+      withThreadPlacementLock,
       createOwnedChat: jest.fn(),
       findById: jest.fn(),
       identity: {} as any,
@@ -769,6 +797,7 @@ describe("Given: Telegram automatic chat participants", () => {
 describe("Given: two Telegram updates race to bootstrap the same account", () => {
   function buildService() {
     return new Service({
+      withThreadPlacementLock,
       createOwnedChat: jest.fn(),
       findById: jest.fn(),
       identity: {} as any,
@@ -898,6 +927,7 @@ describe("Given: a telegram identity is claimed by two requests at once", () => 
 
   function buildService() {
     return new Service({
+      withThreadPlacementLock,
       createOwnedChat: jest.fn(),
       findById: jest.fn(),
       identity: {} as any,
@@ -999,6 +1029,7 @@ it.each([
     const createOwnedChat = jest.fn().mockResolvedValue(chat);
     mockSocialModuleChatCreate.mockResolvedValue(chat);
     const service = new Service({
+      withThreadPlacementLock,
       createOwnedChat,
       findById: jest.fn(),
       identity: {} as any,

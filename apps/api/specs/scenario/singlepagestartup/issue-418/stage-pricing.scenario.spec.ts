@@ -2,10 +2,8 @@ import { connectAgentProvider } from "../../test-utils/agent-provider";
 import { workAccounts } from "../../test-utils/work-accounts";
 import { randomUUID } from "node:crypto";
 import Decimal from "decimal.js";
-import {
-  createAppAssembly,
-  withConsistencyDatabase,
-} from "@sps/shared-backend-api";
+import { withConsistencyDatabase } from "@sps/shared-backend-api";
+import { createScenarioAssembly } from "../../test-utils/assembly";
 import {
   getDrizzle,
   getPostgresClient,
@@ -74,8 +72,8 @@ it.each([
     try {
       await getDrizzle({}).transaction((tx) =>
         withConsistencyDatabase(tx, async () => {
-          const worker = createService(createAppAssembly());
-          const { rbac, billing, ecommerce, crm } = worker.modules;
+          const worker = createService(createScenarioAssembly());
+          const { rbac, billing, ecommerce } = worker.modules;
           const buyer = await rbac.subject.create({ data: {} });
           const owner = await rbac.subject.create({ data: {} });
           const identity = await rbac.identity.create({
@@ -121,7 +119,6 @@ it.each([
           if (expert.kind !== "create-employee") {
             throw new Error("Expected a store employee");
           }
-          let agentWallet: string | undefined;
           const selectAgentWallet = async (walletId?: string) => {
             const result = await rbac.subject.crmWorkspace.execute(owner.id, {
               kind: "set-employee-work-wallet",
@@ -240,7 +237,7 @@ it.each([
           await expect(worker.dispatch(event)).rejects.toThrow(
             "Select one bank-serviced USD account",
           );
-          agentWallet = await selectAgentWallet(two);
+          const agentWallet = await selectAgentWallet(two);
           expect(await billing.walletsToCurrencies.total(one, usd.id)).toBe(
             "0",
           );

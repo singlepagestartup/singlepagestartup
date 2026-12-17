@@ -1,4 +1,12 @@
+/**
+ * BDD Suite: Telegram notification rendering.
+ *
+ * Given: a CRM submission has two steps, or a request supplies a saved template.
+ * When: the Host Telegram generator receives the render request.
+ * Then: it returns a Telegram message for valid input and rejects invalid requests.
+ */
 import { NextRequest } from "next/server";
+import { createRequestSubmissionFixture } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/form/request.fixture";
 import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { POST } from "./route";
 
@@ -51,6 +59,52 @@ describe("Host Telegram rendering", () => {
       method: "sendMessage",
       props: ["Hello", { parse_mode: "MarkdownV2" }],
     });
+  });
+
+  it("renders both steps of a submitted CRM form in one Telegram message", async () => {
+    const { deps, service, props, notificationTemplate } =
+      createRequestSubmissionFixture();
+    const sink: Response[] = [];
+    deps.notify.mockImplementation(async ({ data }) => {
+      const response = await POST(
+        createRequest({
+          variant: notificationTemplate.variant,
+          template: { title: notificationTemplate.title, content: null },
+          language: "en",
+          data: data.notification.notification.data,
+        }),
+      );
+      sink.push(response);
+      return {
+        notificationService: {
+          notifications: [{ id: "sink-delivery", status: "sent" }],
+        },
+      };
+    });
+
+    await service.execute(props);
+
+    expect(sink).toHaveLength(1);
+    const [response] = sink;
+    expect(response.status).toBe(200);
+    const rendered = await response.json();
+    expect(rendered).toEqual({
+      method: "sendMessage",
+      props: [expect.any(String), { parse_mode: "MarkdownV2" }],
+    });
+    const [message] = rendered.props;
+    for (const value of [
+      "Live support title",
+      "First step",
+      "Second step",
+      "Live text label",
+      "Live chosen option",
+      "User text",
+      "Second step notes",
+      "42",
+    ]) {
+      expect(message).toContain(value);
+    }
   });
 
   it.each(["", "x".repeat(4001), "&".repeat(801)])(

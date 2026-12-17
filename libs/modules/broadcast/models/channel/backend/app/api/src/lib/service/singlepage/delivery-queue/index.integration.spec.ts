@@ -16,6 +16,7 @@ import { Repository } from "@sps/broadcast/models/message/backend/app/api/src/li
 import { DeliveryRepository } from "../../../repository/delivery";
 import { Service as DeliveryQueue } from ".";
 import { Service } from "@sps/broadcast/models/message/backend/app/api/src/lib/service";
+import { Service as Channel } from "../index";
 
 describe("Broadcast competing consumers", () => {
   const sql = getPostgresClient();
@@ -43,6 +44,31 @@ describe("Broadcast competing consumers", () => {
       );
     } finally {
       await sql.end();
+    }
+  });
+
+  it("keeps one live registration for concurrent identical pushes and allows a new one once consumed", async () => {
+    const channel = new Channel(
+      new Channels(new ChannelsConfiguration()),
+      deliveryRepository,
+    ).withAppAssembly(assembly);
+    const payload = randomUUID();
+    const push = () =>
+      channel.pushMessage({ slug: channelId, payload, deduplicate: true });
+    try {
+      const registrations = await Promise.all([push(), push(), push()]);
+      expect(new Set(registrations.map((item) => item.id)).size).toBe(1);
+      expect(await channel.transientChannelMessages(channelId)).toEqual([
+        { id: registrations[0].id, payload },
+      ]);
+      await service.delete({ id: registrations[0].id });
+      const next = await push();
+      expect(next.id).not.toBe(registrations[0].id);
+      expect(await channel.transientChannelMessages(channelId)).toEqual([
+        { id: next.id, payload },
+      ]);
+    } finally {
+      await sql`delete from sps_bt_message where payload=${payload}`;
     }
   });
 

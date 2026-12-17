@@ -9,6 +9,8 @@ import { IComponentProps as IAdminTableComponentProps } from "./admin/table/inte
 import { IComponentProps as IAdminFormComponentProps } from "./admin/form/interface";
 import { IComponentProps as IFindComponentProps } from "./find/interface";
 import { IComponentProps as IDefaultComponentProps } from "./default/interface";
+import type { IComponentProps as IAvatarComponentProps } from "./avatar/interface";
+import type { IComponentProps as IAvatarHistoryComponentProps } from "./avatar-history/interface";
 export type IComponentProps =
   | IHiddenComponentProps
   | IAdminSelectInputComponentProps
@@ -17,6 +19,8 @@ export type IComponentProps =
   | IAdminFormComponentProps
   | IFindComponentProps
   | IDefaultComponentProps
+  | IAvatarComponentProps
+  | IAvatarHistoryComponentProps
   | IAdminV2FormComponentProps
   | IAdminV2SelectInputComponentProps
   | IAdminV2TableComponentProps

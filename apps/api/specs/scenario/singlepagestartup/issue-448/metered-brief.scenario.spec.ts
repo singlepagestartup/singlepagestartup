@@ -2,10 +2,8 @@ import { Service as CustomerWork } from "@sps/rbac/models/subject/backend/app/ap
 import { connectAgentProvider } from "../../test-utils/agent-provider";
 import { randomUUID } from "node:crypto";
 import Decimal from "decimal.js";
-import {
-  createAppAssembly,
-  withConsistencyTransaction,
-} from "@sps/shared-backend-api";
+import { withConsistencyTransaction } from "@sps/shared-backend-api";
+import { createScenarioAssembly } from "../../test-utils/assembly";
 import {
   getDrizzle,
   getPostgresClient,
@@ -14,7 +12,7 @@ import {
 import { customerWorkReplyFailureNoticeKey } from "@sps/rbac/models/subject/sdk/model";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
-import { KV_PROVIDER } from "@sps/shared-utils";
+import { KV_PROVIDER, OPEN_AI_STAGE_DECISION_MODEL } from "@sps/shared-utils";
 import {
   expectWorkPayment,
   workAccounts,
@@ -37,16 +35,66 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
     const credential = "offline-metered-brief";
     const briefRequest =
       "My company builds websites. Please start my business brief.";
+    const fundingConfirmation =
+      "I have funded the wallet. Please continue preparing my brief.";
+    const asksForBrief = (context: string) =>
+      context.includes(briefRequest) || context.includes(fundingConfirmation);
     let verifyProviderHold: (() => Promise<void>) | undefined;
     const provider = jest
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (url, options) => {
-        expect(String(url)).toBe("https://api.openai.com/v1/chat/completions");
         expect(
           new Headers(options?.headers).get("authorization") ===
             `Bearer ${credential}`,
         ).toBe(true);
         const request = JSON.parse(String(options?.body));
+        if (String(url) === "https://api.openai.com/v1/decisions") {
+          expect(request.model).toBe(OPEN_AI_STAGE_DECISION_MODEL);
+          expect(request.questions).toHaveLength(1);
+          const [question] = request.questions as {
+            name: string;
+            choices: { value: string }[];
+          }[];
+          expect(question.name).toBe("stage_progress");
+          const offered = question.choices.map(({ value }) => value);
+          const context = JSON.stringify(request.input);
+          let choice = offered.includes("stay") ? "stay" : "stay_reply";
+          if (asksForBrief(context) && !context.includes(pdfReply)) {
+            if (offered.includes("advance_result")) {
+              choice = "advance_result";
+            } else if (offered.includes("stay_result")) {
+              choice = "stay_result";
+            }
+          }
+          expect(offered).toContain(choice);
+          return Response.json(
+            {
+              model: request.model,
+              answers: [
+                {
+                  type: "choice",
+                  name: question.name,
+                  choice,
+                  confidence: 1,
+                  probabilities: offered.map((value) => ({
+                    value,
+                    probability: value === choice ? 1 : 0,
+                  })),
+                },
+              ],
+              usage: {
+                input_tokens: 1000,
+                input_tokens_details: {
+                  cached_tokens: 0,
+                  cache_write_tokens: 0,
+                },
+                output_tokens: 0,
+              },
+            },
+            { headers: { "x-request-id": randomUUID() } },
+          );
+        }
+        expect(String(url)).toBe("https://api.openai.com/v1/chat/completions");
         const context = JSON.stringify(request.messages);
         const isPdf = context.includes("requested PDF content");
         let content = "Tell me about your business and the brief you need.";
@@ -54,17 +102,20 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
           context.includes("Decide whether the current CRM stage condition")
         ) {
           content = JSON.stringify({
-            complete:
-              context.includes(briefRequest) && !context.includes(pdfReply),
+            complete: asksForBrief(context) && !context.includes(pdfReply),
           });
         } else if (isPdf) {
           expect(request.model).toBe("gpt-6.2-astra");
-          await verifyProviderHold?.();
-          content = JSON.stringify({
-            reply: pdfReply,
-            artifactText:
-              "Business brief\nGoal: open a new store.\nOpen question: what is the budget?",
-          });
+          if (asksForBrief(context)) {
+            await verifyProviderHold?.();
+            content = JSON.stringify({
+              reply: pdfReply,
+              artifactText:
+                "Business brief\nGoal: open a new store.\nOpen question: what is the budget?",
+            });
+          } else {
+            content = JSON.stringify({ reply: content, artifactText: null });
+          }
         }
         return Response.json({
           id: randomUUID(),
@@ -74,7 +125,7 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
       });
     try {
       await withConsistencyTransaction(getDrizzle({}), async () => {
-        const worker = createService(createAppAssembly());
+        const worker = createService(createScenarioAssembly());
         const { billing, crm, ecommerce, fileStorage, rbac } = worker.modules;
         const subject = rbac.subject;
         const delivery = subject.messageDelivery;
@@ -307,6 +358,7 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
             ? "failed"
             : "delivered",
         );
+        expect((await orderWork.findByOrder(view.orderId))?.files).toEqual([]);
 
         const sendBrief = async (text: string) => {
           const sent = await work.execute(buyer.id, {
@@ -459,9 +511,7 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
             usd.id,
             "10",
           );
-          const resumed = await sendBrief(
-            "I have funded the wallet. Please continue preparing my brief.",
-          );
+          const resumed = await sendBrief(fundingConfirmation);
           verifyProviderHold = async () => {
             const hold = await subject.workLedger.customerRequest(
               store.id,

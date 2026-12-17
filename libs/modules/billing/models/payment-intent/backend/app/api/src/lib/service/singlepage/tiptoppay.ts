@@ -32,9 +32,9 @@ export type IServiceProceedProps =
       data: {
         TransactionId: string;
         Amount: number;
-        Currency: "KZT";
+        Currency: "KZT" | "USD" | "EUR" | "GBP";
         PaymentAmount: string;
-        PaymentCurrency: "KZT";
+        PaymentCurrency: "KZT" | "USD" | "EUR" | "GBP";
         DateTime: string;
         CardId?: string;
         CardFirstSix?: string;
@@ -68,11 +68,19 @@ interface IConstructorProps {
 export class Service {
   constructor(@unmanaged() private readonly dependencies: IConstructorProps) {}
 
-  async proceed(props: IServiceProceedProps) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC secret key not found");
+  static checkoutCurrency(currency: string) {
+    const parsed = z
+      .enum(["KZT", "USD", "EUR", "GBP"])
+      .safeParse(currency.toUpperCase());
+    if (!parsed.success) {
+      throw new Error(
+        "Validation error. TipTopPay checkout currency is unsupported",
+      );
     }
+    return parsed.data;
+  }
 
+  static configuration() {
     if (!TIPTOPPAY_PUBLIC_ID) {
       throw new Error("Configuration error. Tiptoppay public id not found");
     }
@@ -80,8 +88,18 @@ export class Service {
     if (!TIPTOPPAY_API_SECRET) {
       throw new Error("Configuration error. Tiptoppay API secret not found");
     }
+    return { publicId: TIPTOPPAY_PUBLIC_ID, secret: TIPTOPPAY_API_SECRET };
+  }
+
+  async proceed(props: IServiceProceedProps) {
+    if (!RBAC_SECRET_KEY) {
+      throw new Error("Configuration error. RBAC secret key not found");
+    }
+
+    const { publicId, secret } = Service.configuration();
 
     if (props.action === "create") {
+      const currency = Service.checkoutCurrency(props.currency);
       return this.dependencies.checkout.run(
         props.entity,
         {
@@ -94,7 +112,7 @@ export class Service {
         async (invoice) => {
           const checkoutData: {
             Amount: number;
-            Currency: "KZT";
+            Currency: typeof currency;
             Description: string;
             Email: string;
             RequireConfirmation?: boolean;
@@ -112,7 +130,7 @@ export class Service {
             JsonData?: any;
           } = {
             Amount: props.entity.amount,
-            Currency: props.currency.toUpperCase() as "KZT",
+            Currency: currency,
             Description: `Checkout invoice id: ${props.entity.id}`,
             Email: props.email,
             JsonData: { ...props.metadata, invoiceId: invoice.id },
@@ -125,7 +143,7 @@ export class Service {
               body: JSON.stringify(checkoutData),
               headers: {
                 "Content-Type": "application/json",
-                Authorization: `Basic ${Buffer.from(`${TIPTOPPAY_PUBLIC_ID}:${TIPTOPPAY_API_SECRET}`).toString("base64")}`,
+                Authorization: `Basic ${Buffer.from(`${publicId}:${secret}`).toString("base64")}`,
               },
             },
           );
@@ -134,7 +152,7 @@ export class Service {
             Model?: { InternalId?: unknown } | null;
           } | null;
           if (
-            response.status < 500 &&
+            (response.ok || [400, 401, 403, 422].includes(response.status)) &&
             data?.Success === false &&
             !data.Model?.InternalId
           ) {
@@ -194,7 +212,7 @@ export class Service {
       const invoice = invoices[0];
 
       const signature = crypto
-        .createHmac("sha256", TIPTOPPAY_API_SECRET)
+        .createHmac("sha256", secret)
         .update(props.rawBody)
         .digest("base64");
 

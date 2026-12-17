@@ -9,7 +9,7 @@ import { api as socialModuleChatsToThreadsApi } from "@sps/social/relations/chat
 import {
   canMirrorTelegramTopic,
   deleteTelegramForumTopic,
-} from "./telegram-topic";
+} from "../../../../../../service/singlepage/telegram/forum-topic";
 
 export class Handler {
   service: Service;

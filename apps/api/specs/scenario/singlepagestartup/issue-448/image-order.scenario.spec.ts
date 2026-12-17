@@ -1,13 +1,14 @@
-import { connectAgentProvider } from "../../test-utils/agent-provider";
+import {
+  connectAgentProvider,
+  useOfflineInputCount,
+} from "../../test-utils/agent-provider";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import {
-  createAppAssembly,
-  withConsistencyTransaction,
-} from "@sps/shared-backend-api";
+import { withConsistencyTransaction } from "@sps/shared-backend-api";
+import { createScenarioAssembly } from "../../test-utils/assembly";
 import {
   getDrizzle,
   getPostgresClient,
@@ -293,9 +294,9 @@ it("uses the stage instruction and buyer's original photo to create a private il
     });
   try {
     await withConsistencyTransaction(getDrizzle({}), async () => {
-      const worker = createService(createAppAssembly());
-      const { rbac, ecommerce, billing, crm, fileStorage, social } =
-        worker.modules;
+      const worker = createService(createScenarioAssembly());
+      useOfflineInputCount(worker);
+      const { rbac, ecommerce, billing, fileStorage, social } = worker.modules;
       const subject = rbac.subject;
       const delivery = subject.messageDelivery;
       worker.modules.social.message.configureDelivery({
@@ -463,10 +464,11 @@ it("uses the stage instruction and buyer's original photo to create a private il
       expect(
         await worker.modules.crm.tasksToStages.findById({ id: input.id }),
       ).toBeFalsy();
-      await subject.handleChatInput(employee.data.id, {
+      const firstReply = await subject.handleChatInput(employee.data.id, {
         kind: "message",
         id: input.id,
       });
+      expect(firstReply?.state).toBe("delivered");
       expect(imageCalls).toBe(0);
       expect(optionCalls).toBe(0);
       for (const part of russianBrief.slice(1)) {

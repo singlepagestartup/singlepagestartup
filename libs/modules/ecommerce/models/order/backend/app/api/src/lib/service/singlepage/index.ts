@@ -275,6 +275,37 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.lockForLifecycle(props);
   }
 
+  findPurchaseAttempt(key: string) {
+    return this.repository.findPurchaseAttempt(key);
+  }
+
+  purchaseKeyForOrder(id: string) {
+    return this.repository.purchaseKeyForOrder(id);
+  }
+
+  attachPurchaseAttempt(
+    props: Parameters<Repository["attachPurchaseAttempt"]>[0],
+  ) {
+    return this.repository.attachPurchaseAttempt(props);
+  }
+
+  releasePurchaseAttempt(
+    props: Parameters<Repository["releasePurchaseAttempt"]>[0],
+  ) {
+    return this.repository.releasePurchaseAttempt(props);
+  }
+
+  override async delete(props: { id: string }) {
+    return this.repository.withLifecycleLock(props.id, async () => {
+      if (await this.purchaseKeyForOrder(props.id)) {
+        throw new Error(
+          "Conflict error. Order has a recorded purchase attempt",
+        );
+      }
+      return super.delete(props);
+    });
+  }
+
   async transitionPaymentStatus(props: {
     id: string;
     expectedStatus: string;
@@ -370,6 +401,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         );
         if (paid) {
           await this.work.confirmPayment(paid.id);
+          await this.repository.recordPaymentEffects(paid.id, {
+            paymentReceiptPending: true,
+          });
         }
         return paid;
       },
@@ -424,7 +458,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         !order ||
         order.status !== "canceled" ||
         order.paymentFailureCanceledAt ||
-        new Date(order.createdAt) >= props.createdBefore
+        new Date(order.createdAt) >= props.createdBefore ||
+        (await this.purchaseKeyForOrder(props.id))
       ) {
         return undefined;
       }
