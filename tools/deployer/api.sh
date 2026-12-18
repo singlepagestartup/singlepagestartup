@@ -6,6 +6,7 @@ get_environment_type $2
 ./create_inventory.sh
 
 . ./get_env.sh
+if [ "$1" != "down" ]; then load_indexnow_key "$BASH_SOURCE" || exit 1; fi
 . ./ansible_vars.sh
 
 DOMAIN=$(get_env "$BASH_SOURCE" "DOMAIN")
@@ -166,9 +167,22 @@ then
     POSTGRES_PASSWORD=$(get_env "$BASH_SOURCE" "POSTGRES_PASSWORD") \
     POSTGRES_DB="$DATABASE_NAME" DATABASE_USERNAME="$DATABASE_USERNAME" DATABASE_PASSWORD="$DATABASE_PASSWORD" \
         sh ../../apps/db/create_application_role.sh --check-config || exit 1
+    webmaster_settings=(
+        GOOGLE_SEARCH_CONSOLE_TXT_NAME GOOGLE_SEARCH_CONSOLE_TXT_VALUE
+        BING_WEBMASTER_CNAME_NAME BING_WEBMASTER_CNAME_TARGET
+        YANDEX_WEBMASTER_TXT_NAME YANDEX_WEBMASTER_TXT_VALUE
+    )
+    for setting in "${webmaster_settings[@]}"; do
+        value=""
+        if [ "$INDEXNOW_ENABLED" = true ]; then
+            value=$(get_env "$BASH_SOURCE" "$setting") || exit 1
+        fi
+        printf -v "$setting" '%s' "$value"
+    done
     ./domain.sh present $SERVICE_URL $SERVICE_A && \
     ./pull_docker_image.sh "$DOCKER_HUB_URL/$DOCKER_HUB_SERVICE_REPOSITORY" "$ENVIRONMENT_TYPE" && \
     ansible_with_vars ./api/create_api.yaml \
+        INDEXNOW_KEY INDEXNOW_ENABLED "${webmaster_settings[@]}" \
         NOTIFICATION_TELEGRAM_MESSAGES_PER_SECOND NOTIFICATION_TELEGRAM_CHAT_INTERVAL_MS NOTIFICATION_TELEGRAM_GROUP_INTERVAL_MS NOTIFICATION_SES_MESSAGES_PER_SECOND NOTIFICATION_DELIVERY_WAIT_MS \
         SERVICE_NAME PORTAINER_URL PORTAINER_USERNAME PORTAINER_PASSWORD FILE_STORAGE_FOLDER \
         USE_CLOUDFLARE_SSL API_RATE_LIMIT_BURST_PER_ADDRESS API_RATE_LIMIT_MINUTE_PER_ADDRESS API_RATE_LIMIT_BURST_PER_SUBJECT API_RATE_LIMIT_MINUTE_PER_SUBJECT \

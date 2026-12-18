@@ -7,7 +7,8 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { api as pageApi } from "@sps/host/models/page/sdk/server";
-import { proxy } from "./proxy";
+import { config, proxy } from "./proxy";
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 
 jest.mock("@sps/shared-configuration", () => ({
   internationalization: {
@@ -434,4 +435,55 @@ describe("public Markdown at the HTML pathname", () => {
     expect(failed.status).toBe(503);
     expect(await failed.text()).not.toContain("internal error");
   });
+});
+
+describe("IndexNow verification before localization", () => {
+  const original = process.env.INDEXNOW_KEY;
+  afterEach(() => {
+    if (original === undefined) delete process.env.INDEXNOW_KEY;
+    else process.env.INDEXNOW_KEY = original;
+  });
+  const request = (path: string, method = "GET") =>
+    proxy(
+      new NextRequest("https://example.test" + path, {
+        method,
+        headers: { accept: "text/markdown" },
+      }),
+    );
+  it.each(["api-1234", "robots-key", "sitemap-new", "a".repeat(128)])(
+    "serves only the current key %s for GET and HEAD",
+    async (key) => {
+      process.env.INDEXNOW_KEY = key;
+      const path = "/" + key + ".txt";
+      expect(unstable_doesMiddlewareMatch({ config, url: path })).toBe(true);
+      for (const method of ["GET", "HEAD"]) {
+        const response = await request(path, method);
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-type")).toBe(
+          "text/plain; charset=utf-8",
+        );
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(response.headers.has("location")).toBe(false);
+        expect(await response.text()).toBe(method === "GET" ? key : "");
+      }
+    },
+  );
+  it("stops serving the previous key after rotation or removal", async () => {
+    process.env.INDEXNOW_KEY = "first-key";
+    expect(await (await request("/first-key.txt")).text()).toBe("first-key");
+    process.env.INDEXNOW_KEY = "second-key";
+    expect((await request("/first-key.txt")).status).toBe(308);
+    expect(await (await request("/second-key.txt")).text()).toBe("second-key");
+    expect((await request("/second-key.txt", "POST")).status).toBe(308);
+    expect(await (await request("/ru/second-key.txt")).text()).toBe("");
+    delete process.env.INDEXNOW_KEY;
+    expect((await request("/second-key.txt")).status).toBe(308);
+  });
+  it.each(["short", "key_name", "a".repeat(129)])(
+    "never verifies malformed key %s",
+    async (key) => {
+      process.env.INDEXNOW_KEY = key;
+      expect((await request("/" + key + ".txt")).status).toBe(308);
+    },
+  );
 });

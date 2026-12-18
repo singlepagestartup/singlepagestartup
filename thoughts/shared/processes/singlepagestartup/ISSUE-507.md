@@ -1,0 +1,62 @@
+---
+issue_number: 507
+issue_title: "Настроить файл подтверждения IndexNow при создании и деплое проекта"
+repository: singlepagestartup
+created_at: 2026-12-16T00:43:46Z
+last_updated: 2026-12-18
+status: active
+current_phase: complete
+---
+
+# Process Log: ISSUE-507 - IndexNow
+
+## Purpose
+
+Выпустить файл подтверждения и ручную отправку из настроек в общей ветке с #299 и #504.
+
+## Phase Status
+
+- Create: completed
+- Research: completed
+- Plan: completed
+- Implement: completed
+- Current phase: complete
+- Next step: code review / merge
+
+## Phase Notes
+
+### Create
+
+- [#507](https://github.com/singlepagestartup/singlepagestartup/issues/507) описывает проверку файла в Ahrefs. Владелец добавил ручную отправку в SPS.
+
+### Research
+
+- [Результаты](../../research/singlepagestartup/ISSUE-507.md) и [комментарий](https://github.com/singlepagestartup/singlepagestartup/issues/507#issuecomment-7848264224). Сверка нужна после обновления Host, в том числе при переносе статей через seed.
+
+### Plan
+
+- [Согласованный план](../../plans/singlepagestartup/ISSUE-507.md) ограничивает первую версию ручным запуском, проверкой DNS и текущим ответом IndexNow.
+- [Комментарий к плану](https://github.com/singlepagestartup/singlepagestartup/issues/507#issuecomment-7848311354).
+
+### Implement
+
+- [PR #544](https://github.com/singlepagestartup/singlepagestartup/pull/544) объединяет #299, #504 и #507 в ветке `codex/issue-299`. Отдельная ветка для #507 не нужна.
+- [Отчёт о проверке](../../handoffs/singlepagestartup/ISSUE-507-progress.md) фиксирует границы проверки в браузере и условия запуска в production. Доставка в поисковые системы и подтверждение в Ahrefs требуют отдельной рабочей проверки.
+
+## Incident Log
+
+<!-- incident-count: 1 -->
+
+### Incident 1 — Версии Bun
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: API не запустился с системной версией Bun 1.3.6. Библиотека undici вызвала отсутствующий метод.
+- **Root Cause**: В окружении системный Bun имел приоритет над версией проекта.
+- **Fix**: Локальный API и тестовые данные запущены с Bun 1.4.4 из зависимостей проекта.
+- **Preventive Action**: При ручном запуске проверить версию исполняемого файла.
+- **References**: `package.json`, `apps/api/server.ts`.
+
+## Reusable Learnings
+
+При проверке SEO сравнивать канонический URL и видимое содержимое. Порядок прихода частей HTML у одной и той же страницы может различаться.

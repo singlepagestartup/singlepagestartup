@@ -182,6 +182,54 @@ Clearing a pair and synchronizing again removes its Actions variables.
 Neither clearing the settings nor taking Host down removes verification
 records. Review old challenges in Cloudflare when access changes.
 
+## IndexNow in Host settings
+
+SPS can notify [IndexNow](https://www.indexnow.org/documentation) directly.
+The public key proves that you control the site. SPS needs no webmaster API
+credentials or paid subscription. Use **one** sender for the same changes to
+avoid duplicate notifications.
+
+1. For manual submissions from SPS, generate a key once with
+   `openssl rand -hex 16`. If you already use [Ahrefs Site Audit](https://ahrefs.com/index-now),
+   open **Site Audit settings → Crawl settings → IndexNow**, generate or copy
+   the key and use that value instead. Enter the key without the `.txt` suffix.
+2. Set `INDEXNOW_KEY` in `tools/deployer/.env`. A key contains 8–128 ASCII
+   letters, digits or hyphens. To check a file on a preview site, set a
+   different `PREVIEW_INDEXNOW_KEY`. Leave either setting blank to disable
+   its file. The preview site never submits URLs from SPS.
+3. For Actions, sync production with `./github.sh up` and preview with
+   `./github.sh up PREVIEW` from `tools/deployer`. Check the corresponding
+   repository variables and run the matching Ansible deployment. On a
+   manually provisioned project redeploy both API and Host with the new
+   settings. An image update alone keeps the old environment. The API also
+   needs the six DNS fields above to show the verification records.
+4. Replace the domain below and set the shell variable to the same public key.
+   Expect HTTP 200 without redirects, `text/plain; charset=utf-8` and a GET
+   body containing only the key. If using Ahrefs, select **Recheck**.
+
+```bash
+INDEXNOW_KEY=replace-with-your-key
+url="https://example.com/${INDEXNOW_KEY}.txt"
+curl -fsSI "$url"
+curl -fsS "$url" | cmp - <(printf '%s' "$INDEXNOW_KEY")
+```
+
+5. After publishing, or after dump, seed and the Host rollout, open the live
+   article and check that the new text is visible. Go to **Admin → Settings
+   → Search indexing → Check site**. Review the DNS status and key. Search
+   by URL, select up to ten new or updated pages across languages and click
+   **Send to IndexNow**. Open a page link to check its content. A live URL
+   and matching canonical alone cannot prove that the latest edit is visible.
+6. HTTP 200 means IndexNow accepted the request. HTTP 202 means it received
+   the request and is checking the key. Neither response guarantees indexing.
+   For 429 wait before trying again. If there was no response, delivery is
+   uncertain. SPS shows the current response only and never retries on its own.
+
+To rotate or disable the key, replace or clear the setting, sync and redeploy
+both services. Verify that the previous URL no longer returns the old key.
+An empty key skips the public file check. Keep submitting the sitemap in
+the webmaster dashboards as described above.
+
 ## MCP discovery in DNS
 
 Set `HOST_PUBLIC_MCP_URL=https://mcp.example.com/mcp` if this installation

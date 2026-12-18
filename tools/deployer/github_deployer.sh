@@ -6,6 +6,7 @@ get_environment_type "$2"
 ./create_inventory.sh || exit 1
 
 . ./get_env.sh
+if [ "$1" != "down" ]; then load_indexnow_key "$BASH_SOURCE" || exit 1; fi
 . ./github/input.sh
 
 ANSIBLE_HOST=$(get_env "$BASH_SOURCE" "ANSIBLE_HOST")
@@ -277,6 +278,7 @@ VARIABLES=(
     "HOST_SERVICE_NAME $HOST_SERVICE_NAME"
     "HOST_SERVICE_SUBDOMAIN $HOST_SERVICE_SUBDOMAIN"
     "HOST_SERVICE_DOCKER_HUB_REPOSITORY_NAME $HOST_SERVICE_DOCKER_HUB_REPOSITORY_NAME"
+    "INDEXNOW_KEY $INDEXNOW_KEY"
     "HOST_PUBLIC_MCP_URL $HOST_PUBLIC_MCP_URL"
     "MCP_DNSSEC_ENABLED $MCP_DNSSEC_ENABLED"
     "GOOGLE_SEARCH_CONSOLE_TXT_NAME $GOOGLE_SEARCH_CONSOLE_TXT_NAME"
@@ -417,6 +419,7 @@ then
         elif is_webmaster_setting "${i%% *}" ||
             [ "${i%% *}" = "AWS_S3_BUCKET_NAME" ] ||
             [ "${i%% *}" = "AWS_S3_DEV_BUCKET_NAME" ] ||
+            [ "${i%% *}" = "INDEXNOW_KEY" ] ||
             [ "${i%% *}" = "HOST_PUBLIC_MCP_URL" ] ||
             [ "${i%% *}" = "MCP_DNSSEC_ENABLED" ] ||
             [ "${i%% *}" = "MCP_SERVER_NAME" ] ||

@@ -1,6 +1,12 @@
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
-import { DI, RESTController } from "@sps/shared-backend-api";
+import { Handler as Indexing } from "./indexing";
+import { RequestAuthenticatedAdmin } from "@sps/rbac/models/subject/backend/app/middlewares";
+import {
+  DI,
+  RESTController,
+  RequestBodyFitsLimitMiddleware,
+} from "@sps/shared-backend-api";
 import { Table } from "@sps/host/models/page/backend/repository/database";
 import { Context } from "hono";
 import { Service } from "../../service";
@@ -19,7 +25,22 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
   constructor(@inject(DI.IService) service: Service) {
     super(service);
     this.service = service;
+    const authenticatedAdmin = new RequestAuthenticatedAdmin().init({
+      authenticationMe: (props) =>
+        this.service.modules.rbac.subject.authenticationMe(props),
+      isAdmin: (subjectId) =>
+        this.service.modules.rbac.subject.isAdmin(subjectId),
+    });
     this.bindHttpRoutes([
+      {
+        method: "POST",
+        path: "/indexing",
+        middlewares: [
+          authenticatedAdmin,
+          new RequestBodyFitsLimitMiddleware({ maxBytes: 32 * 1024 }).init(),
+        ],
+        handler: (c) => new Indexing(this.service).execute(c),
+      },
       {
         method: "GET",
         path: "/seo",

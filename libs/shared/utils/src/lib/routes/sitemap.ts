@@ -1,3 +1,4 @@
+import { getSeoCanonicalUrl, isSeoIndexablePage } from "./seo";
 import { SEO_SITEMAP_MAX_BYTES, SEO_SITEMAP_MAX_URLS } from "../constants/seo";
 const namespace = "http://www.sitemaps.org/schemas/sitemap/0.9";
 const declaration = '<?xml version="1.0" encoding="UTF-8"?>\n';
@@ -39,4 +40,22 @@ export function sitemapDocuments(urls: string[]): string[] {
 }
 export function sitemapIndex(urls: string[]): string {
   return `${declaration}<sitemapindex xmlns="${namespace}">\n${urls.map((url) => `<sitemap><loc>${escapeSitemapXml(url)}</loc></sitemap>`).join("\n")}\n</sitemapindex>\n`;
+}
+
+/** The XML sitemap and the admin picker use the same localized URLs. */
+export function sitemapUrls(
+  pages: { url: string | string[]; variant?: string }[],
+  languages: string[],
+  origin: string,
+) {
+  const urls = new Set<string>();
+  for (const page of pages) {
+    if (!isSeoIndexablePage(page)) continue;
+    const pathname =
+      typeof page.url === "string" ? page.url : `/${page.url.join("/")}`;
+    for (const language of languages) {
+      urls.add(getSeoCanonicalUrl({ origin, pathname, language }));
+    }
+  }
+  return [...urls].sort();
 }

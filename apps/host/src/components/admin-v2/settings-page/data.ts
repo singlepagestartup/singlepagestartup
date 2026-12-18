@@ -264,3 +264,133 @@ export const recommendations: Record<"ru" | "en", ISetupRecommendation[]> = {
     },
   ],
 };
+
+export const webmasterLinks = [
+  {
+    id: "google",
+    name: "Google Search Console",
+    href: "https://search.google.com/search-console",
+  },
+  {
+    id: "bing",
+    name: "Bing Webmaster Tools",
+    href: "https://www.bing.com/webmasters/",
+  },
+  {
+    id: "yandex",
+    name: "Yandex Webmaster",
+    href: "https://webmaster.yandex.ru/",
+  },
+] as const;
+
+export const indexingCopy = {
+  ru: {
+    title: "Индексация сайта",
+    check: "Проверить сайт",
+    again: "Проверить ещё раз",
+    checking: "Проверяем…",
+    hint: "Проверьте записи DNS и файл ключа IndexNow. Отправить страницы можно после проверки.",
+    accounts:
+      "Здесь видны записи DNS. Права на сайт и статус карты проверьте в каждом кабинете.",
+    sitemap: "Карта сайта",
+    dns: {
+      unconfigured: "DNS не настроен",
+      incomplete: "Указана только часть данных DNS",
+      found: "Запись DNS найдена",
+      missing: "Запись DNS не найдена",
+      unavailable: "Не удалось проверить DNS",
+    },
+    key: {
+      disabled: "Отправка доступна только на рабочем сайте с HTTPS.",
+      unconfigured:
+        "Для отправки задайте INDEXNOW_KEY в настройках деплоя и обновите API и Host.",
+      invalid: "Проверьте формат ключа и совпадение значений в API и Host.",
+      unavailable: "Файл ключа недоступен. Проверьте домен и обновление Host.",
+      verified: "Ключ подтверждён. Выберите новые или изменённые страницы.",
+    },
+    limit: "За раз можно отправить до",
+    urls: "адресов",
+    filter: "Поиск по адресу страницы",
+    find: "Найти",
+    empty: "Страницы не найдены.",
+    prev: "Назад",
+    next: "Далее",
+    of: "из",
+    loading: "Загружаем страницы…",
+    submit: "Отправить в IndexNow",
+    sending: "Проверяем страницы и отправляем…",
+    clear: "Снять выбор",
+    selected: "Выбрано",
+    failed: "Не удалось выполнить проверку. Повторите попытку.",
+    unknown: "Ответ не получен. Результат отправки неизвестен.",
+    accepted:
+      "IndexNow принял запрос. Срок обхода и попадание в поиск зависят от поисковика.",
+    pending:
+      "IndexNow получил запрос и проверяет ключ. Повторная отправка пока не нужна.",
+    rejected: "IndexNow отклонил запрос. Проверьте ключ и адреса.",
+    busy: "Слишком много запросов. Повторите позже.",
+    retry: "Сервис временно недоступен. Повторите позже.",
+    skipped: "Пропущены",
+    reason: {
+      excluded: "адрес отсутствует в списке публичных страниц",
+      unavailable: "нет доступной HTML-страницы без перенаправления",
+      noindex: "индексация запрещена",
+      canonical: "канонический адрес отсутствует или отличается",
+    },
+  },
+  en: {
+    title: "Search indexing",
+    check: "Check site",
+    again: "Check again",
+    checking: "Checking…",
+    hint: "Check DNS records and the IndexNow key file before submitting pages.",
+    accounts:
+      "DNS records show the domain configuration. Check ownership and sitemap processing in each webmaster account.",
+    sitemap: "Sitemap",
+    dns: {
+      unconfigured: "DNS not configured",
+      incomplete: "Incomplete DNS settings",
+      found: "DNS record found",
+      missing: "DNS record missing",
+      unavailable: "DNS check unavailable",
+    },
+    key: {
+      disabled: "Only production sites with HTTPS can submit pages.",
+      unconfigured:
+        "Set INDEXNOW_KEY in deployment settings and redeploy API and Host.",
+      invalid:
+        "Check the key format and make sure API and Host use the same value.",
+      unavailable: "Key file unavailable. Check the domain and Host rollout.",
+      verified: "Key verified. Select new or updated pages.",
+    },
+    limit: "Select up to",
+    urls: "URLs at a time",
+    filter: "Filter URLs",
+    find: "Search",
+    empty: "No pages found.",
+    prev: "Previous",
+    next: "Next",
+    of: "of",
+    loading: "Loading pages…",
+    submit: "Send to IndexNow",
+    sending: "Checking and sending…",
+    clear: "Clear selection",
+    selected: "Selected",
+    failed: "Check failed. Please try again.",
+    unknown: "No response received. The submission outcome is unknown.",
+    accepted:
+      "IndexNow accepted the request. Search engines decide when to crawl and index pages.",
+    pending:
+      "IndexNow received the request and is checking the key. Wait before submitting again.",
+    rejected: "IndexNow rejected the request. Check the key and URLs.",
+    busy: "Too many requests. Try again later.",
+    retry: "Service unavailable. Try again later.",
+    skipped: "Skipped",
+    reason: {
+      excluded: "no longer a public page",
+      unavailable: "no accessible HTML page without redirects",
+      noindex: "indexing disabled",
+      canonical: "missing or different canonical URL",
+    },
+  },
+};

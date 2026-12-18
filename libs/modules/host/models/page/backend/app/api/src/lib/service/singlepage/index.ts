@@ -26,6 +26,7 @@ import type { IPageUrl } from "@sps/host/models/page/sdk/model";
 import { Service as SeoService } from "../startup/seo";
 import { Service as ContentService } from "../startup/content";
 import { getPageContentModules } from "./content/configuration";
+import { Service as IndexingService } from "../startup/indexing";
 import { Service as SearchService } from "../startup/search";
 import type { Repository } from "../../repository";
 
@@ -68,6 +69,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       this.contentService.configureModules(config.mounted, config.registries);
     }
     return this.contentService;
+  }
+
+  get indexing() {
+    return new IndexingService({ urls: () => this.urls() });
   }
 
   get search() {

@@ -173,6 +173,31 @@ read each Page's noindex response. It has no application URL exclusions or
 universal query-parameter cleanup policy. Host serializes the candidates supplied
 by Page API without applying another URL-prefix filter.
 
+## Manual IndexNow notifications
+
+The Admin V2 settings screen calls the Page client SDK. The Page controller
+requires an active administrator for each `POST /api/host/pages/indexing`.
+The Startup service inherits the Singlepage operations below.
+
+- `check` compares the configured Google and Yandex TXT and Bing CNAME
+  challenges with public answers from Google Public DNS. It checks the
+  configured Host key file independently. The API does not receive Cloudflare
+  credentials and cannot establish who owns a webmaster account.
+- `pages` accepts `query` and `offset` and returns at most 50 matches. It
+  derives localized canonical addresses from the same routes as the sitemap
+  and excludes non-document paths.
+- `submit` accepts up to ten selected URLs. The service requires an HTTPS
+  production origin, verifies the live key again and recomputes eligible
+  addresses. It reads each selected document without cookies or redirects.
+  It skips failures, responses over 4 MiB, pages marked noindex and pages
+  without a single matching canonical. A single POST to IndexNow contains
+  the remaining addresses. The result separates skipped URLs from attempted
+  submissions and carries the provider status when available.
+
+The operation modifies no Page data and creates no submission history.
+Neither saving a record nor running seed sends notifications. For setup,
+rotation and operator checks see the [deployment guide](../../../../../tools/deployer/README.md#indexnow-in-host-settings).
+
 ## Public document content
 
 `GET /api/host/pages/content?url=…` reads the saved Page and walks the content

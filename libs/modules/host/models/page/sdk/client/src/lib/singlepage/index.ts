@@ -5,6 +5,10 @@ import {
   clientHost,
   query,
   options,
+  type IIndexingCheck,
+  type IIndexingPages,
+  type IIndexingRequest,
+  type IIndexingSubmission,
   type IPageSeoResult,
   type ISeoPreviewProps,
   type IResolvedPage,
@@ -22,7 +26,8 @@ import {
   STALE_TIME,
   transformResponseItem,
 } from "@sps/shared-utils";
-import { useQuery } from "@tanstack/react-query";
+import { authorization } from "@sps/shared-frontend-client-utils";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import QueryString from "qs";
 import { globalActionsStore } from "@sps/shared-frontend-client-store";
 import { createId } from "@paralleldrive/cuid2";
@@ -52,6 +57,20 @@ export type IResult = {
   IUrlSegmentValueProps: string | null;
   IFindByUrlProps: IResolvedPage;
 };
+
+async function indexing<T>(input: IIndexingRequest): Promise<T> {
+  const headers = new Headers(authorization.headers());
+  headers.set("Content-Type", "application/json");
+  const res = await fetch(`${clientHost}${route}/indexing`, {
+    method: "POST",
+    headers,
+    credentials: "omit",
+    body: JSON.stringify(input),
+    cache: "no-store",
+  });
+  const result = await responsePipe<{ data: T }>({ res });
+  return transformResponseItem<T>(result);
+}
 
 export const api = {
   ...factory<IModel>({
@@ -193,6 +212,30 @@ export const api = {
       staleTime: STALE_TIME,
     });
   },
+  checkIndexing: () =>
+    useMutation({
+      mutationKey: [`${route}/indexing`, "check"],
+      mutationFn: () => indexing<IIndexingCheck>({ action: "check" }),
+      gcTime: 0,
+      retry: false,
+    }),
+  indexingPages: (query: string, offset: number) =>
+    useQuery({
+      queryKey: [`${route}/indexing`, "pages", query, offset],
+      queryFn: () =>
+        indexing<IIndexingPages>({ action: "pages", query, offset }),
+      retry: false,
+      gcTime: 0,
+      refetchOnWindowFocus: false,
+    }),
+  submitIndexing: () =>
+    useMutation({
+      mutationKey: [`${route}/indexing`, "submit"],
+      mutationFn: (urls: string[]) =>
+        indexing<IIndexingSubmission>({ action: "submit", urls }),
+      gcTime: 0,
+      retry: false,
+    }),
   previewSeo: (props: ISeoPreviewProps) =>
     useQuery<IPageSeoResult>({
       queryKey: ["host.pages.seo-preview", props],

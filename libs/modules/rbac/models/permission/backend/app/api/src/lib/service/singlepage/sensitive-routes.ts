@@ -121,6 +121,10 @@ export const controllerGuardedRoutes: IRouteRule[] = [
     methods: ["GET", "PATCH"],
   },
   {
+    regexPath: /^\/api\/host\/pages\/indexing\/?$/,
+    methods: ["POST"],
+  },
+  {
     regexPath: /^\/api\/rbac\/subjects\/host-cache\/revalidate\/?$/,
     methods: ["POST"],
   },

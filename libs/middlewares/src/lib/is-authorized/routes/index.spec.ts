@@ -430,3 +430,11 @@ it("opens only the exact anonymous Page content read", () => {
   );
   expect(matcher.matches("/api/host/metadata/content", "GET")).toBe(false);
 });
+
+it("delegates only the exact indexing POST to the Page admin guard", () => {
+  const matcher = createAllowedRoutesMatcher();
+  const path = "/api/host/pages/indexing";
+  expect(matcher.matches(path, "POST")).toBe(true);
+  expect(matcher.matches(path, "GET")).toBe(false);
+  expect(matcher.matches(path + "/submit", "POST")).toBe(false);
+});

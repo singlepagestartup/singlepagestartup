@@ -5,6 +5,7 @@ import {
   AI_CATALOG_PATH,
   API_CATALOG_LINK,
   API_CATALOG_PATH,
+  INDEXNOW_KEY_PATTERN,
   isHostDocumentPath,
   MCP_SERVER_CARD_PATH,
   NEXT_PUBLIC_HOST_SERVICE_URL,
@@ -77,6 +78,22 @@ function acceptsMarkdown(accept: string | null) {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const key = process.env.INDEXNOW_KEY;
+  if (
+    (request.method === "GET" || request.method === "HEAD") &&
+    key &&
+    INDEXNOW_KEY_PATTERN.test(key) &&
+    pathname === `/${key}.txt`
+  ) {
+    return new NextResponse(request.method === "HEAD" ? null : key, {
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Robots-Tag": "noindex",
+      },
+    });
+  }
+
   if (pathname === AGENT_SEARCH_PATH) {
     const { search } = await import("./app/.well-known/search");
     return search(request);
@@ -154,6 +171,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    // Keys may start with a normally excluded prefix, e.g. "api".
+    "/:key([A-Za-z0-9-]{8,128}).txt",
     "/((?!_next|images|_next/static|_next/image|sitemap|robots|api|favicon|healthz|google[a-zA-Z0-9]+\\.html).*)",
   ],
 };

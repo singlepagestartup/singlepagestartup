@@ -39,3 +39,4 @@ export interface IPageUrl {
 export * from "./seo";
 export * from "./content";
 export * from "./search";
+export * from "./indexing";
