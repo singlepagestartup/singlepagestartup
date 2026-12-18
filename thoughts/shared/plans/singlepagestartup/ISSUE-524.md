@@ -84,7 +84,7 @@ status: implemented
 #### Automated Verification
 
 - [x] Пройти затронутые наборы Jest, проверить типы, формат и границы зависимостей, сравнить ошибки с исходным состоянием.
-- [ ] Сверить [CodeQL в PR](https://github.com/singlepagestartup/singlepagestartup/pull/533/checks) и состояние предупреждения № 88 без подавления.
+- [x] Сверить [CodeQL в PR](https://github.com/singlepagestartup/singlepagestartup/pull/533/checks) и состояние предупреждения № 88 без подавления.
 
 #### Manual Verification
 

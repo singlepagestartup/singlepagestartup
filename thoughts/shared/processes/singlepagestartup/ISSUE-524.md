@@ -3,7 +3,7 @@ issue_number: 524
 issue_title: "RBAC: убрать refresh-токены из Web Storage и сохранить доступ к существующим аккаунтам"
 repository: singlepagestartup
 created_at: 2026-12-18T01:23:56Z
-last_updated: 2026-12-18T07:26:28Z
+last_updated: 2026-12-18T07:30:46Z
 status: active
 current_phase: complete
 ---
@@ -53,7 +53,7 @@ current_phase: complete
 
 ## Incident Log
 
-<!-- incident-count: 9 -->
+<!-- incident-count: 10 -->
 
 ### Incident 1 — Запуск Jest с зависимостями ESM
 
@@ -138,6 +138,15 @@ current_phase: complete
 - **Root Cause**: Проверка ожидает только idempotencyKey. Сервис также передаёт maxNetworkRetries со значением 0.
 - **Fix**: На исходных файлах 1d35c45 повторён тот же результат. Платёжный код и ожидания оставлены без изменений.
 - **Reusable Pattern**: Сравнить аргументы вызова на исходной и итоговой ревизиях до изменения проверок.
+
+### Incident 10 — Проверка адреса в тесте SDK
+
+- **Occurrences**: 1
+- **Stage**: Phase 3
+- **Symptom**: CodeQL обнаружил неэкранированные точки в проверке адреса тестового API. Исходная запись секрета из предупреждения № 88 в отчёте PR отсутствовала.
+- **Root Cause**: Регулярное выражение для имени хоста допускало произвольный символ на месте точки.
+- **Fix**: В тесте сравнивается точный origin разобранного URL. Рабочий код не затронут.
+- **Reusable Pattern**: Сравнивать origin в тестах через URL. При проверке GitHub смотреть итоговую проверку CodeQL и аннотации вместе со статусом задачи анализа.
 
 ## Reusable Learnings
 

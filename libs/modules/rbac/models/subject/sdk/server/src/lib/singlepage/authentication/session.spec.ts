@@ -23,7 +23,7 @@ it("keeps a legacy JSON pair out of the browser and sends no refresh body", asyn
   });
   expect(result).toEqual({ jwt: "access" });
   const [url, request] = fetchRequest.mock.calls[0];
-  expect(url).toMatch(/^https:\/\/api.example.org\//);
+  expect(new URL(String(url)).origin).toBe("https://api.example.org");
   expect(request?.credentials).toBe("include");
   expect(request?.body).toBeUndefined();
   expect(new Headers(request?.headers).get("X-SPS-Session")).toBe(
