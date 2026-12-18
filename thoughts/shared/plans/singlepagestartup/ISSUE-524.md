@@ -3,7 +3,7 @@ date: 2026-12-18
 issue_number: 524
 repository: singlepagestartup
 topic: "RBAC: убрать refresh-токены из Web Storage и сохранить доступ к существующим аккаунтам"
-status: in_progress
+status: implemented
 ---
 
 # #524. Продление браузерной сессии RBAC
@@ -83,8 +83,8 @@ status: in_progress
 
 #### Automated Verification
 
-- [ ] Пройти затронутые наборы Jest, проверить типы, формат и границы зависимостей, сравнить ошибки с исходным состоянием.
-- [ ] Проверить CodeQL в PR и состояние предупреждения № 88 без подавления.
+- [x] Пройти затронутые наборы Jest, проверить типы, формат и границы зависимостей, сравнить ошибки с исходным состоянием.
+- [ ] Сверить [CodeQL в PR](https://github.com/singlepagestartup/singlepagestartup/pull/533/checks) и состояние предупреждения № 88 без подавления.
 
 #### Manual Verification
 
