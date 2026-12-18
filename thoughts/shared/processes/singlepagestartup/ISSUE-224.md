@@ -3,9 +3,9 @@ issue_number: 224
 issue_title: "Prevent server API function objects from crossing shared Server/Client component boundaries"
 repository: singlepagestartup
 created_at: 2026-08-03T21:21:37Z
-last_updated: 2026-12-12T09:06:26Z
-status: active
-current_phase: plan
+last_updated: 2026-12-18T01:02:12Z
+status: closed
+current_phase: complete
 ---
 
 # Process Log: ISSUE-224 - Prevent server API function objects from crossing shared Server/Client component boundaries
@@ -18,10 +18,10 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 
 - Create: completed
 - Research: completed
-- Plan: in_progress
+- Plan: completed
 - Implement: not_started
-- Current phase: plan
-- Next step: Recheck the shared dispatchers against the current Server and Client component boundaries and plan a serialization regression test.
+- Current phase: complete
+- Next step: Reopen #224 if the failure returns or a concrete Host route reproduces it. Capture the route, build, variant and first failing client boundary before revisiting scope.
 
 ## Phase Notes
 
@@ -39,21 +39,21 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 
 ### Plan
 
-- Summary:
-- Outputs:
-- Notes:
+- Summary: At `c589989d2e`, isolated production Flight renders reproduced the SDK transfer in 13 shared dispatchers and a separate Order render callback failure. The three approved phases cover a built Host regression, explicit inputs at the shared boundaries, and compatibility checks for both admins, generators and Startup overrides.
+- Outputs: [Plan](../../plans/singlepagestartup/ISSUE-224.md), [updated research](../../research/singlepagestartup/ISSUE-224.md#planning-verification-2026-12-18) and [full plan on GitHub](https://github.com/singlepagestartup/singlepagestartup/issues/224#issuecomment-7825839593).
+- Notes: Resumed at the existing `Plan in Progress` gate after [PR #243](https://github.com/singlepagestartup/singlepagestartup/pull/243). The original production URL is unknown. All 104 selected frontend and Host tests and 294 generator tests passed. No implementation or built Host browser test ran during planning.
 
 ### Implement
 
-- Summary:
-- Outputs:
-- Notes:
+- Implementation deferred on 2026-12-18. The August URL remains unknown. Isolated checks distinguished SDK serialization from ordinary server callback failures. Restricting props to shared base fields also broke two working views.
+- [Decision and reproduction notes](../../research/singlepagestartup/ISSUE-224.md#decision-on-2026-12-18) and [archived plan](../../plans/singlepagestartup/ISSUE-224.md).
+- No implementation, release or downstream migration. No framework change is queued.
 
 ## Incident Log
 
 > Record only substantive incidents: debugging sessions, wrong assumptions, tool friction, helper failures, workflow gaps, or repeated recoveries.
 
-<!-- incident-count: 3 -->
+<!-- incident-count: 6 -->
 
 ### Incident 1 — Project item was not immediately visible to the status helper
 
@@ -85,10 +85,39 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 - **Preventive Action**: In worktree sessions, avoid `[ -f ] &&`, `{ }` groups, and `| cat` after `git` commands; issue one plain command per file group.
 - **References**: This session's Bash calls for `libs/modules/blog/models/article/...` and `libs/shared/frontend/components/**/*.spec.*` listings.
 
+### Incident 4 — The September baseline predates the current Host and readers
+
+- **Phase**: Plan
+- **Occurrences**: 1
+- **Symptom**: The old catch-all route no longer exists. The old account of SDK props arriving at the record view and the test inventory no longer matches main.
+- **Root Cause**: Routing, props mode and reader cleanup changed after `29370bcbf8`. The client branch still receives the full object before cleanup.
+- **Fix**: Verified current imports and both render modes. Recorded the Flight results and current references above the historical study.
+- **Preventive Action**: Test the first client element and the final view independently. Trace each caller to its client boundary.
+- **References**: [December verification](../../research/singlepagestartup/ISSUE-224.md#planning-verification-2026-12-18), `libs/shared/frontend/components/src/lib/singlepage/default/index.tsx:39-60`.
+
+### Incident 5 — Jest and standalone TypeScript report different baselines
+
+- **Phase**: Plan
+- **Occurrences**: 1
+- **Symptom**: Direct Jest without VM modules could not load `path-to-regexp` in five suites. All 25 shared suites passed with the workspace flags. Standalone TypeScript still reported TS2322 and TS2352.
+- **Root Cause**: The Nx target enables VM modules and the Jest preset disables diagnostics. One test error handler returns a stream. Another casts an incomplete mock to a query result.
+- **Fix**: Used Node 24.22.3 and `node --experimental-vm-modules node_modules/jest/bin/jest.js --config libs/shared/frontend/components/jest.config.ts --runInBand`. Recorded both outstanding test diagnostics in the plan.
+- **Preventive Action**: Use Nx or its exact Jest flags and compare type checks separately.
+- **References**: `nx.json:69-83`, `jest.client-preset.js:11`, `default/loading.spec.tsx:47`, `find-by-id/index.spec.tsx:26` in the shared readers.
+
+### Incident 6 — Comment preparation and GitHub preflight
+
+- **Phase**: Plan
+- **Occurrences**: 1
+- **Symptom**: A GitHub preflight timed out. A temporary-file cleanup command was blocked and the first inline comment builder stopped at a closing parenthesis.
+- **Root Cause**: A transient TLS timeout affected the preflight. The shell rejected forced removal and parsed an embedded heredoc inside command substitution incorrectly.
+- **Fix**: Retried preflight, checked existing comments, built the body in a shell function and piped it to the canonical helper. Verified the returned comment URL and complete body.
+- **Preventive Action**: Use the helper's stdin mode and verify the last comment before retrying a post.
+- **References**: `.claude/helpers/gh_issue_comment.sh`, `.claude/helpers/gh_retry.sh`.
+
 ## Reusable Learnings
 
 - Next.js serialization errors that expose the full generated server API method set can be mapped safely to `libs/shared/frontend/server/api/src/lib/factory/index.ts` without retaining request data.
 - A successful Project item add can precede lookup visibility by a few seconds; a bounded helper retry preserves workflow correctness without duplicate creation.
-- Whether a shared dispatcher's `{...props}` spread crosses an RSC boundary depends on the importing module, not on the dispatcher file: adapters imported from a `"use client"` file (all 61 admin-v2 overview table wrappers) are client-bundled end to end, while adapters reached from a Server Component must serialize every prop. When auditing boundary bugs, classify each call site by its nearest `"use client"` ancestor first.
-- `grep -L '"use client"' $(grep -rl 'isServer={false}' ...)` is a cheap first filter for boundary audits; in this repository it yields 113 files, of which only four render `find` variants and only two of those have static callers (both `"use client"`).
-- `.agents/contracts/engineering/knowledge-first.md:40` links to `process-artifact-contract.md`; the actual file is `.agents/contracts/engineering/process-artifact.md`.
+- Follow the imports to the first client component and check which props React must serialize there. A client parent can display server-rendered children. A client reader cannot invoke an ordinary render function created on the server.
+- Keep a working variant with extra fields in the regression checks. An absent slug can hide an article without any serializer error.

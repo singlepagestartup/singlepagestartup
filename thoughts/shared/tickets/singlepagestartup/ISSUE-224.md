@@ -1,7 +1,7 @@
 ---
 repository: singlepagestartup
 issue_number: 224
-status: Research Needed
+status: closed
 created: 2026-08-04
 ---
 
@@ -11,7 +11,7 @@ created: 2026-08-04
 
 **URL**: https://github.com/singlepagestartup/singlepagestartup/issues/224
 **Issue**: #224
-**Status**: Research Needed
+**Status**: Closed as not planned on 2026-12-18
 **Created**: 2026-08-04
 **Priority**: medium
 **Size**: medium
@@ -19,7 +19,11 @@ created: 2026-08-04
 
 ---
 
-## Problem to Solve
+## Decision on 2026-12-18
+
+Implementation is deferred. The serializer failure reproduced in isolation, but the August logs do not identify the affected route. Reopen [#224](https://github.com/singlepagestartup/singlepagestartup/issues/224) if the error recurs or a failing Host route becomes reproducible. The [research and decision](../../research/singlepagestartup/ISSUE-224.md#decision-on-2026-12-18) explain which variant inputs must survive. The [original plan](../../plans/singlepagestartup/ISSUE-224.md) is archived.
+
+## Original problem report
 
 Production host renders intermittently fail React Server Component serialization because shared frontend dispatchers spread their full framework props into a selected Client Component. Those props include the generated `serverApi` object, whose methods are functions and therefore cannot cross the Server-to-Client boundary.
 
@@ -33,6 +37,6 @@ Production host renders intermittently fail React Server Component serialization
 - All 13 Swarm services were healthy at audit time; no failed/rejected tasks, crash loop, or failed health check explains the event.
 - Exact triggering page/variant is not present in host or Traefik logs, but ownership and the shared code defect are established by the serialized function fingerprint and the common dispatcher pattern.
 
-## Implementation Notes
+## Original implementation notes
 
 Replace full-prop spreads at shared Server-to-Client dispatch points with explicit client-safe props, ensuring `serverApi` and other server-only/function-bearing values never reach Client Component props. Cover all shared wrappers using the same `const Comp = props.isServer ? Server : Client` plus `<Comp {...props} api={api} />` pattern, with focused React Server Component regression tests.

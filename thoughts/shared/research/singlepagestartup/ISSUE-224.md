@@ -1,5 +1,6 @@
 ---
 date: 2026-09-18T02:22:41+03:00
+issue_number: 224
 researcher: flakecode
 git_commit: 29370bcbf85b195fbd1c2422707141135184d6e0
 branch: worktree-issues-2026-09-18
@@ -7,8 +8,8 @@ repository: singlepagestartup
 topic: "Prevent server API function objects from crossing shared Server/Client component boundaries"
 tags: [research, codebase, shared-frontend-components, server-api, client-api, rsc-boundary, admin-v2, host]
 status: complete
-last_updated: 2026-09-18
-last_updated_by: flakecode
+last_updated: 2026-12-18
+last_updated_by: rogwild
 ---
 
 # Research: Prevent server API function objects from crossing shared Server/Client component boundaries
@@ -19,11 +20,99 @@ last_updated_by: flakecode
 **Branch**: worktree-issues-2026-09-18
 **Repository**: singlepagestartup
 
+## Decision on 2026-12-18
+
+Close [#224](https://github.com/singlepagestartup/singlepagestartup/issues/224) as **not planned**. The production React serializer rejected the server SDK in isolation. The August logs do not identify the route, and the investigation found no current user journey that reliably triggers the incident. The [three-phase plan](../../plans/singlepagestartup/ISSUE-224.md) is archived. No framework code changed.
+
+Reopen if the error returns or a failing route becomes reproducible. Record the build, sanitized route, selected variant, initial load or client navigation, and the names of rejected props. Keep credentials, headers and request bodies out of the report. Reproduce the route on a built Host, locate the first client element that receives the invalid value, and test the smallest correction there. Verify the visible result and a Startup override with an additional required field.
+
+### What a narrow fix would achieve
+
+In [shared find](../../../../libs/shared/frontend/components/src/lib/singlepage/find/index.tsx#L31), selecting `api={clientApi}` leaves `serverApi` in `{...props}`. Omitting the server binding removed the SDK serialization error in the probe. A separate in-memory version of `find` selected each reader's inputs explicitly. The client branch accepted a registered client SDK export, then failed again when given a server-created `children` callback. These are independent failure modes.
+
+The discussion considered grouping variant inputs under `viewProps` and removing SDK keys with destructuring. Neither technique makes a nested function serializable. No new wrapper API, global field list or mass regeneration is planned. Keep variant extensions available within one runtime. At the actual client boundary, the owning variant selects public values and rendered JSX according to the [frontend contract](../../../../.agents/contracts/engineering/frontend-components.md#explicit-props-at-the-client-boundary).
+
+### How often variants depend on forwarded inputs
+
+At `c589989d2e`, a TypeScript scan compared each module adapter's public `IComponentProps` with its corresponding shared interface. It counted additional field names read or destructured in the adjacent `Component.tsx` or `ClientComponent.tsx`, including fields passed on to another view. It also checked whether the same JSX element that received `serverApi` spread `props`.
+
+| Adapter group                         | Files | Spread props | Declare extra fields | Read extra fields below |
+| ------------------------------------- | ----: | -----------: | -------------------: | ----------------------: |
+| All matching module `index.tsx` files | 1,965 |        1,964 |                  248 |                     242 |
+| `default` and `subject-default`       |   405 |          405 |                  127 |                     124 |
+| Both admin form families              |   321 |          321 |                  116 |                     116 |
+
+The last two rows are subsets of the first. The 124 record adapters use 158 distinct extra field names. These static counts describe checked-in code. They cannot establish production traffic, failing routes or the fields used by other projects. The two Social client files counted separately below are outside this scan.
+
+### Blog Widget and children
+
+1. [Host](../../../../libs/modules/host/relations/widgets-to-external-widgets/frontend/component/src/lib/singlepage/default/blog/Component.tsx#L41) supplies the saved Blog Widget, `articleSlug`, `renderAuthor` and `renderContent`. The [shared default reader](../../../../libs/shared/frontend/components/src/lib/singlepage/default/index.tsx#L39) removes its internal bindings in `dataSource="props"` mode and keeps the variant inputs.
+2. The [widget](../../../../libs/modules/blog/models/widget/frontend/component/src/lib/singlepage/article/overview/default/Component.tsx#L15) renders supplied JSX children when present. Otherwise [Content](../../../../libs/modules/blog/models/widget/frontend/component/src/lib/singlepage/article/overview/default/Content.tsx#L112) looks up the slug. The server `find` reader calls its function child with loaded data. That callback invokes `renderAuthor` and `renderContent` for the article.
+3. [Article overview](../../../../libs/modules/blog/models/article/frontend/component/src/lib/singlepage/overview-default/Component.tsx#L56) gives its client component the resulting JSX as `author` and `publicContent`. The client-paginated [article feed](../../../../libs/modules/blog/models/widget/frontend/component/src/lib/singlepage/article-feed-default/client.tsx#L78) can instead obtain `renderAuthor` from the client composition provider.
+
+The in-memory Flight check used the current Host Blog composition, widget and article views with test records, controlled module references and stand-ins for related lookups. The stream contained the article title, author and content. Supplying JSX children skipped the article lookup. Passing either ordinary server callback directly to a client view raised a serialization error.
+
+### What a global field list loses
+
+In two isolated comparisons the same input was rendered first with the variant's fields and then with only the nine shared record fields. The Blog Widget found the article and rendered its content in the first run. Without `articleSlug`, `Content` returned `null`. The [Ecommerce Attribute](../../../../libs/modules/ecommerce/models/attribute/frontend/component/src/lib/singlepage/default/Component.tsx#L6) server path displayed `12,35` for the test value `12.3456` with `field="number"` and `maximumFractionDigits={2}`. Restricting the input dropped those fields and the view showed `—`. Both examples illustrate regressions a blanket restriction could introduce. Neither identifies the August route.
+
+## Planning verification 2026-12-18
+
+**Baseline** — `main` at `c589989d2e48756d23c6eb5ebcaf0ab01320ae02`. The September report below describes `29370bcbf8`. This section supersedes its dispatcher locations, Host routing, adapter counts and test inventory.
+
+**The failure still reproduces.** A Server Component selecting the client reader for Blog Article `find` causes React Flight to reject the nine methods on `serverApi` before the reader runs. The adapter supplies both SDKs (`libs/modules/blog/models/article/frontend/component/src/lib/singlepage/find/index.tsx:9-17`). Choosing the client SDK for `api` leaves the original `serverApi` on the spread object (`libs/shared/frontend/components/src/lib/singlepage/find/index.tsx:31-39`). The nine methods match `libs/shared/frontend/server/api/src/lib/factory/index.ts:48-195`.
+
+The [issue](https://github.com/singlepagestartup/singlepagestartup/issues/224) records 36 log lines in three bursts on August 3, 2026. A single render can report several function errors. Neither the number of failed requests nor their URLs can be inferred from those lines.
+
+### What the runtime check established
+
+The local probe used Node 24.22.3 with `NODE_ENV=production`, `--conditions=react-server` and Next 16.4.6's bundled `react-server-dom-webpack/server.node` renderer. It transpiled the current entrypoints in memory, narrowed unrelated registry entries and registered client references. The Blog check used the existing local Host client-reference manifest for the SDK, reader and error boundary. Transport and model configuration were stand-ins. It consumed the Flight stream and captured serializer errors. No Host server, browser, production data or live API was involved.
+
+| Input                                                                                                                            | Observed outcome                                                                                                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public Blog Article entry, `find`, client mode from the server, no render callback                                               | Nine serialization errors and an error record in the stream before any request.                                                                                                                                                 |
+| Same entry with server mode and a server render callback                                                                         | One SDK read. The returned record reached the stream without errors.                                                                                                                                                            |
+| Same entry with parent data and `dataSource="props"`                                                                             | The supplied result rendered without another read.                                                                                                                                                                              |
+| Client reader with only public scalar inputs and a registered client SDK export                                                  | No serialization error. Adding an ordinary server render callback caused a separate error.                                                                                                                                      |
+| Article adapter with a registered client export for the result renderer                                                          | The same nine errors occurred. Removing the server binding in the control preserved the client renderer reference and cleared the errors.                                                                                       |
+| Each of the 13 shared entrypoints in the ordinary client branch, using the generated server API and controlled client references | All 13 exposed the server method set. Omitting the server binding cleared that error. Supplying an ordinary function as the view then failed independently. This isolates prop transport, without mounting each interactive UI. |
+
+There is a concrete second example. A server render of the registered Order variant `orders-to-products-quantity-default` with an already loaded Order enters the `default` props path. Its view creates a callback and requests client `find` on OrdersToProducts. An isolated render through the two public registries rejected both the relation SDK methods and the callback. That SDK adds `total` to the nine base methods. No normal Host invocation of this variant was established, so this example does not identify the August page.
+
+- `libs/modules/ecommerce/models/order/frontend/component/src/lib/singlepage/variants.ts:27` and `orders-to-products/quantity/default/Component.tsx:14-50` select the relation reader and render its results.
+- `libs/modules/ecommerce/relations/orders-to-products/frontend/component/src/lib/singlepage/find/index.tsx:9-17` supplies both SDKs. The relation's `sdk/server/src/lib/singlepage/index.ts:22-29` includes the extra operation.
+
+### Where the boundary is today
+
+All paths in the table are relative to `libs/shared/frontend/components/src/lib/singlepage/`. Line numbers identify the full spread into the selected reader.
+
+| Family         | Current `index.tsx` locations                                                                       | Additional behavior                                                                                                                                                                                                                              |
+| -------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Public readers | `find:39`, `default:60`, `subject-default:60`                                                       | `find:25-29` invokes the parent-data callback locally. Both record readers skip the Provider and remove bindings in props mode at lines 39–50. Their SDK paths now remove bindings before the child view, after the earlier dispatcher boundary. |
+| Legacy admin   | `admin/{form,select-input,table-row}:32`, `admin/table:37`                                          | Line 36 also passes the full object to the client table controller, including in server mode.                                                                                                                                                    |
+| Admin V2       | `admin-v2/{card,select-input,sidebar-item}:32`, `admin-v2/{form,table-row}:42`, `admin-v2/table:49` | Line 48 also forwards the object to the controller. Lines 41–46 take a separate relation path with client hooks. Host constructs its endpoint and edit callbacks in `apps/host/src/components/admin-v2/relations/ClientComponent.tsx:278-345`.   |
+
+The public route starts with server `document` (`apps/host/app/[language]/[[...url]]/page.tsx:31-44`). The saved Page and the sampled RBAC Widget consume loaded data in props mode (`libs/modules/host/models/page/frontend/component/src/lib/singlepage/document/Component.tsx:14-21`, `libs/modules/host/relations/widgets-to-external-widgets/frontend/component/src/lib/singlepage/default/rbac/Component.tsx:31-61`).
+
+Admin V2 now has its own route (`apps/host/app/[language]/admin/[[...url]]/page.tsx:16-21`). Its first client element receives URL, language and class name (`apps/host/src/components/admin-v2/index.tsx:4-11`). Authentication, role reads and the admin UI run underneath `apps/host/src/components/admin-v2/ClientComponent.tsx:1-80`. A call with `isServer={false}` inside this client tree needs no second Flight transfer. The examined Host routes did not establish a current production trigger.
+
+### Framework and test coverage
+
+- `rg -l 'serverApi=\{serverApi\}' libs/modules --glob 'index.tsx' | wc -l` returns 1,965 files. Two Social relation table `ClientComponent.tsx` files also bind the SDK. These 1,967 files count consumers. Reachability depends on the caller. The model and relation templates under `tools/plugins/sps-generator-plugin/src/coder/root/libs/modules/[module]/` contain 21 such bindings. The model `admin-v2-table-row/index.tsx.template:1-7` supplies only the view and public props. The relation template and checked-in Article adapter also supply the SDKs and Provider.
+- `find-by-id/index.tsx:16-40` selects explicit branch inputs. Broadcast Channel binds the SDK inside its own `find-by-id/client.tsx:1-11` and `server.tsx:1-11`. The shared `reader/index.tsx:11-24` owns the Provider and fallback. `store-management-table/server.tsx:5-10` resolves the server callback before the client view.
+- Variant inputs extend the base contract. Examples include the Article author JSX slot, CRM controlled forms and Social relation defaults. The effective Article registry and props union preserve Startup precedence (`libs/modules/blog/models/article/frontend/component/src/lib/variants.ts:1-7`, `interface.ts:6-11`). The [frontend contract](../../../../.agents/contracts/engineering/frontend-components.md#explicit-props-at-the-client-boundary) distinguishes rendered JSX from ordinary callbacks.
+- **104 baseline tests passed** across 25 shared component suites (87), the localized Host route (9), Page document (4) and CRM request fields (4). The shared specs include `default/index.spec.tsx:52-175`, `default/loading.spec.tsx:11-57`, `subject-default/index.spec.tsx:30-108` and `find-by-id/index.spec.tsx:85-114`. They exercise DOM rendering, streamed HTML or returned elements. None runs the production Flight transfer. The existing browser test launches development Next (`tools/testing/wallet-deposit-servers.ts:109-130`).
+- The generator's 22 suites passed all 294 tests. The standalone shared type check reported two existing test diagnostics at `default/loading.spec.tsx:47` (TS2322) and `find-by-id/index.spec.tsx:26` (TS2352). Jest disables TypeScript diagnostics in `jest.client-preset.js:11`.
+
+## September 2026 baseline
+
+The remaining sections describe the original study at `29370bcbf8`, including its open questions and historical file paths.
+
 ## Research Question
 
 Issue #224 reports an intermittent production React Server Component (RSC) serialization failure in `host_host` whose safe fingerprint is an object with exactly the nine methods produced by the shared server API factory (`findById`, `find`, `count`, `update`, `create`, `findOrCreate`, `delete`, `bulkCreate`, `bulkUpdate`). The issue attributes it to shared frontend dispatchers that keep both `clientApi` and `serverApi` on `props`, pick `Client` when `isServer` is falsy, and then render `<Comp {...props} api={api} />`.
 
-This document records how the live codebase behaves today:
+The original study covered these questions at `29370bcbf8`.
 
 - how each shared dispatcher chooses `Server` versus `Client` and exactly which props reach the `Client` branch;
 - where `"use client"` / `"use server"` directives sit in those component folders;
