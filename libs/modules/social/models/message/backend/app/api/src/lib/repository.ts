@@ -1,6 +1,9 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { DatabaseRepository } from "@sps/shared-backend-api";
+import {
+  DatabaseRepository,
+  trackRepositoryRead,
+} from "@sps/shared-backend-api";
 import { Table } from "@sps/social/models/message/backend/repository/database";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -10,6 +13,9 @@ type Message = typeof Table.$inferSelect;
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
   async lockMetadata(id: string) {
+    await trackRepositoryRead(Table, this.db, {
+      and: [{ column: "id", method: "eq", value: id }],
+    });
     const [message] = await this.db
       .select({ metadata: Table.metadata })
       .from(Table)
