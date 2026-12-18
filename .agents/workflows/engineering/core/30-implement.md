@@ -346,11 +346,10 @@ The progress file is deleted because its operational tracking content is already
 
 ## Studio before libs
 
-Implement in `libs/modules` only what has already been judged in
-Storybook. A block that has no Studio projection gets one first, because
-separating a design mistake from a data mistake in the running stack is
-what this order exists to avoid:
-`.agents/workflows/design-to-implementation.md`.
+For a product surface, verify the isolated and composed stories before
+transferring their reviewed component boundaries into `libs/modules`.
+Follow the [design-to-implementation workflow](../../design-to-implementation.md)
+for Studio evidence and production verification.
 
 ## Final editorial pass
 

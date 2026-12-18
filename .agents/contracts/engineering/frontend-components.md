@@ -5,6 +5,9 @@ its client/server composition. It governs model and relation variants under
 `libs/modules` and their composition in Host. Public type, variant, registration
 and naming rules also apply to presentation variants in `apps/studio/modules`;
 Studio remains independent of production SDKs and database loading.
+For product surfaces, follow the [design-to-implementation workflow](../../workflows/design-to-implementation.md)
+for ownership mapping and verification of the composed Storybook DOM before
+production transfer.
 
 ## Admin V2 relation tables
 

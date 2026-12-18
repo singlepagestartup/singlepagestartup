@@ -5,59 +5,74 @@ description: The build order from an approved product page to a working module, 
 
 # From a designed page to a working module
 
-Pre-development ends with an approved product and its website specification.
-Engineering does not implement that page directly in `libs/modules`. Work
-passes through three places in a fixed order, and each one answers a different
-question.
+Product surfaces move from an approved Workspace design to a working
+Storybook composition. Implement the surface in `libs/modules` only after
+approval in Storybook.
+Reviewing the composition with fixtures lets the team correct component
+ownership, layout, and interaction before debugging SDK reads, session scope,
+and persisted state.
 
-## 1. `apps/studio/workspace` — finish the idea
+## 1. Workspace design
 
-The page is drafted under
-`products/<layer>/<product>/website`, from whatever blocks, components and
-styles are easiest for the author. Tailwind is not required here and neither is
-any component from the framework. The output is a page that shows what the
-product should be, not markup anyone will ship.
+Draft and agree the page in `apps/studio/workspace/products/<layer>/<product>/website`.
+Choose the components and styles needed to express the design. Tailwind and
+framework components are optional in Workspace. This stage establishes the page,
+its states, and the user journey.
 
-## 2. `apps/studio/modules` — see it before it works
+## 2. Studio composition and review
 
-The approved page is split into elements, components and widgets, and each one
-is matched to a block in `apps/studio/modules`. That directory mirrors
-`libs/modules`: every component and model described there should have a
-projection here, at
-`apps/studio/modules/<module>/<model>/<layer>/<variant>/` for the current
-model projections. Studio currently excludes relation projections; production
-relations retain their own packages in `libs/modules`. Read the Studio inventory
-and README before adding a new projection kind.
+Map every visible field and user action before composing the page. Record the
+source field or command, its module, model or relation, the intended public variant,
+and the identifiers needed to read the data or run the action. Record both endpoints
+for relationships. Give personal views and actions their own components under the
+domain that owns the session, data, or command. Supply those components as rendered
+JSX slots to layouts and presentation views. For example, an Ecommerce Product
+card can expose `progress` and `action` slots. RBAC composes a current-Subject
+progress aggregate from the product's related lessons and the Subject's completion
+relations, then supplies the rendered progress and Ecommerce Order action. Follow
+the [module dependency order](../contracts/engineering/module-dependencies.md).
+Ecommerce consumes the slots without importing RBAC.
 
-Storybook renders these blocks with whatever data the author supplies. Nothing
-has to be fetched, no endpoint has to exist and no model has to be wired, so
-appearance, states and behaviour can be judged immediately and corrected while
-correcting is cheap.
+Read the owning public entries and existing implementations in `libs/modules`.
+Reuse their semantics and naming, and give new specialized variants descriptive
+names on the owning model or relation. Keep `default` for its existing behavior.
+Use a default relation to render its exact linked record and forward supported
+slots. A specialized relation needs behavior intrinsic to the association, as
+specified by the [frontend component contract](../contracts/engineering/frontend-components.md#functional-widgets-and-presentation-widgets).
+Keep the role or purpose stored on a relation distinct from the frontend variant
+used to display it.
 
-## 3. `libs/modules` — connect it to real data
+Map URL identifiers, current-session identity, and relation endpoints separately.
+A Host leaf reads the route and forwards explicit identifiers. The owning domain
+checks the current Subject and resolves dependent records through their relations.
+For an order route, read `orderId` from the URL, look up the order for the current
+Subject, then resolve its product from the order line. Check that a requested child
+belongs to that product. Exercise missing and foreign identifiers and ineligible
+orders alongside the successful path.
 
-Only a block that has been seen and accepted in Storybook moves into
-`libs/modules`. Data stops being optional there: it comes from `apps/api`
-through the SDK providers. Hardcoding it is a bad path even where it happens,
-and the model, its API surface and any logic in `apps/api` are finished at this
-step.
+Use local fixtures with stable, distinct record IDs and linked endpoints.
+Render isolated component stories and a composed story through the public
+entries. Verify `data-module`, `data-model` or `data-relation`, `data-variant`,
+`data-id`, both endpoint IDs on relation nodes, and DOM parentage. Exercise
+navigation and the relevant empty, denied, and successful states. Use the composed
+story and its checks to obtain approval for production transfer.
 
-## Why the middle stage exists
+Model projections live under
+`apps/studio/modules/<module>/<model>/<layer>/<variant>/`. Automatic model
+inventory and coverage exclude relations. Record the associations and their IDs
+in the plan and exercise them in Studio through compatible public components and
+slots. Add separate relation projections where the existing Studio contracts and
+validators support them. The [Studio README](../../apps/studio/README.md) defines
+the supported paths and checks. Telegram transport runs separately in
+`apps/telegram` and has no business module or Studio projection.
 
-Carrying a Studio page straight into `libs/modules` mixes two kinds of mistake.
-A wrong component and a wrong data path then have to be told apart by checking
-the whole stack: every call, where each value comes from, how it behaves under
-real state. That verification is slow and costs a great deal of AI token
-budget, and at the design stage it answers a question nobody asked. Studio
-keeps design mistakes where they are cheap to find, so only integration
-questions reach `libs/modules`.
+## 3. Production implementation
 
-## Current coverage
-
-`apps/studio/modules` projects the fifteen business modules in `libs/modules`.
-The Studio inventory and catalog checks validate native model coverage.
-Telegram transport runs separately in `apps/telegram`; there is no Telegram
-business module or Studio module projection.
+Transfer the approved composition into `libs/modules`. Keep the field and
+action map, model and relation ownership, public variants, and DOM boundaries
+from Studio. Replace fixtures with scoped reads and commands through the owning
+SDKs. Verify the same journey, including denied requests, against real session
+and persisted data.
 
 ## Final editorial pass
 
