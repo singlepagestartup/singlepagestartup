@@ -1,7 +1,10 @@
 import { createModule } from "../module";
 import { createModules } from "@sps/notification/backend/app/api/src/lib/modules";
 import { Service as Delivery } from "../startup/delivery";
-import type { IDeliveryProgress } from "./delivery";
+import {
+  isConfirmedDeliveryRejection,
+  type IDeliveryProgress,
+} from "./delivery";
 import { Repository } from "../../repository";
 import "reflect-metadata";
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -954,25 +957,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         const aws = new AWS();
 
         const from = AWS_SES_FROM_EMAIL;
-        const sendEmail = () =>
-          aws.ses.sendEmail({
-            to: entity.reciever,
-            subject:
-              entity.title ||
-              props.template.title ||
-              "Notification from Single Page Startup",
-            html: renderResult,
-            from,
-            filePaths: validAttachments.map((attachment) => attachment.url),
-            signal: AbortSignal.timeout(props.timeoutMs ?? 15000),
-          });
-
-        let response;
-        if (props.delivery) {
-          response = await props.delivery.email(sendEmail);
-        } else {
-          response = await sendEmail();
-        }
+        const response = await aws.ses.sendEmail({
+          to: entity.reciever,
+          subject:
+            entity.title ||
+            props.template.title ||
+            "Notification from Single Page Startup",
+          html: renderResult,
+          from,
+          filePaths: validAttachments.map((attachment) => attachment.url),
+          signal: AbortSignal.timeout(props.timeoutMs ?? 15000),
+          ...(props.delivery && { deliver: props.delivery.email }),
+        });
         if (response.MessageId) {
           sourceSystemId = String(response.MessageId);
         }
@@ -1154,7 +1150,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
               try {
                 response = await sendAttachment(false);
               } catch (error) {
-                if (!this.isTelegramWebpageMediaFetchFailed(error)) {
+                if (
+                  (props.delivery && !isConfirmedDeliveryRejection(error)) ||
+                  !this.isTelegramWebpageMediaFetchFailed(error)
+                ) {
                   throw error;
                 }
 
@@ -1183,7 +1182,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
                     : undefined,
                 );
               } catch (error) {
-                if (!this.isTelegramWebpageMediaFetchFailed(error)) {
+                if (
+                  (props.delivery && !isConfirmedDeliveryRejection(error)) ||
+                  !this.isTelegramWebpageMediaFetchFailed(error)
+                ) {
                   throw error;
                 }
 
@@ -1404,6 +1406,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     );
   }
 
+  async enqueueDelivery(id: string, requestDigest?: string) {
+    const delivery = new Delivery(this, this.modules.broadcast.channel);
+    await delivery.enqueue(id, requestDigest);
+  }
+
   async sendPending() {
     const deadline = Date.now() + 25000;
     const notifications = await this.find({
@@ -1558,13 +1565,16 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
             delivery,
           });
         } catch (error) {
+          if (delivery && !isConfirmedDeliveryRejection(error)) {
+            throw error;
+          }
           if (this.isTelegramBlockedRecipientError(error)) {
             return await this.markAsError({ notification });
           }
 
           if (this.isTelegramMissingThreadError(error)) {
             if (notification.data?.telegramTopicRequired === true) {
-              return this.markAsError({ notification });
+              throw error;
             }
             return await this.provider({
               method: "telegram",

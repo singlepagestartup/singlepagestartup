@@ -13,7 +13,10 @@ import type { IModel as IProduct } from "@sps/ecommerce/models/product/sdk/model
 import type { IModel as IFile } from "@sps/file-storage/models/file/sdk/model";
 import type { IModel as IArticleLink } from "@sps/social/relations/profiles-to-blog-module-articles/sdk/model";
 import type { IModel as IProductLink } from "@sps/social/relations/profiles-to-ecommerce-module-products/sdk/model";
-import type { IModel as IFileLink } from "@sps/social/relations/profiles-to-file-storage-module-files/sdk/model";
+import {
+  selectProfileAvatarRelation,
+  type IModel as IFileLink,
+} from "@sps/social/relations/profiles-to-file-storage-module-files/sdk/model";
 
 interface IRead<T> {
   find(props?: FindServiceProps): Promise<T[]>;
@@ -178,7 +181,6 @@ export class Service {
   async presentation(profile: IProfile): Promise<IProfilePresentation> {
     const links = await this.dependencies.profilesToFiles.find({
       params: {
-        limit: 1,
         filters: {
           and: [{ column: "profileId", method: "eq", value: profile.id }],
         },
@@ -190,7 +192,9 @@ export class Service {
         },
       },
     });
-    const link = links.find((link) => link.profileId === profile.id);
+    const link = selectProfileAvatarRelation(
+      links.filter((link) => link.profileId === profile.id),
+    );
     let file;
     if (link) {
       file = await this.dependencies.file.findById({

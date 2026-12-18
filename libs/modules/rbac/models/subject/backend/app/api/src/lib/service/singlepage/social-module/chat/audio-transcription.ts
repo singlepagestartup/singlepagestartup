@@ -3,11 +3,13 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, normalize } from "node:path";
 import { api as rbacSubjectApi } from "@sps/rbac/models/subject/sdk/server";
-import { api as socialModuleMessageApi } from "@sps/social/models/message/sdk/server";
+import type { Service as Subject } from "../../index";
+import { createHash, randomUUID } from "node:crypto";
 import { api as socialModuleThreadApi } from "@sps/social/models/thread/sdk/server";
 import type { IModel as ISocialModuleMessage } from "@sps/social/models/message/sdk/model";
 import type { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/sdk/model";
 import { OpenAI } from "@sps/shared-third-parties";
+import { APIError } from "openai";
 import {
   AUDIO_TRANSCRIPTION_ACTION_TYPE,
   AUDIO_TRANSCRIPTION_DEFAULT_MODEL,
@@ -37,14 +39,25 @@ const AUDIO_EXTENSIONS = [
 
 type AudioTranscriptionStatus = "processing" | "completed" | "failed";
 
-type AudioTranscriptionMetadata = {
+interface ITranscribedAudioFile {
+  fileStorageModuleFileId: string;
+  metadata: unknown;
+  text: string;
+}
+
+interface IAudioTranscriptionMetadata {
   status?: unknown;
   agentTrigger?: unknown;
-};
+  inputDigest?: string;
+  startedAt?: string;
+  attemptId?: string;
+  error?: { retryable?: boolean };
+  confirmedParts?: ITranscribedAudioFile[];
+}
 
 export function getAudioTranscriptionMetadata(
   message?: Pick<ISocialModuleMessage, "metadata">,
-): AudioTranscriptionMetadata | undefined {
+): IAudioTranscriptionMetadata | undefined {
   const metadata = message?.metadata;
 
   if (!metadata || typeof metadata !== "object") {
@@ -59,7 +72,7 @@ export function getAudioTranscriptionMetadata(
     return;
   }
 
-  return value as AudioTranscriptionMetadata;
+  return value as IAudioTranscriptionMetadata;
 }
 
 export function getAudioTranscriptionStatus(
@@ -103,6 +116,8 @@ export function isEligibleAudioFile(file: IFileStorageModuleFile) {
 }
 
 export class Service {
+  constructor(private readonly subject: Subject) {}
+
   async prepareAndRun(props: {
     fileStorageModuleFiles?: IFileStorageModuleFile[];
     now?: () => string;
@@ -120,19 +135,42 @@ export class Service {
       return props.socialModuleMessage;
     }
 
-    const existingStatus = getAudioTranscriptionStatus(
-      props.socialModuleMessage,
-    );
-
-    if (existingStatus === "processing" || existingStatus === "completed") {
-      return props.socialModuleMessage;
-    }
-
     const now = props.now || (() => new Date().toISOString());
     const model =
       OPEN_AI_TRANSCRIPTION_MODEL || AUDIO_TRANSCRIPTION_DEFAULT_MODEL;
+    const inputDigest = createHash("sha256")
+      .update(
+        JSON.stringify(
+          audioFiles.map((file) => [
+            file.id,
+            file.updatedAt,
+            file.file,
+            file.size,
+          ]),
+        ),
+      )
+      .digest("hex");
+    const prior = getAudioTranscriptionMetadata(props.socialModuleMessage);
+    const sameInput = prior?.inputDigest === inputDigest || !prior?.inputDigest;
+    if (sameInput && prior) {
+      if (prior.status === "completed") {
+        await this.subject.messageDelivery.transcriptionCompleted(
+          props.socialModuleMessage.id,
+        );
+      }
+      if (prior.status !== "failed" || prior.error?.retryable !== true) {
+        return props.socialModuleMessage;
+      }
+    }
     const processingMessage = await this.updateMessageMetadata({
+      inputDigest,
+      attemptId: randomUUID(),
       metadata: this.buildMetadata({
+        confirmedParts:
+          prior?.inputDigest === inputDigest &&
+          Array.isArray(prior.confirmedParts)
+            ? prior.confirmedParts
+            : undefined,
         files: audioFiles,
         model,
         now: now(),
@@ -140,6 +178,13 @@ export class Service {
       }),
       socialModuleMessage: props.socialModuleMessage,
     });
+
+    if (!processingMessage) {
+      const current = await this.subject.modules.social.message.findById({
+        id: props.socialModuleMessage.id,
+      });
+      return current ?? props.socialModuleMessage;
+    }
 
     void this.transcribeMessage({
       ...props,
@@ -170,15 +215,14 @@ export class Service {
     socialModuleProfileId: string;
     socialModuleThreadId: string;
   }) {
+    const previous = getAudioTranscriptionMetadata(props.socialModuleMessage);
+    const transcriptions = [...(previous?.confirmedParts ?? [])];
+    let providerStarted = false;
     try {
       const openAI = new OpenAI();
-      const transcriptions: {
-        fileStorageModuleFileId: string;
-        metadata: unknown;
-        text: string;
-      }[] = [];
-
-      for (const fileStorageModuleFile of props.files) {
+      for (const fileStorageModuleFile of props.files.slice(
+        transcriptions.length,
+      )) {
         const file = await this.readFileStorageModuleFile({
           fileStorageModuleFile,
         });
@@ -187,6 +231,7 @@ export class Service {
 
         await this.assertFileIsNotSilent({ file });
 
+        providerStarted = true;
         const transcription = await openAI.transcribeAudio({
           file,
           model: props.model,
@@ -197,6 +242,7 @@ export class Service {
           metadata: transcription.metadata,
           text: transcription.text,
         });
+        providerStarted = false;
       }
 
       const completedMessage = await this.updateMessageMetadata({
@@ -215,6 +261,9 @@ export class Service {
         }),
         socialModuleMessage: props.socialModuleMessage,
       });
+      if (!completedMessage) {
+        return;
+      }
       const transcriptText = completedMessage.description || "";
 
       await this.renameFallbackThreadFromTranscription({
@@ -246,7 +295,20 @@ export class Service {
         });
       }
     } catch (error) {
-      const category = this.getErrorCategory(error);
+      const rejected =
+        error instanceof APIError &&
+        error.status !== undefined &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        ![408, 409].includes(error.status);
+      const retryable =
+        rejected ||
+        (!providerStarted &&
+          !(error instanceof AudioTranscriptionValidationError));
+      const category =
+        providerStarted && !rejected
+          ? "outcome-unknown"
+          : this.getErrorCategory(error);
 
       console.error("Audio transcription failed", {
         category,
@@ -262,7 +324,10 @@ export class Service {
         metadata: this.buildMetadata({
           error: {
             category,
+            ...(retryable && { retryable: true }),
           },
+          confirmedParts:
+            retryable && transcriptions.length ? transcriptions : undefined,
           files: props.files,
           model: props.model,
           now: props.now(),
@@ -451,53 +516,31 @@ export class Service {
     description?: string;
     metadata: Record<string, unknown>;
     socialModuleMessage: ISocialModuleMessage;
+    inputDigest?: string;
+    attemptId?: string;
   }) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC_SECRET_KEY not set");
-    }
-
-    const data = {
-      ...props.socialModuleMessage,
-      description:
-        props.description === undefined
-          ? props.socialModuleMessage.description
-          : props.description,
-      metadata: this.mergeMetadata({
-        metadata: props.socialModuleMessage.metadata,
-        patch: props.metadata,
-      }),
-    };
-
-    const updatedMessage = await socialModuleMessageApi.update({
-      id: props.socialModuleMessage.id,
-      data,
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-        },
+    const previous = getAudioTranscriptionMetadata(props.socialModuleMessage);
+    const patch = props.metadata[AUDIO_TRANSCRIPTION_METADATA_KEY] as Record<
+      string,
+      unknown
+    >;
+    return this.subject.modules.social.message.updateMetadataIfCurrent({
+      before: props.socialModuleMessage,
+      description: props.description,
+      namespace: AUDIO_TRANSCRIPTION_METADATA_KEY,
+      value: {
+        ...patch,
+        inputDigest: props.inputDigest ?? previous?.inputDigest,
+        attemptId: props.attemptId ?? previous?.attemptId,
       },
     });
-
-    if (Array.isArray(updatedMessage)) {
-      return updatedMessage[0] || (data as ISocialModuleMessage);
-    }
-
-    return updatedMessage || (data as ISocialModuleMessage);
-  }
-
-  protected mergeMetadata(props: {
-    metadata?: Record<string, unknown> | null;
-    patch: Record<string, unknown>;
-  }) {
-    return {
-      ...(props.metadata || {}),
-      ...props.patch,
-    };
   }
 
   protected buildMetadata(props: {
+    confirmedParts?: ITranscribedAudioFile[];
     error?: {
       category: string;
+      retryable?: boolean;
     };
     files: IFileStorageModuleFile[];
     model: string;
@@ -515,6 +558,7 @@ export class Service {
             ? AUDIO_TRANSCRIPTION_ACTION_TYPE
             : undefined,
         completedAt: props.status === "completed" ? props.now : undefined,
+        confirmedParts: props.confirmedParts,
         error: props.error,
         failedAt: props.status === "failed" ? props.now : undefined,
         files: props.files.map((file) => this.serializeFileStorageFile(file)),

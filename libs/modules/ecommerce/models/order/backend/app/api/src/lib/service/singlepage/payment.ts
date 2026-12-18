@@ -55,9 +55,15 @@ export class Service extends PaymentIntent {
     });
   }
 
-  override async failUnpaidIntent(id: string, expectedStatus: string) {
+  override async failUnpaidIntent(
+    id: string,
+    expectedStatus: string,
+    providerRejected = false,
+  ) {
     await this.repository.withPaymentIntentLock(id, async () => {
-      if (await this.markUnpaidIntentFailed(id, expectedStatus)) {
+      if (
+        await this.markUnpaidIntentFailed(id, expectedStatus, providerRejected)
+      ) {
         await this.reservations.releaseReservations({ paymentIntentIds: [id] });
       }
     });

@@ -8,7 +8,7 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
 import { ProviderConnections } from ".";
@@ -21,7 +21,7 @@ it("keeps outbound provider assignments out of sign-in and scopes resolution to 
   await expect(
     db.transaction(async (tx) =>
       withConsistencyDatabase(tx, async () => {
-        const subject = createService(createAppAssembly());
+        const subject = configureSubjectRecordAccess(createAppAssembly());
         const owner = await subject.create({ data: {} });
         const assistant = await subject.create({ data: { variant: "agent" } });
         const store = await subject.modules.ecommerce.store.create({
@@ -269,7 +269,7 @@ it("creates employees without a key and uses their manually assigned Identity fo
     await expect(
       getDrizzle({}).transaction(async (tx) =>
         withConsistencyDatabase(tx, async () => {
-          const subject = createService(createAppAssembly());
+          const subject = configureSubjectRecordAccess(createAppAssembly());
           const owner = await subject.create({ data: {} });
           const store = await subject.modules.ecommerce.store.create({
             data: {},

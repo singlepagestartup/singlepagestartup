@@ -1,4 +1,6 @@
+import { KV_PROVIDER } from "@sps/shared-utils";
 import { randomUUID } from "node:crypto";
+import { Provider as KvProvider } from "@sps/providers-kv";
 import { orderPaymentMessageKey } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { v5 as stageUuid } from "uuid";
 import { eq } from "drizzle-orm";
@@ -14,6 +16,7 @@ import {
 } from "@sps/shared-backend-database-config";
 import { createService as createStore } from "@sps/ecommerce/models/store/backend/app/api/src/lib/bootstrap";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
+import { configureSubjectRecordAccess } from "../../../../bootstrap";
 import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
 import { bootstrap as bootstrapTask } from "@sps/crm/models/task/backend/app/api/src/lib/bootstrap";
 import type { ITaskParticipants } from "@sps/crm/models/task/sdk/model";
@@ -66,6 +69,7 @@ async function fixture(
   kind: ISaveFunnel["kind"] = "consultation",
 ) {
   const assembly = createAppAssembly();
+  configureSubjectRecordAccess(assembly);
   const storeService = createStore(assembly);
   const store = await storeService.create({
     data: {
@@ -226,6 +230,8 @@ afterEach(async () => {
 
 afterAll(async () => {
   await getPostgresClient().end();
+  const kv = new KvProvider({ type: KV_PROVIDER }).client;
+  if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
   resetPostgresClient();
 });
 

@@ -84,12 +84,15 @@ describe("OpenAI audio transcription wrapper", () => {
       file,
     });
 
-    expect(create).toHaveBeenCalledWith({
-      file,
-      language: undefined,
-      model: "gpt-4o-transcribe",
-      prompt: undefined,
-    });
+    expect(create).toHaveBeenCalledWith(
+      {
+        file,
+        language: undefined,
+        model: "gpt-4o-transcribe",
+        prompt: undefined,
+      },
+      { maxRetries: 0 },
+    );
     expect(result).toEqual({
       metadata: {
         model: "gpt-4o-transcribe",
@@ -130,6 +133,7 @@ describe("OpenAI audio transcription wrapper", () => {
       expect.objectContaining({
         model: "gpt-4o-mini-transcribe",
       }),
+      { maxRetries: 0 },
     );
   });
 
@@ -160,12 +164,15 @@ describe("OpenAI audio transcription wrapper", () => {
       prompt: "Casual Telegram voice note.",
     });
 
-    expect(create).toHaveBeenCalledWith({
-      file,
-      language: "fr",
-      model: "whisper-1",
-      prompt: "Casual Telegram voice note.",
-    });
+    expect(create).toHaveBeenCalledWith(
+      {
+        file,
+        language: "fr",
+        model: "whisper-1",
+        prompt: "Casual Telegram voice note.",
+      },
+      { maxRetries: 0 },
+    );
   });
 
   /**

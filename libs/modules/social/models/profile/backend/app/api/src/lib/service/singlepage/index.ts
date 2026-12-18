@@ -5,6 +5,7 @@ import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/social/models/profile/backend/repository/database";
 import { Service as Authors } from "../startup/authors";
+import type { Repository } from "../../repository";
 import type {
   IAuthorFindParams,
   IAuthorFilters,
@@ -13,6 +14,16 @@ import type {
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+  declare repository: Repository;
+
+  withAvatarLock<T>(id: string, operation: () => Promise<T>) {
+    return this.repository.withAvatarLock(id, operation);
+  }
+
+  advanceAvatarRevision(id: string, previousUpdatedAt: Date) {
+    return this.repository.advanceAvatarRevision(id, previousUpdatedAt);
+  }
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }

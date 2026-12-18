@@ -125,7 +125,7 @@ describe("Given: a paying order is waiting for payment initialization", () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date("2026-07-30T10:00:00.000Z"));
     mockOrderUpdate.mockResolvedValue({});
-    mockPaymentIntentUpdate.mockResolvedValue({});
+    mockPaymentIntentUpdate.mockResolvedValue({ status: "failed" });
   });
 
   afterEach(() => {
@@ -160,6 +160,7 @@ describe("Given: a paying order is waiting for payment initialization", () => {
       },
       paymentIntent: {
         failUninitializedPaymentIntent: mockPaymentIntentUpdate,
+        hasUnknownCheckoutDispatch: jest.fn(),
         findById: jest.fn().mockImplementation(({ id }: { id: string }) => {
           return Promise.resolve(paymentIntents[id]);
         }),
@@ -252,6 +253,27 @@ describe("Given: a paying order is waiting for payment initialization", () => {
       expectedStatus: order.status,
       expectedUpdatedAt: order.updatedAt,
     });
+  });
+
+  it("keeps a stale order paying while the provider outcome is unknown", async () => {
+    const paymentIntent = {
+      id: "pending-at-provider",
+      status: "requires_payment_method",
+      checkoutDispatchState: "dispatching",
+    };
+    const { context, service } = createPayingContext({
+      updatedAt: "2026-07-01T00:00:00.000Z",
+      orderToPaymentIntents: [
+        { billingModulePaymentIntentId: paymentIntent.id },
+      ],
+      paymentIntents: { [paymentIntent.id]: paymentIntent },
+    });
+    service.paymentIntent.hasUnknownCheckoutDispatch.mockResolvedValue(true);
+
+    await new Handler(service as any).execute(context as any, undefined);
+
+    expect(mockOrderUpdate).not.toHaveBeenCalled();
+    expect(mockPaymentIntentUpdate).not.toHaveBeenCalled();
   });
 
   it("accepts confirmed payment before applying the seven-day recovery timeout", async () => {

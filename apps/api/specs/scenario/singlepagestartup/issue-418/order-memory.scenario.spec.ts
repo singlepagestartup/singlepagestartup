@@ -1,10 +1,10 @@
 import { KnowledgeService } from "@sps/knowledge/backend/app/api/src/lib/service";
 import { randomUUID } from "node:crypto";
 import {
-  createAppAssembly,
   withConsistencyDatabase,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
+import { createScenarioAssembly } from "../../test-utils/assembly";
 import {
   getDrizzle,
   getPostgresClient,
@@ -44,8 +44,8 @@ it("commits an order note, its profile link and its current vectors together on 
   const rollback = new Error("Roll back order-memory fixtures");
   const scenario = getDrizzle({}).transaction((tx) =>
     withConsistencyDatabase(tx, async () => {
-      const subject = createService(createAppAssembly());
-      const { crm, ecommerce, knowledge, social } = subject.modules;
+      const subject = createService(createScenarioAssembly());
+      const { ecommerce, knowledge, social } = subject.modules;
       const buyer = await subject.create({ data: {} });
       const identity = await subject.module.identity.create({
         data: { email: buyer.id + "@example.test" },
@@ -233,7 +233,7 @@ it("commits an order note, its profile link and its current vectors together on 
 it("copies the paid delivered original privately and exposes its facts to the next expert through the buyer's profile", async () => {
   const rollback = new Error("Roll back order result fixtures");
   const scenario = withConsistencyTransaction(getDrizzle({}), async () => {
-    const subject = createService(createAppAssembly());
+    const subject = createService(createScenarioAssembly());
     const { ecommerce, billing, knowledge, social } = subject.modules;
     const buyer = await subject.create({ data: {} });
     const stranger = await subject.create({ data: {} });

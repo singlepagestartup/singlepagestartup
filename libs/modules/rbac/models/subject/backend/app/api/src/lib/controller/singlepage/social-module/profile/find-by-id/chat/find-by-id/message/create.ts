@@ -1,8 +1,10 @@
 import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 import { TelegramMessageDelivery } from "../../../../../../../../service/singlepage/telegram/message-delivery";
+import { getAudioTranscriptionMetadata } from "../../../../../../../../service/singlepage/social-module/chat/audio-transcription";
 import { Service as AudioTranscriptionService } from "../../../../../../../../service/startup/social-module/chat/audio-transcription";
 import { Service as ChatAttachments } from "../../../../../../../../service/startup/social-module/chat/attachments";
 import { Service as History } from "../../../../../../../../service/startup/social-module/chat/history";
+import { Service as MessageCreate } from "../../../../../../../../service/startup/social-module/chat/message-create";
 import { Service as ChatMessages } from "../../../../../../../../service/startup/social-module/chat/messages";
 import {
   PRIVATE_RESPONSE_CONTEXT_KEY,
@@ -24,7 +26,6 @@ import {
   IModel as ISocialModuleMessage,
   shouldAwaitSocialMessageNotification,
 } from "@sps/social/models/message/sdk/model";
-import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/server";
 import { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/sdk/model";
 import {
   CRM_WORKSPACE_STAFF_MESSAGE_PREFIX,
@@ -39,17 +40,16 @@ import {
   providerModelSelection,
   type IProviderModelSelection,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
-import { getDrizzle } from "@sps/shared-backend-database-config";
-import { withConsistencyTransaction } from "@sps/shared-backend-api";
 import { projectCustomerWorkAttachments } from "../../../../../../../../service/singlepage/ecommerce/customer-work/media";
 import { resolveTelegramCustomerWorkReply } from "../../../../../../../../service/singlepage/telegram/customer-work-reply";
 
 export class Handler {
   service: Service;
-  audioTranscriptionService = new AudioTranscriptionService();
+  audioTranscriptionService: AudioTranscriptionService;
 
   constructor(service: Service) {
     this.service = service;
+    this.audioTranscriptionService = new AudioTranscriptionService(service);
   }
 
   async execute(c: Context, next: any): Promise<Response> {
@@ -289,11 +289,20 @@ export class Handler {
           },
         });
       }
+      const messageCreate = new MessageCreate(this.service);
+      let fingerprint: string | undefined;
+      if (sourceSystemId && chat?.variant === "telegram") {
+        fingerprint = await messageCreate.telegramFingerprint(
+          parsedBody.data ?? {},
+          files,
+        );
+      }
       if (sourceSystemId) {
         const existingMessage = await this.findExistingBySourceSystemId({
           sourceSystemId,
           socialModuleChatId,
           socialModuleThreadId,
+          ...(chat?.variant === "telegram" && { requireSameThread: true }),
         });
         if (existingMessage && existingMessage.variant !== "customer-work") {
           if (providerSelection?.reasoning || attachedProduct) {
@@ -301,11 +310,33 @@ export class Handler {
               "Conflict error. This request key belongs to another message",
             );
           }
+          let message = existingMessage;
           if (chat?.variant === "telegram") {
+            await messageCreate.assertSameTelegramMessage(existingMessage, {
+              profileId: socialModuleProfileId,
+              data: parsedBody.data ?? {},
+              fingerprint,
+            });
+            message = await this.resumeAudioTranscription(
+              message,
+              attachmentScope,
+            );
             await this.service.messageDelivery.handleTelegramRequest(
               existingMessage.id,
               id,
               authorization(c),
+            );
+          } else if (
+            chat?.variant === "ai-chat" &&
+            (files.length || getAudioTranscriptionMetadata(existingMessage)) &&
+            (await messageCreate.isAuthoredBy(
+              existingMessage.id,
+              socialModuleProfileId,
+            ))
+          ) {
+            message = await this.resumeAudioTranscription(
+              message,
+              attachmentScope,
             );
           }
           if (chat?.variant === "default") {
@@ -318,7 +349,7 @@ export class Handler {
           c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
           return this.existingMessageResponse(
             c,
-            existingMessage,
+            message,
             attachmentScope,
             chat?.variant,
           );
@@ -448,95 +479,60 @@ export class Handler {
         }
       }
 
-      // Object storage work finishes before the short database transaction.
-      operation.stage = "attachment.store";
-      const uploadedFiles: IFileStorageModuleFile[] = [];
-      for (const file of files) {
-        const stored = await fileStorageModuleFileApi.create({
-          data: { adminTitle: file.name, file },
-          options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },
-        });
-        uploadedFiles.push(stored);
-      }
       operation.stage = "message.persist";
-      let socialModuleMessage = await withConsistencyTransaction(
-        getDrizzle({}),
-        async () => {
-          const message = await this.service.modules.social.message.create({
-            data: parsedBody.data,
-          });
-          await this.service.modules.social.chatsToMessages.create({
-            data: { messageId: message.id, chatId: socialModuleChatId },
-          });
-          await this.service.modules.social.threadsToMessages.create({
-            data: { messageId: message.id, threadId: socialModuleThreadId },
-          });
-          await this.service.modules.social.profilesToMessages.create({
-            data: { messageId: message.id, profileId: socialModuleProfileId },
-          });
-          for (const [orderIndex, file] of uploadedFiles.entries()) {
-            await this.service.modules.social.messagesToFileStorageModuleFiles.create(
-              {
-                data: {
-                  messageId: message.id,
-                  fileStorageModuleFileId: file.id,
-                  orderIndex,
-                },
-              },
-            );
-          }
-          return message as ISocialModuleMessage;
-        },
-      );
+      const created = await messageCreate.create({
+        ...attachmentScope,
+        chatVariant: chat?.variant,
+        sourceSystemId: sourceSystemId || undefined,
+        fingerprint,
+        data: parsedBody.data ?? {},
+        files,
+      });
+      let socialModuleMessage = created.message;
+      if (created.existing) {
+        if (chat?.variant === "telegram") {
+          socialModuleMessage = await this.resumeAudioTranscription(
+            socialModuleMessage,
+            attachmentScope,
+          );
+          await this.service.messageDelivery.handleTelegramRequest(
+            socialModuleMessage.id,
+            id,
+            authorization(c),
+          );
+        } else if (
+          chat?.variant === "ai-chat" &&
+          (files.length ||
+            getAudioTranscriptionMetadata(socialModuleMessage)) &&
+          (await messageCreate.isAuthoredBy(
+            socialModuleMessage.id,
+            socialModuleProfileId,
+          ))
+        ) {
+          socialModuleMessage = await this.resumeAudioTranscription(
+            socialModuleMessage,
+            attachmentScope,
+          );
+        }
+        this.service.wakeMessage(socialModuleMessage.id);
+        c.header("X-SPS-SKIP-ACTION-LOGGER", "1");
+        return this.existingMessageResponse(
+          c,
+          socialModuleMessage,
+          attachmentScope,
+          chat?.variant,
+        );
+      }
 
       operation.stage = "message.read";
-      const socialModuleMessagesToFileStorageModuleFiles =
-        await this.service.modules.social.messagesToFileStorageModuleFiles.find(
-          {
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "messageId",
-                    method: "eq",
-                    value: socialModuleMessage.id,
-                  },
-                ],
-              },
-            },
-          },
-        );
-
-      let fileStorageModuleFiles: IFileStorageModuleFile[] | undefined;
-
-      if (socialModuleMessagesToFileStorageModuleFiles?.length) {
-        fileStorageModuleFiles =
-          await this.service.modules.fileStorage.file.find({
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "id",
-                    method: "inArray",
-                    value: socialModuleMessagesToFileStorageModuleFiles.map(
-                      (socialModuleMessagesToFileStorageModuleFile) =>
-                        socialModuleMessagesToFileStorageModuleFile.fileStorageModuleFileId,
-                    ),
-                  },
-                ],
-              },
-            },
-          });
-      }
-
-      socialModuleMessage = await this.audioTranscriptionService.prepareAndRun({
-        fileStorageModuleFiles,
-        rbacModuleSubjectId: id,
-        socialModuleChatId,
+      const savedAttachments = await this.readAttachments(
+        socialModuleMessage.id,
+      );
+      socialModuleMessage = await this.resumeAudioTranscription(
         socialModuleMessage,
-        socialModuleProfileId,
-        socialModuleThreadId,
-      });
+        attachmentScope,
+        savedAttachments,
+      );
 
       if (chat?.variant === "telegram") {
         await this.service.messageDelivery.handleTelegramRequest(
@@ -557,20 +553,71 @@ export class Handler {
         data: {
           ...socialModuleMessage,
           authorProfileIds: [socialModuleProfileId],
-          attachments: [...(socialModuleMessagesToFileStorageModuleFiles || [])]
-            .sort((a, b) => (a.orderIndex || 0) - (b.orderIndex || 0))
-            .flatMap((link) => {
-              const file = fileStorageModuleFiles?.find(
-                (file) => file.id === link.fileStorageModuleFileId,
-              );
-              return file ? [file] : [];
-            }),
+          attachments: savedAttachments,
         },
       });
     } catch (error: unknown) {
       const { status, message, details } = getHttpErrorType(error);
       throw new HTTPException(status, { message, cause: details });
     }
+  }
+
+  private async readAttachments(
+    messageId: string,
+  ): Promise<IFileStorageModuleFile[]> {
+    const links =
+      await this.service.modules.social.messagesToFileStorageModuleFiles.find({
+        params: {
+          filters: {
+            and: [{ column: "messageId", method: "eq", value: messageId }],
+          },
+        },
+      });
+    if (!links?.length) {
+      return [];
+    }
+    const files = await this.service.modules.fileStorage.file.find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "id",
+              method: "inArray",
+              value: links.map((link) => link.fileStorageModuleFileId),
+            },
+          ],
+        },
+      },
+    });
+    const filesById = new Map(files?.map((file) => [file.id, file]));
+    return [...links]
+      .sort((a, b) => a.orderIndex - b.orderIndex || a.id.localeCompare(b.id))
+      .flatMap((link) => {
+        const file = filesById.get(link.fileStorageModuleFileId);
+        return file ? [file] : [];
+      });
+  }
+
+  private async resumeAudioTranscription(
+    message: ISocialModuleMessage,
+    scope: {
+      subjectId: string;
+      profileId: string;
+      chatId: string;
+      threadId: string;
+    },
+    attachments?: IFileStorageModuleFile[],
+  ) {
+    const fileStorageModuleFiles =
+      attachments ?? (await this.readAttachments(message.id));
+    return this.audioTranscriptionService.prepareAndRun({
+      fileStorageModuleFiles,
+      rbacModuleSubjectId: scope.subjectId,
+      socialModuleChatId: scope.chatId,
+      socialModuleMessage: message,
+      socialModuleProfileId: scope.profileId,
+      socialModuleThreadId: scope.threadId,
+    });
   }
 
   private async existingMessageResponse(
@@ -598,94 +645,10 @@ export class Handler {
     return c.json({ data: message });
   }
 
-  async findExistingBySourceSystemId(props: {
-    sourceSystemId: string;
-    socialModuleChatId: string;
-    socialModuleThreadId: string;
-  }): Promise<ISocialModuleMessage | undefined> {
-    const messages = await this.service.modules.social.message.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "sourceSystemId",
-              method: "eq",
-              value: props.sourceSystemId,
-            },
-          ],
-        },
-      },
-    });
-
-    if (!messages?.length) {
-      return;
-    }
-
-    const messageIds = messages.map((message) => message.id);
-
-    const chatsToMessages =
-      await this.service.modules.social.chatsToMessages.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "chatId",
-                method: "eq",
-                value: props.socialModuleChatId,
-              },
-              {
-                column: "messageId",
-                method: "inArray",
-                value: messageIds,
-              },
-            ],
-          },
-        },
-      });
-
-    if (!chatsToMessages?.length) {
-      return;
-    }
-
-    const messageIdsInChat = chatsToMessages
-      .map((item) => item.messageId)
-      .filter((id): id is string => Boolean(id));
-
-    if (!messageIdsInChat.length) {
-      return;
-    }
-
-    const threadsToMessages =
-      await this.service.modules.social.threadsToMessages.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "threadId",
-                method: "eq",
-                value: props.socialModuleThreadId,
-              },
-              {
-                column: "messageId",
-                method: "inArray",
-                value: messageIdsInChat,
-              },
-            ],
-          },
-        },
-      });
-
-    if (!threadsToMessages?.length) {
-      return;
-    }
-
-    const messageIdsSet = new Set(
-      threadsToMessages
-        .map((threadToMessage) => threadToMessage.messageId)
-        .filter((id): id is string => Boolean(id)),
-    );
-
-    return messages.find((message) => messageIdsSet.has(message.id));
+  async findExistingBySourceSystemId(
+    props: Parameters<MessageCreate["findExistingBySourceSystemId"]>[0],
+  ) {
+    return new MessageCreate(this.service).findExistingBySourceSystemId(props);
   }
 
   async resolveTargetThreadId(props: {

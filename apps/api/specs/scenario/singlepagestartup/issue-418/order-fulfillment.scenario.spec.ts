@@ -6,11 +6,9 @@ import { Handler as SocialMessageHandler } from "@sps/rbac/models/subject/backen
 import { Handler as Artifact } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/ecommerce-module/order/id/work";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
-import {
-  createAppAssembly,
-  withConsistencyDatabase,
-} from "@sps/shared-backend-api";
+import { eq, inArray } from "drizzle-orm";
+import { withConsistencyDatabase } from "@sps/shared-backend-api";
+import { createScenarioAssembly } from "../../test-utils/assembly";
 import { signJwt } from "@sps/backend-utils";
 import {
   getDrizzle,
@@ -18,7 +16,7 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { createService as createSubject } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
-import { KV_PROVIDER } from "@sps/shared-utils";
+import { KV_PROVIDER, OPEN_AI_STAGE_DECISION_MODEL } from "@sps/shared-utils";
 import { createService as createWorker } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
 import {
@@ -29,6 +27,8 @@ import { Table as SocialMessage } from "@sps/social/models/message/backend/repos
 import { Table as PublicFile } from "@sps/file-storage/models/file/backend/repository/database";
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
+import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
+import { Table as InvoiceTransaction } from "@sps/billing/relations/invoices-to-transactions/backend/repository/database";
 import { type ISaveFunnel } from "@sps/crm/models/funnel/sdk/model";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { getApiUrl, getRequiredEnv } from "../issue-154/test-utils/env";
@@ -98,7 +98,7 @@ afterAll(async () => {
 
 async function physicalFixture() {
   const kind = "physical-order";
-  const assembly = createAppAssembly();
+  const assembly = createScenarioAssembly();
   const subjects = createSubject(assembly);
   const { ecommerce, crm, billing } = subjects.modules;
   const db = getDrizzle({});
@@ -231,6 +231,12 @@ async function physicalFixture() {
     }
     // Remove the fixture's evidence and payment selections before their file and line.
     await getPostgresClient().begin(async (sql) => {
+      const effectKeys = [`receipt:${orderId}`, `notification:${orderId}`];
+      await sql`delete from sps_bt_message as message
+        using sps_bt_cs_to_ms_34z as link, sps_bt_channel as channel
+        where message.id = link.me_id and link.cl_id = channel.id
+          and channel.slug = 'ecommerce-order-payment-effects'
+          and link.delivery_key = any(${effectKeys}::text[])`;
       await sql`delete from sps_ee_payment_order_line where order_line_id in
         (select id from sps_ee_os_to_ps_d4c where or_id = ${orderId})`;
     });
@@ -240,8 +246,19 @@ async function physicalFixture() {
     )) {
       await db.delete(PaymentIntent).where(eq(PaymentIntent.id, id));
     }
-    for (const id of invoiceIds) {
-      await db.delete(Invoice).where(eq(Invoice.id, id));
+    if (invoiceIds.size) {
+      const fixtureInvoices = Array.from(invoiceIds);
+      await db.transaction(async (tx) => {
+        const fixturePostings = tx
+          .select({ id: InvoiceTransaction.transactionId })
+          .from(InvoiceTransaction)
+          .where(inArray(InvoiceTransaction.invoiceId, fixtureInvoices));
+        // Keep the invoice links available until the postings and their currency links are removed.
+        await tx
+          .delete(Transaction)
+          .where(inArray(Transaction.id, fixturePostings));
+        await tx.delete(Invoice).where(inArray(Invoice.id, fixtureInvoices));
+      });
     }
     for (const id of new Set(fileIds)) {
       await subjects.modules.fileStorage.file.privateContent.delete({ id });
@@ -438,56 +455,111 @@ async function physicalFixture() {
 
 it("sends a draft, issues one invoice, and releases originals and corrections only to the paying buyer", async () => {
   const rollback = new Error("Discard the fixed result order fixture");
-  const worker = createWorker(createAppAssembly());
+  const worker = createWorker(createScenarioAssembly());
   const subjects = worker.modules.rbac.subject;
   const credential = "offline-order-file-editor";
   const claim = "I have already paid.";
   const correction = "Please correct the contact details in the footer.";
   const approval = "The corrected document is approved.";
-  const decisions: string[] = [];
-  let handoverDuringPaymentReply: (() => Promise<void>) | undefined;
-  jest.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
-    expect(
-      new Headers(init?.headers).get("authorization") ===
+  const decisions: { paid: boolean; trigger: string; text?: string }[] = [];
+  let handoverDuringPaymentCheck: (() => Promise<void>) | undefined;
+  const provider = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (url, init) => {
+      expect(new Headers(init?.headers).get("authorization")).toBe(
         `Bearer ${credential}`,
-    ).toBe(true);
-    if (String(url) !== "https://api.openai.com/v1/chat/completions")
-      throw new Error("Unexpected external request in the order scenario");
-    const context = JSON.stringify(JSON.parse(String(init?.body)).messages);
-    let content: string;
-    if (context.includes("Decide whether the current CRM stage condition")) {
-      decisions.push(context);
-      const complete =
-        !handoverDuringPaymentReply &&
-        (context.includes("verified by the order service is paid") ||
-          (context.includes("verified by the order service is unpaid") &&
-            context.includes(claim)) ||
-          context.includes(approval));
-      content = JSON.stringify({ complete });
-    } else if (context.includes("PDF content as plain text")) {
-      const updated = context.includes(correction);
-      content = JSON.stringify({
-        reply: updated
-          ? "The corrected document is attached."
-          : "The document is attached.",
-        artifactText: updated
-          ? "Client document. Footer: new telephone number."
-          : "Client document. Footer: old telephone number.",
-      });
-    } else {
-      if (handoverDuringPaymentReply) {
-        const takeOver = handoverDuringPaymentReply;
-        handoverDuringPaymentReply = undefined;
-        await takeOver();
+      );
+      const request = JSON.parse(String(init?.body));
+      if (String(url) === "https://api.openai.com/v1/decisions") {
+        expect(request.model).toBe(OPEN_AI_STAGE_DECISION_MODEL);
+        expect(request.questions).toHaveLength(1);
+        const [question] = request.questions as {
+          name: string;
+          choices: { value: string }[];
+        }[];
+        expect(question.name).toBe("stage_progress");
+        const offered = question.choices.map(({ value }) => value);
+        const turns: { role: string; content: string }[] = request.input;
+        const { currentStage, verifiedState } = JSON.parse(turns[0].content);
+        const triggeredBy = turns
+          .filter(({ role }) => role === "user")
+          .map(({ content }) => JSON.parse(content))
+          .find(
+            ({ messageId }) => messageId === verifiedState.trigger.messageId,
+          );
+        const text = triggeredBy?.text;
+        decisions.push({
+          paid: verifiedState.paid,
+          trigger: verifiedState.trigger.kind,
+          text,
+        });
+        let choice = offered.includes("stay") ? "stay" : "stay_reply";
+        if (
+          verifiedState.trigger.kind === "payment" &&
+          handoverDuringPaymentCheck
+        ) {
+          const takeOver = handoverDuringPaymentCheck;
+          handoverDuringPaymentCheck = undefined;
+          await takeOver();
+        } else if (
+          currentStage.requiresVerifiedPayment &&
+          (verifiedState.paid || text === claim)
+        ) {
+          // Even a mistaken provider decision to advance cannot count as payment.
+          choice = "advance_reply";
+        } else if (text === correction) {
+          choice = "stay_result";
+        } else if (text === approval) {
+          choice = "complete";
+        }
+        expect(offered).toContain(choice);
+        return Response.json(
+          {
+            model: request.model,
+            answers: [
+              {
+                type: "choice",
+                name: question.name,
+                choice,
+                confidence: 1,
+                probabilities: offered.map((value) => ({
+                  value,
+                  probability: value === choice ? 1 : 0,
+                })),
+              },
+            ],
+            usage: {
+              input_tokens: 100,
+              input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 },
+              output_tokens: 0,
+            },
+          },
+          { headers: { "x-request-id": randomUUID() } },
+        );
       }
-      content = "Please use the invoice in this chat.";
-    }
-    return Response.json({
-      id: randomUUID(),
-      choices: [{ message: { content } }],
-      usage: { prompt_tokens: 100, completion_tokens: 25 },
+      expect(String(url)).toBe("https://api.openai.com/v1/chat/completions");
+      expect(request.model).toBe("gpt-6.2-astra");
+      const context = JSON.stringify(request.messages);
+      let content: string;
+      if (context.includes("PDF content as plain text")) {
+        const updated = context.includes(correction);
+        content = JSON.stringify({
+          reply: updated
+            ? "The corrected document is attached."
+            : "The document is attached.",
+          artifactText: updated
+            ? "Client document. Footer: new telephone number."
+            : "Client document. Footer: old telephone number.",
+        });
+      } else {
+        content = "Please use the invoice in this chat.";
+      }
+      return Response.json({
+        id: randomUUID(),
+        choices: [{ message: { content } }],
+        usage: { prompt_tokens: 100, completion_tokens: 25 },
+      });
     });
-  });
   const { ecommerce, crm, billing } = subjects.modules;
   await getDrizzle({})
     .transaction((tx) =>
@@ -675,13 +747,11 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
         expect(await fileMessage(draft.previewFileId)).toHaveLength(1);
         expect(await worker.dispatch(opening)).toEqual(opened);
         await post(claim);
-        expect(
-          decisions.some(
-            (c) =>
-              c.includes(claim) &&
-              c.includes("verified by the order service is unpaid"),
-          ),
-        ).toBe(true);
+        expect(decisions).toContainEqual({
+          paid: false,
+          trigger: "customer-message",
+          text: claim,
+        });
         expect((await crm.task.get(scope)).stageId).toBe("draft");
         expect((await work.findByOrder(orderId))?.paid).toBeFalsy();
         const invoiceId = order!.resultInvoice!.id;
@@ -792,29 +862,80 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
               evidence: { kind: "external-event", referenceId: payment.id },
             },
           });
-          handoverDuringPaymentReply = async () => {
+          handoverDuringPaymentCheck = async () => {
             await assign(owner.id);
           };
-          const noticeReply = await worker.dispatch(noticeWork);
-          expect(noticeReply.state).toBe("delivered");
+          const noticeDecision = await worker.dispatch(noticeWork);
+          expect(noticeDecision.state).toBe("delivered");
+          expect(handoverDuringPaymentCheck).toBeUndefined();
+          expect(await worker.findExecution(noticeDecision.id)).toMatchObject({
+            eventId: noticeWork.eventId,
+            stepKey: "stage-check",
+            result: {
+              decisionAnswer: { name: "stage_progress", choice: "stay" },
+            },
+          });
           expect(
             (
-              await worker.messageLinks.find(by("executionId", noticeReply.id))
+              await worker.messageLinks.find(
+                by("executionId", noticeDecision.id),
+              )
             ).filter((row) => row.variant === "output"),
-          ).toHaveLength(1);
+          ).toHaveLength(0);
           expect(await crm.task.get(scope)).toMatchObject({
             stageId: "draft",
             assigneeId: owner.id,
           });
+          expect(
+            await crm.tasksToStages.findById({ id: noticeWork.eventId }),
+          ).toMatchObject({ pending: false });
           const calls = jest.mocked(fetch).mock.calls.length;
-          expect(await worker.dispatch(noticeWork)).toEqual(noticeReply);
+          const otherWorker = createWorker(createScenarioAssembly());
+          await expect(otherWorker.dispatch(noticeWork)).resolves.toEqual(
+            noticeDecision,
+          );
+          for (const otherScope of [
+            { assigneeId: owner.id },
+            { storeId: randomUUID() },
+            { taskId: randomUUID() },
+            { assignmentRevision: noticeWork.assignmentRevision + 1 },
+          ]) {
+            await expect(
+              otherWorker.dispatch({ ...noticeWork, ...otherScope }),
+            ).rejects.toThrow(/^(Conflict|Forbidden|Not Found) error\./);
+          }
+          const recordedChecks = (await worker.findForTask(scope)).filter(
+            ({ eventId }) => eventId === noticeWork.eventId,
+          );
+          expect(recordedChecks.map(({ id }) => id)).toEqual([
+            noticeDecision.id,
+          ]);
           await subjects.orderWork.consumePayment(event);
-          await assign(assigneeId);
           expect(
             await subjects.customerWork.listPendingWork({
               taskId: scope.taskId,
             }),
           ).toEqual([]);
+          await assign(assigneeId);
+          const returned = await crm.task.get(scope);
+          const pendingAfterHandback =
+            await subjects.customerWork.listPendingWork({
+              taskId: scope.taskId,
+            });
+          expect(pendingAfterHandback).toHaveLength(1);
+          const [handback] = pendingAfterHandback;
+          expect(handback).toMatchObject({
+            assigneeId,
+            assignmentRevision: returned.assignmentRevision,
+          });
+          expect(
+            await crm.tasksToStages.findById({ id: handback.eventId }),
+          ).toMatchObject({
+            kind: "customer-work-resumed",
+            actorKind: "system",
+            causeId: null,
+            operationKey: `resume-work:${returned.assignmentRevision}`,
+          });
           expect(jest.mocked(fetch).mock.calls).toHaveLength(calls);
           await post("Please continue after my confirmed payment.");
           const processed = new Set<string>();
@@ -832,11 +953,9 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
             expect(result.state).toBe("delivered");
           }
           expect(await crm.task.get(scope)).toMatchObject({ stageId: "edit" });
-          expect(
-            decisions.some((c) =>
-              c.includes("verified by the order service is paid"),
-            ),
-          ).toBe(true);
+          expect(decisions).toContainEqual(
+            expect.objectContaining({ paid: true, trigger: "payment" }),
+          );
           const correctionId = await post(correction);
           expect((await crm.task.get(scope)).stageId).toBe("edit");
           expect((await crm.task.get(scope)).status).not.toBe("closed");
@@ -891,7 +1010,11 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
               approvalId,
             ]),
           );
-          expect(decisions.some((c) => c.includes(approval))).toBe(true);
+          expect(decisions).toContainEqual({
+            paid: true,
+            trigger: "customer-message",
+            text: approval,
+          });
           expect((await crm.task.get(scope)).status).toBe("closed");
           const final = await work.findByOrder(orderId);
           expect(final?.resultInvoice?.id).toBe(invoiceId);
@@ -905,7 +1028,8 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
         throw rollback;
       }),
     )
-    .catch((error) => {
+    .catch(async (error) => {
+      await Promise.all(provider.mock.results.map(({ value }) => value));
       if (error !== rollback) throw error;
     });
 }, 300_000);

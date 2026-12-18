@@ -352,6 +352,22 @@ it("submits the exact unique store offer with a supported currency", async () =>
   );
   expect(await screen.findByText("Товар в корзине.")).toBeTruthy();
 });
+it("does not restore the confirmation after the other cart view removes the item", async () => {
+  const view = render(<Component {...props} />);
+  const button = screen.getByRole("button", { name: "Добавить в корзину" });
+  await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+  fireEvent.click(button);
+  expect(await screen.findByText("Товар в корзине.")).toBeTruthy();
+  view.rerender(
+    <Component {...props} hideConfiguration excludedOfferIds={["offer-a"]} />,
+  );
+  view.rerender(<Component {...props} />);
+  expect(screen.queryByText("Товар в корзине.")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Добавить в корзину" }),
+  ).toBeTruthy();
+});
+
 it("adds a postpaid service to the cart before starting its discussion", async () => {
   mockServiceAvailable = true;
   mockOffers[0].settings = {

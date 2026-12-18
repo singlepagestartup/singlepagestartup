@@ -9,6 +9,8 @@ import { Component as AdminTable } from "./admin/table";
 import { Component as AdminForm } from "./admin/form";
 import { Component as Find } from "./find";
 import { Component as Default } from "./default";
+import { Component as Avatar } from "./avatar";
+import { Component as AvatarHistory } from "./avatar-history";
 export const variants = {
   hidden: Hidden,
   "admin-select-input": AdminSelectInput,
@@ -21,4 +23,6 @@ export const variants = {
   "admin-v2-select-input": AdminV2SelectInput,
   "admin-v2-form": AdminV2Form,
   default: Default,
+  avatar: Avatar,
+  "avatar-history": AvatarHistory,
 };

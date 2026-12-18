@@ -2,10 +2,8 @@ import { connectAgentProvider } from "../../test-utils/agent-provider";
 import { randomUUID } from "node:crypto";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
-import {
-  createAppAssembly,
-  withConsistencyDatabase,
-} from "@sps/shared-backend-api";
+import { withConsistencyDatabase } from "@sps/shared-backend-api";
+import { createScenarioAssembly } from "../../test-utils/assembly";
 import {
   getDrizzle,
   getPostgresClient,
@@ -30,7 +28,7 @@ beforeAll(() => {
 it("rolls back private and employee sources, links, chat messages and chunks when embeddings fail, and permits retry", async () => {
   const scenario = getDrizzle({}).transaction((tx) =>
     withConsistencyDatabase(tx, async () => {
-      const subject = createService(createAppAssembly());
+      const subject = createService(createScenarioAssembly());
       const { social, knowledge, ecommerce, fileStorage } = subject.modules;
       const [owner, store] = await Promise.all([
         subject.create({ data: {} }),
@@ -246,7 +244,7 @@ afterAll(async () => {
 it("creates and reindexes the owner's note, rejects shared sources, and preserves order memory scope", async () => {
   const scenario = getDrizzle({}).transaction((tx) =>
     withConsistencyDatabase(tx, async () => {
-      const subject = createService(createAppAssembly());
+      const subject = createService(createScenarioAssembly());
       const { knowledge, social, ecommerce } = subject.modules;
       const [owner, profile, peer] = await Promise.all([
         subject.create({ data: {} }),

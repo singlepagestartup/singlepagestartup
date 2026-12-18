@@ -1,9 +1,46 @@
+/**
+ * BDD Suite for SPS dependency checks.
+ * Given a project graph and the module ownership rules
+ * When source or test imports cross a boundary
+ * Then the check reports cycles and invalid dependencies with their paths.
+ */
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { checkModuleDependencies } from "./module-dependencies.mjs";
+import {
+  checkModuleDependencies,
+  projectCycles,
+} from "./module-dependencies.mjs";
+
+test("reports the Nx cycle when a module imports its API middleware", () => {
+  const graph = {
+    nodes: { api: {}, middleware: {}, rbac: {} },
+    dependencies: {
+      api: [{ target: "middleware" }, { target: "rbac" }],
+      middleware: [{ target: "rbac" }, { target: "npm:hono" }],
+      rbac: [],
+    },
+  };
+  assert.deepEqual(projectCycles(graph), []);
+  graph.dependencies.rbac.push({ target: "middleware" });
+  assert.deepEqual(projectCycles(graph), [
+    ["middleware", "rbac", "middleware"],
+  ]);
+});
+
+test("includes the full path of a cycle through the Host application", () => {
+  const graph = {
+    nodes: { rbac: {}, host: {}, agent: {} },
+    dependencies: {
+      rbac: [{ target: "host" }],
+      host: [{ target: "agent" }],
+      agent: [{ target: "rbac" }],
+    },
+  };
+  assert.deepEqual(projectCycles(graph), [["rbac", "host", "agent", "rbac"]]);
+});
 
 function fixture(files) {
   const root = mkdtempSync(join(tmpdir(), "sps-module-order-"));

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, count, eq, inArray, isNotNull, lte } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, lte } from "drizzle-orm";
 import { PrivateDirectory } from "@sps/providers-file-storage";
 import {
   FILE_STORAGE_MAX_UPLOAD_BYTES,
@@ -142,17 +142,21 @@ export class PrivateContent {
     }
   }
 
-  async metadataByIds(ids: string[]) {
+  async metadataByIds(ids: string[], options?: { lock?: boolean }) {
     if (!ids.length) {
       return [];
     }
     await trackRepositoryRead(Table, this.repository.db, {
       and: [{ column: "id", method: "inArray", value: ids }],
     });
-    return this.repository.db
+    const query = this.repository.db
       .select()
       .from(Table)
       .where(and(inArray(Table.id, ids), isNotNull(Table.privateDigest)));
+    if (options?.lock) {
+      return query.orderBy(asc(Table.id)).for("key share");
+    }
+    return query;
   }
 
   async count() {

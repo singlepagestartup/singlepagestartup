@@ -150,6 +150,134 @@ export class OrderReceipts {
     return { bytes, mimeType: "image/png", name: `receipt-${order.id}.png` };
   }
 
+  private async linked(orderId: string, fileId: string, variant: string) {
+    const [link] = await this.order.module.ordersToFileStorageModuleFiles.find({
+      params: {
+        filters: {
+          and: [
+            { column: "orderId", method: "eq", value: orderId },
+            { column: "fileStorageModuleFileId", method: "eq", value: fileId },
+            { column: "variant", method: "eq", value: variant },
+          ],
+        },
+        limit: 1,
+      },
+    });
+    return Boolean(link);
+  }
+
+  private link(orderId: string, fileId: string, variant: string) {
+    return this.order.module.ordersToFileStorageModuleFiles.create({
+      data: { orderId, fileStorageModuleFileId: fileId, variant },
+    });
+  }
+
+  async issue(entity: OrderRecord) {
+    const id = entity.id;
+    if (!(await this.order.work.findByOrder(id))) {
+      const data = await this.data(entity);
+      const templates = await this.templates();
+      for (const template of templates) {
+        if (await this.linked(id, template.id, "receipt-template")) {
+          continue;
+        }
+        // Render over HTTP before locking. The two links and private file
+        // metadata commit together, even when two API processes render.
+        const image = await this.render(data, template);
+        await this.order.repository.withLifecycleLock(id, async () => {
+          if (await this.linked(id, template.id, "receipt-template")) {
+            return;
+          }
+          const receipt =
+            await this.order.modules.fileStorage.file.privateContent.write(
+              image,
+            );
+          await this.link(id, template.id, "receipt-template");
+          await this.link(id, receipt.id, "receipt-private");
+        });
+      }
+      await this.attachProducts(data);
+    }
+  }
+
+  private async attachProducts(
+    order: Awaited<ReturnType<OrderReceipts["data"]>>,
+  ) {
+    const related =
+      await this.order.module.product.module.productsToFileStorageModuleFiles.find(
+        {
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "productId",
+                  method: "inArray",
+                  value: order.ordersToProducts.map((line) => line.productId),
+                },
+                {
+                  column: "variant",
+                  method: "eq",
+                  value: "attachment-default",
+                },
+              ],
+            },
+          },
+        },
+      );
+    if (!related.length) {
+      return;
+    }
+    const files = await this.order.modules.fileStorage.file.find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "id",
+              method: "inArray",
+              value: related.map((link) => link.fileStorageModuleFileId),
+            },
+          ],
+        },
+      },
+    });
+    for (const file of files) {
+      const generated = file.variant.includes("generate-template-");
+      if (!generated && file.variant !== "default") {
+        continue;
+      }
+      const marker = generated ? "attachment-template" : "attachment-default";
+      if (await this.linked(order.id, file.id, marker)) {
+        continue;
+      }
+      let fileId = file.id;
+      if (generated) {
+        const storage = this.order.modules.fileStorage.file;
+        const template = {
+          variant: file.variant,
+          width: file.width ?? undefined,
+          height: file.height ?? undefined,
+          ecommerce: { order },
+          fileStorage: { file },
+        };
+        const bytes = await storage.renderOrderReceipt(template);
+        const { entity } = await storage.storePublicImage(
+          new File([bytes], "attachment.png", { type: "image/png" }),
+          { requestId: `ecommerce.order.attachment:${order.id}:${file.id}` },
+        );
+        fileId = entity.id;
+      }
+      await this.order.repository.withLifecycleLock(order.id, async () => {
+        if (await this.linked(order.id, file.id, marker)) {
+          return;
+        }
+        if (generated) {
+          await this.link(order.id, file.id, marker);
+        }
+        await this.link(order.id, fileId, "attachment-default");
+      });
+    }
+  }
+
   async forPayment(paid: IOrderWorkPayment) {
     const entity = await this.order.findById({ id: paid.orderId });
     if (!entity) {

@@ -41,19 +41,24 @@ interface IConstructorProps {
 export class Service {
   constructor(@unmanaged() private readonly dependencies: IConstructorProps) {}
 
-  async proceed(props: IServiceProceedProps) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC_SECRET_KEY not found");
-    }
-
+  static configuration() {
     if (!TELEGRAM_SERVICE_BOT_TOKEN) {
       throw new Error(
         "Configuration error. TELEGRAM_SERVICE_BOT_TOKEN secret key not found",
       );
     }
+    return TELEGRAM_SERVICE_BOT_TOKEN;
+  }
+
+  async proceed(props: IServiceProceedProps) {
+    if (!RBAC_SECRET_KEY) {
+      throw new Error("Configuration error. RBAC_SECRET_KEY not found");
+    }
+
+    const botToken = Service.configuration();
 
     if (props.action === "create") {
-      const bot = new Bot(TELEGRAM_SERVICE_BOT_TOKEN);
+      const bot = new Bot(botToken);
       return this.dependencies.checkout.run(
         props.entity,
         {
@@ -74,8 +79,7 @@ export class Service {
           } catch (error) {
             if (
               error instanceof GrammyError &&
-              error.error_code >= 400 &&
-              error.error_code < 500
+              [400, 401, 403, 404, 429].includes(error.error_code)
             ) {
               throw new ProviderCheckoutRejected(
                 "Telegram rejected invoice creation",

@@ -181,6 +181,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     this.cronQueue = new CronQueue(repository, this.agentRun);
   }
 
+  async expireBroadcastMessages() {
+    await this.modules.fileStorage.file.drainObjectCleanup();
+    return this.modules.broadcast.channel.deleteExpired();
+  }
+
   statusMessages = telegramBotServiceMessages;
 
   protected getTelegramRequiredSubscriptionChannelConfiguration(): ITelegramRequiredSubscriptionChannelConfiguration {
@@ -1942,6 +1947,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         id: messageFromSubject.id,
         productId: extendedEcommerceModuleProduct.id,
         data: {
+          requestId: `telegram-checkout:${props.socialModuleAction.id}`,
           provider: "telegram-star",
           billingModule: {
             currency: telegramStarBillingModuleCurrencies[0],

@@ -3,13 +3,19 @@ import { Context } from "hono";
 import { STORE_EMPLOYEE_CHAT_VARIANT } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-workspace";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../../service";
-import { getHttpErrorType } from "@sps/backend-utils";
+import {
+  getHttpErrorType,
+  rbacSecretMatches,
+  readRbacSecret,
+} from "@sps/backend-utils";
+import { telegramCommandTopicUpdateSchema } from "@sps/rbac/models/subject/sdk/model";
 import { api as socialModuleThreadApi } from "@sps/social/models/thread/sdk/server";
 import { api as socialModuleChatsToThreadsApi } from "@sps/social/relations/chats-to-threads/sdk/server";
 import {
   canMirrorTelegramTopic,
   createTelegramForumTopic,
-} from "./telegram-topic";
+} from "../../../../../../service/singlepage/telegram/forum-topic";
+import { Service as CommandTopic } from "../../../../../../service/startup/telegram/command-topic";
 
 export class Handler {
   service: Service;
@@ -94,6 +100,27 @@ export class Handler {
         throw new Error(
           "Validation error. Thread documents are no longer supported",
         );
+      }
+
+      if (data.telegramUpdate !== undefined) {
+        if (!rbacSecretMatches(readRbacSecret(c))) {
+          throw new Error(
+            "Forbidden error. Telegram topic creation requires a service credential",
+          );
+        }
+        const update = telegramCommandTopicUpdateSchema.safeParse(
+          data.telegramUpdate,
+        );
+        if (!update.success) {
+          throw new Error("Validation error. Invalid Telegram update identity");
+        }
+        const thread = await new CommandTopic(this.service).execute({
+          subjectId: id,
+          socialModuleChatId,
+          title,
+          update: update.data,
+        });
+        return c.json({ data: thread });
       }
 
       let telegramTopic;

@@ -1,4 +1,5 @@
 import { consistencyContext, type IRepository } from "@sps/shared-backend-api";
+import { privateFields } from "@sps/ecommerce/models/order/backend/repository/database";
 import type { IModel as IOrder } from "@sps/ecommerce/models/order/sdk/model";
 import type { Repository } from "../../../repository";
 
@@ -85,6 +86,9 @@ export class Service {
 
   writableData(data: Record<string, unknown>, record?: IOrder | null) {
     const writable = { ...data };
+    for (const field of Object.keys(privateFields)) {
+      delete writable[field];
+    }
     for (const field of this.protectedLifecycleFields) {
       if (!(field in writable)) {
         continue;

@@ -113,6 +113,19 @@ export class Handler {
           }
           await this.service.deliverConfirmedWork(entity.id);
         } else if (entity.status === "paying") {
+          if (expiredPayment || paymentInitializationExpired) {
+            for (const intent of paymentIntents) {
+              if (
+                (intent.checkoutDispatchState === "dispatching" ||
+                  intent.status === "requires_reconciliation") &&
+                (await this.service.paymentIntent.hasUnknownCheckoutDispatch(
+                  intent,
+                ))
+              ) {
+                return c.json({ data: { ok: true } });
+              }
+            }
+          }
           const allFailed =
             paymentIntents.length > 0 &&
             paymentIntents.every((intent) =>
@@ -139,7 +152,7 @@ export class Handler {
                 )
               : [];
             if (!invoiceLinks?.length) {
-              await Promise.all(
+              const results = await Promise.all(
                 paymentIntents.map((intent) =>
                   this.service.paymentIntent.failUninitializedPaymentIntent(
                     intent.id,
@@ -149,11 +162,19 @@ export class Handler {
                   ),
                 ),
               );
-              await this.transitionPaymentStatus(entity, "canceling");
+              if (
+                !results.some(
+                  (intent) =>
+                    intent && !["failed", "canceled"].includes(intent.status),
+                )
+              ) {
+                await this.transitionPaymentStatus(entity, "canceling");
+              }
             }
           }
         }
       } else if (entity.status === "paid") {
+        await this.service.paymentEffects.recoverReceipt(entity.id);
         await this.service.deliverConfirmedWork(entity.id);
       } else if (
         ["delivering", "requested_cancelation"].includes(entity.status)

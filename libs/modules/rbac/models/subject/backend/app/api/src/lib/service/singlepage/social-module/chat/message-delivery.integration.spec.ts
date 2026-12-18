@@ -20,14 +20,19 @@ import {
   DATABASE_OPTIONS,
   KV_PROVIDER,
 } from "@sps/shared-utils";
-import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import {
+  createService,
+  configureSubjectRecordAccess,
+} from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { criteria } from "../../ecommerce/customer-work/utils";
 import { MessageNotification } from "./message-notification";
 import { TelegramMessageDelivery } from "../../telegram/message-delivery";
 
 it("stores one private signal with the message and resumes it only after the SDK links arrive", async () => {
   expect(["localhost", "127.0.0.1", "::1"]).toContain(DATABASE_OPTIONS.host);
-  const subject = createService(createAppAssembly());
+  const assembly = createAppAssembly();
+  configureSubjectRecordAccess(assembly);
+  const subject = createService(assembly);
   const social = subject.modules.social;
   const channels = subject.modules.broadcast.channel;
   const human = jest
@@ -313,9 +318,35 @@ it("stores one private signal with the message and resumes it only after the SDK
             data: {
               description: "",
               metadata: {
-                [AUDIO_TRANSCRIPTION_METADATA_KEY]: { status: "processing" },
+                [AUDIO_TRANSCRIPTION_METADATA_KEY]: {
+                  status: "failed",
+                  confirmedParts: [{ text: "forged transcript" }],
+                },
               },
             },
+          });
+          expect(
+            voice.metadata?.[AUDIO_TRANSCRIPTION_METADATA_KEY],
+          ).toBeUndefined();
+          await social.message.updateMetadataIfCurrent({
+            before: voice,
+            namespace: AUDIO_TRANSCRIPTION_METADATA_KEY,
+            value: { status: "processing" },
+          });
+          const edited = await social.message.update({
+            id: voice.id,
+            data: {
+              metadata: {
+                [AUDIO_TRANSCRIPTION_METADATA_KEY]: {
+                  confirmedParts: [{ text: "another forged transcript" }],
+                },
+                label: "retained",
+              },
+            },
+          });
+          expect(edited?.metadata).toEqual({
+            [AUDIO_TRANSCRIPTION_METADATA_KEY]: { status: "processing" },
+            label: "retained",
           });
           await social.chatsToMessages.create({
             data: { chatId: commandChat.id, messageId: voice.id },
@@ -333,19 +364,34 @@ it("stores one private signal with the message and resumes it only after the SDK
             startedAt: null,
             finishedAt: expect.any(Date),
           });
-          await social.message.update({
-            id: voice.id,
-            data: {
-              description: "/help",
-              metadata: {
-                [AUDIO_TRANSCRIPTION_METADATA_KEY]: {
-                  status: "completed",
-                  agentTrigger: AUDIO_TRANSCRIPTION_ACTION_TYPE,
-                },
-              },
-            },
+          const rejected = await social.message.updateMetadataIfCurrent({
+            before: edited!,
+            namespace: AUDIO_TRANSCRIPTION_METADATA_KEY,
+            value: { status: "failed", error: { retryable: true } },
           });
           await delivery["consume"](voice.id);
+          const [parkedAfterRejection] = await channels.queue.states(
+            channel.id,
+            [voice.id],
+          );
+          expect(parkedAfterRejection).toMatchObject({
+            startedAt: null,
+            finishedAt: expect.any(Date),
+          });
+          const complete = () =>
+            social.message.updateMetadataIfCurrent({
+              before: rejected!,
+              namespace: AUDIO_TRANSCRIPTION_METADATA_KEY,
+              description: "/help",
+              value: {
+                status: "completed",
+                agentTrigger: AUDIO_TRANSCRIPTION_ACTION_TYPE,
+              },
+            });
+          const completions = await Promise.all([complete(), complete()]);
+          expect(completions.filter(Boolean)).toHaveLength(1);
+          await delivery["consume"](voice.id);
+          expect(adapter.mock.calls).toEqual([[target.id, voice.id]]);
           await delivery.transcriptionCompleted(voice.id);
           await delivery["consume"](voice.id);
           expect(adapter.mock.calls).toEqual([[target.id, voice.id]]);

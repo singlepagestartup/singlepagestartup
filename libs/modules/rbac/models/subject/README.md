@@ -355,6 +355,31 @@ Order checkout selects the requested orders linked to that Subject through `subj
 
 In the cart and direct checkout forms, the receipt email defaults to an email linked to the current Subject. The buyer can edit it before submitting. Checkout sends the displayed address to the payment provider. An edited receipt address on a signed-in account does not change its login or add an identity.
 
+Product checkout accepts an optional `data.requestId` of 1–128 characters.
+Create the ID at confirmation and reuse it with the original payload after a
+connection loss. The one-step form retains the submitted purchase while the
+view is open. After leaving, the buyer can look up the order in the cart or
+purchase history. The Subject checks ownership before returning existing
+invoices or resuming payment preparation. Changes to the request or saved
+unpaid cart require a new confirmation with a new ID.
+
+Subject saves one internal Action and its ownership link in the cart transaction.
+The server derives the Action UUID from the operation type, authenticated Subject
+and request ID. Its payload stores the Order ID, request and cart fingerprints,
+and the selected deposit wallet when needed. A retry checks both the Action
+owner and the current Order owner. Moving a guest cart to an account therefore
+does not authorize the guest to retry that purchase.
+
+The scheduled `rbac-module-subjects-check` retires up to 100 purchase Actions
+per run. A settled or canceled Order keeps its retry record for 30 days from
+the first check that observes settlement or cancellation. Removing a cart
+replaces its Action payload with a cancellation marker for 30 days. Other
+inactive attempts become eligible for removal after 30 days without changes
+to the Order or Action. An unresolved payment or an open or draft invoice
+keeps the operation active until reconciliation. Cleanup removes only the
+technical record and its links. After the retry window, check order history
+before buying again. An expired request ID can be treated as a new purchase.
+
 ### Retry an unpaid order
 
 In **Account settings → Purchases**, the buyer can repeat an unpaid order. After confirmation, the Subject's open cart is replaced with the original products and quantities. Checkout uses current prices and lets the buyer choose a payment method. The original order and its invoices stay in history. An earlier payment still being processed by the provider may also settle.
@@ -363,7 +388,7 @@ In **Account settings → Purchases**, the buyer can repeat an unpaid order. Aft
 
 The purchase history response includes `purchaseDetails.canRepeatPayment`. An unpaid history order may be `paying`, `canceling`, `canceled` or the legacy `failed`. A succeeded intent, a paid invoice or a recorded subscription period makes it ineligible. The repeat endpoint checks these conditions again before writing.
 
-Checkout claims the cart, prepares payment intents and links each intent to its orders in one Subject transaction. A failure during preparation rolls back that transaction. Provider calls start after commit. If a provider times out, the committed orders remain in history for reconciliation or retry. A subsequent cart replacement therefore keeps the buyer's latest selections.
+Checkout claims the cart, prepares payment intents and links each intent to its orders in one Subject transaction. A failure during preparation rolls back that transaction. Provider calls start after commit. If observer registration fails or the provider confirms that it rejected invoice creation, checkout can resume with the original payment details and reservation. If the provider times out while creating an invoice, the order remains in history for reconciliation. A subsequent cart replacement keeps the buyer's latest selections.
 
 To resume an existing invoice, the server follows its links through Billing to every order it covers. Checkout returns the invoice only when the buyer selected the complete group. New subscriptions receive separate payment intents so each renewal can be stopped independently.
 
@@ -910,6 +935,15 @@ After verifying the payment, record the paid Invoice and its successful Payment 
 - `slug`: URL-friendly unique identifier.
 - `tokensValidAfter`: revocation mark written by logout; tokens of the subject signed in or before its second are refused. Empty until the first logout.
 
+## Telegram command topics
+
+Telegram command topics use the bot and update IDs as their request identity.
+The Subject records the attempt before calling Telegram and saves Telegram's
+topic ID before linking its Social thread. A lost provider response leaves an
+Action for reconciliation. Retrying within seven days reuses a confirmed
+topic. Telegram message retries check the chat, thread, sender and submitted
+content before reusing a saved message.
+
 ## Telegram Personal AI Agent
 
 Telegram bootstrap maintains two different RBAC subjects for one user:
@@ -1176,18 +1210,52 @@ those mutation effects.
 
 ### CRM submissions
 
-The Subject CRM Request endpoint requires the user JWT to match the Subject ID,
-including when a privileged secret is present. Global route permissions govern
-the selected Form endpoint; Form has no Subject/tenant ownership field. The
-service validates that each submitted Step, Input and Option belongs to that
-Form, using the current linked definitions.
+Submit a form through the Subject SDK method `api.crmModuleFromRequestCreate`
+(`POST /api/rbac/subjects/:id/crm-module/form/:crmModuleFormId/request`).
+Pass the current Subject ID as `id`, the form ID as `crmModuleFormId` and
+`data: { submissionId, steps }`. Guests use the access JWT issued by
+`GET /api/rbac/subjects/authentication/init`. After login, use the active
+account's JWT and Subject ID. The route checks the session and matches the
+JWT owner to `:id` even when the caller provides an operator credential.
+The server ignores any `subjectId` in the submitted values.
 
-Controllers call `crmModuleFormRequestCreate`; its protected factory permits
-startup specialization. The service resolves notification configuration before
-writing, delegates the atomic Request/association command to CRM Request service,
-then delivers the server-assembled multi-Step payload after commit. The typed
-SDK response distinguishes a saved Request from notification readiness. Repeated
-submission IDs return the same saved receipt and do not resend notifications.
+The controller calls `crmModuleFormRequestCreate`. Startup can override its
+protected factory. Subject validates the linked Steps, Inputs and Options.
+In one transaction, CRM Form saves the Request and its form link, then calls
+Subject to open any configured customer task and queue notifications.
+
+For a general form, Subject selects recipients with the `admin` role slug.
+For a form bound to a store funnel, only that store's `owner`, `crm-manager`
+and `crm-manager-finance` members receive the submission. An empty store team
+never falls back to global administrators.
+
+Use the `information` Topic and one Template per enabled channel. Subject
+uses the recipient's linked Identities for each matching template.
+
+- `generate-email-crm-form-request-created-admin` uses Identity `email`.
+- `generate-telegram-crm-form-request-created-admin` uses `account` on a
+  `telegram` Identity. Use a numeric Telegram user ID for direct delivery
+  or a chat ID for a group or channel where the bot can post.
+
+Both templates receive the normalized `crm.form` and the submitting
+`rbac.subject`. The [Notification worker](../../../notification/models/notification/README.md)
+sends queued messages after commit through `notification-module-topics-send-all`.
+Each recipient and template has its own savepoint. A scheduling error keeps
+the Request and the other queued notifications intact.
+
+Reuse the same UUID and values when retrying. The same Subject, Form and
+`submissionId` identify one Request. If routing or scheduling failed, the
+retry uses the saved form and original store, checks current recipients and
+skips recipient and template pairs already queued. It never opens a second
+customer task. Changing the submitted values under that key returns HTTP 409.
+A new submission needs a new UUID.
+
+Projects that used `requestCreate` on the CRM Form SDK must switch to the
+Subject method above. Seed the HTTP permission for
+`POST /api/rbac/subjects/[rbac.subjects.id]/crm-module/form/[crm.forms.id]/request`
+with `npx nx run api:db:seed`. Check local role and billing links before
+retiring obsolete permissions. Reserve CRM Form and Request writes for admin
+CRUD.
 
 ### Public session compositions
 
@@ -1348,6 +1416,16 @@ selection in [Startup](backend/app/api/src/lib/service/startup/ecommerce/order/s
 ## Order notification recipients
 
 Order processing resolves its service through `service/startup/ecommerce/order/proceed`. Override protected `getAdminNotificationSubjectIds()` there to select a project channel; the shared default selects unique admin subjects. A dedicated notification recipient does not need an admin role. Configure service actors with `variant="agent"` and an identity through runtime SDKs.
+
+For a paid Order, Subject queues notifications for admins and owners before
+starting immediate delivery. The event, audience, Subject ID and template ID
+identify each step. A retry preserves the status from the original transition
+and reads current Order details only for unfinished deliveries. The original
+messages keep their saved content. Each provider has its own delivery progress.
+
+Enable `rbac-module-subjects-check` to resume interrupted Order processing
+and `notification-module-topics-send-all` to [dispatch queued messages](../../../notification/models/notification/README.md)
+after a restart.
 
 ## Store overview
 
@@ -1578,3 +1656,15 @@ in Startup to customize profile eligibility or product selection.
 Keep server-side ownership checks in each replacement. The
 [page composition](../widget/README.md#publishing-from-the-account-menu)
 uses editable Host records.
+
+### Audio recovery
+
+The transcriber claims an input version on the Social message before calling
+the provider. A conditional write publishes the transcript and resumes the
+message delivery job in one transaction. Replaying a completed input resumes
+delivery without a second transcription. Replaying a Telegram or AI chat
+message after a failure before dispatch or an explicit provider rejection resumes
+transcription from the first unfinished attachment. Telegram delivery waits for
+the transcript. A processing attempt with no result after 30 minutes is marked
+`failed` with category `outcome-unknown` for review.
+Check the provider's records before authorizing a replacement attempt.

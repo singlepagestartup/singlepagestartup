@@ -1447,8 +1447,12 @@ paths:
     post:
       tags:
         - "rbac-subject"
-      summary: Create CRM request
-      description: Create CRM form request for a subject
+      summary: Submit a CRM form as the current Subject
+      description: |
+        Use the access JWT issued to the Subject in the path. Guests use their
+        anonymous Subject JWT. An operator credential alone cannot submit a form.
+        Reuse the same submissionId and values when retrying a submission.
+      security: [{ bearerAuth: [] }]
       parameters:
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
         - name: crmModuleFormId
@@ -1466,17 +1470,42 @@ paths:
               properties:
                 data:
                   type: string
-                  description: JSON string
-                  example: "{}"
+                  description: JSON with a submissionId UUID and the form's steps and inputs.
+                  example: '{"submissionId":"bcb61194-4fb9-44f2-b789-62640696d50b","steps":[{"id":"241a85e3-1eca-40bb-a64b-a14ed2869885","inputs":[]}]}'
               required:
                 - data
       responses:
         "200":
-          description: Updated subject
+          description: Subject and the receipt for the saved CRM Request
           content:
             application/json:
               schema:
-                $ref: "rbac-subject.yaml"
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - $ref: "rbac-subject.yaml"
+                      - type: object
+                        required: [submissionResult]
+                        properties:
+                          submissionResult:
+                            type: object
+                            required: [saved, requestId, formId, notificationStatus, replayed]
+                            properties:
+                              saved: { type: boolean }
+                              requestId: { type: string, format: uuid }
+                              formId: { type: string, format: uuid }
+                              notificationStatus: { type: string, enum: [queued, sent, failed] }
+                              replayed: { type: boolean }
+        "400":
+          description: Missing JWT or invalid submission
+        "401":
+          description: JWT does not identify the active Subject in the path
+        "403":
+          description: The caller lacks the route permission
+        "409":
+          description: This Subject used the submission ID with different values for this form
 
   /rbac/subjects/{id}/social-module/profiles/{socialModuleProfileId}/knowledge/sources/personal:
     parameters:

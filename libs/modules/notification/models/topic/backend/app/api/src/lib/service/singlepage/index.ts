@@ -7,6 +7,25 @@ import { injectFromBase, injectable } from "inversify";
 import { logger } from "@sps/backend-utils";
 import { consistencyContext, CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/notification/models/topic/backend/repository/database";
+import { createHash, randomUUID } from "node:crypto";
+import { v5 } from "uuid";
+import { insertSchema as notificationInsertSchema } from "@sps/notification/models/notification/sdk/model";
+
+export interface ICreateForDelivery {
+  topicId: string;
+  templateId: string;
+  eventKey?: string;
+  notification: Record<string, unknown>;
+}
+
+const deliveryFields = notificationInsertSchema.pick({
+  reciever: true,
+  variant: true,
+  title: true,
+  data: true,
+  attachments: true,
+  sendAfter: true,
+});
 
 @injectable()
 @injectFromBase()
@@ -17,6 +36,65 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get module() {
     return this.appAssembly.getOrCreate(createModule);
+  }
+
+  async createForDelivery(props: ICreateForDelivery) {
+    const variant = props.notification.variant ?? "default";
+    const date = props.notification.sendAfter;
+    const values = deliveryFields.parse({
+      ...props.notification,
+      variant,
+      sendAfter: typeof date === "string" ? new Date(date) : date,
+    });
+    if (!values.reciever.trim() || variant === "in-app") {
+      throw new Error(
+        "Validation error. External notification requires a recipient and delivery variant",
+      );
+    }
+    if (props.eventKey !== undefined && !props.eventKey.trim()) {
+      throw new Error("Validation error. Notification event key is empty");
+    }
+    let id: string = randomUUID();
+    let requestDigest: string | undefined;
+    if (props.eventKey) {
+      const scope = JSON.stringify([
+        "notification-topic-delivery",
+        props.topicId,
+        props.templateId,
+        values.variant,
+        values.reciever,
+        props.eventKey,
+      ]);
+      id = v5(scope, v5.URL);
+      const serialized = JSON.stringify(values, (_key, value: unknown) => {
+        if (value && typeof value === "object" && !Array.isArray(value)) {
+          const record = value as Record<string, unknown>;
+          return Object.fromEntries(
+            Object.keys(record)
+              .sort()
+              .map((key) => [key, record[key]]),
+          );
+        }
+        return value;
+      });
+      requestDigest = createHash("sha256").update(serialized).digest("hex");
+    }
+
+    const { notification, topicsToNotifications } = this.module;
+    return notification.withDeliveryLock(id, async () => {
+      const saved = await notification.createDelivery({ id, ...values });
+      if (!saved) {
+        throw new Error("Internal error. Notification could not be saved");
+      }
+      await notification.module.notificationsToTemplates.findOrCreate({
+        data: { notificationId: id, templateId: props.templateId },
+      });
+      await topicsToNotifications.findOrCreate({
+        data: { notificationId: id, topicId: props.topicId },
+      });
+      await notification.enqueueDelivery(id, requestDigest);
+      return saved;
+    });
   }
 
   async queueConversationReply(input: {

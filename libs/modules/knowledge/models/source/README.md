@@ -2,7 +2,7 @@
 
 Source is the editable knowledge material. One Source can combine several uploaded Files and the user's notes. Chunk is derived from its saved `content`.
 
-Source has the standard SPS fields, plus `title`, `content`, optional `description`, `contentHash`, nullable `indexedContentHash`, and nullable `lastIndexedAt`. There are no file paths, type, metadata, status, or error fields in Source.
+The Source API exposes the standard SPS fields, `title`, `content`, optional `description`, `contentHash`, nullable `indexedContentHash`, and nullable `lastIndexedAt`. The backend stores private indexing claims on the Source row.
 
 `contentHash` is computed by the server from content after line-ending and outer-whitespace normalization. A successful atomic index publication sets `indexedContentHash` to that processed hash and records `lastIndexedAt`. Unequal hashes mean the saved text needs indexing. Normal framework updates still change `updatedAt`; it is not used to determine freshness.
 
@@ -36,4 +36,10 @@ without an ID. The document's RBAC composition creates and links the Source.
 The editable fields live in its `ClientComponent`; the saved-record variant
 reuses those fields after loading its record.
 
-Source service owns conditional content/attachment changes, preserved slug upsert, derived publication and aggregate deletion. It traverses attachment and chunk relation services and the lower File Storage service. Model repositories contain only their own table operations. Operation-scoped services share one SQL transaction for locks, hash/snapshot checks, relation changes and derived index markers. Profile-scoped analysis and indexing run before commit. An error preserves the previous notes, attachment links and searchable chunks. New SVG attachments are rejected before saving or linking; legacy SVG cannot be analyzed or rendered inline.
+Source service owns conditional content and attachment changes, slug upserts,
+index publication and aggregate deletion. The Knowledge update and stored File
+commands prepare model results before acquiring write locks. They recheck the
+Source and its attachment versions inside the transaction that publishes the
+text, links and chunks. When preparation fails, the previous text,
+attachments and searchable chunks remain available. SVG attachments are
+rejected before saving or linking.

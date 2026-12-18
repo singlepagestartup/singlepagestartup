@@ -228,13 +228,28 @@ Payment Intent and reserved purchase allocation. The provider route claims that
 row once under its Payment Intent lock, committing `dispatching` before calling
 the adapter. A successful adapter result records `exposed`.
 
-A fresh service can resume `prepared` using the saved context without re-quoting
-or creating another Payment Intent or reservation. Concurrent retries share the
-same dispatch claim. `dispatching` with no invoice has an unknown outcome and
-returns a conflict; a missing invoice alone never authorizes resending. Existing
-invoice links remain reusable, including separate currency invoices and paid
-members of a partially paid selection. Legacy Payment Intents keep the existing
-invoice-based recovery rules.
+A fresh service can resume `prepared` using the saved context and the existing
+Payment Intent and reservation. The provider route validates that context before
+claiming the attempt. A failed prerequisite or a confirmed rejection of invoice
+creation returns the intent to `prepared` so checkout can retry with the same
+payment details. An unsent intent can expire through the payment initialization
+check, which releases its order reservation. Concurrent requests share the same
+claim. A `dispatching` attempt without a confirmed invoice result stays open
+for reconciliation, even after the standard expiry time. A verified payment
+notification can complete it.
+Existing invoice links remain reusable, including separate currency invoices and
+paid members of a partially paid selection. Legacy Payment Intents keep their
+invoice-based recovery rules. A legacy Stripe request without a prepared or
+issued Invoice relies on Stripe's idempotency window until SPS records an
+Invoice. Review a lost legacy Stripe response before starting another checkout.
+
+CloudPayments receives the Payment Intent UUID as the `X-Request-ID` for
+`/orders/create`. It keeps the result for one hour. SPS leaves a request with
+an unknown outcome open for a callback, completed-payment lookup or operator
+reconciliation. Stripe uses its existing Payment Intent keys for subscriptions
+and Checkout Sessions. A claimed Stripe checkout records its draft Invoice
+before it submits either request, so a verified callback can bind and settle
+that Invoice after a lost response. [CloudPayments API idempotency](https://developers.cloudpayments.ru/#idempotentnost-api)
 
 Generic create, update and conditional-write operations cannot set or change the
 five `checkout*` recovery fields. HTTP provider responses omit those fields;

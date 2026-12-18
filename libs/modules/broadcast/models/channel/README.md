@@ -39,6 +39,19 @@ These routes are available in channel SDKs as:
 - `api.messageCreate(...)`
 - `api.messageDelete(...)`
 
+### Observer registrations
+
+`pushMessage` normally creates one message per call. Pass `deduplicate: true`
+in `data` to reuse a live registration in the same channel with the same
+serialized payload. The channel checks the payload and creates the message and
+its link under one lock. A consumed or expired registration does not prevent a
+new subscription.
+
+Checkout signs each empty internal POST for its exact URL. The observer adds
+the service credential at execution time and removes the registration after
+all steps succeed. A failed step can cause earlier steps to run again, so each
+handler must accept a replay.
+
 ## Worker queues
 
 Each channel can serve a group of competing workers. The producer supplies an

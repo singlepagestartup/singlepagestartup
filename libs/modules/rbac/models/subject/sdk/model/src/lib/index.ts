@@ -75,6 +75,7 @@ export * from "./ai-execution-action";
 export * from "./ai-thread-preferences";
 export * from "./ai-thread-context";
 export * from "./telegram-personal-ai-agent";
+export * from "./telegram-command-topic";
 
 export * from "./token-revocation";
 export * from "./crm-workspace";

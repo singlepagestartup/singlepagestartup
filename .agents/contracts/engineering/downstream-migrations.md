@@ -8,6 +8,11 @@ catalog is needed.
 
 ## Write the instruction while the context exists
 
+Use the [migration baseline](backend-code-style.md#migration-baseline) for
+upgrade instructions. Describe the steps a project on the target branch or a
+supported deployment needs. Drop steps superseded during review from the PR
+description and any squash message.
+
 The `commit` agent reads the conversation, relevant decisions, and the **exact
 staged diff for each commit**. Identify what ordinary inheritance/merging already
 updates and what a child's overrides, data, dependencies, or working documents

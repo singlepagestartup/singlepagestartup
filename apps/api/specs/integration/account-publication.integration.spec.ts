@@ -55,6 +55,7 @@ const modules={
  ecommerce:(await import("@sps/ecommerce/backend/app/api")).app,
  "file-storage":(await import("@sps/file-storage/backend/app/api")).app,
 };
+rbac.configureRecordAccess();
 const services={};for(const [name,app] of Object.entries(modules))for(const entry of app.apps.apps)services[name+entry.route]=entry.app.controller.service;
 const service=resource=>{assert(services[resource],"Missing effective Service "+resource);return services[resource];};
 const create=(resource,data)=>service(resource).create({data});
@@ -221,7 +222,7 @@ try{
  }
  const role=await create("rbac/roles",{slug:prefix+"-raw-admin",title:"Fixture raw Profile administrator"});
  await create("rbac/subjects-to-roles",{subjectId:admin.id,roleId:role.id});
- for(const path of ["/api/social/profiles","/api/social/profiles/count","/api/social/profiles/[social.profiles.id]"]){
+ for(const path of ["/api/social/profiles","/api/social/profiles/count","/api/social/profiles/"+privateProfile.id]){
   const matches=await service("rbac/permissions").find({params:{filters:{and:[{column:"path",method:"eq",value:path},{column:"method",method:"eq",value:"GET"},{column:"type",method:"eq",value:"HTTP"}]}}});
   const permission=matches[0]||await create("rbac/permissions",{path,method:"GET",type:"HTTP"});
   await create("rbac/roles-to-permissions",{roleId:role.id,permissionId:permission.id});

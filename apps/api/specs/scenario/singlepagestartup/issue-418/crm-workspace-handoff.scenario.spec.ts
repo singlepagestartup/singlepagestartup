@@ -5,10 +5,8 @@ import { checkTaskChatScope } from "./task-chat-scope";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import {
-  createAppAssembly,
-  withConsistencyDatabase,
-} from "@sps/shared-backend-api";
+import { withConsistencyDatabase } from "@sps/shared-backend-api";
+import { createScenarioAssembly } from "../../test-utils/assembly";
 import {
   getDrizzle,
   getPostgresClient,
@@ -35,7 +33,7 @@ it("transfers an eligible task between a manager and an agent without losing con
   try {
     await getDrizzle({}).transaction((tx) =>
       withConsistencyDatabase(tx, async () => {
-        const subject = createService(createAppAssembly());
+        const subject = createService(createScenarioAssembly());
         const { billing, crm, ecommerce, social } = subject.modules;
         social.message.configureDelivery({
           created: (messageId) => subject.messageDelivery.publish(messageId),
@@ -923,7 +921,7 @@ it("transfers an eligible task between a manager and an agent without losing con
 
         for (let attempt = 0; attempt < 4; attempt++) {
           // Redeliver the published message to a fresh execution service.
-          const worker = createWorker(createAppAssembly());
+          const worker = createWorker(createScenarioAssembly());
           const generate = jest
             .spyOn(worker, "dispatch")
             .mockRejectedValue(new Error("Temporary preparation failure"));

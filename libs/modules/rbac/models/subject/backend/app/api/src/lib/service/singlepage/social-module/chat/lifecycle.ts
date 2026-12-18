@@ -1,5 +1,6 @@
 import { api as subjectsToSocialModuleProfilesApi } from "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/server";
 import { withConsistencyTransaction } from "@sps/shared-backend-api";
+import { isUniqueConstraintError } from "@sps/backend-utils";
 import {
   type IModel as ISocialModuleChat,
   PLACED_ORDER_SUPPORT_CHAT_VARIANT,
@@ -240,16 +241,56 @@ export class Service {
   async ensureDefaultThreadForChat(props: {
     socialModuleChatId: string;
   }): Promise<ISocialModuleThread> {
-    const socialModuleChat = await this.service.modules.social.chat.findById({
-      id: props.socialModuleChatId,
-    });
+    return this.service.repository.withChatSettingsLock(
+      props.socialModuleChatId,
+      async () => {
+        const social = this.service.modules.social;
+        const chat = await social.chat.findById({
+          id: props.socialModuleChatId,
+        });
+        if (!chat?.id) {
+          throw new Error(
+            "Validation error. Requested social-module chat does not exist",
+          );
+        }
+        const existing = await this.findPrimaryThread(chat.id);
+        if (existing) {
+          return existing;
+        }
 
-    if (!socialModuleChat?.id) {
-      throw new Error(
-        "Validation error. Requested social-module chat does not exist",
-      );
-    }
+        try {
+          return await withConsistencyTransaction(
+            this.service.repository.db,
+            async () => {
+              const thread = await social.thread.create({
+                data: { variant: "default" },
+              });
+              await social.chatsToThreads.create({
+                data: {
+                  chatId: chat.id,
+                  threadId: thread.id,
+                  variant: "default",
+                },
+              });
+              return thread;
+            },
+          );
+        } catch (error) {
+          if (isUniqueConstraintError(error)) {
+            const winner = await this.findPrimaryThread(chat.id);
+            if (winner) {
+              return winner;
+            }
+          }
+          throw error;
+        }
+      },
+    );
+  }
 
+  protected async findPrimaryThread(
+    socialModuleChatId: string,
+  ): Promise<ISocialModuleThread | undefined> {
     const socialModuleChatsToThreads =
       await this.service.modules.social.chatsToThreads.find({
         params: {
@@ -258,7 +299,7 @@ export class Service {
               {
                 column: "chatId",
                 method: "eq",
-                value: props.socialModuleChatId,
+                value: socialModuleChatId,
               },
             ],
           },
@@ -303,18 +344,7 @@ export class Service {
         return primarySocialModuleThread;
       }
     }
-
-    const thread = await this.service.modules.social.thread.create({
-      data: { variant: "default" },
-    });
-    await this.service.modules.social.chatsToThreads.create({
-      data: {
-        chatId: props.socialModuleChatId,
-        threadId: thread.id,
-        variant: "default",
-      },
-    });
-    return thread;
+    return undefined;
   }
 
   protected async resolveSubjectProfileId(props: {

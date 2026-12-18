@@ -2,7 +2,7 @@ import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 export * from "./schema";
 import { Table } from "./schema";
 
-const privateFields = {
+export const privateFields = {
   fulfillmentWork: true,
   bankQuote: true,
 } as const;

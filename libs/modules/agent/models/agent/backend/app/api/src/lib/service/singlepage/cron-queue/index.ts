@@ -66,7 +66,10 @@ export class Service {
           continue;
         }
         attempted.add(delivery.key);
-        dispatches.push(this.dispatch({ agent, runId: delivery.receipt }));
+        const { jobId } = JSON.parse(delivery.payload);
+        dispatches.push(
+          this.dispatch({ agent, runId: delivery.receipt, jobId }),
+        );
       }
       await Promise.all(dispatches);
       batch = await reserve();
@@ -146,6 +149,11 @@ export class Service {
         continue;
       }
 
+      const previousJob =
+        decision.reason === "stale-run"
+          ? JSON.parse(state.payload).jobId
+          : undefined;
+      const jobId = previousJob ?? decision.supersedes ?? randomUUID();
       due.push({
         key: agent.slug,
         previous: state.receipt,
@@ -154,6 +162,7 @@ export class Service {
           JSON.stringify({
             slug: agent.slug,
             runId: receipt,
+            jobId,
             datetime: new Date().toISOString(),
             supersedes: decision.supersedes,
           }),

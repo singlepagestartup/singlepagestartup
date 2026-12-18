@@ -191,6 +191,25 @@ it("permits Telegram Star checkout without a receipt Identity", async () => {
   expect(f.service.ecommerceOrderCheckout).toHaveBeenCalledTimes(1);
 });
 
+it("passes the confirmed purchase ID unchanged from HTTP to the Subject service", async () => {
+  const f = fixture();
+  const result = { billingModule: { invoices: [] } };
+  f.service.ecommerceProductCheckout = jest.fn().mockResolvedValue(result);
+  const data = { provider: "dummy", requestId: "buyer-confirmation:1" };
+
+  const response = await new Handler(f.service).execute(
+    f.context(data),
+    undefined,
+  );
+
+  expect(f.service.ecommerceProductCheckout).toHaveBeenCalledWith({
+    id: "subject",
+    productId: "product",
+    data,
+  });
+  expect(response).toEqual({ data: result });
+});
+
 it("re-quotes and creates exactly the configured item and services, then checks out only its new order", async () => {
   const f = fixture();
   const configured = {
@@ -255,6 +274,9 @@ it("rejects a stale product-page quote before creating or checking out any order
 });
 
 it.each([
+  { requestId: "" },
+  { requestId: "x".repeat(129) },
+  { requestId: 2 },
   { expectedQuoteVersion: 17 },
   {
     services: [

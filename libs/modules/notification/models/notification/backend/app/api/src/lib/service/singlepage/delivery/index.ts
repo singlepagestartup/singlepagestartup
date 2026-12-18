@@ -4,6 +4,7 @@ import type { Service as ChannelService } from "@sps/broadcast/models/channel/ba
 import type { Service as NotificationService } from "..";
 import {
   DeliveryDeferredError,
+  DeliveryNotDispatchedError,
   logger,
   getHttpErrorType,
 } from "@sps/backend-utils";
@@ -15,6 +16,8 @@ interface IProgress {
   complete: boolean;
   parts: Record<string, unknown>;
   contentHash?: string;
+  requestDigest?: string;
+  unconfirmedPart?: string;
 }
 
 interface IEmailReceipt {
@@ -27,6 +30,25 @@ export interface IDeliveryProgress {
   email: (send: () => Promise<IEmailReceipt>) => Promise<IEmailReceipt>;
 }
 
+export function isConfirmedDeliveryRejection(error: unknown) {
+  if (
+    error instanceof DeliveryDeferredError ||
+    error instanceof DeliveryNotDispatchedError
+  ) {
+    return true;
+  }
+  let status: number | undefined;
+  if (error instanceof GrammyError) {
+    status = error.error_code;
+  } else if (error instanceof Error && "$metadata" in error) {
+    const metadata = error.$metadata as { httpStatusCode?: number } | undefined;
+    status = metadata?.httpStatusCode;
+  }
+  return (
+    status !== undefined && status >= 400 && status < 500 && status !== 408
+  );
+}
+
 export class Service {
   constructor(
     private readonly notifications: NotificationService,
@@ -36,18 +58,34 @@ export class Service {
     >,
   ) {}
 
-  async execute(id: string) {
+  async enqueue(id: string, requestDigest?: string) {
     const queue = this.channels.queue;
     const channel = await this.channel();
-    const key = id;
-    await queue.publish({
+    const published = await queue.publish({
       channelId: channel.id,
-      key,
-      payload: "{}",
+      key: id,
+      payload: JSON.stringify({ requestDigest }),
       announce: false,
     });
+    if (!published && requestDigest) {
+      const [existing] = await queue.states(channel.id, [id]);
+      const progress =
+        existing && (JSON.parse(existing.payload) as Partial<IProgress>);
+      if (progress?.requestDigest !== requestDigest) {
+        throw new Error(
+          "Conflict error. Notification event already has different delivery terms",
+        );
+      }
+    }
+    return channel.id;
+  }
+
+  async execute(id: string) {
+    const queue = this.channels.queue;
+    const channelId = await this.enqueue(id);
+    const key = id;
     const jobs = await queue.reserve({
-      channelId: channel.id,
+      channelId,
       concurrency: 10,
       leaseSeconds: 120,
       schedule: {
@@ -82,6 +120,11 @@ export class Service {
       partKey: string,
       send: () => Promise<T>,
     ): Promise<T> => {
+      if (progress.unconfirmedPart !== undefined) {
+        throw new Error(
+          "Conflict error. Previous notification delivery outcome is unknown",
+        );
+      }
       if (Object.hasOwn(progress.parts, partKey)) {
         return progress.parts[partKey] as T;
       }
@@ -91,8 +134,32 @@ export class Service {
       if (!(await queue.renew(job, 120))) {
         throw new Error("Conflict error. Notification delivery lease was lost");
       }
-      const result = await send();
+      const dispatching = JSON.stringify({
+        ...progress,
+        unconfirmedPart: partKey,
+      });
+      if (!(await queue.checkpoint(job, dispatching))) {
+        throw new Error(
+          "Conflict error. Notification delivery checkpoint was lost",
+        );
+      }
+      progress.unconfirmedPart = partKey;
+      let result: T;
+      try {
+        result = await send();
+      } catch (error) {
+        if (isConfirmedDeliveryRejection(error)) {
+          delete progress.unconfirmedPart;
+          if (!(await queue.checkpoint(job, JSON.stringify(progress)))) {
+            throw new Error(
+              "Conflict error. Notification delivery checkpoint was lost",
+            );
+          }
+        }
+        throw error;
+      }
       progress.parts[partKey] = result;
+      delete progress.unconfirmedPart;
       if (!(await queue.checkpoint(job, JSON.stringify(progress)))) {
         throw new Error(
           "Conflict error. Notification delivery checkpoint was lost",
@@ -114,6 +181,7 @@ export class Service {
           );
         }
         progress.contentHash = contentHash;
+        partIndex = 0;
         if (!(await queue.checkpoint(job, JSON.stringify(progress)))) {
           throw new Error(
             "Conflict error. Notification delivery lease was lost",
@@ -136,9 +204,14 @@ export class Service {
             );
           }
           // Store IDs only, not message text, credentials or API response bodies.
-          const minimal = (item: { message_id?: number }) => ({
-            message_id: item.message_id,
-          });
+          const minimal = (item: { message_id?: number }) => {
+            if (!item || !Number.isSafeInteger(item.message_id)) {
+              throw new Error(
+                "Internal error. Telegram did not confirm delivery",
+              );
+            }
+            return { message_id: item.message_id };
+          };
           const result = Array.isArray(response.result)
             ? response.result.map(minimal)
             : minimal(response.result as { message_id?: number });
@@ -159,6 +232,20 @@ export class Service {
         }),
     };
     try {
+      if (progress.unconfirmedPart !== undefined) {
+        throw new Error(
+          "Conflict error. Previous notification delivery outcome is unknown",
+        );
+      }
+      // Only an explicit reset from error to new reopens an exhausted job.
+      // Keep confirmed parts and the original content and request digests.
+      if (progress.failures >= 3) {
+        const current = await this.notifications.findById({ id });
+        if (current?.status !== "new") {
+          return current;
+        }
+        progress.failures = 0;
+      }
       const result = await this.notifications.sendNow({ id }, delivery);
       if (!result || result.status !== "new") {
         progress.complete = true;
@@ -169,19 +256,24 @@ export class Service {
       }
       return result;
     } catch (error) {
-      if (!(await queue.owns(job))) {
+      if (!(await queue.renew(job, 120))) {
         logger.warn({
           event: "notification.delivery.lease-lost",
           notificationId: id,
         });
         return this.notifications.findById({ id });
       }
-      if (error instanceof DeliveryDeferredError) {
+      const unknown = progress.unconfirmedPart !== undefined;
+      if (unknown) {
+        progress.nextAt = 0;
+      } else if (error instanceof DeliveryDeferredError) {
         progress.nextAt = Math.max(Date.now() + 1000, error.retryAt);
       } else {
         progress.failures = Math.min(3, progress.failures + 1);
         progress.nextAt = Date.now() + progress.failures * 60000;
-        progress.complete = progress.failures >= 3;
+        if (progress.failures >= 3) {
+          progress.nextAt = 0;
+        }
       }
       logger.warn({
         event: "notification.delivery.deferred",
@@ -196,14 +288,25 @@ export class Service {
         progress.complete = true;
         return null;
       }
+      if (current.status !== "new") {
+        progress.complete = true;
+        return current;
+      }
       const result = await this.notifications.update({
         id,
         data: {
           ...current,
-          status: progress.complete ? "error" : "new",
-          sendAfter: new Date(progress.nextAt),
+          status: unknown
+            ? "requires_reconciliation"
+            : progress.failures >= 3
+              ? "error"
+              : "new",
+          ...(progress.nextAt > 0 && { sendAfter: new Date(progress.nextAt) }),
         },
       });
+      if (unknown && result?.status === "requires_reconciliation") {
+        progress.complete = true;
+      }
       return result;
     } finally {
       await queue.acknowledge(job, JSON.stringify(progress));

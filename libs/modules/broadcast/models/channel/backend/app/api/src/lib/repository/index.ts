@@ -1,6 +1,6 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { Table as Message } from "@sps/broadcast/models/message/backend/repository/database";
 import { Table as ChannelMessage } from "@sps/broadcast/relations/channels-to-messages/backend/repository/database";
 import {
@@ -12,6 +12,15 @@ import { Table } from "@sps/broadcast/models/channel/backend/repository/database
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  withPushLock<T>(slug: string, operation: () => Promise<T>) {
+    return this.inTransaction(async () => {
+      await this.db.execute(
+        sql`select pg_advisory_xact_lock(hashtext('sps.broadcast.push'), hashtext(${slug}))`,
+      );
+      return operation();
+    });
+  }
+
   override async deleteFirstByField(field: string, value: unknown) {
     return this.db.transaction((tx) =>
       withConsistencyDatabase(tx, async () => {

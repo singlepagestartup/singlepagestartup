@@ -10,6 +10,8 @@ import { Service as ProtectedFile } from "../startup/protected-file";
 import { createModule } from "../module";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import { Service as OrderPaymentDispatch } from "../startup/ecommerce/order/payment-dispatch";
+import { Service as Notify } from "../startup/notify";
+import type { IExecuteProps as INotifyProps } from "./notify";
 import { Service as OrderPaymentCheck } from "../startup/ecommerce/order/payment-check";
 import { Service as StripeOrderPayment } from "../startup/ecommerce/order/stripe-payment";
 import { Service as ProviderPeriod } from "../startup/ecommerce/order/provider-period";
@@ -40,6 +42,8 @@ import { Service as SetOrderCurrency } from "../startup/ecommerce/order/set-curr
 import type { IExecuteProps as ISetOrderCurrencyProps } from "./ecommerce/order/set-currency";
 import { Service as ResolveOrderCurrency } from "../startup/ecommerce/order/resolve-currency";
 import type { IExecuteProps as IResolveOrderCurrencyProps } from "./ecommerce/order/resolve-currency";
+import { PurchaseRetention } from "./ecommerce/order/purchase-retention";
+import { PurchaseAttempts } from "./ecommerce/order/purchase-attempt";
 import { Service as OrderPurchaseDetails } from "../startup/ecommerce/order/purchase-details";
 import type { IExecuteProps as IOrderPurchaseDetailsProps } from "./ecommerce/order/purchase-details";
 import { Service as RetryableOrderIds } from "../startup/ecommerce/order/retryable-ids";
@@ -114,7 +118,10 @@ import type {
 import { Service as Deanonymize } from "../startup/deanonymize";
 import type { IExecuteProps as IDeanonymizeExecuteProps } from "./deanonymize";
 import { Service as EcommerceOrderCheckout } from "../startup/ecommerce/order/checkout";
-import type { IExecuteProps as IEcommerceOrderCheckoutExecuteProps } from "./ecommerce/order/checkout";
+import type {
+  ICheckoutOptions,
+  IExecuteProps as IEcommerceOrderCheckoutExecuteProps,
+} from "./ecommerce/order/checkout";
 import { Service as EcommerceProductCheckout } from "../startup/ecommerce/product/checkout";
 import type { IExecuteProps as IEcommerceProductCheckoutProps } from "./ecommerce/product/checkout";
 import { Service as EcommerceOrdersToProductsList } from "../startup/ecommerce/orders-to-products/list";
@@ -195,6 +202,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.appAssembly.getOrCreate(createModules);
   }
 
+  async notify(input: INotifyProps) {
+    const operation = new Notify(this);
+    return operation.execute(input);
+  }
+
   get socialChatSettings() {
     return new ChatSettings(this);
   }
@@ -229,6 +241,15 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get protectedFile() {
     return new ProtectedFile(this);
+  }
+
+  async cleanUpActions() {
+    await new PurchaseRetention(this).execute();
+    await this.module.action.purgeExpired();
+  }
+
+  get purchaseAttempts() {
+    return new PurchaseAttempts(this.module, this.modules.ecommerce);
   }
 
   get orderWork() {
@@ -539,6 +560,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   ) {
     return new SocialModuleProfileAvatarUpdate({
       file: this.modules.fileStorage.file,
+      profile: this.modules.social.profile,
+      relations:
+        this.modules.social.profile.module.profilesToFileStorageModuleFiles,
+      action: this.module.action,
     }).execute(props);
   }
 
@@ -553,6 +578,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }) {
     return new SocialModuleProfileAvatarUpdate({
       file: this.modules.fileStorage.file,
+      profile: this.modules.social.profile,
+      relations:
+        this.modules.social.profile.module.profilesToFileStorageModuleFiles,
+      action: this.module.action,
     }).find(props.socialModuleProfileId);
   }
 
@@ -923,11 +952,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   async ecommerceOrderCheckout(
     props: IEcommerceOrderCheckoutExecuteProps,
-    internal?: {
-      deferProviderCheckout?: boolean;
-      manualSubscriptionPeriod?: boolean;
-      providerContractPaymentIntentId?: string;
-    },
+    internal?: ICheckoutOptions,
   ) {
     const result = await new EcommerceOrderCheckout({
       repository: this.repository,
@@ -1045,6 +1070,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new TelegramBootstrap({
       createOwnedChat: (subjectId, data) =>
         this.chatOwnership.create(subjectId, data),
+      withThreadPlacementLock: (chatId, operation) =>
+        this.repository.withChatSettingsLock(chatId, operation),
       findById: ({ id }) => this.findById({ id }),
       identity: this.module.identity,
       social: this.modules.social,

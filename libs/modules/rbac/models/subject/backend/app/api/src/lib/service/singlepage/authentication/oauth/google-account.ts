@@ -1,6 +1,7 @@
 import type { Service as SubjectService } from "../../index";
 import { Service as Accounts } from "../../../startup/authentication/accounts";
 import { isRbacSubjectTokenRevoked } from "@sps/rbac/models/subject/sdk/model";
+import { hasLiveActionExpiry } from "./utils";
 
 export interface IGoogleProfile {
   providerAccountId: string;
@@ -55,7 +56,7 @@ export class Service {
     if (
       !verified ||
       verified.consumedAt ||
-      new Date(verified.expiresAt).getTime() <= Date.now() ||
+      !hasLiveActionExpiry(verified.expiresAt) ||
       payload?.type !== "email-change-current-verified" ||
       payload.identityId !== password.id ||
       payload.subjectId !== subjectId ||

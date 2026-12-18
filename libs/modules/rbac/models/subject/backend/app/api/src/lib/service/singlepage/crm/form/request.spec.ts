@@ -1,165 +1,16 @@
-import { response as renderTelegram } from "../../../../../../../../../../../../../../apps/host/app/api/telegram-generator/response/singlepage/generate-telegram-crm-form-request-created-admin";
+/**
+ * BDD Suite: authenticated CRM form submissions.
+ *
+ * Given: a subject can submit a CRM form with two linked steps.
+ * When: the subject submits, retries or sends invalid values.
+ * Then: the service saves valid values once and reports the notification outcome.
+ */
 import { randomUUID } from "node:crypto";
-import { Service } from "./request";
-const mockNotify = jest.fn();
-jest.mock("@sps/shared-utils", () => ({ RBAC_SECRET_KEY: "test-secret" }));
-jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
-  api: { notify: (...args: any[]) => mockNotify(...args) },
-}));
+import { createRequestSubmissionFixture } from "./request.fixture";
 
-function fixture() {
-  const [
-    subjectId,
-    formId,
-    stepA,
-    stepB,
-    textId,
-    noteId,
-    optionId,
-    selectId,
-    numberId,
-    submissionId,
-  ] = Array.from({ length: 10 }, () => randomUUID());
-  const form = { id: formId, title: { en: "Live support title" } };
-  const records = new Map<string, any>();
-  const input = [
-    {
-      id: textId,
-      variant: "text-default",
-      isRequired: true,
-      title: { en: "Live text label" },
-    },
-    {
-      id: noteId,
-      variant: "textarea-default",
-      isRequired: true,
-      title: { en: "Live notes" },
-    },
-    {
-      id: selectId,
-      variant: "select-option-default",
-      isRequired: true,
-      title: { en: "Live option" },
-    },
-    {
-      id: numberId,
-      variant: "number-default",
-      isRequired: false,
-      title: { en: "Live amount" },
-    },
-  ];
-  const repository = {
-    findSubmission: jest.fn(async ({ key, digest }: any) => {
-      const record = records.get(key);
-      if (record && record.payload.submissionDigest !== digest)
-        throw new Error("different values");
-      return record;
-    }),
-    submit: jest.fn(async ({ key, digest, payload }: any) => {
-      if (records.has(key))
-        return { request: records.get(key), created: false };
-      const request = {
-        id: randomUUID(),
-        payload: {
-          ...payload,
-          submissionDigest: digest,
-          notificationStatus: "queued",
-        },
-      };
-      records.set(key, request);
-      return { request, created: true };
-    }),
-    setSubmissionNotificationStatus: jest.fn(async ({ key, status }: any) => {
-      const record = records.get(key);
-      record.payload.notificationStatus = status;
-      return record;
-    }),
-  };
-  const find = (rows: any[]) => jest.fn(async () => rows);
-  const deps = {
-    findById: jest.fn(async () => ({ id: subjectId })),
-    modules: {
-      ecommerce: {
-        storesToCrmModuleFunnels: {
-          resolveFormIntake: jest.fn().mockResolvedValue(undefined),
-        },
-      },
-      crm: {
-        form: {
-          findById: jest.fn(async () => form),
-          submit: repository.submit,
-        },
-        formsToSteps: { find: find([{ stepId: stepA }, { stepId: stepB }]) },
-        step: {
-          find: find([
-            { id: stepA, title: { en: "First step" } },
-            { id: stepB, title: { en: "Second step" } },
-          ]),
-        },
-        stepsToInputs: {
-          find: find([
-            { stepId: stepA, inputId: textId },
-            { stepId: stepA, inputId: selectId },
-            { stepId: stepB, inputId: noteId },
-            { stepId: stepB, inputId: numberId },
-          ]),
-        },
-        input: { find: find(input) },
-        inputsToOptions: { find: find([{ inputId: selectId, optionId }]) },
-        option: {
-          findById: jest.fn(async () => ({
-            id: optionId,
-            title: { en: "Live chosen option" },
-          })),
-        },
-        request: repository,
-      },
-      notification: {
-        topic: { find: find([{ id: "information" }]) },
-        template: {
-          find: find([
-            {
-              id: "template",
-              title: "Request",
-              variant: "generate-telegram-crm-form-request-created-admin",
-            },
-          ]),
-        },
-      },
-    },
-    module: {
-      role: { find: find([{ id: "admin" }]) },
-      subjectsToRoles: { find: find([{ subjectId: "admin-subject" }]) },
-    },
-  };
-  const data = {
-    submissionId,
-    steps: [
-      {
-        id: stepA,
-        inputs: [
-          { id: textId, string: "User text" },
-          { id: selectId, option: optionId },
-        ],
-      },
-      {
-        id: stepB,
-        inputs: [
-          { id: noteId, string: "Second step notes" },
-          { id: numberId, number: 42 },
-        ],
-      },
-    ],
-  };
-  return {
-    deps,
-    repository,
-    props: { subjectId, crmModuleFormId: formId, data },
-    service: new Service(deps as any),
-    form,
-    input,
-  };
-}
+const mockNotify = jest.fn();
+const fixture = () => createRequestSubmissionFixture(mockNotify);
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockNotify.mockResolvedValue({
@@ -233,16 +84,99 @@ it("ignores client labels and uses only the linked Option's stored metadata", as
   );
 });
 
-it("preflights notification configuration before writing anything", async () => {
-  const { service, props, deps, repository } = fixture();
-  deps.modules.notification.template.find.mockResolvedValue([]);
-  await expect(service.execute(props)).rejects.toThrow("templates not found");
-  expect(repository.submit).not.toHaveBeenCalled();
+it.each(["no templates", "no admins", "lookup error", "queue error"])(
+  "recovers the saved Request after fixing %s",
+  async (problem) => {
+    const { service, props, deps, repository } = fixture();
+    if (problem === "no templates") {
+      deps.modules.notification.template.find.mockResolvedValueOnce([]);
+    } else if (problem === "no admins") {
+      deps.module.role.find.mockResolvedValueOnce([]);
+    } else if (problem === "lookup error") {
+      deps.module.subjectsToRoles.find.mockRejectedValueOnce(
+        new Error("Unavailable"),
+      );
+    } else {
+      mockNotify.mockRejectedValueOnce(new Error("Could not insert job"));
+    }
+    const first = await service.execute(props);
+    expect(first.submissionResult).toMatchObject({
+      saved: true,
+      notificationStatus: "failed",
+      replayed: false,
+    });
+    expect((await service.execute(props)).submissionResult).toEqual({
+      ...first.submissionResult,
+      notificationStatus: "sent",
+      replayed: true,
+    });
+    await service.execute(props);
+    expect(repository.submit).toHaveBeenCalledTimes(1);
+    expect(mockNotify).toHaveBeenCalledTimes(problem === "queue error" ? 2 : 1);
+  },
+);
+
+it("uses the store's team only, even when one member has several assignments", async () => {
+  const { service, props, deps } = fixture();
+  deps.modules.ecommerce.storesToCrmModuleFunnels.resolveFormIntake.mockResolvedValue(
+    { storeId: "shop", funnel: { id: "funnel" } },
+  );
+  deps.module.subjectsToEcommerceModuleStores.find.mockResolvedValue([
+    { subjectId: "owner" },
+    { subjectId: "manager" },
+    { subjectId: "manager" },
+  ]);
+  await service.execute(props);
+  expect(deps.module.role.find).not.toHaveBeenCalled();
+  expect(deps.module.subjectsToEcommerceModuleStores.find).toHaveBeenCalledWith(
+    {
+      params: {
+        filters: {
+          and: [
+            { column: "ecommerceModuleStoreId", method: "eq", value: "shop" },
+            {
+              column: "variant",
+              method: "inArray",
+              value: ["owner", "crm-manager", "crm-manager-finance"],
+            },
+          ],
+        },
+      },
+    },
+  );
+  expect(mockNotify.mock.calls.map(([call]) => call.subjectId)).toEqual([
+    "owner",
+    "manager",
+  ]);
+});
+
+it("keeps the eligible delivery when another template has no matching contact", async () => {
+  const { service, props, deps, notificationTemplate } = fixture();
+  const email = {
+    ...notificationTemplate,
+    id: "email",
+    variant: "generate-email-crm-form-request-created-admin",
+  };
+  deps.modules.notification.template.find.mockResolvedValue([
+    email,
+    notificationTemplate,
+    email,
+  ]);
+  mockNotify
+    .mockResolvedValueOnce({
+      notificationService: { notifications: [{ status: "new" }] },
+    })
+    .mockResolvedValueOnce({ notificationService: { notifications: [] } });
+  const result = await service.execute(props);
+  expect(result.submissionResult.notificationStatus).toBe("queued");
+  expect(mockNotify).toHaveBeenCalledTimes(2);
 });
 
 it("reports saved state after delivery failure and replays without another Request or notification", async () => {
   const { service, props, repository } = fixture();
-  mockNotify.mockRejectedValueOnce(new Error("Test sink unavailable"));
+  mockNotify.mockResolvedValueOnce({
+    notificationService: { notifications: [{ status: "failed" }] },
+  });
   const first = await service.execute(props);
   expect(first.submissionResult).toMatchObject({
     saved: true,
@@ -261,51 +195,22 @@ it("reports saved state after delivery failure and replays without another Reque
   await expect(service.execute(props)).rejects.toThrow("different values");
 });
 
-it("returns the committed queued receipt if notification-status persistence fails", async () => {
+it("keeps the Request retryable when scheduling and its checkpoint roll back", async () => {
   const { service, props, repository } = fixture();
-  repository.setSubmissionNotificationStatus.mockRejectedValueOnce(
+  repository.scheduleSubmissionNotifications.mockRejectedValueOnce(
     new Error("DB unavailable after delivery"),
   );
   const first = await service.execute(props);
   expect(first.submissionResult).toMatchObject({
     saved: true,
-    notificationStatus: "queued",
+    notificationStatus: "failed",
   });
-  expect((await service.execute(props)).submissionResult.requestId).toBe(
-    first.submissionResult.requestId,
-  );
+  expect((await service.execute(props)).submissionResult).toMatchObject({
+    requestId: first.submissionResult.requestId,
+    notificationStatus: "sent",
+    replayed: true,
+  });
   expect(mockNotify).toHaveBeenCalledTimes(1);
-});
-
-it("renders the completed two-Step notification into a test delivery sink", async () => {
-  const sink: string[] = [];
-  mockNotify.mockImplementation(async ({ data }: any) => {
-    const rendered = renderTelegram({
-      variant: "generate-telegram-crm-form-request-created-admin",
-      language: "en",
-      data: data.notification.notification.data,
-    });
-    sink.push(String(rendered.props[0]));
-    return {
-      notificationService: {
-        notifications: [{ id: "sink-delivery", status: "sent" }],
-      },
-    };
-  });
-  const { service, props } = fixture();
-  await service.execute(props);
-  expect(sink).toHaveLength(1);
-  for (const value of [
-    "Live support title",
-    "First step",
-    "Second step",
-    "Live text label",
-    "Live chosen option",
-    "User text",
-    "Second step notes",
-    "42",
-  ])
-    expect(sink[0]).toContain(value);
 });
 
 it("accepts a supplied false boolean as a typed required value", async () => {
@@ -332,7 +237,7 @@ it("lets concurrent identical submissions share one Request and one notification
     second.submissionResult.requestId,
   );
   expect(mockNotify).toHaveBeenCalledTimes(1);
-  expect(repository.setSubmissionNotificationStatus).toHaveBeenCalledTimes(1);
+  expect(repository.scheduleSubmissionNotifications).toHaveBeenCalledTimes(1);
 });
 
 it.each([
@@ -362,9 +267,7 @@ it.each([
       saved: true,
       notificationStatus: expected,
     });
-    expect(repository.setSubmissionNotificationStatus).toHaveBeenCalledWith(
-      expect.objectContaining({ status: expected }),
-    );
+    expect(repository.scheduleSubmissionNotifications).toHaveBeenCalledTimes(1);
   },
 );
 
@@ -395,3 +298,30 @@ it.each([
     });
   },
 );
+
+it("resumes only the missing store job without reopening the task or rerouting the form", async () => {
+  const { service, props, deps } = fixture();
+  const resolve =
+    deps.modules.ecommerce.storesToCrmModuleFunnels.resolveFormIntake;
+  resolve.mockResolvedValueOnce({ storeId: "shop", funnel: { id: "funnel" } });
+  deps.module.subjectsToEcommerceModuleStores.find.mockResolvedValue([
+    { subjectId: "manager" },
+    { subjectId: "owner" },
+  ]);
+  mockNotify.mockRejectedValueOnce(new Error("queue unavailable"));
+  const first = await service.execute(props);
+  expect(first.submissionResult.notificationStatus).toBe("failed");
+  expect((await service.execute(props)).submissionResult).toMatchObject({
+    requestId: first.submissionResult.requestId,
+    notificationStatus: "sent",
+    replayed: true,
+  });
+  expect(mockNotify.mock.calls.map(([call]) => call.subjectId)).toEqual([
+    "manager",
+    "owner",
+    "manager",
+  ]);
+  expect(resolve).toHaveBeenCalledTimes(1);
+  expect(deps.customerWork.openFromForm).toHaveBeenCalledTimes(1);
+  expect(deps.module.role.find).not.toHaveBeenCalled();
+});

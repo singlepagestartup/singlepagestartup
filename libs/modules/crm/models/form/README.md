@@ -36,10 +36,14 @@ registered in Startup can keep that name.
 
 ## Submission transaction
 
-`form.submit` owns creation of a Request and its FormsToRequests association.
-Both effective services run in one transaction under the submission-key advisory
-lock. Concurrent retries return the same Request; a different digest is rejected.
-A relation failure rolls back both rows and their consistency events.
-Request keeps submission lookup and notification-status updates, without importing
-FormsToRequests. Direct callers move `request.submit` to `form.submit`; Subject's
-form-request API and payload stay unchanged.
+Clients submit forms through `POST /api/rbac/subjects/:id/crm-module/form/:crmModuleFormId/request`
+with a bearer JWT for the Subject in the path. Anonymous visitors use the JWT
+issued for their anonymous Subject. The CRM Form and Request APIs expose
+standard admin CRUD.
+
+The Subject service calls the internal `form.submit` operation. It creates a
+Request and its FormsToRequests association through the effective services in
+one transaction under a submission-key advisory lock. Concurrent retries with
+the same values return the same Request. Reusing the key with different values
+returns a conflict. A failure in the relation write or the submission callback
+rolls back both rows and their consistency events.

@@ -1,7 +1,7 @@
 /**
  * Actual SDK requests, Hono handlers, owning services and PostgreSQL writes.
  * Nested fixture transactions use real savepoints and always roll back. The
- * observer queue and delayed dummy webhook stop at a captured transport boundary.
+ * observer queue is captured. The fixture defers dummy settlement until the HTTP webhook.
  * The owning HTTP modules are mounted in isolation. Background workers and listeners stay stopped.
  */
 import { spawnSync } from "node:child_process";
@@ -35,6 +35,7 @@ const modules={
  ecommerce:(await import("@sps/ecommerce/backend/app/api")).app,
  billing:(await import("@sps/billing/backend/app/api")).app,
 };
+modules.rbac.configureRecordAccess();
 const services={};
 for(const [module,owner] of Object.entries(modules))for(const entry of owner.apps.apps)services[module+entry.route]=entry.app.controller.service;
 const service=resource=>{assert(services[resource],"Missing effective owner: "+resource);return services[resource];};
@@ -87,10 +88,6 @@ globalThis.fetch=async(input,init)=>{
   }
   const form=await request.formData();observer.push(JSON.parse(String(form.get("data"))));
   return Response.json({data:{id:randomUUID(),slug:"captured-observer-transport"}});
- }
- if(url.pathname==="/api/rbac/subjects/ecommerce-module/orders/payment-intents/dummy/webhook"){
-  webhooks.push(await request.json());
-  return Response.json({data:{transportSuppressed:true}});
  }
  assert(/^\/api\/(?:rbac|ecommerce|billing)\//.test(url.pathname),"Unexpected notification/provider route: "+url.pathname);
  if(/^\/api\/rbac\/subjects\/ecommerce-module\/orders\/payment-intents\/[^/]+\/providers\/dummy$/.test(url.pathname)){
@@ -157,7 +154,7 @@ try{
    remember("billing/currencies",await create("billing/currencies",{slug:"usd",title:"US dollar",symbol:"$"}));
   const workOffer=remember("ecommerce/stores-to-products",await create("ecommerce/stores-to-products",{
    productId:workProduct.id,storeId:store.id,sku:prefix+"-work-offer",
-   settings:{standalone:true},
+   settings:{standalone:true,workPaymentMode:"metered"},
   }));
   const workPrice=remember("ecommerce/attributes",await create("ecommerce/attributes",{
    slug:prefix+"-work-price",number:"0",
@@ -165,6 +162,12 @@ try{
   await create("ecommerce/attribute-keys-to-attributes",{attributeKeyId:priceKey.id,attributeId:workPrice.id});
   await create("ecommerce/stores-to-products-to-attributes",{storesToProductsId:workOffer.id,attributeId:workPrice.id});
   await create("ecommerce/attributes-to-billing-module-currencies",{attributeId:workPrice.id,billingModuleCurrencyId:workCurrency.id});
+  const reserveSlug="work_request_reserve_usd";
+  const reserveKey=(await find("ecommerce/attribute-keys",[eq("slug",reserveSlug)]))[0]||
+    remember("ecommerce/attribute-keys",await create("ecommerce/attribute-keys",{slug:reserveSlug,type:"default",field:"number"}));
+  const reserve=remember("ecommerce/attributes",await create("ecommerce/attributes",{slug:prefix+"-reserve",number:"2"}));
+  await create("ecommerce/attribute-keys-to-attributes",{attributeKeyId:reserveKey.id,attributeId:reserve.id});
+  await create("ecommerce/stores-to-attributes",{storeId:store.id,attributeId:reserve.id});
   const currentFormula="provider_usd";
   let workFormula;
   for (const [slug,data] of [["price_formula",{formula:currentFormula}],["formula_version",{string:{en:"1"}}]]) {
@@ -194,6 +197,8 @@ try{
   const accepted=await patchAttribute(workFormula.id,{formula:acceptedFormula,string:{en:"",ru:""}});
   assert.equal(accepted.status,200);
   assert.equal((await workTariff()).formula,acceptedFormula);
+  // A fixed formula is valid only after the offer leaves metered mode.
+  await service("ecommerce/stores-to-products").update({id:workOffer.id,data:{settings:{standalone:true}}});
   const fixed=await patchAttribute(workFormula.id,{formula:"unit_price * quantity"});
   assert.equal(fixed.status,200,await fixed.text());
   assert.equal(await workTariff(),undefined);
@@ -298,6 +303,15 @@ try{
   const preview=await subjectApi.ecommerceModuleOrderSelection({...ownerProps,orderId:checkoutCart.id,data:{action:"preview",lineId:checkoutLine.id,selections:[selection]}});
   assert.equal(preview.quotes[0].amount,"500.00");
   await subjectApi.ecommerceModuleOrderSelection({...ownerProps,orderId:checkoutCart.id,data:{action:"apply",lineId:checkoutLine.id,selections:[selection],expectedVersions:preview.quotes.map(quote=>quote.version),expectedSelectionUpdatedAt:new Date(refreshedLine.selectionUpdatedAt).toISOString()}});
+  // Dummy normally settles inside create. Pause after issuing each real invoice
+  // so the test can interrupt settlement and replay through the mounted webhook.
+  const deferredSettlement = spyOn(paymentIntents, "settlePayment").mockImplementation(async input=>{
+   assert.equal(input.provider,"dummy");
+   const invoice=await byId("billing/invoices",input.invoiceId);
+   assert.equal(invoice.status,"open");
+   webhooks.push({data:{id:invoice.id}});
+   return invoice;
+  });
   const checkout=await subjectApi.ecommerceModuleOrderCheckout({...ownerProps,data:{email,provider:"dummy",comment:"Saved cart checkout",ecommerceModule:{orders:[{id:checkoutCart.id}]}}});
   assert.equal(checkout.billingModule.invoices.length,1);
   const verifyCheckout=async({result,orderId,currencyId,quantity,amount,lineId,comment})=>{
@@ -348,10 +362,7 @@ try{
    assert.equal(triggers.filter(trigger=>trigger.method==="POST"&&trigger.url.endsWith("/api/ecommerce/orders/"+orderId+"/check")).length,1);
   }
   assert.equal(providers.length,2,"Both actual provider handlers must be called");
-  // Dummy schedules its own webhook transport after ten seconds. Capture both
-  // before teardown so no pending timer can contact a running local API later.
-  const deadline=Date.now()+15000;
-  while(webhooks.length<2&&Date.now()<deadline)await new Promise(done=>setTimeout(done,20));
+  deferredSettlement.mockRestore();
   assert.deepEqual(webhooks.map(value=>value.data.id).sort(),[cartInvoice.id,quickInvoice.id].sort());
   assert.equal((await byId("billing/invoices",cartInvoice.id)).status,"open");assert.equal((await byId("billing/invoices",quickInvoice.id)).status,"open");
   const sendWebhook = (invoiceId) => app.request("/api/rbac/subjects/ecommerce-module/orders/payment-intents/dummy/webhook", {
@@ -437,8 +448,7 @@ try{
  throw Error("Commerce fixture unexpectedly committed");
 }catch(error){if(error!==rollback)throw error;}
 finally{
- // This child process keeps its deny-by-default transport until exit, including
- // failure paths with a provider timer still pending. No timer may use the network.
+ // This child process keeps its deny-by-default transport until exit.
  db.transaction=transaction;
  for(const [resource,id] of persisted)assert(!(await byId(resource,id)),"Commerce fixture must roll back: "+resource);
  await pg.end();

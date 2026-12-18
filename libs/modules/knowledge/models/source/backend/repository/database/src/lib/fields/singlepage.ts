@@ -1,6 +1,12 @@
 import { randomWordsGenerator } from "@sps/shared-utils";
 import * as pgCore from "drizzle-orm/pg-core";
 
+export interface IIndexAttempt {
+  id: string;
+  status: "running" | "published" | "failed" | "uncertain";
+  sequence: number;
+}
+
 export const fields = {
   id: pgCore.uuid("id").primaryKey().defaultRandom(),
   createdAt: pgCore.timestamp("created_at").notNull().defaultNow(),
@@ -22,4 +28,7 @@ export const fields = {
   contentHash: pgCore.text("content_hash").notNull().default(""),
   indexedContentHash: pgCore.text("indexed_content_hash"),
   lastIndexedAt: pgCore.timestamp("last_indexed_at", { mode: "date" }),
+  indexAttempts: pgCore
+    .jsonb("index_attempts")
+    .$type<Record<string, IIndexAttempt>>(),
 };

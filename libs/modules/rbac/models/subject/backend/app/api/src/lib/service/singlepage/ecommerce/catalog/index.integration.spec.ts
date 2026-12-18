@@ -1,15 +1,18 @@
 import { randomUUID } from "node:crypto";
+import { Provider as KvProvider } from "@sps/providers-kv";
 import { Hono } from "hono";
 import { sign } from "hono/jwt";
-import { CRUDService } from "@sps/shared-backend-api";
+import { createAppAssembly, CRUDService } from "@sps/shared-backend-api";
 import { verifyJwt } from "@sps/backend-utils";
 import {
+  KV_PROVIDER,
   RBAC_JWT_SECRET,
   RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS,
 } from "@sps/shared-utils";
 import { getPostgresClient } from "@sps/shared-backend-database-config";
 import { Repository as SubjectRepository } from "../../../../repository";
 import { Configuration as SubjectConfiguration } from "../../../../configuration";
+import { configureSubjectRecordAccess } from "../../../../bootstrap";
 import { Service as Reservations } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/app/api/src/lib/service";
 import { Handler as CatalogHandler } from "../../../../controller/singlepage/ecommerce-module/catalog";
 import type { Service as SubjectService } from "../../../../service";
@@ -57,11 +60,18 @@ afterEach(async () => {
 });
 afterAll(async () => {
   await getPostgresClient().end();
+  const kv = new KvProvider({ type: KV_PROVIDER }).client;
+  if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
 });
 
 async function fixture() {
   const suffix = randomUUID();
-  const repository = new SubjectRepository(new SubjectConfiguration());
+  const assembly = createAppAssembly();
+  configureSubjectRecordAccess(assembly);
+  const repository = new SubjectRepository(
+    new SubjectConfiguration(),
+    assembly,
+  );
   const people: Record<string, any> = {};
   for (const name of ["alice", "bob", "buyer", "admin"]) {
     const person = await repository.insert({
@@ -79,7 +89,7 @@ async function fixture() {
     const { Configuration } = await import(
       `${path}/backend/app/api/src/lib/configuration`
     );
-    const repo = new Repository(new Configuration());
+    const repo = new Repository(new Configuration(), assembly);
     repositories[name] = repo;
     const service = new CRUDService(repo);
     const create = service.create.bind(service);

@@ -4,7 +4,7 @@ import { Handler } from "./index";
 import { Hono } from "hono";
 it("updates the existing File when PATCH contains only metadata", async () => {
   const service = {
-    update: jest.fn(async ({ id, data }) => ({
+    updatePublicMetadata: jest.fn(async (id, data) => ({
       id,
       file: "/cover.png",
       ...data,
@@ -21,9 +21,9 @@ it("updates the existing File when PATCH contains only metadata", async () => {
     body: form,
   });
   expect(response.status).toBe(200);
-  expect(service.update).toHaveBeenCalledWith({
-    id: "file-1",
-    data: { alt: "Cover", variant: "hidden" },
+  expect(service.updatePublicMetadata).toHaveBeenCalledWith("file-1", {
+    alt: "Cover",
+    variant: "hidden",
   });
   expect(service.create).not.toHaveBeenCalled();
   expect(await response.json()).toEqual({

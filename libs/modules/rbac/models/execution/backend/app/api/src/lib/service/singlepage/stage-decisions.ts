@@ -19,6 +19,7 @@ const legacyStageDecision = z.union([
   }),
   z.strictObject({ refusalMessageId: z.uuid() }),
 ]);
+const stageCheckDigest = /^stage-check:v1:[a-f0-9]{64}:([a-f0-9]{64})$/;
 
 interface IStageRoute {
   input: IDispatch;
@@ -55,9 +56,8 @@ export class StageDecisions {
       const selected = this.outcome(check);
       const outcome = selected?.outcome;
       const stay = outcome === "stay_reply" || outcome === "stay_result";
-      const configurationDigest = check.requestDigest?.match(
-        /^stage-check:v1:[a-f0-9]{64}:([a-f0-9]{64})$/,
-      )?.[1];
+      const configurationDigest =
+        check.requestDigest?.match(stageCheckDigest)?.[1];
       const changed = await customerWork.completeStageCheck(
         decision,
         check.id,
@@ -99,6 +99,50 @@ export class StageDecisions {
       }
     }
     return { input, stageResponse };
+  }
+
+  async replayPaymentCheck(input: IDispatch, check: IExecution) {
+    if (
+      input.messageId ||
+      input.stageEntry ||
+      input.stageOutputMessageId ||
+      check.messageId ||
+      check.stageEntry ||
+      check.stageOutputMessageId ||
+      check.stepKey !== "stage-check" ||
+      check.capability !== "decision" ||
+      check.state !== "delivered" ||
+      check.eventId !== input.eventId ||
+      check.taskId !== input.taskId ||
+      check.storeId !== input.storeId ||
+      check.executorId !== input.assigneeId ||
+      check.assignmentRevision !== input.assignmentRevision ||
+      !check.requestDigest?.match(stageCheckDigest) ||
+      this.outcome(check)?.outcome !== "stay"
+    ) {
+      return;
+    }
+    const event = await this.service.modules.crm.tasksToStages.findById({
+      id: check.eventId,
+    });
+    const evidence = event?.detail.evidence;
+    if (
+      !event ||
+      event.pending ||
+      event.kind !== "customer-work-resumed" ||
+      event.actorKind !== "system" ||
+      event.taskId !== check.taskId ||
+      event.assignmentRevision !== check.assignmentRevision ||
+      event.detail.stageId !== check.stageId ||
+      event.detail.publicationId !== check.publicationId ||
+      evidence?.kind !== "external-event" ||
+      event.causeId !== evidence.referenceId ||
+      event.operationKey !==
+        `system-reply:${evidence.referenceId}:${check.stageId}:${check.assignmentRevision}`
+    ) {
+      return;
+    }
+    return { id: check.id, state: check.state };
   }
 
   async entryResponse(input: IDispatch) {

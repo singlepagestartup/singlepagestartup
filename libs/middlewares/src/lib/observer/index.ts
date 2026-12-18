@@ -13,7 +13,11 @@ import { createMiddleware } from "hono/factory";
 import { api as channelApi } from "@sps/broadcast/models/channel/sdk/server";
 import { api as messagesApi } from "@sps/broadcast/models/message/sdk/server";
 import { IModel as IBroadcastMessage } from "@sps/broadcast/models/message/sdk/model";
-import { fetchOutboundUrl, logger } from "@sps/backend-utils";
+import {
+  fetchOutboundUrl,
+  logger,
+  validObserverPost,
+} from "@sps/backend-utils";
 import { createSkippedRoutesMatcher } from "./routes";
 
 export type IMiddlewareGeneric = unknown;
@@ -36,8 +40,9 @@ export interface IPayload {
   pipe: {
     method: "POST" | "GET" | "PATCH" | "DELETE";
     url: string;
-    headers: any;
-    body: any;
+    headers?: any;
+    body?: any;
+    postSignature?: string;
   }[];
 }
 
@@ -211,6 +216,23 @@ export class Middleware {
         },
       };
 
+      const step = pipe[index];
+      if (step.postSignature !== undefined) {
+        if (
+          !RBAC_SECRET_KEY ||
+          step.method !== "POST" ||
+          step.body !== undefined ||
+          step.headers !== undefined ||
+          typeof step.postSignature !== "string" ||
+          typeof step.url !== "string" ||
+          !step.url.startsWith(`${NEXT_PUBLIC_API_SERVICE_URL}/api/`) ||
+          !validObserverPost(step.url, step.postSignature)
+        ) {
+          throw new Error("Invalid internal observer request");
+        }
+        options.headers = { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY };
+      }
+
       if (pipe[index].body) {
         const replaceTemplateWithData = (key: string, data: any, body: any) => {
           const bodyString = JSON.stringify(body);
@@ -253,34 +275,12 @@ export class Middleware {
         options.body = formData;
       }
 
-      const result = await fetchOutboundUrl(pipe[index].url, options, {
+      const response = await fetchOutboundUrl(pipe[index].url, options, {
         allowServiceOrigins: true,
-      }).then(async (res) => {
-        if (res.status >= 200 && res.status < 300) {
-          if (!RBAC_SECRET_KEY) {
-            throw Error(
-              "RBAC_SECRET_KEY is not defined, broadcast middleware 'revalidation' can't request to service.",
-            );
-          }
-
-          await messagesApi.delete({
-            id: message.id,
-            options: {
-              headers: {
-                "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-              },
-            },
-          });
-
-          const jsonResponse = await res.json();
-
-          return jsonResponse;
-        }
-
-        return undefined;
       });
-
+      if (!response.ok) return;
       if (pipe.length > index + 1) {
+        const result = await response.json();
         return this.executePipeline({
           message,
           pipe,
@@ -289,6 +289,12 @@ export class Middleware {
           previouseResult: result,
         });
       }
+      if (!RBAC_SECRET_KEY)
+        throw new Error("Missing observer service credential");
+      await messagesApi.delete({
+        id: message.id,
+        options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },
+      });
     } catch (error) {
       logger.error(error);
     }

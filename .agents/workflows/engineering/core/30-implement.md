@@ -30,6 +30,10 @@ Follow `.agents/contracts/engineering/code-placement.md`: before creating any fi
 
 For backend changes, follow the ownership, project data and control flow rules in `.agents/contracts/engineering/backend-code-style.md`.
 
+When revising a feature, apply the [migration baseline](../../../contracts/engineering/backend-code-style.md#migration-baseline)
+before adding a migration or compatibility path. Recheck the final diff against
+the target branch after review changes.
+
 ## Status Gate
 
 Frontend work also loads `.agents/contracts/engineering/frontend-components.md`

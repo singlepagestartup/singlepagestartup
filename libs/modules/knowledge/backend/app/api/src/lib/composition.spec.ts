@@ -108,7 +108,7 @@ function sourceFixture() {
     privateSourceIds,
   } as any);
   const chunk = Object.assign(new ChunkService({} as never), {
-    search: jest.fn(async () => [
+    search: jest.fn(async (_props: Parameters<ChunkService["search"]>[0]) => [
       {
         id: "chunk",
         text: "Saved",
@@ -119,8 +119,18 @@ function sourceFixture() {
       },
     ]),
   });
+  const link = {
+    id: "source-link",
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    variant: "default",
+    orderIndex: 0,
+    className: null,
+    sourceId: fresh.id,
+    chunkId: "chunk",
+  } satisfies Awaited<ReturnType<LinkService["forSources"]>>[number];
   const sourcesToChunks = Object.assign(new LinkService({} as never), {
-    forSources: jest.fn(async () => [{ sourceId: fresh.id, chunkId: "chunk" }]),
+    forSources: jest.fn(async (_ids: string[]) => [link]),
   });
   const sourcesToFileStorageModuleFiles = Object.assign(
     new AttachmentService({} as never),
@@ -137,7 +147,7 @@ function sourceFixture() {
     inTransaction: true,
     readSnapshot: (operation) => operation(source),
     transaction: (operation) => operation(source),
-    rebuildStoredFileSource: jest.fn(),
+    prepareStoredFileSource: jest.fn(),
   });
   return {
     source,
@@ -145,6 +155,7 @@ function sourceFixture() {
     freshHeaders,
     privateSourceIds,
     chunk,
+    link,
     sourcesToChunks,
     sourcesToFileStorageModuleFiles,
     fresh,
@@ -222,7 +233,7 @@ it("filters personal Source headers before reading scoped chunks and neighbors",
   forSources.mockImplementation(
     async (...[ids]: Parameters<LinkService["forSources"]>) =>
       ids.includes("personal")
-        ? ([{ sourceId: "personal", chunkId: "private-chunk" }] as never)
+        ? [{ ...f.link, sourceId: "personal", chunkId: "private-chunk" }]
         : [],
   );
   const search = jest.spyOn(f.chunk, "search");
@@ -438,9 +449,7 @@ it("expands global vector candidates past stale results without reading every So
     distance: index / 100,
     similarity: 1 - index / 100,
   }));
-  f.chunk.search.mockImplementation(async (props: any) =>
-    chunks.slice(0, props.topK),
-  );
+  f.chunk.search.mockImplementation(async ({ topK }) => chunks.slice(0, topK));
   (f.chunk as any).count = jest.fn(async () => 100);
   (f.sourcesToChunks as any).forChunkIds = jest.fn(async (ids: string[]) =>
     ids.map((id) => ({

@@ -151,6 +151,26 @@ export class DeliveryRepository extends DatabaseRepository<typeof Table> {
     }
   }
 
+  async liveRegistration(channelId: string, payload: string) {
+    await trackRepositoryRead(ChannelMessage, this.db, {
+      and: [{ column: "channelId", method: "eq", value: channelId }],
+    });
+    await trackRepositoryRead(Table, this.db, { and: [] });
+    const [row] = await this.db
+      .select({ id: Table.id })
+      .from(ChannelMessage)
+      .innerJoin(Table, eq(Table.id, ChannelMessage.messageId))
+      .where(
+        and(
+          eq(ChannelMessage.channelId, channelId),
+          eq(Table.payload, payload),
+          gt(Table.expiresAt, new Date()),
+        ),
+      )
+      .limit(1);
+    return row;
+  }
+
   async transientChannelMessages(channelId: string) {
     return this.db
       .select({ id: Table.id, payload: Table.payload })

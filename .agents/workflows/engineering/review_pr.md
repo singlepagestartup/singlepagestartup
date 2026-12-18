@@ -29,6 +29,9 @@ comments, Project transitions, approval, or merge.
 
 ### SPS checks for every affected module
 
+- Check the [migration baseline](../../contracts/engineering/backend-code-style.md#migration-baseline)
+  across the full PR. Flag migrations that cancel each other and compatibility
+  code or upgrade instructions that serve only an undeployed branch revision.
 - Keep `apps/api/app.ts` limited to composition, infrastructure and startup.
   Pass ready adapters into middleware. Put URL rewriting, calls into a module,
   policy and domain orchestration behind the owning module's interface.

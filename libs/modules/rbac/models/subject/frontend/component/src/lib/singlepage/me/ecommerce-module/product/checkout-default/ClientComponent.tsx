@@ -7,8 +7,12 @@ import {
 } from "../../../../ecommerce-module/order/checkout-default/DepositPayment";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { route } from "@sps/rbac/models/subject/sdk/model";
+import {
+  route,
+  type IEcommerceProductCheckoutInput,
+} from "@sps/rbac/models/subject/sdk/model";
 import type { IConfiguredPurchase } from "@sps/rbac/models/subject/frontend/component";
+import { createId } from "@paralleldrive/cuid2";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -56,6 +60,28 @@ const formSchema = z.object({
     currency: z.object({ id: z.string().optional() }),
   }),
 });
+
+type CheckoutAttempt =
+  | { status: "submitting" | "complete" }
+  | { status: "retry"; data: IEcommerceProductCheckoutInput };
+
+function canRetryCheckout(cause: unknown) {
+  return (
+    cause instanceof TypeError ||
+    cause instanceof SyntaxError ||
+    (cause instanceof DOMException &&
+      ["AbortError", "NetworkError", "TimeoutError"].includes(cause.name)) ||
+    (cause instanceof Error &&
+      "status" in cause &&
+      typeof cause.status === "number" &&
+      ([408, 429, 500, 502, 503, 504].includes(cause.status) ||
+        (cause.status === 409 &&
+          /provider outcome is unknown|already in progress or its outcome is unknown/i.test(
+            cause.message,
+          ))))
+  );
+}
+
 function CheckoutPrice(props: ICheckoutPriceProps) {
   const currencyId = useWatch({
     control: props.form.control,
@@ -92,12 +118,14 @@ export function Component(props: IComponentPropsExtended) {
     useState<ReturnType<typeof depositTestPayment>>();
   const [invoices, setInvoices] = useState<IBillingModuleInvoice[]>([]);
   const [paymentCreated, setPaymentCreated] = useState(false);
-  const [failedAttempt, setFailedAttempt] = useState(false);
+  const [failedAttempt, setFailedAttempt] = useState<"retry" | "review" | null>(
+    null,
+  );
   const [submitting, setSubmitting] = useState(false);
   const [refreshingQuote, setRefreshingQuote] = useState(false);
   const [reviewingCart, setReviewingCart] = useState(false);
   const [reviewError, setReviewError] = useState("");
-  const submittingRef = useRef(false);
+  const attempt = useRef<CheckoutAttempt | null>(null);
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -171,6 +199,9 @@ export function Component(props: IComponentPropsExtended) {
       billingModule: { currency: { id: undefined } },
     },
   });
+
+  const canRetry = failedAttempt === "retry";
+
   async function submit(data: ICheckoutFields) {
     if (
       (configured && !configurationReady) ||
@@ -178,52 +209,71 @@ export function Component(props: IComponentPropsExtended) {
       (depositRequired &&
         !availableProviders.some((provider) => provider === data.provider)) ||
       checkout.isPending ||
-      submittingRef.current ||
+      attempt.current ||
       paymentCreated ||
       failedAttempt ||
       sourceChanged ||
       (rejectedKey && rejectedKey === liveKey)
-    )
+    ) {
       return;
-    setError("");
-    submittingRef.current = true;
-    setSubmitting(true);
+    }
     if (configuration) {
       setSubmittedConfiguration(configuration);
       setSubmittedKey(liveKey);
     }
+
+    const requestId = createId();
+    const purchase: IEcommerceProductCheckoutInput = configuration
+      ? {
+          requestId,
+          provider: data.provider,
+          email: data.email,
+          comment: data.comment,
+          ...(depositRequired &&
+            depositWallet && { depositWalletId: depositWallet.id }),
+          offerId: configuration.selection.offerId,
+          storeId: configuration.storeId,
+          quantity: configuration.selection.quantity,
+          destination: configuration.selection.destination,
+          services: configuration.selection.services ?? [],
+          expectedQuoteVersion: configuration.expectedQuoteVersion,
+          billingModule: {
+            currency: { id: configuration.selection.currencyId },
+          },
+        }
+      : {
+          ...data,
+          requestId,
+          quantity: props.ecommerceModuleProduct.singleUnitPerOrder
+            ? 1
+            : data.quantity,
+        };
+
+    await submitPurchase(purchase);
+  }
+
+  async function retryPurchase() {
+    if (attempt.current?.status === "retry") {
+      await submitPurchase(attempt.current.data);
+    }
+  }
+
+  async function submitPurchase(data: IEcommerceProductCheckoutInput) {
+    attempt.current = { status: "submitting" };
+    setError("");
+    setFailedAttempt(null);
+    setSubmitting(true);
     try {
       const result = await checkout.mutateAsync({
         id: props.data.id,
         productId: props.ecommerceModuleProduct.id,
-        data: configuration
-          ? {
-              provider: data.provider,
-              email: data.email,
-              comment: data.comment,
-              ...(depositRequired &&
-                depositWallet && { depositWalletId: depositWallet.id }),
-              offerId: configuration.selection.offerId,
-              storeId: configuration.storeId,
-              quantity: configuration.selection.quantity,
-              destination: configuration.selection.destination,
-              services: configuration.selection.services ?? [],
-              expectedQuoteVersion: configuration.expectedQuoteVersion,
-              billingModule: {
-                currency: { id: configuration.selection.currencyId },
-              },
-            }
-          : {
-              ...data,
-              quantity: props.ecommerceModuleProduct.singleUnitPerOrder
-                ? 1
-                : data.quantity,
-            },
+        data,
       });
       if (!mounted.current) return;
+      attempt.current = { status: "complete" };
       setPaymentCreated(true);
       const test = depositTestPayment(
-        depositRequired ? depositWallet?.id : undefined,
+        data.depositWalletId,
         result.billingModule.invoices,
       );
       if (test) {
@@ -257,8 +307,15 @@ export function Component(props: IComponentPropsExtended) {
             ? "Не удалось оформить заказ."
             : "Checkout could not be completed."),
       );
-      if (configured && /Offer terms changed|Quote expired/i.test(message)) {
-        setRejectedKey(liveKey);
+      if (attempt.current.status === "submitting" && canRetryCheckout(cause)) {
+        attempt.current = { status: "retry", data };
+        setFailedAttempt("retry");
+      } else if (
+        configured &&
+        /Offer terms changed|Quote expired/i.test(message)
+      ) {
+        attempt.current = null;
+        setRejectedKey(submittedKey || liveKey);
         setSubmittedConfiguration(null);
         setSubmittedKey("");
         await refreshQuote();
@@ -270,14 +327,14 @@ export function Component(props: IComponentPropsExtended) {
           "status" in cause &&
           (cause.status === 400 || cause.status === 422))
       ) {
+        attempt.current = null;
         setSubmittedConfiguration(null);
         setSubmittedKey("");
-        setFailedAttempt(false);
       } else {
-        setFailedAttempt(true);
+        attempt.current = { status: "complete" };
+        setFailedAttempt("review");
       }
     } finally {
-      submittingRef.current = false;
       if (mounted.current) setSubmitting(false);
     }
   }
@@ -467,9 +524,13 @@ export function Component(props: IComponentPropsExtended) {
             {failedAttempt || (paymentCreated && error) ? (
               <div className="space-y-2">
                 <p className="text-sm text-muted-foreground">
-                  {props.language === "ru"
-                    ? "Проверьте заказ в корзине перед повторной оплатой."
-                    : "Review the order in your cart before trying payment again."}
+                  {canRetry
+                    ? props.language === "ru"
+                      ? "При повторе будут использованы уже отправленные платёжные данные."
+                      : "Retry uses the payment details you already submitted."
+                    : props.language === "ru"
+                      ? "Проверьте заказ в корзине перед повторной оплатой."
+                      : "Review the order in your cart before trying payment again."}
                 </p>
                 <Button
                   type="button"
@@ -501,18 +562,20 @@ export function Component(props: IComponentPropsExtended) {
               </Button>
             ) : null}
             <Button
-              type="submit"
+              type={canRetry ? "button" : "submit"}
+              onClick={canRetry ? () => void retryPurchase() : undefined}
               variant="primary"
               disabled={
-                needsWallet ||
-                !availableProviders.length ||
                 checkout.isPending ||
                 submitting ||
-                (configured && !configurationReady) ||
                 paymentCreated ||
-                failedAttempt ||
-                sourceChanged ||
-                Boolean(rejectedKey && rejectedKey === liveKey)
+                (!canRetry &&
+                  (needsWallet ||
+                    !availableProviders.length ||
+                    (configured && !configurationReady) ||
+                    failedAttempt === "review" ||
+                    sourceChanged ||
+                    Boolean(rejectedKey && rejectedKey === liveKey)))
               }
               className="min-h-11 w-full rounded-xl"
             >
@@ -520,9 +583,13 @@ export function Component(props: IComponentPropsExtended) {
                 ? props.language === "ru"
                   ? "Оформляем…"
                   : "Processing…"
-                : props.language === "ru"
-                  ? "Перейти к оплате"
-                  : "Continue to payment"}
+                : canRetry
+                  ? props.language === "ru"
+                    ? "Повторить оформление"
+                    : "Retry checkout"
+                  : props.language === "ru"
+                    ? "Перейти к оплате"
+                    : "Continue to payment"}
             </Button>
           </CheckoutForm>
         </Form>

@@ -1,6 +1,5 @@
-const mockFindAll = jest.fn();
 const mockAppend = jest.fn();
-const mockRemove = jest.fn();
+const mockInvalidate = jest.fn();
 const mockSetQueryData = jest.fn();
 jest.mock("@sps/shared-frontend-client-store", () => ({
   globalActionsStore: { getState: () => ({ addAction: jest.fn() }) },
@@ -17,11 +16,10 @@ jest.mock("@sps/shared-frontend-client-utils", () => ({
 }));
 jest.mock("@sps/shared-frontend-client-api", () => ({
   queryClient: {
-    getQueryCache: () => ({ findAll: mockFindAll }),
+    invalidateQueries: mockInvalidate,
     setQueryData: mockSetQueryData,
   },
   appendToListQueries: mockAppend,
-  removeFromListQueries: mockRemove,
 }));
 jest.mock("@tanstack/react-query", () => ({
   useMutation: (props: unknown) => props,
@@ -32,29 +30,15 @@ import { action } from "./update";
 describe("Own-profile avatar cache", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockFindAll.mockReturnValue([
-      {
-        state: {
-          data: [
-            { id: "old-link", profileId: "own-profile" },
-            { id: "other-link", profileId: "other-profile" },
-            { id: "new-link", profileId: "own-profile" },
-          ],
-        },
-      },
-    ]);
   });
 
-  test("removal clears only the affected profile links and handles a null result", () => {
+  test("reset refreshes mixed relation lists and saves an empty avatar", () => {
     const mutation = action({}) as any;
     mutation.onSuccess(
       { file: null, relation: null },
       { id: "owner", socialModuleProfileId: "own-profile" },
     );
-    expect(mockRemove.mock.calls.map((args) => args[2])).toEqual([
-      "old-link",
-      "new-link",
-    ]);
+    expect(mockInvalidate).toHaveBeenCalledTimes(1);
     expect(mockAppend).not.toHaveBeenCalled();
     expect(mockSetQueryData).toHaveBeenCalledWith(
       ["/api/rbac/subjects/owner/social-module/profiles/own-profile/avatar"],
@@ -70,7 +54,7 @@ describe("Own-profile avatar cache", () => {
       { file, relation },
       { socialModuleProfileId: "own-profile" },
     );
-    expect(mockRemove.mock.calls.map((args) => args[2])).toEqual(["old-link"]);
+    expect(mockInvalidate).toHaveBeenCalledTimes(1);
     expect(mockAppend).toHaveBeenCalledWith(
       expect.anything(),
       "/api/social/profiles-to-file-storage-module-files",

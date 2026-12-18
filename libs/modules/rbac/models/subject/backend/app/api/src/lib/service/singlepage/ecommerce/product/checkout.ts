@@ -7,6 +7,11 @@ import {
   assertSingleUnitPerOrder,
   providerMinorUnits,
 } from "@sps/backend-utils";
+import {
+  PurchaseAttempts,
+  purchaseIdentity,
+  type IPurchaseIdentity,
+} from "../order/purchase-attempt";
 
 export interface IExecuteProps {
   id: string;
@@ -16,8 +21,17 @@ export interface IExecuteProps {
 export type ICheckout = (props: IExecuteProps) => Promise<unknown>;
 export interface IConstructorProps {
   service: SubjectServiceDependencies<
-    "findById" | "ecommerceModuleOrderCreate" | "ecommerceOrderCheckout"
+    | "findById"
+    | "ecommerceModuleOrderCreate"
+    | "ecommerceOrderCheckout"
+    | "repository"
   >;
+}
+
+interface IPreparedPurchase {
+  orderId: string;
+  depositWalletId?: string;
+  cartFingerprint?: string;
 }
 
 export class Service {
@@ -28,6 +42,55 @@ export class Service {
         "Validation error. Subject, Product and data are required",
       );
     }
+    const identity = purchaseIdentity(id, productId, data);
+    if (!identity) {
+      const { orderId, depositWalletId } = await this.createOrder({
+        id,
+        productId,
+        data,
+      });
+      return this.checkout(id, data, orderId, depositWalletId);
+    }
+
+    const entity = await this.service.findById({ id });
+    if (!entity) {
+      throw new Error("Not Found error. Subject not found");
+    }
+    const attempts = new PurchaseAttempts(
+      this.service.module,
+      this.service.modules.ecommerce,
+    );
+    let order: IPreparedPurchase | undefined = await attempts.find(
+      id,
+      identity,
+    );
+    if (!order) {
+      try {
+        order = await this.createOrder({ id, productId, data }, identity);
+      } catch (error) {
+        // A concurrent request can commit this order while the quote is being read.
+        order = await this.service.repository.withSubjectLock(
+          { subjectId: id },
+          () => attempts.find(id, identity),
+        );
+        if (!order) {
+          throw error;
+        }
+      }
+    }
+    const { orderId, depositWalletId, cartFingerprint } = order;
+    if (!cartFingerprint) {
+      throw new Error("Conflict error. Purchase attempt is unavailable");
+    }
+    return this.checkout(id, data, orderId, depositWalletId, (cartId) =>
+      attempts.assertCart(id, identity, cartId, cartFingerprint),
+    );
+  }
+
+  private async createOrder(
+    { id, productId, data }: IExecuteProps,
+    identity?: IPurchaseIdentity,
+  ): Promise<IPreparedPurchase> {
     const quantity = data.quantity ?? 1;
     if (
       !Number.isSafeInteger(quantity) ||
@@ -137,9 +200,11 @@ export class Service {
         currency,
       ),
     );
-    const entity = await this.service.findById({ id });
-    if (!entity) {
-      throw new Error("Not Found error. Subject not found");
+    if (!identity) {
+      const entity = await this.service.findById({ id });
+      if (!entity) {
+        throw new Error("Not Found error. Subject not found");
+      }
     }
     if (data.provider !== "telegram-star") {
       if (
@@ -195,16 +260,33 @@ export class Service {
       destination: data.destination,
       services: data.services,
       comment: data.comment,
+      ...(identity && { purchase: { ...identity, depositWalletId } }),
     });
-    const result = await this.service.ecommerceOrderCheckout({
+    if (identity) {
+      return { orderId: created.orderId, ...created.purchase };
+    }
+    return { orderId: created.orderId, depositWalletId };
+  }
+
+  private async checkout(
+    id: string,
+    data: IEcommerceProductCheckoutInput,
+    orderId: string,
+    depositWalletId?: string,
+    assertPurchaseCart?: (orderId: string) => Promise<void>,
+  ) {
+    const props = {
       id,
       email: data.email,
       account: data.account,
       provider: data.provider,
       ...(depositWalletId && { depositWalletId }),
-      ecommerceModule: { orders: [{ id: created.orderId }] },
+      ecommerceModule: { orders: [{ id: orderId }] },
       comment: data.comment,
-    });
-    return result;
+    };
+    if (assertPurchaseCart) {
+      return this.service.ecommerceOrderCheckout(props, { assertPurchaseCart });
+    }
+    return this.service.ecommerceOrderCheckout(props);
   }
 }

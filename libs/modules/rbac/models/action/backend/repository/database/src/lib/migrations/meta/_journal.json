@@ -71,6 +71,13 @@
       "when": 1789918985818,
       "tag": "0009_chief_starjammers",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797537982375,
+      "tag": "0010_cold_morgan_stark",
+      "breakpoints": true
     }
   ]
 }

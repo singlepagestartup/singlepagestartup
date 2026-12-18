@@ -1,8 +1,8 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { DefaultApp } from "@sps/shared-backend-api";
-import { Table } from "@sps/knowledge/models/source/backend/repository/database";
+import type { ISelectSchema } from "@sps/knowledge/models/source/backend/repository/database";
 
 @injectable()
 @injectFromBase()
-export class App extends DefaultApp<(typeof Table)["$inferSelect"]> {}
+export class App extends DefaultApp<ISelectSchema> {}

@@ -1,3 +1,14 @@
+jest.mock("@sps/shared-backend-api", () => ({
+  withConsistencyTransaction: async (
+    _db: unknown,
+    operation: () => Promise<unknown>,
+  ) => operation(),
+}));
+
+function withChatSettingsLock<T>(_chatId: string, operation: () => Promise<T>) {
+  return operation();
+}
+
 const mockSocialModuleThreadCreate = jest.fn();
 const mockSocialModuleChatsToThreadsCreate = jest.fn();
 
@@ -40,6 +51,7 @@ it("creates one default thread without document metadata for a new AI Chat", asy
   const thread = { id: "default-thread", variant: "default", metadata: {} };
   mockSocialModuleThreadCreate.mockResolvedValueOnce(thread);
   const lifecycle = new ChatLifecycleService({
+    repository: { withChatSettingsLock },
     modules: {
       social: {
         chat: {
@@ -77,6 +89,47 @@ it("creates one default thread without document metadata for a new AI Chat", asy
   );
 });
 
+it("reuses the primary thread after another request records it first", async () => {
+  const thread = { id: "primary", variant: "default" };
+  const create = jest.fn().mockResolvedValue(thread);
+  const find = jest
+    .fn()
+    .mockResolvedValueOnce([])
+    .mockResolvedValue([{ threadId: "primary", variant: "default" }]);
+  let tail = Promise.resolve();
+  const lifecycle = new ChatLifecycleService({
+    repository: {
+      withChatSettingsLock: (
+        _id: string,
+        operation: () => Promise<unknown>,
+      ) => {
+        const current = tail.then(operation);
+        tail = current.then(
+          () => undefined,
+          () => undefined,
+        );
+        return current;
+      },
+    },
+    modules: {
+      social: {
+        chat: { findById: jest.fn().mockResolvedValue({ id: "chat" }) },
+        thread: { create, find: jest.fn().mockResolvedValue([thread]) },
+        chatsToThreads: { find, create: jest.fn() },
+      },
+    },
+  } as never);
+
+  const [first, second] = await Promise.all([
+    lifecycle.ensureDefaultThreadForChat({ socialModuleChatId: "chat" }),
+    lifecycle.ensureDefaultThreadForChat({ socialModuleChatId: "chat" }),
+  ]);
+
+  expect(first).toEqual(thread);
+  expect(second).toEqual(thread);
+  expect(create).toHaveBeenCalledTimes(1);
+});
+
 describe("Given: a web chat has several default-variant threads", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -91,6 +144,7 @@ describe("Given: a web chat has several default-variant threads", () => {
    */
   test("When: primary thread is requested Then: the earliest relation is reused", async () => {
     const service = {
+      repository: { withChatSettingsLock },
       modules: {
         social: {
           chat: {

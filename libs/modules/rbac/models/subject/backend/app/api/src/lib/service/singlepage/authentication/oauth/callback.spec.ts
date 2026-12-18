@@ -6,6 +6,7 @@
  * Then: the redirect URL stays on the host origin and carries no exchange code.
  */
 
+let mockGoogleSecret = "test-google-client-secret";
 const mockActionFindById = jest.fn();
 const mockActionCreate = jest.fn();
 const mockActionConsume = jest.fn();
@@ -19,7 +20,9 @@ jest.mock("@sps/shared-utils", () => ({
   RBAC_OAUTH_EXCHANGE_CODE_IN_QUERY: false,
   RBAC_OAUTH_EXCHANGE_LIFETIME_IN_SECONDS: 120,
   RBAC_OAUTH_GOOGLE_CLIENT_ID: "test-google-client-id",
-  RBAC_OAUTH_GOOGLE_CLIENT_SECRET: "test-google-client-secret",
+  get RBAC_OAUTH_GOOGLE_CLIENT_SECRET() {
+    return mockGoogleSecret;
+  },
   RBAC_OAUTH_GOOGLE_REDIRECT_URI: "",
   RBAC_OAUTH_SUCCESS_REDIRECT_PATH: "/",
   RBAC_SECRET_KEY: "test-rbac-secret",
@@ -113,6 +116,22 @@ describe("Given: a completed Google sign-in returns to the callback", () => {
   });
 
   afterEach(() => jest.restoreAllMocks());
+
+  it("keeps a live state usable until the Google credentials are configured", async () => {
+    mockGoogleSecret = "";
+    try {
+      expect((await executeCallback()).redirectUrl).toContain(
+        "oauth_profile_failed",
+      );
+      expect(mockActionConsume).not.toHaveBeenCalled();
+      expect(global.fetch).not.toHaveBeenCalled();
+    } finally {
+      mockGoogleSecret = "test-google-client-secret";
+    }
+    await expect(executeCallback()).resolves.toMatchObject({
+      exchangeCode: exchangeActionId,
+    });
+  });
 
   it.each([
     [{ email: "person@gmail.com" }, true],
@@ -259,15 +278,25 @@ describe("Given: a completed Google sign-in returns to the callback", () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  /**
-   * BDD Scenario: the consume is conditional, not a read followed by a write.
-   *
-   * Given: the state row is unconsumed.
-   * When: the callback claims it.
-   * Then: the claim carries the "not consumed yet" predicate and marks both the
-   * column and the payload, so an instance on the previous release agrees.
-   */
-  it("claims the state row with a not-yet-consumed predicate", async () => {
+  it.each([null, "invalid", new Date(0)])(
+    "rejects a state without future expiry (%s) before claiming it",
+    async (expiresAt) => {
+      mockActionFindById.mockResolvedValue({
+        ...createStateAction(),
+        expiresAt,
+      });
+
+      const result = await executeCallback();
+
+      expect(new URL(result.redirectUrl).searchParams.get("oauthError")).toBe(
+        "oauth_state_expired",
+      );
+      expect(mockActionConsume).not.toHaveBeenCalled();
+      expect(global.fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("claims the state row while it is unconsumed and unexpired", async () => {
     await executeCallback();
 
     const [claim] = mockActionConsume.mock.calls[0];
@@ -278,6 +307,11 @@ describe("Given: a completed Google sign-in returns to the callback", () => {
         {
           column: "consumedAt",
           method: "isNull",
+        },
+        {
+          column: "expiresAt",
+          method: "gt",
+          value: claim.data.consumedAt,
         },
       ],
     });

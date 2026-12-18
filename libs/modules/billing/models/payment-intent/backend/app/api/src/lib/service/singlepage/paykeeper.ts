@@ -222,7 +222,7 @@ export type IServiceProceedProps =
     };
 
 interface IConstructorProps {
-  checkout: Pick<ProviderCheckout, "run">;
+  checkout: Pick<ProviderCheckout, "prepare" | "run">;
   invoice: Pick<InvoiceService, "findById">;
   paymentIntentsToInvoices: Pick<PaymentIntentsToInvoicesService, "find">;
   settle: (props: ISettlementProps) => Promise<void>;
@@ -376,11 +376,13 @@ export class Service {
     return invoice;
   }
 
-  async proceed(props: IServiceProceedProps) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC secret key not found");
+  static validateCheckoutCurrency(currency: string) {
+    if (currency.toLowerCase() !== "rub") {
+      throw new Error("Validation error. PayKeeper supports RUB payments only");
     }
+  }
 
+  static configuration() {
     if (!PAYKEEPER_BASE_URL) {
       throw new Error("Configuration error. Paykeeper base url not found");
     }
@@ -398,12 +400,21 @@ export class Service {
         "Configuration error. Paykeeper webhook secret not found",
       );
     }
+    return {
+      baseUrl: PAYKEEPER_BASE_URL,
+      webhookSecret: PAYKEEPER_WEBHOOK_SECRET,
+    };
+  }
+
+  async proceed(props: IServiceProceedProps) {
+    if (!RBAC_SECRET_KEY) {
+      throw new Error("Configuration error. RBAC secret key not found");
+    }
+
+    const { baseUrl, webhookSecret } = Service.configuration();
 
     if (props.action === "create") {
-      if (props.currency.toLowerCase() !== "rub")
-        throw new Error(
-          "Validation error. PayKeeper supports RUB payments only",
-        );
+      Service.validateCheckoutCurrency(props.currency);
       const paymentData: Omit<IPayKeeperPaymentData, "token"> = {
         pay_amount: providerMinorUnits(props.entity.amount) / 100,
         client_email: props.email,
@@ -420,7 +431,10 @@ export class Service {
         },
       };
 
-      const securityToken = await this.getSecurityToken();
+      const securityToken = await this.dependencies.checkout.prepare(
+        props.entity,
+        () => this.getSecurityToken(),
+      );
       return this.dependencies.checkout.run(
         props.entity,
         {
@@ -445,15 +459,13 @@ export class Service {
 
           formData.append("token", securityToken);
 
-          const response = await fetch(
-            `${PAYKEEPER_BASE_URL}/change/invoice/preview/`,
-            {
-              method: "POST",
-              headers: await this.authHeaders(),
-              body: formData,
-            },
-          );
+          const response = await fetch(`${baseUrl}/change/invoice/preview/`, {
+            method: "POST",
+            headers: await this.authHeaders(),
+            body: formData,
+          });
 
+          ProviderCheckoutRejected.checkResponse("PayKeeper", response);
           const paykeeperResponse: IPayKeeperPaymentResponse = z
             .object({
               invoice_id: z.string().optional(),
@@ -464,7 +476,7 @@ export class Service {
             .parse(await response.json());
 
           if (
-            response.status < 500 &&
+            (response.ok || [400, 422].includes(response.status)) &&
             paykeeperResponse.result === "fail" &&
             !paykeeperResponse.invoice_id
           ) {
@@ -492,7 +504,7 @@ export class Service {
     } else {
       const event = verifyPaykeeperWebhook({
         data: props.data,
-        secret: PAYKEEPER_WEBHOOK_SECRET,
+        secret: webhookSecret,
       });
       if (!this.dependencies)
         throw new Error(

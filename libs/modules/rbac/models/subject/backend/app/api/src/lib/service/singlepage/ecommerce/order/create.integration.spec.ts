@@ -6,14 +6,31 @@
  * Then: one open cart survives, failures roll back, and history and other Subjects remain independent.
  */
 import { randomUUID } from "node:crypto";
-import { CRUDService } from "@sps/shared-backend-api";
-import { getPostgresClient } from "@sps/shared-backend-database-config";
+import { createAppAssembly, CRUDService } from "@sps/shared-backend-api";
+import {
+  getPostgresClient,
+  resetPostgresClient,
+} from "@sps/shared-backend-database-config";
+import { KV_PROVIDER } from "@sps/shared-utils";
+import { Provider as KvProvider } from "@sps/providers-kv";
 import { Service as StoreOffers } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service";
+import { createService as createOrderLines } from "@sps/ecommerce/relations/orders-to-products/backend/app/api/src/lib/bootstrap";
+import { createService as createLineOffers } from "@sps/ecommerce/relations/orders-to-products-to-stores-to-products/backend/app/api/src/lib/bootstrap";
+import { createService as createActions } from "@sps/rbac/models/action/backend/app/api/src/lib/bootstrap";
+import { Table as Action } from "@sps/rbac/models/action/backend/repository/database";
+import { db } from "@sps/providers-db";
+import { eq } from "drizzle-orm";
 import { Repository as SubjectRepository } from "../../../../repository";
 import { Configuration as SubjectConfiguration } from "../../../../configuration";
+import { configureSubjectRecordAccess } from "../../../../bootstrap";
 import { Service as Create } from "./create";
 import { Service as FindOpenCart } from "./find-open-cart-order-with-product";
 import { Service as CartSelection } from "./selection";
+import {
+  purchaseActionId,
+  purchaseIdentity,
+  purchaseOperationType,
+} from "./purchase-attempt";
 
 const paths = {
   product: "@sps/ecommerce/models/product",
@@ -26,6 +43,8 @@ const paths = {
   lines: "@sps/ecommerce/relations/orders-to-products",
   stores: "@sps/ecommerce/relations/stores-to-orders",
   currencies: "@sps/ecommerce/relations/orders-to-billing-module-currencies",
+  action: "@sps/rbac/models/action",
+  actionOwners: "@sps/rbac/relations/subjects-to-actions",
 };
 
 const cleanup: (() => Promise<unknown>)[] = [];
@@ -35,24 +54,38 @@ afterEach(async () => {
 });
 afterAll(async () => {
   await getPostgresClient().end();
+  resetPostgresClient();
+  const kv = new KvProvider({ type: KV_PROVIDER }).client;
+  if (kv.client && "disconnect" in kv.client) {
+    kv.client.disconnect();
+  }
 });
 
 async function fixture() {
+  const assembly = createAppAssembly();
+  configureSubjectRecordAccess(assembly);
   const suffix = randomUUID();
-  const subjects = new SubjectRepository(new SubjectConfiguration());
+  const subjects = new SubjectRepository(new SubjectConfiguration(), assembly);
   const subject = await subjects.insert({ slug: `pr264-${suffix}` });
   if (!subject.id) throw new Error("Fixture Subject has no ID");
   cleanup.push(() => subjects.deleteFirstByField("id", subject.id));
   const services: Record<string, any> = {};
   for (const [key, path] of Object.entries(paths)) {
-    const { Repository } = await import(
-      `${path}/backend/app/api/src/lib/repository`
-    );
-    const { Configuration } = await import(
-      `${path}/backend/app/api/src/lib/configuration`
-    );
-    const repository = new Repository(new Configuration());
-    const service: any = new CRUDService(repository);
+    let service: any;
+    if (key === "lines") {
+      service = createOrderLines(assembly);
+    } else if (key === "action") {
+      service = createActions(assembly);
+    } else {
+      const { Repository } = await import(
+        `${path}/backend/app/api/src/lib/repository`
+      );
+      const { Configuration } = await import(
+        `${path}/backend/app/api/src/lib/configuration`
+      );
+      service = new CRUDService(new Repository(new Configuration(), assembly));
+    }
+    const repository = service.repository;
     const create = service.create.bind(service);
     service.create = async (props: any) => {
       const entity = await create(props);
@@ -77,7 +110,7 @@ async function fixture() {
   const currency = await services.currency.create({
     data: { slug: `pr264-${suffix}`, title: "Cart test", symbol: "test" },
   });
-  await services.offers.create({
+  const offer = await services.offers.create({
     data: {
       productId: product.id,
       storeId: store.id,
@@ -119,7 +152,11 @@ async function fixture() {
     subjectsToEcommerceModuleOrders: services.owners,
   });
   const dependencies: any = {
-    module: { subjectsToEcommerceModuleOrders: services.owners },
+    module: {
+      subjectsToEcommerceModuleOrders: services.owners,
+      subjectsToActions: services.actionOwners,
+      action: services.action,
+    },
     modules: {
       billing: { currency: services.currency },
       ecommerce,
@@ -135,7 +172,7 @@ async function fixture() {
     );
   const create = new Create({ repository: subjects, service: dependencies });
   const otherInstance = new Create({
-    repository: new SubjectRepository(new SubjectConfiguration()),
+    repository: new SubjectRepository(new SubjectConfiguration(), assembly),
     service: dependencies,
   });
   const props = {
@@ -161,6 +198,8 @@ async function fixture() {
     subjects,
     dependencies,
     owners,
+    offer,
+    lineOffers: createLineOffers(assembly),
   };
 }
 
@@ -198,6 +237,101 @@ it("serializes concurrent adds of the same offer across service instances", asyn
     "Conflict error. Product is already in the cart",
   );
   expect(await f.owners()).toHaveLength(1);
+});
+
+it("reuses one order graph when the same purchase request reaches two instances", async () => {
+  const f = await fixture();
+  const requestId = randomUUID();
+  const purchase = purchaseIdentity(f.props.subjectId, f.props.productId, {
+    provider: "dummy",
+    requestId,
+    quantity: f.props.quantity,
+  })!;
+  const props = { ...f.props, purchase };
+  const actionId = purchaseActionId(purchase.key);
+  cleanup.push(() => db.delete(Action).where(eq(Action.id, actionId)));
+  const [first, second] = await Promise.all([
+    f.create.execute(props),
+    f.otherInstance.execute(props),
+  ]);
+  expect(second).toEqual(first);
+  expect(await f.owners()).toEqual([
+    expect.objectContaining({ ecommerceModuleOrderId: first.orderId }),
+  ]);
+  expect(
+    await f.services.action.findOperation({
+      id: actionId,
+      type: purchaseOperationType,
+    }),
+  ).toMatchObject({
+    payload: {
+      type: purchaseOperationType,
+      ecommerceModuleOrderId: first.orderId,
+      requestFingerprint: purchase.requestFingerprint,
+      cartFingerprint: expect.any(String),
+    },
+    expiresAt: null,
+  });
+  expect(
+    await f.services.actionOwners.find({
+      params: {
+        filters: {
+          and: [{ column: "actionId", method: "eq", value: actionId }],
+        },
+      },
+    }),
+  ).toEqual([expect.objectContaining({ subjectId: f.props.subjectId })]);
+  expect(await f.services.lines.findById({ id: first.lineId })).toMatchObject({
+    orderId: first.orderId,
+    offerId: f.offer.id,
+    quantity: f.props.quantity,
+  });
+  const lineOffers = await f.lineOffers.find({
+    params: {
+      filters: {
+        and: [{ column: "orderLineId", method: "eq", value: first.lineId }],
+      },
+    },
+  });
+  expect(lineOffers).toEqual([
+    expect.objectContaining({ offerId: f.offer.id, variant: "selected" }),
+  ]);
+  f.services.offers.quote
+    .mockClear()
+    .mockRejectedValue(new Error("Catalog is offline"));
+  await expect(f.otherInstance.execute(props)).resolves.toEqual(first);
+  expect(f.services.offers.quote).not.toHaveBeenCalled();
+});
+
+it("keeps bank quotes and fulfillment work private in ordinary Order requests", async () => {
+  const f = await fixture();
+  const privateData = {
+    bankQuote: { operationType: "exchange" },
+    fulfillmentWork: { expertArchive: [] },
+  };
+  const order = await f.services.order.create({ data: privateData });
+  const updated = await f.services.order.update({
+    id: order.id,
+    data: privateData,
+  });
+  for (const field of Object.keys(privateData)) {
+    expect(updated).not.toHaveProperty(field);
+  }
+  await expect(
+    f.services.order.find({
+      params: {
+        filters: {
+          and: [
+            {
+              column: "bankQuote->>operationType",
+              method: "eq",
+              value: "exchange",
+            },
+          ],
+        },
+      },
+    }),
+  ).rejects.toThrow("Unknown public Order column");
 });
 
 it("accepts independent offers for the same product at two stores", async () => {
@@ -368,13 +502,26 @@ it("rejects a direct multiple-fulfillment request before creating a cart graph",
 
 it("rolls back the complete graph on a relation failure and permits a clean retry", async () => {
   const f = await fixture();
+  const purchase = purchaseIdentity(f.props.subjectId, f.props.productId, {
+    provider: "dummy",
+    requestId: randomUUID(),
+  })!;
+  const props = { ...f.props, purchase };
+  const actionId = purchaseActionId(purchase.key);
+  cleanup.push(() => db.delete(Action).where(eq(Action.id, actionId)));
   const failedWrite = jest
-    .spyOn(f.services.stores, "create")
+    .spyOn(f.services.actionOwners, "create")
     .mockRejectedValueOnce(new Error("fixture relation failure"));
-  await expect(f.create.execute(f.props)).rejects.toThrow(
+  await expect(f.create.execute(props)).rejects.toThrow(
     "fixture relation failure",
   );
   expect(await f.owners()).toHaveLength(0);
+  expect(
+    await f.services.action.findOperation({
+      id: actionId,
+      type: purchaseOperationType,
+    }),
+  ).toBeUndefined();
   const lines = await f.services.lines.find({
     params: {
       filters: {
@@ -384,7 +531,7 @@ it("rolls back the complete graph on a relation failure and permits a clean retr
   });
   expect(lines).toHaveLength(0);
   failedWrite.mockRestore();
-  await f.create.execute(f.props);
+  await f.create.execute(props);
   expect(await f.owners()).toHaveLength(1);
 });
 

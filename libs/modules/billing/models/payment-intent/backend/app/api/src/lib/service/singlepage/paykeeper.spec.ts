@@ -81,7 +81,10 @@ function signedData(overrides: Record<string, unknown> = {}) {
   return data;
 }
 const dependencies = {
-  checkout: { run: jest.fn() },
+  checkout: {
+    prepare: <T>(_entity: unknown, run: () => Promise<T>) => run(),
+    run: jest.fn(),
+  },
   paymentIntentsToInvoices: {
     find: (...args: unknown[]) => mockedPaymentIntentToInvoiceFind(...args),
   },

@@ -138,6 +138,37 @@ describe("Given: a Telegram user presses the checkout button of a product", () =
       }),
     );
   });
+
+  it("reuses the Social Action's checkout ID after a lost response and gives another click its own ID", async () => {
+    const service = createService();
+    const result = { billingModule: { invoices: [] } };
+    const failure = new TypeError("Failed to fetch");
+    mockedEcommerceModuleProductCheckout
+      .mockRejectedValueOnce(failure)
+      .mockResolvedValue(result);
+
+    await expect(
+      service.telegramBotEcommerceModuleProductFindByIdCheckout(
+        createCallbackProps(),
+      ),
+    ).rejects.toBe(failure);
+    await service.telegramBotEcommerceModuleProductFindByIdCheckout(
+      createCallbackProps(),
+    );
+    await service.telegramBotEcommerceModuleProductFindByIdCheckout({
+      ...createCallbackProps(),
+      socialModuleAction: { id: "action-2" },
+    });
+
+    const requests = mockedEcommerceModuleProductCheckout.mock.calls.map(
+      ([props]) => props.data.requestId,
+    );
+    expect(requests).toEqual([
+      "telegram-checkout:action-1",
+      "telegram-checkout:action-1",
+      "telegram-checkout:action-2",
+    ]);
+  });
 });
 
 describe("Given: Telegram subscription checkout duplicate handling", () => {
@@ -177,6 +208,7 @@ describe("Given: Telegram subscription checkout duplicate handling", () => {
       id: "message-subject",
       productId: "product-subscription",
       data: {
+        requestId: "telegram-checkout:action-1",
         provider: "telegram-star",
         billingModule: {
           currency: {

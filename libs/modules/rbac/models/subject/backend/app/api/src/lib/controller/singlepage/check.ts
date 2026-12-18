@@ -19,6 +19,7 @@ export class Handler {
 
       await this.service.sendSecurityNotifications();
       await this.service.ecommerceOrderProceed({});
+      await this.service.cleanUpActions();
 
       return c.json({
         data: {

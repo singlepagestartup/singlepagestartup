@@ -6,7 +6,7 @@ import { Table as LineOffer } from "@sps/ecommerce/relations/orders-to-products-
  * only one can hold it. Payment, expiry and retries preserve stock and holds.
  */
 import { randomUUID } from "node:crypto";
-import { eq, getTableName } from "drizzle-orm";
+import { eq, getTableName, inArray } from "drizzle-orm";
 import { db } from "@sps/providers-db";
 import { getPostgresClient } from "@sps/shared-backend-database-config";
 import { Table as Product } from "@sps/ecommerce/models/product/backend/repository/database";
@@ -19,6 +19,8 @@ import { Table as AttributeKey } from "@sps/ecommerce/models/attribute-key/backe
 import { Table as KeyAttribute } from "@sps/ecommerce/relations/attribute-keys-to-attributes/backend/repository/database";
 import { Table as OfferAttribute } from "@sps/ecommerce/relations/stores-to-products-to-attributes/backend/repository/database";
 import { Table as Intent } from "@sps/billing/models/payment-intent/backend/repository/database";
+import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
+import { Table as InvoiceTransaction } from "@sps/billing/relations/invoices-to-transactions/backend/repository/database";
 import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
 import { Table as IntentInvoice } from "@sps/billing/relations/payment-intents-to-invoices/backend/repository/database";
 import {
@@ -45,15 +47,13 @@ afterAll(async () => {
 
 async function fixture(stock = 1) {
   const currencyId = randomUUID();
-  await db
-    .insert(Currency)
-    .values({
-      id: currencyId,
-      slug: currencyId,
-      symbol: "T",
-      adminTitle: "test",
-      title: "test",
-    });
+  await db.insert(Currency).values({
+    id: currencyId,
+    slug: currencyId,
+    symbol: "T",
+    adminTitle: "test",
+    title: "test",
+  });
   cleanups.push(() => db.delete(Currency).where(eq(Currency.id, currencyId)));
   const productId = randomUUID();
   const storeId = randomUUID();
@@ -127,6 +127,13 @@ async function fixture(stock = 1) {
       provider: "dummy",
     });
     cleanups.push(() => db.delete(Invoice).where(eq(Invoice.id, invoiceId)));
+    cleanups.push(() => {
+      const postings = db
+        .select({ id: InvoiceTransaction.transactionId })
+        .from(InvoiceTransaction)
+        .where(eq(InvoiceTransaction.invoiceId, invoiceId));
+      return db.delete(Transaction).where(inArray(Transaction.id, postings));
+    });
     await db
       .insert(IntentInvoice)
       .values({ invoiceId, paymentIntentId: intentId });

@@ -1,6 +1,7 @@
 import type { Repository } from "../../../../repository";
 import type { SubjectServiceDependencies } from "../../index";
 import type { IEcommerceCartSelection } from "@sps/rbac/models/subject/sdk/model";
+import { PurchaseAttempts, type IPurchaseIdentity } from "./purchase-attempt";
 
 export interface IExecuteProps {
   subjectId: string;
@@ -13,6 +14,13 @@ export interface IExecuteProps {
   services?: IEcommerceCartSelection["services"];
   comment?: string;
   expectedQuoteVersion?: string;
+  purchase?: IPurchaseIdentity & { depositWalletId?: string };
+}
+
+export interface ICartOrder {
+  orderId: string;
+  lineId: string;
+  purchase?: { cartFingerprint: string; depositWalletId?: string };
 }
 
 interface IConstructorProps {
@@ -34,10 +42,22 @@ interface ISelectedService {
 export class Service {
   constructor(private readonly dependencies: IConstructorProps) {}
 
-  async execute(
-    props: IExecuteProps,
-  ): Promise<{ orderId: string; lineId: string }> {
+  async execute(props: IExecuteProps): Promise<ICartOrder> {
     const { repository, service } = this.dependencies;
+    const attempts = new PurchaseAttempts(
+      service.module,
+      service.modules.ecommerce,
+    );
+    if (props.purchase) {
+      const existing = await this.reusePurchase(
+        attempts,
+        props.subjectId,
+        props.purchase,
+      );
+      if (existing) {
+        return existing;
+      }
+    }
     const listedOffers =
       await service.modules.ecommerce.storesToProducts.offersForProduct({
         productId: props.productId,
@@ -106,6 +126,16 @@ export class Service {
     return repository.withSubjectLock(
       { subjectId: props.subjectId },
       async () => {
+        if (props.purchase) {
+          const existing = await this.reusePurchase(
+            attempts,
+            props.subjectId,
+            props.purchase,
+          );
+          if (existing) {
+            return existing;
+          }
+        }
         const existingOrderId =
           await service.ecommerceModuleFindOpenCartOrderWithProduct({
             subjectId: props.subjectId,
@@ -275,8 +305,42 @@ export class Service {
             "Not Found error. No orders to billing module currencies found",
           );
         }
-        return { orderId: order.id, lineId: primary.id };
+        if (!props.purchase) {
+          return { orderId: order.id, lineId: primary.id };
+        }
+        const purchase = await attempts.save({
+          subjectId: props.subjectId,
+          orderId: order.id,
+          identity: props.purchase,
+          depositWalletId: props.purchase.depositWalletId,
+        });
+        return { orderId: order.id, lineId: primary.id, purchase };
       },
     );
+  }
+
+  private async reusePurchase(
+    attempts: PurchaseAttempts,
+    subjectId: string,
+    identity: IPurchaseIdentity,
+  ): Promise<ICartOrder | undefined> {
+    const purchase = await attempts.find(subjectId, identity);
+    if (!purchase) {
+      return undefined;
+    }
+    const { lineId } = await attempts.cart(purchase.orderId);
+    if (!lineId) {
+      throw new Error(
+        "Conflict error. Purchase order's original line is unavailable",
+      );
+    }
+    return {
+      orderId: purchase.orderId,
+      lineId,
+      purchase: {
+        cartFingerprint: purchase.cartFingerprint,
+        depositWalletId: purchase.depositWalletId,
+      },
+    };
   }
 }

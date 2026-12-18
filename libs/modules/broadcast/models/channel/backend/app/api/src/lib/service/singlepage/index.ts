@@ -24,6 +24,44 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   readonly queue: DeliveryQueue;
+  declare repository: Repository;
+
+  pushMessage(data: {
+    slug: string;
+    payload: string;
+    deduplicate?: boolean;
+    [key: string]: unknown;
+  }) {
+    const { deduplicate, ...message } = data;
+    return this.repository.withPushLock(data.slug, async () => {
+      const [existing] = await this.find({
+        params: {
+          filters: {
+            and: [{ column: "slug", method: "eq", value: data.slug }],
+          },
+          limit: 1,
+        },
+      });
+      const channel =
+        existing ??
+        (await this.create({ data: { title: data.slug, slug: data.slug } }));
+      if (deduplicate === true) {
+        const link = await this.deliveryRepository.liveRegistration(
+          channel.id,
+          data.payload,
+        );
+        if (link) {
+          const message = await this.module.message.findById(link);
+          if (message) return message;
+        }
+      }
+      const created = await this.module.message.create({ data: message });
+      await this.module.channelsToMessages.create({
+        data: { channelId: channel.id, messageId: created.id },
+      });
+      return created;
+    });
+  }
 
   constructor(
     @inject(DI.IRepository) repository: Repository,

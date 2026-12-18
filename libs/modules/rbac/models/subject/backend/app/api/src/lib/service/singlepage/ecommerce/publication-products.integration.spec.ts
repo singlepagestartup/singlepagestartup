@@ -282,6 +282,7 @@ it("creates independent paid audiences and applies the catalogue's price and int
         repository: subject.repository,
         module: subject.module,
         modules: subject.modules,
+        notify: (props) => subject.notify(props),
         ecommerceProductCheckout: async () => {
           throw new Error("Unexpected external checkout");
         },

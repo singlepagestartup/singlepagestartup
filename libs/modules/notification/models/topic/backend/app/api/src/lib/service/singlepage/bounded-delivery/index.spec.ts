@@ -111,3 +111,71 @@ it("keeps a failed Topic link retryable and never sends an unlinked notification
   await delivery.execute(props);
   expect(notification.provider).toHaveBeenCalledTimes(1);
 });
+
+it.each(["response lost", "HTTP 401"])(
+  "checks the provider outcome before retrying or falling back after %s",
+  async (failure) => {
+    let saved: { status: string; data?: Record<string, unknown> } | undefined;
+    const error = new Error(failure);
+    if (failure === "HTTP 401") {
+      Object.assign(error, { $metadata: { httpStatusCode: 401 } });
+    }
+    const send = jest
+      .fn()
+      .mockRejectedValueOnce(error)
+      .mockResolvedValueOnce({ MessageId: "confirmed" });
+    const notification = {
+      findById: jest.fn(async () => saved),
+      createDelivery: jest.fn(async (data) => {
+        saved = data;
+        return saved;
+      }),
+      updateDelivery: jest.fn(async ({ data }) => {
+        saved = { ...saved, ...data };
+        return saved;
+      }),
+      provider: jest.fn(async ({ delivery }) => {
+        await delivery.email(async () => {
+          expect(saved?.status).toBe("sending");
+          return send();
+        });
+        saved = { ...saved, status: "sent" };
+        return saved;
+      }),
+    };
+    const delivery = new Service(notification as never);
+    jest.spyOn(delivery as any, "linkTopic").mockResolvedValue(undefined);
+    jest.spyOn(delivery as any, "linkTemplate").mockResolvedValue(undefined);
+    const input: ISendBoundedNotification = {
+      key: "summary",
+      recipientKey: "subject",
+      method: "email",
+      receiver: "admin@example.invalid",
+      topicId: "topic",
+      template: {
+        id: "email",
+        variant: "content-email",
+        title: "Security",
+      } as any,
+      data: {},
+      expiresAt: Date.now() + 60000,
+    };
+
+    const first = await delivery.execute(input);
+    if (failure === "HTTP 401") {
+      expect(first.status).toBe("error");
+      await expect(delivery.execute(input)).resolves.toEqual({
+        id: first.id,
+        status: "sent",
+      });
+      expect(send).toHaveBeenCalledTimes(2);
+    } else {
+      expect(first.status).toBe("requires_reconciliation");
+      await expect(delivery.execute(input)).resolves.toEqual(first);
+      await expect(
+        delivery.execute({ ...input, method: "telegram" }),
+      ).resolves.toEqual(first);
+      expect(send).toHaveBeenCalledTimes(1);
+    }
+  },
+);

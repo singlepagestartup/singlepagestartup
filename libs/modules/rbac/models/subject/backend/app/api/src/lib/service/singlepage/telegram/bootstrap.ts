@@ -17,8 +17,6 @@ import {
 import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
 import { api as socialModuleProfilesToChatsApi } from "@sps/social/relations/profiles-to-chats/sdk/server";
 import { api as socialModuleChatApi } from "@sps/social/models/chat/sdk/server";
-import { api as socialModuleThreadApi } from "@sps/social/models/thread/sdk/server";
-import { api as socialModuleChatsToThreadsApi } from "@sps/social/relations/chats-to-threads/sdk/server";
 import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
 import { IModel as ISocialModuleAttributeKey } from "@sps/social/models/attribute-key/sdk/model";
 import { IModel as ISocialModuleAttribute } from "@sps/social/models/attribute/sdk/model";
@@ -87,6 +85,10 @@ export interface IConstructorProps {
     data: Partial<ISocialModuleChat>,
   ) => Promise<ISocialModuleChat>;
   findById: IFindById;
+  withThreadPlacementLock: <T>(
+    chatId: string,
+    operation: () => Promise<T>,
+  ) => Promise<T>;
   identity: IdentityService;
   social: Pick<
     SubjectServiceDependencies["modules"]["social"],
@@ -109,6 +111,7 @@ export interface IConstructorProps {
 export class Service {
   private readonly createOwnedChat: IConstructorProps["createOwnedChat"];
   findById: IFindById;
+  protected withThreadPlacementLock: IConstructorProps["withThreadPlacementLock"];
   identity: IdentityService;
   social: Pick<
     SubjectServiceDependencies["modules"]["social"],
@@ -130,6 +133,7 @@ export class Service {
   constructor(props: IConstructorProps) {
     this.createOwnedChat = props.createOwnedChat;
     this.findById = props.findById;
+    this.withThreadPlacementLock = props.withThreadPlacementLock;
     this.identity = props.identity;
     this.social = props.social;
     this.subjectsToIdentities = props.subjectsToIdentities;
@@ -406,9 +410,21 @@ export class Service {
     }
 
     let title;
+    let attempt;
     if (shouldRepairTitle) {
       title = repairedTitle.slice(0, 128).trim();
     } else {
+      const thread = props.socialModuleThread;
+      attempt = { state: "generating", startedAt: new Date().toISOString() };
+      const claimed = await this.social.thread.updateMetadataNamespace({
+        id: thread.id,
+        namespace: "automaticTitle",
+        expectedValue: null,
+        value: attempt,
+      });
+      if (!claimed || claimed.title !== thread.title) {
+        return claimed ?? thread;
+      }
       title = await this.generateTelegramThreadTitle({
         messageText: titleSourceText as string,
       });
@@ -418,15 +434,15 @@ export class Service {
       return props.socialModuleThread;
     }
 
-    const updatedThread = await socialModuleThreadApi.update({
-      id: props.socialModuleThread.id,
-      data: {
-        title,
-      },
-      options: {
-        headers: props.headers,
-      },
-    });
+    const updatedThread = await this.social.thread.replaceTitle(
+      props.socialModuleThread.id,
+      props.socialModuleThread.title,
+      title,
+      attempt,
+    );
+    if (!updatedThread) {
+      return props.socialModuleThread;
+    }
 
     try {
       await this.editTelegramForumTopicTitle({
@@ -537,87 +553,83 @@ export class Service {
     chatId: string;
     headers: Record<string, string>;
   }): Promise<ISocialModuleThread> {
-    const chatToThreads = await this.social.chatsToThreads.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "chatId",
-              method: "eq",
-              value: props.chatId,
-            },
-          ],
-        },
-      },
-    });
-
-    const threadIds = (chatToThreads ?? [])
-      .filter(({ variant }) => variant !== ORDER_SUPPORT_THREAD_VARIANT)
-      .map(({ threadId }) => threadId);
-    const primaryThreadIds = new Set(
-      (chatToThreads ?? [])
-        .filter(({ variant }) => variant === "default")
-        .map(({ threadId }) => threadId),
-    );
-
-    if (threadIds.length) {
-      const threads = await this.social.thread.find({
+    return this.withThreadPlacementLock(props.chatId, async () => {
+      const chatToThreads = await this.social.chatsToThreads.find({
         params: {
           filters: {
             and: [
               {
-                column: "id",
-                method: "inArray",
-                value: threadIds,
+                column: "chatId",
+                method: "eq",
+                value: props.chatId,
               },
             ],
           },
         },
       });
 
-      const defaultThreads =
-        threads?.filter((thread: ISocialModuleThread) => {
-          return (
-            thread.variant === "default" ||
-            (thread.variant === CLOSED_THREAD_VARIANT &&
-              primaryThreadIds.has(thread.id))
+      const threadIds = (chatToThreads ?? [])
+        .filter(({ variant }) => variant !== ORDER_SUPPORT_THREAD_VARIANT)
+        .map(({ threadId }) => threadId);
+      const primaryThreadIds = new Set(
+        (chatToThreads ?? [])
+          .filter(({ variant }) => variant === "default")
+          .map(({ threadId }) => threadId),
+      );
+
+      if (threadIds.length) {
+        const threads = await this.social.thread.find({
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "id",
+                  method: "inArray",
+                  value: threadIds,
+                },
+              ],
+            },
+          },
+        });
+
+        const defaultThreads =
+          threads?.filter((thread: ISocialModuleThread) => {
+            return (
+              thread.variant === "default" ||
+              (thread.variant === CLOSED_THREAD_VARIANT &&
+                primaryThreadIds.has(thread.id))
+            );
+          }) || [];
+
+        if (defaultThreads.length > 1) {
+          throw new Error(
+            "Data integrity error. Multiple default threads found for one chat",
           );
-        }) || [];
+        }
 
-      if (defaultThreads.length > 1) {
-        throw new Error(
-          "Data integrity error. Multiple default threads found for one chat",
-        );
+        if (defaultThreads.length === 1) {
+          return defaultThreads[0];
+        }
       }
 
-      if (defaultThreads.length === 1) {
-        return defaultThreads[0];
-      }
-    }
+      const thread = await this.social.thread.create({
+        data: {
+          variant: "default",
+          title: "Default thread",
+          slug: `telegram-thread-${props.chatId}-default`,
+        },
+      });
 
-    const thread = await socialModuleThreadApi.create({
-      data: {
-        variant: "default",
-        title: "Default thread",
-        slug: `telegram-thread-${props.chatId}-default`,
-      },
-      options: {
-        headers: props.headers,
-      },
+      await this.social.chatsToThreads.create({
+        data: {
+          chatId: props.chatId,
+          threadId: thread.id,
+          variant: "default",
+        },
+      });
+
+      return thread;
     });
-
-    await socialModuleChatsToThreadsApi.create({
-      data: {
-        chatId: props.chatId,
-        threadId: thread.id,
-        variant: "default",
-      },
-      options: {
-        headers: props.headers,
-      },
-    });
-
-    return thread;
   }
 
   protected async resolveThreadForTelegramMessage(props: {
@@ -636,89 +648,83 @@ export class Service {
       });
     }
 
-    const chatToThreads = await this.social.chatsToThreads.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "chatId",
-              method: "eq",
-              value: props.chatId,
+    const thread = await this.withThreadPlacementLock(
+      props.chatId,
+      async () => {
+        const chatToThreads = await this.social.chatsToThreads.find({
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "chatId",
+                  method: "eq",
+                  value: props.chatId,
+                },
+              ],
             },
-          ],
-        },
-      },
-    });
-
-    const threadIds =
-      chatToThreads
-        ?.map((chatToThread: { threadId?: string }) => chatToThread.threadId)
-        .filter((threadId: string | undefined): threadId is string =>
-          Boolean(threadId),
-        ) || [];
-
-    if (threadIds.length) {
-      const threads = await this.social.thread.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "id",
-                method: "inArray",
-                value: threadIds,
-              },
-              {
-                column: "sourceSystemId",
-                method: "eq",
-                value: messageThreadId,
-              },
-            ],
           },
-        },
-      });
+        });
 
-      if (threads?.length) {
-        if (threads.length > 1) {
-          throw new Error(
-            "Data integrity error. Multiple Telegram topic threads found for one chat",
-          );
+        const threadIds =
+          chatToThreads
+            ?.map(
+              (chatToThread: { threadId?: string }) => chatToThread.threadId,
+            )
+            .filter((threadId: string | undefined): threadId is string =>
+              Boolean(threadId),
+            ) || [];
+
+        if (threadIds.length) {
+          const threads = await this.social.thread.find({
+            params: {
+              filters: {
+                and: [
+                  {
+                    column: "id",
+                    method: "inArray",
+                    value: threadIds,
+                  },
+                  {
+                    column: "sourceSystemId",
+                    method: "eq",
+                    value: messageThreadId,
+                  },
+                ],
+              },
+            },
+          });
+
+          if (threads?.length) {
+            if (threads.length > 1) {
+              throw new Error(
+                "Data integrity error. Multiple Telegram topic threads found for one chat",
+              );
+            }
+
+            return threads[0] as ISocialModuleThread;
+          }
         }
 
-        const thread = threads[0] as ISocialModuleThread;
-
-        return this.applyGeneratedTitleToTelegramThread({
-          socialModuleChat: props.socialModuleChat,
-          socialModuleThread: thread,
-          messageThreadId,
-          messageText: props.messageText,
-          headers: props.headers,
+        const title = this.getFallbackTelegramThreadTitle(messageThreadId);
+        const created = await this.social.thread.create({
+          data: {
+            variant: "telegram",
+            title,
+            sourceSystemId: messageThreadId,
+            slug: `telegram-thread-${props.chatId}-${messageThreadId}`,
+          },
         });
-      }
-    }
 
-    const title = this.getFallbackTelegramThreadTitle(messageThreadId);
-    const thread = await socialModuleThreadApi.create({
-      data: {
-        variant: "telegram",
-        title,
-        sourceSystemId: messageThreadId,
-        slug: `telegram-thread-${props.chatId}-${messageThreadId}`,
+        await this.social.chatsToThreads.create({
+          data: {
+            chatId: props.chatId,
+            threadId: created.id,
+            variant: "telegram",
+          },
+        });
+        return created;
       },
-      options: {
-        headers: props.headers,
-      },
-    });
-
-    await socialModuleChatsToThreadsApi.create({
-      data: {
-        chatId: props.chatId,
-        threadId: thread.id,
-        variant: "telegram",
-      },
-      options: {
-        headers: props.headers,
-      },
-    });
+    );
 
     return this.applyGeneratedTitleToTelegramThread({
       socialModuleChat: props.socialModuleChat,

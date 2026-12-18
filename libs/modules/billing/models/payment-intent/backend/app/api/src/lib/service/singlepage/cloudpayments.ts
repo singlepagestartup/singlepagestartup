@@ -68,6 +68,18 @@ interface IConstructorProps {
 export class Service {
   constructor(@unmanaged() private readonly dependencies: IConstructorProps) {}
 
+  static checkoutCurrency(currency: string) {
+    const parsed = z
+      .enum(["RUB", "USD", "EUR", "GBP"])
+      .safeParse(currency.toUpperCase());
+    if (!parsed.success) {
+      throw new Error(
+        "Validation error. CloudPayments checkout currency is unsupported",
+      );
+    }
+    return parsed.data;
+  }
+
   async findCompletedPayment(invoice: IInvoice) {
     if (!CLOUDPAYMENTS_PUBLIC_ID || !CLOUDPAYMENTS_API_SECRET) {
       throw new Error(
@@ -156,11 +168,7 @@ export class Service {
     return null;
   }
 
-  async proceed(props: IServiceProceedProps) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC secret key not found");
-    }
-
+  static configuration() {
     if (!CLOUDPAYMENTS_PUBLIC_ID) {
       throw new Error("Configuration error. CloudPayments public id not found");
     }
@@ -170,8 +178,21 @@ export class Service {
         "Configuration error. CloudPayments API secret not found",
       );
     }
+    return {
+      publicId: CLOUDPAYMENTS_PUBLIC_ID,
+      secret: CLOUDPAYMENTS_API_SECRET,
+    };
+  }
+
+  async proceed(props: IServiceProceedProps) {
+    if (!RBAC_SECRET_KEY) {
+      throw new Error("Configuration error. RBAC secret key not found");
+    }
+
+    const { publicId, secret } = Service.configuration();
 
     if (props.action === "create") {
+      const currency = Service.checkoutCurrency(props.currency);
       return this.dependencies.checkout.run(
         props.entity,
         {
@@ -202,11 +223,14 @@ export class Service {
             JsonData?: any;
           } = {
             Amount: props.entity.amount,
-            Currency: props.currency.toUpperCase() as
-              "RUB" | "USD" | "EUR" | "GBP",
+            Currency: currency,
             Description: `Checkout invoice id: ${props.entity.id}`,
             Email: props.email,
-            JsonData: { ...props.metadata, invoiceId: invoice.id },
+            JsonData: {
+              ...props.metadata,
+              paymentIntentId: props.entity.id,
+              invoiceId: invoice.id,
+            },
           };
 
           const response = await fetch(
@@ -216,16 +240,18 @@ export class Service {
               body: JSON.stringify(checkoutData),
               headers: {
                 "Content-Type": "application/json",
-                Authorization: `Basic ${Buffer.from(`${CLOUDPAYMENTS_PUBLIC_ID}:${CLOUDPAYMENTS_API_SECRET}`).toString("base64")}`,
+                Authorization: `Basic ${Buffer.from(`${publicId}:${secret}`).toString("base64")}`,
+                "X-Request-ID": props.entity.id,
               },
             },
           );
+          ProviderCheckoutRejected.checkResponse("CloudPayments", response);
           const data = (await response.json()) as {
             Success?: unknown;
             Model?: { InternalId?: unknown } | null;
           } | null;
           if (
-            response.status < 500 &&
+            (response.ok || [400, 422].includes(response.status)) &&
             data?.Success === false &&
             !data.Model?.InternalId
           ) {
@@ -233,12 +259,14 @@ export class Service {
               "Payment provider rejected invoice creation",
             );
           }
-          if (!response.ok)
+          if (!response.ok) {
             throw new Error(
               "Payment provider did not confirm invoice creation",
             );
+          }
           const checkout = z
             .object({
+              Success: z.literal(true),
               Model: z.object({ InternalId: z.number(), Url: z.httpUrl() }),
             })
             .parse(data);
@@ -249,6 +277,15 @@ export class Service {
         },
       );
     } else {
+      const signature = crypto
+        .createHmac("sha256", secret)
+        .update(props.rawBody)
+        .digest("base64");
+
+      if (signature !== props.headers["content-hmac"]) {
+        throw new Error("Validation error. Signature mismatch");
+      }
+
       const parsedData:
         | {
             paymentIntentId?: string;
@@ -284,27 +321,19 @@ export class Service {
 
       const invoice = invoices[0];
 
-      const signature = crypto
-        .createHmac("sha256", CLOUDPAYMENTS_API_SECRET)
-        .update(props.rawBody)
-        .digest("base64");
-
-      if (signature !== props.headers["content-hmac"]) {
-        throw new Error("Validation error. Signature mismatch");
-      }
-
       if (props.data.Status === "Completed") {
-        if (props.data.OperationType !== "Payment")
+        if (props.data.OperationType !== "Payment") {
           throw new Error(
             "Validation error. Only incoming payments can settle an invoice",
           );
+        }
         await this.dependencies.settle({
           ...(parsedData.paymentIntentId && {
             paymentIntentId: parsedData.paymentIntentId,
           }),
           invoiceId: invoice.id,
           provider: "cloudpayments",
-          providerId: invoice.providerId,
+          ...(invoice.providerId && { providerId: invoice.providerId }),
           amount: Number(props.data.Amount),
           confirmation: {
             paymentId: String(props.data.TransactionId ?? ""),

@@ -83,6 +83,7 @@ const bindings = new ContainerModule(({ bind }) => {
         repository: get<Repository>(DI.IRepository),
         module: assembly.getOrCreate(createModule),
         modules: assembly.getOrCreate(createModules),
+        notify: (props) => get<Service>(DI.IService).notify(props),
         ecommerceProductCheckout: (props) =>
           get<Service>(DI.IService).ecommerceProductCheckout(props),
         ecommerceOrderRenewal: (props) =>
@@ -97,6 +98,9 @@ export const serviceBootstrap = createAppBootstrap<App, Service>(
   (container, assembly) => {
     const modules = assembly.getOrCreate(createModules);
     const module = assembly.getOrCreate(createModule);
+    modules.ecommerce.order.configureDeletionGuard((orderId) =>
+      container.get<Service>(DI.IService).purchaseAttempts.hasOrder(orderId),
+    );
     modules.ecommerce.order.configureStatusDelivery((order, previousStatus) =>
       container
         .get<Service>(DI.IService)

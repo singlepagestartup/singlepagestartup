@@ -4,7 +4,7 @@ import {
   GetObjectCommand,
   DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
-import { IProvider } from "../interface";
+import { IProvider, UploadRejected } from "../interface";
 import * as stream from "stream";
 import { promisify } from "util";
 import { logger } from "@sps/backend-utils";
@@ -55,7 +55,7 @@ export class Provider implements IProvider {
       throw new Error("Validation error. Unsupported file type");
     }
 
-    const fileName = options?.fileName || `${Date.now()}`;
+    const fileName = options?.fileName ?? crypto.randomUUID();
     const key = `${this.folder}/${fileName}.${extension}`;
 
     // Create the command to upload the file to S3
@@ -64,12 +64,24 @@ export class Provider implements IProvider {
       Key: key,
       Body: fileData as any,
       ACL: "public-read",
+      IfNoneMatch: "*",
     });
 
     try {
       await this.s3Client.send(command);
       return `https://${this.bucketName}.s3.amazonaws.com/${key}`;
     } catch (error) {
+      if (error instanceof Error && error.name === "PreconditionFailed") {
+        throw error;
+      }
+      const status = (error as { $metadata?: { httpStatusCode?: number } })
+        ?.$metadata?.httpStatusCode;
+      if (
+        (status && [400, 401, 403, 404, 413, 429].includes(status)) ||
+        (error instanceof Error && error.name === "CredentialsProviderError")
+      ) {
+        throw new UploadRejected("S3 rejected the file upload");
+      }
       logger.error("Error uploading to S3:", error);
       throw new Error("Validation error. Failed to upload file to S3");
     }
@@ -116,11 +128,6 @@ export class Provider implements IProvider {
       Key: key,
     });
 
-    try {
-      await this.s3Client.send(command);
-    } catch (error: any) {
-      logger.error("Error deleting file from S3:", error);
-      throw new Error(error.message, error?.["stack"]);
-    }
+    await this.s3Client.send(command);
   }
 }

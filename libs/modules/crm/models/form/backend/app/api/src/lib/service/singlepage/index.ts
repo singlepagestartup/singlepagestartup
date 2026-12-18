@@ -42,7 +42,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
               ...props.payload,
               submissionKey: props.key,
               submissionDigest: props.digest,
-              notificationStatus: "queued",
+              notificationStatus: props.payload.notificationRetry
+                ? "failed"
+                : "queued",
             },
           },
         });

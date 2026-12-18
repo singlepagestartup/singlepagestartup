@@ -41,22 +41,24 @@ jest.mock("@sps/shared-utils", () => ({
 }));
 
 const mockTransport = jest.fn();
-jest.mock("grammy", () => ({
-  Bot: jest.fn().mockImplementation(() => ({
-    api: {
-      sendMessage: (...args: unknown[]) => mockTransport("telegram", ...args),
-    },
-  })),
-  InputFile: jest.fn(),
-}));
 jest.mock("@sps/shared-third-parties", () => ({
   ...jest.requireActual("@sps/shared-third-parties"),
-  TelegramBot: function (...args: unknown[]) {
-    return new (jest.requireMock("grammy").Bot)(...args);
+  TelegramBot: function (token: string) {
+    const { Bot } = jest.requireActual("grammy");
+    return new Bot(token, {
+      client: {
+        fetch: (...args: unknown[]) => mockTransport("telegram", ...args),
+      },
+    });
   },
   AWS: jest.fn().mockImplementation(() => ({
     ses: {
-      sendEmail: (...args: unknown[]) => mockTransport("email", ...args),
+      sendEmail: (props: {
+        deliver?: (send: () => Promise<unknown>) => Promise<unknown>;
+      }) => {
+        const send = () => mockTransport("email", props);
+        return props.deliver ? props.deliver(send) : send();
+      },
     },
   })),
 }));
@@ -96,7 +98,11 @@ describe("Security summaries and password limits with real storage", () => {
   const emailTemplateId = randomUUID();
   const deliver = mockTransport.mockImplementation(async (method) => {
     if (method === "telegram") {
-      throw new Error("simulated blocked Telegram");
+      return Response.json({
+        ok: false,
+        error_code: 403,
+        description: "Forbidden",
+      });
     }
     return { MessageId: "test-email-accepted" };
   });
@@ -408,7 +414,18 @@ describe("Security summaries and password limits with real storage", () => {
     const clock = jest.spyOn(Date, "now").mockReturnValue(nextTime);
     summary.start += events.window;
     summary.end += events.window;
-    deliver.mockRejectedValue(new Error("both transports unavailable"));
+    deliver.mockImplementation(async (method) => {
+      if (method === "telegram") {
+        return Response.json({
+          ok: false,
+          error_code: 401,
+          description: "Unauthorized",
+        });
+      }
+      throw Object.assign(new Error("SES refused delivery"), {
+        $metadata: { httpStatusCode: 401 },
+      });
+    });
     const notificationCallsBefore = deliver.mock.calls.length;
     for (const retry of [1, 2, 3, 4, 5]) {
       await sql`update sps_bt_message set payload=jsonb_set(payload::jsonb, '{nextAt}', '0')::text where id=${rows[0].me_id}`;

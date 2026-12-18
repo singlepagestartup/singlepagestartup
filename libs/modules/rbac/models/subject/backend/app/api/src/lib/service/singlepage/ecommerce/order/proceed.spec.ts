@@ -44,7 +44,6 @@ jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
     ecommerceModuleProductCheckout: () => {
       throw new Error("Unexpected Subject loopback HTTP");
     },
-    notify: (...args: unknown[]) => mockSubjectNotify(...args),
   },
 }));
 
@@ -655,6 +654,10 @@ function createService(props?: {
         ordersToProducts: { find: jest.fn().mockResolvedValue([]) },
         order: {
           paymentIntent: PaymentIntent.prototype,
+          paymentEffects: {
+            drain: jest.fn().mockResolvedValue(undefined),
+            enqueueNotification: jest.fn(),
+          },
           find: ecommerceModuleOrderFind,
           walletSettlement: {
             hasPostedPurchase: jest.fn().mockResolvedValue(false),
@@ -670,6 +673,7 @@ function createService(props?: {
         template: { find: jest.fn().mockResolvedValue([]) },
       } as any,
     },
+    notify: mockSubjectNotify,
     ecommerceProductCheckout: mockSubjectProductCheckout,
   });
 

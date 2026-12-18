@@ -3,10 +3,29 @@
 ## Purpose
 
 Files store uploaded media and metadata for images, videos, and documents.
+Knowledge owns operations that rebuild Sources using a File.
 
-File Storage does not import Knowledge. Its service deletes the stored bytes
-and the File record, and ordinary updates use the model's CRUD repository.
-Knowledge owns operations that also rebuild Sources using that File.
+## Public uploads and replacement
+
+File Storage records a staged object's key in the Broadcast queue before writing
+bytes. A replacement stores bytes at a new path and compares the previous path
+under the File lock before publishing the new version. A failed replacement
+leaves the previous version available. The cleanup job removes the staged
+object after the attempt releases its lease or the lease expires.
+
+Deleting a public File removes its database record and schedules cleanup in the
+same transaction. The worker checks for remaining File references before
+deleting the object. If a provider rejects deletion, the worker can retry after
+the lease expires. The Agent's Broadcast expiration run drains pending cleanup.
+
+Internal callers can pass an optional `requestId` to `createUpload` or
+`storePublicImage` after checking access to the owning operation. Include that
+operation and its resource in the key. A repeat with the same file returns the
+File recorded in the upload receipt. The same key with changed input returns a
+conflict. After a configuration check fails or the provider refuses the
+write, the same key can reserve a new path immediately. A lost response keeps
+the original reservation until cleanup checks the staged object. Ordinary
+multipart uploads derive their staging keys on the API.
 
 ## Fields
 

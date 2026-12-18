@@ -1,13 +1,13 @@
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import { DI, RESTController } from "@sps/shared-backend-api";
-import { Table } from "@sps/rbac/models/action/backend/repository/database";
+import type { ISelectSchema } from "@sps/rbac/models/action/backend/repository/database";
 import { Service } from "../../service";
 import { Context } from "hono";
 import { Handler as Consume } from "./consume";
 
 @injectable()
-export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
+export class Controller extends RESTController<ISelectSchema> {
   service: Service;
 
   constructor(@inject(DI.IService) service: Service) {

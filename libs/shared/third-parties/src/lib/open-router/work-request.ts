@@ -350,7 +350,8 @@ export function fitWorkMessages(
   ) {
     return messages;
   }
-  const lastUser = messages.findLastIndex(({ role }) => role === "user");
+  let lastUser = messages.length - 1;
+  while (lastUser >= 0 && messages[lastUser].role !== "user") lastUser--;
   const kept = new Set<number>();
   let remaining = budget;
   function keep(index: number, required = false) {
@@ -487,22 +488,27 @@ export function estimateWork(request: IWorkRequest) {
   return { input, usd };
 }
 
-export async function estimateWorkWithFiles(
-  request: IWorkRequest,
-  secret: string,
-  network: (url: string, init: RequestInit) => Promise<Response> = fetch,
-) {
+export function needsRemoteInputCount(request: IWorkRequest) {
   const files = workInputFiles(request);
-  const needsCounting =
+  return (
     request.provider === "openai" &&
     files.some(
       (file) =>
         file.kind !== "audio" &&
         workFileInputTokens(request, file) === undefined,
-    );
-  if (!needsCounting) {
+    )
+  );
+}
+
+export async function estimateWorkWithFiles(
+  request: IWorkRequest,
+  secret: string,
+  network: (url: string, init: RequestInit) => Promise<Response> = fetch,
+) {
+  if (!needsRemoteInputCount(request)) {
     return estimateWork(request);
   }
+  const files = workInputFiles(request);
   const body = workResponsesInput(
     request,
     workResponseFormat(request),

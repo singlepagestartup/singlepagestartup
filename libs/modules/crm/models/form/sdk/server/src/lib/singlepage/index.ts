@@ -6,26 +6,14 @@ import {
   query,
   options,
 } from "@sps/crm/models/form/sdk/model";
-import {
-  action as requestCreate,
-  type IProps as IRequestCreateProps,
-  type IResult as IRequestCreateResult,
-} from "./request/create";
 
-export type IProps = {
-  IRequestCreateProps: IRequestCreateProps;
-};
+export type IProps = {};
 
-export type IResult = {
-  IRequestCreateResult: IRequestCreateResult;
-};
+export type IResult = {};
 
-export const api = {
-  ...factory<IModel>({
-    route,
-    host: serverHost,
-    options,
-    params: query,
-  }),
-  requestCreate,
-};
+export const api = factory<IModel>({
+  route,
+  host: serverHost,
+  options,
+  params: query,
+});

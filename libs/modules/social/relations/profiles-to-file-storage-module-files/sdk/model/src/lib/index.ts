@@ -14,7 +14,29 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/social/profiles-to-file-storage-module-files";
-export const variants = ["default", "hidden"];
+export const profileAvatarVariant = "avatar";
+export const profileAvatarHistoryVariant = "avatar-history";
+export const variants = [
+  "default",
+  "hidden",
+  profileAvatarVariant,
+  profileAvatarHistoryVariant,
+];
+
+export function selectProfileAvatarRelation<T extends { variant?: string }>(
+  links: T[],
+) {
+  const active = links.find((link) => link.variant === profileAvatarVariant);
+  if (
+    active ||
+    links.some((link) => link.variant === profileAvatarHistoryVariant)
+  ) {
+    return active;
+  }
+  return links.find(
+    (link) => !link.variant || ["default", "hidden"].includes(link.variant),
+  );
+}
 export const query = {};
 export const options = {
   next: {

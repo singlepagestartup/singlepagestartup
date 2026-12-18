@@ -4,10 +4,8 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { signJwt } from "@sps/backend-utils";
-import {
-  createAppAssembly,
-  withConsistencyDatabase,
-} from "@sps/shared-backend-api";
+import { withConsistencyDatabase } from "@sps/shared-backend-api";
+import { createScenarioAssembly } from "../../test-utils/assembly";
 import {
   getDrizzle,
   getPostgresClient,
@@ -17,10 +15,11 @@ import { createService } from "@sps/rbac/models/execution/backend/app/api/src/li
 import { workAccounts } from "../../test-utils/work-accounts";
 import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Table as TaskStage } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
+import { Table as RequestTaskStage } from "@sps/crm/relations/requests-to-tasks-to-stages/backend/repository/database";
 import { Table as TaskStageOffer } from "@sps/ecommerce/relations/stores-to-products-to-crm-module-tasks-to-stages/backend/repository/database";
+import { Table as ExecutionTaskStage } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/repository/database";
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
 import { Service as ProfileSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/knowledge/sources";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { Handler as AttachmentHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/ecommerce-module/customer-work";
 import { Handler as MessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
 import { Handler as MessageUpdateHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/update";
@@ -62,7 +61,7 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
   try {
     await getDrizzle({}).transaction((tx) =>
       withConsistencyDatabase(tx, async () => {
-        const worker = createService(createAppAssembly());
+        const worker = createService(createScenarioAssembly());
         const { rbac, ecommerce, crm, billing, social } = worker.modules;
         const subject = rbac.subject;
         const owner = await subject.create({ data: {} });
@@ -538,6 +537,7 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
             amount: "300.00",
           },
         });
+        expect(approval?.causeId).toBeNull();
         const [savedApproval] = await tx
           .select({ detail: TaskStage.detail })
           .from(TaskStage)
@@ -567,6 +567,21 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
           operationKey: randomUUID(),
         });
         expect(typed.cartProposal?.orderId).toBe(orderId);
+        const proposalLinks = await tx
+          .select({
+            executionId: ExecutionTaskStage.executionId,
+            variant: ExecutionTaskStage.variant,
+          })
+          .from(ExecutionTaskStage)
+          .where(eq(ExecutionTaskStage.crmModuleTaskStageId, approval!.id));
+        expect(proposalLinks).toEqual([
+          { executionId: proposal!.id, variant: "cart-proposal" },
+        ]);
+        const requestLinks = await tx
+          .select({ id: RequestTaskStage.id })
+          .from(RequestTaskStage)
+          .where(eq(RequestTaskStage.taskToStageId, approval!.id));
+        expect(requestLinks).toHaveLength(0);
         const cart = await ecommerce.order.findByIdCartDetails({
           id: orderId!,
         });
@@ -779,11 +794,7 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
           }),
         ).rejects.toThrow(/expired/);
 
-        const notify = jest
-          .spyOn(subjectApi, "notify")
-          .mockImplementation(async () => {
-            throw new Error("Synthetic delivery deferred");
-          });
+        const notify = jest.spyOn(subject, "notify");
         try {
           const submitted = await subject.crmModuleFormRequestCreate({
             subjectId: buyer.id,
@@ -836,7 +847,12 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
             ).threadId,
           ).toBeTruthy();
           expect(notify).toHaveBeenCalledWith(
-            expect.objectContaining({ id: owner.id }),
+            expect.objectContaining({
+              subjectId: owner.id,
+              data: expect.objectContaining({
+                eventKey: `crm:form-request:${submitted.submissionResult.requestId}`,
+              }),
+            }),
           );
         } finally {
           notify.mockRestore();

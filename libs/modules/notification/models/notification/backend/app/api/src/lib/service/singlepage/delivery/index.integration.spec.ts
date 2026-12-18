@@ -212,6 +212,181 @@ describe("Notification delivery on Broadcast", () => {
     expect(result?.status).toBe("error");
   });
 
+  it("resumes only the rejected part after an operator resets an exhausted notification", async () => {
+    const id = await create();
+    const transport = jest.fn(async (_method, payload) => {
+      if (payload.text === "two" && transport.mock.calls.length <= 4) {
+        return { ok: false, error_code: 401, description: "Unauthorized" };
+      }
+      return {
+        ok: true,
+        result: { message_id: payload.text === "one" ? 1 : 2 },
+      };
+    });
+    jest
+      .spyOn(notifications, "sendNow")
+      .mockImplementation(async (_params, delivery) => {
+        await delivery!.verifyContent("unchanged");
+        for (const text of ["one", "two"]) {
+          await delivery!.telegram(transport as any, "sendMessage", {
+            chat_id: 123,
+            text,
+          });
+        }
+        return repository.updateFirstByField("id", id, {
+          status: "sent",
+        }) as any;
+      });
+    for (let index = 0; index < 3; index += 1) {
+      await worker().execute(id);
+      if (index < 2) await ready(id);
+    }
+    await expect(worker().execute(id)).resolves.toMatchObject({
+      status: "error",
+    });
+    expect(transport).toHaveBeenCalledTimes(4);
+    await notifications.update({ id, data: { status: "new" } });
+    await expect(worker().execute(id)).resolves.toMatchObject({
+      status: "sent",
+    });
+    await worker().execute(id);
+    expect(transport.mock.calls.map(([, payload]) => payload.text)).toEqual([
+      "one",
+      "two",
+      "two",
+      "two",
+      "two",
+    ]);
+  });
+
+  it.each(["acquire", "pause"])(
+    "retries after Redis fails during Telegram %s",
+    async (phase) => {
+      const id = await create();
+      const template = {
+        id: randomUUID(),
+        variant: "telegram-default",
+        title: "Test",
+      } as any;
+      jest
+        .spyOn(relationsApi, "find")
+        .mockResolvedValue([{ templateId: template.id }] as any);
+      jest.spyOn(templateApi, "find").mockResolvedValue([template]);
+      jest.spyOn(templateApi, "render").mockResolvedValue(
+        JSON.stringify({
+          method: "sendMessage",
+          props: ["test", { parse_mode: "HTML" }],
+        }),
+      );
+      mockTelegramFetch.mockReset();
+      if (phase === "pause") {
+        mockTelegramFetch.mockResolvedValueOnce(
+          Response.json({
+            ok: false,
+            error_code: 429,
+            description: "Flood control",
+            parameters: { retry_after: 10 },
+          }),
+        );
+      }
+      mockTelegramFetch.mockResolvedValueOnce(
+        Response.json({ ok: true, result: { message_id: 1 } }),
+      );
+
+      const evalRate = Provider.prototype.eval;
+      const rate = jest
+        .spyOn(Provider.prototype, "eval")
+        .mockImplementation(function (this: Provider, input) {
+          if (input.prefix === "notification:rate" && input.args[0] === phase) {
+            return Promise.reject(new Error("Redis connection lost"));
+          }
+          return evalRate.call(this, input);
+        });
+
+      await expect(worker().execute(id)).resolves.toMatchObject({
+        status: "new",
+      });
+      expect(mockTelegramFetch).toHaveBeenCalledTimes(
+        phase === "pause" ? 1 : 0,
+      );
+      const [state] = await queue.states(channelId, [id]);
+      expect(JSON.parse(state.payload).unconfirmedPart).toBeUndefined();
+
+      rate.mockRestore();
+      await ready(id);
+      await expect(worker().execute(id)).resolves.toMatchObject({
+        status: "sent",
+        sourceSystemId: "1",
+      });
+      expect(mockTelegramFetch).toHaveBeenCalledTimes(
+        phase === "pause" ? 2 : 1,
+      );
+    },
+  );
+
+  it("keeps a send with a lost response available for reconciliation without resending", async () => {
+    const id = await create();
+    const send = jest.fn().mockRejectedValue(new Error("response lost"));
+    jest
+      .spyOn(notifications, "sendNow")
+      .mockImplementation(async (_params, delivery) => {
+        await delivery!.email(send);
+        return null;
+      });
+
+    const first = await worker().execute(id);
+    expect(first?.status).toBe("requires_reconciliation");
+    const retry = await notifications.send({ id });
+    expect(retry?.status).toBe("requires_reconciliation");
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries after PostgreSQL fails to checkpoint the start of delivery", async () => {
+    const id = await create();
+    const send = jest.fn(async () => ({ MessageId: "accepted" }));
+    jest
+      .spyOn(queue, "checkpoint")
+      .mockRejectedValueOnce(new Error("temporary database failure"));
+    jest
+      .spyOn(notifications, "sendNow")
+      .mockImplementation(async (_params, delivery) => {
+        await delivery!.email(send);
+        return repository.updateFirstByField("id", id, {
+          status: "sent",
+        }) as any;
+      });
+
+    await expect(worker().execute(id)).resolves.toMatchObject({
+      status: "new",
+    });
+    expect(send).not.toHaveBeenCalled();
+    await ready(id);
+    await expect(worker().execute(id)).resolves.toMatchObject({
+      status: "sent",
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves a lost lease's unconfirmed part when a new worker takes over", async () => {
+    const id = await create();
+    const send = jest.fn(async () => {
+      await sql`update sps_bt_cs_to_ms_34z set lease_until=clock_timestamp()-interval '1 second' where cl_id=${channelId} and delivery_key=${id}`;
+      return { MessageId: "accepted" };
+    });
+    jest
+      .spyOn(notifications, "sendNow")
+      .mockImplementation(async (_params, delivery) => {
+        await delivery!.email(send);
+        return null;
+      });
+
+    const first = await worker().execute(id);
+    expect(first?.status).toBe("new");
+    const resumed = await worker().execute(id);
+    expect(resumed?.status).toBe("requires_reconciliation");
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it("publishes and checkpoints different notifications without lock inversion", async () => {
     const batch: string[] = [];
     for (const _item of Array.from({ length: 12 })) {

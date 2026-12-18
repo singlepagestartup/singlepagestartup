@@ -8,7 +8,7 @@ import {
   canMirrorTelegramTopic,
   createTelegramForumTopic,
   editTelegramForumTopic,
-} from "./telegram-topic";
+} from "../../../../../../service/singlepage/telegram/forum-topic";
 
 export class Handler {
   service: Service;

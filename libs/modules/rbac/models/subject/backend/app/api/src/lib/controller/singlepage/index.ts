@@ -1073,7 +1073,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "POST",
         path: "/:id/crm-module/form/:crmModuleFormId/request",
         handler: this.crmModuleFormRequestCreate,
-        middlewares: [new RequestSubjectIdOwner().init({ requireJwt: true })],
+        middlewares: [customerSession],
       },
       {
         method: "DELETE",

@@ -28,6 +28,7 @@ export interface IExecuteProps {
   expectedLines?: ILineSnapshot[];
   expectedCurrencies?: ICurrencySnapshot[];
   resumeExisting?: boolean;
+  assertPurchaseCart?: (orderId: string) => Promise<void>;
 }
 export interface IConstructorProps {
   module: Pick<
@@ -84,6 +85,9 @@ export class Service {
           }
           const order = await ecommerce.order.findById({ id });
           const openCart = order?.type === "cart" && order.status === "new";
+          if (openCart && props.assertPurchaseCart) {
+            await props.assertPurchaseCart(id);
+          }
           if (order?.type === "history" && order.status === "delivering") {
             const work = await ecommerce.order.work?.findByOrder(id);
             if (
@@ -111,6 +115,7 @@ export class Service {
               "packaging",
               "delivering",
               "delivered",
+              ...(props.assertPurchaseCart ? ["expired", "completed"] : []),
             ].includes(order.status);
           if (
             !order ||
@@ -313,7 +318,11 @@ export class Service {
                 payable.length > 1 ||
                 (payable[0] &&
                   !payable[0].paymentUrl &&
-                  !intent.checkoutMetadata?.providerContractPaymentIntentId)
+                  !intent.checkoutMetadata?.providerContractPaymentIntentId &&
+                  !(
+                    intent.checkoutProvider === "telegram-star" &&
+                    intent.checkoutDispatchState === "exposed"
+                  ))
               ) {
                 throw new Error(
                   "Conflict error. Cart has an unresolved payment attempt",
@@ -351,6 +360,13 @@ export class Service {
               }
               preparedPaymentIntentIds.push(intent.id);
             }
+            if (preparedPaymentIntentIds.length && props.assertPurchaseCart) {
+              for (const order of lockedOrders) {
+                if (order.type === "history") {
+                  await props.assertPurchaseCart(order.id);
+                }
+              }
+            }
             if (
               !(await this.attemptsCoverSelection(
                 [...selectedInvoices.keys()],
@@ -366,7 +382,10 @@ export class Service {
           }
         }
 
-        if (props.expectedLines) {
+        if (
+          props.expectedLines &&
+          !(props.assertPurchaseCart && existingInvoices)
+        ) {
           const lines = await ecommerce.ordersToProducts.find({
             params: { filters },
           });
@@ -378,7 +397,10 @@ export class Service {
             );
           }
         }
-        if (props.expectedCurrencies) {
+        if (
+          props.expectedCurrencies &&
+          !(props.assertPurchaseCart && existingInvoices)
+        ) {
           const currencies =
             await ecommerce.ordersToBillingModuleCurrencies.find({
               params: { filters },

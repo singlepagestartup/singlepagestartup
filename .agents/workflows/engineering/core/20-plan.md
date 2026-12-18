@@ -24,6 +24,9 @@ Do not use bare `gh repo view` to derive `REPO_NAME`, and do not run raw `gh iss
 
 Follow `.agents/contracts/engineering/knowledge-first.md`: the approved research document is the primary source for this phase. Use its `file:line` references directly and spot-check only the claims the plan depends on; spawn new investigation sub-tasks only for questions the research does not answer.
 
+For schema or compatibility work, identify the [migration baseline](../../../contracts/engineering/backend-code-style.md#migration-baseline)
+and the supported data that each proposed upgrade step protects.
+
 ## Status Gate
 
 **Entry**: Issue must be in "Ready for Plan" or "Plan in Progress" status (the latter allows resuming an interrupted session or revising a plan after review feedback)

@@ -49,9 +49,12 @@ function fixture(agentIds = ["second", "first"]) {
       _previous: string | null,
       claimedAt: Date,
       leaseUntil: Date,
+      payload: string,
     ) => {
       states.set(key, {
-        payload: "{}",
+        payload,
+        createdAt: claimedAt,
+        createdAtExact: claimedAt.toISOString(),
         key,
         receipt,
         claimedAt,
@@ -59,7 +62,7 @@ function fixture(agentIds = ["second", "first"]) {
         startedAt: null,
         finishedAt: null,
       });
-      return { id: key, payload: "{}" };
+      return { id: key, payload };
     },
   } as any);
   const runs = new AgentRun({ channel: { queue } as any });
@@ -92,6 +95,8 @@ it("fills a freed slot in the same tick and defers agents due in the next minute
   const tickStart = new Date("2026-11-05T12:00:00Z");
   states.set("later", {
     payload: "{}",
+    createdAt: tickStart,
+    createdAtExact: tickStart.toISOString(),
     key: "later",
     receipt: "already-finished",
     claimedAt: tickStart,
@@ -161,10 +166,12 @@ it("keeps an existing finished schedule after the old Broadcast messages expire"
 });
 
 it("recovers an abandoned claim and fences the old run id", async () => {
-  const f = fixture();
+  const f = fixture(["first"]);
   const stale = new Date("2026-11-05T11:50:00Z");
   f.states.set("first", {
     payload: "{}",
+    createdAt: stale,
+    createdAtExact: stale.toISOString(),
     key: "first",
     receipt: "lost",
     claimedAt: stale,
@@ -172,18 +179,24 @@ it("recovers an abandoned claim and fences the old run id", async () => {
     leaseUntil: stale,
     finishedAt: null,
   });
-  const fresh = new Date("2026-11-05T12:00:00Z");
-  f.states.set("second", {
-    payload: "{}",
-    key: "second",
-    receipt: "done",
-    claimedAt: fresh,
-    startedAt: fresh,
-    leaseUntil: null,
-    finishedAt: fresh,
-  });
+
   await f.queue.tick();
   expect(f.dispatch).toHaveBeenCalledTimes(1);
   expect(f.dispatch.mock.calls[0][0].agent.slug).toBe("first");
   expect(f.states.get("first")!.receipt).not.toBe("lost");
+  expect(f.dispatch.mock.calls[0][0].jobId).toBe("lost");
+  f.setTime("2026-11-05T12:05:00Z");
+  await f.queue.tick();
+  expect(f.dispatch).toHaveBeenCalledTimes(2);
+  expect(f.dispatch.mock.calls[1][0].jobId).toBe("lost");
+  expect(f.dispatch.mock.calls[1][0].runId).not.toBe(
+    f.dispatch.mock.calls[0][0].runId,
+  );
+  const completed = f.states.get("first")!;
+  completed.finishedAt = new Date("2026-11-05T12:05:04Z");
+  completed.leaseUntil = null;
+  f.setTime("2026-11-05T12:07:00Z");
+  await f.queue.tick();
+  expect(f.dispatch).toHaveBeenCalledTimes(3);
+  expect(f.dispatch.mock.calls[2][0].jobId).not.toBe("lost");
 });

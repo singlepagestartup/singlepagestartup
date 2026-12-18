@@ -7,6 +7,7 @@ import type { IModel as IOrder } from "@sps/ecommerce/models/order/sdk/model";
 import type { IModel as IOrderIntent } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import type { IModel as ILine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 import type { SubjectServiceDependencies } from "../../index";
+import { PurchaseAttempts } from "./purchase-attempt";
 
 interface ICart {
   id: string;
@@ -296,7 +297,9 @@ export class Service {
           customerId: cart.owner.subjectId,
           orderId: cart.id,
         });
-        await ecommerce.order.delete({ id: cart.id });
+        await new PurchaseAttempts(this.service.module, ecommerce).removeCart(
+          cart.id,
+        );
         result.removedOrderIds.push(cart.id);
       } else if (cart.guest) {
         const owner = await subjectsToEcommerceModuleOrders.update({

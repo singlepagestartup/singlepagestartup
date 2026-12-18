@@ -1,3 +1,8 @@
+import {
+  withAvatarRequestId,
+  type TAvatarUpdateData,
+  type IResult as IAvatarResult,
+} from "../../../../../avatar/update";
 import { serverHost, route } from "@sps/rbac/models/subject/sdk/model";
 import {
   NextRequestOptions,
@@ -5,8 +10,6 @@ import {
   responsePipe,
   transformResponseItem,
 } from "@sps/shared-utils";
-import { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/sdk/model";
-import { IModel as ISocialModuleProfilesToFileStorageModuleFile } from "@sps/social/relations/profiles-to-file-storage-module-files/sdk/model";
 
 export interface IProps {
   id: string;
@@ -17,13 +20,10 @@ export interface IProps {
   tag?: string;
   revalidate?: number;
   options?: Partial<NextRequestOptions>;
-  data: { file: File; reset?: false } | { reset: true; file?: never };
+  data: TAvatarUpdateData;
 }
 
-export type IResult = {
-  file: IFileStorageModuleFile;
-  relation: ISocialModuleProfilesToFileStorageModuleFile;
-};
+export type IResult = IAvatarResult;
 
 export async function action(props: IProps): Promise<IResult> {
   const {
@@ -36,7 +36,7 @@ export async function action(props: IProps): Promise<IResult> {
     data,
   } = props;
 
-  const formData = prepareFormDataToSend({ data });
+  const formData = prepareFormDataToSend({ data: withAvatarRequestId(data) });
 
   const requestOptions: NextRequestOptions = {
     credentials: "include",

@@ -4,9 +4,19 @@ import { atomicStoreOperation, type IAtomicStore } from "../kv-operation";
 export class DeliveryDeferredError extends Error {
   readonly status = 429;
 
-  constructor(readonly retryAt: number) {
-    super("Rate limit error. Notification delivery is deferred");
+  constructor(
+    readonly retryAt: number,
+    options?: ErrorOptions,
+  ) {
+    super("Rate limit error. Notification delivery is deferred", options);
     this.name = "DeliveryDeferredError";
+  }
+}
+
+export class DeliveryNotDispatchedError extends Error {
+  constructor(cause: unknown) {
+    super("Internal error. Notification delivery could not start", { cause });
+    this.name = "DeliveryNotDispatchedError";
   }
 }
 
@@ -110,5 +120,19 @@ export class DeliveryRateLimit {
       }),
     );
     return Date.now() + waitMs;
+  }
+
+  async deferAfterRejection(key: string, milliseconds: number): Promise<never> {
+    const fallback =
+      Date.now() + Math.min(7 * 86400000, Math.max(1000, milliseconds));
+    let retryAt: number;
+    try {
+      retryAt = await this.pause(key, milliseconds);
+    } catch (error) {
+      throw new DeliveryDeferredError(fallback, { cause: error });
+    }
+    throw new DeliveryDeferredError(
+      Number.isFinite(retryAt) ? retryAt : fallback,
+    );
   }
 }

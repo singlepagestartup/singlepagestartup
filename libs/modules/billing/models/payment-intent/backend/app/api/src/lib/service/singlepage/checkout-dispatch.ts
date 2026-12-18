@@ -101,13 +101,14 @@ export class Service {
     return prepared;
   }
 
-  claim(props: { id: string; provider: string }) {
+  claim(props: { id: string; provider: string; normalizeSubscription?: true }) {
     return this.repository.consumeFirstByField(
       "id",
       props.id,
       {
         checkoutDispatchState: "dispatching",
         checkoutDispatchStartedAt: new Date(),
+        ...(props.normalizeSubscription && { type: "one_off" }),
       },
       {
         and: [
@@ -131,6 +132,24 @@ export class Service {
             method: "eq",
             value: "dispatching",
           },
+        ],
+      },
+    );
+  }
+
+  releaseClaim(id: string) {
+    return this.repository.consumeFirstByField(
+      "id",
+      id,
+      { checkoutDispatchState: "prepared", checkoutDispatchStartedAt: null },
+      {
+        and: [
+          {
+            column: "checkoutDispatchState",
+            method: "eq",
+            value: "dispatching",
+          },
+          { column: "status", method: "eq", value: "requires_payment_method" },
         ],
       },
     );

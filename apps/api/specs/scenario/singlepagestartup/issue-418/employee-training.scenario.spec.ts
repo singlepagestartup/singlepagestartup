@@ -1,16 +1,19 @@
-import { connectAgentProvider } from "../../test-utils/agent-provider";
+import {
+  connectAgentProvider,
+  useOfflineInputCount,
+} from "../../test-utils/agent-provider";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import {
-  createAppAssembly,
   DefaultApp,
   ParseQueryMiddleware,
   RESTController,
   withConsistencyDatabase,
 } from "@sps/shared-backend-api";
+import { createScenarioAssembly } from "../../test-utils/assembly";
 import { signJwt, verifyJwt } from "@sps/backend-utils";
 import {
   getDrizzle,
@@ -34,6 +37,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
   customerWorkAttachmentPath,
+  customerWorkReplyFailureNoticeKey,
   route as subjectRoute,
 } from "@sps/rbac/models/subject/sdk/model";
 import { workAccounts } from "../../test-utils/work-accounts";
@@ -80,7 +84,8 @@ afterAll(async () => {
 it("keeps employee training private and reports insufficient store funds in the training thread", async () => {
   const operation = getDrizzle({}).transaction((tx) =>
     withConsistencyDatabase(tx, async () => {
-      const worker = createService(createAppAssembly());
+      const worker = createService(createScenarioAssembly());
+      useOfflineInputCount(worker);
       const { rbac, ecommerce, crm, billing, social } = worker.modules;
       const subject = rbac.subject;
       const [owner, buyer] = await Promise.all([
@@ -135,7 +140,7 @@ it("keeps employee training private and reports insufficient store funds in the 
       const product = await ecommerce.product.create({
         data: { adminTitle: "Marketplace cover", kind: "service" },
       });
-      const offer = await ecommerce.storesToProducts.create({
+      await ecommerce.storesToProducts.create({
         data: { storeId: store.id, productId: product.id, sku: randomUUID() },
       });
       const customerInstruction =
@@ -367,7 +372,11 @@ it("keeps employee training private and reports insufficient store funds in the 
 
       const balance = async (walletId: string) =>
         Number(await billing.walletsToCurrencies.total(walletId, currency.id));
-      const replyInThread = async (key: string, text: string) => {
+      const replyInThread = async (
+        key: string,
+        text: string,
+        failure = false,
+      ) => {
         const [response] = await social.message.find({
           params: {
             filters: {
@@ -375,7 +384,9 @@ it("keeps employee training private and reports insufficient store funds in the 
                 {
                   column: "workReplyKey",
                   method: "eq",
-                  value: `execution:${key}`,
+                  value: failure
+                    ? customerWorkReplyFailureNoticeKey(key)
+                    : `execution:${key}`,
                 },
               ],
             },
@@ -420,7 +431,11 @@ it("keeps employee training private and reports insufficient store funds in the 
             role: "system",
             content: `Assigned employee role\n${employeeRole}`,
           });
-          const parts = messages.at(-1).content;
+          const userInput = messages
+            .filter((message: { role: string }) => message.role === "user")
+            .at(-1);
+          const parts = userInput?.content;
+          expect(Array.isArray(parts)).toBe(true);
           expect(parts[0].text).toContain(
             inFlight.followUp ? followUpQuestion : question,
           );
@@ -868,6 +883,7 @@ it("keeps employee training private and reports insufficient store funds in the 
         await replyInThread(
           declined.id,
           "На счёте магазина недостаточно средств для ответа. Пополните счёт магазина в USD и отправьте сообщение ещё раз.",
+          true,
         );
         expect(
           providerFetch.mock.calls.filter(([url]) =>
@@ -976,8 +992,9 @@ it("manages the employee profile and keeps training attachments in its private S
   }
   const operation = getDrizzle({}).transaction((tx) =>
     withConsistencyDatabase(tx, async () => {
-      const { rbac, ecommerce, crm, social } =
-        createService(createAppAssembly()).modules;
+      const { rbac, ecommerce, crm, social } = createService(
+        createScenarioAssembly(),
+      ).modules;
       const subject = rbac.subject;
       const [owner, buyer] = await Promise.all([
         subject.create({ data: {} }),
@@ -1744,8 +1761,9 @@ it("indexes each employee's training note with its current personal key", async 
   await expect(
     getDrizzle({}).transaction((tx) =>
       withConsistencyDatabase(tx, async () => {
-        const { rbac, ecommerce, social } =
-          createService(createAppAssembly()).modules;
+        const { rbac, ecommerce, social } = createService(
+          createScenarioAssembly(),
+        ).modules;
         const subject = rbac.subject;
         const owner = await subject.create({ data: {} });
         const store = await ecommerce.store.create({ data: {} });

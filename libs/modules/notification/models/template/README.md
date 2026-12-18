@@ -94,6 +94,19 @@ registered email variant that displays the code. For example, include
 `{{code}}` in Content when using `content-email`. Rendering fails if the
 selected template uses another channel or the result omits the code.
 
+## Administrator order status email
+
+The `ecommerce-order-status-changed-admin-email` template uses the
+`generate-email-ecommerce-order-status-changed-admin` variant. The order status
+notification selects this template for Subjects with the admin role. The email
+shows the status, checkout total and currency, order ID, product names and
+any order comment. The button opens the order list in Admin v2, where the
+recipient can search by the order ID.
+
+Title sets the email subject and heading. Optional Content adds a paragraph
+above the order details. The detail labels use the project's default language
+when the rendering request has no language.
+
 ## Project-specific presentation
 
 Add an email component under

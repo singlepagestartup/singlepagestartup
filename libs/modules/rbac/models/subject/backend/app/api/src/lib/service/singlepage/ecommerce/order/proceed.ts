@@ -1,10 +1,13 @@
 import { isDeepStrictEqual } from "node:util";
 import { createMemoryCache, RBAC_SECRET_KEY } from "@sps/shared-utils";
-import type { FindServiceProps } from "@sps/shared-backend-api";
+import {
+  consistencyContext,
+  type FindServiceProps,
+} from "@sps/shared-backend-api";
 import type { IModel as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { IModel as IEcommerceModuleOrder } from "@sps/ecommerce/models/order/sdk/model";
-import { api } from "@sps/rbac/models/subject/sdk/server";
 import { IModel as ISubjectsToRoles } from "@sps/rbac/relations/subjects-to-roles/sdk/model";
+import type { IOrderNotificationEffect } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/payment-effects";
 import type { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
 import {
   api as orderApi,
@@ -31,6 +34,14 @@ type IExtendedEcommerceModuleOrder = IEcommerceModuleOrder & {
   checkoutAttributesByCurrency: IEcommerceOrderResult["ICheckoutAttributesByCurrencyResult"];
 } & IEcommerceOrderResult["IExtendedResult"];
 
+interface IOrderNotification {
+  extendedEcommerceModuleOrder: IExtendedEcommerceModuleOrder;
+  status: IEcommerceModuleOrder["status"];
+  schedule?: (
+    input: Parameters<IConstructorProps["notify"]>[0],
+  ) => Promise<void>;
+}
+
 interface ILifecycleProps {
   order: IEcommerceModuleOrder;
   extendedOrder: IExtendedEcommerceModuleOrder;
@@ -52,9 +63,8 @@ interface ILifecycleLookup {
 
 export interface IPaidFulfillmentEffect {
   accepted: true;
-  extendedOrder: IExtendedEcommerceModuleOrder;
-  status: string;
-  subscriptionCancellationOrderIds?: string[];
+  orderId: string;
+  subscriptionCancellationOrderIds: string[];
 }
 
 type ISubjectsToEcommerceModuleOrder = Awaited<
@@ -133,6 +143,7 @@ export interface IConstructorProps {
     "billing" | "crm" | "ecommerce" | "notification" | "social"
   >;
   repository: Repository;
+  notify: SubjectServiceDependencies<"notify">["notify"];
   ecommerceProductCheckout: IEcommerceProductCheckout;
   ecommerceOrderRenewal?: IRenewal;
 }
@@ -166,15 +177,18 @@ export class Service {
     }
 
     const scopeFilters: IFindFilter[] = [];
+    let ownedIds: string[] | undefined;
     if (props.subjectId) {
       const scopedOrderIds = await this.ownedOrderIds(props.subjectId);
       if (!scopedOrderIds.length) return;
+      ownedIds = scopedOrderIds;
       scopeFilters.push({
         column: "id",
         method: "inArray",
         value: scopedOrderIds,
       });
     }
+    await this.drainPaymentEffects(ownedIds);
     const candidateOrders = await this.candidateOrders(
       scopeFilters,
       props.subjectId ?? "*",
@@ -655,8 +669,75 @@ export class Service {
     return this.applyPaidStatus(current);
   }
 
+  private async drainPaymentEffects(orderIds?: string[]) {
+    try {
+      await this.modules.ecommerce.order.paymentEffects.drain({
+        orderIds,
+        deliverNotification: (effect) =>
+          this.scheduleOrderNotifications(effect),
+      });
+    } catch (error) {
+      logger.error("Failed to read pending order payment effects", { error });
+    }
+  }
+
+  private async scheduleOrderNotifications({
+    orderId,
+    status,
+    enqueueOnce,
+  }: IOrderNotificationEffect) {
+    const extendedOrder = await this.getExtendedEcommerceModuleOrderById({
+      id: orderId,
+    });
+    const pending: string[] = [];
+    const delivery: IOrderNotification = {
+      extendedEcommerceModuleOrder: { ...extendedOrder, status },
+      status,
+      schedule: async (input) => {
+        const key = JSON.stringify([
+          input.data.eventKey,
+          input.subjectId,
+          input.data.notification.template.id,
+        ]);
+        const saved = await enqueueOnce(key, () =>
+          this.dependencies.notify(input),
+        );
+        for (const notification of saved?.notificationService.notifications ??
+          []) {
+          pending.push(notification.id);
+        }
+      },
+    };
+    const failures: unknown[] = [];
+    for (const audience of ["notifyAdmin", "notifyOrderOwner"] as const) {
+      try {
+        await this[audience](delivery);
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+
+    // Schedule every recipient before contacting any provider. The
+    // Notification worker can resume committed jobs after a crash.
+    if (!consistencyContext.getStore()?.database) {
+      for (const id of pending) {
+        try {
+          await this.modules.notification.notification.send({ id });
+        } catch {
+          logger.warn({
+            event: "order.notification.dispatch-deferred",
+            notificationId: id,
+          });
+        }
+      }
+    }
+    if (failures.length) {
+      throw new AggregateError(failures, "Order notifications are pending");
+    }
+  }
+
   async dispatchPaidEffects(result: IPaidFulfillmentEffect) {
-    for (const id of result.subscriptionCancellationOrderIds ?? []) {
+    for (const id of result.subscriptionCancellationOrderIds) {
       try {
         await this.modules.ecommerce.order.stopSubscriptionRenewal({ id });
       } catch (error) {
@@ -666,14 +747,7 @@ export class Service {
         });
       }
     }
-    await this.notifyAdmin({
-      extendedEcommerceModuleOrder: result.extendedOrder,
-      status: result.status,
-    }).catch(() => undefined);
-    await this.notifyOrderOwner({
-      extendedEcommerceModuleOrder: result.extendedOrder,
-      status: result.status,
-    }).catch(() => undefined);
+    await this.drainPaymentEffects([result.orderId]);
   }
 
   async fromPaidStatus(props: ILifecycleProps) {
@@ -1014,10 +1088,13 @@ export class Service {
       }
     }
 
+    await this.modules.ecommerce.order.paymentEffects.enqueueNotification(
+      props.order.id,
+      updateEcommerceOrderData.status,
+    );
     return {
       accepted: true,
-      extendedOrder: props.extendedOrder,
-      status: updateEcommerceOrderData.status,
+      orderId: props.order.id,
       subscriptionCancellationOrderIds,
     };
   }
@@ -1413,163 +1490,25 @@ export class Service {
     return undefined;
   }
 
-  async notifyOrderOwner(props: {
-    extendedEcommerceModuleOrder: IExtendedEcommerceModuleOrder;
-    status: IEcommerceModuleOrder["status"];
-  }) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC_SECRET_KEY not set");
-    }
-
-    const notificationModuleEcommerceNotificationTemplates =
-      await this.modules.notification.template.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "variant",
-                method: "ilike",
-                value: "-ecommerce-order-status-changed-",
-              },
-              {
-                column: "variant",
-                method: "notIlike",
-                value: "-admin",
-              },
-            ],
-          },
-        },
-      });
-
-    const subjectsToEcommerceModuleOrders =
-      await this.module.subjectsToEcommerceModuleOrders.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "ecommerceModuleOrderId",
-                method: "eq",
-                value: props.extendedEcommerceModuleOrder.id,
-              },
-            ],
-          },
-        },
-      });
-
-    if (!subjectsToEcommerceModuleOrders?.length) {
-      return;
-    }
-
-    const subjectsToIdentities = await this.module.subjectsToIdentities.find({
+  async notifyOrderOwner(props: IOrderNotification) {
+    const owners = await this.module.subjectsToEcommerceModuleOrders.find({
       params: {
         filters: {
           and: [
             {
-              column: "subjectId",
-              method: "inArray",
-              value: subjectsToEcommerceModuleOrders.map(
-                (item) => item.subjectId,
-              ),
+              column: "ecommerceModuleOrderId",
+              method: "eq",
+              value: props.extendedEcommerceModuleOrder.id,
             },
           ],
         },
       },
     });
-
-    if (!subjectsToIdentities?.length) {
-      return;
-    }
-
-    const identities = await this.module.identity.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "id",
-              method: "inArray",
-              value: subjectsToIdentities.map(
-                (subjectToIdentity) => subjectToIdentity.identityId,
-              ),
-            },
-          ],
-        },
-      },
-    });
-
-    if (!identities?.length) {
-      return;
-    }
-
-    if (notificationModuleEcommerceNotificationTemplates?.length) {
-      for (const notificationModuleEcommerceNotificationTemplate of notificationModuleEcommerceNotificationTemplates) {
-        for (const subjectToEcommerceModuleOrder of subjectsToEcommerceModuleOrders) {
-          const files: IFileStorageModuleFile[] = [];
-
-          props.extendedEcommerceModuleOrder.ordersToFileStorageModuleFiles.forEach(
-            (orderToFileStorageModuleFile) => {
-              if (
-                orderToFileStorageModuleFile.variant.startsWith("receipt-") ||
-                !orderToFileStorageModuleFile.fileStorageModuleFile
-              ) {
-                return;
-              }
-
-              files.push(orderToFileStorageModuleFile.fileStorageModuleFile);
-            },
-          );
-
-          if (props.extendedEcommerceModuleOrder.ordersToProducts.length) {
-            for (const orderToProduct of props.extendedEcommerceModuleOrder
-              .ordersToProducts) {
-              const attachmentFiles =
-                orderToProduct.product.productsToFileStorageModuleFiles?.filter(
-                  (productToFileStorageModuleFile) => {
-                    return productToFileStorageModuleFile.variant.includes(
-                      "attachment",
-                    );
-                  },
-                );
-
-              if (attachmentFiles?.length) {
-                for (const attachmentFile of attachmentFiles) {
-                  if (attachmentFile.fileStorageModuleFile) {
-                    files.push(attachmentFile.fileStorageModuleFile);
-                  }
-                }
-              }
-            }
-          }
-
-          await api.notify({
-            id: subjectToEcommerceModuleOrder.subjectId,
-            data: {
-              notification: {
-                topic: {
-                  slug: "information",
-                },
-                template: notificationModuleEcommerceNotificationTemplate,
-                notification: {
-                  data: {
-                    ecommerce: {
-                      order: props.extendedEcommerceModuleOrder,
-                    },
-                    comment: props.extendedEcommerceModuleOrder.comment,
-                  },
-                },
-              },
-              fileStorage: {
-                files,
-              },
-            },
-            options: {
-              headers: {
-                "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-              },
-            },
-          });
-        }
-      }
-    }
+    await this.notifyRecipients(
+      props,
+      "owner",
+      owners.map(({ subjectId }) => subjectId),
+    );
   }
 
   protected async getAdminNotificationSubjectIds(): Promise<string[]> {
@@ -1612,147 +1551,90 @@ export class Service {
     return [...new Set(subjectsToRoles.map((item) => item.subjectId))];
   }
 
-  async notifyAdmin(props: {
-    extendedEcommerceModuleOrder: IExtendedEcommerceModuleOrder;
-    status: IEcommerceModuleOrder["status"];
-  }) {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC_SECRET_KEY not set");
-    }
-
-    const notificationModuleEcommerceNotificationTemplates =
-      await this.modules.notification.template.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "variant",
-                method: "ilike",
-                value: "-ecommerce-order-status-changed-",
-              },
-              {
-                column: "variant",
-                method: "ilike",
-                value: "-admin",
-              },
-            ],
-          },
-        },
-      });
-
+  async notifyAdmin(props: IOrderNotification) {
     const subjectIds = await this.getAdminNotificationSubjectIds();
+    await this.notifyRecipients(props, "admin", subjectIds);
+  }
 
+  private async notifyRecipients(
+    props: IOrderNotification,
+    audience: "admin" | "owner",
+    subjectIds: string[],
+  ) {
     if (!subjectIds.length) {
       return;
     }
-
-    const subjectsToIdentities = await this.module.subjectsToIdentities.find({
+    const templates = await this.modules.notification.template.find({
       params: {
         filters: {
           and: [
             {
-              column: "subjectId",
-              method: "inArray",
-              value: subjectIds,
+              column: "variant",
+              method: "ilike",
+              value: "-ecommerce-order-status-changed-",
+            },
+            {
+              column: "variant",
+              method: audience === "admin" ? "ilike" : "notIlike",
+              value: "-admin",
             },
           ],
         },
       },
     });
-
-    if (!subjectsToIdentities?.length) {
+    if (!templates?.length) {
       return;
     }
-
-    const identities = await this.module.identity.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "id",
-              method: "inArray",
-              value: subjectsToIdentities.map(
-                (subjectToIdentity) => subjectToIdentity.identityId,
-              ),
-            },
-          ],
-        },
-      },
-    });
-
-    if (!identities?.length) {
-      return;
+    const order = props.extendedEcommerceModuleOrder;
+    const files: IFileStorageModuleFile[] = [];
+    for (const link of order.ordersToFileStorageModuleFiles) {
+      if (
+        !link.variant.startsWith("receipt-") &&
+        link.variant !== "attachment-template" &&
+        link.fileStorageModuleFile
+      ) {
+        files.push(link.fileStorageModuleFile);
+      }
     }
-
-    if (notificationModuleEcommerceNotificationTemplates?.length) {
-      for (const notificationModuleEcommerceNotificationTemplate of notificationModuleEcommerceNotificationTemplates) {
-        for (const subjectId of subjectIds) {
-          const files: IFileStorageModuleFile[] = [];
-
-          props.extendedEcommerceModuleOrder.ordersToFileStorageModuleFiles.forEach(
-            (orderToFileStorageModuleFile) => {
-              if (
-                orderToFileStorageModuleFile.variant.startsWith("receipt-") ||
-                !orderToFileStorageModuleFile.fileStorageModuleFile
-              ) {
-                return;
-              }
-
-              files.push(orderToFileStorageModuleFile.fileStorageModuleFile);
-            },
-          );
-
-          if (props.extendedEcommerceModuleOrder.ordersToProducts.length) {
-            for (const orderToProduct of props.extendedEcommerceModuleOrder
-              .ordersToProducts) {
-              const attachmentFiles =
-                orderToProduct.product.productsToFileStorageModuleFiles?.filter(
-                  (productToFileStorageModuleFile) => {
-                    return productToFileStorageModuleFile.variant.includes(
-                      "attachment",
-                    );
-                  },
-                );
-
-              if (attachmentFiles?.length) {
-                for (const attachmentFile of attachmentFiles) {
-                  if (attachmentFile.fileStorageModuleFile) {
-                    files.push(attachmentFile.fileStorageModuleFile);
-                  }
-                }
-              }
-            }
-          }
-
-          await api.notify({
-            id: subjectId,
-            data: {
-              notification: {
-                topic: {
-                  slug: "information",
-                },
-                template: notificationModuleEcommerceNotificationTemplate,
-                notification: {
-                  data: {
-                    ecommerce: {
-                      order: props.extendedEcommerceModuleOrder,
-                    },
-                    comment: props.extendedEcommerceModuleOrder.comment,
-                  },
-                },
-              },
-              fileStorage: {
-                files,
-              },
-            },
-            options: {
-              headers: {
-                "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-              },
-            },
-          });
+    for (const line of order.ordersToProducts) {
+      for (const link of line.product.productsToFileStorageModuleFiles ?? []) {
+        if (link.variant.includes("attachment") && link.fileStorageModuleFile) {
+          files.push(link.fileStorageModuleFile);
         }
       }
+    }
+
+    const failures: unknown[] = [];
+    const recipients = new Set(subjectIds);
+    for (const template of templates) {
+      for (const subjectId of recipients) {
+        const input = {
+          subjectId,
+          data: {
+            eventKey: `order:${order.id}:${props.status}:${audience}`,
+            notification: {
+              topic: { slug: "information" },
+              template: { id: template.id },
+              notification: {
+                data: { ecommerce: { order }, comment: order.comment },
+              },
+            },
+            fileStorage: { files },
+          },
+        };
+        try {
+          if (props.schedule) {
+            await props.schedule(input);
+          } else {
+            await this.dependencies.notify(input);
+          }
+        } catch (error) {
+          failures.push(error);
+        }
+      }
+    }
+    if (failures.length) {
+      throw new AggregateError(failures, "Order recipient scheduling failed");
     }
   }
 

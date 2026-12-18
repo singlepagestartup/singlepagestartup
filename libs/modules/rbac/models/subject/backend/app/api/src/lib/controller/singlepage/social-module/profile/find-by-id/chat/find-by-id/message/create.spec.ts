@@ -148,6 +148,11 @@ function createContext(
 
 function createService() {
   return {
+    repository: {
+      withChatSettingsLock: (_id: string, operation: () => Promise<unknown>) =>
+        operation(),
+      telegramMessageBySource: jest.fn(),
+    },
     wakeMessage: jest.fn(),
     messageDelivery: { handleTelegramRequest: jest.fn() },
     customerWork: {
@@ -342,6 +347,153 @@ describe("Given: rbac social message create author relation", () => {
     });
     expect(mockSocialModuleMessageCreate).not.toHaveBeenCalled();
   });
+
+  it("records one Telegram message for concurrent requests and rejects a different message with the same source ID", async () => {
+    const service = createService();
+    let tail = Promise.resolve();
+    service.repository.withChatSettingsLock = (
+      _id: string,
+      operation: () => Promise<unknown>,
+    ) => {
+      const current = tail.then(operation);
+      tail = current.then(
+        () => undefined,
+        () => undefined,
+      );
+      return current;
+    };
+    const social = service.modules.social;
+    social.chat.findById.mockResolvedValue({
+      id: "chat-1",
+      variant: "telegram",
+    });
+    let saved: { id: string; description: string } | undefined;
+    mockSocialModuleMessageCreate.mockImplementation(async ({ data }) => ({
+      id: "incoming",
+      ...data,
+    }));
+    mockSocialModuleProfilesToMessagesCreate.mockImplementation(async () => {
+      saved = await mockSocialModuleMessageCreate.mock.results[0].value;
+      return {};
+    });
+    service.repository.telegramMessageBySource.mockImplementation(
+      async () => saved && { id: saved.id, inThread: true },
+    );
+    social.message.findById = jest.fn(async () => saved);
+    social.profilesToMessages.find = jest.fn(async () =>
+      saved ? [{ profileId: "profile-1" }] : [],
+    );
+    const handler = new Handler(service);
+    const message = {
+      sourceSystemId: "471",
+      description: "Hello from Telegram",
+    };
+
+    const first = createContext([], message);
+    const replay = createContext([], message);
+    const results = await Promise.all([
+      handler.execute(first, jest.fn()),
+      handler.execute(replay, jest.fn()),
+    ]);
+
+    expect(results).toEqual([
+      expect.objectContaining({
+        data: expect.objectContaining({ id: "incoming" }),
+      }),
+      expect.objectContaining({
+        data: expect.objectContaining({ id: "incoming" }),
+      }),
+    ]);
+    expect(mockSocialModuleMessageCreate).toHaveBeenCalledTimes(1);
+    expect(mockSocialModuleChatsToMessagesCreate).toHaveBeenCalledTimes(1);
+    expect(mockSocialModuleThreadsToMessagesCreate).toHaveBeenCalledTimes(1);
+    expect(
+      [first, replay].filter((context) =>
+        context.header.mock.calls.some(
+          ([name]: string[]) => name === "X-SPS-SKIP-ACTION-LOGGER",
+        ),
+      ),
+    ).toHaveLength(1);
+    const conflict = createContext([], {
+      ...message,
+      description: "Different text",
+    });
+    await expect(handler.execute(conflict, jest.fn())).rejects.toThrow(
+      "belongs to another message",
+    );
+    expect(mockSocialModuleMessageCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["telegram", "ai-chat"])(
+    "loads the saved attachment for a replay of an audio message in %s",
+    async (variant) => {
+      const service = createService();
+      const saved = {
+        id: "incoming-voice",
+        description: "",
+        metadata: {
+          audioTranscription: { status: "failed", error: { retryable: true } },
+        },
+      };
+      const file = { id: "voice", file: "voice.ogg", mimeType: "audio/ogg" };
+      service.repository.telegramMessageBySource.mockResolvedValue({
+        id: saved.id,
+        inThread: true,
+      });
+      service.modules.social.chat.findById.mockResolvedValue({
+        id: "chat-1",
+        variant,
+      });
+      service.modules.social.message.find.mockResolvedValue([saved]);
+      service.modules.social.message.findById = jest
+        .fn()
+        .mockResolvedValue(saved);
+      service.modules.social.chatsToMessages.find.mockResolvedValue([
+        { messageId: saved.id },
+      ]);
+      service.modules.social.threadsToMessages.find.mockResolvedValue([
+        { messageId: saved.id },
+      ]);
+      service.modules.social.profilesToMessages.find = jest
+        .fn()
+        .mockResolvedValue([{ profileId: "profile-1" }]);
+      service.modules.social.messagesToFileStorageModuleFiles.find.mockResolvedValue(
+        [{ fileStorageModuleFileId: file.id, orderIndex: 0 }],
+      );
+      service.modules.fileStorage = {
+        file: { find: jest.fn().mockResolvedValue([file]) },
+      };
+      const handler = new Handler(service);
+      const transcription = jest.spyOn(
+        handler.audioTranscriptionService,
+        "prepareAndRun",
+      );
+      transcription.mockResolvedValue({
+        ...saved,
+        metadata: { audioTranscription: { status: "processing" } },
+      } as never);
+
+      const context = createContext([], {
+        sourceSystemId: "469",
+        description: "",
+      });
+      const result = await handler.execute(context, jest.fn());
+
+      expect(transcription).toHaveBeenCalledWith(
+        expect.objectContaining({
+          fileStorageModuleFiles: [file],
+          socialModuleMessage: saved,
+        }),
+      );
+      expect(result).toMatchObject({
+        data: {
+          id: saved.id,
+          metadata: { audioTranscription: { status: "processing" } },
+        },
+      });
+      expect(mockSocialModuleMessageCreate).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     ["1234", true, "social-prompt"],

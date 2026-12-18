@@ -7,7 +7,7 @@ repository: singlepagestartup
 topic: "Make cross-module operations concurrency-safe and idempotent"
 tags: [research, concurrency, idempotency, ecommerce, billing, agent, notification, knowledge, social, oauth, file-storage, crm]
 status: complete
-last_updated: 2026-09-18
+last_updated: 2026-12-17
 last_updated_by: flakecode
 ---
 
@@ -24,6 +24,45 @@ last_updated_by: flakecode
 Document the current transaction, identity, state-transition, and external-side-effect boundaries for issue #213 across ecommerce cart/checkout, Billing providers and balances, Agent/OpenRouter/Telegram work, notifications, cron, audio transcription, Knowledge indexing, Social ingestion/thread/avatar lifecycle, OAuth, File Storage, and CRM. Distinguish the concurrency work already delivered by issue #211 from the broader behavior that still exists today, and preserve the repository's current dependency direction.
 
 ## Summary
+
+### Проверка перед планированием · 17 декабря 2026
+
+**Версия** — `main`, `37c2efd385ee2a3f7deb00a59dcb0a8aecd3cdb7`. [Задача #213](https://github.com/singlepagestartup/singlepagestartup/issues/213) объединяет три разных сбоя. Часть связанных записей может не сохраниться. Два исполнителя могут одновременно принять одну работу. Наконец, внешний сервис может выполнить запрос, а SPS потеряет ответ. Транзакция PostgreSQL решает первую проблему. Для второй требуется единственный исполнитель одной операции. Для третьей нужно знать, какой результат уже принят внешним сервисом.
+
+Состояние кода изменилось с июля. Зафиксированные тогда корзина без валюты, ошибка `/start` и пять ответов Help относятся к прежней установке. Причина каждого из этих наблюдений по текущему коду не установлена. Случай повторного списания в материалах задачи не подтверждён.
+
+#### Покупка и оплата
+
+- [Создание корзины](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/create.ts#L106) под [блокировкой Subject](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/repository.ts#L2187) записывает заказ и его связи в одной транзакции. [Поиск дубля](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/find-open-cart-order-with-product.ts#L43) различает основные строки по покупателю, товару и предложению в `cart/new`, исключая тестовые заказы магазина. Изменение и удаление повторно проверяют владельца и состояние под блокировками ([mutate-cart.ts](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/mutate-cart.ts#L106)). При [удалении корзины](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/mutate-cart.ts#L180) удаляется и строка заказа. С июля общий механизм блокировок заменили локальные транзакционные блокировки PostgreSQL в репозиториях.
+- [Прямая покупка](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/product/checkout.ts#L187) сначала создаёт корзину, затем оформляет заказ по полученному ID. [Схема запроса](../../../../libs/modules/rbac/models/subject/sdk/model/src/lib/ecommerce-product-purchase.ts#L35) не содержит ключа покупки. Клиент создаёт [requestId](../../../../libs/modules/rbac/models/subject/sdk/client/src/lib/singlepage/ecommerce-module/product/checkout.ts#L72) для журнала после ответа. Если первая операция сохранила только корзину, повтор встретит конфликт. Когда заказ уже перешёл в историю, фильтр открытой корзины его пропустит. Повтор покупки обычного товара может создать второй заказ. Этот вывод следует из кода.
+- [Оформление по ID заказов](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/checkout.ts#L1019) сохраняет `history/paying`, платёжные попытки, валюты, резервы и `prepared` до вызова провайдера. [Billing](../../../../libs/modules/billing/models/payment-intent/backend/app/api/src/lib/service/singlepage/checkout-dispatch.ts#L104) условно переводит конкретную попытку в `dispatching`. [Повтор](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/payment-dispatch.ts#L74) возвращает подходящий счёт либо конфликт при неизвестном результате. [Подтверждение платежа](../../../../libs/modules/billing/models/payment-intent/backend/app/api/src/lib/service/singlepage/settlement.ts#L57) и [исполнение заказа](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/proceed.ts#L637) используют блокировки базы. Регистрация [наблюдателей](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/checkout.ts#L1520) и [оповещение](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/proceed.ts#L658) идут отдельно. Сбой после фиксации заказа может оставить его без оповещения.
+- [Stripe](../../../../libs/modules/billing/models/payment-intent/backend/app/api/src/lib/service/singlepage/index.ts#L1547) получает ключ от PaymentIntent для подписки и сессии. [CloudPayments](../../../../libs/modules/billing/models/payment-intent/backend/app/api/src/lib/service/singlepage/cloudpayments.ts#L209) получает ID счёта в `JsonData`. В заголовках `/orders/create` нет `X-Request-ID`. [Документация CloudPayments](https://developers.cloudpayments.ru/) указывает срок хранения результата один час. [Stripe описывает отдельные правила для версий API](https://docs.stripe.com/api/idempotent_requests). Наличие ключа у провайдера не связывает два разных локальных PaymentIntent.
+
+#### Баланс и платные запросы
+
+- Коммит `9423b904b3` удалил прежние балансы Subject и пилотные начисления. Истечение подписки сохраняет деньги в [кошельке](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/proceed.integration.spec.ts#L64). [Billing Transaction](../../../../libs/modules/billing/models/transaction/backend/app/api/src/lib/service/singlepage/wallet-posting.ts#L204) сверяет ключ и условия операции, [изменяет сумму через SQL](../../../../libs/modules/billing/relations/wallets-to-currencies/backend/app/api/src/lib/repository.ts#L79) и записывает проводку. [Пополнение](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/proceed.ts#L832) использует отметку распределения и ключ `wallet-deposit:<orderLineId>`.
+- Платные запросы проходят через [RBAC Execution](../../../../libs/modules/rbac/models/execution/backend/app/api/src/lib/service/singlepage/index.ts#L877) и [WorkLedger](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-ledger.ts#L592). Повтор события на том же шаге находит исполнение. При неизвестном результате резерв остаётся до [сверки](../../../../libs/modules/rbac/models/execution/backend/app/api/src/lib/service/singlepage/index.ts#L3094). По внешнему ID OpenRouter можно получить [расход](../../../../libs/shared/third-parties/src/lib/open-router/work-request.ts#L866), но потерянный текст ответа из него не восстановить. [Название Telegram-темы](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/telegram/bootstrap.ts#L412) генерируется отдельно. Для части вложений [оценка токенов](../../../../libs/modules/rbac/models/execution/backend/app/api/src/lib/service/singlepage/index.ts#L1675) обращается к [OpenAI](../../../../libs/shared/third-parties/src/lib/open-router/work-request.ts#L512) внутри транзакции подготовки.
+
+#### Сообщения и фоновые операции
+
+- [Telegram](https://core.telegram.org/bots/api#update) передаёт `update_id` для распознавания повторов. В групповом чате [адаптер](../../../../apps/telegram/src/lib/telegram-bot.ts#L2188) может создать тему команды до записи сообщения. В существующей теме [поиск](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create.ts#L292) предшествует [транзакции записи](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create.ts#L462). Два одновременных запроса могут создать разные ID. [Agent](../../../../libs/modules/agent/models/agent/backend/app/api/src/lib/service/singlepage/telegram-message.ts#L226) различает их как две работы. У [кнопок](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/telegram/buttons.ts#L195) есть отдельная защита по callback. В [обычном веб-чате](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/chat/attachments.ts#L47) поиск повторяется под блокировкой.
+- [Broadcast](../../../../libs/modules/broadcast/models/channel/README.md#worker-queues) хранит ключ задания и временное право на выполнение. [Cron](../../../../libs/modules/agent/models/agent/README.md#L47) продлевает это право. [Notification](../../../../libs/modules/notification/models/notification/backend/app/api/src/lib/service/singlepage/delivery/index.ts#L81) запоминает подтверждённые части по ID уведомления. Между отправкой и сохранением подтверждения остаётся [риск повторной доставки](../../../../libs/modules/notification/models/notification/README.md#L98). [Аудиосервис](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/chat/audio-transcription.ts#L124) ставит `processing` и запускает фоновый вызов без сохраняемого задания. Выход процесса до создания Action может прервать возобновление диалога.
+- [Основная тема](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/chat/lifecycle.ts#L307) и её связь для существующего чата создаются двумя вызовами. [Индекс](../../../../libs/modules/social/relations/chats-to-threads/backend/repository/database/src/lib/constraints/singlepage.ts#L18) защищает связь, поэтому конфликт может оставить отдельную тему. [Аватар](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/avatar.ts#L137) заменяется по ранее прочитанному списку. Две замены могут сохранить обе новые связи.
+
+#### Остальные операции
+
+- [OAuth](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/authentication/oauth/utils.ts#L117) погашает state и код обмена через [один условный UPDATE](../../../../libs/shared/backend/api/src/lib/repository/database/index.ts#L534) с проверкой `consumedAt IS NULL`. Проигравший запрос не получает токен.
+- [Форма через Subject](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/form/request.ts#L29) различает отправки по Subject, Form и `submissionId`. [CRM Form.submit](../../../../libs/modules/crm/models/form/backend/app/api/src/lib/service/singlepage/index.ts#L21) создаёт заявку со связью в транзакции, сверяет содержимое при повторе. [Прямой POST формы](../../../../libs/modules/crm/models/form/backend/app/api/src/lib/controller/singlepage/request/create.ts#L47) по-прежнему отдельно создаёт заявку, связь и уведомления. Маршрут зарегистрирован и доступен через SDK при наличии прав.
+- [File Storage](../../../../libs/modules/file-storage/models/file/backend/app/api/src/lib/controller/singlepage/create/index.ts#L62) загружает объект перед записью File. [Замена](../../../../libs/modules/file-storage/models/file/backend/app/api/src/lib/controller/singlepage/update/index.ts#L39) удаляет предыдущий объект после записи нового пути. [Удаление](../../../../libs/modules/file-storage/models/file/backend/app/api/src/lib/service/singlepage/index.ts#L660) убирает байты до строки. Сбой между вызовами может оставить лишний объект или ссылку на удалённые байты.
+- [Knowledge Source](../../../../libs/modules/knowledge/models/source/backend/app/api/src/lib/service/singlepage/index.ts#L368) сверяет хеш под блокировкой и публикует фрагменты в транзакции. [Индексатор](../../../../libs/modules/knowledge/backend/app/api/src/lib/indexer/index.ts#L210) объединяет вычисления одной версии только внутри процесса. [Обновление с вложениями](../../../../libs/modules/knowledge/backend/app/api/src/lib/service/singlepage/index.ts#L146) может ждать анализа и вычисления векторов внутри открытой транзакции.
+
+#### Границы проверки
+
+Проверка `npm run check:module-dependencies` на исходном `main` выявила пять импортов входящих связей. Четыре относятся к Billing Transaction и `invoices-to-transactions`, один к RBAC Execution и `subjects-to-executions`. Это нарушения [контракта владения](../../../../.agents/contracts/engineering/module-dependencies.md), сами по себе они не доказывают цикл исполнения. История изменений отражена в [#258](ISSUE-258.md), [#418](ISSUE-418.md) и [#448](ISSUE-448.md). Результаты запусков и ограничения проверки приведены в [журнале #213](../../processes/singlepagestartup/ISSUE-213.md).
+
+### Исторический срез от 21 июля 2026
+
+Оставшаяся часть документа описывает `254fb0b676` и сентябрьское уточнение. При расхождениях для планирования применяется проверка от 17 декабря выше.
 
 > **Verification note (2026-09-18, `main` at `29370bcbf8`).** The advisory-lock primitives described below were removed on 2026-07-22 by `e0273194c8` ("fix(data): enforce natural keys without runtime locks"), one day after this document was written. `libs/shared/backend/database/config/src/lib/advisory-lock.ts` no longer exists, Telegram bootstrap and free-subscription provisioning run without application or advisory locks, and `libs/modules/rbac/README.md:107-113` documents constraint-only enforcement through permanent unique indexes. The natural-key constraints and the transactional duplicate repair from #211 remain (removal tracked by #216). Read every mention of advisory locks in this document as historical context; the planning phase starts from the constraint-only baseline.
 
@@ -217,3 +256,50 @@ No operation-attempt, inbox, outbox, or lease model and no explicit `Idempotency
 - Social message `sourceSystemId` is scoped by controller lookups that also know chat/thread/transport context, while the database field itself is nullable and unconstrained; the codebase does not currently define one persisted composite natural key for all transports.
 - The existing AI execution action describes work after an invocation starts. The repository has no separately named durable trigger-claim record for the `(trigger message, replying profile)` pair in the inspected path.
 - The issue-213 browser/database observations remain the acceptance baseline; this research phase did not repeat live Telegram/provider sends or mutate the incomplete cart.
+
+## Known Pitfalls (from implementation)
+
+### Incident 2 — Outdated test doubles for local services and observer completion
+
+- **Stage**: Phase 4
+- **Occurrences**: 6
+- **Symptom**: Telegram title tests stopped before generation. The checkout webhook test waited for a second deletion.
+- **Root Cause**: The fixtures still modeled creation over HTTP and one observer deletion per request step.
+- **Fix**: Provide local thread and placement methods and wait for one deletion after the last successful step. Use the real selection service in the cart fixture and supply the invoice amount and recovery callback in payment fixtures. For #418 and #448, use Social message IDs, the current stage decisions contract and its separate opening question. Assert that an assignment handback alone schedules a new event. For the API test, configure the metered reserve and defer dummy settlement until the first webhook.
+- **Reusable Pattern**: Verify the stored result and the acknowledgement boundary when moving orchestration into a service.
+
+### Incident 4 — Record access configuration in isolated assemblies
+
+- **Stage**: Phase 4
+- **Occurrences**: 2
+- **Symptom**: Integration fixtures failed with a missing record access provider before testing the operation.
+- **Root Cause**: Standalone test assemblies did not install the record access hooks configured by the mounted API. Some mocks also replaced shared schemas.
+- **Fix**: Install the Subject record access provider in RBAC fixtures and explicit isolated hooks in lower modules. Preserve shared schemas in mocks. Configure access in the isolated API tests and grant the operator access to the private fixture by its exact ID.
+- **Reusable Pattern**: Build test assemblies with their actual record access and lifecycle dependencies.
+
+### Incident 5 — RBAC build dependency cycle
+
+- **Stage**: Phase 4
+- **Occurrences**: 2
+- **Symptom**: Nx rejected the RBAC build before compilation. The shortest reported path was `@sps/rbac → @sps/middlewares → @sps/rbac`.
+- **Root Cause**: Seven test files in RBAC and Agent imported global middleware or the Host renderer in `37c2efd385`. Nx counts test imports as project dependencies. Host, Agent, middleware and the modules they use could reach each other through those imports.
+- **Fix**: Move HTTP composition tests to the API suites and the CRM rendering check to Host. Keep service assertions and shared fixtures in RBAC. Include the Nx workspace graph in the dependency checker. An independent topological sort ordered all 46 projects and all 36 build tasks for RBAC, Agent and middleware.
+- **Reusable Pattern**: Check the entire project graph after moving tests. Keep `^tsc:build` and cycle detection enabled.
+
+### Incident 9 — Service composition and payment checks lost established contracts
+
+- **Stage**: Phase 4
+- **Occurrences**: 2
+- **Symptom**: The Agent composition type check and the check for an older CloudPayments invoice failed.
+- **Root Cause**: The notify handler hid a public constructor property. Reconciliation omitted the previously stored provider reference even when available.
+- **Fix**: Retain the public readonly service and match an available provider reference in both CloudPayments confirmation paths. Retain the original assertion for the known reference on a signed webhook. The Billing rerun passed all 82 tests.
+- **Reusable Pattern**: Test the populated reference and the recovery path after a lost response.
+
+### Incident 12 — Execution inputs missing in scenario assemblies
+
+- **Stage**: Phase 4
+- **Occurrences**: 2
+- **Symptom**: The employee scenario saved a message but could not find pending work.
+- **Root Cause**: The isolated app skipped the message and thread publishers installed by the mounted RBAC app.
+- **Fix**: Configure the same access and publication hooks in createScenarioAssembly. Leave dispatch under scenario control. Use an offline token counter for rollback fixtures with a mocked provider. Exercise Social retry through the message worker and check its saved preparation count.
+- **Reusable Pattern**: Check persisted publication signals before running a worker. Keep the network guard in a caller-owned transaction.

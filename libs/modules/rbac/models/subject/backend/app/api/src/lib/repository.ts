@@ -17,6 +17,14 @@ import {
   INVITED_CHAT_MEMBER_VARIANT,
   route as membershipRoute,
 } from "@sps/social/relations/profiles-to-chats/sdk/model";
+import {
+  Table as Action,
+  operationVariant,
+} from "@sps/rbac/models/action/backend/repository/database";
+import { Table as OrderIntent } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
+import { Table as PaymentIntent } from "@sps/billing/models/payment-intent/backend/repository/database";
+import { Table as IntentInvoice } from "@sps/billing/relations/payment-intents-to-invoices/backend/repository/database";
+import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
 import { Table as SubjectOrder } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/backend/repository/database";
 import { Table as SubjectTask } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/repository/database";
 import { Table as CrmTask } from "@sps/crm/models/task/backend/repository/database";
@@ -73,6 +81,7 @@ import {
   inArray,
   isNull,
   like,
+  lte,
   ne,
   notExists,
   notLike,
@@ -2148,6 +2157,50 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return this.withScopedLocks("rbac.chat-settings", [chatId], operation);
   }
 
+  withTelegramTopicLock<T>(scope: string, operation: () => Promise<T>) {
+    return this.withScopedLocks("rbac.telegram-topic", [scope], operation);
+  }
+
+  async telegramMessageBySource(
+    chatId: string,
+    threadId: string,
+    sourceId: string,
+  ) {
+    await trackRepositoryRead(ThreadMessage, this.db, {
+      and: [{ column: "threadId", method: "eq", value: threadId }],
+    });
+    await trackRepositoryRead(ChatMessage, this.db, {
+      and: [{ column: "chatId", method: "eq", value: chatId }],
+    });
+    await trackRepositoryRead(Message, this.db, {
+      and: [{ column: "sourceSystemId", method: "eq", value: sourceId }],
+    });
+    const inThread = exists(
+      this.db
+        .select({ id: ThreadMessage.id })
+        .from(ThreadMessage)
+        .where(
+          and(
+            eq(ThreadMessage.messageId, Message.id),
+            eq(ThreadMessage.threadId, threadId),
+          ),
+        ),
+    );
+    const [existing] = await this.db
+      .select({ id: Message.id, inThread: sql<boolean>`${inThread}` })
+      .from(Message)
+      .innerJoin(ChatMessage, eq(ChatMessage.messageId, Message.id))
+      .where(
+        and(
+          eq(ChatMessage.chatId, chatId),
+          eq(Message.sourceSystemId, sourceId),
+        ),
+      )
+      .orderBy(desc(inThread), Message.createdAt, Message.id)
+      .limit(1);
+    return existing;
+  }
+
   withStoreEmployeeLock<T>(actorId: string, operation: () => Promise<T>) {
     return this.withScopedLocks("rbac.store-employee", [actorId], operation);
   }
@@ -2182,6 +2235,80 @@ export class Repository extends DatabaseRepository<typeof Table> {
       return run();
     }
     return withConsistencyTransaction(this.db, run);
+  }
+
+  async purchaseRetentionCandidates(input: {
+    type: string;
+    settled: string[];
+    inactiveBefore: Date;
+    limit: number;
+    id?: string;
+  }) {
+    for (const table of [
+      Action,
+      EcommerceOrder,
+      OrderIntent,
+      PaymentIntent,
+      IntentInvoice,
+      Invoice,
+    ]) {
+      await trackRepositoryRead(table, this.db);
+    }
+    const unresolved = this.db
+      .select({ id: OrderIntent.id })
+      .from(OrderIntent)
+      .innerJoin(
+        PaymentIntent,
+        eq(PaymentIntent.id, OrderIntent.billingModulePaymentIntentId),
+      )
+      .leftJoin(
+        IntentInvoice,
+        eq(IntentInvoice.paymentIntentId, PaymentIntent.id),
+      )
+      .leftJoin(Invoice, eq(Invoice.id, IntentInvoice.invoiceId))
+      .where(
+        and(
+          eq(OrderIntent.orderId, EcommerceOrder.id),
+          or(
+            notInArray(PaymentIntent.status, [
+              "succeeded",
+              "failed",
+              "canceled",
+            ]),
+            inArray(Invoice.status, ["open", "draft"]),
+          ),
+        ),
+      );
+    return this.db
+      .select({
+        id: Action.id,
+        orderId: EcommerceOrder.id,
+        status: EcommerceOrder.status,
+      })
+      .from(Action)
+      .leftJoin(
+        EcommerceOrder,
+        sql`${EcommerceOrder.id}::text = ${Action.payload}->>'ecommerceModuleOrderId'`,
+      )
+      .where(
+        and(
+          eq(Action.variant, operationVariant),
+          eq(sql`${Action.payload}->>'type'`, input.type),
+          isNull(Action.expiresAt),
+          input.id ? eq(Action.id, input.id) : undefined,
+          or(
+            isNull(EcommerceOrder.id),
+            inArray(EcommerceOrder.status, input.settled),
+            and(
+              lte(Action.updatedAt, input.inactiveBefore),
+              lte(EcommerceOrder.updatedAt, input.inactiveBefore),
+            ),
+          ),
+          notExists(unresolved),
+        ),
+      )
+      .orderBy(Action.updatedAt, Action.id)
+      .limit(input.limit);
   }
 
   withSubjectLock<T>(

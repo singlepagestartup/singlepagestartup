@@ -9,6 +9,7 @@ import type { Repository } from "../../../../repository";
 import type { SubjectServiceDependencies } from "../../index";
 import { randomUUID } from "node:crypto";
 import type { IModel as IPaymentLink } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
+import { PurchaseAttempts } from "./purchase-attempt";
 
 export interface IExecuteProps {
   subjectId: string;
@@ -223,8 +224,12 @@ export class Service {
           replaceable.push(current);
         }
         // The source and every cart have been validated before the first write.
+        const purchases = new PurchaseAttempts(
+          service.module,
+          service.modules.ecommerce,
+        );
         for (const cart of replaceable) {
-          await service.modules.ecommerce.order.delete({ id: cart.id });
+          await purchases.removeCart(cart.id);
         }
         const order = await service.modules.ecommerce.order.create({
           data: { type: "cart", status: "new" },

@@ -18,6 +18,37 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.appAssembly.getOrCreate(createModule);
   }
 
+  replaceTitle(
+    id: string,
+    previous: string | null,
+    title: string,
+    attempt?: Record<string, unknown>,
+  ) {
+    if (attempt) {
+      return (this.repository as Repository).updateMetadataNamespace(
+        {
+          id,
+          namespace: "automaticTitle",
+          expectedValue: attempt,
+          value: { state: "complete" },
+        },
+        { previous, title },
+      );
+    }
+    return (this.repository as Repository).consumeFirstByField(
+      "id",
+      id,
+      { title },
+      {
+        and: [
+          previous === null
+            ? { column: "title", method: "isNull", value: null }
+            : { column: "title", method: "eq", value: previous },
+        ],
+      },
+    );
+  }
+
   async updateMetadataNamespace(
     props: IThreadMetadataNamespaceUpdate & { id: string },
   ) {

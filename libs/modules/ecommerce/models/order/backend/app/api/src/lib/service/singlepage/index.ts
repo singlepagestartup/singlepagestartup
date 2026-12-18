@@ -34,6 +34,7 @@ import { Service as SubscriptionPeriodService } from "../startup/subscription-pe
 import { Service as LifecycleService } from "../startup/lifecycle";
 import { Service as OrderWork } from "./work";
 import { OrderReceipts } from "./receipts";
+import { OrderPaymentEffects } from "./payment-effects";
 import { logger, parseExactMonetaryAmount } from "@sps/backend-utils";
 import type {
   IExecuteProps as ISubscriptionPeriodProps,
@@ -55,6 +56,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   private deliverOrderWork?: TDeliverOrderWork;
   private deliverStatus?: TStatusDelivery;
 
+  private deletionBlocked?: (orderId: string) => Promise<boolean>;
+
+  configureDeletionGuard(blocked: (orderId: string) => Promise<boolean>) {
+    this.deletionBlocked = blocked;
+  }
+
   configureStatusDelivery(deliver: TStatusDelivery) {
     this.deliverStatus = deliver;
   }
@@ -62,9 +69,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   private async withStatusDelivery<T extends Order | undefined | null>(
     id: string,
     write: () => Promise<T>,
+    schedulePaidReceipt = false,
   ): Promise<T> {
     const deliver = this.deliverStatus;
-    if (!deliver) {
+    if (!deliver && !schedulePaidReceipt) {
       return write();
     }
     return this.repository.withLifecycleLock(
@@ -73,7 +81,16 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         const before = await this.findById({ id });
         const after = await write();
         if (before && after && before.status !== after.status) {
-          await deliver(after, before.status);
+          if (deliver) {
+            await deliver(after, before.status);
+          }
+          if (
+            schedulePaidReceipt &&
+            after.status === "paid" &&
+            ["paying", "canceling", "canceled"].includes(before.status)
+          ) {
+            await this.paymentEffects.enqueueReceipt(id);
+          }
         }
         return after;
       },
@@ -102,6 +119,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   get receipts() {
     return new OrderReceipts(this);
+  }
+
+  get paymentEffects() {
+    return new OrderPaymentEffects(this);
   }
 
   get work() {
@@ -163,7 +184,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       return super.update({ id: props.id, data });
     };
     if (typeof props.data.status === "string") {
-      return this.withStatusDelivery(props.id, write);
+      return this.withStatusDelivery(
+        props.id,
+        write,
+        props.data.status === "paid",
+      );
     }
     return write();
   }
@@ -275,6 +300,17 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.lockForLifecycle(props);
   }
 
+  override async delete(props: { id: string }) {
+    return this.repository.withLifecycleLock(props.id, async () => {
+      if (await this.deletionBlocked?.(props.id)) {
+        throw new Error(
+          "Conflict error. Order has a recorded purchase attempt",
+        );
+      }
+      return super.delete(props);
+    });
+  }
+
   async transitionPaymentStatus(props: {
     id: string;
     expectedStatus: string;
@@ -370,6 +406,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         );
         if (paid) {
           await this.work.confirmPayment(paid.id);
+          await this.paymentEffects.enqueueReceipt(paid.id);
         }
         return paid;
       },
@@ -424,7 +461,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         !order ||
         order.status !== "canceled" ||
         order.paymentFailureCanceledAt ||
-        new Date(order.createdAt) >= props.createdBefore
+        new Date(order.createdAt) >= props.createdBefore ||
+        (await this.deletionBlocked?.(props.id))
       ) {
         return undefined;
       }

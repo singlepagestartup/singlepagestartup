@@ -8,7 +8,7 @@ import {
 import { api as rbacActionApi } from "@sps/rbac/models/action/sdk/server";
 import { api as rbacSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { signJwt } from "@sps/backend-utils";
-import { consumeOauthAction } from "./utils";
+import { consumeOauthAction, hasLiveActionExpiry } from "./utils";
 
 type TOAuthExchangePayload = {
   type?: string;
@@ -77,10 +77,7 @@ export class Service {
       throw new Error("Authentication error. OAuth exchange code is consumed");
     }
 
-    const expired =
-      new Date(`${oauthExchangeAction.expiresAt}`).getTime() <= Date.now();
-
-    if (expired) {
+    if (!hasLiveActionExpiry(oauthExchangeAction.expiresAt)) {
       throw new Error("Authentication error. OAuth exchange code is expired");
     }
 
@@ -88,18 +85,6 @@ export class Service {
       throw new Error(
         "Authentication error. OAuth exchange subject is missing",
       );
-    }
-
-    // Claimed before any token is signed, so a lost race cannot end with two
-    // sessions issued for one code.
-    const consumedExchange = await consumeOauthAction({
-      id: oauthExchangeAction.id,
-      payload,
-      secretKey: RBAC_SECRET_KEY,
-    });
-
-    if (!consumedExchange) {
-      throw new Error("Authentication error. OAuth exchange code is consumed");
     }
 
     const subject = await rbacSubjectApi.findById({
@@ -114,6 +99,18 @@ export class Service {
 
     if (!subject) {
       throw new Error("Not Found error. OAuth subject not found");
+    }
+
+    // Claimed before any token is signed, so a lost race cannot end with two
+    // sessions issued for one code.
+    const consumedExchange = await consumeOauthAction({
+      id: oauthExchangeAction.id,
+      payload,
+      secretKey: RBAC_SECRET_KEY,
+    });
+
+    if (!consumedExchange) {
+      throw new Error("Authentication error. OAuth exchange code is consumed");
     }
 
     const jwtToken = await signJwt(

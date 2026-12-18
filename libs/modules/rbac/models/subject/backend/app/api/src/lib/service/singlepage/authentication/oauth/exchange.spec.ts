@@ -37,13 +37,10 @@ jest.mock("hono/jwt", () => ({
 
 import { Service } from "./exchange";
 
-function createExchangeAction(props?: {
-  consumedAt?: string | null;
-  expiresAt?: string;
-}) {
+function createExchangeAction(props?: { consumedAt?: string | null }) {
   return {
     id: "action-exchange",
-    expiresAt: props?.expiresAt ?? new Date(Date.now() + 60_000).toISOString(),
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
     consumedAt: null,
     payload: {
       type: "oauth-exchange",
@@ -72,6 +69,15 @@ describe("Given: an oauth exchange code is redeemed", () => {
     }));
     mockSubjectFindById.mockResolvedValue({ id: "subject-1", name: "person" });
     mockJwtSign.mockResolvedValue("signed-token");
+  });
+
+  it("can redeem the same code after a temporary Subject lookup failure", async () => {
+    mockSubjectFindById.mockRejectedValueOnce(new Error("Lookup unavailable"));
+    await expect(redeem()).rejects.toThrow("Lookup unavailable");
+    expect(mockActionConsume).not.toHaveBeenCalled();
+    expect(mockJwtSign).not.toHaveBeenCalled();
+    await expect(redeem()).resolves.toMatchObject({ jwt: "signed-token" });
+    expect(mockActionConsume).toHaveBeenCalledTimes(1);
   });
 
   /**
@@ -155,18 +161,21 @@ describe("Given: an oauth exchange code is redeemed", () => {
    * When: the code is redeemed.
    * Then: it is refused and nothing is claimed.
    */
-  it("rejects an expired code", async () => {
-    mockActionFindById.mockResolvedValue(
-      createExchangeAction({
-        expiresAt: new Date(Date.now() - 1_000).toISOString(),
-      }),
-    );
+  it.each([null, "invalid", new Date(0)])(
+    "rejects a code without future expiry (%s) before claiming it",
+    async (expiresAt) => {
+      mockActionFindById.mockResolvedValue({
+        ...createExchangeAction(),
+        expiresAt,
+      });
 
-    await expect(redeem()).rejects.toThrow(
-      "Authentication error. OAuth exchange code is expired",
-    );
-    expect(mockActionConsume).not.toHaveBeenCalled();
-  });
+      await expect(redeem()).rejects.toThrow(
+        "Authentication error. OAuth exchange code is expired",
+      );
+      expect(mockActionConsume).not.toHaveBeenCalled();
+      expect(mockJwtSign).not.toHaveBeenCalled();
+    },
+  );
 
   /**
    * BDD Scenario: the claim is conditional.
@@ -176,7 +185,7 @@ describe("Given: an oauth exchange code is redeemed", () => {
    * Then: the claim carries the "not consumed yet" predicate and marks both the
    * column and the payload.
    */
-  it("claims the exchange row with a not-yet-consumed predicate", async () => {
+  it("claims the exchange row while it is unconsumed and unexpired", async () => {
     await redeem();
 
     const [claim] = mockActionConsume.mock.calls[0];
@@ -187,6 +196,11 @@ describe("Given: an oauth exchange code is redeemed", () => {
         {
           column: "consumedAt",
           method: "isNull",
+        },
+        {
+          column: "expiresAt",
+          method: "gt",
+          value: claim.data.consumedAt,
         },
       ],
     });

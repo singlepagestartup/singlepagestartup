@@ -6,19 +6,35 @@ import {
   DI,
   type IQueryBuilderFilter,
 } from "@sps/shared-backend-api";
-import { Table } from "@sps/rbac/models/action/backend/repository/database";
+import {
+  type ISelectSchema,
+  type Table,
+} from "@sps/rbac/models/action/backend/repository/database";
 import { Repository } from "../../repository";
 
-export type IConsumeProps = {
+export interface IConsumeProps {
   id: string;
   data: any;
   filters?: {
     and: IQueryBuilderFilter[];
   };
-};
+}
+
+interface IOperationPayload {
+  type: string;
+}
+
+export interface IOperation<Payload extends IOperationPayload> extends Omit<
+  typeof Table.$inferSelect,
+  "payload"
+> {
+  payload: Payload;
+}
 
 @injectable()
-export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
+export class Service extends CRUDService<ISelectSchema> {
+  declare repository: Repository;
+
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
@@ -41,28 +57,65 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     );
   }
 
-  async create(data: any) {
-    const superResult = await super.create(data);
+  async createOperation<Payload extends IOperationPayload>(input: {
+    id: string;
+    payload: Payload;
+  }): Promise<IOperation<Payload>> {
+    const operation = await this.repository.createOperation(input);
+    if (!operation) {
+      throw new Error("Conflict error. Operation key is unavailable");
+    }
+    return operation as IOperation<Payload>;
+  }
 
-    const expiredActions = await this.repository.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "expiresAt",
-              method: "lt",
-              value: new Date().toISOString(),
-            },
-          ],
-        },
-      },
+  async findOperation<Payload extends IOperationPayload>(input: {
+    id: string;
+    type: Payload["type"];
+  }): Promise<IOperation<Payload> | undefined> {
+    const operation = await this.repository.findOperation(input);
+    return operation as IOperation<Payload> | undefined;
+  }
+
+  async findOperations<Payload extends IOperationPayload>(input: {
+    type: Payload["type"];
+    payload?: Partial<Payload>;
+    activeOnly?: boolean;
+    limit?: number;
+    offset?: number;
+  }): Promise<IOperation<Payload>[]> {
+    const operations = await this.repository.findOperations(input);
+    return operations as IOperation<Payload>[];
+  }
+
+  async updateOperation<Payload extends IOperationPayload>(input: {
+    id: string;
+    payload: Payload;
+    expiresAt?: Date;
+  }): Promise<IOperation<Payload> | undefined> {
+    if (
+      input.expiresAt !== undefined &&
+      !(input.expiresAt.getTime() > Date.now())
+    ) {
+      throw new Error(
+        "Validation error. Operation expiry must be in the future",
+      );
+    }
+    const operation = await this.repository.updateOperation({
+      ...input,
+      type: input.payload.type,
     });
+    return operation as IOperation<Payload> | undefined;
+  }
 
-    // The caller can own a transaction. No cleanup query may outlive it.
-    await Promise.allSettled(
-      expiredActions.map((action) => this.delete({ id: action.id })),
-    );
+  async retireOperation(input: { id: string; type: string; expiresAt: Date }) {
+    if (!Number.isFinite(input.expiresAt.getTime())) {
+      throw new Error("Validation error. Invalid operation expiry");
+    }
+    const operation = await this.repository.updateOperation(input);
+    return !!operation;
+  }
 
-    return superResult;
+  async purgeExpired({ now = new Date() }: { now?: Date } = {}) {
+    return this.repository.purgeExpired(now);
   }
 }

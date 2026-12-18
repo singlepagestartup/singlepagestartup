@@ -2,7 +2,10 @@ import { INVITED_CHAT_MEMBER_VARIANT } from "@sps/social/relations/profiles-to-c
 import { AsyncLocalStorage } from "node:async_hooks";
 import { getHttpErrorType, logger } from "@sps/backend-utils";
 import { consistencyContext } from "@sps/shared-backend-api";
-import { AUDIO_TRANSCRIPTION_ACTION_TYPE } from "@sps/shared-utils";
+import {
+  AUDIO_TRANSCRIPTION_ACTION_TYPE,
+  AUDIO_TRANSCRIPTION_METADATA_KEY,
+} from "@sps/shared-utils";
 import {
   getAudioTranscriptionMetadata,
   getAudioTranscriptionStatus,
@@ -21,6 +24,7 @@ import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/m
 const channelSlug = "rbac-social-message-delivery";
 const leaseSeconds = 120;
 const maxConcurrentDeliveries = 12;
+const transcriptionReviewAfterMs = 30 * 60 * 1000;
 
 type Queue = Subject["modules"]["broadcast"]["channel"]["queue"];
 type Job = Awaited<ReturnType<Queue["reserve"]>>[number];
@@ -78,10 +82,19 @@ export class MessageDelivery {
   }
 
   private async audioState(message: SocialMessage) {
-    const status = getAudioTranscriptionStatus(message);
-    if (status === "processing") return "waiting";
-    if (status === "failed") return "failed";
-    if (status === "completed") return "ready";
+    const attempt = getAudioTranscriptionMetadata(message);
+    if (
+      attempt?.status === "processing" ||
+      (attempt?.status === "failed" && attempt.error?.retryable === true)
+    ) {
+      return "waiting";
+    }
+    if (attempt?.status === "failed") {
+      return "failed";
+    }
+    if (attempt?.status === "completed") {
+      return "ready";
+    }
     // The creation transaction may commit before the transcriber marks its input.
     const { social, fileStorage } = this.subject.modules;
     const links = await social.messagesToFileStorageModuleFiles.find(
@@ -287,6 +300,36 @@ export class MessageDelivery {
           return;
         }
         if (state.audio === "waiting") {
+          const message = await this.subject.modules.social.message.findById({
+            id: job.key,
+          });
+          const attempt = getAudioTranscriptionMetadata(message ?? undefined);
+          if (
+            message &&
+            attempt?.status === "processing" &&
+            attempt.attemptId &&
+            attempt.startedAt
+          ) {
+            if (
+              Date.now() - Date.parse(attempt.startedAt) <
+              transcriptionReviewAfterMs
+            ) {
+              await queue.renew(job, 30);
+              return;
+            }
+            // A process may die after the provider accepted the audio. A late
+            // result must match the attempt and cannot overwrite a newer input.
+            await this.subject.modules.social.message.updateMetadataIfCurrent({
+              before: message,
+              namespace: AUDIO_TRANSCRIPTION_METADATA_KEY,
+              value: {
+                ...attempt,
+                status: "failed",
+                error: { category: "outcome-unknown" },
+                failedAt: new Date().toISOString(),
+              },
+            });
+          }
           await this.subject.repository.withSubjectLock(
             { subjectId: `social-message:${job.key}` },
             async () => {

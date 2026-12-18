@@ -1,8 +1,8 @@
 /**
  * BDD Suite: Confirmed Knowledge Source attachment processing.
- * Given: an atomic repository update of notes and attachment relations.
- * When: links stay unchanged or analysis fails before commit.
- * Then: unchanged files skip analysis and failed analysis rejects the update.
+ * Given: saved notes and attachment relations.
+ * When: the editor submits unchanged attachments or analysis fails.
+ * Then: unchanged files skip analysis and failed edits leave the saved version available.
  */
 import { Service as KnowledgeService } from "./index";
 const source = {
@@ -12,22 +12,27 @@ const source = {
   indexedContentHash: "hash",
 };
 function fixture(attachmentsChanged: boolean) {
-  const repository: any = {
-    updateSourceWithAttachments: jest
-      .fn()
-      .mockResolvedValue({ source, attachmentsChanged }),
-    findSourceById: jest.fn().mockResolvedValue(source),
+  const file = { id: "file", file: "/image.jpg", adminTitle: "Image" };
+  const edit = {
+    source,
+    files: [],
+    newFiles: attachmentsChanged ? [file] : [],
   };
-  repository.withTransaction = (operation: (scope: any) => unknown) =>
-    operation(repository);
-  const service = new KnowledgeService({ source: repository });
-  const rebuild = jest
-    .spyOn(service, "rebuildFiles")
-    .mockResolvedValue(source as any);
-  const index = jest
-    .spyOn(service, "indexAuthorizedSource")
-    .mockResolvedValue({} as any);
-  return { repository, service, rebuild, index };
+  const repository: any = {
+    prepareSourceEdit: jest.fn().mockResolvedValue(edit),
+    publishSourceEdit: jest.fn().mockResolvedValue(source),
+  };
+  const analyze = jest.fn().mockResolvedValue("A description");
+  const embedMany = jest.fn().mockResolvedValue([Array(768).fill(0.1)]);
+  const service = new KnowledgeService({
+    source: repository,
+    media: {
+      analyze,
+      synthesize: jest.fn().mockResolvedValue("Summary"),
+    } as any,
+    embeddingClient: { embedMany, validateEmbedding: jest.fn() } as any,
+  });
+  return { repository, service, analyze, embedMany };
 }
 it("does not repeat file analysis for already attached files", async () => {
   const f = fixture(false);
@@ -37,19 +42,19 @@ it("does not repeat file analysis for already attached files", async () => {
     expectedContentHash: "previous",
     fileIds: ["file"],
   });
-  expect(f.repository.updateSourceWithAttachments).toHaveBeenCalledWith(
+  expect(f.repository.prepareSourceEdit).toHaveBeenCalledWith(
     expect.objectContaining({
       expectedContentHash: "previous",
       fileIds: ["file"],
     }),
   );
-  expect(f.rebuild).not.toHaveBeenCalled();
-  expect(f.index).toHaveBeenCalledWith({ sourceId: "source" }, f.repository);
+  expect(f.analyze).not.toHaveBeenCalled();
+  expect(f.embedMany).toHaveBeenCalledWith(["Confirmed notes"]);
   expect(result).toEqual({ source });
 });
 it("rejects the update when attachment analysis fails", async () => {
   const f = fixture(true);
-  f.rebuild.mockRejectedValue(new Error("Provider unavailable"));
+  f.analyze.mockRejectedValue(new Error("Provider unavailable"));
   await expect(
     f.service.updateSource({
       sourceId: "source",
@@ -57,7 +62,8 @@ it("rejects the update when attachment analysis fails", async () => {
       fileIds: ["file"],
     }),
   ).rejects.toThrow("Provider unavailable");
-  expect(f.index).not.toHaveBeenCalled();
+  expect(f.embedMany).not.toHaveBeenCalled();
+  expect(f.repository.publishSourceEdit).not.toHaveBeenCalled();
 });
 
 it("rejects unsupported stored attachments before first-Source creation or external linking", async () => {

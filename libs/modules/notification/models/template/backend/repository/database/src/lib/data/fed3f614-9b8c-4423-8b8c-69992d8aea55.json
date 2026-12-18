@@ -1,0 +1,10 @@
+{
+  "id": "fed3f614-9b8c-4423-8b8c-69992d8aea55",
+  "createdAt": "2026-12-17T23:41:08.110Z",
+  "updatedAt": "2026-12-17T23:41:08.110Z",
+  "variant": "generate-email-ecommerce-order-status-changed-admin",
+  "title": "Статус заказа изменился",
+  "content": null,
+  "adminTitle": "Статус заказа · письмо администратору",
+  "slug": "ecommerce-order-status-changed-admin-email"
+}

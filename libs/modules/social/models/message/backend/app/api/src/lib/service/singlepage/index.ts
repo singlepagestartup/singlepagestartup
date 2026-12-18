@@ -6,6 +6,10 @@ import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/social/models/message/backend/repository/database";
 import type { Repository } from "../../repository";
 import { PLACED_ORDER_SUPPORT_MESSAGE_VARIANT } from "@sps/social/models/message/sdk/model";
+import {
+  AUDIO_TRANSCRIPTION_LEGACY_METADATA_KEY,
+  AUDIO_TRANSCRIPTION_METADATA_KEY,
+} from "@sps/shared-utils";
 
 type Message = typeof Table.$inferSelect;
 
@@ -56,6 +60,20 @@ export class Service extends CRUDService<Message> {
     return (this.repository as Repository).bindWorkReply(id, key, interaction);
   }
 
+  updateMetadataIfCurrent(
+    props: Parameters<Repository["updateMetadataIfCurrent"]>[0],
+  ) {
+    this.assertOrdinary(props.before);
+    const repository = this.repository as Repository;
+    return repository.inTransaction(async () => {
+      const message = await repository.updateMetadataIfCurrent(props);
+      if (message) {
+        await this.onLinked?.(message.id);
+      }
+      return message;
+    });
+  }
+
   updateWorkReplyActions(
     id: string,
     key: string,
@@ -93,6 +111,16 @@ export class Service extends CRUDService<Message> {
 
   protected override insert(data: Record<string, unknown>) {
     this.assertOrdinary(data);
+    if (
+      data.metadata &&
+      typeof data.metadata === "object" &&
+      !Array.isArray(data.metadata)
+    ) {
+      return this.persist({
+        ...data,
+        metadata: this.metadataForWrite(data.metadata),
+      });
+    }
     return this.persist(data);
   }
 
@@ -101,16 +129,47 @@ export class Service extends CRUDService<Message> {
     await this.assertEditable(props.id);
     const linked = this.onLinked;
     if (
-      !linked ||
-      (props.data.metadata === undefined &&
-        props.data.description === undefined)
-    )
+      props.data.metadata === undefined &&
+      (!linked || props.data.description === undefined)
+    ) {
       return super.update(props);
-    return (this.repository as Repository).inTransaction(async () => {
-      const updated = await super.update(props);
-      if (updated) await linked(updated.id);
+    }
+    const repository = this.repository as Repository;
+    return repository.inTransaction(async () => {
+      let data = props.data;
+      if (data.metadata !== undefined) {
+        const current = await repository.lockMetadata(props.id);
+        data = {
+          ...data,
+          metadata: this.metadataForWrite(data.metadata, current),
+        };
+      }
+      const updated = await super.update({ id: props.id, data });
+      if (updated) {
+        await linked?.(updated.id);
+      }
       return updated;
     });
+  }
+
+  private metadataForWrite(
+    input: object | null,
+    current?: Message["metadata"],
+  ) {
+    const metadata: NonNullable<Message["metadata"]> = { ...input };
+    for (const key of [
+      AUDIO_TRANSCRIPTION_METADATA_KEY,
+      AUDIO_TRANSCRIPTION_LEGACY_METADATA_KEY,
+    ]) {
+      delete metadata[key];
+      if (current && Object.hasOwn(current, key)) {
+        metadata[key] = current[key];
+      }
+    }
+    if (input === null && !Object.keys(metadata).length) {
+      return null;
+    }
+    return metadata;
   }
 
   override async delete(props: { id: string }) {
