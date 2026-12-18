@@ -203,18 +203,24 @@ and a widget in an article. The service also checks page metadata, product
 attributes and store offers. Changes to timestamps or admin labels alone
 do not trigger a notification.
 
-The service expands static paths and registered masks with one slug or ID
-segment, such as `[ecommerce.products.slug]`, for each configured locale.
-A product can appear under both catalog and service URLs. Each candidate
-still has to pass the public document checks. Use the manual picker for
-existing pages, routes with multiple parameters, and content loaded through
-queries outside the registry. Seed does not report removed URLs.
+Seed records the affected Page IDs, masks and changed route values in KV.
+It reads the existing seed results without calling `populate`. The running
+API checks for work every 30 seconds. After confirming the public key and
+release, it calls `Page.urls()` once per processing pass. That method also
+backs the Page URLs controller used by Sitemap. The worker filters the
+returned rows by Page ID and route parameters and uses `sitemapUrls` to
+apply the same indexing policy and locales as Sitemap.
 
-Seed runs before the API listens. A KV set scoped to the origin, release
-and key holds the candidates for up to 30 minutes. The running API checks
-for work every 30 seconds. Only the matching Host release can confirm the
-key. The API then regenerates the eligible URLs and claims batches atomically
-before running the same document checks as the manual action. This favors
+A changed Page can affect all its public URLs. For a changed record, a
+matching slug or ID in a registered route can select a URL even if the
+route has other parameters. Each selected URL must pass the same document
+checks as a manual submission. Use the manual picker for existing pages
+and content loaded through queries outside the registry. Seed does not
+report removed URLs.
+
+Pending changes and URLs expire after 30 minutes in KV. Each set belongs
+to one origin, release and key. Workers claim changes and URL batches
+atomically. This favors
 avoiding duplicate requests over automatic recovery after a worker crash.
 On a failed POST the worker pauses for five minutes before taking more work.
 The API keeps no submission history. See the [deployment guide](../../../../../tools/deployer/README.md#indexnow-in-host-settings)

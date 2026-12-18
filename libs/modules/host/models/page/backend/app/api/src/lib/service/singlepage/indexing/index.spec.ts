@@ -276,10 +276,18 @@ describe("Production seed followed by a rolling deployment", () => {
       .filter(([url]) => url === target)
       .map(([, request]) => JSON.parse(request.body));
   const pending = new Set<string>();
+  const changes = new Set<string>();
   const store = {
+    addChanges: async (entries: string[]) =>
+      entries.forEach((value) => changes.add(value)),
+    takeChanges: async () => {
+      const current = [...changes];
+      changes.clear();
+      return current;
+    },
     add: async (entries: string[]) =>
       entries.forEach((url) => pending.add(url)),
-    pending: async () => !!pending.size,
+    pending: async () => !!(changes.size || pending.size),
     take: async () => {
       const batch = [...pending].slice(0, 10);
       batch.forEach((url) => pending.delete(url));
@@ -289,9 +297,13 @@ describe("Production seed followed by a rolling deployment", () => {
   beforeEach(() => {
     process.env.INDEXNOW_AFTER_SEED = "true";
     process.env.NEXT_DEPLOYMENT_ID = "new";
+    changes.clear();
     pending.clear();
     queue.mockReturnValue(store);
-    urls.mockResolvedValue([page("/news/first"), page("/unchanged")]);
+    urls.mockResolvedValue([
+      { ...page("/news/first"), pageId: mask.id },
+      page("/unchanged"),
+    ]);
   });
 
   it.each([
@@ -382,7 +394,8 @@ describe("Production seed followed by a rolling deployment", () => {
     live("new");
     urls.mockRejectedValueOnce(new Error("not ready"));
     await expect(service().submitSeeded()).rejects.toThrow("not ready");
-    expect(pending.size).toBe(3);
+    expect(changes.size).toBeGreaterThan(0);
+    expect(pending.size).toBe(1);
     live("new");
     urls.mockResolvedValueOnce([]);
     await service().submitSeeded();
@@ -414,7 +427,10 @@ describe("Production seed followed by a rolling deployment", () => {
     async (edit) => {
       const expected = ["/landing", "/contact"];
       urls.mockResolvedValue(
-        [...expected, "/unrelated"].map((url) => page(url)),
+        [...expected, "/unrelated"].map((url) => ({
+          ...page(url),
+          pageId: url.slice(1),
+        })),
       );
       await service().afterSeed([
         snapshot(
@@ -556,7 +572,14 @@ describe("Production seed followed by a rolling deployment", () => {
       const paths = ["/departments/chairs", "/services/sku-1", "/shop/one"];
       urls.mockResolvedValue(
         [...paths, "/shop/two", "/shop/hidden", "/departments/books"].map(
-          (path) => page(path),
+          (path) => ({
+            ...page(path),
+            pageId: path.startsWith("/shop/")
+              ? "product"
+              : path.startsWith("/services/")
+                ? "service"
+                : "category",
+          }),
         ),
       );
       await service().afterSeed(inputs);
@@ -574,7 +597,14 @@ describe("Production seed followed by a rolling deployment", () => {
     const inputs = catalog();
     inputs[3].seeds[0].old.categoryId = "another";
     await service().afterSeed(inputs);
-    expect([...pending]).toEqual(
+    urls.mockResolvedValue([
+      { ...page("/departments/books"), pageId: "category" },
+      { ...page("/departments/chairs"), pageId: "category" },
+      { ...page("/shop/one"), pageId: "product" },
+    ]);
+    live("new");
+    await service().submitSeeded();
+    expect(posts()[0].urlList).toEqual(
       ["en", "ru"].flatMap((language) =>
         ["books", "chairs"].map(
           (slug) => origin + "/" + language + "/departments/" + slug,
@@ -596,11 +626,33 @@ describe("Production seed followed by a rolling deployment", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it("uses only the current Page URLs and their owners, including routes with multiple parameters", async () => {
+    const mask =
+      "/market/[ecommerce.categories.slug]/[ecommerce.products.slug]";
+    const input = catalog();
+    input[0] = snapshot("host/models/page", { id: "catalog", url: mask });
+    input[1].seeds[0].old.title = {};
+    await service().afterSeed(input);
+    expect(urls).not.toHaveBeenCalled();
+    urls.mockResolvedValue([
+      { ...page("/market/chairs/one"), pageId: "catalog" },
+      { ...page("/market/books/one"), pageId: "different-owner" },
+      { ...page("/market/desks/one", "noindex"), pageId: "catalog" },
+      { ...page("/market/books/two"), pageId: "catalog" },
+    ]);
+    live("new");
+    await service().submitSeeded();
+    expect(urls).toHaveBeenCalledTimes(1);
+    expect(posts().map((body) => body.urlList)).toEqual([
+      [origin + "/en/market/chairs/one", origin + "/ru/market/chairs/one"],
+    ]);
+  });
+
   it("bounds each batch and stops on a rate limit without replaying the POST", async () => {
     const pages = Array.from({ length: 6 }, (_, index) =>
       page("/new-" + index),
     );
-    urls.mockResolvedValue(pages);
+    urls.mockResolvedValue(pages.map((row) => ({ ...row, pageId: row.id })));
     await service().afterSeed([
       {
         module: "host",

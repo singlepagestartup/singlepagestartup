@@ -9,7 +9,15 @@ import {
   isPublicContentRecord,
   type IContentPolicy,
 } from "@sps/shared-frontend-api/markdown";
-import { isSeoIndexablePage } from "@sps/shared-utils";
+import { extractRouteParams, isSeoIndexablePage } from "@sps/shared-utils";
+import type { IPageUrl } from "@sps/host/models/page/sdk/model";
+
+interface IPageChange {
+  pageId: string;
+  mask: string;
+  // A change to the Page itself covers every public instance of that Page.
+  match?: Record<string, string[]>;
+}
 
 interface IEntry {
   old?: IContentRecord;
@@ -240,7 +248,7 @@ export class SeededPages {
     }
   }
 
-  paths() {
+  changes() {
     this.placements();
     this.projections();
     // Set iteration visits added parents once, including shared widgets and cycles.
@@ -249,32 +257,66 @@ export class SeededPages {
         this.affected.add(parent);
     }
 
-    const paths = new Set<string>();
+    const changes: IPageChange[] = [];
     for (const page of this.entries("host/models/page")) {
-      const { url, variant } = page.new;
+      const { id, url, variant } = page.new;
       if (typeof url !== "string" || !isSeoIndexablePage({ variant })) continue;
-      if (!url.includes("[")) {
-        if (this.affected.has(page)) paths.add(url);
+      if (this.affected.has(page)) {
+        changes.push({ pageId: id, mask: url });
         continue;
       }
-      const match =
-        /^(?:[^[]*\/)\[([a-z][a-z0-9-]*\.[a-z][a-z0-9-]*)\.(slug|id)\](?:\/[^[]*)?$/.exec(
-          url,
-        );
-      if (!match) continue;
-      const source = this.policy.routeSources.get(match[1]);
-      const model = source && this.policy.sources.get(source);
-      if (!source || !model) continue;
-      for (const record of this.entries(source)) {
-        if (!this.affected.has(page) && !this.affected.has(record)) continue;
-        if (!contentVariant(record.new, model.variants)) continue;
-        const value = record.new[match[2]];
-        if (typeof value === "string" && value)
-          paths.add(
-            url.replace(`[${match[1]}.${match[2]}]`, encodeURIComponent(value)),
-          );
+      const match: Record<string, string[]> = {};
+      for (const segment of url.split("/")) {
+        const token = /^\[([^\[\]]+)\.(slug|id)\]$/.exec(segment);
+        if (!token) continue;
+        const source = this.policy.routeSources.get(token[1]);
+        const model = source && this.policy.sources.get(source);
+        if (!source || !model) continue;
+        const values = new Set<string>();
+        for (const record of this.entries(source)) {
+          if (
+            !this.affected.has(record) ||
+            !contentVariant(record.new, model.variants)
+          )
+            continue;
+          const value = record.new[token[2]];
+          if (typeof value === "string" && value) values.add(value);
+        }
+        if (values.size) match[segment.slice(1, -1)] = [...values];
       }
+      if (Object.keys(match).length)
+        changes.push({ pageId: id, mask: url, match });
     }
-    return [...paths].map((url) => ({ url }));
+    return changes;
+  }
+
+  /** Filter concrete Page.urls() rows. Never synthesize a route from seed data. */
+  static select(pages: IPageUrl[], changes: IPageChange[]) {
+    const byPage = new Map<string, Array<(url: string) => boolean>>();
+    for (const { pageId, mask, match } of changes) {
+      const tests = byPage.get(pageId) ?? [];
+      const fields = Object.entries(match ?? {}).map(
+        ([name, values]) => [name, new Set(values)] as const,
+      );
+      tests.push((url) => {
+        try {
+          const params = extractRouteParams({ url, mask });
+          return (
+            !match ||
+            fields.some(
+              ([name, values]) =>
+                Object.hasOwn(params, name) &&
+                values.has(decodeURIComponent(params[name])),
+            )
+          );
+        } catch {
+          return false;
+        }
+      });
+      byPage.set(pageId, tests);
+    }
+    return pages.filter(({ pageId, url }) =>
+      byPage.get(pageId)?.some((test) => test(url)),
+    );
   }
 }

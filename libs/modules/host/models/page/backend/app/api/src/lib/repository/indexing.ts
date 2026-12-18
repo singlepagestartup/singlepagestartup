@@ -26,8 +26,31 @@ export class IndexingRepository {
     }
   }
 
+  async addChanges(changes: string[]) {
+    for (let offset = 0; offset < changes.length; offset += 500) {
+      await this.run(
+        "local k=KEYS[1]..':changes'; redis.call('SADD', k, unpack(ARGV)); return redis.call('EXPIRE', k, 1800)",
+        changes.slice(offset, offset + 500),
+      );
+    }
+  }
+
   async pending() {
-    return Number(await this.run("return redis.call('SCARD', KEYS[1])")) > 0;
+    return (
+      Number(
+        await this.run(
+          "return redis.call('EXISTS', KEYS[1], KEYS[1]..':changes')",
+        ),
+      ) > 0
+    );
+  }
+
+  async takeChanges() {
+    return this.strings(
+      await this.run(
+        "local k=KEYS[1]..':changes'; local rows=redis.call('SMEMBERS', k); redis.call('DEL', k); return rows",
+      ),
+    );
   }
 
   async take(): Promise<string[]> {
@@ -36,6 +59,10 @@ export class IndexingRepository {
       "return redis.call('SPOP', KEYS[1], ARGV[1])",
       [String(INDEXNOW_BATCH_SIZE)],
     );
+    return this.strings(result);
+  }
+
+  private strings(result: unknown): string[] {
     if (
       !Array.isArray(result) ||
       !result.every((url) => typeof url === "string")

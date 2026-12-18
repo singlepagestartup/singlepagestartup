@@ -25,7 +25,10 @@ interface IPageReader {
   policy: () => IContentPolicy;
   queue: (
     scope: string,
-  ) => Pick<IndexingRepository, "add" | "pending" | "take">;
+  ) => Pick<
+    IndexingRepository,
+    "add" | "pending" | "take" | "addChanges" | "takeChanges"
+  >;
   urls: () => Promise<IPageUrl[]>;
 }
 
@@ -51,10 +54,6 @@ export class Service {
     );
   }
 
-  protected seededPaths(results: ISeedResult[]) {
-    return new SeededPages(this.reader.policy(), results).paths();
-  }
-
   async afterSeed(results: ISeedResult[]) {
     const deployment = this.deployment;
     if (!deployment) {
@@ -65,13 +64,15 @@ export class Service {
         });
       return;
     }
-    const urls = this.localized(this.seededPaths(results));
-    if (!urls.length) return;
-    await this.queue(deployment).add(urls);
+    const changes = new SeededPages(this.reader.policy(), results).changes();
+    if (!changes.length) return;
+    await this.queue(deployment).addChanges(
+      changes.map((change) => JSON.stringify(change)),
+    );
     logger.info({
       event: "indexnow.seed.queued",
       host: this.origin.hostname,
-      count: urls.length,
+      pages: changes.length,
     });
   }
 
@@ -81,7 +82,18 @@ export class Service {
     const queue = this.queue(deployment);
     if (!(await queue.pending())) return;
     if ((await this.verifyKey(deployment)) !== "verified") return "waiting";
-    const eligible = new Set(await this.candidates());
+    // Resolve only after the new release is public and routing is configured.
+    const pages = await this.reader.urls();
+    const eligible = new Set(this.localized(pages));
+    const changes = await queue.takeChanges();
+    if (changes.length) {
+      const affected = SeededPages.select(
+        pages,
+        changes.map((item) => JSON.parse(item)),
+      );
+      const urls = this.localized(affected);
+      if (urls.length) await queue.add(urls);
+    }
     for (;;) {
       const urls = await queue.take();
       if (!urls.length) return;
