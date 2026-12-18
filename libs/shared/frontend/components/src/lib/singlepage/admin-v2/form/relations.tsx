@@ -32,6 +32,7 @@ export const AdminRelationsContext = createContext(standaloneRelations);
 export const AdminRelationTabTitle = createContext<string | undefined>(
   undefined,
 );
+export const AdminFormTabActive = createContext(true);
 
 function RelationTabs({ sections }: { sections: readonly IRelationSection[] }) {
   const [selected, setSelected] = useState(sections[0]?.id);
@@ -96,11 +97,13 @@ export function FormRelations({
   children,
   sections = [],
   standaloneSections = [],
+  formSections = [],
   ...scope
 }: IRelationScope & {
   children?: ReactNode;
   standaloneSections?: readonly IRelationSection[];
   sections?: readonly IRelationSection[];
+  formSections?: readonly IRelationSection[];
 }) {
   const resolve = useContext(AdminRelationsContext);
   const configured =
@@ -108,38 +111,91 @@ export function FormRelations({
       ? [...sections, ...standaloneSections]
       : sections;
   const available = scope.id ? resolve(scope, configured) : [];
-  if (!available.length) return children;
+  const [selected, setSelected] = useState("details");
+  const [visited, setVisited] = useState<string[]>([]);
+  if (!available.length && !formSections.length) return children;
+  const hasFormSections = formSections.length > 0;
+  const localized = hasFormSections && scope.language === "ru";
+  const tabs = [
+    "details",
+    ...formSections.map(({ id }) => id),
+    ...(available.length ? ["relations"] : []),
+  ];
+  const active = tabs.includes(selected) ? selected : "details";
 
   return (
-    <Tabs defaultValue="details" key={scope.id} className="-mt-6">
+    <Tabs
+      value={active}
+      onValueChange={(value) => {
+        setSelected(value);
+        setVisited((previous) =>
+          previous.includes(value) ? previous : [...previous, value],
+        );
+      }}
+      key={scope.id}
+      className="-mt-6"
+    >
       <div className="-mx-6 border-b border-border bg-slate-50 px-6 py-4">
         <TabsList
-          aria-label="Record"
-          className="h-auto w-fit justify-start rounded-md border border-slate-300 bg-slate-100 p-1"
+          aria-label={localized ? "Запись" : "Record"}
+          className="h-auto w-fit max-w-full flex-wrap justify-start rounded-md border border-slate-300 bg-slate-100 p-1"
         >
           <TabsTrigger
             value="details"
             className="rounded px-4 py-2 text-base data-[state=active]:bg-white"
           >
-            Details
+            {localized ? "Детали" : "Details"}
           </TabsTrigger>
-          <TabsTrigger
-            value="relations"
-            className="rounded px-4 py-2 text-base data-[state=active]:bg-white"
-          >
-            Relations{" "}
-            <span className="ml-2 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-sm">
-              {available.length}
-            </span>
-          </TabsTrigger>
+          {formSections.map(({ id, title }) => (
+            <TabsTrigger
+              key={id}
+              value={id}
+              className="rounded px-4 py-2 text-base data-[state=active]:bg-white"
+            >
+              {title}
+            </TabsTrigger>
+          ))}
+          {available.length ? (
+            <TabsTrigger
+              value="relations"
+              className="rounded px-4 py-2 text-base data-[state=active]:bg-white"
+            >
+              {localized ? "Связи" : "Relations"}{" "}
+              <span className="ml-2 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-sm">
+                {available.length}
+              </span>
+            </TabsTrigger>
+          ) : null}
         </TabsList>
       </div>
-      <TabsContent value="details" className="mt-0 pt-6">
+      <TabsContent
+        value="details"
+        forceMount={hasFormSections ? true : undefined}
+        hidden={active !== "details"}
+        className="mt-0 pt-6 data-[state=inactive]:hidden"
+      >
         {children}
       </TabsContent>
-      <TabsContent value="relations" className="mt-0 pt-6">
-        <RelationTabs sections={available} />
-      </TabsContent>
+      {formSections.map(({ id, content }) => (
+        <TabsContent
+          key={id}
+          value={id}
+          forceMount
+          hidden={active !== id}
+          className="mt-0 pt-6 data-[state=inactive]:hidden"
+        >
+          {visited.includes(id) ? (
+            <AdminFormTabActive.Provider value={active === id}>
+              {content}
+            </AdminFormTabActive.Provider>
+          ) : null}
+        </TabsContent>
+      ))}
+      {available.length ? (
+        <TabsContent value="relations" className="mt-0 pt-6">
+          <RelationTabs sections={available} />
+        </TabsContent>
+      ) : null}
     </Tabs>
   );
 }

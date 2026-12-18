@@ -8,6 +8,7 @@ export function Component(props: IComponentPropsExtended) {
       variant={props.variant}
       data={props.data}
       className={props.className}
+      indexingHref={props.indexingHref}
       pagesToLayouts={props.pagesToLayouts}
       pagesToMetadata={props.pagesToMetadata}
       pagesToWidgets={props.pagesToWidgets}

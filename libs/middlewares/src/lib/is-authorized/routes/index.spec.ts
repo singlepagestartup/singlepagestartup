@@ -407,10 +407,16 @@ describe("is-authorized allowed routes", () => {
   });
 });
 
-it("opens only the public Page SEO read operations", () => {
+it("routes Page SEO reads to their own access policy", () => {
   const matcher = createAllowedRoutesMatcher();
   expect(matcher.matches("/api/host/pages/seo", "GET")).toBe(true);
   expect(matcher.matches("/api/host/pages/seo-preview", "POST")).toBe(true);
+  expect(matcher.matches("/api/host/pages/seo-preview/page", "POST")).toBe(
+    true,
+  );
+  expect(
+    matcher.matches("/api/host/pages/seo-preview/page/other", "POST"),
+  ).toBe(false);
   expect(matcher.matches("/api/host/pages/seo-preview", "PATCH")).toBe(false);
   expect(matcher.matches("/api/host/pages/seo-preview/export", "POST")).toBe(
     false,

@@ -22,8 +22,12 @@ import type {
   IResolvedPageSeo,
   ISeoMetadata,
   ISeoPreviewProps,
+  IPageSeoDraft,
+  IPageSeoSources,
+  ISeoCoverSource,
+  SeoTextSource,
 } from "@sps/host/models/page/sdk/model";
-import { createMetadataContext } from "./content";
+import { createMetadataContext, pageCover } from "./content";
 import {
   absoluteHttpUrl,
   meaningfulPageText,
@@ -35,6 +39,10 @@ import {
 interface IPageReader {
   findByUrl: (
     props: { url: string },
+    records?: Map<string, IRouteRecord>,
+  ) => Promise<IResolvedPage | undefined>;
+  previewByUrl: (
+    props: { url: string; page: IPageSeoDraft },
     records?: Map<string, IRouteRecord>,
   ) => Promise<IResolvedPage | undefined>;
   indexableLanguages: (props: {
@@ -54,10 +62,16 @@ export class Service {
     const language =
       props.language || internationalization.defaultLanguage.code;
     const route = { pathname: props.url };
-    const page =
+    const resolvedPage =
       props.page ||
       (await this.pages.findByUrl({ url: route.pathname }, records));
-    if (!page || ["hidden", "draft"].includes(page.variant)) notFound();
+    if (
+      !resolvedPage ||
+      (!props.pagePreview && ["hidden", "draft"].includes(resolvedPage.variant))
+    ) {
+      notFound();
+    }
+    const page = resolvedPage;
     const pageId = page.id;
     const canonicalPath = {
       origin: NEXT_PUBLIC_HOST_SERVICE_URL,
@@ -81,7 +95,7 @@ export class Service {
       indexable = eligibleLanguages.includes(language);
     }
     const languages =
-      indexable && !props.metadataDraft
+      indexable && !props.metadataDraft && !props.pagePreview
         ? Object.fromEntries(
             eligibleLanguages.map((code) => [
               code,
@@ -103,7 +117,7 @@ export class Service {
       this.routing,
       records,
     );
-    const [primaries, links] = await Promise.all([
+    const [primaries, links, directCover] = await Promise.all([
       metadataApi.find({
         options,
         params: {
@@ -127,6 +141,7 @@ export class Service {
           },
         },
       }),
+      pageCover(page.id, language),
     ]);
     if (!primaries || !links)
       throw new Error("SEO metadata response is unavailable");
@@ -179,25 +194,57 @@ export class Service {
       return url ? (context.resolvedImage(url) ?? { url }) : undefined;
     }
 
-    const siteTitle = await text(
-      primary?.title,
-      plainText(NEXT_PUBLIC_HOST_METADATA_TITLE),
+    const primaryTitle = await text(primary?.title);
+    const primaryDescription = await text(primary?.description);
+    const environmentTitle = plainText(NEXT_PUBLIC_HOST_METADATA_TITLE);
+    const environmentDescription = plainText(
+      NEXT_PUBLIC_HOST_METADATA_DESCRIPTION,
     );
-    const siteDescription = await text(
-      primary?.description,
-      plainText(NEXT_PUBLIC_HOST_METADATA_DESCRIPTION),
+    const siteTitle = primaryTitle || environmentTitle;
+    const pageSeo = page.metadata?.seo;
+    async function searchText(
+      field: "title" | "description",
+      placeholder: "Page" | "Description",
+      primaryValue?: string,
+      environmentValue?: string,
+    ): Promise<{ value?: string; source?: SeoTextSource }> {
+      const selectedValue = await text(selected?.[field]);
+      if (selectedValue) {
+        return { value: selectedValue, source: "metadata" };
+      }
+      const localized = plainText(pageSeo?.[field]?.[language]);
+      if (localized) {
+        return { value: localized, source: "page-seo" };
+      }
+      const pageValue =
+        page[field] === `[host.pages.metadata.seo.${field}]`
+          ? await text(page[field])
+          : meaningfulPageText(page[field], placeholder);
+      if (pageValue) {
+        return { value: pageValue, source: "page-field" };
+      }
+      if (primaryValue) {
+        return { value: primaryValue, source: "primary" };
+      }
+      if (environmentValue) {
+        return { value: environmentValue, source: "environment" };
+      }
+      return {};
+    }
+    const searchTitle = await searchText(
+      "title",
+      "Page",
+      primaryTitle,
+      environmentTitle,
     );
-    let pageTitle = meaningfulPageText(page.title, "Page") || siteTitle;
-    if (page.title === "[host.pages.metadata.seo.title]") {
-      pageTitle = await text(page.title, siteTitle);
-    }
-    let pageDescription =
-      meaningfulPageText(page.description, "Description") || siteDescription;
-    if (page.description === "[host.pages.metadata.seo.description]") {
-      pageDescription = await text(page.description, siteDescription);
-    }
-    let title = await text(selected?.title, pageTitle);
-    let description = await text(selected?.description, pageDescription);
+    const searchDescription = await searchText(
+      "description",
+      "Description",
+      primaryDescription,
+      environmentDescription,
+    );
+    let title = searchTitle.value;
+    let description = searchDescription.value;
     const pagination = Object.entries(page.routeParams || {}).find(([key]) =>
       key.includes(":pagination:"),
     )?.[1];
@@ -207,26 +254,39 @@ export class Service {
       if (title) title = `${title} — ${label}`;
       if (description) description = `${description} ${label}.`;
     }
-    const explicitImage = await readImage(selected?.opengraphImage);
-    let selectedImage;
-    if (!explicitImage && selected && selected.id !== "preview") {
-      selectedImage = await context.metadataImage(selected);
-    } else {
-      selectedImage = undefined;
+    let image = directCover?.image;
+    let coverSource: ISeoCoverSource | undefined = directCover?.source;
+    if (!image) {
+      image = await readImage(selected?.opengraphImage);
+      if (image) {
+        coverSource = { kind: "metadata-mask" };
+      }
     }
-    let primaryImage;
-    if (!explicitImage && !selectedImage && primary) {
-      primaryImage = await context.metadataImage(primary);
-    } else {
-      primaryImage = undefined;
+    if (!image && selected && selected.id !== "preview") {
+      image = await context.metadataImage(selected);
+      if (image) {
+        coverSource = { kind: "metadata-file" };
+      }
     }
-    let primaryExplicitImage;
-    if (!explicitImage && !selectedImage && !primaryImage) {
-      primaryExplicitImage = await readImage(primary?.opengraphImage);
+    if (!image && primary) {
+      image = await context.metadataImage(primary);
+      if (image) {
+        coverSource = { kind: "primary-file" };
+      }
     }
-    const image =
-      explicitImage || selectedImage || primaryImage || primaryExplicitImage;
-    const twitterImage = (await readImage(selected?.twitterImage)) || image;
+    if (!image) {
+      image = await readImage(primary?.opengraphImage);
+      if (image) {
+        coverSource = { kind: "primary-mask" };
+      }
+    }
+    const explicitTwitterImage = directCover
+      ? undefined
+      : await readImage(selected?.twitterImage);
+    const twitterImage = explicitTwitterImage || image;
+    const twitterCoverSource: ISeoCoverSource | undefined = explicitTwitterImage
+      ? { kind: "twitter-mask" }
+      : coverSource;
     if (!image) diagnostics.push("No social cover is configured for this page");
     const twitterSite = await text(
       selected?.twitterSite,
@@ -238,9 +298,13 @@ export class Service {
     );
     const opengraphLocale = await text(selected?.opengraphLocale);
     const author = await text(selected?.author, await text(primary?.author));
+    const pageKeywords = pageSeo?.keywords?.[language]
+      ?.map((keyword) => plainText(keyword))
+      .filter(Boolean)
+      .join(", ");
     const keywordsText = await text(
       selected?.keywords,
-      await text(primary?.keywords, undefined, true),
+      pageKeywords || (await text(primary?.keywords, undefined, true)),
       true,
     );
     const keywords = [
@@ -260,6 +324,43 @@ export class Service {
       NEXT_PUBLIC_HOST_METADATA_ICON,
       NEXT_PUBLIC_HOST_SERVICE_URL,
     );
+    function socialText(
+      value: string | null | undefined,
+      mask: string | null | undefined,
+      searchValue: string | undefined,
+    ) {
+      if (value === null) {
+        return searchValue;
+      }
+      return plainText(value) || text(mask, searchValue);
+    }
+    const [
+      openGraphTitle,
+      openGraphDescription,
+      twitterTitle,
+      twitterDescription,
+    ] = await Promise.all([
+      socialText(
+        pageSeo?.openGraph?.title?.[language],
+        selected?.opengraphTitle,
+        title,
+      ),
+      socialText(
+        pageSeo?.openGraph?.description?.[language],
+        selected?.opengraphDescription,
+        description,
+      ),
+      socialText(
+        pageSeo?.twitter?.title?.[language],
+        selected?.twitterTitle,
+        title,
+      ),
+      socialText(
+        pageSeo?.twitter?.description?.[language],
+        selected?.twitterDescription,
+        description,
+      ),
+    ]);
     const metadata: ISeoMetadata = {
       ...base,
       title,
@@ -268,8 +369,8 @@ export class Service {
       ...(keywords.length ? { keywords } : {}),
       ...(icon ? { icons: [{ url: icon }] } : {}),
       openGraph: {
-        title: await text(selected?.opengraphTitle, title),
-        description: await text(selected?.opengraphDescription, description),
+        title: openGraphTitle,
+        description: openGraphDescription,
         type: selected?.opengraphType === "article" ? "article" : "website",
         url:
           absoluteHttpUrl(await text(selected?.opengraphUrl), canonical) ||
@@ -283,8 +384,8 @@ export class Service {
       },
       twitter: {
         card: twitterCard,
-        title: await text(selected?.twitterTitle, title),
-        description: await text(selected?.twitterDescription, description),
+        title: twitterTitle,
+        description: twitterDescription,
         ...(twitterSite ? { site: twitterSite } : {}),
         ...(twitterCreator ? { creator: twitterCreator } : {}),
         ...(twitterImage ? { images: [twitterImage] } : {}),
@@ -305,7 +406,33 @@ export class Service {
             },
           ]
         : [];
-    return { metadata, structuredData, diagnostics };
+    const sources: IPageSeoSources | undefined = props.pagePreview
+      ? {
+          ...(selected && {
+            metadata: {
+              id: selected.id,
+              title: selected.title,
+              description: selected.description,
+              opengraphTitle: selected.opengraphTitle,
+              opengraphDescription: selected.opengraphDescription,
+              opengraphImage: selected.opengraphImage,
+              twitterTitle: selected.twitterTitle,
+              twitterDescription: selected.twitterDescription,
+              twitterImage: selected.twitterImage,
+            },
+          }),
+          title: searchTitle.source,
+          description: searchDescription.source,
+          cover: coverSource,
+          twitterCover: twitterCoverSource,
+        }
+      : undefined;
+    return {
+      metadata,
+      structuredData,
+      diagnostics,
+      ...(sources && { sources }),
+    };
   }
 
   async generate(props: IGeneratePageSeoProps): Promise<IPageSeoResult> {
@@ -351,11 +478,29 @@ export class Service {
       internationalization.languages.map(({ code }) => code),
       internationalization.defaultLanguage.code,
     );
-    return this.assemble({
-      url: route.pathname,
-      language: route.language,
-      metadataDraft: props.metadata,
-      options: { cache: "no-store" },
-    });
+    const records = new Map<string, IRouteRecord>();
+    const page = props.page
+      ? await this.pages.previewByUrl(
+          { url: route.pathname, page: props.page },
+          records,
+        )
+      : await this.pages.findByUrl({ url: route.pathname }, records);
+    if (!page || (!props.page && ["hidden", "draft"].includes(page.variant))) {
+      notFound();
+    }
+    if (props.page && page.id !== props.page.id) {
+      notFound();
+    }
+    return this.assemble(
+      {
+        url: route.pathname,
+        language: route.language,
+        page,
+        pagePreview: !!props.page,
+        metadataDraft: props.metadata,
+        options: { cache: "no-store" },
+      },
+      records,
+    );
   }
 }

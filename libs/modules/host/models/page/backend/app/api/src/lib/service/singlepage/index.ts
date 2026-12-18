@@ -22,7 +22,11 @@ import {
   type IRouteRecord,
   type RouteSourceProvider,
 } from "./routing";
-import type { IPageUrl, IResolvedPage } from "@sps/host/models/page/sdk/model";
+import type {
+  IPageSeoDraft,
+  IPageUrl,
+  IResolvedPage,
+} from "@sps/host/models/page/sdk/model";
 import { internationalization } from "@sps/shared-configuration";
 import { Service as SeoService } from "../startup/seo";
 import { requiresPublicContent } from "./seo/utils";
@@ -60,6 +64,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   private explicitRouting?: RoutingService;
   private readonly seoService = new SeoService({
     findByUrl: (props, records) => this.findByUrl(props, records),
+    previewByUrl: (props, records) => this.previewByUrl(props, records),
     indexableLanguages: (props) => this.indexableLanguages(props),
   });
   private readonly contentService = new ContentService({
@@ -168,16 +173,50 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.resolvePage(props.url, undefined, routeRecords);
   }
 
+  /** Resolve the concrete URL for the authenticated SEO editor's Page draft. */
+  async previewByUrl(
+    props: { url: string; page: IPageSeoDraft },
+    routeRecords?: Map<string, IRouteRecord>,
+  ) {
+    if (/\[|\]/.test(props.url)) {
+      throw new Error("Validation error. Enter a concrete Page URL");
+    }
+    const page = await this.resolvePage(
+      props.url,
+      undefined,
+      routeRecords,
+      props.page,
+    );
+    if (page.id !== props.page.id) {
+      throw new Error("Not Found error. Page not found");
+    }
+    return page;
+  }
+
   private async resolvePage(
     url: string,
     content?: IFindContentPage,
     routeRecords?: Map<string, IRouteRecord>,
+    draft?: IPageSeoDraft,
   ) {
     if (url.includes("?")) {
       throw new Error("Validation error. Query parameters are not allowed");
     }
     const pages = await this.routePages(content?.maxPages);
-    for (const page of pages) {
+    if (draft) {
+      const target = pages.find((page) => page.id === draft.id);
+      if (!target) {
+        throw new Error("Not Found error. Page not found");
+      }
+      try {
+        extractRouteParams({ url, mask: target.url });
+      } catch {
+        throw new Error("Not Found error. Page not found");
+      }
+    }
+    for (const savedPage of pages) {
+      const previewingPage = draft?.id === savedPage.id;
+      const page = previewingPage ? { ...savedPage, ...draft } : savedPage;
       let routeParams: Record<string, string>;
       try {
         routeParams = extractRouteParams({ url, mask: page.url });
@@ -194,6 +233,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         break;
       }
       if (["hidden", "draft"].includes(page.variant)) {
+        if (previewingPage) {
+          routeRecords?.clear();
+          return { ...page, routeParams };
+        }
         throw new Error("Not Found error. Page not found");
       }
       routeRecords?.clear();

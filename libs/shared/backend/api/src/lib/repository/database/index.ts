@@ -446,20 +446,40 @@ export class Database<
   }
 
   async insert(data: any): Promise<T["$inferSelect"]> {
+    return this.insertRecord(data, false);
+  }
+
+  /** Opt-in seed inserts retain a snapshot's identity and use the normal record access lifecycle. */
+  protected insertSeedRecord(
+    data: T["$inferInsert"],
+  ): Promise<T["$inferSelect"]> {
+    if (typeof data.id !== "string" || !UUID_VALUE_REGEX.test(data.id)) {
+      throw new Error("Validation error. Seed record must have a valid ID");
+    }
+    return this.insertRecord(data, true);
+  }
+
+  private async insertRecord(
+    data: any,
+    preserveId: boolean,
+  ): Promise<T["$inferSelect"]> {
     const route = recordCreationRouteFor(this.configuration?.repository);
-    if (!route) return this.insertRow(data);
+    if (!route) return this.insertRow(data, preserveId);
     return this.inTransaction(async () => {
-      const row = await this.insertRow(data);
+      const row = await this.insertRow(data, preserveId);
       await recordAccess(this.appAssembly).create(route, row);
       return row;
     });
   }
 
-  private async insertRow(data: any): Promise<T["$inferSelect"]> {
+  private async insertRow(
+    data: any,
+    preserveId: boolean,
+  ): Promise<T["$inferSelect"]> {
     try {
       const shape = this.insertSchema.shape;
 
-      delete data.id;
+      if (!preserveId) delete data.id;
 
       Object.entries(shape).forEach(([key, value]) => {
         if (isDateSchema(value) && typeof data[key] === "string") {

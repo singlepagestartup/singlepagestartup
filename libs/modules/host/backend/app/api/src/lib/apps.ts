@@ -1,3 +1,4 @@
+import { serviceBootstrap as pagesToFileStorageModuleFiles } from "@sps/host/relations/pages-to-file-storage-module-files/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as metadataToFileStorageModuleFiles } from "@sps/host/relations/metadata-to-file-storage-module-files/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as layout } from "@sps/host/models/layout/backend/app/api/src/lib/bootstrap";
 import { serviceBootstrap as metadata } from "@sps/host/models/metadata/backend/app/api/src/lib/bootstrap";
@@ -23,6 +24,11 @@ export class Apps {
   }
 
   bindApps() {
+    this.apps.push({
+      type: "relation",
+      route: "/pages-to-file-storage-module-files",
+      app: createModuleChildApp(pagesToFileStorageModuleFiles, this.assembly),
+    });
     this.apps.push({
       type: "relation",
       route: "/metadata-to-file-storage-module-files",

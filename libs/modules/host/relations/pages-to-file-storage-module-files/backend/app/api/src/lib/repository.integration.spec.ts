@@ -1,0 +1,236 @@
+/**
+ * Given a source dump with duplicate attachments and a new installation's endpoints
+ * When the dump is seeded, edited, seeded again and exported for another replay
+ * Then each placement keeps its source UUID, remapped endpoints and current grant.
+ */
+import { randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  createAppAssembly,
+  type ISeedResult,
+  withConsistencyTransaction,
+} from "@sps/shared-backend-api";
+import {
+  getDrizzle,
+  getPostgresClient,
+  resetPostgresClient,
+} from "@sps/shared-backend-database-config";
+import { configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { createService as createPermission } from "@sps/rbac/models/permission/backend/app/api/src/lib/bootstrap";
+import { createService as createPage } from "@sps/host/models/page/backend/app/api/src/lib/bootstrap";
+import { createService as createFile } from "@sps/file-storage/models/file/backend/app/api/src/lib/bootstrap";
+import {
+  route,
+  type IModel,
+} from "@sps/host/relations/pages-to-file-storage-module-files/sdk/model";
+import { Provider as KvProvider } from "@sps/providers-kv";
+import { KV_PROVIDER } from "@sps/shared-utils";
+import { createService } from "./bootstrap";
+import { Configuration } from "./configuration";
+import { Repository } from "./repository";
+
+afterAll(async () => {
+  await getPostgresClient().end();
+  resetPostgresClient();
+  const kv = new KvProvider({ type: KV_PROVIDER }).client;
+  if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
+});
+
+it("replays a dump by stable link ID with remapped endpoints, even after changing the cover", async () => {
+  const directory = await fs.mkdtemp(join(tmpdir(), "sps-page-file-seed-"));
+  const assembly = createAppAssembly();
+  configureSubjectRecordAccess(assembly);
+  const permissions = createPermission(assembly);
+  const pages = createPage(assembly);
+  const files = createFile(assembly);
+  const configuration = new Configuration();
+  const fixtureIds = new Set<string>();
+  const permissionIds = new Map<string, string>();
+  configuration.repository.dump.directory = directory;
+  configuration.repository.dump.include = (row) => fixtureIds.has(row.id);
+  const repository = new Repository(configuration, assembly);
+  const relations = createService(assembly).withRepository(repository);
+  const rollback = new Error("rollback page-file seed fixtures");
+  const grantPaths = () => [...fixtureIds].map((id) => route + "/" + id);
+  const grants = () =>
+    permissions.find({
+      params: {
+        filters: {
+          and: [
+            { column: "type", method: "eq", value: "HTTP" },
+            { column: "method", method: "eq", value: "GET" },
+            { column: "path", method: "inArray", value: grantPaths() },
+          ],
+        },
+      },
+    });
+
+  try {
+    await expect(
+      withConsistencyTransaction(getDrizzle({}), async () => {
+        const sourcePage = await pages.create({
+          data: { slug: randomUUID(), url: "/" + randomUUID() },
+        });
+        const targetPage = await pages.create({
+          data: { slug: randomUUID(), url: "/" + randomUUID() },
+        });
+        const createFixtureFile = () =>
+          files.create({
+            data: {
+              slug: randomUUID(),
+              file: "https://example.invalid/" + randomUUID() + ".png",
+              mimeType: "image/png",
+            },
+          });
+        const sourceFile = await createFixtureFile();
+        const sourceReplacement = await createFixtureFile();
+        const targetFile = await createFixtureFile();
+        const targetReplacement = await createFixtureFile();
+        const callerProvidedId = randomUUID();
+        const placement = {
+          id: callerProvidedId,
+          pageId: sourcePage.id,
+          fileStorageModuleFileId: sourceFile.id,
+          variant: "cover",
+          orderIndex: 0,
+          createdAt: new Date("2026-01-15T12:00:00.000Z"),
+        };
+        const original = await relations.create({ data: placement });
+        const duplicate = await relations.create({ data: placement });
+        fixtureIds.add(original.id);
+        fixtureIds.add(duplicate.id);
+        expect(original.id).not.toBe(callerProvidedId);
+        expect(duplicate.id).not.toBe(callerProvidedId);
+        expect(original.id).not.toBe(duplicate.id);
+        const dump = await relations.dump();
+        expect(dump.dumps.map(({ id }) => id).sort()).toEqual(
+          [...fixtureIds].sort(),
+        );
+
+        // The target installation has imported each endpoint with its own UUIDs.
+        const seeds: ISeedResult[] = [
+          {
+            module: "host",
+            name: "page",
+            type: "model",
+            seeds: [{ dump: sourcePage, new: targetPage }],
+          },
+          {
+            module: "file-storage",
+            name: "file",
+            type: "model",
+            seeds: [
+              { dump: sourceFile, new: targetFile },
+              { dump: sourceReplacement, new: targetReplacement },
+            ],
+          },
+        ];
+        await relations.delete({ id: original.id });
+        await relations.delete({ id: duplicate.id });
+        expect(await grants()).toHaveLength(0);
+        const seeded = await relations.seed({ seeds });
+        expect(seeded.seeds.map(({ new: row }) => row.id).sort()).toEqual(
+          [...fixtureIds].sort(),
+        );
+        expect((await grants()).map(({ path }) => path).sort()).toEqual(
+          grantPaths().sort(),
+        );
+        for (const grant of await grants())
+          permissionIds.set(grant.path, grant.id);
+        for (const record of seeded.seeds.map(({ new: row }) => row)) {
+          expect(record.pageId).toBe(targetPage.id);
+          expect(record.fileStorageModuleFileId).toBe(targetFile.id);
+        }
+
+        const localEdit = await relations.update({
+          id: original.id,
+          data: {
+            id: callerProvidedId,
+            fileStorageModuleFileId: targetReplacement.id,
+            variant: "default",
+            orderIndex: 3,
+            className: "local-class",
+          },
+        });
+        expect(localEdit).toMatchObject({
+          id: original.id,
+          fileStorageModuleFileId: targetReplacement.id,
+        });
+        const repeated = await relations.seed({ seeds });
+        expect(repeated.seeds.map(({ new: row }) => row.id).sort()).toEqual(
+          [...fixtureIds].sort(),
+        );
+        expect(await relations.findById({ id: original.id })).toEqual(
+          localEdit,
+        );
+
+        const pathname = join(directory, original.id + ".json");
+        const sourceSnapshot: IModel = JSON.parse(
+          await fs.readFile(pathname, "utf8"),
+        );
+        await fs.writeFile(
+          pathname,
+          JSON.stringify({
+            ...sourceSnapshot,
+            fileStorageModuleFileId: sourceReplacement.id,
+            variant: "cover",
+            orderIndex: 9,
+            className: "source-class",
+            updatedAt: new Date(localEdit!.updatedAt.getTime() + 1000),
+          }),
+        );
+        await relations.seed({ seeds });
+        expect(await relations.findById({ id: original.id })).toMatchObject({
+          id: original.id,
+          fileStorageModuleFileId: targetReplacement.id,
+          variant: "cover",
+          orderIndex: 9,
+          className: "source-class",
+        });
+        expect(await relations.findById({ id: duplicate.id })).toMatchObject({
+          id: duplicate.id,
+          fileStorageModuleFileId: targetFile.id,
+          variant: "cover",
+          orderIndex: 0,
+        });
+        const targetRows = await relations.find({
+          params: {
+            filters: {
+              and: [{ column: "pageId", method: "eq", value: targetPage.id }],
+            },
+          },
+        });
+        expect(targetRows).toHaveLength(2);
+        await relations.dump();
+        await relations.seed({ seeds: [] });
+        expect(
+          await relations.find({
+            params: {
+              filters: {
+                and: [{ column: "pageId", method: "eq", value: targetPage.id }],
+              },
+            },
+          }),
+        ).toEqual(targetRows);
+        expect(
+          new Map((await grants()).map(({ path, id }) => [path, id])),
+        ).toEqual(permissionIds);
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
+    expect(
+      await repository.find({
+        params: {
+          filters: {
+            and: [{ column: "id", method: "inArray", value: [...fixtureIds] }],
+          },
+        },
+      }),
+    ).toEqual([]);
+    expect(await grants()).toEqual([]);
+  } finally {
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});

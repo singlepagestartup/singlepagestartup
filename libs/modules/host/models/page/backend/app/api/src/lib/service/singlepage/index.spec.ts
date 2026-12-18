@@ -68,6 +68,103 @@ it("keeps noindex route shells available without reading authenticated data", as
   expect(service.routing.find).not.toHaveBeenCalled();
   expect(await paths(service)).toEqual([]);
 });
+it.each(["hidden", "draft", "noindex"])(
+  "validates the concrete public record before previewing a saved %s Page as indexable",
+  async (variant) => {
+    const saved = page({
+      variant,
+      url: "/news/[custom.items.slug]",
+    });
+    const service = create([saved]);
+    const record = { id: "real-item", slug: "real", variant: "default" };
+    jest
+      .mocked(service.routing.find)
+      .mockImplementation(async (_name, params) => {
+        return params?.filters?.and?.[0]?.value === "real" ? [record] : [];
+      });
+    const draft = { id: saved.id, variant: "default" };
+    const resolved = new Map();
+    await expect(
+      service.previewByUrl({ url: "/news/real", page: draft }, resolved),
+    ).resolves.toMatchObject({
+      id: saved.id,
+      variant: "default",
+      routeParams: { "custom.items.slug": "real" },
+    });
+    expect(resolved.get("custom.items.slug")).toEqual(record);
+    await expect(
+      service.previewByUrl({ url: "/news/missing", page: draft }),
+    ).rejects.toThrow("Not Found");
+    expect(saved.variant).toBe(variant);
+  },
+);
+it.each(["hidden", "draft", "noindex"])(
+  "keeps a private route shell available when previewing variant %s without guest data",
+  async (variant) => {
+    const saved = page({ url: "/news/[custom.items.slug]" });
+    const service = create([saved]);
+    jest.mocked(service.routing.find).mockResolvedValue([]);
+    await expect(
+      service.previewByUrl({
+        url: "/news/missing",
+        page: { id: saved.id, variant },
+      }),
+    ).resolves.toMatchObject({
+      id: saved.id,
+      variant,
+      routeParams: { "custom.items.slug": "missing" },
+    });
+    expect(service.routing.find).not.toHaveBeenCalled();
+    await expect(service.findByUrl({ url: "/news/missing" })).rejects.toThrow(
+      "Not Found",
+    );
+  },
+);
+it("keeps the saved route mask and priority when the authenticated editor previews a Page", async () => {
+  const selected = page({
+    id: "mask",
+    variant: "hidden",
+    url: "/news/[custom.items.slug]",
+  });
+  const service = create([
+    selected,
+    page({ id: "specific", variant: "noindex", url: "/news/about" }),
+  ]);
+  const draft = { id: selected.id, variant: "default" };
+  await expect(
+    service.previewByUrl({
+      url: "/news/about",
+      page: draft,
+    }),
+  ).rejects.toThrow("Not Found");
+  await expect(
+    service.previewByUrl({
+      url: "/unrelated",
+      page: draft,
+    }),
+  ).rejects.toThrow("Not Found");
+  await expect(
+    service.previewByUrl({
+      url: selected.url,
+      page: draft,
+    }),
+  ).rejects.toThrow("Validation error");
+  await expect(
+    service.previewByUrl({
+      url: "/news/about",
+      page: { ...draft, id: "missing" },
+    }),
+  ).rejects.toThrow("Not Found");
+  expect(service.routing.find).not.toHaveBeenCalled();
+  await expect(
+    service.findByUrl({ url: "/news/about" }),
+  ).resolves.toMatchObject({
+    id: "specific",
+  });
+  await expect(service.findByUrl({ url: "/news/real" })).rejects.toThrow(
+    "Not Found",
+  );
+});
 it("uses registered route sources for new modules without an SEO collection list", async () => {
   const service = create([page({ url: "/portfolio/[custom.projects.slug]" })]);
   jest

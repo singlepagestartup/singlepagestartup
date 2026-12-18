@@ -25,14 +25,16 @@ export function Component<M extends { id: string }, V>(
       : `Create ${formatLabel(props.name)}`);
 
   const body =
-    props.id && props.module && props.name ? (
+    props.module && props.name && (props.id || props.formSections?.length) ? (
       <FormRelations
+        key={props.id ?? "create"}
         module={props.module}
         name={props.name}
-        id={props.id}
+        id={props.id ?? ""}
         language={props.language}
         sections={props.relationSections}
         standaloneSections={props.standaloneRelationSections}
+        formSections={props.formSections}
       >
         {props.children}
       </FormRelations>
@@ -72,6 +74,7 @@ export function Component<M extends { id: string }, V>(
             <div className="flex-1 overflow-y-auto px-6 py-6">{body}</div>
 
             <footer className="flex flex-col items-stretch justify-end gap-4 border-t border-border bg-white p-6 sm:flex-row sm:items-center">
+              {props.footerStatus}
               {props.onSubmit ? (
                 <PublicReadCheckbox
                   language={props.language}
@@ -99,10 +102,8 @@ export function Component<M extends { id: string }, V>(
               >
                 <Save className="mr-2 h-4 w-4" />
                 {props.status === "pending"
-                  ? "Saving..."
-                  : props.id
-                    ? "Save Changes"
-                    : "Create"}
+                  ? (props.pendingLabel ?? "Saving...")
+                  : (props.saveLabel ?? (props.id ? "Save Changes" : "Create"))}
               </Button>
             </footer>
           </div>

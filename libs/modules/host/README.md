@@ -30,6 +30,7 @@ The Host module serves as the core of the project, acting as the central hub tha
 | Relation                                                                                             | Purpose                                      |
 | ---------------------------------------------------------------------------------------------------- | -------------------------------------------- |
 | [layouts-to-widgets](./relations/layouts-to-widgets/README.md)                                       | Connect layouts to widgets and order them    |
+| [pages-to-file-storage-module-files](./relations/pages-to-file-storage-module-files/README.md)       | Attach files and social covers to pages      |
 | [pages-to-layouts](./relations/pages-to-layouts/README.md)                                           | Connect pages to layouts and order them      |
 | [metadata-to-file-storage-module-files](./relations/metadata-to-file-storage-module-files/README.md) | Attach fallback social covers to Metadata    |
 | [pages-to-metadata](./relations/pages-to-metadata/README.md)                                         | Connect pages to metadata entries            |

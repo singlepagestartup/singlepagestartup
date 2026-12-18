@@ -1,5 +1,11 @@
-import type { IResolvedPage } from "@sps/host/models/page/sdk/model";
+import type {
+  IResolvedPage,
+  ISeoCoverSource,
+} from "@sps/host/models/page/sdk/model";
 import type { ISeoImage } from "@sps/host/models/metadata/sdk/model";
+import { api as pagesToFilesApi } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/server";
+import { api as fileApi } from "@sps/file-storage/models/file/sdk/server";
+import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
 import {
   NEXT_PUBLIC_API_SERVICE_URL,
   MetadataMaskError,
@@ -20,6 +26,10 @@ export function fileImage(
 ): ISeoImage | undefined {
   if (
     typeof file.file !== "string" ||
+    file.file.startsWith("private:") ||
+    file.privateDigest ||
+    file.variant === privatePublicationFileVariant ||
+    file.variant === "protected" ||
     typeof file.mimeType !== "string" ||
     !file.mimeType.startsWith("image/")
   )
@@ -40,6 +50,103 @@ export function fileImage(
       : {}),
     ...(alt !== undefined ? { alt } : {}),
   };
+}
+
+export interface IPageCover {
+  image: ISeoImage;
+  source: ISeoCoverSource;
+}
+
+/** Read the Page's own cover through the same guest SDK scope as public SEO. */
+export async function pageCover(
+  pageId: string,
+  language: string,
+): Promise<IPageCover | undefined> {
+  const options = {
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+  } as const;
+  const links = await pagesToFilesApi
+    .find({
+      options,
+      params: {
+        filters: {
+          and: [
+            { column: "pageId", method: "eq", value: pageId },
+            { column: "variant", method: "eq", value: "cover" },
+          ],
+        },
+        orderBy: {
+          and: [
+            { column: "orderIndex", method: "asc" },
+            { column: "id", method: "asc" },
+          ],
+        },
+      },
+    })
+    .catch((error: unknown) => {
+      if (
+        error &&
+        typeof error === "object" &&
+        "status" in error &&
+        [401, 403].includes(Number(error.status))
+      ) {
+        return [];
+      }
+      throw error;
+    });
+  if (!links) {
+    throw new Error("Page cover links are unavailable");
+  }
+  for (const link of links) {
+    try {
+      // An exact ID collection read tracks the File dependency even when
+      // guest scope currently hides the record. The SDK hydrates readable
+      // detail records and omits denied ones from metadata-only collections.
+      const files = await fileApi.find({
+        params: {
+          filters: {
+            and: [
+              {
+                column: "id",
+                method: "eq",
+                value: link.fileStorageModuleFileId,
+              },
+            ],
+          },
+        },
+        options,
+      });
+      if (!files) {
+        throw new Error("Page cover file response is unavailable");
+      }
+      const file = files.find(
+        (record) => record.id === link.fileStorageModuleFileId,
+      );
+      if (!file) {
+        continue;
+      }
+      const image = fileImage(file, language);
+      if (image) {
+        return {
+          image,
+          source: { kind: "page", fileId: file.id, relationId: link.id },
+        };
+      }
+    } catch (error) {
+      if (
+        error &&
+        typeof error === "object" &&
+        "status" in error &&
+        [401, 403, 404].includes(Number(error.status))
+      ) {
+        continue;
+      }
+      throw error;
+    }
+  }
+  return undefined;
 }
 
 /** Values are read only when referenced by the selected Page's Metadata masks. */

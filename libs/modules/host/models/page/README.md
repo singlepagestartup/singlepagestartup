@@ -3,8 +3,8 @@
 Pages own URL masks and compose layouts, widgets and Metadata through explicit
 relations. One record serves all configured presentation languages. The database
 keeps URL unique. `metadata` is the same JSON container used by other content
-models; `metadata.seo.title` and `metadata.seo.description` can hold language maps
-referenced by explicit Metadata masks. Legacy text fields remain fallback values.
+models. The language maps in `metadata.seo.title` and `metadata.seo.description`
+supply localized text to Metadata masks and the Page resolver.
 The old `language` column is retained for compatibility and has no routing,
 publication or indexing role.
 
@@ -50,9 +50,9 @@ Legacy draft records also return 404. An indexable Page can additionally
 require a public Markdown body for each concrete path and language. Hidden
 remains publication state rather than an authorization boundary.
 
-To enable this condition, open the Page in Host Admin V2, expand
-**All metadata (JSON)** in the form, and merge the following object into
-its existing metadata before saving.
+Open **Host → Page → Edit → SEO → Indexing** in Admin V2 and enable
+**Require public content for indexing**. The same setting appears in
+**Advanced settings → All metadata (JSON)**.
 
 ```json
 {
@@ -98,6 +98,44 @@ The API can serve a cached public record after authorization. Current-Subject
 controls remain in client compositions. An API outage can prevent rendering
 even a previously visited page.
 
+## Editing Page SEO
+
+Open **Host → Page → Edit → SEO**. **Details** contains the internal page
+title, description and route. **Relations → Metadata** links templates that
+can be shared by several pages. **Advanced settings** shows the active
+template and its masks. When several links exist, the lowest `orderIndex`
+comes first. A value of `-1` comes before `0`. The relation ID breaks ties.
+
+1. Choose the content language. For a dynamic Page, enter a real URL path
+   matching the saved mask, such as `/en/blog/articles/example` for an existing
+   article. The preview uses public values from the requested record. Page
+   fields and cover links affect every URL served by the Page. Edit a single
+   article's title and subtitle in Blog when the mask reads those fields.
+2. Enter the search title and description. Check the source below each
+   field. A literal or a mask that reads another model can supply the final
+   text. A search engine can display a different snippet.
+3. In **Social sharing**, choose the text for Open Graph and X separately.
+   **Customize text** offers the template, the search text or a custom value
+   for each field. **Save Changes** saves the draft for all edited languages
+   together with visibility and the rest of the Page metadata.
+4. Save a new Page once before choosing its image. Use **Choose image** to
+   select an image from File Storage or upload a new public file. Uploading
+   stores the file in the library immediately. **Apply image** saves a
+   [Page–File link](../../relations/pages-to-file-storage-module-files/README.md)
+   with variant `cover` independently of the text draft. **Restore template
+   image** removes that link and keeps the file. If several cover links exist,
+   review them in **Relations → Files** before replacing the image.
+5. The same image supplies Open Graph and X for all languages of the Page.
+   Edit its localized alternative text on the File record. A social image
+   does not add a visible banner to the page body. Use the content widget
+   to display a banner.
+
+The JSON maps `metadata.seo.openGraph` and `metadata.seo.twitter` hold
+`title` and `description` by language. Omitting a language retains the
+template, `null` inherits the search value and a nonempty string overrides it.
+An empty string uses the template fallback. The Page stores no image URL
+or file ID in its JSON.
+
 ## SEO operations
 
 The Page server SDK owns these operations.
@@ -110,16 +148,15 @@ Pass `options: { cache: "no-store" }` for an uncached read; metadata drafts alwa
 bypass caching. `api.generate` is the compatibility adapter returning
 only Next.js metadata. Neither operation writes generated text to the database.
 
-The first linked Metadata wins, sorted by relation `orderIndex`, then
-relation ID. Fields from multiple linked records are not merged. For each title
-or description the fallback order is: linked Metadata mask/literal
-→ meaningful Page field → primary Metadata → environment default. A Page can
-set its title to `[host.pages.metadata.seo.title]` or its description to
-`[host.pages.metadata.seo.description]` to use that field's translation for the
-requested language. Entity
-metadata is read only when an explicit mask requests it; it does not override
-the Page's linked Metadata automatically. Pagination receives a page-number
-suffix. Hidden or draft Page returns 404.
+The first accessible linked Metadata wins. Fields from other linked records
+are ignored. The title and description each use the first available value
+from the linked template, the localized Page SEO field, the corresponding
+Page detail, the primary Metadata and the environment. The masks
+`[host.pages.metadata.seo.title]` and `[host.pages.metadata.seo.description]`
+explicitly read the current language's Page SEO fields. A valid mask such as
+`[blog.articles.title]` keeps precedence over the Page fields. Pagination
+adds a page number. Hidden and draft Pages return 404.
+
 For Pages with the public content requirement, SEO uses the same eligibility
 check as Sitemap and IndexNow. An ineligible localized URL emits noindex,
 has no language alternates, and omits WebPage structured data. Source failures
@@ -139,6 +176,12 @@ Metadata values. The Page service checks publication and resolves the draft
 without saving. Preview returns no-store/noindex, accepts accessible noindex
 Pages and rejects hidden/draft or missing Pages. The middleware excludes this
 read-only POST from mutation invalidation.
+
+The authenticated administrator endpoint `POST /api/host/pages/seo-preview/page`
+accepts a concrete `url` and a Page draft with its saved `id`, title,
+description, variant and metadata. The URL must belong to that Page. The
+private, uncached response includes the selected template, text sources and
+cover source. Public SEO and Metadata previews omit those source details.
 
 The Page client SDK exposes `previewSeo`; the Page server SDK exposes
 `resolveSeo`, `previewSeo` and the Next adapters above. Next adapters restore
@@ -247,7 +290,8 @@ for key setup and rotation.
 The first scan establishes a baseline without notifying search engines.
 Each comparison enumerates localized URLs using the Sitemap rules. The
 fingerprint covers the guest document's ordered blocks and the effective
-SEO title and description. It excludes shared navigation, the footer,
+SEO title, description, keywords, authors, Open Graph and X fields, including
+image metadata. It excludes shared navigation, the footer,
 agent instructions and generation timestamps. A guest price or link
 change can affect several pages. An incomplete read preserves the previous
 fingerprint. A route removed from the inventory receives no automatic

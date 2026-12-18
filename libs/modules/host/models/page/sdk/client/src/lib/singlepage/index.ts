@@ -17,6 +17,7 @@ import {
 } from "@sps/host/models/page/sdk/model";
 import {
   factory,
+  consistencyQueryKey,
   queryClient,
   subscription,
 } from "@sps/shared-frontend-client-api";
@@ -261,14 +262,27 @@ export const api = {
     }),
   previewSeo: (props: ISeoPreviewProps) =>
     useQuery<IPageSeoResult>({
-      queryKey: ["host.pages.seo-preview", props],
+      queryKey: props.page
+        ? [
+            ...consistencyQueryKey(
+              `${route}/seo-preview/page`,
+              undefined,
+              clientHost,
+            ),
+            props,
+          ]
+        : ["host.pages.seo-preview", props],
       enabled: false,
       gcTime: 0,
       retry: false,
       queryFn: async () => {
-        const response = await fetch(`${clientHost}${route}/seo-preview`, {
+        const path = props.page ? "seo-preview/page" : "seo-preview";
+        const headers = new Headers(props.page ? authorization.headers() : {});
+        headers.set("Content-Type", "application/json");
+        const response = await fetch(`${clientHost}${route}/${path}`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
+          credentials: "omit",
           body: JSON.stringify(props),
           cache: "no-store",
         });

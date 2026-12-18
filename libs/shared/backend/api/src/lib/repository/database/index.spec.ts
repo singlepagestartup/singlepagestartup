@@ -705,6 +705,7 @@ describe("Database", () => {
         finishedAt: "2026-05-20T00:00:00.000Z",
       });
 
+      expect(insertedRows[0]).not.toHaveProperty("id");
       expect(insertedRows[0].finishedAt).toBeInstanceOf(Date);
       expect(result.finishedAt).toBeInstanceOf(Date);
     });

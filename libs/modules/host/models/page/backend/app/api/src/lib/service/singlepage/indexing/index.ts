@@ -192,6 +192,10 @@ export class Service {
               blocks: content.blocks,
               title: seo.metadata.title,
               description: seo.metadata.description,
+              keywords: seo.metadata.keywords,
+              authors: seo.metadata.authors,
+              openGraph: seo.metadata.openGraph,
+              twitter: seo.metadata.twitter,
             }),
           ),
         )

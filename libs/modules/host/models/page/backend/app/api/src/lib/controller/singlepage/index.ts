@@ -57,6 +57,15 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         handler: (c) => new SeoPreview(this.service).execute(c),
       },
       {
+        method: "POST",
+        path: "/seo-preview/page",
+        middlewares: [
+          authenticatedAdmin,
+          new RequestBodyFitsLimitMiddleware({ maxBytes: 64 * 1024 }).init(),
+        ],
+        handler: (c) => new SeoPreview(this.service, true).execute(c),
+      },
+      {
         method: "GET",
         path: "/",
         handler: this.find,

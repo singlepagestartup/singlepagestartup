@@ -348,7 +348,11 @@ export function Indexing({ language }: ISettingsPageProps) {
   }
 
   return (
-    <Card className="min-w-0 space-y-4 p-5" data-testid="indexing-settings">
+    <Card
+      id="indexing"
+      className="min-w-0 space-y-4 p-5"
+      data-testid="indexing-settings"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-semibold">{text.title}</h2>
         <Button

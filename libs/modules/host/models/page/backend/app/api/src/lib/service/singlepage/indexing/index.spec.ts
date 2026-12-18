@@ -453,6 +453,34 @@ describe("Nightly public page changes", () => {
     expect(posts()).toEqual([[article]]);
   });
 
+  it("detects changes to the effective social descriptions and cover", async () => {
+    let image = "https://site.test/original.webp";
+    let twitterDescription = "Original";
+    const existingSeo = seo.getMockImplementation()!;
+    seo.mockImplementation(async (props) => ({
+      metadata: {
+        ...(await existingSeo(props)).metadata,
+        ...(props.url === "/ru/article" && {
+          openGraph: { images: [{ url: image }] },
+          twitter: { description: twitterDescription },
+        }),
+      },
+    }));
+    await service().scan();
+    expect(posts()).toEqual([]);
+    image = "https://site.test/new-cover.webp";
+    expect(await service().scan()).toMatchObject({
+      changed: 1,
+      pendingUrls: [article],
+    });
+    await send();
+    twitterDescription = "Revised social description";
+    expect(await service().scan()).toMatchObject({
+      changed: 1,
+      pendingUrls: [article],
+    });
+  });
+
   it.each([
     undefined,
     {

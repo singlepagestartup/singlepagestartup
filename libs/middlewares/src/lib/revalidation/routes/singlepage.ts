@@ -35,7 +35,7 @@ export const notRevalidatingRoutes: IRouteRule[] = [
     methods: ["POST"],
   },
   {
-    regexPath: /^\/api\/host\/pages\/(?:seo-preview|indexing)\/?$/,
+    regexPath: /^\/api\/host\/pages\/(?:seo-preview(?:\/page)?|indexing)\/?$/,
     methods: ["POST"],
   },
   {
