@@ -173,7 +173,7 @@ read each Page's noindex response. It has no application URL exclusions or
 universal query-parameter cleanup policy. Host serializes the candidates supplied
 by Page API without applying another URL-prefix filter.
 
-## Manual IndexNow notifications
+## IndexNow notifications
 
 The Admin V2 settings screen calls the Page client SDK. The Page controller
 requires an active administrator for each `POST /api/host/pages/indexing`.
@@ -194,9 +194,24 @@ The Startup service inherits the Singlepage operations below.
   the remaining addresses. The result separates skipped URLs from attempted
   submissions and carries the provider status when available.
 
-The operation modifies no Page data and creates no submission history.
-Neither saving a record nor running seed sends notifications. For setup,
-rotation and operator checks see the [deployment guide](../../../../../tools/deployer/README.md#indexnow-in-host-settings).
+Saving a record in the admin does not trigger a submission. With
+`INDEXNOW_AFTER_SEED=true`, production seed compares old and persisted values
+for static Host Pages, Blog articles and directly linked Website Builder text
+widgets. It ignores timestamp and admin label changes. It expands article
+masks with one `[blog.articles.slug]` or `[blog.articles.id]` segment using
+the seeded Pages and configured locales. For other models, multi-parameter
+routes or indirect layout changes, use the manual picker. This flow does
+not report removed URLs.
+
+Seed runs before the API listens. A KV set scoped to the origin, release
+and key holds the candidates for up to 30 minutes. The running API checks
+for work every 30 seconds. Only the matching Host release can confirm the
+key. The API then regenerates the eligible URLs and claims batches atomically
+before running the same document checks as the manual action. This favors
+avoiding duplicate requests over automatic recovery after a worker crash.
+On a failed POST the worker pauses for five minutes before taking more work.
+The API keeps no submission history. See the [deployment guide](../../../../../tools/deployer/README.md#indexnow-in-host-settings)
+for configuration, key rotation and recovery.
 
 ## Public document content
 

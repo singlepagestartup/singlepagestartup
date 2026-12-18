@@ -12,7 +12,7 @@ current_phase: complete
 
 ## Purpose
 
-Выпустить файл подтверждения и ручную отправку из настроек в общей ветке с #299 и #504.
+Выпустить файл подтверждения, ручную отправку из настроек и опциональный запуск после seed в общей ветке с #299 и #504.
 
 ## Phase Status
 
@@ -37,6 +37,7 @@ current_phase: complete
 
 - [Согласованный план](../../plans/singlepagestartup/ISSUE-507.md) ограничивает первую версию ручным запуском, проверкой DNS и текущим ответом IndexNow.
 - [Комментарий к плану](https://github.com/singlepagestartup/singlepagestartup/issues/507#issuecomment-7848311354).
+- [Дополнение к плану](https://github.com/singlepagestartup/singlepagestartup/issues/507#issuecomment-7849599351) по запросу владельца вводит запуск после seed. Для этого владелец включает `INDEXNOW_AFTER_SEED` в production.
 
 ### Implement
 
@@ -56,6 +57,10 @@ current_phase: complete
 - **Fix**: Локальный API и тестовые данные запущены с Bun 1.4.4 из зависимостей проекта.
 - **Preventive Action**: При ручном запуске проверить версию исполняемого файла.
 - **References**: `package.json`, `apps/api/server.ts`.
+
+### Redis при запуске seed
+
+При первом тесте в отдельном процессе запись в Redis началась до готовности соединения. Явный вызов `connect()` теперь ждёт события `ready` в пределах `KV_CONNECT_TIMEOUT_MS`. Повторный запуск в двух процессах подтвердил передачу адресов между seed и API.
 
 ## Reusable Learnings
 

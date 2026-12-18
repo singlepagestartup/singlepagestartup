@@ -189,7 +189,7 @@ The public key proves that you control the site. SPS needs no webmaster API
 credentials or paid subscription. Use **one** sender for the same changes to
 avoid duplicate notifications.
 
-1. For manual submissions from SPS, generate a key once with
+1. To send from SPS, generate a key once with
    `openssl rand -hex 16`. If you already use [Ahrefs Site Audit](https://ahrefs.com/index-now),
    open **Site Audit settings → Crawl settings → IndexNow**, generate or copy
    the key and use that value instead. Enter the key without the `.txt` suffix.
@@ -223,7 +223,39 @@ curl -fsS "$url" | cmp - <(printf '%s' "$INDEXNOW_KEY")
 6. HTTP 200 means IndexNow accepted the request. HTTP 202 means it received
    the request and is checking the key. Neither response guarantees indexing.
    For 429 wait before trying again. If there was no response, delivery is
-   uncertain. SPS shows the current response only and never retries on its own.
+   uncertain. SPS shows the current response and does not replay the POST.
+
+### Notify IndexNow after production seed
+
+Set these values in `tools/deployer/.env`, sync production and redeploy both
+services as in step 3. Replace the example with the key generated in step 1.
+
+```dotenv
+INDEXNOW_KEY=replace-with-your-key
+INDEXNOW_AFTER_SEED=true
+```
+
+Leave `INDEXNOW_AFTER_SEED` empty or set it to `false` to keep only the
+manual button. Disable any other automatic sender for the same changes.
+The standard image sets `NEXT_DEPLOYMENT_ID` to the Git commit. Custom images
+must supply the same unique release ID to Host and API and share the KV store
+between seed and API. Without the release ID automatic submission stays off.
+
+After seed, look for `indexnow.seed.queued` in the API logs. The API waits for
+the public key response to carry the matching `X-SPS-Deployment` header.
+Check the header with the HEAD command in step 4. A mismatch emits
+`indexnow.seed.waiting-for-host`. The pending set expires after 30 minutes.
+`indexnow.seed.request` records the host, attempted and skipped counts and
+HTTP status. Status 0 means no response. A batch that fails or times out
+requires manual review. If the queue expires or Redis is unavailable, use
+the manual button once the public article is current.
+
+SPS sends one JSON request per batch to `https://api.indexnow.org/indexnow`.
+It contains the host, public key, key file URL and up to ten changed page URLs.
+[Participating search engines](https://www.indexnow.org/faq) include Bing and
+Yandex. Google discovers ordinary articles through links and the sitemap.
+The key file is generated on request and does not need registration. Neither
+mode uploads or rewrites `sitemap.xml`.
 
 To rotate or disable the key, replace or clear the setting, sync and redeploy
 both services. Verify that the previous URL no longer returns the old key.

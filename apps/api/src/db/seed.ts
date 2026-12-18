@@ -9,6 +9,7 @@ import { app as broadcastApp } from "@sps/broadcast/backend/app/api";
 import { app as crmApp } from "@sps/crm/backend/app/api";
 import { app as ecommerceApp } from "@sps/ecommerce/backend/app/api";
 import { app as fileStorageApp } from "@sps/file-storage/backend/app/api";
+import { createService as createPageService } from "@sps/host/models/page/backend/app/api/src/lib/bootstrap";
 import { app as hostApp } from "@sps/host/backend/app/api";
 import { app as knowledgeApp } from "@sps/knowledge/backend/app/api";
 import { app as notificationApp } from "@sps/notification/backend/app/api";
@@ -373,6 +374,14 @@ import {
       await clearHttpResponseCache();
     } catch {
       logger.warn({ event: "api.seed.http-cache.clear-failed" });
+    }
+  }
+
+  if (process.env.INDEXNOW_AFTER_SEED === "true") {
+    try {
+      await createPageService().indexing.afterSeed(seeds);
+    } catch {
+      logger.warn({ event: "indexnow.seed.queue-failed" });
     }
   }
 

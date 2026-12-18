@@ -27,6 +27,7 @@ const verification = {
   BING_WEBMASTER_CNAME_TARGET: "verify.bing.com",
   YANDEX_WEBMASTER_TXT_NAME: "www.example.test",
   YANDEX_WEBMASTER_TXT_VALUE: "yandex-verification: 123abc",
+  INDEXNOW_AFTER_SEED: "true",
 };
 
 function entries(script, group) {
@@ -702,6 +703,7 @@ test("IndexNow rejects invalid settings before sync and never falls back to the 
       },
     );
   };
+  assert.notEqual(check("live-123456\nINDEXNOW_AFTER_SEED=on").status, 0);
   for (const key of ["a".repeat(8), "A-0" + "b".repeat(125), ""]) {
     assert.equal(check(key).stdout, "true/" + key);
     assert.equal(check(key, "PREVIEW").stdout, "false/");
@@ -769,7 +771,7 @@ test(
     );
     writeFileSync(
       path.join(directory, ".env"),
-      "INDEXNOW_KEY=live-123456\nPREVIEW_INDEXNOW_KEY=test-654321\n",
+      "INDEXNOW_KEY=live-123456\nPREVIEW_INDEXNOW_KEY=test-654321\nINDEXNOW_AFTER_SEED=true\n",
     );
     for (const [branch, key, enabled] of [
       ["ansible-up", "live-123456", "true"],
@@ -783,7 +785,7 @@ test(
             '. "$1/get_env.sh"',
             '. "$1/ansible_vars.sh"',
             "load_indexnow_key ./up.sh",
-            "ansible_with_vars ./indexnow.yaml --localhost INDEXNOW_KEY INDEXNOW_ENABLED",
+            "ansible_with_vars ./indexnow.yaml --localhost INDEXNOW_KEY INDEXNOW_ENABLED INDEXNOW_AFTER_SEED",
           ].join(" && "),
           "fixture",
           deployer,
@@ -805,8 +807,11 @@ test(
       assert.ok(api.includes("INDEXNOW_KEY=" + key));
       assert.ok(api.includes("INDEXNOW_ENABLED=" + enabled));
       assert.ok(!host.some((line) => line.startsWith("INDEXNOW_ENABLED=")));
+      assert.ok(api.includes("INDEXNOW_AFTER_SEED=" + enabled));
+      assert.ok(!host.some((line) => line.startsWith("INDEXNOW_AFTER_SEED=")));
       for (const [name, value] of Object.entries(verification))
-        assert.ok(api.includes(name + "=" + value));
+        if (name !== "INDEXNOW_AFTER_SEED")
+          assert.ok(api.includes(name + "=" + value));
     }
   },
 );

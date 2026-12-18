@@ -438,8 +438,11 @@ describe("public Markdown at the HTML pathname", () => {
 });
 
 describe("IndexNow verification before localization", () => {
+  const deployment = process.env.NEXT_DEPLOYMENT_ID;
   const original = process.env.INDEXNOW_KEY;
   afterEach(() => {
+    if (deployment === undefined) delete process.env.NEXT_DEPLOYMENT_ID;
+    else process.env.NEXT_DEPLOYMENT_ID = deployment;
     if (original === undefined) delete process.env.INDEXNOW_KEY;
     else process.env.INDEXNOW_KEY = original;
   });
@@ -454,6 +457,7 @@ describe("IndexNow verification before localization", () => {
     "serves only the current key %s for GET and HEAD",
     async (key) => {
       process.env.INDEXNOW_KEY = key;
+      process.env.NEXT_DEPLOYMENT_ID = "current-release";
       const path = "/" + key + ".txt";
       expect(unstable_doesMiddlewareMatch({ config, url: path })).toBe(true);
       for (const method of ["GET", "HEAD"]) {
@@ -464,6 +468,9 @@ describe("IndexNow verification before localization", () => {
         );
         expect(response.headers.get("cache-control")).toBe("no-store");
         expect(response.headers.has("location")).toBe(false);
+        expect(response.headers.get("x-sps-deployment")).toBe(
+          "current-release",
+        );
         expect(await response.text()).toBe(method === "GET" ? key : "");
       }
     },

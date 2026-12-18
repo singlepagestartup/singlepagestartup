@@ -3,6 +3,7 @@
  * when an admin checks the site or submits selected pages,
  * then only live canonical pages reach the IndexNow endpoint.
  */
+import type { ISeedResult } from "@sps/shared-backend-api";
 import { Service } from "./index";
 import { indexingRequestSchema } from "@sps/host/models/page/sdk/model";
 
@@ -21,10 +22,11 @@ const article = origin + "/ru/article";
 const alternate = origin + "/en/article";
 const urls = jest.fn();
 const fetcher = jest.fn();
+const queue = jest.fn();
 const originalFetch = global.fetch;
 const environment = process.env;
 const run = (action: Parameters<Service["execute"]>[0]) =>
-  new Service({ urls }).execute(action);
+  new Service({ urls, queue }).execute(action);
 const send = (urls = [article]) => run({ action: "submit", urls });
 const page = (url: string, variant = "default") => ({
   url,
@@ -35,6 +37,7 @@ let providerStatus: number;
 let html: (url: string) => Response;
 beforeEach(() => {
   process.env = { ...environment, INDEXNOW_KEY: key, INDEXNOW_ENABLED: "true" };
+  queue.mockReset();
   urls
     .mockReset()
     .mockResolvedValue([
@@ -222,4 +225,180 @@ it("rejects arbitrary options and empty or oversized batches", () => {
   ]) {
     expect(indexingRequestSchema.safeParse(data).success).toBe(false);
   }
+});
+
+describe("Production seed followed by a rolling deployment", () => {
+  const service = () => new Service({ urls, queue });
+  const persisted = (row: object, old?: object) => ({
+    new: row,
+    old,
+    dump: { id: "local" },
+  });
+  const mask = page("/news/[blog.articles.slug]");
+  const story = { id: "stored", slug: "first", title: { en: "News" } };
+  const seeds = (old?: object): ISeedResult[] => [
+    {
+      module: "host",
+      name: "page",
+      type: "model",
+      seeds: [
+        persisted(mask, mask),
+        persisted(page("/admin")),
+        persisted(page("/private/[blog.articles.slug]", "noindex")),
+        persisted(page("/edit/[social.profiles.id]/[blog.articles.id]")),
+        persisted(page("/hidden", "hidden")),
+      ],
+    },
+    {
+      module: "blog",
+      name: "article",
+      type: "model",
+      seeds: [
+        persisted(story, old),
+        persisted({ slug: "draft", variant: "draft" }),
+      ],
+    },
+  ];
+  const live = (version: string, value = key) =>
+    fetcher.mockResolvedValueOnce(
+      new Response(value, { headers: { "x-sps-deployment": version } }),
+    );
+  const posts = () =>
+    fetcher.mock.calls
+      .filter(([url]) => url === target)
+      .map(([, request]) => JSON.parse(request.body));
+  const pending = new Set<string>();
+  const store = {
+    add: async (entries: string[]) =>
+      entries.forEach((url) => pending.add(url)),
+    pending: async () => !!pending.size,
+    take: async () => {
+      const batch = [...pending].slice(0, 10);
+      batch.forEach((url) => pending.delete(url));
+      return batch;
+    },
+  };
+  beforeEach(() => {
+    process.env.INDEXNOW_AFTER_SEED = "true";
+    process.env.NEXT_DEPLOYMENT_ID = "new";
+    pending.clear();
+    queue.mockReturnValue(store);
+    urls.mockResolvedValue([page("/news/first"), page("/unchanged")]);
+  });
+
+  it.each([
+    ["INDEXNOW_ENABLED", "false"],
+    ["INDEXNOW_AFTER_SEED", ""],
+    ["INDEXNOW_AFTER_SEED", "false"],
+    ["NEXT_DEPLOYMENT_ID", ""],
+    ["INDEXNOW_KEY", ""],
+    ["INDEXNOW_KEY", "bad/key"],
+  ])("does no work with %s=%s", async (name, value) => {
+    process.env[name] = value;
+    await service().afterSeed(seeds());
+    await service().submitSeeded();
+    expect(queue).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("waits for the right release and key, then notifies only the new article in both locales once", async () => {
+    await service().afterSeed(seeds());
+    expect(fetcher).not.toHaveBeenCalled();
+    for (const [version, value] of [
+      ["old", key],
+      ["new", "wrong-key"],
+    ]) {
+      live(version, value);
+      expect(await service().submitSeeded()).toBe("waiting");
+    }
+    expect(urls).not.toHaveBeenCalled();
+    live("new");
+    await service().submitSeeded();
+    await service().afterSeed(
+      seeds({ ...story, adminTitle: "Old", updatedAt: "yesterday" }),
+    );
+    await service().submitSeeded();
+    expect(posts()).toEqual([
+      {
+        host: "site.test",
+        key,
+        keyLocation: origin + "/" + key + ".txt",
+        urlList: [origin + "/en/news/first", origin + "/ru/news/first"],
+      },
+    ]);
+    expect(pending.size).toBe(0);
+  });
+
+  it("detects changed linked text after seed remaps IDs and skips a translation that is noindex", async () => {
+    const link = {
+      articleId: story.id,
+      websiteBuilderModuleWidgetId: "stored-widget",
+    };
+    const widget = {
+      id: link.websiteBuilderModuleWidgetId,
+      description: { ru: "Обновление" },
+    };
+    await service().afterSeed([
+      ...seeds(story),
+      {
+        module: "blog",
+        type: "relation",
+        name: "articles-to-website-builder-module-widgets",
+        seeds: [persisted(link, link)],
+      },
+      {
+        module: "website-builder",
+        name: "widget",
+        type: "model",
+        seeds: [persisted(widget, { ...widget, description: {} })],
+      },
+    ]);
+    live("new");
+    const render = html;
+    html = (url) => {
+      const response = render(url);
+      if (url.includes("/en/")) response.headers.set("X-Robots-Tag", "noindex");
+      return response;
+    };
+    await service().submitSeeded();
+    expect(posts().map((body) => body.urlList)).toEqual([
+      [origin + "/ru/news/first"],
+    ]);
+  });
+
+  it("keeps changes during a route lookup failure and excludes unpublished pages and injected URLs", async () => {
+    await service().afterSeed(seeds({ ...story, title: { en: "Old" } }));
+    pending.add("https://other.test/ru/news/first");
+    live("new");
+    urls.mockRejectedValueOnce(new Error("not ready"));
+    await expect(service().submitSeeded()).rejects.toThrow("not ready");
+    expect(pending.size).toBe(3);
+    live("new");
+    urls.mockResolvedValueOnce([]);
+    await service().submitSeeded();
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual(
+      Array(2).fill(origin + "/" + key + ".txt"),
+    );
+  });
+
+  it("bounds each batch and stops on a rate limit without replaying the POST", async () => {
+    const pages = Array.from({ length: 6 }, (_, index) =>
+      page("/new-" + index),
+    );
+    urls.mockResolvedValue(pages);
+    await service().afterSeed([
+      {
+        module: "host",
+        name: "page",
+        type: "model",
+        seeds: pages.map((item) => persisted(item)),
+      },
+    ]);
+    providerStatus = 429;
+    live("new");
+    expect(await service().submitSeeded()).toBe("failed");
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0].urlList).toHaveLength(10);
+    expect(pending.size).toBe(2);
+  });
 });

@@ -90,6 +90,9 @@ export async function proxy(request: NextRequest) {
         "Content-Type": "text/plain; charset=utf-8",
         "Cache-Control": "no-store",
         "X-Robots-Tag": "noindex",
+        ...(process.env.NEXT_DEPLOYMENT_ID && {
+          "X-SPS-Deployment": process.env.NEXT_DEPLOYMENT_ID,
+        }),
       },
     });
   }

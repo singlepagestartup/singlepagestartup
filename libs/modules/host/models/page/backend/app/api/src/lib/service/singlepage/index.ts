@@ -72,7 +72,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   get indexing() {
-    return new IndexingService({ urls: () => this.urls() });
+    return new IndexingService({
+      urls: () => this.urls(),
+      queue: (scope) => (this.repository as Repository).indexing(scope),
+    });
   }
 
   get search() {
