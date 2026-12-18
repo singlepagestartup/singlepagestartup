@@ -59,7 +59,7 @@ async function freePort(port: number) {
   });
 }
 
-export async function startDepositServers() {
+export async function startBrowserServers() {
   if (
     !["localhost", "127.0.0.1"].includes(process.env.DATABASE_HOST ?? "") ||
     !process.env.RBAC_SECRET_KEY
@@ -75,7 +75,8 @@ export async function startDepositServers() {
     ...process.env,
     NODE_ENV: "development",
     NEXT_TELEMETRY_DISABLED: "1",
-    SPS_HOST_DIST_DIR: ".next/wallet-deposit",
+    SPS_HOST_DIST_DIR: ".next/browser-tests",
+    API_CORS_ALLOWED_ORIGINS: host,
     NEXT_PUBLIC_HOST_SERVICE_URL: host,
     HOST_SERVICE_URL: host,
     HOST_SERVICE_REVALIDATION_SECRET: randomUUID(),

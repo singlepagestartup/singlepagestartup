@@ -17,23 +17,9 @@
  */
 import { test, expect } from "bun:test";
 import { randomInt, randomUUID } from "node:crypto";
-import { createRequire } from "node:module";
+import { choose, launchBrowser, newContext } from "./browser-chromium.mjs";
 import { createDepositFixture } from "./wallet-deposit-fixture";
-import { startDepositServers } from "./wallet-deposit-servers";
-
-const { chromium } = createRequire(
-  process.env.SPS_PLAYWRIGHT_DIR + "/package.json",
-)("playwright");
-
-async function choose(page, scope, label, value) {
-  const field = scope.getByRole("combobox", { name: label, exact: true });
-  await field.waitFor();
-  if (await field.isEnabled()) {
-    await field.click();
-    await page.getByRole("option", { name: value, exact: true }).click();
-  }
-  await field.getByText(value, { exact: true }).waitFor();
-}
+import { startBrowserServers } from "./browser-servers";
 
 async function balance(page) {
   const line = page
@@ -87,14 +73,12 @@ async function checkLetter(
 }
 
 test("Dummy зачисляет точную сумму и отправляет администратору письмо по созданному заказу", async () => {
-  const { host, api, messages, stop } = await startDepositServers();
+  const { host, api, messages, stop } = await startBrowserServers();
   let fixture, browser, page;
   try {
     fixture = await createDepositFixture();
-    browser = await chromium.launch({
-      headless: process.env.SPS_HEADED !== "1",
-    });
-    const context = await browser.newContext({ locale: "ru-RU" });
+    browser = await launchBrowser();
+    const context = await newContext(browser, { host, api });
     await context.addCookies([
       { name: "rbac.subject.jwt", value: fixture.buyerJwt, url: host },
     ]);
@@ -102,12 +86,6 @@ test("Dummy зачисляет точную сумму и отправляет �
     page.setDefaultTimeout(60000);
     const visit = (url) =>
       page.goto(url, { waitUntil: "domcontentloaded", timeout: 120000 });
-    await page.route("**/*", (route) => {
-      const target = new URL(route.request().url());
-      return [host, api].includes(target.origin)
-        ? route.continue()
-        : route.abort();
-    });
     const cents =
       randomInt(100, 300) * 100 + randomInt(1, 10) * 10 + randomInt(1, 10);
     const rub = (cents / 100).toFixed(2);

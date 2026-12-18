@@ -118,4 +118,6 @@ tools/deployer
 # Development-only browser test, SES receiver and disposable accounts
 .artifacts/
 tools/testing/wallet-deposit*
+tools/testing/browser*
+tools/testing/authentication/
 apps/host/app/api/email-generator/index.html/*.spec.tsx

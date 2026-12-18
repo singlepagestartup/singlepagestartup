@@ -672,7 +672,7 @@ the [store offer pricing guide](libs/modules/ecommerce/relations/stores-to-produ
 
 ## Testing Convention (BDD Required)
 
-All test files in SPS follow a BDD-oriented format (`unit`, `integration`).
+All tests in SPS follow a BDD format, including browser scenarios.
 
 Write the expected user outcome before choosing the implementation. Extend
 an existing journey where possible. Keep a second test when it detects a
@@ -682,12 +682,33 @@ Do not assert on source text, import spelling, class names in files or mock
 SQL strings. Verify the returned data, persisted effects or rendered result.
 Reading fixtures and checking exported data formats remain useful.
 
+### Propose browser scenarios before Code Review
+
+When a feature changes what a user can do, propose browser BDD scenarios in
+the conversation before handing the PR over for Code Review. For each case,
+name the visitor and starting state, the actions they take in the UI and the
+result they can see. For access rules, include a second visitor and check
+what the server returns to each browser. A hidden button alone cannot prove
+that a record is private.
+
+Identify the cases already covered, the ones to add and any gaps that need
+a decision. This proposal does not add an approval step. Run requested
+scenarios and report the results, including any that could not run.
+
 ### Cross-module journeys
 
 Start from a running installation with a registered administrator. Use the
 [API scenarios](apps/api/specs/scenario/singlepagestartup) for persisted
 effects. Pair them with browser checks for rendered content and session changes.
 A passing API assertion alone does not establish that the visitor saw a widget.
+
+#### Sign-in and order access in Chromium (local development only)
+
+Run `npm run test:browser:authentication` with the connected development
+database, Redis and SPS demo data. The [four browser scenarios](tools/testing/authentication/README.md)
+cover guest cart continuity, order privacy, duplicate email registration and
+password recovery. They share ports 3100 and 4100 with the wallet test.
+Run the two commands separately. Set `SPS_HEADED=1` to watch Chromium.
 
 #### Wallet deposit in Chromium (local development only)
 

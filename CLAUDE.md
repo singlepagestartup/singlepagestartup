@@ -174,6 +174,8 @@ Before committing, review the staged changes and run the affected tests.
 Before opening or updating a PR, review the complete branch against its base
 and verify the final revision. Follow the [review and verification steps](.agents/workflows/engineering/review_pr.md#before-a-commit-and-before-a-pull-request)
 and the [BDD testing convention](README.md#testing-convention-bdd-required).
+Before handing a feature PR to Code Review, [propose browser BDD scenarios
+in the conversation](README.md#propose-browser-scenarios-before-code-review).
 Keep Startup extension points. Test observable outcomes and remove redundant
 checks of the same behavior, including assertions about source code text.
 
