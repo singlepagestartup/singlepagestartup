@@ -7,7 +7,7 @@
  *
  * Given: browser storage, JWT parsing, and cookie writes are controlled by test doubles.
  * When: authentication tokens are persisted after init or refresh.
- * Then: refresh token is stored in localStorage and JWT cookie receives an expiration derived from token exp.
+ * Then: only the public selector is stored and access expires with its JWT.
  */
 
 const cookiesSetMock = jest.fn();
@@ -35,7 +35,7 @@ import {
   AUTHENTICATION_STORAGE_EVENT,
   clearAuthenticationTokens,
   clearRejectedAccessToken,
-  clearRejectedRefreshToken,
+  removeLegacyAuthenticationStorage,
   persistAuthenticationTokens,
   readAuthenticationTokens,
 } from "./persist-authentication-tokens";
@@ -53,6 +53,7 @@ describe("Given: authentication tokens persistence", () => {
 
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     cookiesSetMock.mockReset();
     cookiesGetMock.mockReset();
     cookiesRemoveMock.mockReset();
@@ -60,42 +61,45 @@ describe("Given: authentication tokens persistence", () => {
     dispatchEventMock.mockReset();
   });
 
-  it("drops the rejected access token and keeps the refresh token for one recovery attempt", () => {
+  it("drops the rejected access token and keeps the session selector for one recovery attempt", () => {
     cookiesGetMock.mockReturnValue("old-access");
-    localStorage.setItem("rbac.subject.refresh", "old-refresh");
+    localStorage.setItem("rbac.subject.session", "old-selector");
     clearRejectedAccessToken("Bearer old-access");
     expect(cookiesRemoveMock).toHaveBeenCalledWith("rbac.subject.jwt", {
       path: "/",
     });
-    expect(localStorage.getItem("rbac.subject.refresh")).toBe("old-refresh");
+    expect(readAuthenticationTokens().sessionId).toBe("old-selector");
     expect(dispatchEventMock).toHaveBeenCalledTimes(1);
   });
 
   it("ignores a late rejection after a new sign-in", () => {
     cookiesGetMock.mockReturnValue("new-access");
-    localStorage.setItem("rbac.subject.refresh", "new-refresh");
+    localStorage.setItem("rbac.subject.session", "new-selector");
     clearRejectedAccessToken("Bearer old-access");
-    clearRejectedRefreshToken("old-refresh");
-    expect(localStorage.getItem("rbac.subject.refresh")).toBe("new-refresh");
+    clearAuthenticationTokens({ revision: "old-selector" });
+    expect(readAuthenticationTokens().sessionId).toBe("new-selector");
     expect(cookiesRemoveMock).not.toHaveBeenCalled();
     expect(dispatchEventMock).not.toHaveBeenCalled();
   });
 
-  it("finishes recovery when the current refresh token is also rejected", () => {
-    localStorage.setItem("rbac.subject.refresh", "old-refresh");
-    clearRejectedRefreshToken("old-refresh");
-    expect(localStorage.getItem("rbac.subject.refresh")).toBeNull();
+  it("finishes recovery when the current session selector is also rejected", () => {
+    localStorage.setItem("rbac.subject.session", "old-selector");
+    clearAuthenticationTokens({ revision: "old-selector" });
+    expect(readAuthenticationTokens().sessionId).toBeUndefined();
     expect(dispatchEventMock).toHaveBeenCalledTimes(1);
   });
 
   it("does not apply an earlier background response after sign-in", () => {
     const previous = readAuthenticationTokens();
-    persistAuthenticationTokens({ jwt: "new-access", refresh: "new-refresh" });
+    persistAuthenticationTokens({
+      jwt: "new-access",
+      sessionId: "new-selector",
+    });
     persistAuthenticationTokens(
-      { jwt: "old-access", refresh: "old-refresh" },
+      { jwt: "old-access", sessionId: "old-selector" },
       previous,
     );
-    expect(localStorage.getItem("rbac.subject.refresh")).toBe("new-refresh");
+    expect(readAuthenticationTokens().sessionId).toBe("new-selector");
     expect(cookiesSetMock).toHaveBeenCalledTimes(1);
   });
 
@@ -106,10 +110,10 @@ describe("Given: authentication tokens persistence", () => {
 
     persistAuthenticationTokens({
       jwt: "valid.jwt.token",
-      refresh: "refresh-token",
+      sessionId: "public-selector",
     });
 
-    expect(localStorage.getItem("rbac.subject.refresh")).toBe("refresh-token");
+    expect(readAuthenticationTokens().sessionId).toBe("public-selector");
     expect(cookiesSetMock).toHaveBeenCalledWith(
       "rbac.subject.jwt",
       "valid.jwt.token",
@@ -133,10 +137,10 @@ describe("Given: authentication tokens persistence", () => {
 
     persistAuthenticationTokens({
       jwt: "broken.jwt.token",
-      refresh: "refresh-token",
+      sessionId: "public-selector",
     });
 
-    expect(localStorage.getItem("rbac.subject.refresh")).toBe("refresh-token");
+    expect(readAuthenticationTokens().sessionId).toBe("public-selector");
     expect(cookiesSetMock).toHaveBeenCalledWith(
       "rbac.subject.jwt",
       "broken.jwt.token",
@@ -148,12 +152,12 @@ describe("Given: authentication tokens persistence", () => {
     expect(cookiesSetMock.mock.calls[0]?.[2]).not.toHaveProperty("expires");
   });
 
-  it("When: auth state is cleared Then: cookie and refresh token are removed and event is emitted", () => {
-    localStorage.setItem("rbac.subject.refresh", "refresh-token");
+  it("When: auth state is cleared Then: cookie and session selector are removed and event is emitted", () => {
+    localStorage.setItem("rbac.subject.session", "public-selector");
 
     clearAuthenticationTokens();
 
-    expect(localStorage.getItem("rbac.subject.refresh")).toBeNull();
+    expect(readAuthenticationTokens().sessionId).toBeUndefined();
     expect(cookiesRemoveMock).toHaveBeenCalledWith("rbac.subject.jwt", {
       path: "/",
     });
@@ -163,5 +167,36 @@ describe("Given: authentication tokens persistence", () => {
         type: AUTHENTICATION_STORAGE_EVENT,
       }),
     );
+  });
+
+  it("removes old diagnostic copies without touching unrelated data or access", () => {
+    localStorage.setItem("rbac.subject.refresh", "legacy");
+    sessionStorage.setItem(
+      "global-actions-store",
+      JSON.stringify({ result: { jwt: "access", refresh: "legacy" } }),
+    );
+    sessionStorage.setItem("unrelated", "keep");
+    removeLegacyAuthenticationStorage();
+    expect(localStorage.getItem("rbac.subject.refresh")).toBeNull();
+    expect(sessionStorage.getItem("global-actions-store")).toBeNull();
+    expect(sessionStorage.getItem("unrelated")).toBe("keep");
+    expect(cookiesRemoveMock).not.toHaveBeenCalled();
+  });
+
+  it("retains diagnostic metadata without a credential", () => {
+    sessionStorage.setItem("global-actions-store", '{"name":"refresh"}');
+    removeLegacyAuthenticationStorage();
+    expect(sessionStorage.getItem("global-actions-store")).toBe(
+      '{"name":"refresh"}',
+    );
+  });
+
+  it("drops a delayed success even when logout leaves an empty state", () => {
+    const initial = readAuthenticationTokens();
+    clearAuthenticationTokens();
+    expect(
+      persistAuthenticationTokens({ jwt: "stale", sessionId: "old" }, initial),
+    ).toBe(false);
+    expect(cookiesSetMock).not.toHaveBeenCalled();
   });
 });

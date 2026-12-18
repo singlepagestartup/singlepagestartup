@@ -1,3 +1,9 @@
+import {
+  sessionRequest,
+  sessionResult,
+  type IBrowserSession,
+  type IBrowserResult,
+} from "../session";
 import { serverHost, route } from "@sps/rbac/models/subject/sdk/model";
 import {
   type NextRequestOptions,
@@ -47,7 +53,7 @@ export interface ICodeResult {
 }
 
 async function post<TResult>(
-  props: IProps | ICodeProps,
+  props: (IProps | ICodeProps) & Partial<IBrowserSession>,
   suffix: "" | "/code",
 ): Promise<TResult> {
   const { params, data, options, host = serverHost } = props;
@@ -63,7 +69,7 @@ async function post<TResult>(
   };
   const response = await fetch(
     `${host}${route}/authentication/email-and-password/registration${suffix}?${QueryString.stringify(params, { encodeValuesOnly: true })}`,
-    request,
+    sessionRequest(props, request),
   );
 
   try {
@@ -83,8 +89,14 @@ async function post<TResult>(
   }
 }
 
-export function action(props: IProps): Promise<IResult> {
-  return post(props, "");
+export function action(
+  props: IProps & IBrowserSession,
+): Promise<IBrowserResult>;
+export function action(props: IProps): Promise<IResult>;
+export async function action(
+  props: IProps & Partial<IBrowserSession>,
+): Promise<IBrowserResult> {
+  return sessionResult(props, await post<IResult>(props, ""));
 }
 
 export function requestCode(props: ICodeProps): Promise<ICodeResult> {

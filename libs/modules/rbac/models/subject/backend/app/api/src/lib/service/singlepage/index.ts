@@ -691,7 +691,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   async refresh(props: IRefreshExecuteProps) {
     return new Refresh({
-      repository: this.repository,
+      findById: ({ id }) => this.findById({ id }),
       recordActivity: (recordActivityProps) =>
         this.recordActivity(recordActivityProps),
     }).execute(props);

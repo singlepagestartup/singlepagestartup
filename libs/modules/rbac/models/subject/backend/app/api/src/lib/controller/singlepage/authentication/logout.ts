@@ -1,3 +1,4 @@
+import { browserSession, removeRefreshCookie } from "./session";
 import { RBAC_REVOKED_SUBJECT_CONTEXT_KEY } from "@sps/shared-utils";
 import { Context } from "hono";
 import { Service } from "../../../service";
@@ -14,6 +15,7 @@ export class Handler {
 
   async execute(c: Context, next: any): Promise<Response> {
     try {
+      const session = browserSession(c);
       const { subject } = await this.service.logout({
         token: authorization(c),
       });
@@ -22,9 +24,11 @@ export class Handler {
         c.set(RBAC_REVOKED_SUBJECT_CONTEXT_KEY, subject.id);
       }
 
-      // The API writes no session cookie and reads none. A browser can still
-      // hold an API-origin copy written by an earlier release; this removes it.
-      deleteCookie(c, "rbac.subject.jwt");
+      if (session) {
+        removeRefreshCookie(c, session);
+      } else {
+        deleteCookie(c, "rbac.subject.jwt");
+      }
 
       return c.json({
         data: {

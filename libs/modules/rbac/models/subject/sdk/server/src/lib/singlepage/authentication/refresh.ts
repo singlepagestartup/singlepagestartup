@@ -1,3 +1,9 @@
+import {
+  sessionRequest,
+  sessionResult,
+  type IBrowserSession,
+  type IBrowserResult,
+} from "./session";
 import { serverHost, route } from "@sps/rbac/models/subject/sdk/model";
 import {
   NextRequestOptions,
@@ -7,13 +13,16 @@ import {
 } from "@sps/shared-utils";
 import QueryString from "qs";
 
-export interface IProps {
+interface ITransportProps {
   host?: string;
   onUnauthorized?: () => void;
   params?: {
     [key: string]: any;
   };
   options?: Partial<NextRequestOptions>;
+}
+
+export interface IProps extends ITransportProps {
   data: {
     refresh: string;
   };
@@ -24,10 +33,19 @@ export type IResult = {
   refresh: string;
 };
 
-export async function action(props: IProps): Promise<IResult> {
-  const { params, data, options, host = serverHost } = props;
+export function action(
+  props: ITransportProps & IBrowserSession,
+): Promise<IBrowserResult>;
+export function action(props: IProps): Promise<IResult>;
+export async function action(
+  props: (IProps | ITransportProps) & Partial<IBrowserSession>,
+): Promise<IBrowserResult> {
+  const { params, options, host = serverHost } = props;
 
-  const formData = prepareFormDataToSend({ data });
+  const formData =
+    "data" in props && !props.browserSession
+      ? prepareFormDataToSend({ data: props.data })
+      : undefined;
 
   const stringifiedQuery = QueryString.stringify(params, {
     encodeValuesOnly: true,
@@ -45,7 +63,7 @@ export async function action(props: IProps): Promise<IResult> {
 
   const res = await fetch(
     `${host}${route}/authentication/refresh?${stringifiedQuery}`,
-    requestOptions,
+    sessionRequest(props, requestOptions),
   );
 
   const json = await responsePipe<{ data: IResult }>({
@@ -55,5 +73,5 @@ export async function action(props: IProps): Promise<IResult> {
 
   const transformedData = transformResponseItem<IResult>(json);
 
-  return transformedData;
+  return sessionResult(props, transformedData);
 }

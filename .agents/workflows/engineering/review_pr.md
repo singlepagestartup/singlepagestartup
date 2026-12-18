@@ -18,6 +18,8 @@ comments, Project transitions, approval, or merge.
 2. **Before opening a PR or pushing an update**, review the entire branch
    against its actual target, including earlier commits. Verify the proposed
    head with the affected suites and business scenarios. Build affected apps.
+   Before handing a feature PR to Code Review, [propose browser scenarios in
+   the conversation](../../../README.md#propose-browser-scenarios-before-code-review).
    When repository data, access rules or seed behavior changed, check the
    standard dump for unexpected rows, secrets and installation-specific grants.
    A dry run of a migration alone cannot verify the dump.

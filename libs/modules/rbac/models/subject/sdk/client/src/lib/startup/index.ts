@@ -11,6 +11,7 @@ export {
   clearAuthenticationTokens,
   persistAuthenticationTokens,
   readAuthenticationTokens,
+  removeLegacyAuthenticationStorage,
   privateMediaPath,
   queryClient,
   type TPrivateMediaTarget,

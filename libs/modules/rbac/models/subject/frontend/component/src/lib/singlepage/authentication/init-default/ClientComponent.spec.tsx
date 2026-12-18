@@ -5,12 +5,12 @@
 /**
  * BDD Suite: rbac authentication init bootstrap.
  *
- * Given: persisted JWT cookies and refresh tokens are read during the first client render.
+ * Given: a browser may have access and a public session selector.
  * When: the authentication bootstrap decides whether to init or refresh a session.
  * Then: it waits for persisted state before creating a new anonymous session.
  */
 
-import { render } from "@testing-library/react";
+import { render, act } from "@testing-library/react";
 import { Component } from "./ClientComponent";
 
 const authenticationRefreshMock = jest.fn();
@@ -20,10 +20,17 @@ const clearAuthenticationTokensMock = jest.fn();
 const decodeTokenMock = jest.fn();
 const initRefetchMock = jest.fn();
 const refreshMutateMock = jest.fn();
-const useLocalStorageMock = jest.fn();
+const removeLegacyMock = jest.fn();
+let sessionId: string | undefined;
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   AUTHENTICATION_STORAGE_EVENT: "sps-rbac-auth-storage-change",
+  readAuthenticationTokens: () => ({
+    jwt: document.cookie.split("rbac.subject.jwt=")[1],
+    sessionId,
+    revision: sessionId,
+  }),
+  removeLegacyAuthenticationStorage: () => removeLegacyMock(),
   api: {
     authenticationRefresh: (...args: unknown[]) =>
       authenticationRefreshMock(...args),
@@ -32,10 +39,6 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   },
   clearAuthenticationTokens: (...args: unknown[]) =>
     clearAuthenticationTokensMock(...args),
-}));
-
-jest.mock("@sps/shared-frontend-client-hooks", () => ({
-  useLocalStorage: (...args: unknown[]) => useLocalStorageMock(...args),
 }));
 
 jest.mock("@sps/shared-frontend-client-utils", () => ({
@@ -63,12 +66,13 @@ describe("Given: authentication init bootstrap", () => {
     document.cookie = "rbac.subject.jwt=; Max-Age=0; path=/";
     authenticationRefreshMock.mockReset();
     authenticationInitMock.mockReset();
-    authenticationMeMock.mockReset();
+    authenticationMeMock.mockReset().mockReturnValue({ refetch: jest.fn() });
     clearAuthenticationTokensMock.mockReset();
     decodeTokenMock.mockReset();
     initRefetchMock.mockReset();
     refreshMutateMock.mockReset();
-    useLocalStorageMock.mockReset();
+    sessionId = undefined;
+    removeLegacyMock.mockClear();
 
     authenticationRefreshMock.mockReturnValue({
       error: null,
@@ -85,39 +89,16 @@ describe("Given: authentication init bootstrap", () => {
   });
 
   /**
-   * BDD Scenario: localStorage hydration guard.
-   *
-   * Given: refresh token storage has not been read yet.
-   * When: the bootstrap renders without a decoded JWT.
-   * Then: it does not call init or refresh.
-   */
-  it("When: refresh token storage is hydrating Then: no auth request is started", () => {
-    useLocalStorageMock.mockReturnValue("");
-
-    render(
-      <Component
-        language="en"
-        variant="authentication-init-default"
-        isServer={false}
-      />,
-    );
-
-    expect(initRefetchMock).not.toHaveBeenCalled();
-    expect(refreshMutateMock).not.toHaveBeenCalled();
-    expect(clearAuthenticationTokensMock).not.toHaveBeenCalled();
-  });
-
-  /**
    * BDD Scenario: valid JWT cookie preservation.
    *
    * Given: a valid JWT cookie already exists.
-   * When: refresh token storage is still hydrating.
+   * When: the upgraded client removes old records.
    * Then: the bootstrap keeps the current session and does not call init.
    */
-  it("When: a valid JWT cookie exists Then: init is not called during storage hydration", () => {
+  it("When: a valid JWT cookie exists Then: cleanup does not force a new login", () => {
     const futureExp = Math.floor(Date.now() / 1000) + 3600;
     document.cookie = "rbac.subject.jwt=valid-jwt; path=/";
-    useLocalStorageMock.mockReturnValue("");
+
     decodeTokenMock.mockImplementation((token: string) => {
       if (token === "valid-jwt") {
         return {
@@ -142,6 +123,7 @@ describe("Given: authentication init bootstrap", () => {
     expect(initRefetchMock).not.toHaveBeenCalled();
     expect(refreshMutateMock).not.toHaveBeenCalled();
     expect(clearAuthenticationTokensMock).not.toHaveBeenCalled();
+    expect(removeLegacyMock).toHaveBeenCalled();
     expect(authenticationMeMock).toHaveBeenCalledWith({
       subjectId: "subject-1",
       reactQueryOptions: { enabled: true, retry: false },
@@ -151,23 +133,12 @@ describe("Given: authentication init bootstrap", () => {
   /**
    * BDD Scenario: missing JWT recovery.
    *
-   * Given: the JWT cookie is missing but a valid refresh token exists.
+   * Given: the JWT cookie is missing but a session selector exists.
    * When: the bootstrap evaluates persisted auth state.
    * Then: it refreshes the JWT instead of creating a new session.
    */
-  it("When: JWT is missing and refresh token is valid Then: refresh is called instead of init", () => {
-    const futureExp = Math.floor(Date.now() / 1000) + 3600;
-    useLocalStorageMock.mockReturnValue("valid-refresh");
-    decodeTokenMock.mockImplementation((token: string) => {
-      if (token === "valid-refresh") {
-        return {
-          exp: futureExp,
-        };
-      }
-
-      return null;
-    });
-
+  it("When: JWT is missing and a session selector exists Then: refresh is called instead of init", () => {
+    sessionId = "selected";
     render(
       <Component
         language="en"
@@ -176,11 +147,7 @@ describe("Given: authentication init bootstrap", () => {
       />,
     );
 
-    expect(refreshMutateMock).toHaveBeenCalledWith({
-      data: {
-        refresh: "valid-refresh",
-      },
-    });
+    expect(refreshMutateMock).toHaveBeenCalledWith({});
     expect(initRefetchMock).not.toHaveBeenCalled();
     expect(clearAuthenticationTokensMock).not.toHaveBeenCalled();
   });
@@ -188,13 +155,11 @@ describe("Given: authentication init bootstrap", () => {
   /**
    * BDD Scenario: anonymous session creation.
    *
-   * Given: no JWT cookie and no refresh token exist.
+   * Given: no JWT cookie and no session selector exist.
    * When: the bootstrap evaluates persisted auth state after hydration.
    * Then: it creates a new anonymous session through init.
    */
   it("When: no persisted auth exists Then: init is called", () => {
-    useLocalStorageMock.mockReturnValue(undefined);
-
     render(
       <Component
         language="en"
@@ -219,7 +184,6 @@ describe("Given: authentication init bootstrap", () => {
   it("When: the landing URL carries the OAuth exchange marker Then: init is not called", () => {
     navigation.pathname = "/rbac/subject/authentication/select-method";
     navigation.search = "?oauthExchange=google";
-    useLocalStorageMock.mockReturnValue(undefined);
 
     render(
       <Component
@@ -231,5 +195,22 @@ describe("Given: authentication init bootstrap", () => {
 
     expect(initRefetchMock).not.toHaveBeenCalled();
     expect(refreshMutateMock).not.toHaveBeenCalled();
+  });
+
+  it("initializes a guest once when renewal is rejected and the selector disappears", () => {
+    sessionId = "lost";
+    render(
+      <Component
+        language="en"
+        variant="authentication-init-default"
+        isServer={false}
+      />,
+    );
+    sessionId = undefined;
+    act(() => {
+      window.dispatchEvent(new Event("sps-rbac-auth-storage-change"));
+    });
+    expect(refreshMutateMock).toHaveBeenCalledTimes(1);
+    expect(initRefetchMock).toHaveBeenCalledTimes(1);
   });
 });

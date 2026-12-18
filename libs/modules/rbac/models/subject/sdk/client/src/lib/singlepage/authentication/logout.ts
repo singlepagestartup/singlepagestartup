@@ -15,7 +15,10 @@ import {
   type IResult as IParentResult,
 } from "@sps/rbac/models/subject/sdk/server";
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
-import { clearAuthenticationTokens } from "./persist-authentication-tokens";
+import {
+  clearAuthenticationTokens,
+  readAuthenticationTokens,
+} from "./persist-authentication-tokens";
 
 export type IProps = {
   reactQueryOptions?: Partial<UseMutationOptions<any, DefaultError, any>>;
@@ -33,6 +36,8 @@ export function action(props: IProps) {
     mutationFn: async (
       mutationFunctionProps: IParentProps["IAuthenticationLogoutProps"],
     ) => {
+      const previous = readAuthenticationTokens();
+      const browserSession = previous.sessionId ?? createId();
       try {
         const result = await api.authenticationLogout({
           ...mutationFunctionProps,
@@ -41,9 +46,16 @@ export function action(props: IProps) {
             headers: saturateHeaders(mutationFunctionProps.options?.headers),
           },
           host: clientHost,
+          browserSession,
         });
 
-        clearAuthenticationTokens();
+        // A renewal completed during logout still belongs to this session.
+        if (
+          previous.sessionId &&
+          readAuthenticationTokens().sessionId === previous.sessionId
+        ) {
+          clearAuthenticationTokens();
+        } else if (!clearAuthenticationTokens(previous)) return result;
 
         if (mutationFunctionProps.redirectTo) {
           window.location.replace(mutationFunctionProps.redirectTo);
@@ -60,8 +72,7 @@ export function action(props: IProps) {
       globalActionsStore.getState().addAction({
         type: "mutation",
         name: `${route}/authentication/logout`,
-        props: this,
-        result: data,
+        props: {},
         timestamp: Date.now(),
         requestId: createId(),
       });

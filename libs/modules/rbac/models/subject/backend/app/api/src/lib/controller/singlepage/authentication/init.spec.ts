@@ -3,7 +3,7 @@
  *
  * Given: the init handler mounted on a Hono app, with the session service
  *        stubbed to issue a token pair.
- * When: a browser or a service initializes a session.
+ * When: a service initializes a session.
  * Then: the token pair comes back in the body, no session cookie is written,
  *       and only a JWT in the Authorization header is offered for reuse.
  */

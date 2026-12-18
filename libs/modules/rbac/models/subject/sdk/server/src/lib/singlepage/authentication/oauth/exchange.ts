@@ -1,3 +1,9 @@
+import {
+  sessionRequest,
+  sessionResult,
+  type IBrowserSession,
+  type IBrowserResult,
+} from "../session";
 import { serverHost, route } from "@sps/rbac/models/subject/sdk/model";
 import {
   NextRequestOptions,
@@ -27,7 +33,13 @@ export type IResult = {
   refresh: string;
 };
 
-export async function action(props: IProps): Promise<IResult> {
+export function action(
+  props: IProps & IBrowserSession,
+): Promise<IBrowserResult>;
+export function action(props: IProps): Promise<IResult>;
+export async function action(
+  props: IProps & Partial<IBrowserSession>,
+): Promise<IBrowserResult> {
   const { params, data, options, host = serverHost } = props;
 
   const formData = prepareFormDataToSend({ data });
@@ -48,14 +60,15 @@ export async function action(props: IProps): Promise<IResult> {
 
   const res = await fetch(
     `${host}${route}/authentication/oauth/exchange?${stringifiedQuery}`,
-    requestOptions,
+    sessionRequest(props, requestOptions),
   );
 
   const json = await responsePipe<{ data: IResult }>({
     res,
+    onUnauthorized: props.browserSession ? () => undefined : undefined,
   });
 
   const transformedData = transformResponseItem<IResult>(json);
 
-  return transformedData;
+  return sessionResult(props, transformedData);
 }

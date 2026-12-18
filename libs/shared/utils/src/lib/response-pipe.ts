@@ -1,3 +1,4 @@
+import { AUTHORIZATION_REJECTED_EVENT } from "./constants";
 import { ContentfulStatusCode } from "hono/utils/http-status";
 import {
   CONSISTENCY_HEADER,
@@ -7,105 +8,18 @@ import { publishConsistencyResponse } from "./consistency-response";
 
 const browserGlobals = globalThis as typeof globalThis & {
   window?: unknown;
-  document?: { cookie: string };
-  localStorage?: {
-    getItem: (key: string) => string | null;
-    removeItem: (key: string) => void;
-  };
 };
 const isServer = typeof browserGlobals.window === "undefined";
 const isDebug =
   process.env.NODE_ENV === "development" || process.env.DEBUG === "true";
-const sessionExpiredMessage = "Session expired. Please sign in again.";
-const authenticationStorageEvent = "sps-rbac-auth-storage-change";
-const invalidCredentialsPattern = /invalid credentials/i;
-const revokedTokenPattern = /token revoked/i;
-const sessionStatePattern =
-  /unauthorized|token required|no session|authorization error|no subject provided in the token|invalid token issued/i;
 
-function dispatchBrowserAuthorizationStateChange() {
+// Only the session owner can confirm that a delayed 401 still concerns
+// the current account. A response alone cannot identify its bearer.
+function requestAuthorizationCheck() {
   const browserWindow = browserGlobals.window as
     { dispatchEvent: (event: Event) => void } | undefined;
 
-  if (!browserWindow) {
-    return;
-  }
-
-  browserWindow.dispatchEvent(new Event(authenticationStorageEvent));
-}
-
-function hasBrowserJwtCookie() {
-  if (!browserGlobals.document) {
-    return false;
-  }
-
-  return browserGlobals.document.cookie
-    .split("; ")
-    .some((cookie) => cookie.startsWith("rbac.subject.jwt="));
-}
-
-function hasBrowserRefreshToken() {
-  let hasRefreshToken = false;
-
-  try {
-    hasRefreshToken = Boolean(
-      browserGlobals.localStorage?.getItem("rbac.subject.refresh"),
-    );
-  } catch {
-    hasRefreshToken = false;
-  }
-
-  return hasRefreshToken;
-}
-
-function hasBrowserAuthorizationState() {
-  const hasJwtCookie = hasBrowserJwtCookie();
-  const hasRefreshToken = hasBrowserRefreshToken();
-
-  return hasJwtCookie || hasRefreshToken;
-}
-
-function clearBrowserAuthorizationState() {
-  if (browserGlobals.document) {
-    browserGlobals.document.cookie = "rbac.subject.jwt=; Max-Age=0; path=/";
-  }
-
-  try {
-    browserGlobals.localStorage?.removeItem("rbac.subject.refresh");
-  } catch {
-    // Ignore storage access issues in restricted environments.
-  }
-
-  dispatchBrowserAuthorizationStateChange();
-}
-
-function shouldTreatAsExpiredSession(props: {
-  status: number;
-  message: string;
-}) {
-  if (props.status !== 401) {
-    return false;
-  }
-
-  if (invalidCredentialsPattern.test(props.message)) {
-    return false;
-  }
-
-  /**
-   * Logout revokes every token of the subject, the stored refresh token
-   * included, so waiting for a refresh cannot recover this session.
-   */
-  if (revokedTokenPattern.test(props.message)) {
-    return true;
-  }
-
-  if (hasBrowserRefreshToken()) {
-    return false;
-  }
-
-  return (
-    hasBrowserAuthorizationState() || sessionStatePattern.test(props.message)
-  );
+  browserWindow?.dispatchEvent(new Event(AUTHORIZATION_REJECTED_EVENT));
 }
 
 async function util<T>(props: {
@@ -191,23 +105,14 @@ async function util<T>(props: {
         cause: errorPayload,
       });
     } else {
-      const shouldClearAuthorizationState =
-        !props.onUnauthorized &&
-        shouldTreatAsExpiredSession({
-          status: errorPayload.status,
-          message: errorPayload.message,
-        });
-
-      if (errorPayload.status === 401 && props.onUnauthorized) {
-        props.onUnauthorized();
-      } else if (shouldClearAuthorizationState) {
-        clearBrowserAuthorizationState();
+      if (errorPayload.status === 401) {
+        if (props.onUnauthorized) props.onUnauthorized();
+        else if (!/invalid credentials/i.test(errorPayload.message))
+          requestAuthorizationCheck();
       }
 
       const clientError = new Error(
-        shouldClearAuthorizationState
-          ? sessionExpiredMessage
-          : errorPayload.message || "Unknown error",
+        errorPayload.message || "Unknown error",
       ) as Error & {
         status?: number;
         payload?: typeof errorPayload;

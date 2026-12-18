@@ -1,3 +1,4 @@
+import { browserSession, sessionResponse } from "../../session";
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { authorization, getHttpErrorType } from "@sps/backend-utils";
@@ -116,8 +117,8 @@ export class Handler {
   }
 
   async execute(c: Context, _next?: Next): Promise<Response> {
-    c.header("Cache-Control", "no-store");
     try {
+      const session = browserSession(c);
       const data = await parseInput(c, registrationInput);
       const subjectId = await this.readSubjectId(c, data.purpose);
       const result = await this.service.authenticationLoginAndPassowrd({
@@ -127,7 +128,7 @@ export class Handler {
         subjectId,
       });
 
-      return c.json({ data: result }, 201);
+      return sessionResponse(c, session, result);
     } catch (error) {
       throw registrationError(c, error);
     }
