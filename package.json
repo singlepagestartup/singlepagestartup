@@ -288,7 +288,7 @@
     "pluralize": "^8.0.0",
     "prettier": "^3.10.1",
     "sass": "^1.108.2",
-    "storybook": "^10.6.7",
+    "storybook": "^11.0.6",
     "swc-loader": "^0.2.7",
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
