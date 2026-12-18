@@ -1,42 +1,80 @@
 "use client";
 
+import { createId } from "@paralleldrive/cuid2";
 import Cookies from "js-cookie";
 import { authorization } from "@sps/shared-frontend-client-utils";
 
 export const AUTHENTICATION_STORAGE_EVENT = "sps-rbac-auth-storage-change";
 
-type IProps = {
+const sessionKey = "rbac.subject.session";
+
+interface ISessionState {
+  jwt?: string;
+  sessionId?: string;
+  revision?: string;
+}
+
+interface IProps {
   jwt: string;
-  refresh: string;
-};
+  sessionId: string;
+}
 
-function dispatchAuthenticationStorageEvent() {
-  if (typeof window === "undefined") {
-    return;
+// Temporary upgrade cleanup. Never read or exchange the old credential.
+export function removeLegacyAuthenticationStorage() {
+  try {
+    localStorage.removeItem("rbac.subject.refresh");
+  } catch {
+    // Storage can be disabled independently for each origin.
   }
+  try {
+    if (
+      sessionStorage.getItem("global-actions-store")?.includes('"refresh":')
+    ) {
+      sessionStorage.removeItem("global-actions-store");
+    }
+  } catch {
+    // A diagnostic snapshot must not prevent sign-in.
+  }
+}
 
+function notify(sessionId?: string) {
+  // Neither value authenticates a request. Advance the revision even on
+  // logout from an empty session and on renewal of the same cookie.
+  try {
+    localStorage.setItem(sessionKey, `${sessionId ?? ""}.${createId()}`);
+  } catch {
+    // The access cookie still works until expiry.
+  }
   window.dispatchEvent(new Event(AUTHENTICATION_STORAGE_EVENT));
 }
 
-export function readAuthenticationTokens() {
+export function readAuthenticationTokens(): ISessionState {
+  let revision: string | undefined;
+  try {
+    revision = localStorage.getItem(sessionKey) ?? undefined;
+  } catch {
+    // No persistent selector means no automatic renewal.
+  }
   return {
     jwt: Cookies.get("rbac.subject.jwt"),
-    refresh: localStorage.getItem("rbac.subject.refresh"),
+    sessionId: revision?.split(".")[0] || undefined,
+    revision,
   };
+}
+
+function isCurrentSession(previous: ISessionState) {
+  const current = readAuthenticationTokens();
+  return (
+    current.revision === previous.revision &&
+    (current.jwt === previous.jwt || (!current.jwt && !!previous.sessionId))
+  );
 }
 
 export function persistAuthenticationTokens(
   props: IProps,
-  previous?: ReturnType<typeof readAuthenticationTokens>,
+  previous?: ISessionState,
 ) {
-  if (previous) {
-    const current = readAuthenticationTokens();
-    if (current.jwt !== previous.jwt || current.refresh !== previous.refresh) {
-      return;
-    }
-  }
-
-  localStorage.setItem("rbac.subject.refresh", props.refresh);
+  if (previous && !isCurrentSession(previous)) return false;
 
   let expires: Date | undefined;
 
@@ -59,20 +97,27 @@ export function persistAuthenticationTokens(
       : {}),
   });
 
-  dispatchAuthenticationStorageEvent();
+  notify(props.sessionId);
+  return true;
+}
+
+export async function beginBrowserSession(
+  request: (browserSession: string) => Promise<{ jwt: string }>,
+) {
+  const previous = readAuthenticationTokens();
+  const sessionId = createId();
+  const { jwt } = await request(sessionId);
+  if (!persistAuthenticationTokens({ jwt, sessionId }, previous)) {
+    throw new DOMException("Session changed", "AbortError");
+  }
+  return { jwt };
 }
 
 export function clearRejectedAccessToken(authorization: string | null) {
   const jwt = Cookies.get("rbac.subject.jwt");
   if (jwt && authorization === `Bearer ${jwt}`) {
     removeAuthenticationCookie();
-    dispatchAuthenticationStorageEvent();
-  }
-}
-
-export function clearRejectedRefreshToken(refresh: string) {
-  if (localStorage.getItem("rbac.subject.refresh") === refresh) {
-    clearAuthenticationTokens();
+    notify(readAuthenticationTokens().sessionId);
   }
 }
 
@@ -83,8 +128,9 @@ function removeAuthenticationCookie() {
   Cookies.remove("rbac.subject.jwt");
 }
 
-export function clearAuthenticationTokens() {
-  localStorage.removeItem("rbac.subject.refresh");
+export function clearAuthenticationTokens(previous?: ISessionState) {
+  if (previous && !isCurrentSession(previous)) return false;
   removeAuthenticationCookie();
-  dispatchAuthenticationStorageEvent();
+  notify();
+  return true;
 }

@@ -7,9 +7,10 @@
  *
  * Given: response handling may recover from expected API errors or browser auth state.
  * When: non-OK API responses are processed with catch or client-side throw behavior.
- * Then: expected silent statuses skip noisy logs while existing auth recovery behavior remains intact, and a revoked session is cleared.
+ * Then: expected silent statuses skip noisy logs while existing auth recovery behavior remains intact, and the current session owner handles revocation.
  */
 
+import { AUTHORIZATION_REJECTED_EVENT } from "./constants";
 import { util as responsePipe } from "./response-pipe";
 
 describe("reading a successful response body", () => {
@@ -57,8 +58,9 @@ describe("Given: client-side unauthorized responses", () => {
   });
 
   it("lets the session request handle its own 401 without clearing a newer login", async () => {
-    localStorage.setItem("rbac.subject.refresh", "new-refresh");
     const onUnauthorized = jest.fn();
+    const check = jest.fn();
+    window.addEventListener(AUTHORIZATION_REJECTED_EVENT, check);
     const res = new Response(
       JSON.stringify({ message: "Authentication error. Token revoked" }),
       { status: 401 },
@@ -67,107 +69,30 @@ describe("Given: client-side unauthorized responses", () => {
       status: 401,
     });
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem("rbac.subject.refresh")).toBe("new-refresh");
+    expect(check).not.toHaveBeenCalled();
+    window.removeEventListener(AUTHORIZATION_REJECTED_EVENT, check);
   });
 
-  /**
-   * BDD Scenario: Recoverable unauthorized response.
-   *
-   * Given: the browser still has a refresh token.
-   * When: responsePipe handles a 401 response.
-   * Then: the existing browser authorization state is preserved.
-   */
-  it("When: a 401 happens and a refresh token still exists Then: the browser auth state is preserved", async () => {
-    localStorage.setItem("rbac.subject.refresh", "refresh-token");
-    document.cookie = "rbac.subject.jwt=jwt-token; path=/";
-
-    const response = new Response(
-      JSON.stringify({
-        message:
-          "token(eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9) signature mismatched",
-      }),
-      {
-        status: 401,
-        headers: {
-          "Content-Type": "application/json",
-        },
-      },
-    );
-
-    await expect(responsePipe({ res: response })).rejects.toMatchObject({
-      message:
-        "token(eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9) signature mismatched",
-      status: 401,
-    });
-
-    expect(localStorage.getItem("rbac.subject.refresh")).toBe("refresh-token");
-    expect(document.cookie).toContain("rbac.subject.jwt=jwt-token");
-  });
-
-  /**
-   * BDD Scenario: Unrecoverable unauthorized response.
-   *
-   * Given: the browser has no refresh token.
-   * When: responsePipe handles a 401 response.
-   * Then: the browser authorization state is cleared.
-   */
-  it("When: a 401 happens without a refresh token Then: browser auth state is cleared", async () => {
-    document.cookie = "rbac.subject.jwt=jwt-token; path=/";
-
-    const response = new Response(
-      JSON.stringify({
-        message: "Authorization error. Token required",
-      }),
-      {
-        status: 401,
-        headers: {
-          "Content-Type": "application/json",
-        },
-      },
-    );
-
-    await expect(responsePipe({ res: response })).rejects.toMatchObject({
-      message: "Session expired. Please sign in again.",
-      status: 401,
-    });
-
-    expect(localStorage.getItem("rbac.subject.refresh")).toBeNull();
-    expect(document.cookie).not.toContain("rbac.subject.jwt=jwt-token");
-  });
-
-  /**
-   * BDD Scenario: Revoked session.
-   *
-   * Given: the browser still has a refresh token, and the subject logged out
-   * on another device.
-   * When: responsePipe handles the 401 that refuses the revoked token.
-   * Then: the browser authorization state is cleared, because the refresh
-   * token was revoked with it and cannot restore the session.
-   */
-  it("When: a 401 reports a revoked token Then: browser auth state is cleared even with a refresh token", async () => {
-    localStorage.setItem("rbac.subject.refresh", "refresh-token");
-    document.cookie = "rbac.subject.jwt=jwt-token; path=/";
-
-    const response = new Response(
-      JSON.stringify({
-        message: "Authentication error. Token revoked",
-      }),
-      {
-        status: 401,
-        headers: {
-          "Content-Type": "application/json",
-        },
-      },
-    );
-
-    await expect(responsePipe({ res: response })).rejects.toMatchObject({
-      message: "Session expired. Please sign in again.",
-      status: 401,
-    });
-
-    expect(localStorage.getItem("rbac.subject.refresh")).toBeNull();
-    expect(document.cookie).not.toContain("rbac.subject.jwt=jwt-token");
-  });
+  it.each([
+    ["Authentication error. Token revoked", 1],
+    ["Authorization error. Token required", 1],
+    ["Invalid credentials", 0],
+  ] as const)(
+    "delegates %s to the current session owner without deleting another login",
+    async (message, count) => {
+      document.cookie = "rbac.subject.jwt=newer; path=/";
+      const check = jest.fn();
+      window.addEventListener(AUTHORIZATION_REJECTED_EVENT, check);
+      await expect(
+        responsePipe({
+          res: new Response(JSON.stringify({ message }), { status: 401 }),
+        }),
+      ).rejects.toMatchObject({ message, status: 401 });
+      expect(check).toHaveBeenCalledTimes(count);
+      expect(document.cookie).toContain("rbac.subject.jwt=newer");
+      window.removeEventListener(AUTHORIZATION_REJECTED_EVENT, check);
+    },
+  );
 });
 
 describe("Given: catchErrors response handling", () => {

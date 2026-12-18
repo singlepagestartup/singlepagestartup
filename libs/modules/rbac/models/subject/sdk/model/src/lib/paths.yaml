@@ -462,30 +462,24 @@ paths:
     get:
       tags:
         - "rbac-subject"
+      parameters:
+        - $ref: "authentication-session.yaml#/selector"
       summary: Authentication init
       description: Initialize authentication session
       responses:
-        "200":
-          description: Tokens
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  jwt:
-                    type: string
-                  refresh:
-                    type: string
-                required:
-                  - jwt
-                  - refresh
+        "201":
+          $ref: "authentication-session.yaml#/issued"
+        "403":
+          description: The browser origin or session selector is invalid.
 
   /rbac/subjects/authentication/logout:
     post:
       tags:
         - "rbac-subject"
+      parameters:
+        - $ref: "authentication-session.yaml#/selector"
       summary: Authentication logout
-      description: Revoke every token of the presented access token's subject. Without a valid access token nothing is revoked and the answer is the same.
+      description: Revoke every token of the presented access token's subject. The selected browser cookie is removed even without valid access.
       responses:
         "200":
           description: Logged out
@@ -493,20 +487,25 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
-                  ok:
-                    type: boolean
-                required:
-                  - ok
+                  data:
+                    type: object
+                    required: [ok]
+                    properties:
+                      ok: { type: boolean }
 
   /rbac/subjects/authentication/refresh:
     post:
       tags:
         - "rbac-subject"
+      parameters:
+        - $ref: "authentication-session.yaml#/selector"
       summary: Authentication refresh
       description: Exchange a refresh token for a new token pair. An access token or a refresh token revoked by logout is refused with 401.
       requestBody:
-        required: true
+        description: Required for server SDK calls. Browsers send the selected cookie without a body.
+        required: false
         content:
           multipart/form-data:
             schema:
@@ -519,20 +518,12 @@ paths:
               required:
                 - data
       responses:
-        "200":
-          description: Tokens
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  jwt:
-                    type: string
-                  refresh:
-                    type: string
-                required:
-                  - jwt
-                  - refresh
+        "201":
+          $ref: "authentication-session.yaml#/issued"
+        "403":
+          description: The browser origin or session selector is invalid.
+        "401":
+          description: The refresh token is missing, expired, invalid or revoked.
 
   /rbac/subjects/authentication/oauth/{provider}:
     post:
@@ -630,6 +621,8 @@ paths:
     post:
       tags:
         - "rbac-subject"
+      parameters:
+        - $ref: "authentication-session.yaml#/selector"
       summary: OAuth exchange
       description: >-
         Exchange a one-time OAuth code for JWT and refresh tokens. The code is
@@ -651,20 +644,10 @@ paths:
                     RBAC_OAUTH_EXCHANGE_CODE_IN_QUERY is on.
                   example: '{"code":"00000000-0000-0000-0000-000000000000"}'
       responses:
-        "200":
-          description: Tokens
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  jwt:
-                    type: string
-                  refresh:
-                    type: string
-                required:
-                  - jwt
-                  - refresh
+        "201":
+          $ref: "authentication-session.yaml#/issued"
+        "403":
+          description: The browser origin or session selector is invalid.
 
   /rbac/subjects/authentication/is-authorized:
     get:
@@ -755,6 +738,8 @@ paths:
     post:
       tags:
         - "rbac-subject"
+      parameters:
+        - $ref: "authentication-session.yaml#/selector"
       summary: Authentication EVM
       description: >-
         Authenticate with a wallet signature over the EIP-4361 message the
@@ -776,28 +761,16 @@ paths:
                 - data
       responses:
         "201":
-          description: Tokens
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [data]
-                properties:
-                  data:
-                    type: object
-                    properties:
-                      jwt:
-                        type: string
-                      refresh:
-                        type: string
-                    required:
-                      - jwt
-                      - refresh
+          $ref: "authentication-session.yaml#/issued"
+        "403":
+          description: The browser origin or session selector is invalid.
 
   /rbac/subjects/authentication/email-and-password/authentication:
     post:
       tags:
         - "rbac-subject"
+      parameters:
+        - $ref: "authentication-session.yaml#/selector"
       summary: Authentication by email and password
       description: Authenticate using email and password
       requestBody:
@@ -814,20 +787,10 @@ paths:
               required:
                 - data
       responses:
-        "200":
-          description: Tokens
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  jwt:
-                    type: string
-                  refresh:
-                    type: string
-                required:
-                  - jwt
-                  - refresh
+        "201":
+          $ref: "authentication-session.yaml#/issued"
+        "403":
+          description: The browser origin or session selector is invalid.
 
   /rbac/subjects/authentication/email-and-password/registration/code:
     post:
@@ -903,6 +866,8 @@ paths:
     post:
       tags:
         - "rbac-subject"
+      parameters:
+        - $ref: "authentication-session.yaml#/selector"
       summary: Complete email and password registration
       description: >
         Verify the code and create a password sign-in. Use the same email address,
@@ -930,24 +895,9 @@ paths:
                 - data
       responses:
         "201":
-          description: Access and refresh tokens for the signed-in account.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - data
-                properties:
-                  data:
-                    type: object
-                    required:
-                      - jwt
-                      - refresh
-                    properties:
-                      jwt:
-                        type: string
-                      refresh:
-                        type: string
+          $ref: "authentication-session.yaml#/issued"
+        "403":
+          description: The browser origin or session selector is invalid.
         "400":
           description: The request is invalid or the caller must request a new code.
         "401":

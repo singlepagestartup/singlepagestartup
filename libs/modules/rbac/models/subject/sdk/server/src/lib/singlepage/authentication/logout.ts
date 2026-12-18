@@ -1,3 +1,4 @@
+import { sessionRequest } from "./session";
 import { serverHost, route } from "@sps/rbac/models/subject/sdk/model";
 import {
   NextRequestOptions,
@@ -8,6 +9,7 @@ import QueryString from "qs";
 
 export interface IProps {
   host?: string;
+  browserSession?: string;
   redirectTo?: string;
   catchErrors?: boolean;
   params?: {
@@ -42,11 +44,12 @@ export async function action(props: IProps): Promise<IResult> {
 
   const res = await fetch(
     `${host}${route}/authentication/logout?${stringifiedQuery}`,
-    requestOptions,
+    sessionRequest(props, requestOptions),
   );
 
   const json = await responsePipe<{ data: IResult }>({
     res,
+    onUnauthorized: props.browserSession ? () => undefined : undefined,
   });
 
   const transformedData = transformResponseItem<IResult>(json);

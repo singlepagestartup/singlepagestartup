@@ -18,15 +18,10 @@ jest.mock("@sps/shared-utils", () => ({
   RBAC_JWT_REFRESH_TOKEN_LIFETIME_IN_SECONDS: 86400,
 }));
 
-jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
-  api: {
-    findById: (...args: unknown[]) => mockSubjectFindById(...args),
-  },
-}));
-
 import * as jwt from "hono/jwt";
 import { signJwt } from "@sps/backend-utils";
 import { Service } from "./refresh";
+import { Service as StartupService } from "../startup";
 
 const subject = {
   id: "subject-1",
@@ -47,7 +42,7 @@ function signToken(type: "access" | "refresh") {
 function createService() {
   const recordActivity = jest.fn().mockResolvedValue(true);
   const service = new Service({
-    repository: {} as any,
+    findById: mockSubjectFindById,
     recordActivity,
   });
 
@@ -159,4 +154,39 @@ describe("Given: a token presented to the refresh route", () => {
     );
     expect(recordActivity).not.toHaveBeenCalled();
   });
+
+  it("When: logout occurs during renewal Then: the later pair is withheld", async () => {
+    const { service, recordActivity } = createService();
+    recordActivity.mockImplementationOnce(async () => {
+      mockSubjectFindById.mockResolvedValue({
+        ...subject,
+        tokensValidAfter: new Date(),
+      });
+      return true;
+    });
+    await expect(
+      service.execute({ refresh: await signToken("refresh") }),
+    ).rejects.toThrow("Token revoked");
+  });
+});
+
+it("honors the Startup Subject lookup for renewal and revocation without exposing the private mark", async () => {
+  const findById = jest.fn().mockResolvedValue({ ...subject });
+  class ProjectSubject extends StartupService {
+    override async findById(props: Parameters<StartupService["findById"]>[0]) {
+      return findById(props);
+    }
+    override async recordActivity() {
+      return true;
+    }
+  }
+  const service = Object.create(ProjectSubject.prototype) as ProjectSubject;
+  const first = await service.refresh({ refresh: await signToken("refresh") });
+  await expect(
+    jwt.verify(first.jwt, "test-jwt-secret", "HS256"),
+  ).resolves.toMatchObject({ subject: { id: subject.id } });
+  findById.mockResolvedValue({ ...subject, tokensValidAfter: new Date() });
+  await expect(service.refresh({ refresh: first.refresh })).rejects.toThrow(
+    "Token revoked",
+  );
 });

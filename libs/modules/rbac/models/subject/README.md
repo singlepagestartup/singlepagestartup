@@ -437,8 +437,8 @@ allows a measured clock difference.
 2. Call `authenticationEmailAndPasswordRegistration` in the same context with
    the same login, purpose and roles, plus `password`, `challengeId` and the
    six-digit `code`. The password must have at least eight characters and fit
-   in 72 UTF-8 bytes. Only the HTTP 201 response carries `data.jwt` and
-   `data.refresh`. A 400 for a spent or expired code requires a fresh request.
+   in 72 UTF-8 bytes. Only HTTP 201 issues a session. See
+   [Session Credentials](#session-credentials) for each transport. A 400 for a spent or expired code requires a fresh request.
    A 401 requires checking the session. A 409 means the verified address
    already has a sign-in method. On 429, wait for `Retry-After`.
 
@@ -558,20 +558,74 @@ Ecommerce readers retain their own authorization requirements.
 
 ## Session Credentials
 
-- The token routes (`init`, `refresh`, `ethereum-virtual-machine`,
-  `oauth/exchange`, `email-and-password/authentication` and
-  `email-and-password/registration`) answer with `{ jwt, refresh }` in the
-  body and write no session cookie.
-- The browser keeps the JWT in its own `rbac.subject.jwt` cookie on the host
-  origin and the refresh token in localStorage
-  (`persistAuthenticationTokens`), and sends the JWT as
-  `Authorization: Bearer <jwt>` through `saturateHeaders`.
-- The API reads the subject only from the `Authorization` header
-  (`authorization` in `@sps/backend-utils`) and the operator secret only from
-  the `X-RBAC-SECRET-KEY` header (`readRbacSecret`). A cookie carrying either
-  is ignored.
-- `logout` deletes an API-origin `rbac.subject.jwt` cookie that an earlier
-  release may have left in the browser.
+The six operations `init`, `refresh`, `ethereum-virtual-machine`, `oauth/exchange`,
+`email-and-password/authentication` and `email-and-password/registration`
+return HTTP 201 with `Cache-Control: no-store`. The registration code request
+remains a separate HTTP 202 operation.
+
+| Caller                    | Request                                                                                                        | Response                                                                |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Browser SDK               | Sends credentials and `X-SPS-Session`. Renewal has no body.                                                    | `{ data: { jwt } }` and a host-only HttpOnly refresh cookie on the API. |
+| Server SDK, including MCP | Omits the browser header and browser origin metadata. Renewal sends multipart `data` containing `{ refresh }`. | `{ data: { jwt, refresh } }`. The server manages both tokens.           |
+
+The browser SDK generates a fresh 24-character CUID2 selector for each login
+or guest initialization. Renewal keeps that selector. The API sets
+`rbac.subject.refresh.<selector>` with `SameSite=Lax`, path
+`/api/rbac/subjects/authentication` and the signed refresh expiry. It sets
+`Secure` except on local HTTP loopback. Only renewal reads this credential.
+A different selector cannot use it, even with a refresh token in the body.
+
+The Host keeps the access JWT in the existing `rbac.subject.jwt` cookie.
+Normal API requests still use `Authorization: Bearer <jwt>`. Only the
+`X-RBAC-SECRET-KEY` header supplies the operator secret. The SDK stores a
+public selector and a change identifier in `rbac.subject.session` in
+localStorage. Neither grants access. Session events contain operation
+metadata. The diagnostic snapshot is never a session source.
+
+A new login retires previous cookies present in its request. Each tab checks
+the current session before applying a response. A late Set-Cookie can leave
+an unselected cookie until its expiry or the next login. It cannot replace a
+different login's cookie. Logout deletes the selected cookie even if access
+has expired. Global revocation still requires valid access. See
+[Logout and revocation](#logout-and-revocation). A generic 401 asks the
+session owner to recheck `me`. Rejection of the current access triggers
+renewal when a selector exists. Rejection of renewal clears that session.
+Network failures allow a retry on focus or reconnection.
+
+### Upgrade and rollback for Startup projects
+
+1. Configure `NEXT_PUBLIC_HOST_SERVICE_URL` on the API and
+   `NEXT_PUBLIC_API_SERVICE_URL` on Host. Use the same hostname for local
+   ports, for example `http://localhost:3000` and `http://localhost:4000`.
+   In production use HTTPS on one site, such as `app.example.org` and
+   `api.example.org`. If the services are on unrelated sites, expose the
+   API under the Host site through the deployment proxy. Keep the public
+   authentication path and Google callback on that API endpoint. The OAuth
+   query compatibility flag only affects the one-time exchange code.
+2. Forward cookies, Set-Cookie, Origin, Sec-Fetch-Site and X-SPS-Session.
+   If `API_CORS_ALLOWED_ORIGINS` is set, list each trusted browser origin
+   exactly, including its scheme and non-default port. Otherwise the session
+   handler trusts only the configured Host origin. A same-origin request
+   without Origin needs `Sec-Fetch-Site: same-origin`. An untrusted origin
+   or missing selector on a browser request returns 403 before issuance.
+3. Deploy the API first and roll out Host immediately after it. Reload old
+   tabs. Old browser SDKs cannot issue or renew on the upgraded API. Update
+   Startup overrides of the six operations and logout together. Delegate
+   to the inherited browser SDK, preserve `browserSession` when wrapping
+   the server SDK and call the browser renewal mutation with `{}`. Read
+   `sessionId` instead of `refresh` from `readAuthenticationTokens()`.
+   Do not log request headers, cookies, credentials or session results.
+4. The new client removes the legacy refresh entry and diagnostic copies
+   without exchanging them. A valid access JWT remains usable until expiry
+   or revocation. Sign in again using a linked method. Compare the Subject
+   ID, authenticated state, roles, profile, orders and identity links before
+   and after. No account data migration or registration is required. An
+   old guest may lose access to an unfinished cart. Verify new guest renewal
+   in a second tab, logout during renewal, and the MCP exchange.
+5. For rollback restore a matching Host and API and reload both tabs.
+   Removed credentials are not restored. Expect another sign-in. Retire
+   `removeLegacyAuthenticationStorage` separately once all installations
+   have upgraded. Keep normal expiry and logout handling.
 
 ## Rate limits
 

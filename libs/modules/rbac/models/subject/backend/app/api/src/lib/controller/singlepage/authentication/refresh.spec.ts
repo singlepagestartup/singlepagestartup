@@ -3,7 +3,7 @@
  *
  * Given: the refresh handler mounted on a Hono app, with the session service
  *        stubbed to rotate a token pair.
- * When: a browser exchanges its refresh token.
+ * When: a server client exchanges its refresh token.
  * Then: the new token pair comes back in the body and no session cookie is
  *       written.
  */
@@ -34,7 +34,7 @@ function refreshForm(refresh: string) {
   return body;
 }
 
-describe("Given: a browser refreshes its session", () => {
+describe("Given: a server client refreshes its session", () => {
   /**
    * BDD Scenario: the rotated pair travels in the body only.
    *

@@ -1,3 +1,5 @@
+export const AUTHORIZATION_REJECTED_EVENT = "sps-authorization-rejected";
+
 export const TIPTAP_EMPTY_DOC =
   '{"type":"doc","content":[{"type":"paragraph"}]}';
 

@@ -141,6 +141,7 @@ export {
   clearAuthenticationTokens,
   persistAuthenticationTokens,
   readAuthenticationTokens,
+  removeLegacyAuthenticationStorage,
 } from "./authentication/persist-authentication-tokens";
 import {
   action as authenticationEmailAndPasswordForgotPassword,

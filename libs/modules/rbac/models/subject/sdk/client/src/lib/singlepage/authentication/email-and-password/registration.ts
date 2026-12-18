@@ -41,8 +41,10 @@ export interface ICodeProps {
   >;
 }
 
-export type IResult =
-  IParentResult["IAuthenticationEmailAndPasswordRegistrationResult"];
+export type IResult = Pick<
+  IParentResult["IAuthenticationEmailAndPasswordRegistrationResult"],
+  "jwt"
+>;
 export type ICodeResult =
   IParentResult["IAuthenticationEmailAndPasswordRegistrationCodeResult"];
 
@@ -53,7 +55,8 @@ export function action(props: IProps) {
     mutationKey: [registrationPath],
     gcTime: 0,
     mutationFn: async (registration) => {
-      const previousSession = readAuthenticationTokens();
+      const previous = readAuthenticationTokens();
+      const browserSession = createId();
       try {
         const result = await api.authenticationEmailAndPasswordRegistration({
           ...registration,
@@ -62,14 +65,15 @@ export function action(props: IProps) {
             headers: saturateHeaders(registration.options?.headers),
           },
           host: clientHost,
+          browserSession,
           onUnauthorized: () => undefined,
         });
 
         registration.options?.signal?.throwIfAborted();
         const currentSession = readAuthenticationTokens();
         if (
-          currentSession.jwt !== previousSession.jwt ||
-          currentSession.refresh !== previousSession.refresh
+          currentSession.jwt !== previous.jwt ||
+          currentSession.revision !== previous.revision
         ) {
           const error = new Error(
             "The session changed. Request a new verification code.",
@@ -78,7 +82,10 @@ export function action(props: IProps) {
           throw error;
         }
 
-        persistAuthenticationTokens(result);
+        persistAuthenticationTokens(
+          { jwt: result.jwt, sessionId: browserSession },
+          previous,
+        );
         await queryClient.resetQueries();
 
         globalActionsStore.getState().addAction({

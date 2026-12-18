@@ -1,0 +1,33 @@
+selector:
+  in: header
+  name: X-SPS-Session
+  required: false
+  description: >-
+    Required for browsers. A new login or guest initialization uses a fresh
+    public selector. Renewal and logout select that session's HttpOnly cookie.
+    Server SDK clients omit this header.
+  schema:
+    type: string
+    pattern: "^[a-z0-9]{24}$"
+issued:
+  description: >-
+    Browser responses carry access in JSON and refresh in an HttpOnly cookie.
+    Server SDK responses carry both tokens in JSON.
+  headers:
+    Set-Cookie:
+      description: Browser only. SameSite=Lax, HttpOnly, Secure except on local HTTP.
+      schema: { type: string }
+  content:
+    application/json:
+      schema:
+        type: object
+        required: [data]
+        properties:
+          data:
+            type: object
+            required: [jwt]
+            properties:
+              jwt: { type: string }
+              refresh:
+                type: string
+                description: Required for server SDK calls and omitted for browsers.

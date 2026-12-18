@@ -51,7 +51,7 @@ jest.mock("../persist-authentication-tokens", () => ({
 const register = jest.mocked(api.authenticationEmailAndPasswordRegistration);
 const issue = jest.mocked(api.authenticationEmailAndPasswordRegistrationCode);
 const readTokens = jest.mocked(readAuthenticationTokens);
-const existing = { jwt: "visitor-session", refresh: "visitor-refresh" };
+const existing = { jwt: "visitor-session", revision: "visitor-revision" };
 const login = "test@example.com";
 const challenge = {
   challengeId: "test-challenge",
@@ -148,7 +148,10 @@ it("stores the verified session and records only mutation metadata", async () =>
   register.mockResolvedValueOnce(tokens);
   await expect(action({}).mutateAsync({ data })).resolves.toEqual(tokens);
   expect(persistAuthenticationTokens).toHaveBeenCalledTimes(1);
-  expect(persistAuthenticationTokens).toHaveBeenCalledWith(tokens);
+  expect(persistAuthenticationTokens).toHaveBeenCalledWith(
+    { jwt: tokens.jwt, sessionId: "event-id" },
+    existing,
+  );
   expect(mockResetQueries).toHaveBeenCalledTimes(1);
   expect(mockAddAction).toHaveBeenCalledWith({
     type: "mutation",
@@ -162,7 +165,7 @@ it("stores the verified session and records only mutation metadata", async () =>
 it("keeps the newer session if it changed while confirmation was pending", async () => {
   readTokens.mockReturnValueOnce(existing).mockReturnValueOnce({
     jwt: "other-access",
-    refresh: "other-refresh",
+    revision: "other-revision",
   });
   register.mockResolvedValueOnce(tokens);
   await expect(action({}).mutateAsync({ data })).rejects.toMatchObject({

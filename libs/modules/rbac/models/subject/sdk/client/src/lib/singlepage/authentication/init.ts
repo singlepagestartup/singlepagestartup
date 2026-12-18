@@ -12,40 +12,34 @@ import {
   type IResult as IParentResult,
 } from "@sps/rbac/models/subject/sdk/server";
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
-import {
-  persistAuthenticationTokens,
-  readAuthenticationTokens,
-} from "./persist-authentication-tokens";
+import { beginBrowserSession } from "./persist-authentication-tokens";
 
 export type IProps = IParentProps["IAuthenticationInitProps"] & {
   reactQueryOptions?: Partial<UseQueryOptions<any>>;
 };
 
-export type IResult = IParentResult["IAuthenticationInitResult"];
+export type IResult = Pick<IParentResult["IAuthenticationInitResult"], "jwt">;
 
 export function action(props: IProps) {
   return useQuery<IResult>({
     queryKey: [`${route}/authentication/init`],
     queryFn: async () => {
-      const previous = readAuthenticationTokens();
       try {
-        const result = await api.authenticationInit({
-          ...props,
-          options: {
-            ...props.options,
-            headers: saturateHeaders(props.options?.headers),
-          },
-          host: clientHost,
-        });
-
-        if (!result) {
-          throw new Error("Not Found error. No result");
-        }
-
-        persistAuthenticationTokens(result, previous);
+        const result = await beginBrowserSession((browserSession) =>
+          api.authenticationInit({
+            ...props,
+            options: {
+              ...props.options,
+              headers: saturateHeaders(props.options?.headers),
+            },
+            host: clientHost,
+            browserSession,
+          }),
+        );
 
         return result;
       } catch (error: any) {
+        if (error.name === "AbortError") throw error;
         toast.error(error.message);
 
         throw error;
@@ -55,8 +49,7 @@ export function action(props: IProps) {
       globalActionsStore.getState().addAction({
         type: "query",
         name: `${route}/authentication/init`,
-        props: this,
-        result: data,
+        props: {},
         timestamp: Date.now(),
         requestId: createId(),
       });
@@ -64,6 +57,7 @@ export function action(props: IProps) {
       return data;
     },
     staleTime: STALE_TIME,
+    retry: false,
     ...(props ? props.reactQueryOptions : {}),
   });
 }

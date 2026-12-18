@@ -1,12 +1,10 @@
-import { IRepository } from "@sps/shared-backend-api";
 import {
   RBAC_JWT_REFRESH_TOKEN_LIFETIME_IN_SECONDS,
   RBAC_JWT_SECRET,
   RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS,
-  RBAC_SECRET_KEY,
 } from "@sps/shared-utils";
 import { signJwt, verifyJwt } from "@sps/backend-utils";
-import { api } from "@sps/rbac/models/subject/sdk/server";
+import type { IConstructorProps as IMeProps } from "./me";
 import { isRbacSubjectTokenRevoked } from "@sps/rbac/models/subject/sdk/model";
 import { IExecuteProps as IRecordActivityExecuteProps } from "./record-activity";
 
@@ -15,7 +13,7 @@ export type IExecuteProps = {
 };
 
 export interface IConstructorProps {
-  repository: IRepository;
+  findById: IMeProps["findById"];
   recordActivity: (props: IRecordActivityExecuteProps) => Promise<boolean>;
 }
 
@@ -24,21 +22,17 @@ export interface IConstructorProps {
  * accepted, and only while its subject has not logged out since it was signed.
  */
 export class Service {
-  repository: IRepository;
+  findById: IMeProps["findById"];
   recordActivity: IConstructorProps["recordActivity"];
 
   constructor(props: IConstructorProps) {
-    this.repository = props.repository;
+    this.findById = props.findById;
     this.recordActivity = props.recordActivity;
   }
 
   async execute(
     props: IExecuteProps,
   ): Promise<{ jwt: string; refresh: string }> {
-    if (!RBAC_SECRET_KEY) {
-      throw new Error("Configuration error. RBAC_SECRET_KEY is required");
-    }
-
     if (!RBAC_JWT_SECRET) {
       throw new Error(
         "Configuration error. RBAC_JWT_SECRET is not defined in the service",
@@ -55,24 +49,7 @@ export class Service {
       throw new Error("Not Found error. No subject provided in the token");
     }
 
-    const subject = await api.findById({
-      id: subjectId,
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          "Cache-Control": "no-store",
-        },
-      },
-    });
-
-    if (!subject) {
-      throw new Error("Not Found error. No subject found");
-    }
-
-    if (isRbacSubjectTokenRevoked({ subject, issuedAt: decoded.iat })) {
-      throw new Error("Authentication error. Token revoked");
-    }
-
+    const subject = await this.activeSubject(subjectId, decoded.iat);
     await this.recordActivity({ subject });
 
     const jwtToken = await signJwt(
@@ -93,6 +70,20 @@ export class Service {
       RBAC_JWT_SECRET,
     );
 
+    // Logout can race the activity write or signing. Check the original
+    // issue time again before releasing a potentially newer pair.
+    await this.activeSubject(subjectId, decoded.iat);
     return { jwt: jwtToken, refresh: refreshToken };
+  }
+
+  private async activeSubject(id: string, issuedAt?: number) {
+    const subject = await this.findById({ id });
+    if (!subject) {
+      throw new Error("Authentication error. Subject not found");
+    }
+    if (isRbacSubjectTokenRevoked({ subject, issuedAt })) {
+      throw new Error("Authentication error. Token revoked");
+    }
+    return subject;
   }
 }

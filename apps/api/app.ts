@@ -75,6 +75,7 @@ app.use(
     allowHeaders: [
       "X-CSRF-Token",
       "X-Requested-With",
+      "X-SPS-Session",
       "Content-Type",
       "Authorization",
       "Accept",

@@ -16,30 +16,31 @@ import {
 } from "@sps/rbac/models/subject/sdk/server";
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
 import {
-  clearRejectedRefreshToken,
+  clearAuthenticationTokens,
   persistAuthenticationTokens,
   readAuthenticationTokens,
 } from "./persist-authentication-tokens";
+
+type IRequest = Omit<IParentProps["IAuthenticationRefreshProps"], "data">;
 
 export type IProps = {
   reactQueryOptions?: Partial<UseMutationOptions<any, DefaultError, any>>;
   mute?: boolean;
 };
 
-export type IResult = IParentResult["IAuthenticationRefreshResult"];
+export type IResult = Pick<
+  IParentResult["IAuthenticationRefreshResult"],
+  "jwt"
+>;
 
 export function action(props: IProps) {
-  return useMutation<
-    IResult,
-    DefaultError,
-    IParentProps["IAuthenticationRefreshProps"]
-  >({
+  return useMutation<IResult, DefaultError, IRequest>({
     mutationKey: [`${route}/authentication/refresh`],
-    mutationFn: async (
-      mutationFunctionProps: IParentProps["IAuthenticationRefreshProps"],
-    ) => {
+    mutationFn: async (mutationFunctionProps: IRequest) => {
       const previous = readAuthenticationTokens();
-      const requestedRefresh = mutationFunctionProps.data.refresh;
+      const browserSession = previous.sessionId;
+      if (!browserSession)
+        throw new Error("Session expired. Please sign in again.");
       try {
         const result = await api.authenticationRefresh({
           ...mutationFunctionProps,
@@ -48,15 +49,22 @@ export function action(props: IProps) {
             headers: saturateHeaders(mutationFunctionProps.options?.headers),
           },
           host: clientHost,
-          onUnauthorized: () => clearRejectedRefreshToken(requestedRefresh),
+          browserSession,
+          onUnauthorized: () => clearAuthenticationTokens(previous),
         });
 
-        if (!previous.refresh || previous.refresh === requestedRefresh) {
-          persistAuthenticationTokens(result, previous);
+        if (
+          !persistAuthenticationTokens(
+            { jwt: result.jwt, sessionId: browserSession },
+            previous,
+          )
+        ) {
+          throw new DOMException("Session changed", "AbortError");
         }
 
         return result;
       } catch (error: any) {
+        if (error.name === "AbortError") throw error;
         if (!props?.mute) {
           toast.error(error.message);
         }
@@ -68,8 +76,7 @@ export function action(props: IProps) {
       globalActionsStore.getState().addAction({
         type: "mutation",
         name: `${route}/authentication/refresh`,
-        props: this,
-        result: data,
+        props: {},
         timestamp: Date.now(),
         requestId: createId(),
       });

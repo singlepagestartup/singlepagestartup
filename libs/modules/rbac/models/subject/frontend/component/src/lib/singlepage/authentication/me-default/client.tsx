@@ -118,6 +118,7 @@ export default function Client(props: IComponentProps) {
       handleAuthenticationStorageChange,
     );
     window.addEventListener("focus", handleAuthenticationStorageChange);
+    window.addEventListener("storage", handleAuthenticationStorageChange);
     handleAuthenticationStorageChange();
 
     return () => {
@@ -126,6 +127,7 @@ export default function Client(props: IComponentProps) {
         handleAuthenticationStorageChange,
       );
       window.removeEventListener("focus", handleAuthenticationStorageChange);
+      window.removeEventListener("storage", handleAuthenticationStorageChange);
     };
   }, [queryClient]);
 

@@ -15,14 +15,16 @@ import {
   type IResult as IParentResult,
 } from "@sps/rbac/models/subject/sdk/server";
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
-import { persistAuthenticationTokens } from "../persist-authentication-tokens";
+import { beginBrowserSession } from "../persist-authentication-tokens";
 
 export type IProps = {
   reactQueryOptions?: Partial<UseMutationOptions<any, DefaultError, any>>;
 };
 
-export type IResult =
-  IParentResult["IAuthenticationEthereumVirtualMachineResult"];
+export type IResult = Pick<
+  IParentResult["IAuthenticationEthereumVirtualMachineResult"],
+  "jwt"
+>;
 
 export function action(props: IProps) {
   return useMutation<
@@ -35,19 +37,21 @@ export function action(props: IProps) {
       mutationFunctionProps: IParentProps["IAuthenticationEthereumVirtualMachineProps"],
     ) => {
       try {
-        const result = await api.authenticationEthereumVirtualMachine({
-          ...mutationFunctionProps,
-          options: {
-            ...mutationFunctionProps.options,
-            headers: saturateHeaders(mutationFunctionProps.options?.headers),
-          },
-          host: clientHost,
-        });
-
-        persistAuthenticationTokens(result);
+        const result = await beginBrowserSession((browserSession) =>
+          api.authenticationEthereumVirtualMachine({
+            ...mutationFunctionProps,
+            options: {
+              ...mutationFunctionProps.options,
+              headers: saturateHeaders(mutationFunctionProps.options?.headers),
+            },
+            host: clientHost,
+            browserSession,
+          }),
+        );
 
         return result;
       } catch (error: any) {
+        if (error.name === "AbortError") throw error;
         toast.error(error.message);
 
         throw error;
@@ -57,8 +61,7 @@ export function action(props: IProps) {
       globalActionsStore.getState().addAction({
         type: "mutation",
         name: `${route}/authentication/ethereum-virtual-machine`,
-        props: this,
-        result: data,
+        props: {},
         timestamp: Date.now(),
         requestId: createId(),
       });

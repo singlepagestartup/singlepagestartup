@@ -6,46 +6,19 @@ import {
   AUTHENTICATION_STORAGE_EVENT,
   api,
   clearAuthenticationTokens,
+  readAuthenticationTokens,
+  removeLegacyAuthenticationStorage,
 } from "@sps/rbac/models/subject/sdk/client";
 import { decodeToken } from "react-jwt";
 import { cn } from "@sps/shared-frontend-client-utils";
-import { useLocalStorage } from "@sps/shared-frontend-client-hooks";
+import { AUTHORIZATION_REJECTED_EVENT } from "@sps/shared-utils";
 import { usePathname, useSearchParams } from "next/navigation";
-
-const authenticationJwtCookieName = "rbac.subject.jwt";
 
 type IAuthenticationJwtPayload = {
   exp?: number;
   iat?: number;
   subject?: { id: string };
 };
-
-type IAuthenticationRefreshPayload = {
-  exp?: number;
-  iat?: number;
-};
-
-function readAuthenticationJwtCookie() {
-  if (typeof document === "undefined") {
-    return undefined;
-  }
-
-  const cookie = document.cookie
-    .split("; ")
-    .find((item) => item.startsWith(`${authenticationJwtCookieName}=`));
-
-  if (!cookie) {
-    return undefined;
-  }
-
-  try {
-    return decodeURIComponent(
-      cookie.slice(authenticationJwtCookieName.length + 1),
-    );
-  } catch {
-    return cookie.slice(authenticationJwtCookieName.length + 1);
-  }
-}
 
 function decodeAuthenticationToken<T extends object>(token?: string) {
   if (!token) {
@@ -59,7 +32,7 @@ function isAuthenticationTokenValid(
   token: { exp?: number } | null,
   now: number,
 ) {
-  return typeof token?.exp === "number" && token.exp * 1000 >= now;
+  return typeof token?.exp === "number" && token.exp * 1000 > now;
 }
 
 export function Component(props: IComponentPropsExtended) {
@@ -67,9 +40,9 @@ export function Component(props: IComponentPropsExtended) {
   const searchParams = useSearchParams();
 
   const [seconds, setSeconds] = useState(new Date().getTime());
-  const [jwtCookie, setJwtCookie] = useState<string | undefined>(() =>
-    readAuthenticationJwtCookie(),
-  );
+  const [session, setSession] =
+    useState<ReturnType<typeof readAuthenticationTokens>>();
+  const jwtCookie = session?.jwt;
   const lastAuthActionRef = useRef<string | null>(null);
 
   const refresh = api.authenticationRefresh({
@@ -80,19 +53,10 @@ export function Component(props: IComponentPropsExtended) {
       enabled: false,
     },
   });
-  const refreshToken = useLocalStorage("rbac.subject.refresh");
   const tokenDecoded = useMemo(
     () => decodeAuthenticationToken<IAuthenticationJwtPayload>(jwtCookie),
     [jwtCookie],
   );
-  const refreshTokenDecoded = useMemo(
-    () =>
-      decodeAuthenticationToken<IAuthenticationRefreshPayload>(
-        refreshToken || undefined,
-      ),
-    [refreshToken],
-  );
-
   // `oauthExchange` is the marker the callback leaves when the code travels in
   // the cookie; `code` is only present while RBAC_OAUTH_EXCHANGE_CODE_IN_QUERY
   // is on. Either way the exchange must not race an anonymous session.
@@ -102,7 +66,7 @@ export function Component(props: IComponentPropsExtended) {
       Boolean(searchParams.get("code")) ||
       Boolean(searchParams.get("oauthError")));
 
-  api.authenticationMe({
+  const me = api.authenticationMe({
     subjectId: tokenDecoded?.subject?.id,
     reactQueryOptions: {
       enabled:
@@ -114,102 +78,75 @@ export function Component(props: IComponentPropsExtended) {
   });
 
   useEffect(() => {
-    if (isOAuthCallbackPending) {
-      return;
-    }
-
-    const hasValidJwt = isAuthenticationTokenValid(tokenDecoded, seconds);
-
-    if (hasValidJwt) {
+    removeLegacyAuthenticationStorage();
+    const sync = () => setSession(readAuthenticationTokens());
+    const retry = () => {
       lastAuthActionRef.current = null;
-      return;
-    }
-
-    if (refreshToken === "") {
-      return;
-    }
-
-    const hasValidRefreshToken =
-      Boolean(refreshToken) &&
-      isAuthenticationTokenValid(refreshTokenDecoded, seconds);
-
-    if (hasValidRefreshToken && refreshToken) {
-      const refreshActionKey = tokenDecoded?.exp
-        ? `refresh:expired-jwt:${tokenDecoded.exp}:${refreshToken}`
-        : `refresh:missing-or-invalid-jwt:${refreshToken}`;
-
-      if (lastAuthActionRef.current === refreshActionKey || refresh.isPending) {
-        return;
-      }
-
-      lastAuthActionRef.current = refreshActionKey;
-      refresh.mutate({
-        data: {
-          refresh: refreshToken,
-        },
-      });
-      return;
-    }
-
-    if (jwtCookie || refreshToken) {
-      clearAuthenticationTokens();
-    }
-
-    const initActionKey = tokenDecoded?.exp
-      ? `init:expired-jwt:${tokenDecoded.exp}`
-      : jwtCookie
-        ? "init:invalid-jwt"
-        : refreshToken
-          ? "init:invalid-refresh"
-          : "init:missing-jwt";
-
-    if (lastAuthActionRef.current === initActionKey || init.isFetching) {
-      return;
-    }
-
-    lastAuthActionRef.current = initActionKey;
-    init.refetch();
-  }, [
-    isOAuthCallbackPending,
-    init.isFetching,
-    init.refetch,
-    jwtCookie,
-    refresh.isPending,
-    refresh.mutate,
-    refreshToken,
-    refreshTokenDecoded,
-    seconds,
-    tokenDecoded,
-  ]);
-
-  useEffect(() => {
-    const handleAuthenticationStorageChange = () => {
-      setJwtCookie(readAuthenticationJwtCookie());
+      sync();
     };
-
-    handleAuthenticationStorageChange();
-    window.addEventListener(
-      AUTHENTICATION_STORAGE_EVENT,
-      handleAuthenticationStorageChange,
-    );
-    window.addEventListener("focus", handleAuthenticationStorageChange);
-
+    sync();
+    window.addEventListener(AUTHENTICATION_STORAGE_EVENT, sync);
+    window.addEventListener("storage", sync);
+    window.addEventListener("focus", retry);
+    window.addEventListener("online", retry);
     return () => {
-      window.removeEventListener(
-        AUTHENTICATION_STORAGE_EVENT,
-        handleAuthenticationStorageChange,
-      );
-      window.removeEventListener("focus", handleAuthenticationStorageChange);
+      window.removeEventListener(AUTHENTICATION_STORAGE_EVENT, sync);
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("focus", retry);
+      window.removeEventListener("online", retry);
     };
   }, []);
 
   useEffect(() => {
-    if (!refresh.isSuccess && !init.isSuccess) {
+    if (!jwtCookie || isOAuthCallbackPending) return;
+    const verify = () => {
+      if (jwtCookie === readAuthenticationTokens().jwt) void me.refetch();
+    };
+    window.addEventListener(AUTHORIZATION_REJECTED_EVENT, verify);
+    return () =>
+      window.removeEventListener(AUTHORIZATION_REJECTED_EVENT, verify);
+  }, [jwtCookie, me.refetch, isOAuthCallbackPending]);
+
+  useEffect(() => {
+    if (!session || isOAuthCallbackPending) return;
+    if (isAuthenticationTokenValid(tokenDecoded, seconds)) {
+      lastAuthActionRef.current = null;
       return;
     }
 
-    lastAuthActionRef.current = null;
-  }, [init.isSuccess, refresh.isSuccess]);
+    // Cookies expire without a storage event. Another tab may already have
+    // renewed while this tab was asleep.
+    const current = readAuthenticationTokens();
+    if (current.jwt !== session.jwt || current.revision !== session.revision) {
+      setSession(current);
+      return;
+    }
+
+    const key = session.revision ?? "initial";
+    if (
+      lastAuthActionRef.current === key ||
+      refresh.isPending ||
+      init.isFetching
+    )
+      return;
+    lastAuthActionRef.current = key;
+    if (session.sessionId) {
+      refresh.mutate({});
+    } else if (session.jwt) {
+      clearAuthenticationTokens(session);
+    } else {
+      void init.refetch();
+    }
+  }, [
+    session,
+    isOAuthCallbackPending,
+    tokenDecoded,
+    seconds,
+    refresh.isPending,
+    refresh.mutate,
+    init.isFetching,
+    init.refetch,
+  ]);
 
   useEffect(() => {
     const interval = setInterval(() => setSeconds(Date.now()), 1000);

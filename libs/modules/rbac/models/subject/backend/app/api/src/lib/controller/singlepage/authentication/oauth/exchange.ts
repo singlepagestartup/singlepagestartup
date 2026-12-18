@@ -1,3 +1,4 @@
+import { browserSession, sessionResponse } from "../session";
 import { RBAC_OAUTH_EXCHANGE_CODE_IN_QUERY } from "@sps/shared-utils";
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -15,6 +16,7 @@ export class Handler {
 
   async execute(c: Context, next: any): Promise<Response> {
     try {
+      const session = browserSession(c);
       const code = await this.getExchangeCode(c);
 
       if (!code) {
@@ -38,13 +40,7 @@ export class Handler {
 
       deleteCookie(c, exchangeCodeCookieName, { path: "/" });
 
-      c.header("Cache-Control", "no-store");
-      return c.json(
-        {
-          data: entity,
-        },
-        201,
-      );
+      return sessionResponse(c, session, entity);
     } catch (error: any) {
       const { status, message, details } = getHttpErrorType(error);
       throw new HTTPException(status, { message, cause: details });

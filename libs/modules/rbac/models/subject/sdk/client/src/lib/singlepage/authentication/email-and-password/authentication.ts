@@ -16,14 +16,16 @@ import {
   type IResult as IParentResult,
 } from "@sps/rbac/models/subject/sdk/server";
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
-import { persistAuthenticationTokens } from "../persist-authentication-tokens";
+import { beginBrowserSession } from "../persist-authentication-tokens";
 
 export type IProps = {
   reactQueryOptions?: Partial<UseMutationOptions<any, DefaultError, any>>;
 };
 
-export type IResult =
-  IParentResult["IAuthenticationEmailAndPasswordAuthenticationResult"];
+export type IResult = Pick<
+  IParentResult["IAuthenticationEmailAndPasswordAuthenticationResult"],
+  "jwt"
+>;
 
 export function action(props: IProps) {
   const queryClient = useQueryClient();
@@ -38,20 +40,22 @@ export function action(props: IProps) {
       mutationFunctionProps: IParentProps["IAuthenticationEmailAndPasswordAuthenticationProps"],
     ) => {
       try {
-        const result = await api.authenticationEmailAndPasswordAuthentication({
-          ...mutationFunctionProps,
-          options: {
-            ...mutationFunctionProps.options,
-            headers: saturateHeaders(mutationFunctionProps.options?.headers),
-          },
-          host: clientHost,
-        });
-
-        persistAuthenticationTokens(result);
+        const result = await beginBrowserSession((browserSession) =>
+          api.authenticationEmailAndPasswordAuthentication({
+            ...mutationFunctionProps,
+            options: {
+              ...mutationFunctionProps.options,
+              headers: saturateHeaders(mutationFunctionProps.options?.headers),
+            },
+            host: clientHost,
+            browserSession,
+          }),
+        );
         await queryClient.resetQueries();
 
         return result;
       } catch (error: any) {
+        if (error.name === "AbortError") throw error;
         toast.error(error.message);
 
         throw error;
@@ -61,8 +65,7 @@ export function action(props: IProps) {
       globalActionsStore.getState().addAction({
         type: "mutation",
         name: `${route}/authentication/email-and-password/authentication`,
-        props: this,
-        result: data,
+        props: {},
         timestamp: Date.now(),
         requestId: createId(),
       });

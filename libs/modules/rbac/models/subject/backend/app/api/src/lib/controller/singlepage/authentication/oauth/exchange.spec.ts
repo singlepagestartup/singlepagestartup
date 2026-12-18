@@ -3,7 +3,7 @@
  *
  * Given: the callback handed the exchange code over as an HttpOnly cookie.
  * When: the landing page redeems it.
- * Then: the cookie is the source, the body is read only under the compatibility flag, the cookie is cleared either way, and the session travels in the body, not in a cookie.
+ * Then: the cookie is the source, the body is read only under the compatibility flag, the cookie is cleared either way, and a server caller receives the session in the body.
  */
 
 const mockEnvs = {
@@ -14,6 +14,7 @@ const mockSetCookie = jest.fn();
 const mockDeleteCookie = jest.fn();
 
 jest.mock("@sps/shared-utils", () => ({
+  ...jest.requireActual("@sps/shared-utils"),
   RBAC_OAUTH_EXCHANGE_LIFETIME_IN_SECONDS: 120,
   get RBAC_OAUTH_EXCHANGE_CODE_IN_QUERY() {
     return mockEnvs.RBAC_OAUTH_EXCHANGE_CODE_IN_QUERY;
@@ -40,7 +41,9 @@ import { Handler } from "./exchange";
 function createContext(body?: Record<string, string>) {
   return {
     req: {
-      header: jest.fn(() => "Bearer visitor-access"),
+      header: jest.fn((name: string) =>
+        name === "Authorization" ? "Bearer visitor-access" : undefined,
+      ),
       parseBody: jest.fn().mockResolvedValue(body ?? {}),
     },
     header: jest.fn(),
