@@ -234,7 +234,7 @@
     "@nx/workspace": "24.0.6",
     "@rollup/plugin-url": "^8.0.2",
     "@storybook/addon-docs": "^10.6.7",
-    "@storybook/react-vite": "^10.6.7",
+    "@storybook/react-vite": "^11.0.6",
     "@svgr/rollup": "^8.1.0",
     "@svgr/webpack": "^8.1.0",
     "@swc-node/register": "^1.12.1",
