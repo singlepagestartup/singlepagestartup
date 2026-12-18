@@ -114,3 +114,8 @@ apps/host/.dfx
 tools/deployer
 !tools/deployer/get_env.sh
 !tools/deployer/generate_secret.sh
+
+# Development-only browser test, SES receiver and disposable accounts
+.artifacts/
+tools/testing/wallet-deposit*
+apps/host/app/api/email-generator/index.html/*.spec.tsx

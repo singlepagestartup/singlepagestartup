@@ -4,6 +4,7 @@ import { render as renderHidden } from "./hidden";
 import { render as renderContentEmail } from "./content-email";
 import { render as renderContentTelegram } from "./content-telegram";
 import { render as renderGenerateEmailEcommerceOrderStatusChangedDefault } from "./generate-email-ecommerce-order-status-changed-default";
+import { render as renderGenerateEmailEcommerceOrderStatusChangedAdmin } from "./generate-email-ecommerce-order-status-changed-admin";
 import { render as renderGenerateTelegramEcommerceOrderStatusChangedDefault } from "./generate-telegram-ecommerce-order-status-changed-default";
 import { render as renderGenerateTelegramEcommerceOrderStatusChangedAdmin } from "./generate-telegram-ecommerce-order-status-changed-admin";
 import { render as renderSinglePageStartupVerificationCode } from "./singlepagestartup-email-verification-code";
@@ -23,6 +24,8 @@ export const content = {
     "content-telegram": renderContentTelegram,
     "generate-email-ecommerce-order-status-changed-default":
       renderGenerateEmailEcommerceOrderStatusChangedDefault,
+    "generate-email-ecommerce-order-status-changed-admin":
+      renderGenerateEmailEcommerceOrderStatusChangedAdmin,
     "generate-telegram-ecommerce-order-status-changed-default":
       renderGenerateTelegramEcommerceOrderStatusChangedDefault,
     "generate-telegram-ecommerce-order-status-changed-admin":

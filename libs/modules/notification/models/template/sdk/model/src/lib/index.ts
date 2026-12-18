@@ -68,6 +68,7 @@ export const variants = [
   "content-email",
   "content-telegram",
   "generate-email-ecommerce-order-status-changed-default",
+  "generate-email-ecommerce-order-status-changed-admin",
   "generate-telegram-ecommerce-order-status-changed-default",
   "generate-telegram-ecommerce-order-status-changed-admin",
   "reset-password",

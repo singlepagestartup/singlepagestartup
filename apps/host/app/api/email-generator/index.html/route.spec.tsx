@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Host email rendering
+ * Given a notification payload and the Host email registry
+ * When the protected rendering route receives the payload
+ * Then it returns the selected email with escaped content and styles.
+ */
 import { NextRequest } from "next/server";
 import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { POST } from "./route";
@@ -50,6 +56,28 @@ function createRequest(
   );
 }
 
+const orderNotification = {
+  ecommerce: {
+    order: {
+      id: "98bc820d-8be8-4151-92d2-b3725220a0ca",
+      status: "approving",
+      checkoutAttributesByCurrency: { amount: 124.55, exactAmount: "124.55" },
+      ordersToBillingModuleCurrencies: [
+        { billingModuleCurrency: { symbol: "₽" } },
+      ],
+      ordersToProducts: [
+        {
+          id: "26f59ca7-b94d-4c3a-bebe-6c47b0f3467d",
+          quantity: 12455,
+          product: {
+            title: { ru: "Пополнение счёта в рублях", en: "Ruble deposit" },
+          },
+        },
+      ],
+    },
+  },
+};
+
 // Verify the actual email component tree, escaping and compiled styles.
 describe("Host email rendering", () => {
   beforeEach(() => jest.spyOn(console, "error").mockImplementation(() => {}));
@@ -75,6 +103,46 @@ describe("Host email rendering", () => {
     expect(html).toContain("Live chosen option");
     expect(html).toContain("Second step notes");
     expect(html).toContain(props.subjectId);
+  });
+
+  it("shows a ruble deposit for an administrator with an orders link and escaped comment", async () => {
+    const response = await POST(
+      createRequest({
+        variant: "generate-email-ecommerce-order-status-changed-admin",
+        language: "ru-RU",
+        template: { title: "Статус заказа изменился", content: null },
+        data: {
+          ...orderNotification,
+          comment: "Пополнение <карты> & комментарий\nВторая строка",
+          internal: "reference-only-field",
+        },
+      }),
+    );
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toMatch(/<h1[^>]*>Статус заказа изменился<\/h1>/);
+    expect(html).toContain("Ожидает подтверждения");
+    expect(html).toContain("124,55\u00a0₽");
+    expect(html).toContain("Пополнение счёта в рублях");
+    expect(html).toContain("Пополнение &lt;карты&gt; &amp; комментарий");
+    expect(html).toContain("Вторая строка");
+    expect(html).toContain(orderNotification.ecommerce.order.id);
+    expect(html).toMatch(/href="[^"]+\/ru\/admin\/ecommerce\/order"/);
+    expect(html).not.toContain("12455");
+    expect(html).not.toContain("reference-only-field");
+  });
+
+  it("keeps the existing buyer email rendering for the same order payload", async () => {
+    const response = await POST(
+      createRequest({
+        variant: "generate-email-ecommerce-order-status-changed-default",
+        data: orderNotification,
+      }),
+    );
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("124.55");
+    expect(html).toContain("Пополнение счёта в рублях");
   });
 
   it("renders editable copy in the Host layout and escapes it exactly once", async () => {

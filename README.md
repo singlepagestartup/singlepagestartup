@@ -689,6 +689,31 @@ Start from a running installation with a registered administrator. Use the
 effects. Pair them with browser checks for rendered content and session changes.
 A passing API assertion alone does not establish that the visitor saw a widget.
 
+#### Wallet deposit in Chromium (local development only)
+
+Run `bash tools/testing/wallet-deposit.sh` from the repository root with the
+connected development database, Redis and the standard demo data. The demo
+bank needs a RUB deposit offer and the administrator order email template.
+The script starts its own Host and API on ports 3100 and 4100. The test Host
+uses a separate build directory so the regular development server can stay up.
+Playwright and Chromium install in the user cache on the first run.
+
+The [browser scenario](tools/testing/wallet-deposit.browser.spec.mjs) creates a
+temporary buyer with two RUB wallets and an administrator with a test email
+address. Chromium adds a random amount to the cart, pays with Dummy and
+checks the order, the credit, the transaction history and the untouched wallet.
+The test removes its accounts and purchase records during teardown.
+
+A local SES endpoint captures the outgoing messages with test credentials.
+The test checks both recipients and opens the administrator's HTML in Chromium
+at 375 and 800 pixels. This verifies what the app submitted. To check delivery
+to a real inbox, use a dedicated test mailbox and match the order ID.
+
+Set `SPS_HEADED=1` to watch Chromium. Set `SPS_BROWSER_OUTPUT="$PWD/.artifacts/deposit"`
+to save the HTML and screenshots. Docker excludes the test and these artifacts.
+
+#### Page composition
+
 For a page-composition change, use this acceptance scenario.
 
 - **Given** a working API and Host and an existing administrator, sign in and
