@@ -28,6 +28,7 @@ it("keeps the author projection when Startup disables category-product links", a
     language: "en",
     routeRecord: () => ({ id: "product", variant: "default" }),
     find,
+    read: jest.fn(),
   } satisfies IContentReadContext;
 
   await expect(productDetails(context)).resolves.toEqual([

@@ -244,6 +244,36 @@ paths:
                 required:
                   - data
 
+  /agent/agents/host-module-page-indexnow:
+    post:
+      tags:
+        - "agent-agent"
+      summary: Nightly IndexNow scan
+      description: Check public Host pages and notify IndexNow about new and changed content. Requires the operator credential.
+      responses:
+        "200":
+          description: Scan result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      ok:
+                        type: boolean
+                    required:
+                      - ok
+                required:
+                  - data
+        "403":
+          description: Operator credentials required
+        "409":
+          description: Another scan is running
+        "502":
+          description: Scan failed or cannot verify the public key
+
   /agent/agents/ecommerce-module-orders-check:
     post:
       tags:

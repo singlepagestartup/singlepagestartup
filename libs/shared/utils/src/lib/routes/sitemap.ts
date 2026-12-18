@@ -44,7 +44,7 @@ export function sitemapIndex(urls: string[]): string {
 
 /** The XML sitemap and the admin picker use the same localized URLs. */
 export function sitemapUrls(
-  pages: { url: string | string[]; variant?: string }[],
+  pages: { url: string | string[]; variant?: string; languages?: string[] }[],
   languages: string[],
   origin: string,
 ) {
@@ -54,6 +54,9 @@ export function sitemapUrls(
     const pathname =
       typeof page.url === "string" ? page.url : `/${page.url.join("/")}`;
     for (const language of languages) {
+      if (page.languages && !page.languages.includes(language)) {
+        continue;
+      }
       urls.add(getSeoCanonicalUrl({ origin, pathname, language }));
     }
   }

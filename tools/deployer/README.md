@@ -223,40 +223,30 @@ curl -fsS "$url" | cmp - <(printf '%s' "$INDEXNOW_KEY")
 6. HTTP 200 means IndexNow accepted the request. HTTP 202 means it received
    the request and is checking the key. Neither response guarantees indexing.
    For 429 wait before trying again. If there was no response, delivery is
-   uncertain. SPS shows the current response and does not replay the POST.
+   uncertain. SPS shows the current response and retains pending changed pages for a later scan.
 
-### Notify IndexNow after production seed
+### Nightly IndexNow checks on production
 
-Set these values in `tools/deployer/.env`, sync production and redeploy both
-services as in step 3. Replace the example with the key generated in step 1.
+With a configured production key, the seeded Agent `host-module-page-indexnow`
+checks pages at 04:00 Moscow time (01:00 UTC). The standard image sets
+`NEXT_DEPLOYMENT_ID` to the Git commit. Custom images must supply the same
+unique release ID to Host and API. The Agent verifies this ID in the
+public key response before sending. Without the release ID automatic submission
+stays off.
 
-```dotenv
-INDEXNOW_KEY=replace-with-your-key
-INDEXNOW_AFTER_SEED=true
-```
+The first scan establishes a baseline without submitting the sitemap. Later
+scans compare the guest content and localized SEO values of the public URLs
+listed by the Page service. New and changed versions are submitted after
+checking the live page. Incomplete or unavailable content retains its last
+known fingerprint. Accepted versions are removed from the pending list; failures
+remain pending for a later scan. The API stores only the latest fingerprints
+and scan state in PostgreSQL.
 
-Leave `INDEXNOW_AFTER_SEED` empty or set it to `false` to keep only the
-manual button. Disable any other automatic sender for the same changes.
-The standard image sets `NEXT_DEPLOYMENT_ID` to the Git commit. Custom images
-must supply the same unique release ID to Host and API and share the KV store
-between seed and API. Without the release ID automatic submission stays off.
-
-Enabling the flag does not resubmit the whole sitemap. On the first release,
-use the manual button for a recently updated URL if seed finds no changes.
-For later imports, SPS follows public placements, including nested buttons
-and features, to the affected pages. The API selects their actual URLs
-from the same Host Page service as Sitemap. A product can have more than
-one public route. See [Host Page](../../libs/modules/host/models/page/README.md#indexnow-notifications)
-for the supported routes and manual fallback.
-
-After seed, look for `indexnow.seed.queued` in the API logs. The API waits for
-the public key response to carry the matching `X-SPS-Deployment` header.
-Check the header with the HEAD command in step 4. A mismatch emits
-`indexnow.seed.waiting-for-host`. The pending set expires after 30 minutes.
-`indexnow.seed.request` records the host, attempted and skipped counts and
-HTTP status. Status 0 means no response. A batch that fails or times out
-requires manual review. If the queue expires or Redis is unavailable, use
-the manual button once the public article is current.
+Use **Admin → Settings → Search indexing** to run a discovery scan, review
+its status and send selected pages before the next nightly run. A manual
+submission records the accepted fingerprint, so the nightly run skips that
+version. The API writes `indexnow.scan.complete` or `indexnow.scan.failed`
+with the latest scan totals and error, if any.
 
 SPS sends one JSON request per batch to `https://api.indexnow.org/indexnow`.
 It contains the host, public key, key file URL and up to ten changed page URLs.

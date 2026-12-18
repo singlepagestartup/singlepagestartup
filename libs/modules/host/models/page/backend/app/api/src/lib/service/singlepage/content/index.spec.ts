@@ -204,6 +204,7 @@ function publishedRows(extra: Record<string, IContentRecord[]> = {}) {
 function mockSdk(
   collections: Record<string, IContentRecord[]>,
   denied: Readonly<Record<string, number>> = {},
+  quote?: (selection: Record<string, unknown>, id: string) => unknown,
 ) {
   return jest
     .spyOn(globalThis, "fetch")
@@ -224,6 +225,13 @@ function mockSdk(
           { status: denied[url.pathname] },
         );
       }
+      if (quote && url.pathname.endsWith("/quote")) {
+        expect(options?.method).toBe("POST");
+        const selection = JSON.parse(String(options?.body));
+        return Response.json({
+          data: quote(selection, url.pathname.split("/").at(-2)!),
+        });
+      }
       const rows = collections[url.pathname];
       if (!rows) {
         const parent =
@@ -240,17 +248,26 @@ function mockSdk(
       const filters =
         (
           query.filters as
-            { and?: { column: string; value: string | string[] }[] } | undefined
+            | {
+                and?: {
+                  column: string;
+                  method: string;
+                  value: string | string[] | Record<string, string>;
+                }[];
+              }
+            | undefined
         )?.and ?? [];
       // Leave variant filtering to the reader to exercise its fail-closed checks.
       const matching = rows.filter((entry) =>
-        filters.every(
-          ({ column, value }) =>
-            column === "variant" ||
-            (Array.isArray(value)
-              ? value.includes(String(entry[column]))
-              : value === String(entry[column])),
-        ),
+        filters.every(({ column, method, value }) => {
+          if (column === "variant") return true;
+          if (method === "inArray") {
+            const values =
+              typeof value === "object" ? Object.values(value) : [];
+            return values.includes(String(entry[column]));
+          }
+          return value === String(entry[column]);
+        }),
       );
       const start = Number(url.searchParams.get("offset") || 0);
       const limit = Number(url.searchParams.get("limit"));
@@ -357,6 +374,7 @@ it("publishes the visible landing follow-up content and follows its saved public
   await expect(reader().resolve("/en")).resolves.toEqual({
     language: "en",
     blocks: expected.filter((block) => block.type !== "link"),
+    partial: true,
   });
 });
 
@@ -453,6 +471,7 @@ it("publishes an article and its byline only through their anonymous SDK reads",
       { type: "heading", level: 1, text: "Public article" },
       { type: "paragraph", text: "Article body" },
     ],
+    partial: true,
   });
   expect(
     deniedByline.mock.calls.some(([url]) =>
@@ -465,6 +484,179 @@ it("publishes an article and its byline only through their anonymous SDK reads",
   await expect(service.resolve("/en/articles/article")).rejects.toThrow(
     "Not Found",
   );
+});
+
+it("checks actual guest route body publication without resolving the Page again", async () => {
+  const mask = "/articles/[blog.articles.slug]";
+  const template = page("default", mask);
+  const data = publishedRows({
+    "/api/host/pages-to-widgets": [
+      relation(10, { pageId: id(1), widgetId: id(2) }),
+    ],
+    "/api/host/widgets-to-external-widgets": [
+      relation(13, {
+        widgetId: id(2),
+        externalModule: "blog",
+        externalWidgetId: id(70),
+      }),
+    ],
+    "/api/blog/widgets": [row(70, { variant: "article-overview-default" })],
+    "/api/blog/articles": [
+      row(71, { title: { en: "Public article" }, slug: "open" }),
+      row(72, {
+        title: { en: "Private article" },
+        slug: "closed",
+        variant: "overview-with-private-content-default",
+      }),
+      ...Array.from({ length: 70 }, (_, index) =>
+        row(100 + index, { slug: "unrelated-" + index }),
+      ),
+    ],
+    "/api/blog/articles-to-website-builder-module-widgets": [],
+  });
+  let fetch = mockSdk(data);
+  const findByUrl = jest.fn();
+  const service = new Service({ findByUrl });
+  async function published(pathname: string) {
+    return service.isPublished({
+      page: {
+        ...template,
+        routeParams: extractRouteParams({ url: pathname, mask }),
+      },
+      pathname,
+      language: "en",
+    });
+  }
+  await expect(published("/articles/open")).resolves.toBe(true);
+  await expect(published("/articles/closed")).resolves.toBe(false);
+  expect(findByUrl).not.toHaveBeenCalled();
+  fetch.mockRestore();
+
+  fetch = mockSdk(data, { "/api/blog/articles": 503 });
+  await expect(published("/articles/open")).rejects.toThrow();
+  fetch.mockRestore();
+
+  fetch = mockSdk(data, { "/api/blog/articles": 403 });
+  await expect(published("/articles/open")).rejects.toThrow(
+    "Public page content is incomplete",
+  );
+  fetch.mockRestore();
+
+  const publicRouteIds = jest.fn(async (_name: string, slug: string) =>
+    data["/api/blog/articles"]
+      .filter((record) => record.slug === slug)
+      .map(({ id }) => id),
+  );
+  const protectedService = new Service({
+    publicRouteIds,
+    async findByUrl({ url, resolveParams }) {
+      const routeParams = extractRouteParams({ url, mask });
+      if (await resolveParams(routeParams)) {
+        return { ...template, routeParams };
+      }
+      return undefined;
+    },
+  });
+  fetch = mockSdk(data, { "/api/blog/articles": 403 });
+  await expect(protectedService.resolve("/en/articles/open")).resolves.toEqual({
+    language: "en",
+    blocks: [{ type: "heading", level: 1, text: "Public article" }],
+  });
+  expect(publicRouteIds).toHaveBeenCalledWith("blog.articles", "open", 64);
+  expect(
+    fetch.mock.calls.filter(([url]) =>
+      new URL(String(url)).pathname.startsWith("/api/blog/articles/"),
+    ),
+  ).toHaveLength(1);
+  await expect(protectedService.resolve("/en/articles/closed")).rejects.toThrow(
+    "Not Found",
+  );
+  await expect(
+    protectedService.resolve("/en/articles/missing"),
+  ).rejects.toThrow("Not Found");
+  fetch.mockRestore();
+
+  publicRouteIds.mockClear();
+  const ambiguous = row(73, {
+    slug: "open",
+    variant: "overview-with-private-content-default",
+  });
+  publicRouteIds.mockResolvedValueOnce([id(71), id(73)]);
+  fetch = mockSdk(
+    {
+      ...data,
+      "/api/blog/articles": [...data["/api/blog/articles"], ambiguous],
+    },
+    { "/api/blog/articles": 403 },
+  );
+  await expect(protectedService.resolve("/en/articles/open")).rejects.toThrow(
+    "Not Found",
+  );
+  fetch.mockRestore();
+
+  publicRouteIds.mockClear();
+  fetch = mockSdk(data, { "/api/blog/articles": 403 });
+  async function publishedWithKnownId(
+    slug: string,
+    recordId: string | undefined,
+  ) {
+    const pathname = "/articles/" + slug;
+    return protectedService.isPublished({
+      page: {
+        ...template,
+        routeParams: extractRouteParams({ url: pathname, mask }),
+      },
+      pathname,
+      language: "en",
+      resolvedIds: new Map([["blog.articles.slug", recordId]]),
+    });
+  }
+  await expect(publishedWithKnownId("open", id(71))).resolves.toBe(true);
+  await expect(publishedWithKnownId("closed", id(72))).resolves.toBe(false);
+  await expect(publishedWithKnownId("missing", id(71))).resolves.toBe(false);
+  await expect(publishedWithKnownId("open", undefined)).resolves.toBe(false);
+  expect(publicRouteIds).not.toHaveBeenCalled();
+  expect(
+    fetch.mock.calls.some(
+      ([url]) => new URL(String(url)).pathname === "/api/blog/articles",
+    ),
+  ).toBe(false);
+  fetch.mockRestore();
+
+  fetch = mockSdk(data, { ["/api/blog/articles/" + id(71)]: 403 });
+  await expect(publishedWithKnownId("open", id(71))).resolves.toBe(false);
+  fetch.mockRestore();
+
+  mockSdk(data, { ["/api/blog/articles/" + id(71)]: 503 });
+  await expect(publishedWithKnownId("open", id(71))).rejects.toThrow();
+});
+
+it("fails bounded protected route discovery before reading any excess candidate details", async () => {
+  class LimitedService extends Service {
+    protected createLimits() {
+      return { ...super.createLimits(), reads: 3, exactReads: 2 };
+    }
+  }
+  const publicRouteIds = jest.fn(async () => [id(71), id(72)]);
+  const service = new LimitedService({
+    findByUrl: jest.fn(),
+    publicRouteIds,
+  });
+  const pathname = "/articles/missing";
+  const mask = "/articles/[blog.articles.slug]";
+  const request = mockSdk({}, { "/api/blog/articles": 403 });
+  await expect(
+    service.isPublished({
+      page: {
+        ...page("default", mask),
+        routeParams: extractRouteParams({ url: pathname, mask }),
+      },
+      pathname,
+      language: "en",
+    }),
+  ).rejects.toThrow("route candidate limit");
+  expect(publicRouteIds).toHaveBeenCalledWith("blog.articles", "missing", 1);
+  expect(request).toHaveBeenCalledTimes(1);
 });
 
 it("ends cyclic branches and enforces the request limits set by the Startup policy", async () => {
@@ -554,6 +746,486 @@ it("shows a localized sold status on a publicly attached Product", async () => {
       { type: "paragraph", text: "Продано" },
     ],
   });
+});
+
+it("publishes only a currency-qualified Product attribute price on its public detail", async () => {
+  const productId = id(71);
+  const data = publishedRows({
+    "/api/host/pages-to-widgets": [
+      relation(10, { pageId: id(1), widgetId: id(2) }),
+    ],
+    "/api/host/widgets-to-external-widgets": [
+      relation(13, {
+        widgetId: id(2),
+        externalModule: "ecommerce",
+        externalWidgetId: id(70),
+      }),
+    ],
+    "/api/ecommerce/widgets": [
+      row(70, { variant: "product-overview-default" }),
+    ],
+    "/api/ecommerce/products": [
+      row(71, { title: { en: "Desk" }, slug: "desk", kind: "physical" }),
+    ],
+    "/api/ecommerce/products-to-file-storage-module-files": [],
+    "/api/ecommerce/products-to-website-builder-module-widgets": [],
+    "/api/ecommerce/products-to-attributes": [
+      relation(200, { productId, attributeId: id(201) }),
+      relation(202, { productId, attributeId: id(203) }),
+      relation(204, { productId, attributeId: id(205) }),
+      relation(206, { productId, attributeId: id(207), variant: "hidden" }),
+    ],
+    "/api/ecommerce/attributes": [
+      row(201, { number: "100.00" }),
+      row(203, { number: "92000" }),
+      row(205, { formula: "secret_formula" }),
+      row(207, { number: "99000" }),
+    ],
+    "/api/ecommerce/attribute-keys-to-attributes": [
+      relation(208, { attributeId: id(201), attributeKeyId: id(211) }),
+      relation(209, { attributeId: id(203), attributeKeyId: id(211) }),
+      relation(210, { attributeId: id(205), attributeKeyId: id(212) }),
+      relation(213, { attributeId: id(207), attributeKeyId: id(211) }),
+    ],
+    "/api/ecommerce/attribute-keys": [
+      row(211, {
+        title: { en: "Price" },
+        slug: "price",
+        type: "price",
+        field: "number",
+      }),
+      row(212, {
+        title: { en: "Formula" },
+        slug: "price_formula",
+        type: "feature",
+        field: "formula",
+      }),
+    ],
+    "/api/ecommerce/attributes-to-billing-module-currencies": [
+      relation(214, { attributeId: id(201), billingModuleCurrencyId: id(216) }),
+      relation(215, { attributeId: id(207), billingModuleCurrencyId: id(216) }),
+    ],
+    "/api/billing/currencies": [row(216, { slug: "eur", symbol: "€" })],
+  });
+  mockSdk(data);
+  const service = reader(
+    page("default", "/products/[ecommerce.products.slug]"),
+  );
+  const initial = await service.resolve("/en/products/desk");
+  expect(initial.blocks).toContainEqual({
+    type: "paragraph",
+    text: "Price: 100 EUR",
+  });
+  expect(JSON.stringify(initial.blocks)).not.toMatch(
+    /92000|99000|secret_formula/,
+  );
+  data["/api/ecommerce/attributes"][0].number = "110.00";
+  const updated = await service.resolve("/en/products/desk");
+  expect(updated.blocks).toContainEqual({
+    type: "paragraph",
+    text: "Price: 110 EUR",
+  });
+  expect(updated.blocks).not.toEqual(initial.blocks);
+});
+
+it("publishes the anonymous Store quote for a product card and detects price and availability changes", async () => {
+  const productId = id(71);
+  const storeId = id(72);
+  const offerId = id(73);
+  const currencyId = id(74);
+  const data = publishedRows({
+    "/api/host/pages-to-widgets": [
+      relation(10, { pageId: id(1), widgetId: id(2) }),
+    ],
+    "/api/host/widgets-to-external-widgets": [
+      relation(13, {
+        widgetId: id(2),
+        externalModule: "ecommerce",
+        externalWidgetId: id(70),
+      }),
+    ],
+    "/api/ecommerce/widgets": [row(70, { variant: "product-list-default" })],
+    "/api/ecommerce/widgets-to-products": [
+      relation(750, { widgetId: id(70), productId }),
+      relation(751, { widgetId: id(70), productId: id(75), variant: "hidden" }),
+    ],
+    "/api/ecommerce/products": [
+      row(71, { title: { en: "Desk" }, slug: "desk", kind: "physical" }),
+      row(75, {
+        title: { en: "Hidden item" },
+        slug: "hidden",
+        kind: "physical",
+      }),
+    ],
+    "/api/ecommerce/products-to-file-storage-module-files": [],
+    "/api/ecommerce/stores-to-products": [
+      relation(73, {
+        productId,
+        storeId,
+        settings: { secretFormula: "private" },
+      }),
+      relation(76, {
+        productId,
+        storeId,
+        settings: { closedForNewOrders: true },
+      }),
+    ],
+    "/api/ecommerce/stores": [row(72, { title: { en: "Shop" } })],
+    "/api/billing/currencies": [row(74, { slug: "usd", symbol: "$" })],
+  });
+  let amount = "250.00";
+  let availableQuantity = 2;
+  let quoteVersion = 0;
+  const quote = jest.fn((selection, selectedId) => ({
+    offerId: selectedId,
+    storeId,
+    productId,
+    currencyId: selection.currencyId,
+    currencyIds: [currencyId],
+    quantity: selection.quantity,
+    availableQuantity,
+    charges: selection.currencyId
+      ? [
+          {
+            offerId: selectedId,
+            storeId,
+            productId,
+            role: "product",
+            quantity: 1,
+            amount,
+            formula: "secret_formula",
+            inputs: { privateCost: "secret_cost" },
+          },
+        ]
+      : [],
+    expiresAt: new Date().toISOString(),
+    version: String(++quoteVersion),
+  }));
+  const request = mockSdk(data, {}, quote);
+  const service = reader();
+  const first = await service.resolve("/en");
+  expect(first.blocks).toContainEqual({
+    type: "paragraph",
+    text: "Price: 250 USD",
+  });
+  expect(first.blocks).toContainEqual({ type: "paragraph", text: "In stock" });
+  expect(JSON.stringify(first.blocks)).not.toMatch(
+    /secret_formula|secret_cost|Hidden item/,
+  );
+  expect(quote.mock.calls).toEqual([
+    [{ quantity: 1, currencyId: "" }, offerId],
+    [{ quantity: 1, currencyId }, offerId],
+  ]);
+
+  await expect(service.resolve("/en")).resolves.toEqual(first);
+  amount = "300.00";
+  const changed = await service.resolve("/en");
+  expect(changed.blocks).toContainEqual({
+    type: "paragraph",
+    text: "Price: 300 USD",
+  });
+  expect(changed.blocks).not.toEqual(first.blocks);
+
+  availableQuantity = 0;
+  const unavailable = await service.resolve("/en");
+  expect(unavailable.blocks).toContainEqual({
+    type: "paragraph",
+    text: "Out of stock",
+  });
+  expect(unavailable.blocks).not.toEqual(changed.blocks);
+
+  request.mockRestore();
+  mockSdk(
+    data,
+    { [`/api/ecommerce/stores-to-products/${offerId}/quote`]: 403 },
+    quote,
+  );
+  const denied = await service.resolve("/en");
+  expect(denied.partial).toBe(true);
+  expect(JSON.stringify(denied.blocks)).not.toMatch(
+    /Price:|secret_formula|secret_cost/,
+  );
+});
+
+it.each(["catalog", "category"] as const)(
+  "publishes every price in a 32-product %s while reusing common guest reads",
+  async (kind) => {
+    const category = kind === "category";
+    const storeId = id(601);
+    const secondStoreId = id(602);
+    const currencyId = id(603);
+    const categoryId = id(604);
+    const products = Array.from({ length: 32 }, (_, index) =>
+      row(1000 + index, {
+        title: { en: `Product ${index}` },
+        slug: `product-${index}`,
+        kind: "physical",
+      }),
+    );
+    const offers = products.flatMap((product, index) => [
+      relation(1100 + index, {
+        storeId,
+        productId: product.id,
+        settings: {},
+      }),
+      ...(index < 20
+        ? [
+            relation(1200 + index, {
+              storeId: secondStoreId,
+              productId: product.id,
+              settings: {},
+            }),
+          ]
+        : []),
+    ]);
+    const data = publishedRows({
+      "/api/host/pages-to-widgets": [
+        relation(10, { pageId: id(1), widgetId: id(2) }),
+      ],
+      "/api/host/widgets-to-external-widgets": [
+        relation(13, {
+          widgetId: id(2),
+          externalModule: "ecommerce",
+          externalWidgetId: id(70),
+        }),
+      ],
+      "/api/ecommerce/widgets": [
+        row(70, {
+          variant: category
+            ? "category-overview-default"
+            : "product-list-default",
+        }),
+      ],
+      "/api/ecommerce/widgets-to-products": products.map((product, index) =>
+        relation(1300 + index, {
+          widgetId: id(70),
+          productId: product.id,
+          orderIndex: index,
+        }),
+      ),
+      "/api/ecommerce/categories": [
+        row(604, { title: { en: "Category" }, slug: "category" }),
+      ],
+      "/api/ecommerce/categories-to-products": products.map((product, index) =>
+        relation(1400 + index, {
+          categoryId,
+          productId: product.id,
+          orderIndex: index,
+        }),
+      ),
+      "/api/ecommerce/categories-to-website-builder-module-widgets": [],
+      "/api/ecommerce/categories-to-file-storage-module-files": [],
+      "/api/ecommerce/products": products,
+      "/api/ecommerce/products-to-file-storage-module-files": [],
+      "/api/ecommerce/stores-to-products": offers,
+      "/api/ecommerce/stores": [
+        row(601, { title: { en: "Shop A" } }),
+        row(602, { title: { en: "Shop B" } }),
+      ],
+      "/api/billing/currencies": [row(603, { slug: "usd", symbol: "$" })],
+    });
+    let revisedPrice = "10";
+    const quote = jest.fn((selection, offerId) => {
+      const offer = offers.find((row) => row.id === offerId);
+      if (!offer) throw new Error("Quote requested for an unrelated SKU");
+      return {
+        offerId,
+        storeId: offer.storeId,
+        productId: offer.productId,
+        currencyId: selection.currencyId,
+        currencyIds: [currencyId],
+        quantity: 1,
+        availableQuantity: null,
+        charges: selection.currencyId
+          ? [
+              {
+                offerId,
+                storeId: offer.storeId,
+                productId: offer.productId,
+                role: "product",
+                quantity: 1,
+                amount: offerId === id(1100) ? revisedPrice : "25",
+              },
+            ]
+          : [],
+      };
+    });
+    const request = mockSdk(data, {}, quote);
+    const service = reader(
+      page(
+        "default",
+        category ? "/categories/[ecommerce.categories.slug]" : "/",
+      ),
+    );
+    const url = category ? "/en/categories/category" : "/en";
+    const initial = await service.resolve(url);
+    const count = category ? offers.length : products.length;
+    expect(initial.partial).toBeUndefined();
+    expect(
+      initial.blocks.filter(
+        (block) =>
+          block.type === "paragraph" && block.text.startsWith("Price:"),
+      ),
+    ).toHaveLength(count);
+    expect(quote).toHaveBeenCalledTimes(count * 2);
+    const reads = (path: string) =>
+      request.mock.calls.filter(
+        ([input]) =>
+          new URL(String(input), "http://localhost").pathname === path,
+      ).length;
+    expect(reads("/api/ecommerce/stores")).toBe(category ? 2 : 1);
+    expect(reads("/api/billing/currencies")).toBe(1);
+
+    revisedPrice = "11";
+    const changed = await service.resolve(url);
+    expect(changed.blocks).toContainEqual({
+      type: "paragraph",
+      text: "Price: 11 USD",
+    });
+    expect(changed.blocks).not.toEqual(initial.blocks);
+    expect(reads("/api/billing/currencies")).toBe(2);
+  },
+);
+
+it("batches legacy attribute prices for every public catalog card across full source pages", async () => {
+  const productCount = 32;
+  const priceKeyId = id(1900);
+  const formulaKeyId = id(1901);
+  const currencyId = id(1902);
+  const products = Array.from({ length: productCount }, (_, index) =>
+    row(1950 + index, {
+      title: { en: `Product ${index}` },
+      slug: `product-${index}`,
+      kind: "physical",
+    }),
+  );
+  const attributes = products.flatMap((product, index) => [
+    row(2000 + index, { number: String(index + 10) }),
+    ...Array.from({ length: 5 }, (_, other) =>
+      row(2100 + index * 5 + other, { formula: "secret_formula" }),
+    ),
+  ]);
+  const links = products.flatMap((product, index) => [
+    relation(2300 + index, {
+      productId: product.id,
+      attributeId: id(2000 + index),
+    }),
+    ...Array.from({ length: 5 }, (_, other) =>
+      relation(2400 + index * 5 + other, {
+        productId: product.id,
+        attributeId: id(2100 + index * 5 + other),
+      }),
+    ),
+  ]);
+  attributes.push(row(2500, { number: "95000" }));
+  links.push(
+    relation(3901, {
+      productId: products[0].id,
+      attributeId: id(2500),
+      variant: "hidden",
+    }),
+  );
+  const data = publishedRows({
+    "/api/host/pages-to-widgets": [
+      relation(10, { pageId: id(1), widgetId: id(2) }),
+    ],
+    "/api/host/widgets-to-external-widgets": [
+      relation(13, {
+        widgetId: id(2),
+        externalModule: "ecommerce",
+        externalWidgetId: id(70),
+      }),
+    ],
+    "/api/ecommerce/widgets": [row(70, { variant: "product-list-default" })],
+    "/api/ecommerce/widgets-to-products": products.map((product, index) =>
+      relation(2600 + index, {
+        widgetId: id(70),
+        productId: product.id,
+        orderIndex: index,
+      }),
+    ),
+    "/api/ecommerce/products": products,
+    "/api/ecommerce/products-to-file-storage-module-files": [],
+    "/api/ecommerce/stores-to-products": [],
+    "/api/ecommerce/products-to-attributes": links,
+    "/api/ecommerce/attributes": attributes,
+    "/api/ecommerce/attribute-keys-to-attributes": [
+      ...products.flatMap((_, index) => [
+        relation(2700 + index, {
+          attributeId: id(2000 + index),
+          attributeKeyId: priceKeyId,
+        }),
+        ...Array.from({ length: 5 }, (_, other) =>
+          relation(2800 + index * 5 + other, {
+            attributeId: id(2100 + index * 5 + other),
+            attributeKeyId: formulaKeyId,
+          }),
+        ),
+      ]),
+      relation(3902, { attributeId: id(2500), attributeKeyId: priceKeyId }),
+    ],
+    "/api/ecommerce/attribute-keys": [
+      row(1900, {
+        title: { en: "Price" },
+        slug: "price",
+        type: "price",
+        field: "number",
+      }),
+      row(1901, {
+        title: { en: "Formula" },
+        slug: "price_formula",
+        type: "feature",
+        field: "formula",
+      }),
+    ],
+    "/api/ecommerce/attributes-to-billing-module-currencies": [
+      ...products.map((_, index) =>
+        relation(3000 + index, {
+          attributeId: id(2000 + index),
+          billingModuleCurrencyId: currencyId,
+        }),
+      ),
+      relation(3100, {
+        attributeId: id(2500),
+        billingModuleCurrencyId: currencyId,
+      }),
+    ],
+    "/api/billing/currencies": [row(1902, { slug: "eur", symbol: "€" })],
+  });
+  const request = mockSdk(data);
+  const service = reader();
+  const prices = (
+    blocks: Awaited<ReturnType<typeof service.resolve>>["blocks"],
+  ) =>
+    blocks.filter(
+      (block) => block.type === "paragraph" && block.text.startsWith("Price:"),
+    );
+
+  const initial = await service.resolve("/en");
+  expect(initial.partial).toBeUndefined();
+  expect(prices(initial.blocks)).toEqual(
+    products.map((_, index) => ({
+      type: "paragraph",
+      text: `Price: ${index + 10} EUR`,
+    })),
+  );
+  expect(JSON.stringify(initial.blocks)).not.toMatch(/95000|secret_formula/);
+  const reads = (path: string) =>
+    request.mock.calls.filter(
+      ([input]) => new URL(String(input), "http://localhost").pathname === path,
+    ).length;
+  expect(reads("/api/ecommerce/products-to-attributes")).toBe(3);
+  expect(reads("/api/billing/currencies")).toBe(1);
+
+  attributes[0].number = "101";
+  const updated = await service.resolve("/en");
+  expect(prices(updated.blocks)[0]).toEqual({
+    type: "paragraph",
+    text: "Price: 101 EUR",
+  });
+  expect(prices(updated.blocks).slice(1)).toEqual(
+    prices(initial.blocks).slice(1),
+  );
 });
 
 it("walks a static Blog Widget's saved links with exact guest access", async () => {

@@ -1,4 +1,3 @@
-import { logger } from "@sps/backend-utils";
 import { ContainerModule } from "inversify";
 import {
   createAppBootstrap,
@@ -26,15 +25,6 @@ const bindings = new ContainerModule(({ bind }) => {
 
 export const serviceBootstrap = createAppBootstrap<App, Service>(bindings);
 export const { bootstrap, createService } = serviceBootstrap;
-
-export function startPageIndexing(assembly = defaultAppAssembly) {
-  if (process.env.INDEXNOW_AFTER_SEED !== "true") return;
-  try {
-    createService(assembly).indexing.start();
-  } catch {
-    logger.warn({ event: "indexnow.seed.start-failed" });
-  }
-}
 
 const searchAssemblies = new WeakSet<IAppAssembly>();
 

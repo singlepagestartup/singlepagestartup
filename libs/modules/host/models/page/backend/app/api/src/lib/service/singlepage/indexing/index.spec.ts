@@ -3,9 +3,11 @@
  * when an admin checks the site or submits selected pages,
  * then only live canonical pages reach the IndexNow endpoint.
  */
-import type { ISeedResult } from "@sps/shared-backend-api";
-import { createContentPolicy } from "@sps/shared-frontend-api/markdown";
-import { contentModules } from "@sps/host/backend/app/api/src/lib/content-modules";
+import type {
+  IndexingDocument,
+  IndexingSummary,
+  IIndexingLease,
+} from "../../../repository/indexing";
 import { Service } from "./index";
 import { indexingRequestSchema } from "@sps/host/models/page/sdk/model";
 
@@ -28,12 +30,100 @@ const article = origin + "/ru/article";
 const alternate = origin + "/en/article";
 const urls = jest.fn();
 const fetcher = jest.fn();
-const queue = jest.fn();
-const policy = () => createContentPolicy(contentModules);
+const content = jest.fn();
+const seo = jest.fn();
+jest.mock("@sps/host/models/page/sdk/server", () => ({
+  api: {
+    content: (props: unknown) => content(props),
+    resolveSeo: (props: unknown) => seo(props),
+  },
+}));
+
+let documents: Map<string, IndexingDocument>;
+let summary: IndexingSummary | null;
+let baselined: boolean;
+let date: string | undefined;
+let leaseId: string | null;
+let leaseUntil: number | null;
+let retryAt: Date | null;
+const repository = {
+  state: async () => {
+    const pending = Array.from(documents.values()).filter(
+      (value) =>
+        value.observedHash && value.observedHash !== value.referenceHash,
+    );
+    return {
+      state: {
+        origin,
+        version: 1,
+        baselined,
+        summary,
+        leaseId,
+        scheduledDate: date ?? null,
+        leaseUntil: leaseUntil ? new Date(leaseUntil) : null,
+        retryAt,
+      },
+      pending: pending.length,
+      paths: pending.map(({ pathname }) => pathname),
+    };
+  },
+  claim: async (_version: number, scheduled?: string) => {
+    if (
+      (leaseId && (leaseUntil === null || leaseUntil > Date.now())) ||
+      (scheduled && scheduled === date)
+    ) {
+      return undefined;
+    }
+    leaseId = "lease";
+    leaseUntil = Date.now() + 90_000;
+    return { id: leaseId, baselined, retryAt };
+  },
+  documents: async (paths: string[]) =>
+    paths.flatMap((pathname) =>
+      documents.get(pathname) ? [documents.get(pathname)!] : [],
+    ),
+  save: async (
+    lease: IIndexingLease,
+    progress: {
+      documents?: IndexingDocument[];
+      summary?: IndexingSummary;
+      completed?: { scanId: string; scheduledDate?: string };
+      retryAt?: Date | null;
+    } = {},
+  ) => {
+    if (lease.id !== leaseId || !leaseUntil || leaseUntil <= Date.now()) {
+      throw new Error("lease expired");
+    }
+    leaseUntil = Date.now() + 90_000;
+    if (progress.summary) summary = { ...progress.summary };
+    if (progress.retryAt !== undefined) retryAt = progress.retryAt;
+    for (const doc of progress.documents ?? [])
+      documents.set(doc.pathname, { ...doc });
+    if (progress.completed) {
+      baselined = true;
+      date = progress.completed.scheduledDate ?? date;
+      for (const doc of documents.values()) {
+        if (doc.scanId !== progress.completed.scanId)
+          documents.delete(doc.pathname);
+      }
+    }
+  },
+  release: async (lease: IIndexingLease) => {
+    if (leaseId === lease.id) {
+      leaseId = null;
+      leaseUntil = null;
+    }
+  },
+};
+const service = () => new Service({ urls, repository: () => repository });
+const posts = () =>
+  fetcher.mock.calls
+    .filter(([url]) => url === target)
+    .map(([, request]) => JSON.parse(request.body).urlList);
 const originalFetch = global.fetch;
 const environment = process.env;
 const run = (action: Parameters<Service["execute"]>[0]) =>
-  new Service({ urls, queue, policy }).execute(action);
+  service().execute(action);
 const send = (urls = [article]) => run({ action: "submit", urls });
 const page = (url: string, variant = "default") => ({
   url,
@@ -42,10 +132,31 @@ const page = (url: string, variant = "default") => ({
   pageId: "page",
 });
 let providerStatus: number;
+let retryAfterHeader: string | undefined;
 let html: (url: string) => Response;
 beforeEach(() => {
   process.env = { ...environment, INDEXNOW_KEY: key, INDEXNOW_ENABLED: "true" };
-  queue.mockReset();
+  documents = new Map();
+  summary = null;
+  baselined = false;
+  leaseId = null;
+  leaseUntil = null;
+  retryAt = null;
+  retryAfterHeader = undefined;
+  date = undefined;
+  delete process.env.NEXT_DEPLOYMENT_ID;
+  content.mockReset().mockImplementation(async ({ url }) => ({
+    language: url.split("/")[1],
+    blocks: [{ type: "paragraph", text: "Public article" }],
+  }));
+  seo.mockReset().mockImplementation(async ({ url }) => ({
+    metadata: {
+      robots: { index: true },
+      alternates: { canonical: origin + url },
+      title: "Article",
+      description: "Public article",
+    },
+  }));
   urls
     .mockReset()
     .mockResolvedValue([
@@ -61,8 +172,19 @@ beforeEach(() => {
     });
   providerStatus = 200;
   global.fetch = fetcher.mockReset().mockImplementation(async (url: string) => {
-    if (url === origin + "/" + key + ".txt") return new Response(key);
-    if (url === target) return new Response(null, { status: providerStatus });
+    if (url === origin + "/" + key + ".txt")
+      return new Response(key, {
+        headers: process.env.NEXT_DEPLOYMENT_ID
+          ? { "x-sps-deployment": process.env.NEXT_DEPLOYMENT_ID }
+          : {},
+      });
+    if (url === target)
+      return new Response(null, {
+        status: providerStatus,
+        headers: retryAfterHeader
+          ? { "Retry-After": retryAfterHeader }
+          : undefined,
+      });
     if (url.startsWith("https://dns.google/")) throw new Error("offline");
     return html(url);
   });
@@ -96,7 +218,7 @@ it("finds the current DNS values by record owner and type without contacting Ind
       ? Response.json({ Status: 0, Answer: records })
       : new Response(key),
   );
-  expect(await run({ action: "check" })).toEqual({
+  expect(await run({ action: "check" })).toMatchObject({
     origin,
     key: "verified",
     dns: { google: "found", bing: "found", yandex: "missing" },
@@ -146,10 +268,11 @@ it.each([200, 202, 400, 403, 422, 429, 503])(
     expect(result).toMatchObject({ status, submitted: [article] });
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
       origin + "/" + key + ".txt",
+      origin + "/" + key + ".txt",
       article,
       target,
     ]);
-    const request = fetcher.mock.calls[2][1];
+    const request = fetcher.mock.calls[3][1];
     expect(request.method).toBe("POST");
     expect(JSON.parse(request.body)).toEqual({
       host: "site.test",
@@ -213,7 +336,7 @@ it.each([
       submitted: [alternate],
       skipped: [{ url: article, reason }],
     });
-    expect(fetcher.mock.calls[1][1].redirect).toBe("manual");
+    expect(fetcher.mock.calls[2][1].redirect).toBe("manual");
   },
 );
 it("does not automatically retry an ambiguous timeout", async () => {
@@ -235,437 +358,337 @@ it("rejects arbitrary options and empty or oversized batches", () => {
   }
 });
 
-describe("Production seed followed by a rolling deployment", () => {
-  const service = () => new Service({ urls, queue, policy });
-  const persisted = (row: object, old?: object) => ({
-    new: { variant: "default", ...row },
-    old: old && { variant: "default", ...old },
-    dump: { id: "local" },
-  });
-  const mask = { ...page("/news/[blog.articles.slug]"), id: "news" };
-  const story = { id: "stored", slug: "first", title: { en: "News" } };
-  const seeds = (old?: object): ISeedResult[] => [
-    {
-      module: "host",
-      name: "page",
-      type: "model",
-      seeds: [
-        persisted(mask, mask),
-        persisted(page("/admin")),
-        persisted(page("/private/[blog.articles.slug]", "noindex")),
-        persisted(page("/edit/[social.profiles.id]/[blog.articles.id]")),
-        persisted(page("/hidden", "hidden")),
-      ],
-    },
-    {
-      module: "blog",
-      name: "article",
-      type: "model",
-      seeds: [
-        persisted(story, old),
-        persisted({ id: "draft", slug: "draft", variant: "draft" }),
-      ],
-    },
-  ];
-  const live = (version: string, value = key) =>
-    fetcher.mockResolvedValueOnce(
-      new Response(value, { headers: { "x-sps-deployment": version } }),
-    );
-  const posts = () =>
-    fetcher.mock.calls
-      .filter(([url]) => url === target)
-      .map(([, request]) => JSON.parse(request.body));
-  const pending = new Set<string>();
-  const changes = new Set<string>();
-  const store = {
-    addChanges: async (entries: string[]) =>
-      entries.forEach((value) => changes.add(value)),
-    takeChanges: async () => {
-      const current = [...changes];
-      changes.clear();
-      return current;
-    },
-    add: async (entries: string[]) =>
-      entries.forEach((url) => pending.add(url)),
-    pending: async () => !!(changes.size || pending.size),
-    take: async () => {
-      const batch = [...pending].slice(0, 10);
-      batch.forEach((url) => pending.delete(url));
-      return batch;
-    },
-  };
+describe("Nightly public page changes", () => {
+  const day = (date: string) => jest.setSystemTime(new Date(date));
   beforeEach(() => {
-    process.env.INDEXNOW_AFTER_SEED = "true";
-    process.env.NEXT_DEPLOYMENT_ID = "new";
-    changes.clear();
-    pending.clear();
-    queue.mockReturnValue(store);
-    urls.mockResolvedValue([
-      { ...page("/news/first"), pageId: mask.id },
-      page("/unchanged"),
+    jest.useFakeTimers({
+      doNotFake: [
+        "setTimeout",
+        "clearTimeout",
+        "setImmediate",
+        "clearImmediate",
+        "nextTick",
+      ],
+    });
+    day("2026-12-19T01:00:00Z");
+    process.env.NEXT_DEPLOYMENT_ID = "release";
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it("baselines once after 04 Moscow, then submits only changed and new public localized pages", async () => {
+    day("2026-12-19T00:59:00Z");
+    expect((await service().scan({ scheduled: true })).status).toBe("idle");
+    expect(content).not.toHaveBeenCalled();
+    day("2026-12-19T01:00:00Z");
+    expect(await service().scan({ scheduled: true })).toMatchObject({
+      status: "complete",
+      read: 2,
+      baseline: true,
+      submitted: 0,
+    });
+    expect(posts()).toEqual([]);
+    await service().scan({ scheduled: true });
+    expect(content).toHaveBeenCalledTimes(2);
+    day("2026-12-20T01:00:00Z");
+    const defaultContent = content.getMockImplementation()!;
+    content.mockImplementation(async (props) => {
+      const current = await defaultContent(props);
+      return {
+        ...current,
+        blocks: [
+          {
+            type: "paragraph",
+            text: props.url === "/ru/article" ? "Changed" : "Public article",
+          },
+        ],
+      };
+    });
+    urls.mockResolvedValue([page("/article"), page("/new")]);
+    providerStatus = 202;
+    expect(await service().scan({ scheduled: true })).toMatchObject({
+      submitted: 3,
+      changed: 1,
+      created: 2,
+      pending: 0,
+    });
+    expect(posts()).toEqual([
+      [origin + "/en/new", article, origin + "/ru/new"],
     ]);
+    day("2026-12-21T01:00:00Z");
+    expect(await service().scan({ scheduled: true })).toMatchObject({
+      submitted: 0,
+      pending: 0,
+    });
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("treats ordered blocks and localized SEO as content, but ignores chrome and object key order", async () => {
+    await service().scan();
+    const existing = content.getMockImplementation()!;
+    content.mockImplementation(async (props) => ({
+      ...(await existing(props)),
+      blocks: [{ text: "Public article", type: "paragraph" }],
+      chrome: [{ type: "paragraph", text: "Changed footer" }],
+    }));
+    expect(await service().scan()).toMatchObject({ changed: 0, pending: 0 });
+    const existingSeo = seo.getMockImplementation()!;
+    seo.mockImplementation(async (props) => ({
+      metadata: {
+        ...(await existingSeo(props)).metadata,
+        title: props.url === "/ru/article" ? "Updated title" : "Article",
+      },
+    }));
+    expect(await service().scan()).toMatchObject({
+      changed: 1,
+      pending: 1,
+      pendingUrls: [article],
+      submitted: 0,
+    });
+    expect(posts()).toEqual([]);
+    expect(await send()).toMatchObject({ status: 200, submitted: [article] });
+    expect(await service().scan({ scheduled: true })).toMatchObject({
+      pending: 0,
+      submitted: 0,
+    });
+    expect(posts()).toEqual([[article]]);
   });
 
   it.each([
-    ["INDEXNOW_ENABLED", "false"],
-    ["INDEXNOW_AFTER_SEED", ""],
-    ["INDEXNOW_AFTER_SEED", "false"],
-    ["NEXT_DEPLOYMENT_ID", ""],
-    ["INDEXNOW_KEY", ""],
-    ["INDEXNOW_KEY", "bad/key"],
-  ])("does no work with %s=%s", async (name, value) => {
-    process.env[name] = value;
-    await service().afterSeed(seeds());
-    await service().submitSeeded();
-    expect(queue).not.toHaveBeenCalled();
-    expect(fetcher).not.toHaveBeenCalled();
-  });
-
-  it("waits for the right release and key, then notifies only the new article in both locales once", async () => {
-    await service().afterSeed(seeds());
-    expect(fetcher).not.toHaveBeenCalled();
-    for (const [version, value] of [
-      ["old", key],
-      ["new", "wrong-key"],
-    ]) {
-      live(version, value);
-      expect(await service().submitSeeded()).toBe("waiting");
-    }
-    expect(urls).not.toHaveBeenCalled();
-    live("new");
-    await service().submitSeeded();
-    await service().afterSeed(
-      seeds({ ...story, adminTitle: "Old", updatedAt: "yesterday" }),
-    );
-    await service().submitSeeded();
-    expect(posts()).toEqual([
-      {
-        host: "site.test",
-        key,
-        keyLocation: origin + "/" + key + ".txt",
-        urlList: [origin + "/en/news/first", origin + "/ru/news/first"],
-      },
-    ]);
-    expect(pending.size).toBe(0);
-  });
-
-  it("detects changed linked text after seed remaps IDs and skips a translation that is noindex", async () => {
-    const link = {
-      id: "stored-link",
-      articleId: story.id,
-      websiteBuilderModuleWidgetId: "stored-widget",
-    };
-    const widget = {
-      variant: "content-rich",
-      id: link.websiteBuilderModuleWidgetId,
-      description: { ru: "Обновление" },
-    };
-    await service().afterSeed([
-      ...seeds(story),
-      {
-        module: "blog",
-        type: "relation",
-        name: "articles-to-website-builder-module-widgets",
-        seeds: [persisted(link, link)],
-      },
-      {
-        module: "website-builder",
-        name: "widget",
-        type: "model",
-        seeds: [persisted(widget, { ...widget, description: {} })],
-      },
-    ]);
-    live("new");
-    const render = html;
-    html = (url) => {
-      const response = render(url);
-      if (url.includes("/en/")) response.headers.set("X-Robots-Tag", "noindex");
-      return response;
-    };
-    await service().submitSeeded();
-    expect(posts().map((body) => body.urlList)).toEqual([
-      [origin + "/ru/news/first"],
-    ]);
-  });
-
-  it("keeps changes during a route lookup failure and excludes unpublished pages and injected URLs", async () => {
-    await service().afterSeed(seeds({ ...story, title: { en: "Old" } }));
-    pending.add("https://other.test/ru/news/first");
-    live("new");
-    urls.mockRejectedValueOnce(new Error("not ready"));
-    await expect(service().submitSeeded()).rejects.toThrow("not ready");
-    expect(changes.size).toBeGreaterThan(0);
-    expect(pending.size).toBe(1);
-    live("new");
-    urls.mockResolvedValueOnce([]);
-    await service().submitSeeded();
-    expect(fetcher.mock.calls.map(([url]) => url)).toEqual(
-      Array(2).fill(origin + "/" + key + ".txt"),
-    );
-  });
-
-  function snapshot(
-    source: string,
-    ...records: Array<Record<string, unknown>>
-  ): ISeedResult {
-    const [module, kind, name] = source.split("/");
-    return {
-      module,
-      name,
-      type: kind === "relations" ? "relation" : "model",
-      seeds: records.map(({ previous, ...row }) =>
-        persisted(
-          row,
-          previous === null ? undefined : { ...row, ...(previous as object) },
-        ),
-      ),
-    };
-  }
-
-  it.each(["button", "feature", "placement"])(
-    "traces a %s change through nested Website Builder placements to every public owner",
-    async (edit) => {
-      const expected = ["/landing", "/contact"];
-      urls.mockResolvedValue(
-        [...expected, "/unrelated"].map((url) => ({
-          ...page(url),
-          pageId: url.slice(1),
-        })),
+    undefined,
+    {
+      partial: true,
+      language: "ru",
+      blocks: [{ type: "paragraph", text: "Incomplete" }],
+    },
+    { language: "ru", blocks: [] },
+    { language: "en", blocks: [{ type: "paragraph", text: "Wrong language" }] },
+  ])(
+    "retains the previous fingerprint when guest content is incomplete",
+    async (incomplete) => {
+      await service().scan();
+      const previous = documents.get("/ru/article")!.observedHash;
+      const existing = content.getMockImplementation()!;
+      content.mockImplementation(async (props) =>
+        props.url === "/ru/article" ? incomplete : existing(props),
       );
-      await service().afterSeed([
-        snapshot(
-          "host/models/page",
-          ...["landing", "contact", "unrelated", "disabled"].map((id) => ({
-            id,
-            url: "/" + id,
-            variant: id === "disabled" ? "noindex" : "default",
-          })),
-        ),
-        snapshot(
-          "host/relations/pages-to-widgets",
-          ...["landing", "contact", "unrelated", "disabled"].map((pageId) => ({
-            id: pageId,
-            pageId,
-            widgetId: "host",
-            variant: pageId === "unrelated" ? "hidden" : "default",
-          })),
-        ),
-        snapshot("host/models/widget", { id: "host" }),
-        snapshot("host/relations/widgets-to-external-widgets", {
-          id: "external",
-          widgetId: "host",
-          externalWidgetId: "builder",
-          externalModule: "website-builder",
-        }),
-        snapshot("website-builder/models/widget", {
-          id: "builder",
-          variant: "content-feature-find-card",
-        }),
-        snapshot("website-builder/relations/widgets-to-features", {
-          id: "feature-placement",
-          widgetId: "builder",
-          featureId: "card",
-          previous: edit === "placement" ? null : {},
-        }),
-        snapshot("website-builder/models/feature", {
-          id: "card",
-          variant: "card",
-          description: { ru: "Новое" },
-          previous: edit === "feature" ? { description: {} } : {},
-        }),
-        snapshot("website-builder/relations/features-to-buttons-arrays", {
-          id: "cta",
-          featureId: "card",
-          buttonsArrayId: "buttons",
-        }),
-        snapshot("website-builder/models/buttons-array", { id: "buttons" }),
-        snapshot("website-builder/relations/buttons-arrays-to-buttons", {
-          id: "action",
-          buttonsArrayId: "buttons",
-          buttonId: "buy",
-        }),
-        snapshot("website-builder/models/button", {
-          id: "buy",
-          title: { ru: "Заказать" },
-          previous: edit === "button" ? { title: { ru: "Купить" } } : {},
-        }),
-      ]);
-      live("new");
-      await service().submitSeeded();
-      expect(posts().map((body) => body.urlList)).toEqual([
-        ["en", "ru"].flatMap((language) =>
-          ["/contact", "/landing"].map(
-            (path) => origin + "/" + language + path,
-          ),
-        ),
-      ]);
+      expect(await service().scan({ scheduled: true })).toMatchObject({
+        skipped: 1,
+        submitted: 0,
+        pending: 0,
+      });
+      expect(documents.get("/ru/article")?.observedHash).toBe(previous);
+      expect(await send()).toMatchObject({
+        submitted: [],
+        skipped: [{ url: article, reason: "unavailable" }],
+      });
+      expect(posts()).toEqual([]);
     },
   );
 
-  const catalog = () => [
-    snapshot(
-      "host/models/page",
-      { id: "product", url: "/shop/[ecommerce.products.slug]" },
-      { id: "service", url: "/services/[ecommerce.products.id]" },
-      { id: "category", url: "/departments/[ecommerce.categories.slug]" },
-    ),
-    snapshot(
-      "ecommerce/models/product",
-      { id: "sku-1", slug: "one", title: { ru: "Стул" } },
-      { id: "sku-2", slug: "two" },
-      { id: "sku-3", slug: "hidden", variant: "hidden", previous: null },
-    ),
-    snapshot(
-      "ecommerce/models/category",
-      { id: "furniture", slug: "chairs" },
-      { id: "another", slug: "books" },
-    ),
-    snapshot("ecommerce/relations/categories-to-products", {
-      id: "link",
-      categoryId: "furniture",
-      productId: "sku-1",
-    }),
-  ];
-
-  it.each(["product", "attribute", "offer", "block"])(
-    "resolves a changed %s through catalog masks and the linked category without sending unrelated items",
-    async (edit) => {
-      const inputs = catalog();
-      if (edit === "product") inputs[1].seeds[0].old.title = {};
-      inputs.push(
-        snapshot("ecommerce/models/attribute", {
-          id: "price",
-          number: "50",
-          previous:
-            edit === "attribute" || edit === "offer" ? { number: "40" } : {},
-        }),
-        snapshot("ecommerce/relations/stores-to-products", {
-          id: "offer",
-          storeId: "store",
-          productId: "sku-1",
-        }),
-        edit === "offer"
-          ? snapshot("ecommerce/relations/stores-to-products-to-attributes", {
-              id: "price-link",
-              storesToProductsId: "offer",
-              attributeId: "price",
-            })
-          : snapshot("ecommerce/relations/products-to-attributes", {
-              id: "price-link",
-              productId: "sku-1",
-              attributeId: "price",
-            }),
-        snapshot(
-          "ecommerce/relations/products-to-website-builder-module-widgets",
-          {
-            id: "widget-link",
-            productId: "sku-1",
-            websiteBuilderModuleWidgetId: "block",
-          },
-        ),
-        snapshot("website-builder/models/widget", {
-          id: "block",
-          description: { en: "Updated" },
-          previous: edit === "block" ? { description: {} } : {},
-        }),
-      );
-      const paths = ["/departments/chairs", "/services/sku-1", "/shop/one"];
-      urls.mockResolvedValue(
-        [...paths, "/shop/two", "/shop/hidden", "/departments/books"].map(
-          (path) => ({
-            ...page(path),
-            pageId: path.startsWith("/shop/")
-              ? "product"
-              : path.startsWith("/services/")
-                ? "service"
-                : "category",
-          }),
-        ),
-      );
-      await service().afterSeed(inputs);
-      live("new");
-      await service().submitSeeded();
-      expect(posts().map((body) => body.urlList)).toEqual([
-        ["en", "ru"].flatMap((language) =>
-          paths.map((path) => origin + "/" + language + path),
-        ),
-      ]);
-    },
-  );
-
-  it("notifies both categories when the placement moves, without resending the product", async () => {
-    const inputs = catalog();
-    inputs[3].seeds[0].old.categoryId = "another";
-    await service().afterSeed(inputs);
-    urls.mockResolvedValue([
-      { ...page("/departments/books"), pageId: "category" },
-      { ...page("/departments/chairs"), pageId: "category" },
-      { ...page("/shop/one"), pageId: "product" },
-    ]);
-    live("new");
-    await service().submitSeeded();
-    expect(posts()[0].urlList).toEqual(
-      ["en", "ru"].flatMap((language) =>
-        ["books", "chairs"].map(
-          (slug) => origin + "/" + language + "/departments/" + slug,
-        ),
-      ),
-    );
-  });
-
-  it("ignores an unchanged catalog and independent order data even with overlapping IDs", async () => {
-    await service().afterSeed([
-      ...catalog(),
-      snapshot("ecommerce/models/order", {
-        id: "sku-1",
-        title: "New order",
-        previous: null,
-      }),
-    ]);
-    expect(pending.size).toBe(0);
-    expect(fetcher).not.toHaveBeenCalled();
-  });
-
-  it("uses only the current Page URLs and their owners, including routes with multiple parameters", async () => {
-    const mask =
-      "/market/[ecommerce.categories.slug]/[ecommerce.products.slug]";
-    const input = catalog();
-    input[0] = snapshot("host/models/page", { id: "catalog", url: mask });
-    input[1].seeds[0].old.title = {};
-    await service().afterSeed(input);
-    expect(urls).not.toHaveBeenCalled();
-    urls.mockResolvedValue([
-      { ...page("/market/chairs/one"), pageId: "catalog" },
-      { ...page("/market/books/one"), pageId: "different-owner" },
-      { ...page("/market/desks/one", "noindex"), pageId: "catalog" },
-      { ...page("/market/books/two"), pageId: "catalog" },
-    ]);
-    live("new");
-    await service().submitSeeded();
-    expect(urls).toHaveBeenCalledTimes(1);
-    expect(posts().map((body) => body.urlList)).toEqual([
-      [origin + "/en/market/chairs/one", origin + "/ru/market/chairs/one"],
-    ]);
-  });
-
-  it("bounds each batch and stops on a rate limit without replaying the POST", async () => {
-    const pages = Array.from({ length: 6 }, (_, index) =>
-      page("/new-" + index),
-    );
-    urls.mockResolvedValue(pages.map((row) => ({ ...row, pageId: row.id })));
-    await service().afterSeed([
-      {
-        module: "host",
-        name: "page",
-        type: "model",
-        seeds: pages.map((item) => persisted(item)),
+  it("uses the actual public SEO fallback when optional template values are unavailable", async () => {
+    await service().scan();
+    const existing = seo.getMockImplementation()!;
+    seo.mockImplementation(async (props) => ({
+      metadata: {
+        ...(await existing(props)).metadata,
+        title: "Fallback title",
       },
-    ]);
-    providerStatus = 429;
-    live("new");
-    expect(await service().submitSeeded()).toBe("failed");
+      diagnostics: ["Optional template value is unavailable"],
+    }));
+    expect(await service().scan({ scheduled: true })).toMatchObject({
+      read: 2,
+      changed: 2,
+      submitted: 2,
+    });
     expect(posts()).toHaveLength(1);
-    expect(posts()[0].urlList).toHaveLength(10);
-    expect(pending.size).toBe(2);
+  });
+
+  it("does not submit initially unreadable URLs simply because they become readable", async () => {
+    const existing = content.getMockImplementation()!;
+    content.mockImplementation(async (props) =>
+      props.url === "/ru/article" ? undefined : existing(props),
+    );
+    expect(await service().scan()).toMatchObject({
+      read: 1,
+      skipped: 1,
+      baseline: true,
+    });
+    content.mockImplementation(existing);
+    expect(await service().scan({ scheduled: true })).toMatchObject({
+      read: 2,
+      created: 0,
+      pending: 0,
+      submitted: 0,
+    });
+    expect(posts()).toEqual([]);
+  });
+
+  it("retains pending fingerprints after HTTP 429 and sends them the next night", async () => {
+    await service().scan();
+    const existing = content.getMockImplementation()!;
+    content.mockImplementation(async (props) => ({
+      ...(await existing(props)),
+      blocks: [{ type: "paragraph", text: "Updated" }],
+    }));
+    providerStatus = 429;
+    expect(await service().scan({ scheduled: true })).toMatchObject({
+      changed: 2,
+      pending: 2,
+      submitted: 0,
+      error: "indexnow-429",
+    });
+    expect(posts()).toHaveLength(1);
+    day("2026-12-20T01:00:00Z");
+    providerStatus = 200;
+    expect(await service().scan({ scheduled: true })).toMatchObject({
+      pending: 0,
+      submitted: 2,
+    });
+    expect(posts()).toHaveLength(2);
+  });
+
+  it.each([true, false])(
+    "renews the lease during long enumeration (scheduled=%s)",
+    async (scheduled) => {
+      let finish!: (pages: ReturnType<typeof page>[]) => void;
+      urls.mockImplementationOnce(
+        () =>
+          new Promise<ReturnType<typeof page>[]>((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const save = jest.spyOn(repository, "save");
+      try {
+        const work = scheduled ? service().scan({ scheduled: true }) : send();
+        await jest.advanceTimersByTimeAsync(100_000);
+        expect(leaseUntil).toBeGreaterThan(Date.now());
+        expect(await repository.claim(1)).toBeUndefined();
+        finish([page("/article")]);
+        if (scheduled) {
+          expect(await work).toMatchObject({ status: "complete", read: 2 });
+        } else {
+          expect(await work).toMatchObject({
+            status: 200,
+            submitted: [article],
+          });
+        }
+        expect(leaseId).toBeNull();
+        const completedCalls = save.mock.calls.length;
+        await jest.advanceTimersByTimeAsync(120_000);
+        expect(save).toHaveBeenCalledTimes(completedCalls);
+      } finally {
+        save.mockRestore();
+      }
+    },
+  );
+
+  it("stops a manual send when an enumeration heartbeat loses its lease", async () => {
+    let finish!: (pages: ReturnType<typeof page>[]) => void;
+    urls.mockImplementationOnce(
+      () =>
+        new Promise<ReturnType<typeof page>[]>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const work = send();
+    await jest.advanceTimersByTimeAsync(1);
+    leaseId = "other-process";
+    leaseUntil = Date.now() + 90_000;
+    await jest.advanceTimersByTimeAsync(30_000);
+    finish([page("/article")]);
+    await expect(work).rejects.toThrow("lease renewal failed");
+    expect(leaseId).toBe("other-process");
+    expect(posts()).toEqual([]);
+    expect(content).not.toHaveBeenCalled();
+  });
+
+  it("honors a 429 Retry-After lasting longer than a day", async () => {
+    await service().scan();
+    content.mockImplementation(async ({ url }) => ({
+      language: url.split("/")[1],
+      blocks: [{ type: "paragraph", text: "Updated" }],
+    }));
+    providerStatus = 429;
+    retryAfterHeader = "172800";
+    expect(await service().scan({ scheduled: true })).toMatchObject({
+      pending: 2,
+      error: "indexnow-429",
+    });
+    expect(retryAt?.toISOString()).toBe("2026-12-21T01:00:00.000Z");
+    day("2026-12-20T01:00:00Z");
+    providerStatus = 200;
+    expect(await service().scan({ scheduled: true })).toMatchObject({
+      submitted: 0,
+      pending: 2,
+      error: "indexnow-retry-after",
+    });
+    expect(posts()).toHaveLength(1);
+    day("2026-12-21T01:00:00Z");
+    expect(await service().scan({ scheduled: true })).toMatchObject({
+      pending: 0,
+      submitted: 2,
+    });
+    expect(posts()).toHaveLength(2);
+  });
+
+  it("refuses manual sends and holds the scheduled batch for a persisted provider cooldown", async () => {
+    await service().scan();
+    content.mockImplementation(async ({ url }) => ({
+      language: url.split("/")[1],
+      blocks: [{ type: "paragraph", text: "Updated" }],
+    }));
+    providerStatus = 429;
+    retryAfterHeader = "172800";
+    const deadline = "2026-12-21T01:00:00.000Z";
+    expect(await send()).toMatchObject({
+      status: 429,
+      retryAt: deadline,
+      submitted: [article],
+    });
+    expect(posts()).toHaveLength(1);
+    const blocked = await send();
+    expect(blocked).toMatchObject({
+      retryAt: deadline,
+      submitted: [],
+      skipped: [],
+    });
+    expect(blocked).not.toHaveProperty("status");
+    expect(posts()).toHaveLength(1);
+    expect(await run({ action: "check" })).toMatchObject({
+      scan: { retryAt: deadline, pending: 1 },
+    });
+    day("2026-12-20T01:00:00Z");
+    providerStatus = 200;
+    expect(await service().scan({ scheduled: true })).toMatchObject({
+      pending: 2,
+      retryAt: deadline,
+      submitted: 0,
+    });
+    expect(posts()).toHaveLength(1);
+    day("2026-12-21T01:00:00Z");
+    expect(await send()).toMatchObject({ status: 200, submitted: [article] });
+    expect(posts()).toHaveLength(2);
+    expect(await service().scan({ scheduled: true })).toMatchObject({
+      pending: 0,
+      submitted: 1,
+    });
+    expect(posts()).toEqual([[article], [article], [alternate]]);
+  });
+
+  it("keeps pending changes across manual discovery and blocks a simultaneous submission", async () => {
+    await service().scan();
+    content.mockImplementation(async ({ url }) => ({
+      language: url.split("/")[1],
+      blocks: [{ type: "paragraph", text: "Changed" }],
+    }));
+    expect(await service().scan()).toMatchObject({ changed: 2, pending: 2 });
+    leaseId = "other-process";
+    expect(await send()).toMatchObject({ busy: true, submitted: [] });
+    expect(posts()).toEqual([]);
+    leaseId = null;
+    expect(await service().scan({ scheduled: true })).toMatchObject({
+      pending: 0,
+      submitted: 2,
+    });
   });
 });

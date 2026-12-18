@@ -3,10 +3,7 @@ import { serve, type ServerWebSocket } from "bun";
 import { createBunWebSocket } from "hono/bun";
 import { app, consistencyMiddleware } from "./app";
 import { assertApplicationDatabaseRole } from "@sps/shared-backend-database-config";
-import {
-  startPageIndexing,
-  startPageSearch,
-} from "@sps/host/models/page/backend/app/api/src/lib/bootstrap";
+import { startPageSearch } from "@sps/host/models/page/backend/app/api/src/lib/bootstrap";
 import {
   API_MAX_REQUEST_BODY_BYTES,
   API_SECRET_STRENGTH,
@@ -56,4 +53,3 @@ serve({
 });
 
 startPageSearch();
-startPageIndexing();

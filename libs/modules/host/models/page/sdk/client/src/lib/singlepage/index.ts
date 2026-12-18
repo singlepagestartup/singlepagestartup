@@ -8,6 +8,7 @@ import {
   type IIndexingCheck,
   type IIndexingPages,
   type IIndexingRequest,
+  type IIndexingScan,
   type IIndexingSubmission,
   type IPageSeoResult,
   type ISeoPreviewProps,
@@ -58,7 +59,12 @@ export type IResult = {
   IFindByUrlProps: IResolvedPage;
 };
 
-async function indexing<T>(input: IIndexingRequest): Promise<T> {
+const indexingCheckKey = [`${route}/indexing`, "check"];
+
+async function indexing<T>(
+  input: IIndexingRequest,
+  signal?: AbortSignal,
+): Promise<T> {
   const headers = new Headers(authorization.headers());
   headers.set("Content-Type", "application/json");
   const res = await fetch(`${clientHost}${route}/indexing`, {
@@ -67,6 +73,7 @@ async function indexing<T>(input: IIndexingRequest): Promise<T> {
     credentials: "omit",
     body: JSON.stringify(input),
     cache: "no-store",
+    signal,
   });
   const result = await responsePipe<{ data: T }>({ res });
   return transformResponseItem<T>(result);
@@ -213,9 +220,25 @@ export const api = {
     });
   },
   checkIndexing: () =>
+    useQuery({
+      queryKey: indexingCheckKey,
+      queryFn: ({ signal }) =>
+        indexing<IIndexingCheck>({ action: "check" }, signal),
+      enabled: false,
+      gcTime: 0,
+      retry: false,
+      refetchOnWindowFocus: false,
+    }),
+  scanIndexing: () =>
     useMutation({
-      mutationKey: [`${route}/indexing`, "check"],
-      mutationFn: () => indexing<IIndexingCheck>({ action: "check" }),
+      mutationKey: [`${route}/indexing`, "scan"],
+      mutationFn: () => indexing<IIndexingScan>({ action: "scan" }),
+      onSuccess: (scan) => {
+        queryClient.setQueryData<IIndexingCheck>(
+          indexingCheckKey,
+          (previous) => (previous ? { ...previous, scan } : previous),
+        );
+      },
       gcTime: 0,
       retry: false,
     }),

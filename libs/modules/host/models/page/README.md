@@ -46,9 +46,30 @@ variant registry; shared readers do not suppress records by their saved variant.
 Publication and indexing use the persisted Page.variant:
 default and project presentation variants are indexable, noindex keeps the
 Page accessible but excludes it from sitemap, and hidden returns 404.
-Legacy draft records also return 404. Page.variant is the only publication and
-indexing input. Hidden remains publication state rather than an authorization
-boundary.
+Legacy draft records also return 404. An indexable Page can additionally
+require a public Markdown body for each concrete path and language. Hidden
+remains publication state rather than an authorization boundary.
+
+To enable this condition, open the Page in Host Admin V2, expand
+**All metadata (JSON)** in the form, and merge the following object into
+its existing metadata before saving.
+
+```json
+{
+  "indexing": {
+    "requirePublicContent": true
+  }
+}
+```
+
+The condition is useful when one Page mask serves both published and
+unavailable content, such as a guest detail renderer that may show an
+unavailable-item message. It also works on static Pages. The effective
+public Markdown policy must resolve every named route record and render a
+nonempty body. A Page can stay accessible in HTML while a concrete address
+has no public Markdown and cannot be indexed. The condition uses the owning
+Page only, so another URL mask for the same record has its own policy.
+Removing this key or setting it to false restores variant-only indexing.
 
 Shared REST reads, counts and ID lookups use the requested filters without
 assigning access rules to variant names. Authorization, ownership and output
@@ -98,9 +119,12 @@ set its title to `[host.pages.metadata.seo.title]` or its description to
 requested language. Entity
 metadata is read only when an explicit mask requests it; it does not override
 the Page's linked Metadata automatically. Pagination receives a page-number
-suffix. Hidden or draft Page returns 404; Page.variant alone controls indexing.
-Source failures propagate; invalid/missing mask values use fallback and produce
-preview diagnostics.
+suffix. Hidden or draft Page returns 404.
+For Pages with the public content requirement, SEO uses the same eligibility
+check as Sitemap and IndexNow. An ineligible localized URL emits noindex,
+has no language alternates, and omits WebPage structured data. Source failures
+propagate; invalid/missing mask values use fallback and produce preview
+diagnostics.
 
 Public rendering uses `GET /api/host/pages/seo?url=...` on apps/api.
 A supported prefix such as `/en/about` selects the rendering language; `/about`
@@ -124,15 +148,17 @@ Host has no separate SEO API route.
 
 ### Language alternates
 
-An indexable Page emits the same set of `hreflang` links from every locale in
-`internationalization.languages`. The URLs differ only in their locale
-segment, preserving the concrete pathname, encoded values and page number.
-The current locale's link equals its canonical URL. An installation with one
-language emits one self-reference.
+An indexable Page emits the same set of `hreflang` links from every eligible
+locale in `internationalization.languages`. The URLs differ only in their
+locale segment, preserving the concrete pathname, encoded values and page
+number. The current locale's link equals its canonical URL. An installation
+with one eligible language emits one self-reference.
 
-The configured languages apply even when Page Metadata or translated content
-is missing. Host uses the resolved URL and indexing policy to build the links.
-Previews and accessible `noindex` Pages keep only the canonical link.
+By default, the configured languages apply even when Page Metadata or
+translated content is missing. For Pages with the public content requirement,
+each language must render a public body. Host uses the resolved URL and
+indexing policy to build the links. Previews and accessible `noindex` Pages
+keep only the canonical link.
 
 ## Sitemap and robots
 
@@ -141,6 +167,14 @@ Page URLs. Each entry contains `url`, `pageId` and the owning Page's `variant`.
 It includes accessible noindex Pages and excludes hidden/draft Pages. The most
 specific matching Page owns the URL; broader masks cannot restore a hidden URL
 or replace the noindex policy of a more specific Page.
+
+An indexable Page with `metadata.indexing.requirePublicContent` enabled adds
+a `languages` array to each concrete entry. The array contains only locales
+that render a guest Markdown body. An empty array keeps the Page's ownership
+of the URL while excluding it from Sitemap and IndexNow. The Page service uses
+the selected Page's guest body policy with bounded concurrent checks. When
+a public source fails and the service cannot establish whether a body exists,
+enumeration fails instead of treating the whole affected route as unpublished.
 
 Page URL masks expand registered API fields and pagination. Sources come from
 the module registry used to mount apps/api. Public collections supply candidates;
@@ -153,13 +187,14 @@ use operator credentials or maintain model allowlists. Temporary source failures
 propagate instead of returning a partial successful list. The enumeration safety
 cap is one million candidates, independently of XML file limits.
 
-The server SDK preserves `pageId` and `variant` while retaining its existing
+The server SDK preserves `pageId`, `variant` and `languages` while retaining its existing
 segment-array `url` representation. Sitemap filters indexing policy separately
-with `isSeoIndexablePage`; it excludes noindex entries from the available URL list.
+with `sitemapUrls`; it excludes noindex entries and respects an explicit list
+of verified languages.
 
 Host `/sitemap.xml` uses the standard sitemap namespace, absolute public URLs,
 configured languages and deterministic deduplication. Each candidate expands to
-those configured URL prefixes without creating more Page records. It emits a urlset or
+its eligible configured URL prefixes without creating more Page records. It emits a urlset or
 an index of `/sitemap.xml?part=N` chunks, each within 50,000 URLs and 50 MiB.
 Invalid chunk numbers return 404. API failure returns no-store HTTP 503 with
 Retry-After; a successful empty collection is a valid empty sitemap. Language
@@ -193,44 +228,51 @@ The Startup service inherits the Singlepage operations below.
   without a single matching canonical. A single POST to IndexNow contains
   the remaining addresses. The result separates skipped URLs from attempted
   submissions and carries the provider status when available.
+- `scan` starts a background comparison without contacting IndexNow.
+  Read `check.scan` for progress, the last result and up to 50 pending URLs.
+  An administrator can select and submit URLs before the next scheduled run.
+  A busy result means another scan or submission owns the site lease.
 
-Saving a record in the admin does not trigger a submission. With
-`INDEXNOW_AFTER_SEED=true`, production seed compares old and persisted values
-after ID remapping. The Page service uses the effective public content
-registry to follow placements back to the pages that use a changed record.
-Examples include a shared button inside a Feature, a product in a category,
-and a widget in an article. The service also checks page metadata, product
-attributes and store offers. Changes to timestamps or admin labels alone
-do not trigger a notification.
+### Nightly IndexNow comparison
 
-Seed records the affected Page IDs, masks and changed route values in KV.
-It reads the existing seed results without calling `populate`. The running
-API checks for work every 30 seconds. After confirming the public key and
-release, it calls `Page.urls()` once per processing pass. That method also
-backs the Page URLs controller used by Sitemap. The worker filters the
-returned rows by Page ID and route parameters and uses `sitemapUrls` to
-apply the same indexing policy and locales as Sitemap.
+The Agent job `host-module-page-indexnow` runs at 01:00 UTC on the production
+API (04:00 in Moscow). The scheduler uses the API process time zone. Adjust
+the cron expression on installations using a different time zone. The
+scheduled handler checks the Moscow date and time, including on first
+registration. It needs a production HTTPS origin, a verified key and the
+matching Host release. Saving a record or importing data with seed never
+submits URLs. See the [deployment guide](../../../../../tools/deployer/README.md#indexnow-in-host-settings)
+for key setup and rotation.
 
-A changed Page can affect all its public URLs. For a changed record, a
-matching slug or ID in a registered route can select a URL even if the
-route has other parameters. Each selected URL must pass the same document
-checks as a manual submission. Use the manual picker for existing pages
-and content loaded through queries outside the registry. Seed does not
-report removed URLs.
+The first scan establishes a baseline without notifying search engines.
+Each comparison enumerates localized URLs using the Sitemap rules. The
+fingerprint covers the guest document's ordered blocks and the effective
+SEO title and description. It excludes shared navigation, the footer,
+agent instructions and generation timestamps. A guest price or link
+change can affect several pages. An incomplete read preserves the previous
+fingerprint. A route removed from the inventory receives no automatic
+deletion notification.
 
-Pending changes and URLs expire after 30 minutes in KV. Each set belongs
-to one origin, release and key. Workers claim changes and URL batches
-atomically. This favors
-avoiding duplicate requests over automatic recovery after a worker crash.
-On a failed POST the worker pauses for five minutes before taking more work.
-The API keeps no submission history. See the [deployment guide](../../../../../tools/deployer/README.md#indexnow-in-host-settings)
-for configuration, key rotation and recovery.
+The internal PostgreSQL tables `PageIndexingDocument` and `PageIndexingScan`
+store fingerprints and current scan state per origin, outside dump and seed.
+The public Markdown endpoint still renders on demand. A site lease prevents
+concurrent submissions. New and changed pages must pass the same live
+document checks as a manual submission. A 200 or 202 response records the
+accepted fingerprint. IndexNow can still be verifying the key after a 202.
+A failed attempt leaves the change pending for a later scan. Acceptance
+does not guarantee indexing.
 
 ## Public document content
 
 `GET /api/host/pages/content?url=…` reads the saved Page and walks the content
 placements registered by its mounted modules. Each named URL parameter must
 resolve to one current, guest-readable record reachable through a body placement.
+For a protected slug collection, the mounted resource repository looks up IDs
+matching the slug and the anonymous exact GET Permission scope. It limits
+the result to the remaining guest read budget. The Markdown policy reads
+each candidate anonymously by ID and confirms the slug and public variant.
+Sitemap and SEO reuse the route IDs they have already resolved for these checks.
+If the remaining budget cannot cover the matching candidates, the request fails.
 Hidden, draft, private, noindex and unregistered variants are omitted. A public
 body can include separate layout content in the Markdown response. Search
 uses the body alone.

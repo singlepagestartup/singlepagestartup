@@ -153,6 +153,64 @@ export class Database<
     };
   }
 
+  /** Server-side route candidates with exact anonymous GET record grants. */
+  async publicSlugIds(slug: string, limit: number): Promise<string[]> {
+    const config = this.configuration.repository;
+    const route = recordRouteFor(config);
+    const slugColumn = this.queryColumns.slug;
+    if (!route || !slugColumn) {
+      throw new Error("Configuration error. Public slug lookup is unavailable");
+    }
+    if (
+      typeof slug !== "string" ||
+      !slug ||
+      slug.length > 255 ||
+      !Number.isSafeInteger(limit) ||
+      limit < 0 ||
+      limit === Number.MAX_SAFE_INTEGER
+    ) {
+      throw new Error("Validation error. Invalid public slug lookup");
+    }
+    return withRecordReadScope(
+      route,
+      undefined,
+      async () => {
+        const scope = await recordReadScope(route, this.Table.id);
+        if (!scope) {
+          throw new Error(
+            "Configuration error. Public record scope is unavailable",
+          );
+        }
+        await this.trackRead({
+          and: [{ column: "slug", method: "eq", value: slug }],
+        });
+        const records = await this.db
+          .select({ id: this.Table.id })
+          .from(this.Table as PgTable)
+          .where(
+            methods.and(this.readScope, scope, methods.eq(slugColumn, slug)),
+          )
+          .limit(limit + 1)
+          .execute();
+        if (records.length > limit) {
+          throw new Error(
+            "Public page content exceeds the route candidate limit",
+          );
+        }
+        return records.map(({ id }) => {
+          if (typeof id !== "string" || !UUID_VALUE_REGEX.test(id)) {
+            throw new Error(
+              "Configuration error. Invalid public route identifier",
+            );
+          }
+          return id;
+        });
+      },
+      true,
+      this.appAssembly,
+    );
+  }
+
   inTransaction<R>(operation: () => Promise<R>): Promise<R> {
     if (consistencyContext.getStore()?.database) {
       return operation();

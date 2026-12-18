@@ -32,6 +32,7 @@ interface IPageReader {
     maxPages: number;
     resolveParams: (params: IRouteParams) => Promise<boolean>;
   }): Promise<IResolvedPage | undefined>;
+  publicRouteIds?(name: string, slug: string, limit: number): Promise<string[]>;
 }
 
 export class Service {
@@ -163,21 +164,51 @@ export class Service {
     }
   };
 
+  private document(
+    pathname: string,
+    language: string,
+    limits = this.createLimits(),
+  ) {
+    return new ContentDocument(
+      this.effectivePolicy,
+      limits,
+      pathname,
+      language,
+      this.guestRead,
+      this.pages.publicRouteIds?.bind(this.pages),
+    );
+  }
+
+  /** Applies the same guest rendering policy to an already selected Page. */
+  async isPublished(props: {
+    page: IResolvedPage;
+    pathname: string;
+    language: string;
+    resolvedIds?: ReadonlyMap<string, string | undefined>;
+  }): Promise<boolean> {
+    const context = this.document(props.pathname, props.language);
+    if (
+      await context.resolveParams(props.page.routeParams, props.resolvedIds)
+    ) {
+      const result = await context.blocks(pageSource, props.page);
+      if (result?.blocks.length) {
+        return true;
+      }
+    }
+    if (context.partial) {
+      throw new Error("Public page content is incomplete");
+    }
+    return false;
+  }
+
   async resolve(url: string): Promise<IPageContentResult> {
-    const policy = this.effectivePolicy;
     const route = resolveSeoRoute(
       url,
       internationalization.languages.map(({ code }) => code),
       internationalization.defaultLanguage.code,
     );
     const limits = this.createLimits();
-    const context = new ContentDocument(
-      policy,
-      limits,
-      route.pathname,
-      route.language,
-      this.guestRead,
-    );
+    const context = this.document(route.pathname, route.language, limits);
     const resolved = await this.pages.findByUrl({
       url: route.pathname,
       maxPages: limits.pages,

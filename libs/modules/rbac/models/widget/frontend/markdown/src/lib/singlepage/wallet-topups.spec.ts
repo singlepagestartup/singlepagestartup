@@ -49,6 +49,7 @@ it("publishes only one-off products linked by the wallet top-up widget", async (
       }
       throw new Error("Unexpected content SDK");
     },
+    read: jest.fn(),
   } satisfies IContentReadContext;
 
   await expect(
@@ -57,7 +58,12 @@ it("publishes only one-off products linked by the wallet top-up widget", async (
       variant: "subject-me-ecommerce-module-token-find",
     }),
   ).resolves.toEqual([
-    { source: "ecommerce/models/product", id: "one-off", view: "card" },
+    {
+      source: "ecommerce/models/product",
+      id: "one-off",
+      view: "card",
+      project: expect.any(Function),
+    },
   ]);
 });
 
@@ -77,6 +83,7 @@ it.each([
       language: "en",
       routeRecord: () => undefined,
       find,
+      read: jest.fn(),
     } satisfies IContentReadContext;
 
     await expect(

@@ -1,0 +1,10 @@
+{
+  "title": "Host Module Page IndexNow",
+  "adminTitle": "IndexNow — проверка страниц в 04:00 МСК",
+  "id": "ca157d83-25fb-4b3a-b9c6-4bb375819778",
+  "createdAt": "2026-12-18T22:12:40.827Z",
+  "updatedAt": "2026-12-18T22:12:40.827Z",
+  "variant": "default",
+  "slug": "host-module-page-indexnow",
+  "interval": "0 1 * * *"
+}

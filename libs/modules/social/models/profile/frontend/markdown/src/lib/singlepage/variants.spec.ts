@@ -58,6 +58,7 @@ it("uses the same first page as the author directory and scopes bylines to the c
       });
       return result as Awaited<ReturnType<IContentReadContext["find"]>>;
     },
+    read: jest.fn(),
   } satisfies IContentReadContext;
 
   await expect(authors(context)).resolves.toEqual([

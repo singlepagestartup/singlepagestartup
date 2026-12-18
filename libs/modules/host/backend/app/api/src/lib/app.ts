@@ -16,7 +16,10 @@ import { configurePageContentModules } from "@sps/host/models/page/backend/app/a
 
 export function configureHostRouting(
   assembly: IAppAssembly,
-  modules: Record<string, Pick<IDefaultApp, "describeRoutes">>,
+  modules: Record<
+    string,
+    Pick<IDefaultApp, "describeRoutes" | "publicSlugIds">
+  >,
   contentRegistries?: Readonly<Record<string, IContentModule>>,
 ): void {
   configurePageContentModules(
@@ -30,6 +33,10 @@ export function configureHostRouting(
         name: name + "." + route.slice(1),
         route: "/api/" + name + route,
         resource,
+        ...(module.publicSlugIds && {
+          publicSlugIds: (slug: string, limit: number) =>
+            module.publicSlugIds!(route, slug, limit),
+        }),
       })),
     ),
   );
@@ -38,7 +45,10 @@ export function configureHostRouting(
 export interface IApp extends IModuleApp<Apps> {
   readonly legacyPublicLists: boolean;
   configureRouting(
-    modules: Record<string, Pick<IDefaultApp, "describeRoutes">>,
+    modules: Record<
+      string,
+      Pick<IDefaultApp, "describeRoutes" | "publicSlugIds">
+    >,
     contentRegistries?: Readonly<Record<string, IContentModule>>,
   ): void;
 }
@@ -57,7 +67,10 @@ export class App extends ModuleApp<Apps> implements IApp {
   }
 
   configureRouting(
-    modules: Record<string, Pick<IDefaultApp, "describeRoutes">>,
+    modules: Record<
+      string,
+      Pick<IDefaultApp, "describeRoutes" | "publicSlugIds">
+    >,
     contentRegistries?: Readonly<Record<string, IContentModule>>,
   ) {
     configureHostRouting(this.assembly, modules, contentRegistries);

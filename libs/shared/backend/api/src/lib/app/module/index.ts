@@ -134,6 +134,30 @@ export class App<
     return describeModuleRoutes(this.apps);
   }
 
+  async publicSlugIds(
+    route: string,
+    slug: string,
+    limit: number,
+  ): Promise<string[]> {
+    const entry = this.apps.apps.find((candidate) => candidate.route === route);
+    const repository = entry?.app.controller?.service.repository;
+    if (repository?.publicSlugIds) {
+      return repository.publicSlugIds(slug, limit);
+    }
+    const branch = this.apps.apps.find(
+      (candidate) =>
+        route.startsWith(candidate.route + "/") && candidate.app.publicSlugIds,
+    );
+    if (branch?.app.publicSlugIds) {
+      return branch.app.publicSlugIds(
+        route.slice(branch.route.length),
+        slug,
+        limit,
+      );
+    }
+    throw new Error("Configuration error. Public slug route is unavailable");
+  }
+
   useRoutes(): void {
     this.apps.apps.forEach(({ route, app }) =>
       this.hono.route(route, app.hono),

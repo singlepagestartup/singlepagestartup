@@ -49,3 +49,41 @@ export const PageSearchScan = pgTable("page_search_scan", {
   leaseId: pgCore.uuid("lease_id"),
   leaseUntil: pgCore.timestamp("lease_until", { withTimezone: true }),
 });
+
+// Installation-local state. The Page dump and seed only use Table.
+export const PageIndexingDocument = pgTable(
+  "page_indexing_document",
+  {
+    origin: pgCore.text().notNull(),
+    pathname: pgCore.text().notNull(),
+    observedHash: pgCore.text("observed_hash"),
+    referenceHash: pgCore.text("reference_hash"),
+    baselinePending: pgCore.boolean("baseline_pending").notNull(),
+    scanId: pgCore.uuid("scan_id").notNull(),
+  },
+  (document) => [
+    pgCore.primaryKey({ columns: [document.origin, document.pathname] }),
+  ],
+);
+
+export const PageIndexingScan = pgTable("page_indexing_scan", {
+  origin: pgCore.text().primaryKey(),
+  version: pgCore.integer().notNull(),
+  baselined: pgCore.boolean().notNull().default(false),
+  scheduledDate: pgCore.text("scheduled_date"),
+  leaseId: pgCore.uuid("lease_id"),
+  leaseUntil: pgCore.timestamp("lease_until", { withTimezone: true }),
+  retryAt: pgCore.timestamp("retry_at", { withTimezone: true }),
+  summary: pgCore.jsonb().$type<{
+    status: "running" | "complete" | "failed";
+    baseline: boolean;
+    total: number;
+    read: number;
+    created: number;
+    changed: number;
+    skipped: number;
+    submitted: number;
+    completedAt?: string;
+    error?: string;
+  }>(),
+});

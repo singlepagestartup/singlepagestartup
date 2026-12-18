@@ -90,6 +90,10 @@ them and the cron dispatcher runs each one on its interval.
 
 - `billing-module-payment-intents-check` (`* * * * *`).
 - `ecommerce-module-orders-check` (`* * * * *`).
+- `host-module-page-indexnow` (`0 1 * * *`) checks public Page content and
+  submits new and changed URLs to IndexNow at 04:00 Moscow time. The Page
+  service requires the configured production key and matching Host release ID.
+  The initial scan establishes its baseline.
 - `rbac-module-subjects-check` (`* * * * *`) processes Subject orders, retries
   pending receipt and notification jobs, retires completed purchase attempts
   and removes expired Actions. See [checkout retention](../../../rbac/models/subject/README.md#ecommerce-checkout-routes).

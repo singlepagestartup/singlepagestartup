@@ -1,25 +1,34 @@
 import type {
   IContentChildRef,
   IContentReadContext,
+  IContentRecord,
 } from "@sps/shared-frontend-api";
 import { content as productContent } from "@sps/ecommerce/models/product/frontend/markdown";
 import { content as storeContent } from "@sps/ecommerce/models/store/frontend/markdown";
+import { publishOfferPrice } from "@sps/ecommerce/models/store/frontend/markdown/src/lib/singlepage/offer-price";
 import {
   primaryStoreParams,
   selectPrimaryStore,
 } from "@sps/ecommerce/models/store/sdk/model";
-import { isOpenStandaloneStoreOffer } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
+import {
+  isOpenStandaloneStoreOffer,
+  selectStoreOfferForProduct,
+  type IModel as IOffer,
+} from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import { api as offerApi } from "@sps/ecommerce/relations/stores-to-products/sdk/server";
 
 const productSource = "ecommerce/models/product";
 const pageSize = 100;
 
-async function productIds(context: IContentReadContext, productId?: string) {
+async function serviceCatalog(
+  context: IContentReadContext,
+  productId?: string,
+) {
   if (
     !storeContent.api ||
     (!storeContent.variants.primary && !storeContent.variants.default)
   ) {
-    return [];
+    return undefined;
   }
   const stores = await context.find(storeContent.api.find, {
     module: "ecommerce",
@@ -33,7 +42,7 @@ async function productIds(context: IContentReadContext, productId?: string) {
     !storeContent.variants[store.variant] ||
     storeContent.variants[store.variant]?.visible?.(store) === false
   ) {
-    return [];
+    return undefined;
   }
 
   // An offer qualifies a guest service lookup without becoming a graph target.
@@ -59,18 +68,18 @@ async function productIds(context: IContentReadContext, productId?: string) {
     variants: ["default"],
     limit: pageSize,
   });
-  const selected = new Set<string>();
-  for (const offer of offers) {
-    if (
+  const open = offers.filter(
+    (offer) =>
       offer.storeId === store.id &&
       typeof offer.productId === "string" &&
       (!productId || offer.productId === productId) &&
-      isOpenStandaloneStoreOffer(offer.settings)
-    ) {
-      selected.add(offer.productId);
-    }
-  }
-  return [...selected];
+      isOpenStandaloneStoreOffer(offer.settings),
+  ) as unknown as IOffer[];
+  return {
+    ids: [...new Set(open.map(({ productId }) => productId))],
+    storeId: store.id,
+    offers: open,
+  };
 }
 
 export async function serviceList(
@@ -79,11 +88,12 @@ export async function serviceList(
   if (!productContent.api || !productContent.variants.default?.card) {
     return [];
   }
-  const ids = await productIds(context);
-  if (!ids.length) {
+  const catalog = await serviceCatalog(context);
+  if (!catalog?.ids.length) {
     return [];
   }
 
+  const { ids, storeId, offers } = catalog;
   const products = await context.find(productContent.api.find, {
     module: "ecommerce",
     params: {
@@ -109,12 +119,27 @@ export async function serviceList(
   );
   return ids
     .filter((id) => services.has(id))
-    .map((id) => ({
-      source: productSource,
-      id,
-      view: "card",
-      linkPath: context.pathname,
-    }));
+    .flatMap((id) => {
+      const offer = selectStoreOfferForProduct({
+        offers,
+        product: { id, kind: "service" },
+        storeId,
+      });
+      if (!offer) return [];
+      return [
+        {
+          source: productSource,
+          id,
+          view: "card",
+          linkPath: context.pathname,
+          project: (
+            readContext: IContentReadContext,
+            row: Readonly<IContentRecord>,
+          ) =>
+            publishOfferPrice(readContext, row, { storeId, offerId: offer.id }),
+        },
+      ];
+    });
 }
 
 export async function serviceDetail(
@@ -130,6 +155,23 @@ export async function serviceDetail(
   ) {
     return [];
   }
-  const ids = await productIds(context, product.id);
-  return ids.length ? [{ source: productSource, id: product.id }] : [];
+  const catalog = await serviceCatalog(context, product.id);
+  if (!catalog?.ids.length) return [];
+  const offer = selectStoreOfferForProduct({
+    offers: catalog.offers,
+    product: { id: product.id, kind: "service" },
+    storeId: catalog.storeId,
+  });
+  if (!offer) return [];
+  return [
+    {
+      source: productSource,
+      id: product.id,
+      project: (readContext, row) =>
+        publishOfferPrice(readContext, row, {
+          storeId: catalog.storeId,
+          offerId: offer.id,
+        }),
+    },
+  ];
 }

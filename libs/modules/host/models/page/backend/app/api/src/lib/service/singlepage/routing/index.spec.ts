@@ -272,6 +272,57 @@ it("uses the same exact public records to resolve non-ID URL fields", async () =
   ]);
   expect(await routing.resolve("custom.items", "slug", "other")).toEqual([]);
 });
+it("requests only matching public slug IDs from the mounted source with no discovery fallback", async () => {
+  jest.mocked(roleApi.publicResourceIds).mockClear();
+  const publicSlugIds = jest.fn().mockResolvedValue(["public"]);
+  const routing = new RoutingService(
+    sources.map((source) =>
+      source.name === "custom.items" ? { ...source, publicSlugIds } : source,
+    ),
+  );
+  const read = jest.spyOn(routing, "findById");
+  expect(await routing.publicContentIds("custom.items", "visible", 2)).toEqual([
+    "public",
+  ]);
+  expect(publicSlugIds).toHaveBeenCalledWith("visible", 2);
+  await expect(
+    routing.publicContentIds("unknown.items", "visible", 2),
+  ).rejects.toThrow("Public slug route is unavailable");
+  await expect(
+    new RoutingService(sources).publicContentIds("custom.items", "visible", 2),
+  ).rejects.toThrow("Public slug route is unavailable");
+  expect(roleApi.publicResourceIds).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
+});
+it("resolves protected slugs for HTML and SEO through matching IDs and guest detail checks", async () => {
+  jest.mocked(roleApi.publicResourceIds).mockClear();
+  const publicSlugIds = jest.fn().mockResolvedValue(["public", "denied"]);
+  const routing = new RoutingService(
+    sources.map((source) =>
+      source.name === "custom.items" ? { ...source, publicSlugIds } : source,
+    ),
+  );
+  jest.spyOn(routing, "find").mockRejectedValue({ status: 403 });
+  const read = jest
+    .spyOn(routing, "findById")
+    .mockImplementation(async (_name, id) => {
+      if (id === "denied") {
+        throw { status: 403 };
+      }
+      return { id, slug: "visible" };
+    });
+  expect(await routing.resolve("custom.items", "slug", "visible")).toEqual([
+    { id: "public", slug: "visible" },
+  ]);
+  expect(publicSlugIds).toHaveBeenCalledWith("visible", 2);
+  expect(read).toHaveBeenCalledTimes(2);
+  publicSlugIds.mockResolvedValueOnce(["one", "two", "three"]);
+  await expect(
+    routing.resolve("custom.items", "slug", "ambiguous"),
+  ).rejects.toThrow("route candidate limit");
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(roleApi.publicResourceIds).not.toHaveBeenCalled();
+});
 it("omits missing and denied detail URLs and propagates outages", async () => {
   const request = jest
     .spyOn(globalThis, "fetch")

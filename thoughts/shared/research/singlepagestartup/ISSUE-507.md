@@ -7,7 +7,7 @@ repository: singlepagestartup
 topic: "Публикация страниц SPS, IndexNow и API поисковых систем"
 tags: [research, host, indexing, admin-v2, deployment]
 status: complete
-last_updated: 2026-12-18
+last_updated: 2026-12-19
 ---
 
 # Когда поисковику можно сообщить о странице SPS
@@ -81,3 +81,23 @@ last_updated: 2026-12-18
 - `apps/api` — `src/db/seed.spec.ts`.
 - `libs/modules/rbac` — `models/subject/backend/app/middlewares/src/lib/request-authenticated-admin/index.spec.ts`.
 - Отдельно выполнить `node --test tools/deployer/portainer/wait-service.test.mjs`.
+
+## Проверка на production 19 декабря 2026 года
+
+В ревизии `08c652fed7` у 158 из 182 адресов карты были непустые блоки Page.content. У 22 адресов двух локалей шаблона услуг HTML показывал сообщение о недоступной услуге при 200 и разрешённой индексации. У двух локалей закрытой статьи гостевой Markdown отключён. В выборке из 24 повторных чтений 22 содержательных ответа совпали. Две локали демоуслуги вновь вернули 404. При замене русского заголовка в копиях публичных блоков изменились хеши четырёх страниц. Правка только общего подвала их не меняла.
+
+Источник адресов — `apps/host/app/sitemap.xml/route.ts:14`. Из ответа `Page.content` нужны упорядоченные блоки перед добавлением меню, подвала и инструкций Agent в `apps/host/app/[language]/[[...url]]/markdown.ts:95`. Для цены важна сумма публичного предложения с валютой. Условие публикации услуги определено в `libs/modules/rbac/models/widget/frontend/markdown/src/lib/singlepage/service-offers.ts:120`.
+
+В production API работает по UTC. Задаче в 04:00 МСК соответствует `0 1 * * *`. Планировщик допускает первый запуск сразу после регистрации в `libs/modules/agent/models/agent/backend/app/api/src/lib/service/singlepage/agent-run/index.ts:179`. Поэтому обработчик дополнительно проверяет день и время.
+
+## Known Pitfalls (from implementation)
+
+### Incident 4 — Отказ при чтении страниц
+
+- **Phase**: Implement
+- **Occurrences**: 2
+- **Symptom**: В двух запусках параллельно со сборкой Host срабатывал таймаут хранилища лимитов. В первом случае 32 запроса содержимого получили 503.
+- **Root Cause**: В журнале API зафиксирован таймаут хранилища лимитов в 250 мс.
+- **Fix**: Повторная проверка прочитала 112 из 112 страниц. Сбой чтения не даёт разрешения публиковать URL.
+- **Preventive Action**: Отдельно проверять число пропущенных страниц и повторять обход при восстановлении зависимостей.
+- **References**: `Host Page / indexing / fingerprint`.

@@ -4,6 +4,7 @@ export type {
   IContentFields,
   IContentModel,
   IContentModelVariant,
+  IContentProjection,
   IContentModule,
   IContentReadContext,
   IContentRecord,

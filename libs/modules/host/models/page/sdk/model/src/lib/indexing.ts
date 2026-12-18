@@ -3,6 +3,7 @@ import { z } from "zod";
 
 export const indexingRequestSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("check") }).strict(),
+  z.object({ action: z.literal("scan") }).strict(),
   z
     .object({
       action: z.literal("pages"),
@@ -25,6 +26,23 @@ export interface IIndexingCheck {
   origin: string;
   dns: Record<"google" | "bing" | "yandex", IDnsStatus>;
   key: "disabled" | "unconfigured" | "invalid" | "unavailable" | "verified";
+  scan: IIndexingScan;
+}
+export interface IIndexingScan {
+  status: "idle" | "disabled" | "waiting" | "running" | "complete" | "failed";
+  automatic: boolean;
+  baseline: boolean;
+  total: number;
+  read: number;
+  created: number;
+  changed: number;
+  skipped: number;
+  submitted: number;
+  pending: number;
+  pendingUrls: string[];
+  completedAt?: string;
+  retryAt?: string;
+  error?: string;
 }
 export interface IIndexingPages {
   urls: string[];
@@ -32,6 +50,9 @@ export interface IIndexingPages {
 }
 export interface IIndexingSubmission {
   key: IIndexingCheck["key"];
+  busy?: boolean;
+  /** Delivery is deferred until this timestamp. An absent status means no POST was attempted. */
+  retryAt?: string;
   skipped: {
     url: string;
     reason: "excluded" | "unavailable" | "noindex" | "canonical";

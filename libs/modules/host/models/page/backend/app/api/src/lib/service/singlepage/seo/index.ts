@@ -29,6 +29,7 @@ import {
   meaningfulPageText,
   plainText,
   notFound,
+  requiresPublicContent,
 } from "./utils";
 
 interface IPageReader {
@@ -36,6 +37,11 @@ interface IPageReader {
     props: { url: string },
     records?: Map<string, IRouteRecord>,
   ) => Promise<IResolvedPage | undefined>;
+  indexableLanguages: (props: {
+    page: IResolvedPage;
+    pathname: string;
+    resolvedIds?: ReadonlyMap<string, string | undefined>;
+  }) => Promise<string[]>;
 }
 
 export class Service {
@@ -58,11 +64,26 @@ export class Service {
       pathname: route.pathname,
     };
     const canonical = getSeoCanonicalUrl({ ...canonicalPath, language });
-    const indexable = isSeoIndexablePage(page);
+    let indexable = isSeoIndexablePage(page);
+    let eligibleLanguages = internationalization.languages.map(
+      ({ code }) => code,
+    );
+    if (indexable && requiresPublicContent(page)) {
+      eligibleLanguages = await this.pages.indexableLanguages({
+        page,
+        pathname: route.pathname,
+        ...(records.size > 0 && {
+          resolvedIds: new Map(
+            [...records].map(([key, record]) => [key, record.id]),
+          ),
+        }),
+      });
+      indexable = eligibleLanguages.includes(language);
+    }
     const languages =
       indexable && !props.metadataDraft
         ? Object.fromEntries(
-            internationalization.languages.map(({ code }) => [
+            eligibleLanguages.map((code) => [
               code,
               getSeoCanonicalUrl({ ...canonicalPath, language: code }),
             ]),

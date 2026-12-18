@@ -3,6 +3,7 @@ import type {
   IContentReadContext,
   IContentRecord,
 } from "@sps/shared-frontend-api";
+import { publishOfferPrice } from "@sps/ecommerce/models/store/frontend/markdown/src/lib/singlepage/offer-price";
 import { content as productContent } from "@sps/ecommerce/models/product/frontend/markdown";
 import { content as catalogueContent } from "@sps/ecommerce/models/widget/frontend/markdown";
 import { content as catalogueProducts } from "@sps/ecommerce/relations/widgets-to-products/frontend/markdown";
@@ -146,5 +147,6 @@ export async function walletTopups(
       source: productSource,
       id,
       view: "card",
+      project: publishOfferPrice,
     }));
 }

@@ -54,6 +54,22 @@ it("returns a successful empty sitemap only for a successful empty enumeration",
   expect(await response.text()).not.toContain("<loc>");
 });
 
+it("publishes only the locales allowed by each Page's content policy", async () => {
+  urls.mockResolvedValue([
+    { url: ["one"], variant: "default", languages: ["en"] },
+    { url: ["two"], variant: "default", languages: [] },
+    { url: ["three"], variant: "default" },
+    { url: ["four"], variant: "noindex", languages: ["en"] },
+  ]);
+  const response = await GET(new Request("https://example.test/sitemap.xml"));
+  const body = await response.text();
+  expect(body.match(/<loc>[^<]+<\/loc>/g)).toEqual([
+    "<loc>https://example.test/en/one</loc>",
+    "<loc>https://example.test/en/three</loc>",
+    "<loc>https://example.test/ru/three</loc>",
+  ]);
+});
+
 it.each([undefined, new Error("API unavailable")])(
   "does not cache a missing or failed enumeration",
   async (result) => {

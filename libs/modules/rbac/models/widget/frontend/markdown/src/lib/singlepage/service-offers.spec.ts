@@ -54,6 +54,7 @@ function fixture({
     pathname: "/work/services",
     language: "en",
     routeRecord: () => product,
+    read: jest.fn(),
   } satisfies IContentReadContext;
   return { context, find };
 }
@@ -90,13 +91,18 @@ it("preserves public offer order and links to this service page's detail route",
       id,
       view: "card",
       linkPath: "/work/services",
+      project: expect.any(Function),
     })),
   );
 });
 
 it("removes service details when the standalone offer is removed or closed", async () => {
   await expect(serviceDetail(fixture().context)).resolves.toEqual([
-    { source: "ecommerce/models/product", id: service.id },
+    {
+      source: "ecommerce/models/product",
+      id: service.id,
+      project: expect.any(Function),
+    },
   ]);
   for (const offers of [
     [],

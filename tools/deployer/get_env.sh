@@ -50,14 +50,6 @@ load_indexnow_key() {
         :*|PRODUCTION:*|production:*) INDEXNOW_ENABLED=true ;;
         *) setting=PREVIEW_INDEXNOW_KEY ;;
     esac
-    INDEXNOW_AFTER_SEED=
-    if [ "$INDEXNOW_ENABLED" = true ]; then
-        INDEXNOW_AFTER_SEED=$(get_env "$1" INDEXNOW_AFTER_SEED) || return 1
-        case "$INDEXNOW_AFTER_SEED" in
-            true|false|"") ;;
-            *) echo "INDEXNOW_AFTER_SEED must be true, false or empty" >&2; return 1 ;;
-        esac
-    fi
     INDEXNOW_KEY=$(get_env "$1" "$setting") || return 1
     if [[ -n "$INDEXNOW_KEY" && ! "$INDEXNOW_KEY" =~ ^[A-Za-z0-9-]{8,128}$ ]]; then
         echo "$setting must contain 8-128 ASCII letters, digits or hyphens" >&2

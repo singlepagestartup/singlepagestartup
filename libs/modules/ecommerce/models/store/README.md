@@ -34,3 +34,19 @@ The project consultant uses the store marked `primary`. If no store is marked, a
 - `admin-select-input`: admin select input for choosing a store.
 - `admin-table`: admin table listing stores.
 - `admin-table-row`: admin row showing store fields.
+
+## Guest Markdown prices
+
+The Ecommerce catalog and category placements and RBAC product and service
+widgets use the Store Markdown price reader in
+`frontend/markdown/src/lib/singlepage/offer-price.ts`. For a guest document it
+selects the same open offer and first supported currency as the catalog's
+one-unit price display. It publishes only the amount, currency, subscription interval
+when applicable, public store label and availability. Metered work retains
+its usage-billing label. Bank quotes, tariff formulas, account selections,
+personal discounts, and cart totals are outside this guest price projection.
+
+The document context reuses identical Store and Currency collection reads.
+The default document limits allow 160 graph and collection reads, plus 128
+read-only pricing requests. Each quote call counts toward the second limit.
+A catalog price normally requires two quote calls per selected offer.

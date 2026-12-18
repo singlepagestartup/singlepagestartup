@@ -8,8 +8,8 @@ import { SearchRepository } from "./search";
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  indexing(scope: string) {
-    return new IndexingRepository(scope);
+  indexing(origin: string) {
+    return new IndexingRepository(this.db, origin);
   }
 
   get search() {

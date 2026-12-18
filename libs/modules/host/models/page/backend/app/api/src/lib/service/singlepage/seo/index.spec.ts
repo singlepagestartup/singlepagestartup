@@ -58,7 +58,10 @@ const metadataFixture = (overrides: Partial<IMetadata> = {}): IMetadata => ({
   twitterAppCountry: null,
   ...overrides,
 });
-const pages = { findByUrl: jest.fn() };
+const pages = {
+  findByUrl: jest.fn(),
+  indexableLanguages: jest.fn(),
+};
 let seo: SeoService;
 let find: jest.Mock;
 let all: jest.Mock;
@@ -299,7 +302,7 @@ it("links every configured locale on a concrete dynamic URL without reading the 
   });
   expect(find).not.toHaveBeenCalled();
 });
-it("decides indexability only from the Page variant, even under a formerly excluded URL", async () => {
+it("honors the Page variant without applying an unconfigured content requirement", async () => {
   jest.mocked(metadata.find).mockResolvedValue([
     metadataFixture({
       id: "meta",
@@ -312,6 +315,46 @@ it("decides indexability only from the Page variant, even under a formerly exclu
     page: page({ url: "/ai-chat/features" }),
   });
   expect(result.metadata.robots?.index).toBe(true);
+  expect(pages.indexableLanguages).not.toHaveBeenCalled();
+});
+it("uses the Page's guest content eligibility for localized SEO", async () => {
+  const configured = page({
+    metadata: { indexing: { requirePublicContent: true } },
+  });
+  pages.indexableLanguages.mockResolvedValue(["en"]);
+  const english = await seo.generate({ url: "/en/about", page: configured });
+  expect(english.metadata.robots?.index).toBe(true);
+  expect(english.metadata.alternates?.languages).toEqual({
+    en: english.metadata.alternates?.canonical,
+  });
+
+  const russian = await seo.generate({ url: "/ru/about", page: configured });
+  expect(russian.metadata.robots?.index).toBe(false);
+  expect(russian.metadata.alternates?.languages).toBeUndefined();
+  expect(russian.structuredData).toEqual([]);
+  expect(pages.indexableLanguages).toHaveBeenCalledWith({
+    page: configured,
+    pathname: "/about",
+  });
+});
+it("reuses the current dynamic route record for the configured guest body check", async () => {
+  const configured = page({
+    url: "/details/[custom.items.slug]",
+    routeParams: { "custom.items.slug": "item" },
+    metadata: { indexing: { requirePublicContent: true } },
+  });
+  pages.findByUrl.mockImplementation(async (_props, records) => {
+    records.set("custom.items.slug", { id: "resolved-id", slug: "item" });
+    return configured;
+  });
+  pages.indexableLanguages.mockResolvedValue(["en"]);
+  const result = await seo.resolve("/en/details/item");
+  expect(result.metadata.robots?.index).toBe(true);
+  expect(pages.indexableLanguages).toHaveBeenCalledWith({
+    page: configured,
+    pathname: "/details/item",
+    resolvedIds: new Map([["custom.items.slug", "resolved-id"]]),
+  });
 });
 it("keeps noindex Page available while excluding structured data", async () => {
   const result = await seo.generate({

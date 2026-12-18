@@ -7,6 +7,8 @@ import { Context } from "hono";
 import { Handler as Dummy } from "./dummy";
 import { Handler as Cron } from "./cron";
 import { Handler as HostModulePageCache } from "./page/cache";
+import { Handler as HostModulePageIndexNow } from "./page/indexnow";
+import { RequestOperatorSecret } from "@sps/rbac/models/subject/backend/app/middlewares";
 import { Handler as EcommerceModuleOrdersCheck } from "./ecommerce-module/order/check";
 import { Handler as EcommerceModuleOrdersDeleteCanceled } from "./ecommerce-module/order/delete-canceled";
 import { Handler as TelegramBot } from "./telegram/bot";
@@ -85,6 +87,12 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/host-module-page-cache",
         middlewares: [agentRun],
         handler: this.hostModulePageCache,
+      },
+      {
+        method: "POST",
+        path: "/host-module-page-indexnow",
+        middlewares: [new RequestOperatorSecret().init(), agentRun],
+        handler: this.hostModulePageIndexNow,
       },
       {
         method: "POST",
@@ -168,6 +176,10 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
 
   async hostModulePageCache(c: Context, next: any): Promise<Response> {
     return new HostModulePageCache(this.service).execute(c, next);
+  }
+
+  async hostModulePageIndexNow(c: Context): Promise<Response> {
+    return new HostModulePageIndexNow(this.service).execute(c);
   }
 
   async telegramBot(c: Context, next: any): Promise<Response> {

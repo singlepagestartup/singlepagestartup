@@ -70,6 +70,7 @@ it("prints only typed public feature values with their displayed labels", async 
       }
       throw new Error("Unexpected content SDK");
     },
+    read: jest.fn(),
   } satisfies IContentReadContext;
 
   const result = await publishAttributes(context, {
