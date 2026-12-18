@@ -116,6 +116,72 @@ client's ignored local files; shared `*.example` defaults remain in Git.
 Each client still needs the user's OAuth login. See the
 [client formats and authentication commands](../../apps/mcp/README.md#generated-project-client-configs).
 
+## Verify a production website in Google, Bing and Yandex
+
+Sign in to each service as the website owner and add the public site once.
+The deployer publishes the DNS records in the active Cloudflare zone using
+`ROOT_CLOUDFLARE_ACCOUNT_EMAIL` and `ROOT_CLOUDFLARE_ACCOUNT_API_KEY`.
+It needs no credentials for the three webmaster accounts.
+
+1. In [Google Search Console](https://search.google.com/search-console), add
+   a Domain property such as `example.com`. Choose [manual TXT verification](https://support.google.com/webmasters/answer/9008080)
+   and copy the full value, including `google-site-verification=`.
+2. In [Bing Webmaster Tools](https://www.bing.com/webmasters/), add the HTTPS
+   URL manually. Choose [Add CNAME record to DNS](https://www.bing.com/webmasters/help/add-and-verify-site-12184f8b).
+   Copy the record name and target. If Bing shows only a code for the root
+   domain, append the zone name once to form the full name.
+3. In [Yandex Webmaster](https://webmaster.yandex.com/), add the HTTPS URL
+   and choose [DNS TXT verification](https://yandex.ru/support/webmaster/ru/service/rights).
+   Copy the full value, including the space after the colon.
+
+Replace the example domain and codes in `tools/deployer/.env`. Use full DNS
+names without a scheme, path or trailing dot. Enter the zone name for `@`.
+Keep values on one line without surrounding quotes. Leave both fields of an
+unused service empty.
+
+```dotenv
+DOMAIN=example.com
+HOST_SERVICE_SUBDOMAIN=
+GOOGLE_SEARCH_CONSOLE_TXT_NAME=example.com
+GOOGLE_SEARCH_CONSOLE_TXT_VALUE=google-site-verification=<google-code>
+BING_WEBMASTER_CNAME_NAME=<bing-code>.example.com
+BING_WEBMASTER_CNAME_TARGET=verify.bing.com
+YANDEX_WEBMASTER_TXT_NAME=example.com
+YANDEX_WEBMASTER_TXT_VALUE=yandex-verification: <yandex-code>
+```
+
+For `https://www.example.com/`, set `HOST_SERVICE_SUBDOMAIN=www`.
+The [Google Domain property](https://support.google.com/webmasters/answer/34592)
+covers the whole zone, so use `example.com` only if authorized to verify it.
+Yandex checks `www.example.com` separately. Use the exact name shown by Bing.
+
+Run `./host.sh up` as part of the production deployment. For GitHub Actions,
+run `./github.sh up` to synchronize the six public variables before deploying
+via `ansible-up`. Preview and image-only releases skip verification.
+With no configured pairs, Host skips this step entirely.
+
+The report distinguishes a Cloudflare write from a record visible in public
+DNS. Two TXT records can share a name with mail and other verification
+records. The Bing CNAME must stay [DNS only](https://developers.cloudflare.com/dns/proxy-status/use-cases/#domain-verification).
+If a record conflicts, review it in Cloudflare. The deployer leaves it in
+place and checks the other services. If publication is pending, check again
+after DNS caches refresh. When a CNAME stays hidden, check whether the zone
+[flattens all CNAMEs](https://developers.cloudflare.com/dns/cname-flattening/).
+
+```bash
+dig +short TXT example.com
+dig +short CNAME '<bing-code>.example.com'
+```
+
+Once the expected answer appears, select **Verify** in that account.
+Check the reported `/robots.txt` link and `/sitemap.xml` response. Submit
+the public sitemap URL in each dashboard if it is missing. A DNS response
+alone does not confirm ownership or indexing.
+
+Clearing a pair and synchronizing again removes its Actions variables.
+Neither clearing the settings nor taking Host down removes verification
+records. Review old challenges in Cloudflare when access changes.
+
 ## MCP discovery in DNS
 
 Set `HOST_PUBLIC_MCP_URL=https://mcp.example.com/mcp` if this installation
@@ -1107,8 +1173,9 @@ setting does not make that setting a credential.
 
 Synchronization reads values from the selected local `tools/deployer/.env`.
 It does not manufacture application defaults. An unset or empty setting is
-skipped, leaving an existing remote value intact, except for the two optional
-S3 provisioning names described above. An explicitly configured
+skipped, leaving an existing remote value intact, except for the optional
+S3 bucket names, MCP discovery and identity settings, and production
+webmaster verification variables. An explicitly configured
 value is copied, including `0`, `false`, and a value equal to today's default.
 Service scripts, templates, and runtime configuration still supply defaults
 when the corresponding setting is absent. Delete a remote override explicitly

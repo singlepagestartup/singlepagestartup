@@ -20,6 +20,14 @@ import YAML from "yaml";
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const deployer = path.join(root, "tools/deployer");
 const scriptNames = ["github_deployer.sh", "github_releaser.sh"];
+const verification = {
+  GOOGLE_SEARCH_CONSOLE_TXT_NAME: "example.test",
+  GOOGLE_SEARCH_CONSOLE_TXT_VALUE: "google-site-verification=test_1-2",
+  BING_WEBMASTER_CNAME_NAME: "code.example.test",
+  BING_WEBMASTER_CNAME_TARGET: "verify.bing.com",
+  YANDEX_WEBMASTER_TXT_NAME: "www.example.test",
+  YANDEX_WEBMASTER_TXT_VALUE: "yandex-verification: 123abc",
+};
 
 function entries(script, group) {
   const text = readFileSync(path.join(deployer, script), "utf8");
@@ -222,6 +230,7 @@ with open(os.environ['CALL_LOG'], 'a') as target:
     values.DOMAIN = 'example.test-$(touch should-not-exist)-"quoted"';
     values.RBAC_RATE_LIMIT_ENABLED = "false";
     values.NOTIFICATION_SES_MESSAGES_PER_SECOND = "0";
+    Object.assign(values, verification);
   }
   writeFileSync(
     path.join(directory, ".env"),
@@ -267,7 +276,17 @@ for (const prefix of ["", "PREVIEW_"]) {
         entries(script, "VARIABLES").length,
       0,
     );
-    assert.equal(writes.length, configuredCount);
+    const keys = Object.keys(verification);
+    assert.equal(writes.length, configuredCount - (prefix ? keys.length : 0));
+    const verificationWrites = writes
+      .filter(({ data }) =>
+        keys.includes(data.VARIABLE_NAME?.replace(/^PREVIEW_/, "")),
+      )
+      .map(({ data }) => [data.VARIABLE_NAME, data.VARIABLE_CONTENT]);
+    assert.deepEqual(
+      Object.fromEntries(verificationWrites),
+      prefix ? {} : verification,
+    );
     for (const { operation, data } of writes) {
       const secret = operation === "create_secret.js";
       const name = data[secret ? "SECRET_NAME" : "VARIABLE_NAME"];
@@ -304,6 +323,16 @@ for (const prefix of ["", "PREVIEW_"]) {
     assert.equal(down.status, 0, down.stderr);
     const deletes = fixture.calls().slice(before);
     assert.equal(deletes.length, writes.length);
+    assert.deepEqual(
+      deletes
+        .map(({ data }) => data.VARIABLE_NAME)
+        .filter(Boolean)
+        .sort(),
+      writes
+        .map(({ data }) => data.VARIABLE_NAME)
+        .filter(Boolean)
+        .sort(),
+    );
     assert.ok(
       deletes.every(
         ({ operation }) =>
@@ -346,6 +375,7 @@ test("absent settings retain the embedding provider default and clear optional v
       "AWS_S3_DEV_BUCKET_NAME",
       "HOST_PUBLIC_MCP_URL",
       "MCP_DNSSEC_ENABLED",
+      ...Object.keys(verification),
       "MCP_SERVER_NAME",
       "MCP_SERVER_VERSION",
     ],
@@ -380,7 +410,9 @@ for (const preview of [false, true]) {
         /^\$\{\{ (secrets|vars)\.(\w+) \}\}$/,
       );
       assert.equal(name.startsWith("PREVIEW_"), preview, key);
-      env[key] = `${store}-${name}-$(touch should-not-exist)-"quote"`;
+      env[key] =
+        verification[name] ??
+        `${store}-${name}-$(touch should-not-exist)-"quote"`;
     }
     const result = spawnSync("bash", ["-c", step.run], {
       cwd: directory,
@@ -389,6 +421,12 @@ for (const preview of [false, true]) {
     });
     assert.equal(result.status, 0, result.stderr);
     const output = readFileSync(path.join(directory, ".env"), "utf8");
+    for (const [key, value] of Object.entries(verification)) {
+      const actual = output
+        .split("\n")
+        .filter((line) => line.startsWith(key + "="));
+      assert.deepEqual(actual, preview ? [] : [`${key}=${value}`]);
+    }
     for (const key of Object.keys(step.env)) {
       assert.ok(output.includes(`${key}=${env[key]}\n`), key);
     }

@@ -42,6 +42,28 @@ YANDEX_METRIKA_ID=$(get_env "$BASH_SOURCE" "YANDEX_METRIKA_ID")
 
 PORTAINER_URL=$PORTAINER_SERVICE_SUBDOMAIN.$DOMAIN
 
+publish_webmaster_dns() {
+    local key value configured=false
+    local -a settings=(
+        GOOGLE_SEARCH_CONSOLE_TXT_NAME GOOGLE_SEARCH_CONSOLE_TXT_VALUE
+        BING_WEBMASTER_CNAME_NAME BING_WEBMASTER_CNAME_TARGET
+        YANDEX_WEBMASTER_TXT_NAME YANDEX_WEBMASTER_TXT_VALUE
+    )
+    for key in "${settings[@]}"; do
+        value=$(get_env "$BASH_SOURCE" "$key") || return 1
+        local "$key=$value"
+        if [ -n "$value" ]; then configured=true; fi
+    done
+    if [ "$configured" = false ]; then return 0; fi
+
+    local ROOT_CLOUDFLARE_ACCOUNT_EMAIL ROOT_CLOUDFLARE_ACCOUNT_API_KEY
+    ROOT_CLOUDFLARE_ACCOUNT_EMAIL=$(get_env "$BASH_SOURCE" "ROOT_CLOUDFLARE_ACCOUNT_EMAIL") || return 1
+    ROOT_CLOUDFLARE_ACCOUNT_API_KEY=$(get_env "$BASH_SOURCE" "ROOT_CLOUDFLARE_ACCOUNT_API_KEY") || return 1
+    ansible_with_vars ./cloudflare/webmaster_dns.yaml --localhost \
+        DOMAIN SERVICE_URL ENVIRONMENT_TYPE ROOT_CLOUDFLARE_ACCOUNT_EMAIL ROOT_CLOUDFLARE_ACCOUNT_API_KEY \
+        "${settings[@]}"
+}
+
 if [ -z "$API_SERVICE_SUBDOMAIN" ]
 then
     API_SERVICE_URL=$DOMAIN
@@ -83,7 +105,8 @@ then
         ENVIRONMENT_TYPE && \
     ansible_with_vars ./host/fill_github.yaml \
         GITHUB_TOKEN API_SERVICE_URL GITHUB_REPOSITORY PORTAINER_URL SERVICE_URL \
-        ENVIRONMENT_TYPE
+        ENVIRONMENT_TYPE && \
+    publish_webmaster_dns
 else
     ansible_with_vars ./host/clear_github.yaml \
         GITHUB_TOKEN GITHUB_REPOSITORY ENVIRONMENT_TYPE && \
