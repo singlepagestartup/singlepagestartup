@@ -4,11 +4,17 @@
  * then only live canonical pages reach the IndexNow endpoint.
  */
 import type { ISeedResult } from "@sps/shared-backend-api";
+import { createContentPolicy } from "@sps/shared-frontend-api/markdown";
+import { contentModules } from "@sps/host/backend/app/api/src/lib/content-modules";
 import { Service } from "./index";
 import { indexingRequestSchema } from "@sps/host/models/page/sdk/model";
 
 jest.mock("@sps/shared-configuration", () => ({
-  internationalization: { languages: [{ code: "ru" }, { code: "en" }] },
+  ...jest.requireActual("@sps/shared-configuration"),
+  internationalization: {
+    ...jest.requireActual("@sps/shared-configuration").internationalization,
+    languages: [{ code: "ru" }, { code: "en" }],
+  },
 }));
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
@@ -23,14 +29,16 @@ const alternate = origin + "/en/article";
 const urls = jest.fn();
 const fetcher = jest.fn();
 const queue = jest.fn();
+const policy = () => createContentPolicy(contentModules);
 const originalFetch = global.fetch;
 const environment = process.env;
 const run = (action: Parameters<Service["execute"]>[0]) =>
-  new Service({ urls, queue }).execute(action);
+  new Service({ urls, queue, policy }).execute(action);
 const send = (urls = [article]) => run({ action: "submit", urls });
 const page = (url: string, variant = "default") => ({
   url,
   variant,
+  id: url,
   pageId: "page",
 });
 let providerStatus: number;
@@ -228,13 +236,13 @@ it("rejects arbitrary options and empty or oversized batches", () => {
 });
 
 describe("Production seed followed by a rolling deployment", () => {
-  const service = () => new Service({ urls, queue });
+  const service = () => new Service({ urls, queue, policy });
   const persisted = (row: object, old?: object) => ({
-    new: row,
-    old,
+    new: { variant: "default", ...row },
+    old: old && { variant: "default", ...old },
     dump: { id: "local" },
   });
-  const mask = page("/news/[blog.articles.slug]");
+  const mask = { ...page("/news/[blog.articles.slug]"), id: "news" };
   const story = { id: "stored", slug: "first", title: { en: "News" } };
   const seeds = (old?: object): ISeedResult[] => [
     {
@@ -255,7 +263,7 @@ describe("Production seed followed by a rolling deployment", () => {
       type: "model",
       seeds: [
         persisted(story, old),
-        persisted({ slug: "draft", variant: "draft" }),
+        persisted({ id: "draft", slug: "draft", variant: "draft" }),
       ],
     },
   ];
@@ -331,10 +339,12 @@ describe("Production seed followed by a rolling deployment", () => {
 
   it("detects changed linked text after seed remaps IDs and skips a translation that is noindex", async () => {
     const link = {
+      id: "stored-link",
       articleId: story.id,
       websiteBuilderModuleWidgetId: "stored-widget",
     };
     const widget = {
+      variant: "content-rich",
       id: link.websiteBuilderModuleWidgetId,
       description: { ru: "Обновление" },
     };
@@ -379,6 +389,211 @@ describe("Production seed followed by a rolling deployment", () => {
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual(
       Array(2).fill(origin + "/" + key + ".txt"),
     );
+  });
+
+  function snapshot(
+    source: string,
+    ...records: Array<Record<string, unknown>>
+  ): ISeedResult {
+    const [module, kind, name] = source.split("/");
+    return {
+      module,
+      name,
+      type: kind === "relations" ? "relation" : "model",
+      seeds: records.map(({ previous, ...row }) =>
+        persisted(
+          row,
+          previous === null ? undefined : { ...row, ...(previous as object) },
+        ),
+      ),
+    };
+  }
+
+  it.each(["button", "feature", "placement"])(
+    "traces a %s change through nested Website Builder placements to every public owner",
+    async (edit) => {
+      const expected = ["/landing", "/contact"];
+      urls.mockResolvedValue(
+        [...expected, "/unrelated"].map((url) => page(url)),
+      );
+      await service().afterSeed([
+        snapshot(
+          "host/models/page",
+          ...["landing", "contact", "unrelated", "disabled"].map((id) => ({
+            id,
+            url: "/" + id,
+            variant: id === "disabled" ? "noindex" : "default",
+          })),
+        ),
+        snapshot(
+          "host/relations/pages-to-widgets",
+          ...["landing", "contact", "unrelated", "disabled"].map((pageId) => ({
+            id: pageId,
+            pageId,
+            widgetId: "host",
+            variant: pageId === "unrelated" ? "hidden" : "default",
+          })),
+        ),
+        snapshot("host/models/widget", { id: "host" }),
+        snapshot("host/relations/widgets-to-external-widgets", {
+          id: "external",
+          widgetId: "host",
+          externalWidgetId: "builder",
+          externalModule: "website-builder",
+        }),
+        snapshot("website-builder/models/widget", {
+          id: "builder",
+          variant: "content-feature-find-card",
+        }),
+        snapshot("website-builder/relations/widgets-to-features", {
+          id: "feature-placement",
+          widgetId: "builder",
+          featureId: "card",
+          previous: edit === "placement" ? null : {},
+        }),
+        snapshot("website-builder/models/feature", {
+          id: "card",
+          variant: "card",
+          description: { ru: "Новое" },
+          previous: edit === "feature" ? { description: {} } : {},
+        }),
+        snapshot("website-builder/relations/features-to-buttons-arrays", {
+          id: "cta",
+          featureId: "card",
+          buttonsArrayId: "buttons",
+        }),
+        snapshot("website-builder/models/buttons-array", { id: "buttons" }),
+        snapshot("website-builder/relations/buttons-arrays-to-buttons", {
+          id: "action",
+          buttonsArrayId: "buttons",
+          buttonId: "buy",
+        }),
+        snapshot("website-builder/models/button", {
+          id: "buy",
+          title: { ru: "Заказать" },
+          previous: edit === "button" ? { title: { ru: "Купить" } } : {},
+        }),
+      ]);
+      live("new");
+      await service().submitSeeded();
+      expect(posts().map((body) => body.urlList)).toEqual([
+        ["en", "ru"].flatMap((language) =>
+          ["/contact", "/landing"].map(
+            (path) => origin + "/" + language + path,
+          ),
+        ),
+      ]);
+    },
+  );
+
+  const catalog = () => [
+    snapshot(
+      "host/models/page",
+      { id: "product", url: "/shop/[ecommerce.products.slug]" },
+      { id: "service", url: "/services/[ecommerce.products.id]" },
+      { id: "category", url: "/departments/[ecommerce.categories.slug]" },
+    ),
+    snapshot(
+      "ecommerce/models/product",
+      { id: "sku-1", slug: "one", title: { ru: "Стул" } },
+      { id: "sku-2", slug: "two" },
+      { id: "sku-3", slug: "hidden", variant: "hidden", previous: null },
+    ),
+    snapshot(
+      "ecommerce/models/category",
+      { id: "furniture", slug: "chairs" },
+      { id: "another", slug: "books" },
+    ),
+    snapshot("ecommerce/relations/categories-to-products", {
+      id: "link",
+      categoryId: "furniture",
+      productId: "sku-1",
+    }),
+  ];
+
+  it.each(["product", "attribute", "offer", "block"])(
+    "resolves a changed %s through catalog masks and the linked category without sending unrelated items",
+    async (edit) => {
+      const inputs = catalog();
+      if (edit === "product") inputs[1].seeds[0].old.title = {};
+      inputs.push(
+        snapshot("ecommerce/models/attribute", {
+          id: "price",
+          number: "50",
+          previous:
+            edit === "attribute" || edit === "offer" ? { number: "40" } : {},
+        }),
+        snapshot("ecommerce/relations/stores-to-products", {
+          id: "offer",
+          storeId: "store",
+          productId: "sku-1",
+        }),
+        edit === "offer"
+          ? snapshot("ecommerce/relations/stores-to-products-to-attributes", {
+              id: "price-link",
+              storesToProductsId: "offer",
+              attributeId: "price",
+            })
+          : snapshot("ecommerce/relations/products-to-attributes", {
+              id: "price-link",
+              productId: "sku-1",
+              attributeId: "price",
+            }),
+        snapshot(
+          "ecommerce/relations/products-to-website-builder-module-widgets",
+          {
+            id: "widget-link",
+            productId: "sku-1",
+            websiteBuilderModuleWidgetId: "block",
+          },
+        ),
+        snapshot("website-builder/models/widget", {
+          id: "block",
+          description: { en: "Updated" },
+          previous: edit === "block" ? { description: {} } : {},
+        }),
+      );
+      const paths = ["/departments/chairs", "/services/sku-1", "/shop/one"];
+      urls.mockResolvedValue(
+        [...paths, "/shop/two", "/shop/hidden", "/departments/books"].map(
+          (path) => page(path),
+        ),
+      );
+      await service().afterSeed(inputs);
+      live("new");
+      await service().submitSeeded();
+      expect(posts().map((body) => body.urlList)).toEqual([
+        ["en", "ru"].flatMap((language) =>
+          paths.map((path) => origin + "/" + language + path),
+        ),
+      ]);
+    },
+  );
+
+  it("notifies both categories when the placement moves, without resending the product", async () => {
+    const inputs = catalog();
+    inputs[3].seeds[0].old.categoryId = "another";
+    await service().afterSeed(inputs);
+    expect([...pending]).toEqual(
+      ["en", "ru"].flatMap((language) =>
+        ["books", "chairs"].map(
+          (slug) => origin + "/" + language + "/departments/" + slug,
+        ),
+      ),
+    );
+  });
+
+  it("ignores an unchanged catalog and independent order data even with overlapping IDs", async () => {
+    await service().afterSeed([
+      ...catalog(),
+      snapshot("ecommerce/models/order", {
+        id: "sku-1",
+        title: "New order",
+        previous: null,
+      }),
+    ]);
+    expect(pending.size).toBe(0);
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("bounds each batch and stops on a rate limit without replaying the POST", async () => {

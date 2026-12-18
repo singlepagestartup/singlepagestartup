@@ -66,7 +66,7 @@ export class Service {
     }
   }
 
-  private get effectivePolicy() {
+  get effectivePolicy() {
     return (this.policy ??= createContentPolicy(this.registries));
   }
 

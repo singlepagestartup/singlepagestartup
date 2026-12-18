@@ -241,6 +241,13 @@ The standard image sets `NEXT_DEPLOYMENT_ID` to the Git commit. Custom images
 must supply the same unique release ID to Host and API and share the KV store
 between seed and API. Without the release ID automatic submission stays off.
 
+Enabling the flag does not resubmit the whole sitemap. On the first release,
+use the manual button for a recently updated URL if seed finds no changes.
+For later imports, SPS follows public placements, including nested buttons
+and features, to the affected pages. A product can have more than one
+public route. See [Host Page](../../libs/modules/host/models/page/README.md#indexnow-notifications)
+for the supported routes and manual fallback.
+
 After seed, look for `indexnow.seed.queued` in the API logs. The API waits for
 the public key response to carry the matching `X-SPS-Deployment` header.
 Check the header with the HEAD command in step 4. A mismatch emits

@@ -42,6 +42,7 @@ current_phase: complete
 ### Implement
 
 - [PR #544](https://github.com/singlepagestartup/singlepagestartup/pull/544) объединяет #299, #504 и #507 в ветке `codex/issue-299`. Отдельная ветка для #507 не нужна.
+- После замечаний к этапу 4 сервис Host Page учитывает товары и категории eCommerce, характеристики предложений и вложенные компоненты Website Builder. Для поиска страниц он использует реестр публичного контента проекта.
 - [Отчёт о проверке](../../handoffs/singlepagestartup/ISSUE-507-progress.md) фиксирует границы проверки в браузере и условия запуска в production. Доставка в поисковые системы и подтверждение в Ahrefs требуют отдельной рабочей проверки.
 
 ## Incident Log

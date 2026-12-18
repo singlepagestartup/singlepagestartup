@@ -1,4 +1,5 @@
-import { isDeepStrictEqual } from "node:util";
+import type { IContentPolicy } from "@sps/shared-frontend-api/markdown";
+import { SeededPages } from "./seed";
 import { logger } from "@sps/backend-utils";
 import type { ISeedResult } from "@sps/shared-backend-api";
 import type { IndexingRepository } from "../../../repository/indexing";
@@ -9,7 +10,6 @@ import {
   INDEXING_PAGE_SIZE,
   NEXT_PUBLIC_HOST_SERVICE_URL,
   isHostDocumentPath,
-  isSeoIndexablePage,
   sitemapUrls,
 } from "@sps/shared-utils";
 import type {
@@ -22,6 +22,7 @@ import type {
 } from "@sps/host/models/page/sdk/model";
 
 interface IPageReader {
+  policy: () => IContentPolicy;
   queue: (
     scope: string,
   ) => Pick<IndexingRepository, "add" | "pending" | "take">;
@@ -50,67 +51,8 @@ export class Service {
     );
   }
 
-  /** Use the persisted values after ID remapping, including newer production edits. */
   protected seededPaths(results: ISeedResult[]) {
-    const rows = (module: string, name: string) =>
-      results.find((result) => result.module === module && result.name === name)
-        ?.seeds ?? [];
-    const changed = (
-      { old, new: row }: ISeedResult["seeds"][number],
-      fields: string[],
-    ) =>
-      !old ||
-      fields.some((field) => !isDeepStrictEqual(old[field], row[field]));
-    const content = ["variant", "title", "subtitle", "description", "metadata"];
-    const widgets = new Set(
-      rows("website-builder", "widget")
-        .filter((entry) => changed(entry, content))
-        .map((entry) => entry.new.id),
-    );
-    const withChanges = new Set(
-      rows("blog", "articles-to-website-builder-module-widgets")
-        .filter(
-          (entry) =>
-            widgets.has(entry.new.websiteBuilderModuleWidgetId) ||
-            changed(entry, [
-              "articleId",
-              "websiteBuilderModuleWidgetId",
-              "variant",
-              "orderIndex",
-            ]),
-        )
-        .map((entry) => entry.new.articleId),
-    );
-    const articles = rows("blog", "article").filter(
-      (entry) =>
-        isSeoIndexablePage(entry.new) &&
-        (withChanges.has(entry.new.id) || changed(entry, [...content, "slug"])),
-    );
-
-    const paths = new Set<string>();
-    for (const entry of rows("host", "page")) {
-      const { url, variant } = entry.new;
-      if (typeof url !== "string" || !isSeoIndexablePage({ variant })) continue;
-      if (!url.includes("[")) {
-        if (changed(entry, [...content, "url"])) paths.add(url);
-        continue;
-      }
-      // Only a single, fully bound article segment is safe to expand from seed.
-      const match =
-        /^(?:[^[]*\/)\[blog\.articles\.(slug|id)\](?:\/[^[]*)?$/.exec(url);
-      if (!match) continue;
-      for (const article of articles) {
-        const value = article.new[match[1]];
-        if (typeof value === "string" && value)
-          paths.add(
-            url.replace(
-              `[blog.articles.${match[1]}]`,
-              encodeURIComponent(value),
-            ),
-          );
-      }
-    }
-    return [...paths].map((url) => ({ url }));
+    return new SeededPages(this.reader.policy(), results).paths();
   }
 
   async afterSeed(results: ISeedResult[]) {

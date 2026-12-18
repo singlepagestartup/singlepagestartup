@@ -196,12 +196,19 @@ The Startup service inherits the Singlepage operations below.
 
 Saving a record in the admin does not trigger a submission. With
 `INDEXNOW_AFTER_SEED=true`, production seed compares old and persisted values
-for static Host Pages, Blog articles and directly linked Website Builder text
-widgets. It ignores timestamp and admin label changes. It expands article
-masks with one `[blog.articles.slug]` or `[blog.articles.id]` segment using
-the seeded Pages and configured locales. For other models, multi-parameter
-routes or indirect layout changes, use the manual picker. This flow does
-not report removed URLs.
+after ID remapping. The Page service uses the effective public content
+registry to follow placements back to the pages that use a changed record.
+Examples include a shared button inside a Feature, a product in a category,
+and a widget in an article. The service also checks page metadata, product
+attributes and store offers. Changes to timestamps or admin labels alone
+do not trigger a notification.
+
+The service expands static paths and registered masks with one slug or ID
+segment, such as `[ecommerce.products.slug]`, for each configured locale.
+A product can appear under both catalog and service URLs. Each candidate
+still has to pass the public document checks. Use the manual picker for
+existing pages, routes with multiple parameters, and content loaded through
+queries outside the registry. Seed does not report removed URLs.
 
 Seed runs before the API listens. A KV set scoped to the origin, release
 and key holds the candidates for up to 30 minutes. The running API checks
