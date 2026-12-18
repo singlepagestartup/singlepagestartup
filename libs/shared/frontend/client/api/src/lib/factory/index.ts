@@ -403,6 +403,7 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
     },
     find: (props?: {
       metadataOnly?: IFindQueryProps<T>["metadataOnly"];
+      silent?: IFindQueryProps<T>["silent"];
       params?: IFindQueryProps<T>["params"];
       options?: IFindQueryProps<T>["options"];
       reactQueryOptions?: any;

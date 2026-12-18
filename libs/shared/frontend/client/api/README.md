@@ -13,6 +13,10 @@ principals without putting credentials in keys. Hand-written migrated queries
 use the same helper. Keep user query options and topic metadata when composing
 hooks.
 
+Set `silent: true` on a `find` call when the caller displays its own error
+message. The query still fails and reports the error to the caller. Other
+reads keep their default notifications.
+
 `responsePipe` publishes the successful response's consistency metadata beside
 its normal typed result. `queryConsistency(queryClient)` associates the opaque
 ref with the query matching that URL and origin. Factory hooks do not require

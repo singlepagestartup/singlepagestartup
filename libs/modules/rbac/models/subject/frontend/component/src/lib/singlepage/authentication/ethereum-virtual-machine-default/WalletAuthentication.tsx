@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useEffectEvent, useState } from "react";
-import { IComponentPropsExtended } from "./interface";
+import type {
+  IAuthenticationFormProps,
+  IComponentPropsExtended,
+} from "./interface";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import { Button } from "@sps/shared-ui-shadcn";
 import { toast } from "sonner";
@@ -10,8 +13,9 @@ import { disconnect, getConnection, signMessage } from "@wagmi/core";
 import type { Address } from "viem";
 import { ethereumVirtualMachine } from "@sps/shared-frontend-client-web3";
 import { useCookies } from "react-cookie";
-import { api as subjectsToIdentitiesApi } from "@sps/rbac/relations/subjects-to-identities/sdk/server";
-import { cn, saturateHeaders } from "@sps/shared-frontend-client-utils";
+import { api as subjectsToIdentitiesApi } from "@sps/rbac/relations/subjects-to-identities/sdk/client";
+import { QueryScopeProvider } from "@sps/shared-frontend-client-api";
+import { cn } from "@sps/shared-frontend-client-utils";
 import { useJwt } from "react-jwt";
 
 let signMessagePopupOpened = false;
@@ -19,12 +23,29 @@ let signMessagePopupOpened = false;
 export function Component(props: IComponentPropsExtended) {
   return (
     <ethereumVirtualMachine.WalletProvider>
-      <AuthenticationForm {...props} />
+      <WalletConnection {...props} />
     </ethereumVirtualMachine.WalletProvider>
   );
 }
 
-function AuthenticationForm(props: IComponentPropsExtended) {
+function WalletConnection(props: IComponentPropsExtended) {
+  const account = useConnection();
+  // A new connection must not reuse a pending lookup for the previous wallet.
+  const scopeKey = [
+    "wallet",
+    account.status,
+    account.address,
+    account.chainId,
+    account.connector?.uid,
+  ].join(":");
+  return (
+    <QueryScopeProvider scopeKey={scopeKey}>
+      <AuthenticationForm {...props} account={account} />
+    </QueryScopeProvider>
+  );
+}
+
+function AuthenticationForm(props: IAuthenticationFormProps) {
   const ConnectWallet = ethereumVirtualMachine.ConnectWalletButton;
   const config = useConfig();
   const [cookies] = useCookies(["rbac.subject.jwt"]);
@@ -36,12 +57,21 @@ function AuthenticationForm(props: IComponentPropsExtended) {
     subject: { id: string };
   }>(sessionJwt);
   const subjectId = tokenDecoded.decodedToken?.subject?.id;
+  const { refetch: readIdentities } = subjectsToIdentitiesApi.find({
+    params: {
+      filters: {
+        and: [{ column: "subjectId", method: "eq", value: subjectId }],
+      },
+    },
+    silent: true,
+    reactQueryOptions: { enabled: false, retry: false },
+  });
 
   const issueChallenge = api.authenticationEthereumVirtualMachineNonce({});
   const authenticateEthereumVirtualMachine =
     api.authenticationEthereumVirtualMachine({});
   const logout = api.authenticationLogout({});
-  const account = useConnection();
+  const { account } = props;
   const { address, status, chainId } = account;
   const connectorUid = account.connector?.uid;
 
@@ -121,15 +151,8 @@ function AuthenticationForm(props: IComponentPropsExtended) {
 
     async function checkWalletIdentity(connectedAddress: Address) {
       try {
-        const identities = await subjectsToIdentitiesApi.find({
-          params: {
-            filters: {
-              and: [{ column: "subjectId", method: "eq", value: subjectId }],
-            },
-          },
-          options: {
-            headers: saturateHeaders(),
-          },
+        const { data: identities } = await readIdentities({
+          throwOnError: true,
         });
 
         if (identities?.length === 0 && isCurrentConnection()) {
@@ -149,7 +172,16 @@ function AuthenticationForm(props: IComponentPropsExtended) {
     return () => {
       active = false;
     };
-  }, [address, config, connectorUid, chainId, sessionJwt, status, subjectId]);
+  }, [
+    address,
+    config,
+    connectorUid,
+    chainId,
+    readIdentities,
+    sessionJwt,
+    status,
+    subjectId,
+  ]);
 
   useEffect(() => {
     if (authenticateEthereumVirtualMachine.isError) {

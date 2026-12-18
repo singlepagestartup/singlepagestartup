@@ -151,7 +151,10 @@ module order. A lower module must not import a higher module, including through
 types, SDKs, schemas, frontend composition or reexports. Review changed modules
 against that order; changes to the order or exceptions require operator confirmation.
 
-Before committing, review the staged changes and run the affected tests.
+Before reporting readiness, the implementing agent must apply Code Review to
+the complete change, including delegated work and new files. Fix confirmed
+defects in scope, rerun affected checks and review the final diff. Review the
+staged revision before every commit. Review-only requests remain read-only.
 Before opening or updating a PR, review the complete branch against its base
 and verify the final revision. Follow the [review and verification steps](.agents/workflows/engineering/review_pr.md#before-a-commit-and-before-a-pull-request)
 and the [BDD testing convention](README.md#testing-convention-bdd-required).
@@ -164,6 +167,7 @@ checks of the same behavior, including assertions about source code text.
 
 - Enforce TypeScript interface-first style, PascalCase components, and consistent export order.
 - Confirm frontend changes obey the Tailwind/shadcn preset rules, required variant file roles, matching registration and props union in the owning layer, and SDK-based data fetching. Specialized local `client.tsx`/`server.tsx` readers follow the same component contract.
+- [Trace SDK execution](.agents/workflows/engineering/review_pr.md#client-and-server-sdk-execution) from the user action to the actual request. Verify the browser uses the client SDK and public API origin, including calls through helpers and effects.
 - Confirm domain Widget logic and Website Builder presentation remain separate, with exact instance links and default relation renderers; specialized relations require association-specific behavior.
 - Confirm backend changes preserve the layered architecture (repository/service/controller) and never bypass shared utilities (logging, caching, RBAC, revalidation).
 - Confirm every new file sits with its own kind: constants with constants, pure helpers in a utils package, services beside services; and that no new layer, top-level directory, or shared package was introduced to fit the change.

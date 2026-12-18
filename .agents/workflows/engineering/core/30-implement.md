@@ -260,8 +260,8 @@ fi
       ```
 
 Follow [review and verification](../review_pr.md#before-a-commit-and-before-a-pull-request)
-before each commit and again before publishing the branch for review. Use the
-[BDD testing convention](../../../../README.md#testing-convention-bdd-required)
+before reporting readiness, before each commit and before publishing the
+branch for review. Use the [BDD testing convention](../../../../README.md#testing-convention-bdd-required)
 to choose behavior tests for every changed journey. Before the Code Review
 handoff, [propose browser BDD scenarios in the conversation](../../../../README.md#propose-browser-scenarios-before-code-review)
 and distinguish existing coverage from suggested additions.
