@@ -1456,6 +1456,24 @@ five minutes. If KV is unavailable, the seed logs
 `api.seed.http-cache.clear-failed` and startup continues. Session and
 rate-limit keys are outside the response cache.
 
+Each `./start.sh host` starts a background [cache warmup](../../tools/runtime/warm-host.mjs).
+The local Host, internal Host service and API must all report the image's
+`NEXT_DEPLOYMENT_ID`. Host serves the ID on `/robots.txt`. The API returns
+it on the health check with `X-SPS-Deployment-Probe: 1`. The runtime then
+sends one operator POST to the internal Agent using `API_SERVICE_URL` and
+`RBAC_SECRET_KEY`. It never forwards the key to Host or follows redirects.
+Missing configuration skips warmup. The job checks readiness up to 60 times,
+waiting ten seconds between attempts. It waits up to 30 minutes for the POST
+and leaves the site running on failure.
+
+Look for `[host] Page cache warmup: finished` in the Host log. If readiness
+times out, compare the image revisions and check internal service addresses.
+For `agent-http-502`, check the Agent log for failed paths and check the API
+and Redis before retrying. A client timeout can leave the Agent working.
+Confirm completion before starting another run. Verify the public
+`/robots.txt` and `/sitemap.xml` separately. Internal requests do not fill
+the public CDN cache. See [Agent warmup](../../libs/modules/agent/models/agent/README.md#host-cache-warmup).
+
 The service deploy creates its Portainer webhook or retrieves the matching one
 if the service already has a hook. A login failure or a mismatched hook stops
 the play before publishing an update URL. The server and the deployer keep the

@@ -21,6 +21,9 @@ export async function GET() {
   lines.push("", `Sitemap: ${origin}/sitemap.xml`, "");
   return new Response(lines.join("\n"), {
     headers: {
+      ...(process.env.NEXT_DEPLOYMENT_ID && {
+        "X-SPS-Deployment": process.env.NEXT_DEPLOYMENT_ID,
+      }),
       "Cache-Control": "public, max-age=0, s-maxage=60",
       "Content-Type": "text/plain; charset=utf-8",
     },

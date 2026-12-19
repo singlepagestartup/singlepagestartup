@@ -9,11 +9,14 @@ import { Component as AdminContent } from "./Component";
 import type { IClientComponentProps } from "./interface";
 
 export function Component(props: IClientComponentProps) {
+  const signInQuery = new URLSearchParams({ returnTo: props.url });
   return (
     <RbacSubject
       language={props.language}
       isServer={false}
       variant="authentication-me-default"
+      waitForAuthenticationInit
+      unauthenticatedRedirectHref={`/${props.language}/rbac/subject/authentication/email-and-password?${signInQuery}`}
     >
       {({ data: me, authenticated }) => {
         if (!me || !authenticated) {

@@ -1676,6 +1676,14 @@ describe("anonymous Markdown reads across requests", () => {
     jest
       .spyOn(ConsistencyStore.prototype, "versions")
       .mockImplementation(async () => ({ ...versions }));
+    const relations = jest.fn(
+      async (props: Parameters<IContentSdk["find"]>[0]) => {
+        const context = consistencyContext.getStore()!;
+        context.dependencies.set("permission", versions.permission);
+        props?.onCollectionRead?.([id(10)]);
+        return [relation(10, { pageId: id(1), widgetId: id(2) })];
+      },
+    );
     const service = new CachedService({
       findByUrl: async () => ({ ...page(), title: "Cover" }),
     });
@@ -1692,9 +1700,7 @@ describe("anonymous Markdown reads across requests", () => {
         relations: {
           "pages-to-widgets": {
             api: {
-              find: async () => [
-                relation(10, { pageId: id(1), widgetId: id(2) }),
-              ],
+              find: relations,
             },
             variants: {
               default: {
@@ -1709,7 +1715,7 @@ describe("anonymous Markdown reads across requests", () => {
       },
     });
 
-    function resolve() {
+    function scoped<T>(read: () => Promise<T>) {
       return consistencyContext.run(
         {
           dependencies: new Map(),
@@ -1718,15 +1724,61 @@ describe("anonymous Markdown reads across requests", () => {
           isCurrent: () => true,
           isCovered: async () => true,
         },
-        async () => {
-          const { blocks } = await service.resolve("/en");
-          return blocks.map((block) => "text" in block && block.text);
-        },
+        read,
       );
     }
+    const resolve = () =>
+      scoped(async () => {
+        const { blocks } = await service.resolve("/en");
+        return blocks.map((block) => "text" in block && block.text);
+      });
+    const published = (language = "en") =>
+      scoped(() =>
+        service.isPublished({ page: page(), language, pathname: "/" }),
+      );
 
-    return { resolve, versions };
+    return { resolve, versions, published };
   }
+
+  it("reuses a published locale in one validated read and rechecks access after revocation", async () => {
+    const find = jest.fn(async (props: Parameters<IContentSdk["find"]>[0]) => {
+      const scope = consistencyContext.getStore()!;
+      scope.dependencies.set("record", versions.record);
+      scope.dependencies.set("permission", versions.permission);
+      const visible = versions.permission === "1";
+      props?.onCollectionRead?.(visible ? [id(2)] : []);
+      return visible ? [row(2, { title: "Available" })] : [];
+    });
+    const { published, versions } = fixture({ find });
+    const validate = jest.mocked(ConsistencyStore.prototype.versions);
+    await expect(published()).resolves.toBe(true);
+    validate.mockClear();
+    await expect(published()).resolves.toBe(true);
+    expect(validate).toHaveBeenCalledTimes(1);
+    expect(validate).toHaveBeenCalledWith(
+      expect.arrayContaining(["record", "permission"]),
+    );
+    validate.mockClear();
+    await expect(published("ru")).resolves.toBe(true);
+    expect(validate.mock.calls.length).toBeGreaterThan(1);
+    versions.record = "2";
+    await expect(published()).resolves.toBe(true);
+    expect(find).toHaveBeenCalledTimes(2);
+    versions.permission = "2";
+    await expect(published()).resolves.toBe(false);
+  });
+
+  it("retries the publication check when a dependency snapshot is incomplete", async () => {
+    const find = jest.fn(async (props: Parameters<IContentSdk["find"]>[0]) => {
+      consistencyContext.getStore()!.complete = false;
+      props?.onCollectionRead?.([id(2)]);
+      return [row(2, { title: "Available" })];
+    });
+    const { published } = fixture({ find });
+    await expect(published()).resolves.toBe(true);
+    await expect(published()).resolves.toBe(true);
+    expect(find).toHaveBeenCalledTimes(2);
+  });
 
   it("reuses a complete batch until its data or permission changes", async () => {
     let title = "Before";

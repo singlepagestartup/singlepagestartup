@@ -83,6 +83,29 @@ Routine message expiry leaves the durable delivery in place. See the
 - `AGENT_PAGE_CACHE_MAX_CONSECUTIVE_FAILURES` (default 10) stops page warming
   after consecutive failures. A superseded page-cache run stops between URLs.
 
+## Host cache warmup
+
+A deployed Host runs the operator-only
+`POST /api/agent/agents/host-module-page-cache` after the Host and API
+readiness checks. An existing scheduled Agent with this slug uses the same
+handler. The default installation adds no recurring full-site crawl.
+
+The Agent reads `/robots.txt` and `/sitemap.xml` through the internal Host
+address. For a sitemap index it visits each distinct local part from 1 to 100.
+It ignores foreign origins and refuses redirects. The Agent then revalidates
+and reads localized HTML for Page URLs, respecting the available languages
+of each URL. An empty list of languages skips that page. Technical routes
+have no language prefix. They require no Page records.
+
+A technical failure yields 502 even if the remaining HTML requests succeed.
+The ordinary consecutive failure limit still applies. A direct run and a
+scheduled run cannot overlap in the same API process. Overlapping direct
+requests return 409. This guard is local to the API process. Projects with
+multiple API replicas should coordinate triggers across replicas.
+
+The warmup reads the site without sending notifications to IndexNow.
+The nightly IndexNow schedule is independent.
+
 ## Seeded Agents
 
 The repository ships the agent rows below; `npx nx run api:db:seed` creates

@@ -219,6 +219,14 @@ the selected Page's guest body policy with bounded concurrent checks. When
 a public source fails and the service cannot establish whether a body exists,
 enumeration fails instead of treating the whole affected route as unpublished.
 
+When public read caching is enabled, Host Page can reuse a positive guest
+publication check for the same Page fields, URL, language, route IDs and
+read limits. Each hit validates the recorded data and permission versions
+through Consistency. An incomplete dependency snapshot, partial render or
+failed read cannot populate this cache. The cache holds up to 512 checks
+per service instance for up to five minutes. Each sitemap request still
+enumerates current Page routes. Concurrent requests share a pending build.
+
 Page URL masks expand registered API fields and pagination. Sources come from
 the module registry used to mount apps/api. Public collections supply candidates;
 when a collection is protected, RBAC's `publicResourceIds` SDK operation supplies

@@ -85,7 +85,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       {
         method: "POST",
         path: "/host-module-page-cache",
-        middlewares: [agentRun],
+        middlewares: [new RequestOperatorSecret().init(), agentRun],
         handler: this.hostModulePageCache,
       },
       {
