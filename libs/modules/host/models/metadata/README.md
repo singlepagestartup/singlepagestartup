@@ -2,7 +2,7 @@
 
 Metadata stores editable SEO fields in the database. Pages select it through
 `pages-to-metadata`. Template covers use `metadata-to-file-storage-module-files`.
-For a page-specific cover, use [Page SEO](../page/README.md#editing-page-seo).
+For a page-specific cover, open [Page → Relations → Files](../page/README.md#editing-page-seo).
 
 Page owns URL lookup and SEO assembly. Metadata stores the editable values and
 file associations consumed through the Page–Metadata relation. See

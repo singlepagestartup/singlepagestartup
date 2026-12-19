@@ -115,7 +115,6 @@ export function FormRelations({
   const [visited, setVisited] = useState<string[]>([]);
   if (!available.length && !formSections.length) return children;
   const hasFormSections = formSections.length > 0;
-  const localized = hasFormSections && scope.language === "ru";
   const tabs = [
     "details",
     ...formSections.map(({ id }) => id),
@@ -137,14 +136,14 @@ export function FormRelations({
     >
       <div className="-mx-6 border-b border-border bg-slate-50 px-6 py-4">
         <TabsList
-          aria-label={localized ? "Запись" : "Record"}
+          aria-label="Record"
           className="h-auto w-fit max-w-full flex-wrap justify-start rounded-md border border-slate-300 bg-slate-100 p-1"
         >
           <TabsTrigger
             value="details"
             className="rounded px-4 py-2 text-base data-[state=active]:bg-white"
           >
-            {localized ? "Детали" : "Details"}
+            Details
           </TabsTrigger>
           {formSections.map(({ id, title }) => (
             <TabsTrigger
@@ -160,7 +159,7 @@ export function FormRelations({
               value="relations"
               className="rounded px-4 py-2 text-base data-[state=active]:bg-white"
             >
-              {localized ? "Связи" : "Relations"}{" "}
+              Relations{" "}
               <span className="ml-2 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-sm">
                 {available.length}
               </span>

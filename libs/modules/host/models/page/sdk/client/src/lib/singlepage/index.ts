@@ -260,7 +260,7 @@ export const api = {
       gcTime: 0,
       retry: false,
     }),
-  previewSeo: (props: ISeoPreviewProps) =>
+  previewSeo: (props: ISeoPreviewProps, activationKey?: string) =>
     useQuery<IPageSeoResult>({
       queryKey: props.page
         ? [
@@ -270,6 +270,7 @@ export const api = {
               clientHost,
             ),
             props,
+            ...(activationKey ? [activationKey] : []),
           ]
         : ["host.pages.seo-preview", props],
       enabled: false,

@@ -50,9 +50,9 @@ Legacy draft records also return 404. An indexable Page can additionally
 require a public Markdown body for each concrete path and language. Hidden
 remains publication state rather than an authorization boundary.
 
-Open **Host → Page → Edit → SEO → Indexing** in Admin V2 and enable
-**Require public content for indexing**. The same setting appears in
-**Advanced settings → All metadata (JSON)**.
+Open **Host → Page → Edit → SEO → Indexing** to require content that a
+visitor can read without signing in. The Page metadata JSON displays the same
+setting.
 
 ```json
 {
@@ -101,34 +101,34 @@ even a previously visited page.
 ## Editing Page SEO
 
 Open **Host → Page → Edit → SEO**. **Details** contains the internal page
-title, description and route. **Relations → Metadata** links templates that
-can be shared by several pages. **Advanced settings** shows the active
-template and its masks. When several links exist, the lowest `orderIndex`
-comes first. A value of `-1` comes before `0`. The relation ID breaks ties.
+title, description and route. The editor labels stay in English when you
+switch the content language.
 
-1. Choose the content language. For a dynamic Page, enter a real URL path
-   matching the saved mask, such as `/en/blog/articles/example` for an existing
-   article. The preview uses public values from the requested record. Page
-   fields and cover links affect every URL served by the Page. Edit a single
-   article's title and subtitle in Blog when the mask reads those fields.
-2. Enter the search title and description. Check the source below each
-   field. A literal or a mask that reads another model can supply the final
-   text. A search engine can display a different snippet.
-3. In **Social sharing**, choose the text for Open Graph and X separately.
-   **Customize text** offers the template, the search text or a custom value
-   for each field. **Save Changes** saves the draft for all edited languages
-   together with visibility and the rest of the Page metadata.
-4. Save a new Page once before choosing its image. Use **Choose image** to
-   select an image from File Storage or upload a new public file. Uploading
-   stores the file in the library immediately. **Apply image** saves a
+1. Choose a language. For a dynamic Page, enter a matching path for an
+   existing record, such as `/en/blog/articles/example`. The preview updates
+   as you edit. A Page's fields and cover apply to every URL it serves.
+   When a template reads an article's title and subtitle, edit that article
+   in Blog to change just its own text.
+2. Enter the search title, description and keywords. The source below the
+   title and description shows where each preview value came from. A
+   template can read the localized Page SEO field, supply a literal or read
+   another model. To inspect its masks, open **Relations → Metadata** and
+   follow the Metadata arrow. The first accessible template wins in ascending
+   order of `orderIndex`, then relation ID. A value of `-1` comes before `0`.
+3. In **Social sharing**, choose the template, search text or custom text
+   independently for each title and description in Open Graph and X.
+   Review the robots preview for the selected address and language.
+   **Save Changes** saves all edited languages, visibility and Page metadata.
+4. Save a new Page before opening **Relations → Files**. Select an existing
+   image or upload a new public file. Uploading adds the file to the library
+   immediately. Applying the cover saves a
    [Page–File link](../../relations/pages-to-file-storage-module-files/README.md)
-   with variant `cover` independently of the text draft. **Restore template
-   image** removes that link and keeps the file. If several cover links exist,
-   review them in **Relations → Files** before replacing the image.
+   with variant `cover` independently of the text draft. Removing the cover
+   preserves the file and restores the template image when available.
+   Return to **SEO** to preview the updated cards.
 5. The same image supplies Open Graph and X for all languages of the Page.
-   Edit its localized alternative text on the File record. A social image
-   does not add a visible banner to the page body. Use the content widget
-   to display a banner.
+   Edit its localized alternative text on the File record. To display a
+   banner in the page body, configure the corresponding content widget.
 
 The JSON maps `metadata.seo.openGraph` and `metadata.seo.twitter` hold
 `title` and `description` by language. Omitting a language retains the

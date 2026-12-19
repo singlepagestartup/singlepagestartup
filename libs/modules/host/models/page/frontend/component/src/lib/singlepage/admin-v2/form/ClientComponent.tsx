@@ -43,7 +43,6 @@ export function Component(props: IComponentPropsExtended) {
     },
   });
   const { isDirty, errors } = useFormState({ control: form.control });
-  const ru = props.language === "ru";
   const saveError = updateEntity.error ?? createEntity.error;
   const status =
     updateEntity.isPending || createEntity.isPending
@@ -140,7 +139,6 @@ export function Component(props: IComponentPropsExtended) {
               form={form}
               page={page}
               language={props.language}
-              indexingHref={props.indexingHref}
               busy={status === "pending"}
             />
           ),
@@ -151,33 +149,20 @@ export function Component(props: IComponentPropsExtended) {
           {Object.keys(errors).length > 0 ? (
             <p role="alert" className="break-words text-destructive">
               {errors.metadata
-                ? ru
-                  ? "Исправьте метаданные во вкладке SEO."
-                  : "Correct the metadata in the SEO tab."
-                : ru
-                  ? "Проверьте поля формы."
-                  : "Check the form fields."}
+                ? "Correct the metadata in the SEO tab."
+                : "Check the form fields."}
             </p>
           ) : saveError ? (
             <p role="alert" className="break-words text-destructive">
-              {ru ? "Не удалось сохранить." : "Could not save."}{" "}
-              {saveError.message}
+              Could not save. {saveError.message}
             </p>
           ) : status === "success" ? (
-            <p className="text-green-700">
-              {ru ? "Изменения сохранены" : "Changes saved"}
-            </p>
+            <p className="text-green-700">Changes saved</p>
           ) : isDirty ? (
-            <p className="text-muted-foreground">
-              {ru ? "Есть несохранённые изменения" : "Unsaved changes"}
-            </p>
+            <p className="text-muted-foreground">Unsaved changes</p>
           ) : null}
         </div>
       }
-      saveLabel={
-        pageId ? (ru ? "Сохранить" : "Save Changes") : ru ? "Создать" : "Create"
-      }
-      pendingLabel={ru ? "Сохранение…" : "Saving…"}
       relationSections={relationSections.map((section) => ({
         id: section.id,
         title: section.title,

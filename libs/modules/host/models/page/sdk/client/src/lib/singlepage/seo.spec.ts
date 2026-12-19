@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Page SEO preview transport.
+ * Given: a legacy Metadata draft or authenticated Page draft.
+ * When: the client requests a preview, with or without an editor activation.
+ * Then: the API receives the draft and the appropriate query identity is used.
+ */
 import { api } from "./index";
 import { useQuery } from "@tanstack/react-query";
 import { consistencyQueryKey } from "@sps/shared-frontend-client-api";
@@ -100,5 +106,38 @@ describe("Page client SEO preview transport", () => {
       cache: "no-store",
       credentials: "omit",
     });
+  });
+
+  it("isolates editor activations in the authenticated query key without changing the draft request", async () => {
+    const draft = {
+      url: "/en/blog/one",
+      page: { id: "440a13f6-cebb-4b9d-9e2d-adfc3e4544ee" },
+    };
+    api.previewSeo(draft, "editor:0");
+    api.previewSeo(draft, "editor:1");
+    const [first, second] = jest
+      .mocked(useQuery)
+      .mock.calls.map(([options]) => options as any);
+    expect(first.queryKey).toEqual([
+      "private-preview",
+      { principal: "admin" },
+      draft,
+      "editor:0",
+    ]);
+    expect(second.queryKey).toEqual([
+      "private-preview",
+      { principal: "admin" },
+      draft,
+      "editor:1",
+    ]);
+    fetcher.mockImplementation(() =>
+      Promise.resolve(Response.json({ data: { structuredData: [] } })),
+    );
+    await first.queryFn();
+    await second.queryFn();
+    expect(fetcher.mock.calls.map(([, request]) => request.body)).toEqual([
+      JSON.stringify(draft),
+      JSON.stringify(draft),
+    ]);
   });
 });

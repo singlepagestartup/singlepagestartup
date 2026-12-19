@@ -113,7 +113,7 @@ export function Component<M extends { id: string }, V>(
     <div
       data-module={props.module}
       data-variant={props.variant}
-      className={cn("w-full", props.className)}
+      className={cn("@container w-full min-w-0", props.className)}
       {...(isRelation
         ? {
             "data-relation": props.name,
@@ -123,7 +123,7 @@ export function Component<M extends { id: string }, V>(
           })}
     >
       <article className="rounded-lg border border-slate-300 bg-white p-4 shadow-sm transition hover:border-slate-400">
-        <div className="flex items-start gap-3">
+        <div className="flex flex-wrap items-start gap-3 @lg:flex-nowrap">
           {ctx && !props.readOnly && !props.selectionDisabled ? (
             <div className="flex h-9 shrink-0 items-start pt-1">
               <Checkbox
@@ -151,8 +151,8 @@ export function Component<M extends { id: string }, V>(
           {hasActions && (
             <div
               className={cn(
-                "shrink-0",
-                isRelation ? "flex flex-col gap-2" : "flex items-center gap-2",
+                "grid w-full shrink-0 grid-cols-2 gap-2 @lg:flex @lg:w-auto",
+                isRelation ? "@lg:flex-col" : "@lg:items-center",
               )}
             >
               {!props.readOnly && !isRelation ? (

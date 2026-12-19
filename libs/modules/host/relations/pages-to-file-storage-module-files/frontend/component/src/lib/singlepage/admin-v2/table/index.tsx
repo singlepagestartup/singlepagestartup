@@ -8,9 +8,11 @@ import { IComponentProps } from "./interface";
 import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin-v2/table";
 import { Component as ChildComponent } from "./Component";
 import { Component as AdminForm } from "../form";
+import { PageCover } from "./PageCover";
 
 export function Component(props: IComponentProps) {
-  return (
+  const scope = props.relationTable?.scope;
+  const table = (
     <ParentComponent
       module="host"
       name="pages-to-file-storage-module-files"
@@ -29,5 +31,16 @@ export function Component(props: IComponentProps) {
       )}
       {...props}
     />
+  );
+
+  if (scope?.module !== "host" || scope.name !== "page" || !scope.id) {
+    return table;
+  }
+
+  return (
+    <div className="space-y-4">
+      <PageCover key={scope.id} pageId={scope.id} language={props.language} />
+      {table}
+    </div>
   );
 }

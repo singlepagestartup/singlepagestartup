@@ -1,6 +1,13 @@
 "use client";
 
-import { useContext, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { useController, useWatch, type UseFormReturn } from "react-hook-form";
 import { z } from "zod";
 import { internationalization } from "@sps/shared-configuration";
@@ -9,47 +16,91 @@ import {
   resolveSeoRoute,
   type IEntityMetadata,
 } from "@sps/shared-utils";
-import { Button, Input, Textarea } from "@sps/shared-ui-shadcn";
+import {
+  Button,
+  Checkbox,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Textarea,
+} from "@sps/shared-ui-shadcn";
 import { getFilePreviewUrl } from "@sps/shared-frontend-client-utils";
 import { api } from "@sps/host/models/page/sdk/client";
-import { api as linksApi } from "@sps/host/relations/pages-to-metadata/sdk/client";
-import { api as metadataApi } from "@sps/host/models/metadata/sdk/client";
 import {
   insertSchema,
   variants,
   type IModel,
+  type IPageSeoSources,
+  type ISeoCoverSource,
 } from "@sps/host/models/page/sdk/model";
-import { SeoCover } from "./SeoCover";
 import { AdminFormTabActive } from "@sps/shared-frontend-components/singlepage/admin-v2/form/relations";
 
 interface ISeoTabProps {
   form: UseFormReturn<z.infer<typeof insertSchema>>;
   page?: IModel;
   language: string;
-  indexingHref?: string;
   busy: boolean;
 }
 
 const languages = internationalization.languages;
 const localeCodes = languages.map(({ code }) => code);
-const selectClass =
-  "h-10 w-full rounded-md border border-input bg-white px-3 text-sm";
 const panelClass =
   "min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5";
 const fieldClass = "grid min-w-0 gap-2 text-sm font-medium";
 const hintClass = "text-sm font-normal text-muted-foreground";
+const socialModes = [
+  { value: "template", label: "Template" },
+  { value: "search", label: "Search text" },
+  { value: "custom", label: "Custom" },
+] as const;
 
-export function SeoTab({
-  form,
-  page,
-  language,
-  indexingHref,
-  busy,
-}: ISeoTabProps) {
-  const ru = language === "ru";
-  const t = (en: string, russian: string) => (ru ? russian : en);
+function sourceLabel(
+  sources: IPageSeoSources | undefined,
+  name: "title" | "description",
+) {
+  switch (sources?.[name]) {
+    case "metadata":
+      return sources?.metadata?.[name]?.trim() ===
+        `[host.pages.metadata.seo.${name}]`
+        ? "Page SEO (via template)"
+        : "Linked Metadata template";
+    case "page-seo":
+      return "Page SEO";
+    case "page-field":
+      return "Page details";
+    case "primary":
+      return "Site's primary Metadata";
+    case "environment":
+      return "Site defaults";
+    default:
+      return undefined;
+  }
+}
+
+function localizedPrefix(value: string) {
+  return localeCodes.find(
+    (code) => value === `/${code}` || value.startsWith(`/${code}/`),
+  );
+}
+
+function imageSourceLabel(source?: ISeoCoverSource) {
+  if (!source) return undefined;
+  if (source.kind === "page") return "Page image";
+  if (source.kind === "primary-file" || source.kind === "primary-mask")
+    return "Site image";
+  return "Template image";
+}
+
+export function SeoTab({ form, page, language, busy }: ISeoTabProps) {
   const id = useId();
   const active = useContext(AdminFormTabActive);
+  const [activation, setActivation] = useState({ active, revision: 0 });
+  const revision = activation.revision + (active && !activation.active ? 1 : 0);
+  if (activation.active !== active) setActivation({ active, revision });
+  const activationKey = `${id}:${revision}`;
   const { field } = useController({ control: form.control, name: "metadata" });
   const [pageTitle, pageDescription, variant, draftUrl] = useWatch({
     control: form.control,
@@ -80,6 +131,7 @@ export function SeoTab({
     !/\[|\]|[?#]|\\/.test(path) &&
     !path.startsWith("//");
   const canPreview = Boolean(page?.id && validPath && !jsonError);
+  const disabled = busy || Boolean(jsonError);
 
   const previewInput = {
     url: previewUrl,
@@ -91,46 +143,43 @@ export function SeoTab({
       metadata,
     },
   };
-  const preview = api.previewSeo(previewInput);
-  const requestKey = JSON.stringify(previewInput);
+  const preview = api.previewSeo(previewInput, activationKey);
+  const requestKey = JSON.stringify([activationKey, previewInput]);
   const { refetch } = preview;
-  const links = linksApi.find({
-    params: {
-      filters: {
-        and: [{ column: "pageId", method: "eq", value: page?.id ?? "" }],
-      },
-      orderBy: {
-        and: [
-          { column: "orderIndex", method: "asc" },
-          { column: "id", method: "asc" },
-        ],
-      },
-      limit: 2,
-    },
-    reactQueryOptions: { enabled: Boolean(page?.id) },
-  });
-  const link = links.data?.[0];
-  const template = metadataApi.findById({
-    id: link?.metadataId ?? "",
-    reactQueryOptions: { enabled: Boolean(link?.metadataId) },
-  });
-  // Returning from Relations also refreshes the saved template and cover.
+  const [freshRequest, setFreshRequest] = useState<string>();
+  const requestId = useRef(0);
+  const previousRevision = useRef(revision);
+  const refresh = useCallback(async () => {
+    const id = ++requestId.current;
+    setFreshRequest(undefined);
+    const result = await refetch();
+    if (requestId.current === id && result.isSuccess)
+      setFreshRequest(requestKey);
+  }, [refetch, requestKey]);
+
   useEffect(() => {
+    const returning = active && previousRevision.current !== revision;
+    previousRevision.current = revision;
+    setFreshRequest(undefined);
     if (!canPreview || !active) return;
-    const timer = setTimeout(() => void refetch(), 500);
-    return () => clearTimeout(timer);
-  }, [
-    active,
-    canPreview,
-    requestKey,
-    refetch,
-    link?.id,
-    link?.updatedAt,
-    template.data?.updatedAt,
-  ]);
-  const effective = canPreview ? preview.data?.metadata : undefined;
-  const sources = canPreview ? preview.data?.sources : undefined;
-  const activeTemplate = sources ? sources.metadata : template.data;
+
+    // Cover/template changes from other tabs must be read again immediately.
+    const timer = returning ? undefined : setTimeout(() => void refresh(), 500);
+    if (returning) void refresh();
+    return () => {
+      clearTimeout(timer);
+      requestId.current++;
+    };
+  }, [active, canPreview, refresh, revision]);
+
+  const fresh =
+    canPreview &&
+    active &&
+    freshRequest === requestKey &&
+    !preview.error &&
+    !preview.isFetching;
+  const effective = fresh ? preview.data?.metadata : undefined;
+  const sources = fresh ? preview.data?.sources : undefined;
   const seo = metadata.seo;
   const requirePublicContent = Boolean(
     (metadata.indexing as { requirePublicContent?: boolean } | undefined)
@@ -155,15 +204,10 @@ export function SeoTab({
 
   function invalidateMetadata(raw: string, message?: string) {
     setJsonText(raw);
-    setJsonError(
-      message || t("Invalid metadata JSON", "Некорректный JSON метаданных"),
-    );
+    setJsonError(message || "Invalid metadata JSON");
     field.onChange(null);
     form.setError("metadata", {
-      message: t(
-        "Correct metadata JSON before saving",
-        "Исправьте JSON метаданных перед сохранением",
-      ),
+      message: "Correct metadata JSON before saving",
     });
   }
 
@@ -207,25 +251,6 @@ export function SeoTab({
     });
   }
 
-  function sourceLabel(source?: string) {
-    if (source === "metadata")
-      return t("Linked Metadata template", "Связанный шаблон Metadata");
-    if (source === "page-seo") return t("Page SEO", "SEO страницы");
-    if (source === "page-field")
-      return t("Page details", "Основные поля страницы");
-    if (source === "primary")
-      return t("Site's primary Metadata", "Основной шаблон Metadata сайта");
-    if (source === "environment")
-      return t("Site defaults", "Настройки сайта по умолчанию");
-    return undefined;
-  }
-
-  function localizedPrefix(value: string) {
-    return localeCodes.find(
-      (code) => value === `/${code}` || value.startsWith(`/${code}/`),
-    );
-  }
-
   const originalSearchTitle =
     pageTitle && !pageTitle.includes("[") ? pageTitle : "";
   const originalSearchDescription =
@@ -243,96 +268,77 @@ export function SeoTab({
     <div className="space-y-5">
       <section className={panelClass}>
         <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,10rem)]">
-          <div>
-            <h3 className="text-lg font-semibold">
-              {t("Search preview", "Как страница выглядит в поиске")}
-            </h3>
-            <p className={hintClass}>
-              {t(
-                "Preview the title and description for a specific URL and language.",
-                "Посмотрите заголовок и описание для выбранного адреса и языка.",
-              )}
-            </p>
-          </div>
-          <label className={fieldClass}>
-            {t("Content language", "Язык контента")}
-            <select
-              className={selectClass}
+          <h3 className="text-lg font-semibold">Search preview</h3>
+          <div className={fieldClass}>
+            <label htmlFor={`${id}-language`}>Content language</label>
+            <Select
               value={locale}
-              onChange={(event) => {
-                const next = event.target.value;
+              onValueChange={(next) => {
                 const prefix = localizedPrefix(path);
-                if (prefix) {
+                if (prefix)
                   setExamplePath(`/${next}${path.slice(prefix.length + 1)}`);
-                }
                 setLocale(next);
               }}
             >
-              {languages.map(({ code, title }) => (
-                <option key={code} value={code}>
-                  {title} ({code})
-                </option>
-              ))}
-            </select>
-          </label>
+              <SelectTrigger id={`${id}-language`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {languages.map(({ code, title }) => (
+                  <SelectItem key={code} value={code}>
+                    {title} ({code})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
-        <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-end">
-          <label className={`${fieldClass} flex-1`}>
-            {t("Preview path", "Адрес для предпросмотра")}
-            <Input
-              value={path}
-              placeholder={
-                dynamic ? t("/your/actual/path", "/реальный/адрес") : "/"
-              }
-              onChange={(event) => {
-                const value = event.target.value;
-                setExamplePath(value);
-                const prefix = localizedPrefix(value);
-                if (prefix) setLocale(prefix);
-              }}
-            />
-          </label>
-          <Button
-            type="button"
-            variant="outline"
-            className="sm:w-auto sm:shrink-0"
-            disabled={!canPreview || preview.isFetching}
-            onClick={() => void refetch()}
-          >
-            {preview.isFetching
-              ? t("Loading…", "Загрузка…")
-              : t("Refresh preview", "Обновить")}
-          </Button>
-        </div>
+        <label className={fieldClass}>
+          Preview path
+          <Input
+            value={path}
+            placeholder={dynamic ? "/your/actual/path" : "/"}
+            onChange={(event) => {
+              const value = event.target.value;
+              setExamplePath(value);
+              const prefix = localizedPrefix(value);
+              if (prefix) setLocale(prefix);
+            }}
+          />
+        </label>
         {dynamic && (
           <p className={hintClass}>
-            {t(
-              "Enter a concrete address that matches this URL mask. SEO settings and the cover apply to every address of this Page.",
-              "Укажите конкретный адрес, соответствующий маске URL. Настройки SEO и обложка действуют на все адреса этой страницы.",
-            )}
+            Enter a matching address to preview this page. SEO settings apply to
+            all addresses of the page.
           </p>
         )}
         {!page?.id && (
           <p className={hintClass}>
-            {t(
-              "Save the page to see the resolved search and social previews.",
-              "Сохраните страницу, чтобы увидеть итоговый вид в поиске и соцсетях.",
-            )}
+            Save the page to see the resolved search and social previews.
           </p>
         )}
         {page?.id && !validPath && path && (
           <p role="alert" className="text-sm text-destructive">
-            {t(
-              "Enter a path beginning with / without query parameters, # or masks.",
-              "Укажите путь от / без параметров, # и масок.",
-            )}
+            Enter a path beginning with / without query parameters, # or masks.
           </p>
         )}
         {canPreview && preview.error && (
-          <p role="alert" className="break-words text-sm text-destructive">
-            {t("Preview unavailable.", "Предпросмотр недоступен.")}{" "}
-            {preview.error.message}
-          </p>
+          <div
+            className="flex flex-wrap items-center justify-between gap-2"
+            role="alert"
+          >
+            <p className="text-sm text-destructive">Could not load preview.</p>
+            <Button
+              className="w-auto"
+              size="sm"
+              type="button"
+              variant="outline"
+              disabled={preview.isFetching}
+              onClick={() => void refresh()}
+            >
+              Retry
+            </Button>
+          </div>
         )}
         <div
           className="space-y-1 rounded-lg border bg-slate-50 p-4"
@@ -342,37 +348,24 @@ export function SeoTab({
             {effective?.alternates?.canonical ?? previewUrl}
           </p>
           <p className="line-clamp-2 break-words text-xl font-medium leading-snug text-blue-800">
-            {searchTitle ||
-              t("Search title will appear here", "Здесь появится заголовок")}
+            {searchTitle || "Search title"}
           </p>
           <p className="line-clamp-3 break-words text-sm leading-relaxed text-slate-700">
-            {searchDescription ||
-              t(
-                "Search description will appear here",
-                "Здесь появится описание",
-              )}
+            {searchDescription || "Search description"}
           </p>
+          {canPreview && !fresh && !preview.error && (
+            <p className="text-xs text-muted-foreground">Updating preview…</p>
+          )}
         </div>
-        <fieldset disabled={busy || Boolean(jsonError)} className="space-y-4">
+        <fieldset disabled={disabled} className="space-y-4">
           {(["title", "description"] as const).map((name) => {
             const value = seo?.[name]?.[locale] ?? "";
-            const pageSeoMask =
-              sources?.[name] === "metadata" &&
-              activeTemplate?.[name]?.trim() ===
-                `[host.pages.metadata.seo.${name}]`;
-            const currentSource = pageSeoMask
-              ? t("Page SEO (via template)", "SEO страницы (через шаблон)")
-              : sourceLabel(sources?.[name]);
-            const label =
-              name === "title"
-                ? t("SEO title", "SEO-заголовок")
-                : t("SEO description", "SEO-описание");
+            const currentSource = sourceLabel(sources, name);
             const inputProps = {
               lang: locale,
               value,
               maxLength: name === "title" ? 500 : 2000,
-              placeholder:
-                name === "title" ? effective?.title : effective?.description,
+              placeholder: effective?.[name],
               onChange: (
                 event: React.ChangeEvent<
                   HTMLInputElement | HTMLTextAreaElement
@@ -382,10 +375,10 @@ export function SeoTab({
             return (
               <label key={name} className={fieldClass}>
                 <span className="flex flex-wrap justify-between gap-1">
-                  {label}
+                  {name === "title" ? "SEO title" : "SEO description"}
                   <span className="text-xs font-normal text-muted-foreground">
                     {value.length} / {name === "title" ? "60" : "160"}{" "}
-                    {t("recommended", "рекомендуемых")}
+                    recommended
                   </span>
                 </span>
                 {name === "title" ? (
@@ -395,58 +388,40 @@ export function SeoTab({
                 )}
                 {currentSource && (
                   <span className={hintClass}>
-                    {t("Current source", "Текущий источник")} · {currentSource}
+                    Current source · {currentSource}
                   </span>
                 )}
-                {sources?.[name] === "metadata" &&
-                  !pageSeoMask &&
-                  value &&
-                  value !== effective?.[name] && (
-                    <span className="text-xs font-normal text-amber-800">
-                      {t(
-                        "The linked template takes precedence. Check its mask under Advanced.",
-                        "Связанный шаблон имеет приоритет. Проверьте его маску в дополнительных настройках.",
-                      )}
-                    </span>
-                  )}
               </label>
             );
           })}
         </fieldset>
-        <p className={hintClass}>
-          {t(
-            "Leaving a field empty uses the configured fallbacks. Search engines can choose different text.",
-            "Для пустых полей используются настроенные значения по умолчанию. Поисковик может показать другой текст.",
-          )}
-        </p>
+        <label className={fieldClass}>
+          Keywords ({locale})
+          <Input
+            lang={locale}
+            value={
+              keywordInputs[locale] ?? seo?.keywords?.[locale]?.join(", ") ?? ""
+            }
+            disabled={busy || (Boolean(jsonError) && !keywordError)}
+            onChange={(event) => updateKeywords(event.target.value)}
+          />
+          <span className={hintClass}>
+            Separate keywords with commas. Up to 50 phrases of 120 characters
+            each.
+          </span>
+        </label>
       </section>
 
       <section className={panelClass}>
-        <h3 className="text-lg font-semibold">
-          {t("Social sharing", "Социальные сети")}
-        </h3>
-        <SeoCover
-          pageId={page?.id}
-          language={language}
-          locale={locale}
-          busy={busy}
-          previewImage={effective?.openGraph?.images?.[0]}
-          source={sources?.cover?.kind}
-          onChanged={() => {
-            if (canPreview) void refetch();
-          }}
-        />
-        <fieldset disabled={busy || Boolean(jsonError)} className="space-y-4">
-          <p className={hintClass}>
-            {t(
-              "The default mode uses the text defined in the template. Choose Inherit search text to always use the SEO value.",
-              "По умолчанию используется заданный в шаблоне текст. Выберите «Как в поиске», чтобы всегда подставлять SEO-текст.",
-            )}
-          </p>
+        <h3 className="text-lg font-semibold">Social sharing</h3>
+        <fieldset disabled={disabled} className="space-y-4">
           {(["openGraph", "twitter"] as const).map((network) => {
             const result = effective?.[network];
             const image = result?.images?.[0];
             const imageSrc = image && getFilePreviewUrl(image.url);
+            const imageSource = imageSourceLabel(
+              network === "openGraph" ? sources?.cover : sources?.twitterCover,
+            );
             return (
               <div
                 key={network}
@@ -460,98 +435,104 @@ export function SeoTab({
                   aria-live="polite"
                 >
                   {imageSrc && (
-                    <img
-                      className="h-16 w-20 shrink-0 rounded-md border bg-white object-contain sm:h-[72px] sm:w-[108px]"
-                      src={imageSrc}
-                      alt={image?.alt ?? ""}
-                    />
+                    <div className="w-20 shrink-0 space-y-1 sm:w-[108px]">
+                      <img
+                        className="h-16 w-full rounded-md border bg-white object-contain sm:h-[72px]"
+                        src={imageSrc}
+                        alt={image?.alt ?? ""}
+                      />
+                      {imageSource && (
+                        <p className="text-xs text-muted-foreground">
+                          {imageSource}
+                        </p>
+                      )}
+                    </div>
                   )}
                   <div className="min-w-0 flex-1 space-y-1">
                     <p className="line-clamp-2 break-words font-medium">
-                      {result?.title ?? searchTitle ?? t("Title", "Заголовок")}
+                      {result?.title ?? searchTitle ?? "Title"}
                     </p>
                     <p className="line-clamp-3 break-words text-sm text-muted-foreground">
                       {result?.description ?? searchDescription}
                     </p>
                   </div>
                 </div>
-                <details className="space-y-3">
-                  <summary className="cursor-pointer text-sm font-medium">
-                    {t("Customize text", "Настроить текст")}
-                  </summary>
-                  {(["title", "description"] as const).map((name) => {
-                    const value = seo?.[network]?.[name]?.[locale];
-                    const mode =
-                      value === undefined
-                        ? "template"
-                        : value === null
-                          ? "search"
-                          : "custom";
-                    const fieldId = `${id}-${network}-${name}`;
-                    const inputProps = {
-                      id: fieldId,
-                      value: typeof value === "string" ? value : "",
-                      lang: locale,
-                      maxLength: name === "title" ? 500 : 2000,
-                      onChange: (
-                        event: React.ChangeEvent<
-                          HTMLInputElement | HTMLTextAreaElement
-                        >,
-                      ) => updateSocial(network, name, event.target.value),
-                    };
-                    return (
-                      <div key={name} className="space-y-2">
-                        <label className={fieldClass}>
-                          {name === "title"
-                            ? t("Title", "Заголовок")
-                            : t("Description", "Описание")}
-                          <select
-                            className={selectClass}
-                            value={mode}
-                            onChange={(event) =>
+                {(["title", "description"] as const).map((name) => {
+                  const value = seo?.[network]?.[name]?.[locale];
+                  const mode =
+                    value === undefined
+                      ? "template"
+                      : value === null
+                        ? "search"
+                        : "custom";
+                  const fieldId = `${id}-${network}-${name}`;
+                  const label = name === "title" ? "Title" : "Description";
+                  const inputProps = {
+                    id: fieldId,
+                    value: typeof value === "string" ? value : "",
+                    lang: locale,
+                    maxLength: name === "title" ? 500 : 2000,
+                    onChange: (
+                      event: React.ChangeEvent<
+                        HTMLInputElement | HTMLTextAreaElement
+                      >,
+                    ) => updateSocial(network, name, event.target.value),
+                  };
+                  return (
+                    <div className="space-y-2" key={name}>
+                      <p
+                        className="text-sm font-medium"
+                        id={`${fieldId}-label`}
+                      >
+                        {label}
+                      </p>
+                      <div
+                        role="group"
+                        aria-labelledby={`${fieldId}-label`}
+                        className="flex flex-wrap gap-2"
+                      >
+                        {socialModes.map((option) => (
+                          <Button
+                            key={option.value}
+                            className="w-auto shrink-0"
+                            size="sm"
+                            type="button"
+                            variant={
+                              mode === option.value ? "primary" : "outline"
+                            }
+                            aria-pressed={mode === option.value}
+                            onClick={() => {
+                              if (mode === option.value) return;
                               updateSocial(
                                 network,
                                 name,
-                                event.target.value === "template"
+                                option.value === "template"
                                   ? undefined
-                                  : event.target.value === "search"
+                                  : option.value === "search"
                                     ? null
-                                    : (result?.[name] ?? ""),
-                              )
-                            }
+                                    : typeof value === "string"
+                                      ? value
+                                      : (result?.[name] ?? ""),
+                              );
+                            }}
                           >
-                            <option value="template">
-                              {t(
-                                "Use template / fallback",
-                                "Из шаблона / по умолчанию",
-                              )}
-                            </option>
-                            <option value="search">
-                              {t("Inherit search text", "Как в поиске")}
-                            </option>
-                            <option value="custom">
-                              {t("Custom text", "Свой текст")}
-                            </option>
-                          </select>
-                        </label>
-                        {mode === "custom" && (
-                          <label className={fieldClass} htmlFor={fieldId}>
-                            <span className="sr-only">
-                              {name === "title"
-                                ? t("Custom title", "Свой заголовок")
-                                : t("Custom description", "Своё описание")}
-                            </span>
-                            {name === "title" ? (
-                              <Input {...inputProps} />
-                            ) : (
-                              <Textarea {...inputProps} rows={3} />
-                            )}
-                          </label>
-                        )}
+                            {option.label}
+                          </Button>
+                        ))}
                       </div>
-                    );
-                  })}
-                </details>
+                      {mode === "custom" && (
+                        <label className={fieldClass} htmlFor={fieldId}>
+                          <span className="sr-only">Custom {name}</span>
+                          {name === "title" ? (
+                            <Input {...inputProps} />
+                          ) : (
+                            <Textarea rows={3} {...inputProps} />
+                          )}
+                        </label>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             );
           })}
@@ -559,202 +540,86 @@ export function SeoTab({
       </section>
 
       <section className={panelClass}>
-        <h3 className="text-lg font-semibold">{t("Indexing", "Индексация")}</h3>
-        <fieldset disabled={busy || Boolean(jsonError)} className="space-y-3">
-          <label className={fieldClass}>
-            {t("Page visibility", "Видимость страницы")}
-            <select
-              className={selectClass}
-              value={variant ?? "default"}
-              onChange={(event) =>
-                form.setValue("variant", event.target.value, {
-                  shouldDirty: true,
-                  shouldValidate: true,
-                })
-              }
-            >
+        <h3 className="text-lg font-semibold">Indexing</h3>
+        <div className={fieldClass}>
+          <label htmlFor={`${id}-visibility`}>Page visibility</label>
+          <Select
+            disabled={disabled}
+            value={variant ?? "default"}
+            onValueChange={(value) =>
+              form.setValue("variant", value, {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
+          >
+            <SelectTrigger id={`${id}-visibility`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
               {[...new Set([...(variant ? [variant] : []), ...variants])].map(
                 (value) => (
-                  <option key={value} value={value}>
+                  <SelectItem key={value} value={value}>
                     {value === "default"
-                      ? t(
-                          "Public · allow indexing",
-                          "Публичная · разрешить индексацию",
-                        )
+                      ? "Public · allow indexing"
                       : value === "noindex"
-                        ? t("Public · noindex", "Публичная · без индексации")
+                        ? "Public · noindex"
                         : value === "hidden"
-                          ? t("Hidden · 404", "Скрытая · 404")
+                          ? "Hidden · 404"
                           : value}
-                  </option>
+                  </SelectItem>
                 ),
               )}
-            </select>
-          </label>
-          <label className="flex items-start gap-3 text-sm font-medium">
-            <input
-              type="checkbox"
-              className="mt-1 h-4 w-4 rounded border-input accent-slate-800"
-              checked={requirePublicContent}
-              onChange={(event) => {
-                const previous =
-                  metadata.indexing &&
-                  typeof metadata.indexing === "object" &&
-                  !Array.isArray(metadata.indexing)
-                    ? metadata.indexing
-                    : {};
-                acceptMetadata({
-                  ...metadata,
-                  indexing: {
-                    ...previous,
-                    requirePublicContent: event.target.checked,
-                  },
-                });
-              }}
-            />
-            <span>
-              {t(
-                "Require public content for indexing",
-                "Индексировать только при наличии публичного контента",
-              )}
-              <span className="mt-1 block text-sm font-normal text-muted-foreground">
-                {t(
-                  "Only URLs and languages with a public Markdown body enter the sitemap and qualify for indexing.",
-                  "В sitemap попадут только адреса и языки с публичным содержимым Markdown.",
-                )}
-              </span>
-            </span>
-          </label>
-        </fieldset>
-        <p className={hintClass}>
-          {variant === "noindex"
-            ? t(
-                "The page remains accessible but is excluded from the sitemap.",
-                "Страница доступна, но исключена из sitemap.",
-              )
-            : variant === "hidden" || variant === "draft"
-              ? t(
-                  "The page returns 404 and is excluded from the sitemap.",
-                  "Страница возвращает 404 и исключена из sitemap.",
-                )
-              : t(
-                  "Public pages can appear in the sitemap and search results.",
-                  "Публичные страницы могут появляться в sitemap и в поиске.",
-                )}
-        </p>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex items-start gap-3 text-sm">
+          <Checkbox
+            id={`${id}-public-content`}
+            aria-describedby={`${id}-public-content-hint`}
+            className="mt-0.5 h-5 w-5 border-2 border-slate-500 bg-white data-[state=checked]:border-primary"
+            disabled={disabled}
+            checked={requirePublicContent}
+            onCheckedChange={(checked) => {
+              const previous =
+                metadata.indexing &&
+                typeof metadata.indexing === "object" &&
+                !Array.isArray(metadata.indexing)
+                  ? metadata.indexing
+                  : {};
+              acceptMetadata({
+                ...metadata,
+                indexing: {
+                  ...previous,
+                  requirePublicContent: checked === true,
+                },
+              });
+            }}
+          />
+          <div className="space-y-1">
+            <label
+              className="cursor-pointer font-medium"
+              htmlFor={`${id}-public-content`}
+            >
+              Require public content for indexing
+            </label>
+            <p id={`${id}-public-content-hint`} className={hintClass}>
+              Each URL and language must have Markdown content available without
+              signing in to be indexable and included in the sitemap.
+            </p>
+          </div>
+        </div>
         {effective?.robots && (
-          <p className="text-sm font-medium">
-            {t("Preview robots", "Robots для предпросмотра")} ·{" "}
-            {effective.robots.index ? "index" : "noindex"},{" "}
+          <div className="rounded-md border bg-slate-50 p-3 text-sm font-medium">
+            Robots preview · {effective.robots.index ? "index" : "noindex"},{" "}
             {effective.robots.follow ? "follow" : "nofollow"}
-          </p>
+          </div>
         )}
-        {indexingHref && (
-          <a
-            className="inline-block text-sm font-medium text-blue-700 underline underline-offset-4"
-            href={indexingHref}
-          >
-            {t("Open IndexNow settings", "Открыть настройки IndexNow")}
-          </a>
-        )}
-        <p className={hintClass}>
-          {t(
-            "Saving this page does not submit its URL to IndexNow.",
-            "Сохранение страницы не отправляет её адрес в IndexNow.",
-          )}
-        </p>
       </section>
 
-      <details className={panelClass}>
-        <summary className="cursor-pointer text-lg font-semibold">
-          {t("Advanced settings", "Дополнительные настройки")}
-        </summary>
-        <div className="space-y-3">
-          <h4 className="font-medium">
-            {t("Active Metadata template", "Активный шаблон Metadata")}
-          </h4>
-          {activeTemplate ? (
-            <div className="space-y-2 rounded-md border bg-slate-50 p-3 text-sm">
-              <p className="break-all font-mono text-xs">{activeTemplate.id}</p>
-              {(
-                [
-                  "title",
-                  "description",
-                  "opengraphTitle",
-                  "opengraphDescription",
-                  "opengraphImage",
-                  "twitterTitle",
-                  "twitterDescription",
-                  "twitterImage",
-                ] as const
-              ).map((name) => (
-                <div key={name} className="space-y-1">
-                  <p className="font-medium text-slate-600">{name}</p>
-                  <p className="whitespace-pre-wrap break-words">
-                    {activeTemplate[name] || "—"}
-                  </p>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className={hintClass}>
-              {links.isError || template.isError
-                ? t(
-                    "Could not load the linked template.",
-                    "Не удалось загрузить связанный шаблон.",
-                  )
-                : links.isLoading || template.isLoading
-                  ? t("Loading template…", "Загрузка шаблона…")
-                  : t(
-                      "No linked template. Site defaults can supply missing text.",
-                      "Связанный шаблон отсутствует. Недостающий текст может подставляться из настроек сайта.",
-                    )}
-            </p>
-          )}
-          {(links.data?.length ?? 0) > 1 && (
-            <p
-              role="status"
-              className="rounded-md bg-amber-50 p-3 text-sm text-amber-900"
-            >
-              {t(
-                "Multiple Metadata records are linked. The first accessible template by orderIndex, then relation ID, takes precedence. Manage the links in Relations → Metadata.",
-                "Связано несколько Metadata. Используется первый доступный шаблон по orderIndex, затем по ID связи. Управляйте связями во вкладке Связи → Metadata.",
-              )}
-            </p>
-          )}
-          <p className={hintClass}>
-            {t(
-              "Masks in the linked template are preserved. For localized page text it can refer to [host.pages.metadata.seo.title] or [host.pages.metadata.seo.description].",
-              "Маски связанного шаблона сохраняются. Для локализованного текста страницы можно использовать [host.pages.metadata.seo.title] или [host.pages.metadata.seo.description].",
-            )}
-          </p>
-          {canPreview && Boolean(preview.data?.diagnostics?.length) && (
-            <ul className="list-disc space-y-1 break-words pl-5 text-sm text-amber-900">
-              {preview.data?.diagnostics?.map((message, index) => (
-                <li key={`${index}-${message}`}>{message}</li>
-              ))}
-            </ul>
-          )}
-        </div>
+      <section className={panelClass}>
         <label className={fieldClass}>
-          {t("Keywords", "Ключевые слова")} ({locale})
-          <Input
-            lang={locale}
-            value={
-              keywordInputs[locale] ?? seo?.keywords?.[locale]?.join(", ") ?? ""
-            }
-            disabled={busy || (Boolean(jsonError) && !keywordError)}
-            onChange={(event) => updateKeywords(event.target.value)}
-          />
-          <span className={hintClass}>
-            {t(
-              "Separate keywords with commas. Up to 50 phrases of 120 characters each.",
-              "Разделяйте ключевые слова запятыми. До 50 фраз по 120 символов.",
-            )}
-          </span>
-        </label>
-        <label className={fieldClass}>
-          {t("All metadata (JSON)", "Все метаданные (JSON)")}
+          All metadata (JSON)
           <Textarea
             className="min-h-48 font-mono text-xs"
             rows={10}
@@ -775,12 +640,12 @@ export function SeoTab({
             }}
           />
         </label>
-      </details>
-      {jsonError && (
-        <p className="break-words text-sm text-destructive" role="alert">
-          {jsonError}
-        </p>
-      )}
+        {jsonError && (
+          <p className="break-words text-sm text-destructive" role="alert">
+            {jsonError}
+          </p>
+        )}
+      </section>
     </div>
   );
 }
