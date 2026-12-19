@@ -13,9 +13,9 @@ Identities store authentication credentials, external account identifiers and pr
 - `account`: external provider account identifier (used for OAuth providers, e.g. Google `sub`).
 - `email`: email address.
 - `emailVerifiedAt` records when the current address was confirmed.
-  When an operator creates a password account with the verified RBAC key,
-  the operator vouches for the address and this value equals `createdAt`.
-  This path does not check access to the mailbox.
+  For a new verified password Identity it equals `createdAt`. Registration
+  verifies a code. During first administrator setup the installer vouches
+  for the address without a mailbox check.
   A null value means the evidence is unknown. Existing users keep their sign-in
   methods. Changing or resetting a password leaves this field unchanged.
 - `provider`: auth provider (`email_and_password`, `oauth_google`, `ethereum_virtual_machine`, etc.).

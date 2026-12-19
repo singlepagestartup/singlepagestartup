@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { assertRegistrationPassword, registrationEmail } from "./utils";
 import type { Service as SubjectService } from "../../index";
 import { Service as RegistrationCode } from "../../../startup/authentication/email-and-password/registration-code";
 import { Service as Accounts } from "../../../startup/authentication/accounts";
@@ -15,7 +15,6 @@ export interface ICodeRequest {
 }
 
 interface ICompletion extends ICodeRequest {
-  emailVerifiedByOperator?: boolean;
   data: ICodeRequest["data"] & {
     password: string;
     challengeId?: string;
@@ -33,11 +32,7 @@ export class Service {
   }
 
   private async context({ subjectId, data, roles }: ICodeRequest) {
-    const email = z.string().trim().email().max(254).safeParse(data.login);
-    if (!email.success) {
-      throw new Error("Validation error. Enter a valid email address");
-    }
-    const login = email.data.toLowerCase();
+    const login = registrationEmail(data.login);
     const purpose = data.purpose ?? "registration";
     let googleAccount: string | undefined;
     if (purpose === "add-password") {
@@ -75,37 +70,21 @@ export class Service {
 
   async register(props: ICompletion) {
     const { password, challengeId, code } = props.data;
-    if (
-      typeof password !== "string" ||
-      password.length < 8 ||
-      Buffer.byteLength(password) > 72
-    ) {
+    if (!challengeId || !code) {
       throw new Error(
-        "Validation error. Use at least 8 characters and at most 72 bytes for the password",
+        "Validation error. Request and enter the email verification code",
       );
     }
+    assertRegistrationPassword(password);
     const context = await this.context({
       subjectId: props.subjectId,
       roles: props.roles,
       data: { login: props.data.login, purpose: props.data.purpose },
     });
-    const emailVerifiedByOperator =
-      props.emailVerifiedByOperator === true &&
-      context.data.purpose === "registration" &&
-      context.subjectId === undefined &&
-      challengeId === undefined &&
-      code === undefined;
-    if (!emailVerifiedByOperator) {
-      if (!challengeId || !code) {
-        throw new Error(
-          "Validation error. Request and enter the email verification code",
-        );
-      }
-      await this.code.verify({
-        ...context,
-        data: { ...context.data, challengeId, code },
-      });
-    }
+    await this.code.verify({
+      ...context,
+      data: { ...context.data, challengeId, code },
+    });
     const { subjectId, googleAccount, roles } = context;
     const email = context.data.login;
     const identity = this.service.module.identity;
@@ -155,7 +134,6 @@ export class Service {
       const created = await identity.createVerifiedPasswordIdentity({
         email,
         ...credentials,
-        emailVerifiedByOperator,
       });
       await this.accounts.link(subject.id, created.id);
       await this.accounts.grantRegistrationRoles(subject.id, roles);

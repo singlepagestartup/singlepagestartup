@@ -2,7 +2,6 @@ import { browserSession, sessionResponse } from "../../session";
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { authorization, getHttpErrorType } from "@sps/backend-utils";
-import { RBAC_PRIVILEGED_CONTEXT_KEY } from "@sps/shared-utils";
 import { z } from "zod";
 import type { Service } from "../../../../../service";
 
@@ -36,14 +35,6 @@ const registrationInput = registrationContext.extend({
       "Use a password of no more than 72 bytes.",
     ),
 });
-
-// A partial or malformed challenge must never fall back to operator approval.
-const operatorRegistrationInput = registrationInput.or(
-  registrationInput
-    .pick({ login: true, password: true })
-    .extend({ purpose: z.literal("registration").default("registration") })
-    .strict(),
-);
 
 async function parseInput<TSchema extends z.ZodType>(
   c: Context,
@@ -128,20 +119,12 @@ export class Handler {
   async execute(c: Context, _next?: Next): Promise<Response> {
     try {
       const session = browserSession(c);
-      const operator =
-        c.get(RBAC_PRIVILEGED_CONTEXT_KEY) === true &&
-        session === undefined &&
-        authorization(c) === undefined;
-      const data = await parseInput(
-        c,
-        operator ? operatorRegistrationInput : registrationInput,
-      );
+      const data = await parseInput(c, registrationInput);
       const subjectId = await this.readSubjectId(c, data.purpose);
       const result = await this.service.authenticationLoginAndPassowrd({
         data,
         type: "registration",
-        roles: "roles" in data ? (data.roles ?? []) : [],
-        emailVerifiedByOperator: operator && !("challengeId" in data),
+        roles: data.roles ?? [],
         subjectId,
       });
 

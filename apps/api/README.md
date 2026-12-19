@@ -150,27 +150,42 @@ response.
 
 ## Creating an administrator
 
-On a new installation, run `./up.sh` and `npx nx run api:db:seed` from the
-repository root. Set `RBAC_SUBJECT_IDENTITY_EMAIL` in `apps/api/.env` to an
-address you control. Password recovery sends mail there. Keep
-`RBAC_SUBJECT_IDENTITY_PASSWORD` and `RBAC_SECRET_KEY` private.
+From the repository root, run `./up.sh` and `npx nx run api:db:seed`.
+Before anyone connects, run `./apps/api/create_rbac_subject.sh`. You can also
+run `bash create_rbac_subject.sh` from `apps/api`. Bun uses the database
+application role and the server-side RBAC services. API, Host, SES and an
+operator key are unnecessary for this command.
 
-Start `npm run api:dev` and wait for the API at `API_SERVICE_URL` (default
-`http://localhost:4000`). Run `./apps/api/create_rbac_subject.sh` from the root
-with Bash, curl and jq installed. The operator key confirms the address when
-the API creates the password Identity. This works without Host, SES or an
-interactive terminal, including runs with `SCENARIO_ENSURE_SUBJECT=1`.
+Set these two lines in the private `apps/api/.env` file (mode `0600`).
 
-The script signs in, checks that the Subject owns the Identity, then assigns
-`admin`. A second sign-in verifies the Subject and the script checks the role
-link. Success prints `OK: <email> has admin role on subject <id>`.
-Running it again reuses the account, profile and role link. An existing
-account needs its current password. The script preserves its verification date.
+- `RBAC_SUBJECT_IDENTITY_EMAIL` must be an address you control. Replace the
+  placeholder `admin@example.com`. You attest to ownership during installation.
+  Changing the address later requires codes from both mailboxes.
+- `RBAC_SUBJECT_IDENTITY_PASSWORD` holds the initial password. Use 8 or more
+  characters and at most 72 UTF-8 bytes. Enter the literal value on one line
+  without surrounding quotes. Characters such as `#`, `$` and `=` are part
+  of the password. The installer never prints it.
 
-The script makes up to three attempts for transient connection failures.
-It retries a write only when the connection failed before it could send the
-request. If the connection drops after sending a write, check whether the
-change was applied before running the script again.
+On a new checkout you can supply both variables before `./up.sh --first-admin`.
+It prepares the environment, starts PostgreSQL and Redis, runs migrations
+and seed, then creates the account. Only the environment generator can
+generate a missing password, and only when it creates a new file.
+The account command never rewrites an existing file.
+
+| Result                | Meaning                                                                                                                                                                                       |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `created`             | One transaction committed the Subject, password Identity, personal profile, role grants and installation marker. Start the API and Host and sign in.                                          |
+| `already-initialized` | A previous transaction committed. This says nothing about current access. Use the owner's current credentials.                                                                                |
+| Nonzero exit          | Check the credential files, database login, seed roles and existing accounts. A failed transaction leaves no partial account. If output was lost after commit, repeat with the original pair. |
+
+An installation with existing Subjects or Identities and no marker is
+ineligible. The command cannot promote an existing user, restore a revoked
+grant or reset a password. For development scenarios on such databases, leave
+`SCENARIO_ENSURE_SUBJECT` unset and supply valid test credentials separately.
+
+After signing in, use account settings to change your password with the current
+one. Store the new password securely. The original password in the file
+then stops working. Update test credentials separately if needed.
 
 ## Guidelines
 

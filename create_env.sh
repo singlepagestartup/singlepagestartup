@@ -51,12 +51,9 @@ fi
 
 # The API's script runs before the host, Telegram and MCP scripts, which copy
 # the secrets it generates from apps/api/.env. Host also reads the MCP URL.
-cd apps/db && ./create_env.sh
-cd ../redis && ./create_env.sh
-cd ../api && ./create_env.sh
-cd ../mcp && ./create_env.sh
-cd ../host && ./create_env.sh
-cd ../telegram && ./create_env.sh
-
-# MCP client connections are configured explicitly with mcp:clients:generate.
-cd "$REPO_ROOT" || exit 1
+for app in db redis api mcp host telegram; do
+  # Only Host merges missing settings into an existing local file.
+  if [ "$app" = host ] || [ ! -f "$REPO_ROOT/apps/$app/.env" ]; then
+    (cd "$REPO_ROOT/apps/$app" && ./create_env.sh) || exit 1
+  fi
+done

@@ -33,7 +33,7 @@ you want all three, because together they are the point.
 ## Install and run
 
 Use Node.js 24.15 or later in the 24.x line, npm 11 or 12, Bun 1.4.4,
-Docker and Docker Compose. The administrator script uses Bash, curl and jq.
+Docker and Docker Compose. From the repository root, run
 
 ```bash
 npm install
@@ -41,30 +41,24 @@ npm install
 npx nx run api:db:seed
 ```
 
-`up.sh` creates the environment files, starts Postgres and Redis in Docker and
-runs the migrations. On a new database the seed supplies the roles needed
-for sign-in. The administrator account still needs to be created.
-
-In `apps/api/.env`, set `RBAC_SUBJECT_IDENTITY_EMAIL` to an address you
-control for password recovery. Keep `RBAC_SUBJECT_IDENTITY_PASSWORD` and
-`RBAC_SECRET_KEY` private. Start the API and leave it running.
-
-```bash
-npm run api:dev
-```
-
-Once the API is ready, run these commands from the root in another terminal.
-The [administrator script](apps/api/README.md#creating-an-administrator)
-confirms the address using the operator key, without sending a message.
-It should print `OK: <email> has admin role on subject <id>` before you start Host.
+The seed loads the roles. Before starting API or Host, open `apps/api/.env`
+and replace `admin@example.com` in `RBAC_SUBJECT_IDENTITY_EMAIL` with an address
+you control. Save the value of `RBAC_SUBJECT_IDENTITY_PASSWORD` in a password
+manager or set your own. Keep the file private.
 
 ```bash
 ./apps/api/create_rbac_subject.sh
-npm run host:dev
 ```
 
-Sign in at `/{language}/rbac/subject/authentication/email-and-password`
-using your project’s language and the email and password from `apps/api/.env`.
+The [administrator command](apps/api/README.md#creating-an-administrator)
+prints `created` after saving the account in PostgreSQL. It sends no email.
+If you already supply both variables before the first run, `./up.sh --first-admin`
+combines setup, migrations, seed and account creation.
+
+Run `npm run api:dev` and `npm run host:dev` in separate terminals. Sign in
+at `/{language}/rbac/subject/authentication/email-and-password` with the email
+and password from `apps/api/.env`. Use the language of your project. You can
+change the password under account settings without email delivery.
 
 Only if you intend to use the AI workflows, run the agent setup separately:
 

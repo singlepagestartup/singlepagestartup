@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
 import { Table as RecordPermission } from "@sps/rbac/models/permission/backend/repository/database";
 import { Table as RecordRole } from "@sps/rbac/models/role/backend/repository/database";
 import { Table as RecordRolePermission } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
@@ -130,6 +131,26 @@ interface INotificationRead {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
+  async hasExistingSubjectsOrIdentities() {
+    await trackRepositoryRead(Table, this.db);
+    const [subject] = await this.db
+      .select({ id: Table.id })
+      .from(Table)
+      .limit(1);
+    if (subject) {
+      return true;
+    }
+
+    // The ordinary Identity reader excludes outbound credentials. Bootstrap
+    // requires an empty table regardless of an Identity's provider or usage.
+    await trackRepositoryRead(Identity, this.db);
+    const [identity] = await this.db
+      .select({ id: Identity.id })
+      .from(Identity)
+      .limit(1);
+    return Boolean(identity);
+  }
+
   async personalRoleId(subjectId: string, create = true) {
     return this.withScopedLocks("rbac.personal-role", [subjectId], async () => {
       const current = await this.db

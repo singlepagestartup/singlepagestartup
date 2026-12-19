@@ -3,7 +3,7 @@
 . ../../tools/deployer/generate_secret.sh
 
 add_env() {
-    echo "$1=$2" >> .env
+    printf '%s=%s\n' "$1" "$2" >> .env
 }
 
 # Check is .env file exists
@@ -19,6 +19,14 @@ POSTGRES_USER=$(get_env "$BASH_SOURCE" "POSTGRES_USER" ../db/.env) \
 POSTGRES_PASSWORD=$(get_env "$BASH_SOURCE" "POSTGRES_PASSWORD" ../db/.env) \
 POSTGRES_DB="$DATABASE_NAME" DATABASE_USERNAME="$DATABASE_USERNAME" DATABASE_PASSWORD="$DATABASE_PASSWORD" \
     sh ../db/create_application_role.sh --check-config || exit 1
+
+# The local credential file stores one literal value per line.
+for value in "$RBAC_SUBJECT_IDENTITY_EMAIL" "$RBAC_SUBJECT_IDENTITY_PASSWORD"; do
+    if [[ "$value" == *$'\r'* || "$value" == *$'\n'* ]]; then
+        echo "Administrator credentials must be single-line values." >&2
+        exit 1
+    fi
+done
 
 # Clear env file
 umask 077
@@ -125,20 +133,9 @@ add_env "ANTHROPIC_MODEL" "claude-sonnet-4-20250514"
 RBAC_SUBJECT_IDENTITY_EMAIL="${RBAC_SUBJECT_IDENTITY_EMAIL:-admin@example.com}"
 add_env "RBAC_SUBJECT_IDENTITY_EMAIL" "$RBAC_SUBJECT_IDENTITY_EMAIL"
 
-ADMIN_PASSWORD_WAS_GENERATED=false
-
 if [ -z "$RBAC_SUBJECT_IDENTITY_PASSWORD" ]; then
     RBAC_SUBJECT_IDENTITY_PASSWORD=$(generate_secret 16) || exit 1
-    ADMIN_PASSWORD_WAS_GENERATED=true
 fi
 
 add_env "RBAC_SUBJECT_IDENTITY_PASSWORD" "$RBAC_SUBJECT_IDENTITY_PASSWORD"
-
 chmod 600 .env
-
-echo "Bootstrap admin: $RBAC_SUBJECT_IDENTITY_EMAIL"
-
-if [ "$ADMIN_PASSWORD_WAS_GENERATED" = true ]; then
-    echo "Bootstrap admin password (shown once, stored in apps/api/.env): $RBAC_SUBJECT_IDENTITY_PASSWORD"
-    echo "Copy it into .agents/.env as API_RBAC_SUBJECT_IDENTITY_PASSWORD if you run browser tests."
-fi

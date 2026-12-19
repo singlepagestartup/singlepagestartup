@@ -24,7 +24,6 @@ export type IExecuteProps = {
 
 export interface IRegistrationDTO {
   type: "registration";
-  emailVerifiedByOperator?: boolean;
   roles: { slug: string }[];
   subjectId?: string;
 }

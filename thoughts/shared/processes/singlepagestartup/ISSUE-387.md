@@ -3,9 +3,9 @@ issue_number: 387
 issue_title: "Fresh install: в Getting Started пропущено создание bootstrap-администратора"
 repository: singlepagestartup
 created_at: 2026-12-19T20:28:22Z
-last_updated: 2026-12-19T22:48:09Z
+last_updated: 2026-12-19T23:26:52Z
 status: active
-current_phase: plan
+current_phase: implement
 ---
 
 # Process Log: ISSUE-387 - Fresh install: в Getting Started пропущено создание bootstrap-администратора
@@ -19,9 +19,9 @@ current_phase: plan
 - Create: completed
 - Research: completed
 - Plan: completed
-- Implement: not_started
-- Current phase: plan
-- Next step: human review, then core/30-implement
+- Implement: in_progress
+- Current phase: implement
+- Next step: verify the browser and Swarm installation before Code Review
 
 ## Phase Notes
 
@@ -41,17 +41,17 @@ current_phase: plan
 
 - Summary: После миграций и штатного seed внутренняя команда RBAC создаёт первого администратора в одной транзакции. Команда берёт готовые адрес и пароль из `apps/api/.env` локально и из секретов окружения GitHub при развёртывании. Обычная регистрация требует код.
 - Outputs: [План из трёх этапов](../../plans/singlepagestartup/ISSUE-387.md) охватывает запись в БД, локальный запуск и развёртывание, затем BDD и инструкции. Он уточняет [источник локальных реквизитов](https://github.com/singlepagestartup/singlepagestartup/issues/387#issuecomment-7876035410) и заменяет [прежний план](https://github.com/singlepagestartup/singlepagestartup/issues/387#issuecomment-7874748495).
-- Notes: В [черновике #547](https://github.com/singlepagestartup/singlepagestartup/pull/547) остаётся HTTP-вариант. Для нового плана проверены пути запуска, границы транзакции, настройки окружения и структура сценария в tools. Реализация и проверка на стенде ещё предстоят.
+- Notes: Владелец принял [уточнение о локальных реквизитах](https://github.com/singlepagestartup/singlepagestartup/issues/387#issuecomment-7876142421) и согласовал реализацию в том же PR.
 
 ### Implement
 
-- Summary: В предыдущей версии [583d77faa9](https://github.com/singlepagestartup/singlepagestartup/commit/583d77faa99ca27ff40fc1ca2c735f6509d709e2) оператор создаёт учётную запись через маршрут регистрации с проверенным ключом. Скрипт проверяет владельца Identity и вход, назначает роль и сверяет результат. Публичная регистрация сохраняет проверку кода.
-- Outputs: [Черновик PR #547](https://github.com/singlepagestartup/singlepagestartup/pull/547), [описание PR](../../prs/547_description.md), [BDD-сценарий первого запуска](../../../../tools/testing/first-administrator.test.ts), [инструкция установки](../../../../GETTING_STARTED.md#install-and-run), [результаты проверок](../../handoffs/singlepagestartup/ISSUE-387-progress.md#что-проверено).
-- Notes: Результаты относятся к HTTP-варианту. На новой базе проверены создание пользователя, повторный запуск и вход по паролю без Host и SES. Пройдены 62 модульных теста, 8 интеграционных и 3 сценария регистрации. [Ограничения](../../handoffs/singlepagestartup/ISSUE-387-progress.md#ограничения-проверок) затрагивают полный набор RBAC, глобальную проверку импортов и браузерный вход. Ручная приёмка остаётся открытой.
+- Summary: Вместо [первой версии через API](https://github.com/singlepagestartup/singlepagestartup/commit/583d77faa99ca27ff40fc1ca2c735f6509d709e2) команда вызывает сервис RBAC после seed. В одной транзакции создаются Subject, подтверждённая Identity, личный профиль, права и отметка установки. Повтор не меняет пароль и не возвращает доступ.
+- Outputs: [PR #547](https://github.com/singlepagestartup/singlepagestartup/pull/547), [описание PR](../../prs/547_description.md), [первый запуск](../../../../GETTING_STARTED.md#install-and-run), [развёртывание](../../../../tools/deployer/README.md#first-administrator-in-github-actions), [сценарий](../../../../tools/testing/first-administrator.test.ts), [результаты](../../handoffs/singlepagestartup/ISSUE-387-progress.md#что-проверено).
+- Notes: Проверены создание без API, повторный seed, выгрузка, вход, смена пароля, отзыв роли и удаление аккаунта. [Ручная проверка и ограничения](../../handoffs/singlepagestartup/ISSUE-387-progress.md#ограничения-проверок) остаются открытыми.
 
 ## Incident Log
 
-<!-- incident-count: 7 -->
+<!-- incident-count: 8 -->
 
 ### Incident 1 — Порядок запуска из исходного отчёта устарел
 
@@ -109,7 +109,7 @@ current_phase: plan
 - **Occurrences**: 1
 - **Symptom**: Для первой установки потребовались работающий API, ключ оператора и признак подтверждения почты в нескольких слоях регистрации.
 - **Root Cause**: Скрипт создавал администратора через общий маршрут. При переносе этой операции в запуск контейнера возник дополнительный риск. Генератор окружения копирует переменные процесса в файл, а вывод контейнера сохраняется в journald.
-- **Fix**: В пересмотренном плане команда работает после seed через сервисы RBAC. На сервере временные секреты доступны одноразовой задаче. В рабочий API они не передаются. Технический признак подтверждения и исключение из проверки кода предстоит убрать из PR.
+- **Fix**: В пересмотренном плане команда работает после seed через сервисы RBAC. На сервере временные секреты доступны одноразовой задаче. В рабочий API они не передаются. Технический признак подтверждения и исключение из проверки кода удалены из PR.
 - **Preventive Action**: Проверять отдельно создание без HTTP, повтор после смены пароля, отзыв роли и удаление временных секретов при ошибке.
 - **References**: [Обсуждение параметра](https://github.com/singlepagestartup/singlepagestartup/pull/547#discussion_r4990207342), [генератор окружения](../../../../create_env.sh#L5), [конфигурация Swarm](../../../../tools/deployer/api/docker-compose.api.yaml.j2#L11), [новый план](../../plans/singlepagestartup/ISSUE-387.md).
 
@@ -121,7 +121,17 @@ current_phase: plan
 - **Root Cause**: В описании первого запуска смешались подготовка файла окружения и создание администратора в базе.
 - **Fix**: Локальная команда читает готовую пару из файла. Генерация возможна только при первичном создании самого файла, если владелец не задал пароль. Для серверной установки пара по-прежнему задаётся заранее.
 - **Preventive Action**: В BDD проверить вход с паролем из файла, неизменность файла, отсутствие пароля в выводе и отказ при неполной паре.
-- **References**: [Подготовка окружения](../../../../apps/api/create_env.sh#L123), [чтение реквизитов](../../../../apps/api/create_rbac_subject.sh#L18), [этап установки](../../plans/singlepagestartup/ISSUE-387.md#phase-2-локальная-установка-и-развёртывание).
+- **References**: [Подготовка окружения](../../../../apps/api/create_env.sh#L133), [чтение реквизитов](../../../../apps/api/src/db/first-administrator.ts#L18), [этап установки](../../plans/singlepagestartup/ISSUE-387.md#phase-2-локальная-установка-и-развёртывание).
+
+### Incident 8 — Окружение дочерних процессов в тестах
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: TypeScript отклонил вызовы `spawnSync` с неполным `ProcessEnv`, хотя тесты Bun прошли.
+- **Root Cause**: Типы Next.js требуют `NODE_ENV`. Тесты передают процессам только явно выбранные переменные, чтобы не раскрыть рабочие реквизиты.
+- **Fix**: В окружение дочерних процессов добавлено `NODE_ENV=test`. Проверка 17 файлов TypeScript прошла.
+- **Preventive Action**: Проверять типы окружения отдельно от выполнения тестов. Передавать дочернему процессу только нужные переменные.
+- **References**: [Проверка генератора](../../../../tools/dev/create-env.test.ts), [проверка развёртывания](../../../../tools/dev/deploy-credentials.test.ts).
 
 ## Reusable Learnings
 

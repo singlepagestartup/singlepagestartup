@@ -108,6 +108,8 @@ Identity хранит способ входа, Subject обозначает по
 
 ## Проверка на новой установке
 
-При реализации #387 [сквозной тест](../../../../tools/testing/first-administrator.test.ts) выявил расхождение с имитацией API. Для запросов списка действует [схема метаданных](../../../../libs/shared/backend/api/src/lib/output-schema/index.ts#L6). У Identity в списке нет адреса и провайдера, у связей нет ID участников. Скрипт получал HTTP 201 при регистрации, но не находил созданную запись. Теперь он [фильтрует коллекции на сервере](../../../../apps/api/create_rbac_subject.sh#L233) и проверяет нужные поля по ID.
+Ниже приведены результаты [первой версии PR](https://github.com/singlepagestartup/singlepagestartup/blob/583d77faa99ca27ff40fc1ca2c735f6509d709e2/tools/testing/first-administrator.test.ts), в которой скрипт обращался к HTTP API. В [принятом плане](../../plans/singlepagestartup/ISSUE-387.md) установку перенесли в сервис RBAC.
+
+При реализации #387 [сквозной тест](../../../../tools/testing/first-administrator.test.ts) выявил расхождение с имитацией API. Для запросов списка действует [схема метаданных](../../../../libs/shared/backend/api/src/lib/output-schema/index.ts#L6). У Identity в списке нет адреса и провайдера, у связей нет ID участников. Скрипт получал HTTP 201 при регистрации, но не находил созданную запись. В той версии он [фильтрует коллекции на сервере](https://github.com/singlepagestartup/singlepagestartup/blob/583d77faa99ca27ff40fc1ca2c735f6509d709e2/apps/api/create_rbac_subject.sh#L233) и проверяет нужные поля по ID.
 
 На новой локальной базе после миграций и штатного seed была роль `admin`. Пользователей, Identity и назначений роли не было. При выключенном Host и без настройки SES два запуска скрипта создали одну учётную запись с личным профилем и одним назначением `admin`. У Identity совпали `emailVerifiedAt` и `createdAt`. Оба запуска завершились успешным входом с тем же ID.

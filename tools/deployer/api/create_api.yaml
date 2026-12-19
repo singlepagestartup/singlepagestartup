@@ -8,6 +8,7 @@
     portainer_password: "{{ PORTAINER_PASSWORD }}"
     portainer_url: "{{ PORTAINER_URL }}"
     telegram_service_bot_token: "{{ TELEGRAM_SERVICE_BOT_TOKEN }}"
+    api_image: "{{ DOCKER_HUB_URL }}/{{ DOCKER_HUB_SERVICE_REPOSITORY }}"
   tasks:
     # Keep API history on the Swarm node across task replacement. Respect an
     # operator's explicit journald policy; fail before replacing the service
@@ -90,13 +91,87 @@
         AWS_ACCESS_KEY_ID: "{{ aws_access_key_id.stdout }}"
         AWS_SECRET_ACCESS_KEY: "{{ aws_secret_access_key.stdout }}"
 
-    - name: Copy docker-compose file
-      ansible.builtin.template:
-        src: docker-compose.api.yaml.j2
-        dest: /home/code/docker-compose.api.yaml
+    - name: Select API image for the installation
+      ansible.builtin.set_fact:
+        api_deployment_image: "{{ api_image }}"
 
-    - name: Run api service
-      shell: docker stack deploy --with-registry-auth --compose-file=/home/code/docker-compose.api.yaml api
+    - name: Check whether first administrator installation was requested
+      ansible.builtin.set_fact:
+        first_admin_installation: "{{ SPS_FIRST_ADMIN_ENVIRONMENT | default('') | length > 0 }}"
+        first_admin_has_credentials: "{{ RBAC_SUBJECT_IDENTITY_EMAIL | default('') | length > 0 and RBAC_SUBJECT_IDENTITY_PASSWORD | default('') | length > 0 }}"
+      no_log: true
+
+    - name: Complete API installation
+      block:
+        - name: Reserve private temporary script path
+          ansible.builtin.tempfile:
+            state: file
+            suffix: .mjs
+          register: first_admin_script
+          when: first_admin_installation
+
+        - name: Copy first administrator service runner
+          ansible.builtin.copy:
+            src: first-admin.mjs
+            dest: "{{ first_admin_script.path }}"
+            mode: "0600"
+          when: first_admin_installation
+
+        - name: Complete or clean up the first administrator service
+          ansible.builtin.command:
+            argv:
+              - flock
+              - --nonblock
+              - "/var/lock/sps-first-admin-{{ SPS_FIRST_ADMIN_ENVIRONMENT }}.lock"
+              - node
+              - "{{ first_admin_script.path }}"
+              - provision
+              - "{{ SPS_FIRST_ADMIN_ENVIRONMENT }}"
+              - "{{ SPS_FIRST_ADMIN_RUN }}"
+              - "{{ SERVICE_NAME }}"
+              - "{{ api_deployment_image }}"
+            stdin: >-
+              {{ {
+                'email': RBAC_SUBJECT_IDENTITY_EMAIL | default(''),
+                'password': RBAC_SUBJECT_IDENTITY_PASSWORD | default('')
+              } | to_json }}
+            stdin_add_newline: false
+          vars:
+            ansible_ssh_pipelining: true
+          no_log: true
+          register: first_admin_result
+          when: first_admin_installation
+
+        - name: Pin the API service to the completed installation image
+          ansible.builtin.set_fact:
+            api_deployment_image: "{{ (first_admin_result.stdout | from_json).image }}"
+          when: first_admin_installation and first_admin_has_credentials
+
+        - name: Copy docker-compose file
+          ansible.builtin.template:
+            src: docker-compose.api.yaml.j2
+            dest: /home/code/docker-compose.api.yaml
+
+        - name: Run api service
+          shell: docker stack deploy --with-registry-auth --compose-file=/home/code/docker-compose.api.yaml api
+
+        - name: Wait for the new pinned API replica to pass its health check
+          ansible.builtin.command:
+            argv:
+              - node
+              - "{{ first_admin_script.path }}"
+              - ready
+              - "api_{{ SERVICE_NAME }}"
+              - "{{ api_deployment_image }}"
+          changed_when: false
+          when: first_admin_installation and first_admin_has_credentials
+
+      always:
+        - name: Remove the temporary first administrator service runner
+          ansible.builtin.file:
+            path: "{{ first_admin_script.path }}"
+            state: absent
+          when: first_admin_script.path is defined
 
     - name: Get api service id
       shell:

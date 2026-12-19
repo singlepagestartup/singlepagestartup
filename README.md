@@ -554,7 +554,7 @@ If no specific pattern is matched, the error will be classified as a generic Int
 - Node.js 24.15 or later in the 24.x line, with npm 11 or 12
 - Bun 1.4.4
 - Docker and Docker Compose
-- Bash, curl and jq for administrator setup
+- Bash for the installation scripts
 
 ### 1. Installing Dependencies
 
@@ -588,32 +588,32 @@ administrator. The seed does not create user accounts.
 npx nx run api:db:seed
 ```
 
-### 4. Start the API
+### 4. Create the first administrator
 
-Set `RBAC_SUBJECT_IDENTITY_EMAIL` in `apps/api/.env` to an address you control
-for password recovery. Keep `RBAC_SUBJECT_IDENTITY_PASSWORD` and
-`RBAC_SECRET_KEY` private.
-
-```bash
-npm run api:dev
-```
-
-### 5. Create the first administrator
-
-Leave the API running. In another terminal at the repository root, run
+Before starting the applications, replace the placeholder address in
+`apps/api/.env` with an address you control (`RBAC_SUBJECT_IDENTITY_EMAIL`).
+Keep `RBAC_SUBJECT_IDENTITY_PASSWORD` in a password manager. You can supply
+your own password before creating the account.
 
 ```bash
 ./apps/api/create_rbac_subject.sh
 ```
 
-The [script](apps/api/README.md#creating-an-administrator) uses the operator
-key to confirm the address. It checks sign-in and the assigned role before
-printing `OK: <email> has admin role on subject <id>`. Running it again
-with the same credentials reuses the account. Host and SES can remain off.
+The [command](apps/api/README.md#creating-an-administrator) prints `created`
+once. On a completed installation it prints `already-initialized` and leaves
+credentials and roles alone. It uses the application database login. Neither
+a running API nor email delivery is required.
 
-### 6. Start Host
+To combine steps 2–4 on a fresh checkout, supply both variables in the
+environment and run `./up.sh --first-admin`. Existing local settings take
+precedence. For deployments see [the first administrator in GitHub Actions](tools/deployer/README.md#first-administrator-in-github-actions).
+
+### 5. Start API and Host
+
+Run each command in its own terminal.
 
 ```bash
+npm run api:dev
 npm run host:dev
 ```
 
@@ -719,10 +719,11 @@ opening Host. The [BDD scenario](tools/testing/first-administrator.test.ts)
 requires the local PostgreSQL and Redis configuration in `apps/api/.env`.
 It stops if the database already contains Subjects or Identities.
 
-The test starts the API on a local port, runs the actual administrator
-script twice with temporary credentials and verifies sign-in, the linked
-Identity, the personal profile and a single administrator grant.
-It removes the test account and checks that the database has no users again.
+The test exercises rollback and runs the command concurrently before starting
+the local API. It checks the Identity, profile and administrator grant, signs
+in through the SDK, changes the password and verifies that retries preserve
+the change and any later revocation. It cleans up the test account and its
+installation marker.
 
 ### Cross-module journeys
 

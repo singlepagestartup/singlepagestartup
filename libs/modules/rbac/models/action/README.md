@@ -42,6 +42,11 @@ The `operation` variant is reserved for backend services. The owning service def
 
 `findOperation` and `findOperations` return active operations and retired operations whose retention period is still open. `findOperations` can match payload keys or restrict results to active operations with `activeOnly`. `updateOperation` changes the payload while the operation is active. The owning service can set a finite expiry in the same write or use `retireOperation` to set the expiry independently. The scheduled Subject check deletes up to 500 expired Actions per run, including retired operations. It skips records locked by another writer. Links in `subjects-to-actions` cascade on deletion. Each operation owner must define when to assign a finite deadline, including how to handle abandoned requests. OAuth requires a valid future expiry at the time of the atomic claim.
 
+The Subject installation command reserves one permanent `first-administrator`
+operation per database. It records only the operation type. It has no Subject
+link or expiry and stays in the database even after account deletion. Exclude
+this marker from portable seed data and preserve it in backups.
+
 ## Variants
 
 - `default`: placeholder action view.

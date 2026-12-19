@@ -1,23 +1,60 @@
 /**
  * BDD Scenario: Create the first administrator on a fresh SPS installation.
- * Given: migrations and seed have run, with no Subjects, Identities or administrators.
- * When: the operator runs create_rbac_subject.sh twice without a terminal, Host or SES.
- * Then: the same password signs in to one Subject with one login, profile and admin grant.
+ * Given: migrations and seed have run, with no Subjects, Identities or installation marker.
+ * When: the operator runs create_rbac_subject.sh before starting the API, then signs in and changes the password.
+ * Then: one administrator exists, and later invocations preserve the owner's credentials and revocations.
  */
 import { expect, test } from "bun:test";
+import bcrypt from "bcrypt";
 import { randomUUID } from "node:crypto";
 import {
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { and, eq, isNull, sql } from "drizzle-orm";
 
-const registration =
-  "/api/rbac/subjects/authentication/email-and-password/registration";
+interface ICredentials {
+  login: string;
+  password: string;
+}
+
+interface IOwnedAccount {
+  subjectId: string;
+  identityId: string;
+}
+
+type SubjectService = ReturnType<
+  typeof import("@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap").configureSubjectRecordAccess
+>;
+
+const connectionKeys = [
+  "DATABASE_HOST",
+  "DATABASE_PORT",
+  "DATABASE_NAME",
+  "POSTGRES_DATABASE",
+  "DATABASE_USERNAME",
+  "DATABASE_PASSWORD",
+  "DATABASE_NO_SSL",
+  "KV_PROVIDER",
+  "KV_HOST",
+  "KV_PORT",
+  "KV_USERNAME",
+  "KV_PASSWORD",
+  "KV_SSL",
+  "KV_COMMAND_TIMEOUT_MS",
+  "KV_CONNECT_TIMEOUT_MS",
+  "KV_MAX_RETRIES_PER_REQUEST",
+  "KV_ENABLE_OFFLINE_QUEUE",
+  "KV_ENABLE_AUTO_PIPELINING",
+];
 
 function by(column: string, value: string) {
   return {
@@ -25,65 +62,91 @@ function by(column: string, value: string) {
   };
 }
 
-function localApi(requests: string[]) {
-  return Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    async fetch(request, listener) {
-      const path = new URL(request.url).pathname;
-      if (path.startsWith(registration)) {
-        requests.push(path);
-      }
-      const { app } = await import("../../apps/api/app");
-      return app.fetch(request, { server: listener });
-    },
+function dotenvValue(value: string) {
+  // Use a literal dotenv delimiter, so the shell cannot interpret the password.
+  const delimiter = ["'", '"', "`"].find(
+    (candidate) => !value.includes(candidate),
+  );
+  if (!delimiter || /[\r\n]/.test(value)) {
+    throw new Error(
+      "The test environment contains an unsupported dotenv value",
+    );
+  }
+  return `${delimiter}${value}${delimiter}`;
+}
+
+async function runBootstrap(directory: string, credentials: ICredentials) {
+  const invocation = join(directory, randomUUID());
+  const apiDir = join(invocation, "apps/api");
+  const script = "apps/api/create_rbac_subject.sh";
+  const envFile = join(apiDir, ".env");
+  const connection = connectionKeys.flatMap((name) => {
+    const value = process.env[name];
+    return value === undefined ? [] : [`${name}=${dotenvValue(value)}`];
+  });
+  const contents =
+    [
+      ...connection,
+      `RBAC_SUBJECT_IDENTITY_EMAIL=${credentials.login}`,
+      `RBAC_SUBJECT_IDENTITY_PASSWORD=${credentials.password}`,
+    ].join("\n") + "\n";
+
+  mkdirSync(apiDir, { recursive: true });
+  symlinkSync(resolve(script), join(invocation, script));
+  writeFileSync(envFile, contents, { mode: 0o600 });
+  const child = Bun.spawn(["./" + script], {
+    cwd: invocation,
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+    // The command must get its configuration from this file, not the owner's env.
+    env: { PATH: process.env.PATH },
+  });
+  const [status, stdout, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  const output = stdout + stderr;
+  const privateValues = [
+    credentials.login,
+    credentials.password,
+    process.env.DATABASE_PASSWORD,
+    process.env.KV_PASSWORD,
+  ];
+  if (
+    privateValues.some((value) => value && output.includes(value)) ||
+    /eyJ[\w-]+\.[\w-]+\.[\w-]+/.test(output)
+  ) {
+    throw new Error("Bootstrap output exposed a credential");
+  }
+  expect(readFileSync(envFile, "utf8") === contents).toBe(true);
+  expect(statSync(envFile).mode & 0o777).toBe(0o600);
+  return { status, stdout: stdout.trim(), stderr };
+}
+
+async function freePort(): Promise<number> {
+  const listener = createServer();
+  return new Promise((resolve, reject) => {
+    listener.once("error", reject);
+    listener.listen(0, "127.0.0.1", () => {
+      const address = listener.address();
+      listener.close((error) => {
+        if (error || !address || typeof address === "string") {
+          reject(
+            error ?? new Error("Could not reserve a port for the test API"),
+          );
+        } else {
+          resolve(address.port);
+        }
+      });
+    });
   });
 }
 
-// Only the CLI reads this temporary .env. The API uses the connected local database.
-function bootstrapCommand(directory: string, host: string, login: string) {
-  const apiDir = join(directory, "apps/api");
-  const script = "apps/api/create_rbac_subject.sh";
-
-  mkdirSync(apiDir, { recursive: true });
-  symlinkSync(resolve(script), join(directory, script));
-  symlinkSync(resolve("tools"), join(directory, "tools"));
-  return async function runCommand(secret: string, pass: string) {
-    writeFileSync(
-      join(apiDir, ".env"),
-      [
-        `API_SERVICE_URL=${host}`,
-        `RBAC_SECRET_KEY=${secret}`,
-        `RBAC_SUBJECT_IDENTITY_EMAIL=${login}`,
-        `RBAC_SUBJECT_IDENTITY_PASSWORD=${pass}`,
-      ].join("\n") + "\n",
-      { mode: 0o600 },
-    );
-    const child = Bun.spawn(["./" + script], {
-      cwd: directory,
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-      env: { PATH: process.env.PATH, CURL_MAX_TIME: "10" },
-    });
-    const [status, stdout, stderr] = await Promise.all([
-      child.exited,
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-    ]);
-    const output = stdout + stderr;
-    if (
-      [secret, pass].some((value) => output.includes(value)) ||
-      /eyJ[\w-]+\.[\w-]+\.[\w-]+/.test(output)
-    ) {
-      throw new Error("Bootstrap output exposed a credential");
-    }
-    return { status, stdout, stderr };
-  };
-}
-
 function configureLocalServices(host: string) {
-  // Configure the SDK and the actual API before either module loads its environment.
+  // Set the SDK origin before importing any application or repository module.
+  // There is no HTTP listener at this origin until the bootstrap has succeeded.
   const unavailable = "http://127.0.0.1:1";
   const overrides = {
     API_SERVICE_URL: host,
@@ -97,28 +160,31 @@ function configureLocalServices(host: string) {
   const previous = new Map<string, string | undefined>();
   for (const [key, value] of Object.entries(overrides)) {
     previous.set(key, process.env[key]);
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
+    if (value === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = value;
+    }
   }
   return () => {
     for (const [key, value] of previous) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
     }
   };
 }
 
-type SubjectService = ReturnType<
-  typeof import("@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap").configureSubjectRecordAccess
->;
-
 async function checkAccount(
   subjects: SubjectService,
   adminId: string,
-  login: string,
+  credentials: ICredentials,
 ) {
   const {
     identity,
+    role,
     subjectsToIdentities,
     subjectsToRoles,
     subjectsToSocialModuleProfiles,
@@ -130,20 +196,43 @@ async function checkAccount(
   const subjectId = users[0].id;
   const credential = logins[0];
   expect(credential).toMatchObject({
-    email: login,
+    email: credentials.login,
     provider: "email_and_password",
   });
-  const evidence = await identity.emailIdentityEvidence({
-    id: credential.id,
-  });
+  const evidence = await identity.emailIdentityEvidence({ id: credential.id });
   expect(evidence?.emailVerifiedAt).toBeInstanceOf(Date);
-  expect(evidence?.emailVerifiedAt).toEqual(credential.createdAt);
+  expect(evidence?.emailVerifiedAt?.toISOString()).toBe(
+    credential.createdAt.toISOString(),
+  );
+  const storedPassword = await identity.repository.findInboundCredential({
+    provider: "email_and_password",
+    field: "id",
+    value: credential.id,
+  });
+  if (!storedPassword?.password || !storedPassword.salt) {
+    throw new Error("Missing stored password hash or salt");
+  }
+  expect(storedPassword.password !== credentials.password).toBe(true);
+  expect(
+    await bcrypt.compare(credentials.password, storedPassword.password),
+  ).toBe(true);
+
   const links = await subjectsToIdentities.find({});
   expect(links).toHaveLength(1);
   expect(links[0]).toMatchObject({ subjectId, identityId: credential.id });
   const assigned = await subjectsToRoles.find(by("roleId", adminId));
   expect(assigned).toHaveLength(1);
   expect(assigned[0].subjectId).toBe(subjectId);
+  const roles = await subjectsToRoles.find(by("subjectId", subjectId));
+  const registrationRoles = await role.find(
+    by("availableOnRegistration", "true"),
+  );
+  for (const registrationRole of registrationRoles) {
+    expect(
+      roles.filter(({ roleId }) => roleId === registrationRole.id),
+    ).toHaveLength(1);
+  }
+
   const profiles = await subjectsToSocialModuleProfiles.find(
     by("subjectId", subjectId),
   );
@@ -153,55 +242,96 @@ async function checkAccount(
     id: profileId,
   });
   expect(profile?.slug).toBe("subject-" + subjectId);
+  expect(profiles[0].variant).toBe("default");
+  const ownerRoles = await role.find(
+    by("slug", `subject-${subjectId}-profiles-owner`),
+  );
+  expect(ownerRoles).toHaveLength(1);
+  expect(
+    roles.filter(({ roleId }) => roleId === ownerRoles[0].id),
+  ).toHaveLength(1);
+  const permissionGrants = await role.module.rolesToPermissions.find(
+    by("roleId", ownerRoles[0].id),
+  );
+  const permissions = await role.module.permission.find(
+    by(
+      "path",
+      `/api/rbac/subjects/${subjectId}/social-module/profiles/${profileId}`,
+    ),
+  );
+  expect(
+    permissions.some(
+      (permission) =>
+        permission.method === "PATCH" &&
+        permissionGrants.some(
+          ({ permissionId }) => permissionId === permission.id,
+        ),
+    ),
+  ).toBe(true);
 
   return {
     subjectId,
     identityId: credential.id,
     createdAt: credential.createdAt,
+    emailVerifiedAt: evidence?.emailVerifiedAt,
     linkId: links[0].id,
     profileId,
     grantId: assigned[0].id,
+    roleLinkIds: roles.map(({ id }) => id).sort(),
+    permissionIds: permissionGrants
+      .map(({ permissionId }) => permissionId)
+      .sort(),
   };
 }
 
-async function checkSignIn(
+async function signIn(
   host: string,
   subjectId: string,
-  login: string,
-  password: string,
+  credentials: ICredentials,
 ) {
   const { api: rbacModuleSubjectApi } =
     await import("@sps/rbac/models/subject/sdk/server");
   const { jwt } =
     await rbacModuleSubjectApi.authenticationEmailAndPasswordAuthentication({
       host,
-      data: { login, password },
+      data: credentials,
     });
   const me = await rbacModuleSubjectApi.authenticationMe({
     host,
     options: { headers: { Authorization: "Bearer " + jwt } },
   });
   expect(me).toMatchObject({ id: subjectId, authenticated: true });
+  return jwt;
 }
 
-async function cleanBootstrapAccount(subjects: SubjectService, login: string) {
-  const { cleanAccount } = await import("./browser-cleanup");
+async function knownAccounts(
+  subjects: SubjectService,
+  emails: string[],
+): Promise<IOwnedAccount[]> {
   const { identity, subjectsToIdentities } = subjects.module;
-  for (const row of await identity.find(by("email", login))) {
-    const links = await subjectsToIdentities.find(by("identityId", row.id));
-    for (const link of links) {
-      await cleanAccount(subjects, {
-        id: link.subjectId,
-        identityId: row.id,
-      });
-    }
-    if (!links.length) {
-      await identity.delete({ id: row.id });
+  const accounts: IOwnedAccount[] = [];
+  for (const email of emails) {
+    for (const row of await identity.find(by("email", email))) {
+      const links = await subjectsToIdentities.find(by("identityId", row.id));
+      if (row.provider !== "email_and_password" || links.length !== 1) {
+        throw new Error(
+          "Cannot establish the owner of the test Identity for cleanup",
+        );
+      }
+      accounts.push({ subjectId: links[0].subjectId, identityId: row.id });
     }
   }
+  return accounts;
 }
 
-test("a fresh installation gets exactly one working administrator from the bootstrap command", async () => {
+function newCredentials(): ICredentials {
+  return {
+    login: `first-admin-${randomUUID()}@example.test`,
+    password: `Fixture-${randomUUID()}` + ' #$SPS_TEST=!"`',
+  };
+}
+
+test("the first administrator is created once and can sign in without restoring revoked access", async () => {
   const local = ["127.0.0.1", "localhost"];
   if (
     !local.includes(process.env.DATABASE_HOST ?? "") ||
@@ -214,79 +344,292 @@ test("a fresh installation gets exactly one working administrator from the boots
     );
   }
 
-  const requests: string[] = [];
-  const login = `first-admin-${randomUUID()}@example.test`;
-  const password = randomUUID();
-  const key = process.env.RBAC_SECRET_KEY;
+  const credentials = newCredentials();
+  const alternative = newCredentials();
+  const emails = [credentials.login, alternative.login];
+  const port = await freePort();
   const directory = mkdtempSync(join(tmpdir(), "sps-first-admin-"));
-  const server = localApi(requests);
-  const host = server.url.origin;
+  const host = `http://127.0.0.1:${port}`;
   const restore = configureLocalServices(host);
+  let server: Bun.Server<undefined> | undefined;
+  let stop: (() => void) | undefined;
+  let closeDatabase: (() => Promise<void>) | undefined;
   try {
-    const run = bootstrapCommand(directory, host, login);
-    const { assertApplicationDatabaseRole, getDrizzle } =
-      await import("@sps/shared-backend-database-config");
+    const {
+      assertApplicationDatabaseRole,
+      getDrizzle,
+      getPostgresClient,
+      resetPostgresClient,
+    } = await import("@sps/shared-backend-database-config");
+    const client = getPostgresClient();
+    closeDatabase = async () => {
+      await client.end({ timeout: 1 });
+      await resetPostgresClient();
+    };
     await assertApplicationDatabaseRole();
     const db = getDrizzle({});
     const { Table: Identity } =
       await import("@sps/rbac/models/identity/backend/repository/database");
     const { Table: Subject } =
       await import("@sps/rbac/models/subject/backend/repository/database");
-    if ((await db.$count(Subject)) || (await db.$count(Identity))) {
+    const { Table: Action } =
+      await import("@sps/rbac/models/action/backend/repository/database");
+    const { firstAdministratorOperationId, firstAdministratorOperationType } =
+      await import("@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/authentication/first-administrator");
+    if (
+      (await db.$count(Subject)) ||
+      (await db.$count(Identity)) ||
+      (await db.$count(Action, eq(Action.id, firstAdministratorOperationId)))
+    ) {
       throw new Error(
-        "Expected a newly seeded database without Subjects or Identities. No account was changed.",
+        "Expected a newly seeded database without accounts or an installation marker. No account was changed.",
       );
     }
 
-    const { consistencyMiddleware } = await import("../../apps/api/app");
-    const { createAppAssembly, withConsistencyTransaction } =
-      await import("@sps/shared-backend-api");
+    const {
+      consistencyContext,
+      createAppAssembly,
+      withConsistencyTransaction,
+    } = await import("@sps/shared-backend-api");
     const { configureSubjectRecordAccess } =
       await import("@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap");
+    const { cleanAccount } = await import("./browser-cleanup");
     const subjects = configureSubjectRecordAccess(createAppAssembly());
     const { role, subjectsToRoles, action } = subjects.module;
     const admins = await role.find(by("slug", "admin"));
     expect(admins).toHaveLength(1);
     const grants = () => subjectsToRoles.find(by("roleId", admins[0].id));
     expect(await grants()).toHaveLength(0);
-
+    const marker = () =>
+      action.findOperation({
+        id: firstAdministratorOperationId,
+        type: firstAdministratorOperationType,
+      });
+    const markers = () =>
+      action.findOperations({ type: firstAdministratorOperationType });
+    expect(await markers()).toHaveLength(0);
     const challenges = () =>
       action.find(by("payload->>type", "password-registration-code"));
-    const before = (await challenges()).map(({ id }) => id);
-    const stop = await consistencyMiddleware.start();
+    const before = (await challenges()).map(({ id }) => id).sort();
+    let ownedMarker = false;
+    const ownedAccounts: IOwnedAccount[] = [];
     try {
-      expect((await run(randomUUID(), password)).status).not.toBe(0);
+      for (const invalid of [
+        { ...credentials, password: "" },
+        { ...credentials, login: "" },
+        { ...credentials, login: "admin@example.com" },
+      ]) {
+        const rejected = await runBootstrap(directory, invalid);
+        expect(rejected.status).not.toBe(0);
+      }
       expect(await db.$count(Subject)).toBe(0);
       expect(await db.$count(Identity)).toBe(0);
+      expect(await marker()).toBeUndefined();
 
-      const first = await run(key, password);
-      expect(first.status, first.stderr).toBe(0);
-      const account = await checkAccount(subjects, admins[0].id, login);
-      const message = `OK: ${login} has admin role on subject ${account.subjectId}`;
-      expect(first.stdout).toContain(message);
-      await checkSignIn(host, account.subjectId, login, password);
+      const { checkInstallationRollback } =
+        await import("./first-administrator-rollback");
+      await checkInstallationRollback(subjects, {
+        email: credentials.login,
+        password: credentials.password,
+      });
 
-      expect((await run(key, randomUUID())).status).not.toBe(0);
-      const second = await run(key, password);
-      expect(second.status, second.stderr).toBe(0);
-      expect(second.stdout).toContain(message);
-      expect(await checkAccount(subjects, admins[0].id, login)).toEqual(
+      // The independent CLI processes contend both for the same address and for a different one.
+      const candidates = [credentials, credentials, alternative];
+      const attempts = await Promise.allSettled(
+        candidates.map((candidate) => runBootstrap(directory, candidate)),
+      );
+      const results = attempts.map((attempt) => {
+        if (attempt.status === "rejected") {
+          throw attempt.reason;
+        }
+        return attempt.value;
+      });
+      for (const result of results) {
+        expect(result.status, result.stderr).toBe(0);
+      }
+      expect(results.map(({ stdout }) => stdout).sort()).toEqual([
+        "already-initialized",
+        "already-initialized",
+        "created",
+      ]);
+      const owner =
+        candidates[results.findIndex(({ stdout }) => stdout === "created")];
+      const other =
+        owner.login === credentials.login ? alternative : credentials;
+      const account = await checkAccount(subjects, admins[0].id, owner);
+      ownedAccounts.push(account);
+      const initialMarker = await marker();
+      expect(initialMarker).toMatchObject({
+        id: firstAdministratorOperationId,
+        variant: "operation",
+        expiresAt: null,
+        payload: { type: firstAdministratorOperationType },
+      });
+      expect(initialMarker?.payload).toEqual({
+        type: firstAdministratorOperationType,
+      });
+      ownedMarker = true;
+      expect(await markers()).toHaveLength(1);
+      expect((await challenges()).map(({ id }) => id).sort()).toEqual(before);
+
+      // Only now start the real HTTP app and verify the owner can use it.
+      const { app, consistencyMiddleware } = await import("../../apps/api/app");
+      stop = await consistencyMiddleware.start();
+      server = Bun.serve({
+        hostname: "127.0.0.1",
+        port,
+        fetch: (request, listener) => app.fetch(request, { server: listener }),
+      });
+      const jwt = await signIn(host, account.subjectId, owner);
+      const { api: rbacModuleRoleApi } =
+        await import("@sps/rbac/models/role/sdk/server");
+      expect(
+        await rbacModuleRoleApi.findById({
+          id: admins[0].id,
+          options: { headers: { Authorization: "Bearer " + jwt } },
+        }),
+      ).toMatchObject({ id: admins[0].id, slug: "admin" });
+
+      const { api: rbacModuleSubjectApi } =
+        await import("@sps/rbac/models/subject/sdk/server");
+      const changed = { ...owner, password: randomUUID() };
+      await rbacModuleSubjectApi.identityUpdate({
+        host,
+        id: account.subjectId,
+        identityId: account.identityId,
+        options: { headers: { Authorization: "Bearer " + jwt } },
+        data: { password: owner.password, newPassword: changed.password },
+      });
+      for (const candidate of [owner, changed, other]) {
+        const repeat = await runBootstrap(directory, candidate);
+        expect(repeat.status, repeat.stderr).toBe(0);
+        expect(repeat.stdout).toBe("already-initialized");
+      }
+      await expect(
+        rbacModuleSubjectApi.authenticationEmailAndPasswordAuthentication({
+          host,
+          data: owner,
+        }),
+      ).rejects.toThrow();
+      await signIn(host, account.subjectId, changed);
+      expect(await checkAccount(subjects, admins[0].id, changed)).toEqual(
         account,
       );
-      expect(requests).toEqual([registration]);
-      expect((await challenges()).map(({ id }) => id)).toEqual(before);
-    } finally {
-      stop();
+      expect(await marker()).toEqual(initialMarker);
+
+      await subjectsToRoles.delete({ id: account.grantId });
+      const afterRevocation = await runBootstrap(directory, owner);
+      expect(afterRevocation.status, afterRevocation.stderr).toBe(0);
+      expect(afterRevocation.stdout).toBe("already-initialized");
+      expect(await grants()).toHaveLength(0);
+      const revokedJwt = await signIn(host, account.subjectId, changed);
+      await expect(
+        rbacModuleRoleApi.findById({
+          id: admins[0].id,
+          options: { headers: { Authorization: "Bearer " + revokedJwt } },
+        }),
+      ).rejects.toThrow();
+      expect(await marker()).toEqual(initialMarker);
+
       await withConsistencyTransaction(db, () =>
-        cleanBootstrapAccount(subjects, login),
+        cleanAccount(subjects, {
+          id: account.subjectId,
+          identityId: account.identityId,
+        }),
       );
+      const afterDeletion = await runBootstrap(directory, other);
+      expect(afterDeletion.status, afterDeletion.stderr).toBe(0);
+      expect(afterDeletion.stdout).toBe("already-initialized");
       expect(await db.$count(Subject)).toBe(0);
       expect(await db.$count(Identity)).toBe(0);
       expect(await grants()).toHaveLength(0);
+      expect(await marker()).toEqual(initialMarker);
+      expect((await challenges()).map(({ id }) => id).sort()).toEqual(before);
+      for (const permissionId of account.permissionIds) {
+        expect(
+          await role.module.permission.findById({ id: permissionId }),
+        ).toBeFalsy();
+      }
+    } finally {
+      // Stop serving requests before removing the exact synthetic account and marker.
+      await server?.stop(true);
+      server = undefined;
+      stop?.();
+      stop = undefined;
+      const observed = await knownAccounts(subjects, emails);
+      const accounts = new Map(
+        [...observed, ...ownedAccounts].map((account) => [
+          account.identityId,
+          account,
+        ]),
+      );
+      const installations = await marker();
+      if (installations && !ownedMarker && !observed.length) {
+        throw new Error(
+          "Cannot establish ownership of an unexpected installation marker for cleanup",
+        );
+      }
+      await withConsistencyTransaction(db, async () => {
+        for (const account of accounts.values()) {
+          await cleanAccount(subjects, {
+            id: account.subjectId,
+            identityId: account.identityId,
+          });
+        }
+        if (installations) {
+          const transaction = consistencyContext.getStore()?.database;
+          if (!transaction) {
+            throw new Error("Marker cleanup requires a transaction");
+          }
+          const removed = await transaction
+            .delete(Action)
+            .where(
+              and(
+                eq(Action.id, firstAdministratorOperationId),
+                eq(Action.variant, "operation"),
+                isNull(Action.expiresAt),
+                sql`${Action.payload} = ${JSON.stringify({ type: firstAdministratorOperationType })}::jsonb`,
+              ),
+            )
+            .returning({ id: Action.id });
+          expect(removed).toEqual([{ id: firstAdministratorOperationId }]);
+        }
+      });
+      for (const account of accounts.values()) {
+        expect(await subjects.findById({ id: account.subjectId })).toBeFalsy();
+        expect(
+          await subjects.module.identity.findById({ id: account.identityId }),
+        ).toBeFalsy();
+        expect(
+          await subjects.modules.social.profile.find(
+            by("slug", `subject-${account.subjectId}`),
+          ),
+        ).toHaveLength(0);
+        expect(
+          await role.find(by("slug", `subject-${account.subjectId}`)),
+        ).toHaveLength(0);
+        expect(
+          await role.find(
+            by("slug", `subject-${account.subjectId}-profiles-owner`),
+          ),
+        ).toHaveLength(0);
+      }
+      expect(await db.$count(Subject)).toBe(0);
+      expect(await db.$count(Identity)).toBe(0);
+      expect(await grants()).toHaveLength(0);
+      expect(
+        await db.$count(Action, eq(Action.id, firstAdministratorOperationId)),
+      ).toBe(0);
+      expect(await markers()).toHaveLength(0);
     }
   } finally {
-    restore();
-    await server.stop(true);
-    rmSync(directory, { recursive: true, force: true });
+    await server?.stop(true);
+    stop?.();
+    try {
+      await closeDatabase?.();
+    } finally {
+      restore();
+      rmSync(directory, { recursive: true, force: true });
+    }
   }
-}, 90000);
+}, 120000);
