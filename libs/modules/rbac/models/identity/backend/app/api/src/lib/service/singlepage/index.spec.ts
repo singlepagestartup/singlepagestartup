@@ -301,39 +301,47 @@ describe("Given: a request to create a password Identity", () => {
     );
   });
 
-  it("creates a normalized password Identity with a hash and proof through the verified operation", async () => {
-    const insertIdentityWithEmailEvidence = jest.fn().mockResolvedValue({
-      id: "credential",
-      email: "owner@example.com",
-      provider: "email_and_password",
-    });
-    const service = new Service({
-      insertIdentityWithEmailEvidence,
-      insertSchema,
-    } as any);
-    const password = "correct horse battery";
-    const prepared = await service.preparePasswordRegistration({ password });
-    const identity = await service.createVerifiedPasswordIdentity({
-      email: " Owner@Example.COM ",
-      ...prepared,
-    });
-
-    expect(insertIdentityWithEmailEvidence).toHaveBeenCalledWith(
-      expect.objectContaining({
-        provider: "email_and_password",
+  it.each([false, true])(
+    "stores a hashed password and email evidence (operator approval: %s)",
+    async (emailVerifiedByOperator) => {
+      const insertIdentityWithEmailEvidence = jest.fn().mockResolvedValue({
+        id: "credential",
         email: "owner@example.com",
-        password: prepared.passwordHash,
-        salt: prepared.salt,
-        emailVerifiedAt: expect.any(Date),
-      }),
-    );
-    expect(await bcrypt.compare(password, prepared.passwordHash)).toBe(true);
-    expect(identity).toEqual({
-      id: "credential",
-      email: "owner@example.com",
-      provider: "email_and_password",
-    });
-  });
+        provider: "email_and_password",
+      });
+      const service = new Service({
+        insertIdentityWithEmailEvidence,
+        insertSchema,
+      } as any);
+      const password = "correct horse battery";
+      const prepared = await service.preparePasswordRegistration({ password });
+      const identity = await service.createVerifiedPasswordIdentity({
+        email: " Owner@Example.COM ",
+        emailVerifiedByOperator,
+        ...prepared,
+      });
+
+      expect(insertIdentityWithEmailEvidence).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provider: "email_and_password",
+          email: "owner@example.com",
+          password: prepared.passwordHash,
+          salt: prepared.salt,
+          emailVerifiedAt: expect.any(Date),
+        }),
+      );
+      const [inserted] = insertIdentityWithEmailEvidence.mock.calls[0];
+      expect(inserted.createdAt).toEqual(
+        emailVerifiedByOperator ? inserted.emailVerifiedAt : undefined,
+      );
+      expect(await bcrypt.compare(password, prepared.passwordHash)).toBe(true);
+      expect(identity).toEqual({
+        id: "credential",
+        email: "owner@example.com",
+        provider: "email_and_password",
+      });
+    },
+  );
 });
 
 describe("email ownership evidence", () => {

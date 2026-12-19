@@ -429,6 +429,16 @@ allows a measured clock difference.
 
 ### Password registration and existing installations
 
+For [administrator setup](../../../../../apps/api/README.md#creating-an-administrator),
+an operator can send just `login` and `password` to
+`POST /api/rbac/subjects/authentication/email-and-password/registration`
+with the private `X-RBAC-SECRET-KEY` and no user session. The API verifies
+the key, records the operator's confirmation at Identity creation and creates
+the personal profile. Registration grants only the configured registration
+roles. The script verifies sign-in before assigning `admin` separately.
+
+For regular sign-up and adding a password, use the two requests below.
+
 1. Use `authenticationEmailAndPasswordRegistrationCode` with `data.login` and
    optional `data.roles` (an array of objects with a `slug`). The API returns
    HTTP 202 with `data.challengeId`, `expiresInSeconds` and `retryAfterSeconds`

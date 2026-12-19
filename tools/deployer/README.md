@@ -569,9 +569,10 @@ On a developer checkout whose data is disposable: stop the `apps/db` and
 `apps/redis` stacks, move aside `apps/api/.env`, `apps/db/.env`,
 `apps/redis/.env`, `apps/mcp/.env` and `apps/telegram/.env`, remove
 `apps/db/db_data` and `apps/redis/redis_data`, then run `./up.sh`,
-`npx nx run api:db:seed`. Set a reachable administrator email in `apps/api/.env`,
-configure email delivery and run `./apps/api/create_rbac_subject.sh` in a
-terminal to enter the registration code. Copy the administrator password from
+`npx nx run api:db:seed`. Set an administrator email you control in `apps/api/.env`,
+start the API and run `./apps/api/create_rbac_subject.sh` from the repository
+root. The operator key confirms the address without sending a code.
+Copy the administrator password from
 `apps/api/.env` into `.agents/.env` as
 `API_RBAC_SUBJECT_IDENTITY_PASSWORD` if browser tests are run. Keep the data
 instead by rotating value by value, as below.
@@ -1395,10 +1396,11 @@ Keep any working Startup overrides. For retired base variants, update the
 existing records through their owning SDKs and export the changes with the
 standard dump.
 
-From a terminal, create a staging administrator with an address you can read
-and rerun the script using the same account. Verify that both runs resolve to
-the same Subject with one administrator role link. Use a previously registered
-account when automating this step. [Creating an administrator](../../apps/api/README.md#creating-an-administrator)
+Deploy the updated API before running the [administrator script](../../apps/api/README.md#creating-an-administrator).
+An older API requires a code even for the operator. Run the script twice
+without terminal input using a staging address you control. Both runs must
+resolve to the same Subject with one administrator role link. This step
+needs neither Host nor SES. Keep the delivery checks above for public sign-up.
 
 If the rollout needs a rollback, pause new registrations and linking. Keep the
 database migration and existing Identity links in place. Roll back to an API

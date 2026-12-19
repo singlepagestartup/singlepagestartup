@@ -554,6 +554,7 @@ If no specific pattern is matched, the error will be classified as a generic Int
 - Node.js 24.15 or later in the 24.x line, with npm 11 or 12
 - Bun 1.4.4
 - Docker and Docker Compose
+- Bash, curl and jq for administrator setup
 
 ### 1. Installing Dependencies
 
@@ -570,39 +571,54 @@ them and regenerate the root lockfile with npm. Hono is pinned to the same
 version in the root, API, Host, OpenAPI and Telegram manifests; the root lockfile
 selects the version used by the running services.
 
-### 2. Creating envs and starting Required Services
-
-Creating envs in all services and running them
+### 2. Start PostgreSQL and Redis and run migrations
 
 ```bash
 ./up.sh
 ```
 
-### 3. Migrating database
+`up.sh` creates the environment files and runs the migrations.
 
-```bash
-./migrate.sh
-```
+### 3. Load the initial data
 
-### 3\*. Seeding base data
-
-If you want to run SinglePageStartup with precreated data, run seeding
+On a new database, load the roles and permissions before creating the first
+administrator. The seed does not create user accounts.
 
 ```bash
 npx nx run api:db:seed
 ```
 
-### 4. Running the API Project
+### 4. Start the API
+
+Set `RBAC_SUBJECT_IDENTITY_EMAIL` in `apps/api/.env` to an address you control
+for password recovery. Keep `RBAC_SUBJECT_IDENTITY_PASSWORD` and
+`RBAC_SECRET_KEY` private.
 
 ```bash
 npm run api:dev
 ```
 
-### 5. Running the Host Project
+### 5. Create the first administrator
+
+Leave the API running. In another terminal at the repository root, run
+
+```bash
+./apps/api/create_rbac_subject.sh
+```
+
+The [script](apps/api/README.md#creating-an-administrator) uses the operator
+key to confirm the address. It checks sign-in and the assigned role before
+printing `OK: <email> has admin role on subject <id>`. Running it again
+with the same credentials reuses the account. Host and SES can remain off.
+
+### 6. Start Host
 
 ```bash
 npm run host:dev
 ```
+
+Sign in at `/{language}/rbac/subject/authentication/email-and-password`
+with the configured email and password. Replace `{language}` with your locale.
 
 ### Testing Framework agent services locally
 
@@ -694,6 +710,19 @@ that a record is private.
 Identify the cases already covered, the ones to add and any gaps that need
 a decision. This proposal does not add an approval step. Run requested
 scenarios and report the results, including any that could not run.
+
+### First administrator on a fresh installation
+
+After `./up.sh` and `npx nx run api:db:seed`, run
+`npm run test:framework:first-admin` **before** creating any accounts or
+opening Host. The [BDD scenario](tools/testing/first-administrator.test.ts)
+requires the local PostgreSQL and Redis configuration in `apps/api/.env`.
+It stops if the database already contains Subjects or Identities.
+
+The test starts the API on a local port, runs the actual administrator
+script twice with temporary credentials and verifies sign-in, the linked
+Identity, the personal profile and a single administrator grant.
+It removes the test account and checks that the database has no users again.
 
 ### Cross-module journeys
 

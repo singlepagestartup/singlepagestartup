@@ -180,6 +180,42 @@ it("cannot use the legacy call to create an unverified password", async () => {
   expect(mockIdentity).not.toHaveBeenCalled();
   expect(mockSubjectCreate).not.toHaveBeenCalled();
 });
+
+it("links an operator-confirmed password to a new account without consuming a code", async () => {
+  await registration().execute({
+    type: "registration",
+    emailVerifiedByOperator: true,
+    roles: [],
+    data: { login: " Operator@Example.com ", password: "test-password" },
+  });
+  expect(mockVerify).not.toHaveBeenCalled();
+  expect(mockIdentity).toHaveBeenCalledWith({
+    email: "operator@example.com",
+    emailVerifiedByOperator: true,
+  });
+  expect(mockLinkCreate).toHaveBeenCalledWith({
+    data: { subjectId: "new-account", identityId: "identity" },
+  });
+});
+
+it("still checks a supplied challenge even with operator approval", async () => {
+  mockVerify.mockRejectedValueOnce(new Error("expired"));
+  await expect(
+    registration().execute({
+      type: "registration",
+      emailVerifiedByOperator: true,
+      roles: [],
+      data: {
+        login: "test@example.com",
+        password: "test-password",
+        challengeId: "challenge",
+        code: "123456",
+      },
+    }),
+  ).rejects.toThrow("expired");
+  expect(mockIdentity).not.toHaveBeenCalled();
+});
+
 it("leaves a visitor unchanged if code verification fails", async () => {
   mockVerify.mockRejectedValueOnce(new Error("expired"));
   await expect(

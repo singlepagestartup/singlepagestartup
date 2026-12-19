@@ -15,6 +15,7 @@ export interface ICodeRequest {
 }
 
 interface ICompletion extends ICodeRequest {
+  emailVerifiedByOperator?: boolean;
   data: ICodeRequest["data"] & {
     password: string;
     challengeId?: string;
@@ -74,11 +75,6 @@ export class Service {
 
   async register(props: ICompletion) {
     const { password, challengeId, code } = props.data;
-    if (!challengeId || !code) {
-      throw new Error(
-        "Validation error. Request and enter the email verification code",
-      );
-    }
     if (
       typeof password !== "string" ||
       password.length < 8 ||
@@ -93,10 +89,23 @@ export class Service {
       roles: props.roles,
       data: { login: props.data.login, purpose: props.data.purpose },
     });
-    await this.code.verify({
-      ...context,
-      data: { ...context.data, challengeId, code },
-    });
+    const emailVerifiedByOperator =
+      props.emailVerifiedByOperator === true &&
+      context.data.purpose === "registration" &&
+      context.subjectId === undefined &&
+      challengeId === undefined &&
+      code === undefined;
+    if (!emailVerifiedByOperator) {
+      if (!challengeId || !code) {
+        throw new Error(
+          "Validation error. Request and enter the email verification code",
+        );
+      }
+      await this.code.verify({
+        ...context,
+        data: { ...context.data, challengeId, code },
+      });
+    }
     const { subjectId, googleAccount, roles } = context;
     const email = context.data.login;
     const identity = this.service.module.identity;
@@ -146,6 +155,7 @@ export class Service {
       const created = await identity.createVerifiedPasswordIdentity({
         email,
         ...credentials,
+        emailVerifiedByOperator,
       });
       await this.accounts.link(subject.id, created.id);
       await this.accounts.grantRegistrationRoles(subject.id, roles);

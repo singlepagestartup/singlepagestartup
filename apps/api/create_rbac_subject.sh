@@ -228,39 +228,45 @@ load_admin_role() {
     echo "Admin Role ID: $ADMIN_ROLE_ID"
 }
 
+# Collections expose record IDs. Filter on the server and use the exact
+# detail route when we need fields from a matching record.
+find_records() {
+    local resource="$1" filters="$2"
+    secret_request "GET" "/api/rbac/$resource" --get \
+      --data-urlencode "filters%5Band%5D=$filters"
+    require_success "Fetching $resource"
+}
+
 load_identity() {
-    local email
+    local email filters candidates id
     email="$(jq -nr --arg email "$RBAC_SUBJECT_IDENTITY_EMAIL" '
       $email | gsub("^\\s+|\\s+$"; "") | ascii_downcase
     ')"
+    # Include older mixed-case addresses, but only accept an exact match.
+    filters="$(jq -nc --arg email "$email" '[
+      { column: "provider", method: "eq", value: "email_and_password" },
+      { column: "email", method: "ilike", value: $email }
+    ]')"
+    find_records "identities" "$filters"
+    candidates="$(jq -r '.data[].id' <<< "$RESPONSE_BODY")"
 
-    secret_request "GET" "/api/rbac/identities"
-    require_success "Fetching RBAC identities"
-
-    local identity_count
-    identity_count="$(printf "%s" "$RESPONSE_BODY" | jq -r --arg email "$email" '
-      [
-        .data[]?
-        | select((.email // "" | ascii_downcase) == $email)
-        | select((.provider // "") == "email_and_password")
-      ]
-      | length
-    ')"
-
-    if [ "$identity_count" -gt 1 ]; then
-        echo "Error: Multiple email_and_password identities found for $RBAC_SUBJECT_IDENTITY_EMAIL" >&2
-        echo "This is ambiguous; cleanup duplicate identities before continuing." >&2
-        exit 1
-    fi
-
-    IDENTITY_ID="$(printf "%s" "$RESPONSE_BODY" | jq -r --arg email "$email" '
-      first(
-        .data[]?
-        | select((.email // "" | ascii_downcase) == $email)
-        | select((.provider // "") == "email_and_password")
-        | .id
-      ) // empty
-    ')"
+    IDENTITY_ID=""
+    while IFS= read -r id; do
+        [ -n "$id" ] || continue
+        secret_request "GET" "/api/rbac/identities/$id"
+        require_success "Fetching Identity"
+        if ! jq -e --arg email "$email" '
+          .data.provider == "email_and_password" and
+          (.data.email // "" | ascii_downcase) == $email
+        ' <<< "$RESPONSE_BODY" >/dev/null; then
+            continue
+        fi
+        if [ -n "$IDENTITY_ID" ]; then
+            echo "Error: Multiple password identities found for $RBAC_SUBJECT_IDENTITY_EMAIL" >&2
+            exit 1
+        fi
+        IDENTITY_ID="$id"
+    done <<< "$candidates"
 }
 
 create_subject_for_identity() {
@@ -292,68 +298,32 @@ create_subject_for_identity() {
 }
 
 load_subject_for_identity() {
+    local filters link_id
     SUBJECT_ID=""
-
-    secret_request "GET" "/api/rbac/subjects-to-identities"
-    require_success "Fetching subjects-to-identities"
-
-    SUBJECT_ID="$(printf "%s" "$RESPONSE_BODY" | jq -r --arg identityId "$IDENTITY_ID" '
-      first(.data[]? | select(.identityId == $identityId) | .subjectId) // empty
-    ')"
+    filters="$(jq -nc --arg id "$IDENTITY_ID" '[
+      { column: "identityId", method: "eq", value: $id }
+    ]')"
+    find_records "subjects-to-identities" "$filters"
+    link_id="$(jq -r '
+      if (.data | length) > 1 then error("Multiple owners for this Identity")
+      else .data[0].id // empty end
+    ' <<< "$RESPONSE_BODY")"
+    if [ -n "$link_id" ]; then
+        secret_request "GET" "/api/rbac/subjects-to-identities/$link_id"
+        require_success "Fetching Identity owner"
+        SUBJECT_ID="$(jq -er --arg id "$IDENTITY_ID" '
+          .data | select(.identityId == $id) | .subjectId
+        ' <<< "$RESPONSE_BODY")"
+    fi
 }
 
-read_registration_code() (
-    tty_mode="$(stty -g)" || exit 1
-    trap 'stty "$tty_mode"' EXIT
-    trap 'exit 1' HUP INT TERM
-    stty -echo || exit 1
-
-    printf 'Enter the six-digit registration code from your mailbox: ' >&2
-    if ! IFS= read -r code; then
-        printf '\n' >&2
-        exit 1
-    fi
-    printf '\n' >&2
-    printf '%s' "$code"
-)
-
 register_identity() {
-    if [ ! -t 0 ]; then
-        echo "Error: Creating the first administrator requires a terminal and access to the configured mailbox." >&2
-        echo "For unattended runs, configure an account that has already completed registration." >&2
-        exit 1
-    fi
-
     local path="/api/rbac/subjects/authentication/email-and-password/registration"
-    local payload challenge_id code
-    payload="$(jq -nc --arg login "$RBAC_SUBJECT_IDENTITY_EMAIL" '{ login: $login }')"
-    request_with_form "POST" "$path/code" "$payload"
-    if [ "$HTTP_CODE" != "202" ]; then
-        echo "Error: Could not send the administrator registration code (HTTP $HTTP_CODE). Check registration permissions and email delivery." >&2
-        exit 1
-    fi
-
-    if ! challenge_id="$(jq -er '.data.challengeId | strings | select(length > 0)' <<< "$RESPONSE_BODY")"; then
-        echo "Error: The registration code request returned no challenge ID." >&2
-        exit 1
-    fi
-
-    if ! code="$(read_registration_code)"; then
-        echo "Error: No registration code was entered." >&2
-        exit 1
-    fi
-    if [[ ! "$code" =~ ^[0-9]{6}$ ]]; then
-        echo "Error: The registration code must contain six digits." >&2
-        exit 1
-    fi
-
-    payload="$(printf '%s\0%s' "$RBAC_SUBJECT_IDENTITY_PASSWORD" "$code" | jq -Rsc \
-      --arg login "$RBAC_SUBJECT_IDENTITY_EMAIL" \
-      --arg challengeId "$challenge_id" '
-        split("\u0000") | { login: $login, challengeId: $challengeId, password: .[0], code: .[1] }
-      ')"
-    unset code
-    request_with_form "POST" "$path" "$payload"
+    local payload
+    payload="$(auth_payload)"
+    request_with_form "POST" "$path" "$payload" \
+      -H "X-RBAC-SECRET-KEY: $RBAC_SECRET_KEY" \
+      -H "Cache-Control: no-store"
     unset payload
 
     if [ "$HTTP_CODE" = "201" ]; then
@@ -419,20 +389,21 @@ ensure_identity_and_subject() {
     exit 1
 }
 
+load_admin_grant() {
+    local filters
+    filters="$(jq -nc --arg subject "$SUBJECT_ID" --arg role "$ADMIN_ROLE_ID" '[
+      { column: "subjectId", method: "eq", value: $subject },
+      { column: "roleId", method: "eq", value: $role }
+    ]')"
+    find_records "subjects-to-roles" "$filters"
+    ADMIN_GRANT_ID="$(jq -r '.data[0].id // empty' <<< "$RESPONSE_BODY")"
+}
+
 ensure_admin_role_for_subject() {
     echo "Ensuring admin role for subject: $SUBJECT_ID"
 
-    secret_request "GET" "/api/rbac/subjects-to-roles"
-    require_success "Fetching subjects-to-roles"
-
-    local admin_relation_id
-    admin_relation_id="$(printf "%s" "$RESPONSE_BODY" | jq -r \
-      --arg subjectId "$SUBJECT_ID" \
-      --arg adminRoleId "$ADMIN_ROLE_ID" '
-      first(.data[]? | select(.subjectId == $subjectId and .roleId == $adminRoleId) | .id) // empty
-    ')"
-
-    if [ -n "$admin_relation_id" ]; then
+    load_admin_grant
+    if [ -n "$ADMIN_GRANT_ID" ]; then
         echo "Admin role is already assigned."
         return 0
     fi
@@ -464,17 +435,8 @@ verify_final_state() {
         exit 1
     fi
 
-    secret_request "GET" "/api/rbac/subjects-to-roles"
-    require_success "Verifying subjects-to-roles"
-
-    local has_admin_role
-    has_admin_role="$(printf "%s" "$RESPONSE_BODY" | jq -r \
-      --arg subjectId "$SUBJECT_ID" \
-      --arg adminRoleId "$ADMIN_ROLE_ID" '
-      any(.data[]?; .subjectId == $subjectId and .roleId == $adminRoleId)
-    ')"
-
-    if [ "$has_admin_role" != "true" ]; then
+    load_admin_grant
+    if [ -z "$ADMIN_GRANT_ID" ]; then
         echo "Error: Final admin role verification failed for subject $SUBJECT_ID" >&2
         exit 1
     fi

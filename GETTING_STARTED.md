@@ -32,27 +32,39 @@ you want all three, because together they are the point.
 
 ## Install and run
 
-Node.js ^24, npm ^11, Bun ^1.2.3, Docker and Docker Compose are required.
+Use Node.js 24.15 or later in the 24.x line, npm 11 or 12, Bun 1.4.4,
+Docker and Docker Compose. The administrator script uses Bash, curl and jq.
 
 ```bash
 npm install
-```
-
-```bash
 ./up.sh
+npx nx run api:db:seed
 ```
 
 `up.sh` creates the environment files, starts Postgres and Redis in Docker and
-runs the database migrations. Add `npx nx run api:db:seed` if you want the
-example data.
+runs the migrations. On a new database the seed supplies the roles needed
+for sign-in. The administrator account still needs to be created.
+
+In `apps/api/.env`, set `RBAC_SUBJECT_IDENTITY_EMAIL` to an address you
+control for password recovery. Keep `RBAC_SUBJECT_IDENTITY_PASSWORD` and
+`RBAC_SECRET_KEY` private. Start the API and leave it running.
 
 ```bash
 npm run api:dev
 ```
 
+Once the API is ready, run these commands from the root in another terminal.
+The [administrator script](apps/api/README.md#creating-an-administrator)
+confirms the address using the operator key, without sending a message.
+It should print `OK: <email> has admin role on subject <id>` before you start Host.
+
 ```bash
+./apps/api/create_rbac_subject.sh
 npm run host:dev
 ```
+
+Sign in at `/{language}/rbac/subject/authentication/email-and-password`
+using your project’s language and the email and password from `apps/api/.env`.
 
 Only if you intend to use the AI workflows, run the agent setup separately:
 

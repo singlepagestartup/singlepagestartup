@@ -150,21 +150,22 @@ response.
 
 ## Creating an administrator
 
-Run `./apps/api/create_rbac_subject.sh`. It uses the API URL, operator key,
-email and password from `apps/api/.env`. For a new administrator, set
-`RBAC_SUBJECT_IDENTITY_EMAIL` to a mailbox you can access and configure Amazon SES
-delivery. Start Host at `NEXT_PUBLIC_HOST_SERVICE_URL` with the same private
-`RBAC_SECRET_KEY` as the API so it can render the registration email. Run the
-script in a terminal and enter the six digits when prompted. The terminal
-hides the input.
+On a new installation, run `./up.sh` and `npx nx run api:db:seed` from the
+repository root. Set `RBAC_SUBJECT_IDENTITY_EMAIL` in `apps/api/.env` to an
+address you control. Password recovery sends mail there. Keep
+`RBAC_SUBJECT_IDENTITY_PASSWORD` and `RBAC_SECRET_KEY` private.
 
-For unattended runs, configure an account that has already completed
-registration. This also applies when `SCENARIO_ENSURE_SUBJECT=1` runs the
-script from a scenario without a terminal. The script signs in using the
-configured password, checks that the signed-in Subject owns the Identity,
-then adds the `admin` role. It signs in again and verifies the role after the
-assignment. Running it again with the same account reuses the Subject and its
-existing role link.
+Start `npm run api:dev` and wait for the API at `API_SERVICE_URL` (default
+`http://localhost:4000`). Run `./apps/api/create_rbac_subject.sh` from the root
+with Bash, curl and jq installed. The operator key confirms the address when
+the API creates the password Identity. This works without Host, SES or an
+interactive terminal, including runs with `SCENARIO_ENSURE_SUBJECT=1`.
+
+The script signs in, checks that the Subject owns the Identity, then assigns
+`admin`. A second sign-in verifies the Subject and the script checks the role
+link. Success prints `OK: <email> has admin role on subject <id>`.
+Running it again reuses the account, profile and role link. An existing
+account needs its current password. The script preserves its verification date.
 
 The script makes up to three attempts for transient connection failures.
 It retries a write only when the connection failed before it could send the

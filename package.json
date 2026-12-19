@@ -34,6 +34,7 @@
     "test:integration:scoped": "NX_DAEMON=false NX_ISOLATE_PLUGINS=false nx run-many --target=jest:integration --projects=api,@sps/agent,@sps/analytic,@sps/billing,@sps/blog,@sps/broadcast,@sps/crm,@sps/ecommerce,@sps/file-storage,@sps/host,@sps/knowledge,@sps/notification,@sps/rbac,@sps/social,@sps/startup,@sps/website-builder --parallel=1",
     "test:browser:authentication": "bash tools/testing/browser.sh ./tools/testing/authentication/authentication.browser.spec.mjs",
     "test:scenario": "bash tools/testing/test-scenario.sh",
+    "test:framework:first-admin": "bun --env-file=apps/api/.env --tsconfig-override=tsconfig.base.json test ./tools/testing/first-administrator.test.ts",
     "test:scenario:issue": "bash tools/testing/test-scenario-issue.sh",
     "test:scenario:issue-152": "bash tools/testing/test-scenario-issue-152.sh",
     "test:scenario:issue-154": "bash tools/testing/test-scenario-issue-154.sh",

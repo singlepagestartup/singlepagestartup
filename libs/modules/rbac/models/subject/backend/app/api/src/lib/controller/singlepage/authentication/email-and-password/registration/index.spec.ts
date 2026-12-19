@@ -1,11 +1,12 @@
 /**
  * BDD Suite: Registration HTTP requests.
- * Given: a visitor or an owner session.
+ * Given: a visitor, an owner session or a server-verified operator.
  * When: the client requests or confirms a code.
  * Then: the server derives the principal from the session and returns only the intended result.
  */
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { RBAC_PRIVILEGED_CONTEXT_KEY } from "@sps/shared-utils";
 import { Handler } from ".";
 
 const registrationPath = "/authentication/email-and-password/registration";
@@ -22,7 +23,7 @@ const issued = {
 };
 const tokens = { jwt: "test-jwt", refresh: "test-refresh" };
 
-function createApp() {
+function createApp(operator = false) {
   const service = {
     me: jest.fn().mockResolvedValue({ id: "visitor" }),
     authenticationEmailAndPasswordRegistrationCode: jest
@@ -31,7 +32,15 @@ function createApp() {
     authenticationLoginAndPassowrd: jest.fn().mockResolvedValue(tokens),
   };
   const handler = new Handler(service as unknown as Handler["service"]);
-  const app = new Hono();
+  const app = new Hono<{
+    Variables: { [RBAC_PRIVILEGED_CONTEXT_KEY]: boolean };
+  }>();
+  if (operator) {
+    app.use("*", async (c, next) => {
+      c.set(RBAC_PRIVILEGED_CONTEXT_KEY, true);
+      await next();
+    });
+  }
   app.onError((error, c) => {
     if (error instanceof HTTPException) {
       return c.json({ error: error.message }, error.status);
@@ -44,7 +53,7 @@ function createApp() {
 }
 
 function post(
-  app: Hono,
+  app: ReturnType<typeof createApp>["app"],
   stage: "" | "/code",
   formData?: unknown,
   token?: string,
@@ -76,6 +85,7 @@ it("gets the visitor Subject from the verified session and ignores a body Subjec
   expect(service.authenticationLoginAndPassowrd).toHaveBeenCalledWith({
     type: "registration",
     subjectId: "visitor",
+    emailVerifiedByOperator: false,
     roles: [],
     data: { ...registration, purpose: "registration" },
   });
@@ -83,6 +93,47 @@ it("gets the visitor Subject from the verified session and ignores a body Subjec
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect(response.headers.get("set-cookie")).toBeNull();
   expect(await response.json()).toEqual({ data: tokens });
+});
+
+const credentials = {
+  login: registration.login,
+  password: registration.password,
+};
+
+it("accepts credentials alone only in a verified operator request", async () => {
+  const { app, service } = createApp(true);
+  const response = await post(app, "", credentials);
+  expect(response.status).toBe(201);
+  expect(service.authenticationLoginAndPassowrd).toHaveBeenCalledWith({
+    type: "registration",
+    data: { ...credentials, purpose: "registration" },
+    emailVerifiedByOperator: true,
+    roles: [],
+    subjectId: undefined,
+  });
+  expect(response.headers.get("cache-control")).toBe("no-store");
+});
+
+it.each([
+  { challengeId: registration.challengeId },
+  { code: registration.code },
+  { purpose: "add-password" },
+  { password: "short" },
+  { roles: [{ slug: "admin" }] },
+])(
+  "does not accept an invalid operator registration with %j",
+  async (extra) => {
+    const { app, service } = createApp(true);
+    const response = await post(app, "", { ...credentials, ...extra });
+    expect(response.status).toBe(400);
+    expect(service.authenticationLoginAndPassowrd).not.toHaveBeenCalled();
+  },
+);
+
+it("keeps the code requirement when an operator also passes a visitor session", async () => {
+  const { app } = createApp(true);
+  const response = await post(app, "", credentials, "visitor-access-token");
+  expect(response.status).toBe(400);
 });
 
 it("returns only code challenge metadata and normalizes the email address", async () => {
@@ -185,6 +236,14 @@ it.each([
   ["a missing body", undefined],
   ["malformed JSON", "{"],
   ["no proof", { login: registration.login, password: registration.password }],
+  [
+    "client-supplied operator approval",
+    {
+      ...credentials,
+      emailVerifiedByOperator: true,
+      emailVerifiedAt: "2026-01-01",
+    },
+  ],
   ["a malformed code", { ...registration, code: 31502 }],
   ["a short password", { ...registration, password: "short" }],
   [

@@ -230,19 +230,24 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   async createVerifiedPasswordIdentity(
-    props: { email: string } & IPreparedPassword,
+    props: {
+      email: string;
+      emailVerifiedByOperator?: boolean;
+    } & IPreparedPassword,
   ): Promise<IModel> {
     if (!isBcryptHash(props.passwordHash) || !isBcryptSalt(props.salt)) {
       throw new Error("Validation error. Invalid password credential data");
     }
+    const verifiedAt = new Date();
     return this.insertWithEmailEvidence(
       {
         provider: "email_and_password",
+        ...(props.emailVerifiedByOperator ? { createdAt: verifiedAt } : {}),
         email: props.email.trim().toLowerCase(),
         password: props.passwordHash,
         salt: props.salt,
       },
-      new Date(),
+      verifiedAt,
     );
   }
 

@@ -1,14 +1,14 @@
 /**
  * BDD Suite: Password registration and recovery after a profile failure.
- * Given: a visitor with a session.
- * When: the visitor confirms a new password account.
- * Then: the same Subject can sign in and recover its profile.
+ * Given: a visitor with a session or an operator creating an account.
+ * When: the address is confirmed by code or by a verified operator.
+ * Then: only the intended Subject can sign in and recover its profile.
  */
 import { randomUUID } from "node:crypto";
 import { createAppAssembly, ExceptionFilter } from "@sps/shared-backend-api";
 import { App } from "@sps/rbac/backend/app/api/src/lib/app";
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
-import { api } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import {
   getPostgresClient,
   resetPostgresClient,
@@ -16,7 +16,7 @@ import {
 import { KV_PROVIDER, prepareFormDataToSend } from "@sps/shared-utils";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { registerLocalAccount } from "../../test-utils/registration";
-import { getApiUrl } from "../issue-152/test-utils/env";
+import { getApiUrl, getRequiredEnv } from "../issue-152/test-utils/env";
 
 const host = getApiUrl();
 const assembly = createAppAssembly();
@@ -68,14 +68,66 @@ beforeAll(() => {
   }
 });
 
+it("accepts operator confirmation only with a valid key and grants no administrator rights on registration", async () => {
+  const data = {
+    login: "issue-387-" + randomUUID() + "@example.test",
+    password: randomUUID(),
+  };
+  const path =
+    host + "/api/rbac/subjects/authentication/email-and-password/registration";
+  const register = (key?: string) =>
+    fetch(path, {
+      method: "POST",
+      headers: key ? { "X-RBAC-SECRET-KEY": key } : {},
+      body: prepareFormDataToSend({ data }),
+    });
+  const key = getRequiredEnv("RBAC_SECRET_KEY");
+  try {
+    expect((await register()).status).toBe(400);
+    expect((await register(randomUUID())).status).toBe(400);
+    expect(await identity.emailIdentities({ email: data.login })).toHaveLength(
+      0,
+    );
+
+    const response = await register(key);
+    expect(response.status).toBe(201);
+    const { data: session } = await response.json();
+    const me = await rbacModuleSubjectApi.authenticationMe({
+      host,
+      options: { headers: { Authorization: "Bearer " + session.jwt } },
+    });
+    if (!me?.authenticated) {
+      throw new Error("Expected an authenticated account");
+    }
+    const [admin] = await role.find(by("slug", "admin"));
+    const grants = await subject.module.subjectsToRoles.find(
+      by("subjectId", me.id),
+    );
+    expect(grants.some((grant) => grant.roleId === admin.id)).toBe(false);
+    expect((await register(key)).status).toBe(409);
+    expect(await identity.emailIdentities({ email: data.login })).toHaveLength(
+      1,
+    );
+  } finally {
+    for (const row of await identity.find(by("email", data.login))) {
+      const links = await subject.module.subjectsToIdentities.find(
+        by("identityId", row.id),
+      );
+      for (const link of links) {
+        await cleanup(link.subjectId, data.login);
+      }
+    }
+  }
+});
+
 it("refuses a legacy registration before promoting the verified visitor once", async () => {
   const data = {
     login: "issue-280-" + randomUUID() + "@example.test",
     password: randomUUID() + "2x!",
   };
-  const { jwt } = await api.authenticationInit({ host });
+  const { jwt } = await rbacModuleSubjectApi.authenticationInit({ host });
   const me = (token: string) =>
-    api.authenticationMe({
+    rbacModuleSubjectApi.authenticationMe({
       host,
       options: { headers: { Authorization: "Bearer " + token } },
     });
@@ -106,10 +158,11 @@ it("refuses a legacy registration before promoting the verified visitor once", a
       guest: { id, jwt },
     });
     expect(await me(result.jwt)).toMatchObject({ id, authenticated: true });
-    const returning = await api.authenticationEmailAndPasswordAuthentication({
-      host,
-      data,
-    });
+    const returning =
+      await rbacModuleSubjectApi.authenticationEmailAndPasswordAuthentication({
+        host,
+        data,
+      });
     expect(await me(returning.jwt)).toMatchObject({ id, authenticated: true });
     const rows = await identity.emailIdentities({ email: data.login });
     expect(rows).toHaveLength(1);
@@ -155,12 +208,13 @@ it("recovers the same account on password sign-in when personal profile creation
     const profiles = () =>
       subject.modules.social.profile.find(by("slug", "subject-" + subjectId));
     expect(await profiles()).toHaveLength(0);
-    const { jwt } = await api.authenticationEmailAndPasswordAuthentication({
-      host,
-      data,
-    });
+    const { jwt } =
+      await rbacModuleSubjectApi.authenticationEmailAndPasswordAuthentication({
+        host,
+        data,
+      });
     expect(
-      await api.authenticationMe({
+      await rbacModuleSubjectApi.authenticationMe({
         host,
         options: { headers: { Authorization: "Bearer " + jwt } },
       }),
