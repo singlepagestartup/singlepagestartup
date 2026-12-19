@@ -3,46 +3,34 @@
 import { Form, Button } from "@sps/shared-ui-shadcn";
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
-import { api } from "@sps/ecommerce/models/order/sdk/server";
+import { api } from "@sps/ecommerce/models/order/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
 
 const formSchema = z.object({});
 
 export function Component(props: IComponentPropsExtended) {
   const router = useRouter();
-  // const createEntity = api.create();
+  const createOrder = api.create();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {},
   });
 
-  async function onSubmit(data: z.infer<typeof formSchema>) {
-    api
-      .create({
-        data,
-      })
-      .then((res) => {
-        if (typeof props.successCallback === "function") {
-          props.successCallback(res);
-        }
-
-        router.refresh();
-      });
-    // createEntity.mutate({
-    //   data,
-    // });
+  function onSubmit(data: z.infer<typeof formSchema>) {
+    createOrder.mutate(
+      { data },
+      {
+        onSuccess(order) {
+          props.successCallback?.(order);
+          router.refresh();
+        },
+      },
+    );
   }
-
-  // useEffect(() => {
-  //   if (createEntity.isSuccess && typeof props.successCallback === "function") {
-  //     props.successCallback(createEntity.data);
-  //   }
-  // }, [createEntity.isSuccess]);
 
   return (
     <div
@@ -52,7 +40,11 @@ export function Component(props: IComponentPropsExtended) {
       className={cn("w-full flex flex-col", props.className)}
     >
       <Form {...form}>
-        <Button onClick={form.handleSubmit(onSubmit)} variant="primary">
+        <Button
+          onClick={form.handleSubmit(onSubmit)}
+          variant="primary"
+          disabled={createOrder.isPending}
+        >
           Add to cart
         </Button>
       </Form>

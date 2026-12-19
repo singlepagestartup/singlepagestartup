@@ -105,6 +105,7 @@ describe("Database", () => {
     const endpoint = pgTable("target", { id: uuid("id").primaryKey() });
     const Table = pgTable("records", {
       id: uuid("id").primaryKey(),
+      slug: text("slug"),
       orderIndex: integer("order_index"),
       leftId: uuid("left_id").references(() => endpoint.id),
       rightId: uuid("right_id").references(() => endpoint.id),
@@ -126,6 +127,7 @@ describe("Database", () => {
             Table,
             selectSchema: z.object({
               id: z.string(),
+              slug: z.string().optional(),
               leftId: z.string(),
               rightId: z.string(),
               title: z.string(),
@@ -150,6 +152,33 @@ describe("Database", () => {
         );
       return { repository, chain, queryParams, visibility };
     }
+
+    it("selects only bounded matching IDs under the required public record and model scopes", async () => {
+      const { repository, chain, queryParams, visibility } = setup("model");
+      Object.defineProperty(repository, "readScope", {
+        value: eq(Table.title, "scope"),
+      });
+      chain.execute.mockResolvedValueOnce([{ id: readable }]);
+      await expect(repository.publicSlugIds("example", 2)).resolves.toEqual([
+        readable,
+      ]);
+      expect(visibility).toHaveBeenCalledWith(undefined, route);
+      expect(chain.select).toHaveBeenCalledWith({ id: Table.id });
+      expect(queryParams()).toEqual([["scope", readable, "example"]]);
+      expect(chain.limit).toHaveBeenCalledWith(3);
+
+      chain.execute.mockResolvedValueOnce([{ id: readable }, { id: leftId }]);
+      await expect(repository.publicSlugIds("example", 1)).rejects.toThrow(
+        "route candidate limit",
+      );
+
+      chain.select.mockClear();
+      visibility.mockResolvedValueOnce(() => undefined);
+      await expect(repository.publicSlugIds("example", 2)).rejects.toThrow(
+        "Public record scope is unavailable",
+      );
+      expect(chain.select).not.toHaveBeenCalled();
+    });
 
     it("keeps the empty FK scope but skips detail grants only for tagged lists and counts", async () => {
       const { repository, visibility, queryParams } = setup();
@@ -676,6 +705,7 @@ describe("Database", () => {
         finishedAt: "2026-05-20T00:00:00.000Z",
       });
 
+      expect(insertedRows[0]).not.toHaveProperty("id");
       expect(insertedRows[0].finishedAt).toBeInstanceOf(Date);
       expect(result.finishedAt).toBeInstanceOf(Date);
     });

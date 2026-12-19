@@ -15,6 +15,7 @@ export interface IQueryProps<T> {
   host: string;
   route: string;
   cb?: (data: T[] | undefined) => void;
+  silent?: boolean;
   silentErrorStatuses?: readonly number[];
 }
 
@@ -65,6 +66,7 @@ export function query<T>(
       });
     } catch (error: any) {
       if (
+        props.silent ||
         error.status === 404 ||
         props.silentErrorStatuses?.includes(error.status)
       ) {

@@ -31,6 +31,10 @@ export class Middleware {
       const { requestId } = requestDiagnostics(c);
       c.req.raw.headers.set("x-request-id", requestId);
       await runWithRequestDiagnostics(c, next);
+      const deployment = process.env.NEXT_DEPLOYMENT_ID;
+      if (deployment && c.req.header("X-SPS-Deployment-Probe") === "1") {
+        c.header("X-SPS-Deployment", deployment);
+      }
     });
   }
 }

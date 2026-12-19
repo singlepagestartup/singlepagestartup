@@ -69,6 +69,7 @@ jest.mock("@sps/backend-utils", () => {
   };
 });
 
+import { EventEmitter } from "node:events";
 import {
   KV_COMMAND_TIMEOUT_MS,
   KV_CONNECT_TIMEOUT_MS,
@@ -175,6 +176,26 @@ describe("attachConnectionStateLogging", () => {
     client.emit("ready");
 
     expect(logger.info).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Provider.connect", () => {
+  it("waits for the initial ready event before letting a seed write to Redis", async () => {
+    const client = Object.assign(new EventEmitter(), { status: "connecting" });
+    const provider = Object.assign(
+      Object.create(Provider.prototype) as Provider,
+      { client },
+    );
+    const write = jest.fn();
+    const first = provider.connect().then(write);
+    await Promise.resolve();
+    expect(write).not.toHaveBeenCalled();
+    client.status = "ready";
+    client.emit("ready");
+    await first;
+    await provider.connect();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(client.listenerCount("ready")).toBe(0);
   });
 });
 

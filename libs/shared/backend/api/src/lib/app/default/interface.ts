@@ -9,6 +9,11 @@ export interface IApp<
   SCHEMA extends Record<string, unknown> = {},
 > {
   describeRoutes: () => IAppRouteDescription[];
+  publicSlugIds?: (
+    route: string,
+    slug: string,
+    limit: number,
+  ) => Promise<string[]>;
   hono: Hono<ENV>;
   controller?: IController<SCHEMA>;
   exceptionFilter: IExceptionFilter;

@@ -70,3 +70,23 @@ it("links an internal SDK call to its parent but isolates unauthenticated and ex
     routed.mockRestore();
   }
 });
+
+it("returns the running API revision only on deployment probes", async () => {
+  const previous = process.env.NEXT_DEPLOYMENT_ID;
+  try {
+    process.env.NEXT_DEPLOYMENT_ID = "api-release";
+    const app = new Hono();
+    app.use(new Middleware().init());
+    app.get("/", (c) => c.json({ data: {} }));
+    expect((await app.request("/")).headers.has("X-SPS-Deployment")).toBe(
+      false,
+    );
+    const probe = await app.request("/", {
+      headers: { "X-SPS-Deployment-Probe": "1", "X-SPS-Deployment": "caller" },
+    });
+    expect(probe.headers.get("X-SPS-Deployment")).toBe("api-release");
+  } finally {
+    if (previous === undefined) delete process.env.NEXT_DEPLOYMENT_ID;
+    else process.env.NEXT_DEPLOYMENT_ID = previous;
+  }
+});

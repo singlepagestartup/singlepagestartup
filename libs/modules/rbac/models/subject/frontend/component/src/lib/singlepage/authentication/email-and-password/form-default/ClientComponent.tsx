@@ -32,10 +32,15 @@ export function Component(props: IComponentProps) {
   const router = useRouter();
   const search = useSearchParams();
   const returnTo = search.get("returnTo");
-  const requestedReturnPath =
-    userStories.subjectAuthentication.redirect.allowedReturnPaths?.find(
-      (path) => path === returnTo,
-    );
+  const { redirect } = userStories.subjectAuthentication;
+  const isAllowedReturnPath =
+    returnTo &&
+    (redirect.allowedReturnPaths?.includes(returnTo) ||
+      (/^\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(returnTo) &&
+        redirect.allowedReturnPathPrefixes?.some(
+          (prefix) => returnTo === prefix || returnTo.startsWith(`${prefix}/`),
+        )));
+  const requestedReturnPath = isAllowedReturnPath ? returnTo : undefined;
   function formPath(action: IComponentProps["mode"]) {
     const suffix = action === "authentication" ? "" : `/${action}`;
     return getLocalizedHref(
@@ -46,9 +51,7 @@ export function Component(props: IComponentProps) {
   const embeddedSuccessHref =
     pathname === formPath(mode) ? undefined : props.successHref;
   const successHref =
-    requestedReturnPath ||
-    embeddedSuccessHref ||
-    userStories.subjectAuthentication.redirect.success;
+    requestedReturnPath || embeddedSuccessHref || redirect.success;
   function formHref(action: IComponentProps["mode"]) {
     const path = formPath(action);
     if (requestedReturnPath) {

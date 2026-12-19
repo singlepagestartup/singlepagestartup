@@ -1,21 +1,28 @@
 /**
  * @jest-environment jsdom
+ *
+ * BDD Suite: wallet sign-in
+ * Given a browser session and an EVM wallet
+ * When the active wallet connects or changes during sign-in
+ * Then the public API checks the current subject and only the active wallet may sign
  */
 
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { Suspense, type ReactNode } from "react";
-import { Component } from "./ClientComponent";
+import type { ReactNode } from "react";
+import { CookiesProvider } from "react-cookie";
+import { Component } from "@sps/rbac/models/subject/frontend/component";
+import { queryClient } from "@sps/shared-frontend-client-api";
 
 const mockLoadWallet = jest.fn();
-const mockFindIdentities = jest.fn();
+const mockFetch = jest.fn<Promise<Response>, [string, RequestInit]>();
 const mockAuthenticate = jest.fn();
 const mockSignMessage = jest.fn();
 const mockMessage = "Message issued by the server";
 const mockNonce = jest.fn().mockResolvedValue({ message: mockMessage });
 const mockToastError = jest.fn();
 const mockConfig = {};
-const sessionHeaders = { Authorization: "Bearer session-jwt" };
 const mockDecodedJwt = { decodedToken: { subject: { id: "subject-id" } } };
+const sessionJwt = `test.${btoa(JSON.stringify(mockDecodedJwt.decodedToken)).replace(/=+$/, "")}.signature`;
 const firstAddress = "0x0000000000000000000000000000000000000001";
 const secondAddress = "0x0000000000000000000000000000000000000002";
 let mockConnection = walletConnection();
@@ -40,17 +47,34 @@ function deferred<T>() {
 
 function login() {
   return (
-    <Suspense fallback={<p>Loading wallet</p>}>
+    <CookiesProvider>
       <Component
         isServer={false}
         language="en"
         variant="authentication-ethereum-virtual-machine-default"
       />
-    </Suspense>
+    </CookiesProvider>
   );
 }
 
+function identities(data: { id: string }[]) {
+  return new Response(JSON.stringify({ data }));
+}
+
+jest.mock("@sps/rbac/models/subject/frontend/component", () =>
+  jest.requireActual("./index"),
+);
+jest.mock("client-only", () => ({}));
+jest.mock("server-only", () => ({}));
+jest.mock("@paralleldrive/cuid2", () => ({ createId: () => "wallet" }));
+jest.mock("@sps/shared-utils", () => ({
+  ...jest.requireActual("@sps/shared-utils"),
+  NEXT_PUBLIC_API_SERVICE_URL: "https://public.test",
+  API_SERVICE_URL: "https://internal.test",
+}));
+
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
+  Provider: jest.requireActual("@sps/shared-frontend-client-api").Provider,
   api: {
     authenticationEthereumVirtualMachineNonce: () => ({
       mutateAsync: mockNonce,
@@ -62,17 +86,6 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     }),
     authenticationLogout: () => ({ mutate: jest.fn() }),
   },
-}));
-
-jest.mock("@sps/rbac/relations/subjects-to-identities/sdk/server", () => ({
-  api: {
-    find: (...args: unknown[]) => mockFindIdentities(...args),
-  },
-}));
-
-jest.mock("@sps/shared-frontend-client-utils", () => ({
-  cn: (...values: unknown[]) => values.filter(Boolean).join(" "),
-  saturateHeaders: () => sessionHeaders,
 }));
 
 jest.mock("@sps/shared-frontend-client-web3", () => {
@@ -90,10 +103,6 @@ jest.mock("@sps/shared-ui-shadcn", () => ({
     <button>{props.children as any}</button>
   ),
   Form: (props: { children?: unknown }) => <>{props.children as any}</>,
-}));
-
-jest.mock("react-cookie", () => ({
-  useCookies: () => [{ "rbac.subject.jwt": "session-jwt" }],
 }));
 
 jest.mock("react-jwt", () => ({
@@ -117,13 +126,25 @@ jest.mock("sonner", () => ({
 
 beforeEach(() => {
   mockConnection = walletConnection();
-  mockFindIdentities.mockReset();
-  mockFindIdentities.mockResolvedValue([{ id: "relation-id" }]);
+  document.cookie = `rbac.subject.jwt=${sessionJwt}; path=/`;
+  mockFetch.mockReset();
+  mockFetch.mockImplementation(async () => identities([{ id: "relation-id" }]));
+  jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation((input, options) =>
+      mockFetch(String(input), options ?? {}),
+    );
   mockSignMessage.mockReset();
   mockSignMessage.mockResolvedValue("0xsignature");
   mockNonce.mockClear();
   mockAuthenticate.mockClear();
   mockToastError.mockClear();
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  document.cookie = "rbac.subject.jwt=; max-age=0; path=/";
+  queryClient.clear();
 });
 
 it("loads the wallet on render and looks up identities with session headers after connection", async () => {
@@ -133,26 +154,31 @@ it("loads the wallet on render and looks up identities with session headers afte
   await screen.findByRole("button", { name: "Connect Wallet" });
 
   expect(mockLoadWallet).toHaveBeenCalledTimes(1);
-  expect(mockFindIdentities).not.toHaveBeenCalled();
+  expect(mockFetch).not.toHaveBeenCalled();
 
   mockConnection = walletConnection(firstAddress);
   rerender(login());
 
-  expect(mockFindIdentities).toHaveBeenCalledTimes(1);
-  expect(mockFindIdentities).toHaveBeenCalledWith({
-    params: {
-      filters: {
-        and: [{ column: "subjectId", method: "eq", value: "subject-id" }],
-      },
-    },
-    options: { headers: sessionHeaders },
-  });
+  await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+  const [url, options] = mockFetch.mock.calls[0];
+  const { origin, pathname, searchParams } = new URL(url);
+  expect(origin + pathname).toBe(
+    "https://public.test/api/rbac/subjects-to-identities",
+  );
+  expect(options.method ?? "GET").toBe("GET");
+  expect(searchParams.get("filters[and][0][column]")).toBe("subjectId");
+  expect(searchParams.get("filters[and][0][method]")).toBe("eq");
+  expect(searchParams.get("filters[and][0][value]")).toBe("subject-id");
+  expect(new Headers(options.headers).get("Authorization")).toBe(
+    `Bearer ${sessionJwt}`,
+  );
+  expect(mockNonce).not.toHaveBeenCalled();
   expect(mockSignMessage).not.toHaveBeenCalled();
 });
 
 it("reports a denied lookup without requesting a signature", async () => {
   mockConnection = walletConnection(firstAddress);
-  mockFindIdentities.mockRejectedValueOnce(new Error("Permission error"));
+  mockFetch.mockResolvedValueOnce(new Response("{}", { status: 403 }));
 
   render(login());
 
@@ -161,6 +187,8 @@ it("reports a denied lookup without requesting a signature", async () => {
       "Unable to check the wallet identity.",
     );
   });
+  expect(mockToastError).toHaveBeenCalledTimes(1);
+  expect(mockNonce).not.toHaveBeenCalled();
   expect(mockSignMessage).not.toHaveBeenCalled();
   expect(mockAuthenticate).not.toHaveBeenCalled();
 });
@@ -171,18 +199,20 @@ it.each([
 ])(
   "ignores an empty lookup for the old wallet when %s",
   async (_, nextAddress) => {
-    const lookup = deferred<[]>();
-    mockFindIdentities.mockReturnValueOnce(lookup.promise);
+    const lookup = deferred<Response>();
+    mockFetch.mockReturnValueOnce(lookup.promise);
     mockConnection = walletConnection(firstAddress);
     const { rerender } = render(login());
 
-    expect(mockFindIdentities).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
     mockConnection = walletConnection(nextAddress);
     rerender(login());
 
-    await act(async () => lookup.resolve([]));
+    await act(async () => lookup.resolve(identities([])));
 
-    expect(mockFindIdentities).toHaveBeenCalledTimes(nextAddress ? 2 : 1);
+    expect(mockFetch).toHaveBeenCalledTimes(nextAddress ? 2 : 1);
+    expect(mockNonce).not.toHaveBeenCalled();
+    expect(mockToastError).not.toHaveBeenCalled();
     expect(mockSignMessage).not.toHaveBeenCalled();
     expect(mockAuthenticate).not.toHaveBeenCalled();
   },
@@ -190,7 +220,7 @@ it.each([
 
 it("uses the active address to sign and authenticates after an empty lookup", async () => {
   mockConnection = walletConnection(firstAddress);
-  mockFindIdentities.mockResolvedValueOnce([]);
+  mockFetch.mockResolvedValueOnce(identities([]));
 
   render(login());
 
@@ -211,7 +241,7 @@ it("uses the active address to sign and authenticates after an empty lookup", as
 it("does not ask a different wallet to sign a pending challenge", async () => {
   const challenge = deferred<{ message: string }>();
   mockConnection = walletConnection(firstAddress);
-  mockFindIdentities.mockResolvedValueOnce([]);
+  mockFetch.mockResolvedValueOnce(identities([]));
   mockNonce.mockReturnValueOnce(challenge.promise);
 
   render(login());
@@ -226,14 +256,14 @@ it("does not ask a different wallet to sign a pending challenge", async () => {
 it("starts a fresh login when the wallet changes while its message is loading", async () => {
   const first = deferred<{ message: string }>();
   mockConnection = walletConnection(firstAddress);
-  mockFindIdentities.mockResolvedValue([]);
+  mockFetch.mockImplementation(async () => identities([]));
   mockNonce.mockReturnValueOnce(first.promise);
   const { rerender } = render(login());
 
   await waitFor(() => expect(mockNonce).toHaveBeenCalledTimes(1));
   mockConnection = walletConnection(secondAddress);
   rerender(login());
-  await waitFor(() => expect(mockFindIdentities).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
   await act(async () => first.resolve({ message: "First wallet message" }));
 
   await waitFor(() => expect(mockAuthenticate).toHaveBeenCalledTimes(1));
@@ -255,7 +285,7 @@ it("starts a fresh login when the wallet changes while its message is loading", 
 it("ignores a pending signature when Wagmi disconnects before React renders again", async () => {
   const signature = deferred<string>();
   mockConnection = walletConnection(firstAddress);
-  mockFindIdentities.mockResolvedValueOnce([]);
+  mockFetch.mockResolvedValueOnce(identities([]));
   mockSignMessage.mockReturnValueOnce(signature.promise);
 
   render(login());

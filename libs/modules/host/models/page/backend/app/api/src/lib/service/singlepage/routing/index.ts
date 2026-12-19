@@ -1,6 +1,6 @@
 import { factory } from "@sps/shared-frontend-server-api";
-import { api as roleApi } from "@sps/rbac/models/role/sdk/server";
-import { api as socialProfileApi } from "@sps/social/models/profile/sdk/server";
+import { api as rbacModuleRoleApi } from "@sps/rbac/models/role/sdk/server";
+import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
 import {
   API_SERVICE_URL,
   isSeoIndexablePage,
@@ -25,6 +25,7 @@ export interface IRouteSource {
   name: string;
   route: string;
   resource: IResourceDescription;
+  publicSlugIds?(slug: string, limit: number): Promise<string[]>;
 }
 export interface IRouteRelation {
   source: string;
@@ -95,7 +96,7 @@ export class Service {
     if (!UUID_VALUE_REGEX.test(id) || !this.sources.has("social.profiles")) {
       return null;
     }
-    return socialProfileApi.authorFindById({
+    return socialModuleProfileApi.authorFindById({
       id: id.toLowerCase(),
       options: guestRequestOptions,
     });
@@ -107,7 +108,7 @@ export class Service {
     const ids: string[] = [];
     const limit = 100;
     for (let after: string | undefined; ;) {
-      const authors = await socialProfileApi.authorFind({
+      const authors = await socialModuleProfileApi.authorFind({
         params: { after, limit },
         options: guestRequestOptions,
       });
@@ -229,6 +230,13 @@ export class Service {
         ![401, 403].includes(Number(error.status))
       )
         throw error;
+      if (column === "slug" && this.sources.get(name)?.publicSlugIds) {
+        const ids = await this.publicContentIds(name, value, 2);
+        const records = await this.readableRecords(name, ids);
+        return records.filter(
+          (record) => ids.includes(record.id) && record.slug === value,
+        );
+      }
       const records = await this.exactPublicRecords(name);
 
       return records.filter((record) => String(record[column]) === value);
@@ -280,7 +288,7 @@ export class Service {
         "Configuration error. Public resource discovery requires a service credential",
       );
     }
-    return roleApi.publicResourceIds({
+    return rbacModuleRoleApi.publicResourceIds({
       params: { resource: source.route },
       options: {
         headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY },
@@ -288,6 +296,22 @@ export class Service {
         signal,
       },
     });
+  }
+
+  async publicContentIds(
+    name: string,
+    slug: string,
+    limit: number,
+  ): Promise<string[]> {
+    const source = this.sources.get(name);
+    if (!source?.publicSlugIds) {
+      throw new Error("Configuration error. Public slug route is unavailable");
+    }
+    const ids = await source.publicSlugIds(slug, limit);
+    if (ids.length > limit) {
+      throw new Error("Public page content exceeds the route candidate limit");
+    }
+    return ids;
   }
 
   private async exactPublicRecords(name: string): Promise<IRouteRecord[]> {

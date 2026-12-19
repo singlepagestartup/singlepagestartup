@@ -49,6 +49,15 @@ describe("revalidation not-revalidating routes", () => {
 it("does not broadcast a read-only Page SEO preview as a mutation", () => {
   const matcher = createNotRevalidatingRoutesMatcher();
   expect(matcher.matches("/api/host/pages/seo-preview", "POST")).toBe(true);
+  expect(matcher.matches("/api/host/pages/seo-preview/page", "POST")).toBe(
+    true,
+  );
   expect(matcher.matches("/api/host/metadata", "POST")).toBe(false);
   expect(matcher.matches("/api/host/pages/seo-preview", "PATCH")).toBe(false);
+});
+
+it("never invalidates website content after an IndexNow notification", () => {
+  const matcher = createNotRevalidatingRoutesMatcher();
+  expect(matcher.matches("/api/host/pages/indexing", "POST")).toBe(true);
+  expect(matcher.matches("/api/host/pages", "POST")).toBe(false);
 });

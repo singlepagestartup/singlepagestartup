@@ -1,0 +1,9 @@
+{
+  "id": "a52e52d6-4373-4c0c-b4a9-e134401de28f",
+  "createdAt": "2026-12-18T23:35:50.276Z",
+  "updatedAt": "2026-12-18T23:35:50.276Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/host/pages-to-file-storage-module-files"
+}

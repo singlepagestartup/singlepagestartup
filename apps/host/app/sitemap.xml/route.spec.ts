@@ -5,7 +5,7 @@
  * Then: it receives escaped canonical URLs or a non-cacheable 503 on failure.
  */
 import { GET } from "./route";
-import { api } from "@sps/host/models/page/sdk/server";
+import { api as hostModulePageApi } from "@sps/host/models/page/sdk/server";
 
 jest.mock("@sps/host/models/page/sdk/server", () => ({
   api: { urls: jest.fn() },
@@ -21,7 +21,7 @@ jest.mock("@sps/shared-utils", () => ({
   NEXT_PUBLIC_HOST_SERVICE_URL: "https://example.test/",
 }));
 
-const urls = api.urls as jest.Mock;
+const urls = hostModulePageApi.urls as jest.Mock;
 
 beforeEach(() => {
   urls.mockReset();
@@ -52,6 +52,22 @@ it("returns a successful empty sitemap only for a successful empty enumeration",
   const response = await GET(new Request("https://example.test/sitemap.xml"));
   expect(response.status).toBe(200);
   expect(await response.text()).not.toContain("<loc>");
+});
+
+it("publishes only the locales allowed by each Page's content policy", async () => {
+  urls.mockResolvedValue([
+    { url: ["one"], variant: "default", languages: ["en"] },
+    { url: ["two"], variant: "default", languages: [] },
+    { url: ["three"], variant: "default" },
+    { url: ["four"], variant: "noindex", languages: ["en"] },
+  ]);
+  const response = await GET(new Request("https://example.test/sitemap.xml"));
+  const body = await response.text();
+  expect(body.match(/<loc>[^<]+<\/loc>/g)).toEqual([
+    "<loc>https://example.test/en/one</loc>",
+    "<loc>https://example.test/en/three</loc>",
+    "<loc>https://example.test/ru/three</loc>",
+  ]);
 });
 
 it.each([undefined, new Error("API unavailable")])(

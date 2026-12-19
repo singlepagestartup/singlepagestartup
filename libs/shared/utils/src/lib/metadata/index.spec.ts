@@ -75,6 +75,19 @@ describe("editable metadata contracts", () => {
       entityMetadataSchema.safeParse({ seo: { title: { en: 1 } } }).success,
     ).toBe(false);
   });
+  it("retains explicit search inheritance and localized social overrides", () => {
+    const value = {
+      seo: {
+        openGraph: { title: { ru: null, en: "Social title" } },
+        twitter: { description: { en: "Post description" } },
+      },
+    };
+    expect(entityMetadataSchema.parse(value)).toEqual(value);
+    expect(
+      entityMetadataSchema.safeParse({ seo: { twitter: { title: { en: 2 } } } })
+        .success,
+    ).toBe(false);
+  });
   it("rejects excessively large, deep or unsafe JSON", () => {
     expect(
       entityMetadataSchema.safeParse({ data: "x".repeat(65536) }).success,

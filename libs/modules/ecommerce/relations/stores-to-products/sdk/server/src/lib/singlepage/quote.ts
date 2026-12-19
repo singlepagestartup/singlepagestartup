@@ -8,7 +8,10 @@ import {
 
 export interface IProps {
   data: Omit<IOfferQuoteInput, "lineId" | "services"> & {
-    services?: Omit<NonNullable<IOfferQuoteInput["services"]>[number], "lineId">[];
+    services?: Omit<
+      NonNullable<IOfferQuoteInput["services"]>[number],
+      "lineId"
+    >[];
   };
   host?: string;
   options?: Partial<NextRequestOptions>;
@@ -27,7 +30,7 @@ export async function action(props: IProps): Promise<IOfferQuote> {
       ...props.options,
       method: "POST",
       headers,
-      credentials: "include",
+      credentials: props.options?.credentials ?? "include",
       cache: "no-store",
       body: JSON.stringify(selection),
     },

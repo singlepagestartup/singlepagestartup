@@ -33,6 +33,7 @@ function fixture(
   entryOverride?: IMarkdownModelOverride,
   entryView = placement.view,
   placementReader?: IContentSdk["find"],
+  optionalGuestAccess?: true,
 ) {
   const rows = [
     { id: firstId, variant: "default", title: "First", adminTitle: "Private" },
@@ -93,7 +94,9 @@ function fixture(
         "pages-to-entries": defineMarkdownRelation(
           {
             api: { find: placementReader ?? findPlacements },
-            variants: { default: { ...placement, view: entryView } },
+            variants: {
+              default: { ...placement, view: entryView, optionalGuestAccess },
+            },
           },
           { renderers: { default: renderPlacement } },
         ),
@@ -225,9 +228,58 @@ it("omits a denied relation without running its card renderer", async () => {
   const { document, page, find, findPlacements } = fixture();
   findPlacements.mockRejectedValueOnce({ status: 403 });
   await expect(document.blocks(pageSource, page)).resolves.toEqual({
+    partial: true,
     blocks: [{ type: "heading", level: 1, text: "Page" }],
   });
   expect(find).not.toHaveBeenCalled();
+});
+
+it("omits an explicitly optional guest-denied collection without flagging an incomplete document", async () => {
+  const { document, page, find, findPlacements } = fixture(
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    true,
+  );
+  findPlacements.mockRejectedValueOnce({ status: 403 });
+  await expect(document.blocks(pageSource, page)).resolves.toEqual({
+    blocks: [{ type: "heading", level: 1, text: "Page" }],
+  });
+  expect(find).not.toHaveBeenCalled();
+});
+
+it("bounds read-only operations independently of collection and exact reads", async () => {
+  const operation = jest.fn(async () => ({ amount: "10" }));
+  const policy = createContentPolicy({
+    site: {
+      models: {
+        page: defineMarkdownModel({
+          variants: {
+            default: {
+              fields: { title: 1 },
+              project: async (context) => {
+                await context.read("site", operation, {});
+                await context.read("site", operation, {});
+                return {};
+              },
+            },
+          },
+        }),
+      },
+      relations: {},
+    },
+  });
+  const doc = new ContentDocument(
+    policy,
+    { ...defaultContentLimits, operationReads: 1 },
+    "/en",
+    "en",
+  );
+  await expect(
+    doc.blocks(pageSource, { id: pageId, variant: "default", title: "Page" }),
+  ).rejects.toThrow("operation read limit");
+  expect(operation).toHaveBeenCalledTimes(1);
 });
 
 it("delegates to an effective same-source renderer without cycling", async () => {

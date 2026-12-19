@@ -122,6 +122,14 @@ export function Component(props: IComponentPropsExtended) {
           options={variants.map((variant) => [variant, variant])}
         />
 
+        {props.pagesToFileStorageModuleFiles
+          ? props.pagesToFileStorageModuleFiles({
+              language: props.language,
+              data: props.data,
+              isServer: props.isServer,
+            })
+          : null}
+
         {props.pagesToLayouts
           ? props.pagesToLayouts({
               language: props.language,

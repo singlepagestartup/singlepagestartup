@@ -6,6 +6,7 @@ import { content as modelPage } from "@sps/host/models/page/frontend/markdown";
 import { content as modelWidget } from "@sps/host/models/widget/frontend/markdown";
 import { content as relationLayoutsToWidgets } from "@sps/host/relations/layouts-to-widgets/frontend/markdown";
 import { content as relationMetadataToFileStorageModuleFiles } from "@sps/host/relations/metadata-to-file-storage-module-files/frontend/markdown";
+import { content as relationPagesToFileStorageModuleFiles } from "@sps/host/relations/pages-to-file-storage-module-files/frontend/markdown";
 import { content as relationPagesToLayouts } from "@sps/host/relations/pages-to-layouts/frontend/markdown";
 import { content as relationPagesToMetadata } from "@sps/host/relations/pages-to-metadata/frontend/markdown";
 import { content as relationPagesToWidgets } from "@sps/host/relations/pages-to-widgets/frontend/markdown";
@@ -22,6 +23,7 @@ export const content = {
     "layouts-to-widgets": relationLayoutsToWidgets,
     "metadata-to-file-storage-module-files":
       relationMetadataToFileStorageModuleFiles,
+    "pages-to-file-storage-module-files": relationPagesToFileStorageModuleFiles,
     "pages-to-layouts": relationPagesToLayouts,
     "pages-to-metadata": relationPagesToMetadata,
     "pages-to-widgets": relationPagesToWidgets,

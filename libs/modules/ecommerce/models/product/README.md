@@ -69,3 +69,15 @@ updates without this guard retain the ordinary full-field replacement behavior.
 The `hidden` variant makes a primary public route return 404 and removes the
 record from public lists/counts and sitemap. Admin access remains subject to
 RBAC. Changing presentation variants does not rename saved values.
+
+## Guest Markdown price attributes
+
+A standalone Product card in a Blog article or Social profile can publish a numeric `price` attribute
+when its key declares type `price`, field `number`, and the attribute has
+exactly one guest-readable currency link. Store-aware cards and details
+publish the Store's anonymous offer quote. Sold and hidden products do not
+publish a purchasable price.
+
+Standalone cards batch the attributes, keys and currencies of
+guest-readable products. Each linked collection is paginated within the
+document's existing row and read limits.

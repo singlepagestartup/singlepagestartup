@@ -30,7 +30,8 @@ it("resolves Page masks before HTTP startup with the assembly's route sources", 
   const describeRoutes = jest.fn(() => [
     { route: "/custom-content", resource },
   ]);
-  host.configureRouting({ project: { describeRoutes } });
+  const publicSlugIds = jest.fn().mockResolvedValue(["candidate-id"]);
+  host.configureRouting({ project: { describeRoutes, publicSlugIds } });
   jest.spyOn(page, "find").mockResolvedValue([
     {
       id: "page",
@@ -56,6 +57,17 @@ it("resolves Page masks before HTTP startup with the assembly's route sources", 
     await expect(page.findByUrl({ url })).resolves.toMatchObject({
       routeParams: { "project.custom-content.slug": "example" },
     });
+    await expect(
+      page.routing.publicContentIds("project.custom-content", "example", 2),
+    ).resolves.toEqual(["candidate-id"]);
+    expect(publicSlugIds).toHaveBeenCalledWith("/custom-content", "example", 2);
+    await expect(
+      otherPage.routing.publicContentIds(
+        "project.custom-content",
+        "example",
+        2,
+      ),
+    ).rejects.toThrow("Public slug route is unavailable");
     expect(describeRoutes).toHaveBeenCalledTimes(1);
 
     const { app } = await bootstrapPage(assembly);

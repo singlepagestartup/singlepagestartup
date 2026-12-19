@@ -1,7 +1,8 @@
 # Host Metadata Model
 
 Metadata stores editable SEO fields in the database. Pages select it through
-`pages-to-metadata`; covers use `metadata-to-file-storage-module-files`.
+`pages-to-metadata`. Template covers use `metadata-to-file-storage-module-files`.
+For a page-specific cover, open [Page → Relations → Files](../page/README.md#editing-page-seo).
 
 Page owns URL lookup and SEO assembly. Metadata stores the editable values and
 file associations consumed through the Page–Metadata relation. See
@@ -55,10 +56,12 @@ selected template and verify that a second seed adds no copies.
 ## Covers, author and structured data
 
 `opengraphImage` and `twitterImage` are text fields accepting a mask or URL.
-Open Graph uses the explicit image, then the first image linked to the
-selected Metadata, then the primary Metadata's cover. Twitter falls back to
-Open Graph. MIME must be an image. Record and relation variants do not implicitly
-filter the API result; selection constraints use ordinary query filters.
+A public image linked to the Page with variant `cover` takes precedence for
+both Open Graph and X. The resolver orders these links by `orderIndex`, then
+by link ID, skipping inaccessible files and non-images. With no usable Page
+cover, Open Graph uses the explicit template image, then the first image
+linked to the selected Metadata, then the primary Metadata's cover. X uses
+its own template image when available and falls back to Open Graph.
 File covers include dimensions and alt in Open Graph and Twitter. They use the
 page language, the installation's default language, then `und` for text whose
 language is unspecified. A saved empty string stays empty. Cover URLs are

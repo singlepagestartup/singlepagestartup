@@ -19,11 +19,7 @@ import { app as websiteBuilderApp } from "@sps/website-builder/backend/app/api";
 import { logger, requestHostRevalidation } from "@sps/backend-utils";
 
 import { exit } from "process";
-import {
-  API_SERVICE_URL,
-  MIDDLEWARE_HTTP_CACHE,
-  RBAC_SECRET_KEY,
-} from "@sps/shared-utils";
+import { MIDDLEWARE_HTTP_CACHE, RBAC_SECRET_KEY } from "@sps/shared-utils";
 
 (async () => {
   rbacApp.configureRecordAccess();
@@ -385,29 +381,6 @@ import {
       logger.error("Host layout invalidation failed", error);
     },
   );
-
-  setTimeout(async () => {
-    if (!RBAC_SECRET_KEY) {
-      return;
-    }
-
-    await fetch(API_SERVICE_URL + "/api/agent/agents/host-module-page-cache", {
-      headers: {
-        "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-      },
-    })
-      .then((res) => {
-        return res.json();
-      })
-      .catch((error) => {
-        logger.error(
-          "🚀 ~ " +
-            API_SERVICE_URL +
-            "/api/agent/agents/host-module-page-cache error:",
-          error,
-        );
-      });
-  }, 10000);
 })()
   .then(() => {
     exit(0);

@@ -9,6 +9,9 @@
         "en": "See what to prepare, what you receive, and when payment is due.",
         "ru": "Что подготовить, какой результат вы получите и когда оплатить услугу."
       }
+    },
+    "indexing": {
+      "requirePublicContent": true
     }
   },
   "id": "202a8ea8-0a11-48ad-b188-28a62ec77066",
@@ -17,7 +20,7 @@
   "slug": "framework-service",
   "description": "[host.pages.metadata.seo.description]",
   "createdAt": "2026-12-01T21:18:28.365Z",
-  "updatedAt": "2026-12-01T21:18:28.365Z",
+  "updatedAt": "2026-12-18T22:12:40.722Z",
   "variant": "default",
   "className": null,
   "language": "en",

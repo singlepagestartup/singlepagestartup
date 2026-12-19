@@ -34,8 +34,11 @@ export interface IPageUrl {
   url: string;
   pageId: string;
   variant: ISelectSchema["variant"];
+  /** Locales verified by the Page's public content requirement, when enabled. */
+  languages?: string[];
 }
 
 export * from "./seo";
 export * from "./content";
 export * from "./search";
+export * from "./indexing";

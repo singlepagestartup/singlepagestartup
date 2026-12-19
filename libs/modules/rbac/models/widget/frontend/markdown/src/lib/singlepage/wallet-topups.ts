@@ -3,10 +3,11 @@ import type {
   IContentReadContext,
   IContentRecord,
 } from "@sps/shared-frontend-api";
-import { content as productContent } from "@sps/ecommerce/models/product/frontend/markdown";
-import { content as catalogueContent } from "@sps/ecommerce/models/widget/frontend/markdown";
-import { content as catalogueProducts } from "@sps/ecommerce/relations/widgets-to-products/frontend/markdown";
-import { content as widgetCatalogues } from "@sps/rbac/relations/widgets-to-ecommerce-module-widgets/frontend/markdown";
+import { publishOfferPrice } from "@sps/ecommerce/models/store/frontend/markdown/src/lib/singlepage/offer-price";
+import { content as ecommerceModuleProductContent } from "@sps/ecommerce/models/product/frontend/markdown";
+import { content as ecommerceModuleWidgetContent } from "@sps/ecommerce/models/widget/frontend/markdown";
+import { content as ecommerceModuleWidgetsToProductsContent } from "@sps/ecommerce/relations/widgets-to-products/frontend/markdown";
+import { content as widgetsToEcommerceModuleWidgetsContent } from "@sps/rbac/relations/widgets-to-ecommerce-module-widgets/frontend/markdown";
 import { defaultPlacements } from "./placements";
 
 const catalogueVariant = "product-list-default";
@@ -17,23 +18,26 @@ export async function walletTopups(
   context: IContentReadContext,
   widget: IContentRecord,
 ): Promise<IContentChildRef[]> {
-  const catalogue = catalogueContent.variants[catalogueVariant];
-  const productVariants = Object.entries(productContent.variants)
+  const catalogue = ecommerceModuleWidgetContent.variants[catalogueVariant];
+  const productVariants = Object.entries(ecommerceModuleProductContent.variants)
     .filter(([, variant]) => variant.card)
     .map(([name]) => name);
   // This lookup feeds the one-off projection without rendering the catalogue.
-  const ownerLink = defaultPlacements(widgetCatalogues, {
+  const ownerLink = defaultPlacements(widgetsToEcommerceModuleWidgetsContent, {
     parent: "rbac/models/widget",
     parentKey: "widgetId",
     source: catalogueSource,
     childKey: "ecommerceModuleWidgetId",
   }).some(({ view }) => view === "card");
-  const productsLink = defaultPlacements(catalogueProducts, {
-    parent: catalogueSource,
-    parentKey: "widgetId",
-    source: productSource,
-    childKey: "productId",
-  }).some(
+  const productsLink = defaultPlacements(
+    ecommerceModuleWidgetsToProductsContent,
+    {
+      parent: catalogueSource,
+      parentKey: "widgetId",
+      source: productSource,
+      childKey: "productId",
+    },
+  ).some(
     ({ parentVariants, parentView, view }) =>
       (!parentVariants || parentVariants.includes(catalogueVariant)) &&
       (parentView === "all" || parentView === "card") &&
@@ -42,30 +46,33 @@ export async function walletTopups(
   if (
     !ownerLink ||
     !productsLink ||
-    !widgetCatalogues.api ||
-    !catalogueProducts.api ||
-    !catalogueContent.api ||
+    !widgetsToEcommerceModuleWidgetsContent.api ||
+    !ecommerceModuleWidgetsToProductsContent.api ||
+    !ecommerceModuleWidgetContent.api ||
     !catalogue?.card ||
     catalogue.leaf ||
-    !productContent.api ||
+    !ecommerceModuleProductContent.api ||
     !productVariants.length
   ) {
     return [];
   }
 
-  const [owner, duplicate] = await context.find(widgetCatalogues.api.find, {
-    module: "rbac",
-    params: {
-      filters: {
-        and: [
-          { column: "widgetId", method: "eq", value: widget.id },
-          { column: "variant", method: "eq", value: "default" },
-        ],
+  const [owner, duplicate] = await context.find(
+    widgetsToEcommerceModuleWidgetsContent.api.find,
+    {
+      module: "rbac",
+      params: {
+        filters: {
+          and: [
+            { column: "widgetId", method: "eq", value: widget.id },
+            { column: "variant", method: "eq", value: "default" },
+          ],
+        },
       },
+      variants: ["default"],
+      limit: 2,
     },
-    variants: ["default"],
-    limit: 2,
-  });
+  );
   if (
     !owner ||
     duplicate ||
@@ -75,39 +82,45 @@ export async function walletTopups(
     return [];
   }
   const widgetId = owner.ecommerceModuleWidgetId;
-  const [catalogueRow] = await context.find(catalogueContent.api.find, {
-    module: "ecommerce",
-    params: {
-      filters: { and: [{ column: "id", method: "eq", value: widgetId }] },
+  const [catalogueRow] = await context.find(
+    ecommerceModuleWidgetContent.api.find,
+    {
+      module: "ecommerce",
+      params: {
+        filters: { and: [{ column: "id", method: "eq", value: widgetId }] },
+      },
+      variants: [catalogueVariant],
+      limit: 1,
     },
-    variants: [catalogueVariant],
-    limit: 1,
-  });
+  );
   if (
     catalogueRow?.id !== widgetId ||
     catalogue.visible?.(catalogueRow) === false
   ) {
     return [];
   }
-  const links = await context.find(catalogueProducts.api.find, {
-    module: "ecommerce",
-    params: {
-      filters: {
-        and: [
-          { column: "widgetId", method: "eq", value: widgetId },
-          { column: "variant", method: "eq", value: "default" },
-        ],
+  const links = await context.find(
+    ecommerceModuleWidgetsToProductsContent.api.find,
+    {
+      module: "ecommerce",
+      params: {
+        filters: {
+          and: [
+            { column: "widgetId", method: "eq", value: widgetId },
+            { column: "variant", method: "eq", value: "default" },
+          ],
+        },
+        orderBy: {
+          and: [
+            { column: "orderIndex", method: "asc" },
+            { column: "id", method: "asc" },
+          ],
+        },
       },
-      orderBy: {
-        and: [
-          { column: "orderIndex", method: "asc" },
-          { column: "id", method: "asc" },
-        ],
-      },
+      variants: ["default"],
+      limit: 30,
     },
-    variants: ["default"],
-    limit: 30,
-  });
+  );
   const ids = links.flatMap((link) => {
     if (link.widgetId === widgetId && typeof link.productId === "string") {
       return [link.productId];
@@ -117,7 +130,7 @@ export async function walletTopups(
   if (!ids.length || new Set(ids).size !== ids.length) {
     return [];
   }
-  const products = await context.find(productContent.api.find, {
+  const products = await context.find(ecommerceModuleProductContent.api.find, {
     module: "ecommerce",
     params: {
       filters: {
@@ -136,7 +149,9 @@ export async function walletTopups(
         (row) =>
           row.type === "one_off" &&
           productVariants.includes(row.variant) &&
-          productContent.variants[row.variant]?.visible?.(row) !== false,
+          ecommerceModuleProductContent.variants[row.variant]?.visible?.(
+            row,
+          ) !== false,
       )
       .map(({ id }) => id),
   );
@@ -146,5 +161,6 @@ export async function walletTopups(
       source: productSource,
       id,
       view: "card",
+      project: publishOfferPrice,
     }));
 }

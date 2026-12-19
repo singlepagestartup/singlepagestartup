@@ -5,10 +5,13 @@ import type { IContentModule } from "@sps/shared-frontend-api";
 
 export interface IMountedApiModule extends Pick<
   IDefaultApp,
-  "hono" | "describeRoutes"
+  "hono" | "describeRoutes" | "publicSlugIds"
 > {
   configureRouting?(
-    modules: Record<string, Pick<IDefaultApp, "describeRoutes">>,
+    modules: Record<
+      string,
+      Pick<IDefaultApp, "describeRoutes" | "publicSlugIds">
+    >,
     contentRegistries?: Readonly<Record<string, IContentModule>>,
   ): void;
 }
@@ -21,7 +24,7 @@ export interface IModuleAppEntry {
 
 export interface IModuleChildApp extends Pick<
   IDefaultApp,
-  "hono" | "describeRoutes" | "dump" | "seed"
+  "hono" | "describeRoutes" | "publicSlugIds" | "dump" | "seed"
 > {
   controller?: {
     service: Pick<IService<Record<string, unknown>>, "repository" | "find">;

@@ -22,10 +22,17 @@ import {
   type IRouteRecord,
   type RouteSourceProvider,
 } from "./routing";
-import type { IPageUrl } from "@sps/host/models/page/sdk/model";
+import type {
+  IPageSeoDraft,
+  IPageUrl,
+  IResolvedPage,
+} from "@sps/host/models/page/sdk/model";
+import { internationalization } from "@sps/shared-configuration";
 import { Service as SeoService } from "../startup/seo";
+import { requiresPublicContent } from "./seo/utils";
 import { Service as ContentService } from "../startup/content";
 import { getPageContentModules } from "./content/configuration";
+import { Service as IndexingService } from "../startup/indexing";
 import { Service as SearchService } from "../startup/search";
 import type { Repository } from "../../repository";
 
@@ -57,9 +64,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   private explicitRouting?: RoutingService;
   private readonly seoService = new SeoService({
     findByUrl: (props, records) => this.findByUrl(props, records),
+    previewByUrl: (props, records) => this.previewByUrl(props, records),
+    indexableLanguages: (props) => this.indexableLanguages(props),
   });
   private readonly contentService = new ContentService({
     findByUrl: ({ url, ...options }) => this.resolvePage(url, options),
+    publicRouteIds: (name, slug, limit) =>
+      this.routing.publicContentIds(name, slug, limit),
   });
 
   get content() {
@@ -68,6 +79,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       this.contentService.configureModules(config.mounted, config.registries);
     }
     return this.contentService;
+  }
+
+  get indexing() {
+    return new IndexingService({
+      urls: () => this.urls(),
+      repository: (origin) => (this.repository as Repository).indexing(origin),
+    });
   }
 
   get search() {
@@ -155,16 +173,50 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.resolvePage(props.url, undefined, routeRecords);
   }
 
+  /** Resolve the concrete URL for the authenticated SEO editor's Page draft. */
+  async previewByUrl(
+    props: { url: string; page: IPageSeoDraft },
+    routeRecords?: Map<string, IRouteRecord>,
+  ) {
+    if (/\[|\]/.test(props.url)) {
+      throw new Error("Validation error. Enter a concrete Page URL");
+    }
+    const page = await this.resolvePage(
+      props.url,
+      undefined,
+      routeRecords,
+      props.page,
+    );
+    if (page.id !== props.page.id) {
+      throw new Error("Not Found error. Page not found");
+    }
+    return page;
+  }
+
   private async resolvePage(
     url: string,
     content?: IFindContentPage,
     routeRecords?: Map<string, IRouteRecord>,
+    draft?: IPageSeoDraft,
   ) {
     if (url.includes("?")) {
       throw new Error("Validation error. Query parameters are not allowed");
     }
     const pages = await this.routePages(content?.maxPages);
-    for (const page of pages) {
+    if (draft) {
+      const target = pages.find((page) => page.id === draft.id);
+      if (!target) {
+        throw new Error("Not Found error. Page not found");
+      }
+      try {
+        extractRouteParams({ url, mask: target.url });
+      } catch {
+        throw new Error("Not Found error. Page not found");
+      }
+    }
+    for (const savedPage of pages) {
+      const previewingPage = draft?.id === savedPage.id;
+      const page = previewingPage ? { ...savedPage, ...draft } : savedPage;
       let routeParams: Record<string, string>;
       try {
         routeParams = extractRouteParams({ url, mask: page.url });
@@ -181,6 +233,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         break;
       }
       if (["hidden", "draft"].includes(page.variant)) {
+        if (previewingPage) {
+          routeRecords?.clear();
+          return { ...page, routeParams };
+        }
         throw new Error("Not Found error. Page not found");
       }
       routeRecords?.clear();
@@ -263,7 +319,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     ];
   }
 
-  async withUrls(props: { id: string; maxUrls?: number }) {
+  async withUrls(props: {
+    id: string;
+    maxUrls?: number;
+    routeSlugIds?: Map<string, Map<string, string | undefined>>;
+  }) {
     const page = await this.findById({ id: props.id });
     if (!page || ["hidden", "draft"].includes(page.variant))
       throw new Error("Not Found error. Page not found");
@@ -297,6 +357,21 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         match[1] + "." + match[2],
         match[3],
       );
+      if (match[3] === "slug" && props.routeSlugIds) {
+        const ids = new Map<string, string | undefined>();
+        for (const record of records) {
+          if (typeof record.slug !== "string") {
+            continue;
+          }
+          const value = encodeURIComponent(record.slug);
+          if (!ids.has(value)) {
+            ids.set(value, record.id);
+          } else if (ids.get(value) !== record.id) {
+            ids.set(value, undefined);
+          }
+        }
+        props.routeSlugIds.set(token, ids);
+      }
       segments.push([
         ...new Set(
           records
@@ -330,6 +405,27 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     };
   }
 
+  async indexableLanguages(props: {
+    page: IResolvedPage;
+    pathname: string;
+    resolvedIds?: ReadonlyMap<string, string | undefined>;
+  }): Promise<string[]> {
+    const languages = internationalization.languages.map(({ code }) => code);
+    if (!isSeoIndexablePage(props.page)) {
+      return [];
+    }
+    if (!requiresPublicContent(props.page)) {
+      return languages;
+    }
+    const published: string[] = [];
+    for (const language of languages) {
+      if (await this.content.isPublished({ ...props, language })) {
+        published.push(language);
+      }
+    }
+    return published;
+  }
+
   async urls() {
     const urls = new Map<string, IPageUrl>();
     const pages = await this.routePages();
@@ -338,11 +434,14 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       const exclusions = pages
         .slice(0, index)
         .filter((candidate) => ["hidden", "draft"].includes(candidate.variant));
-      const expanded = await this.withUrls({
+      const routeSlugIds = new Map<string, Map<string, string | undefined>>();
+      const { urls: expandedUrls, ...expandedPage } = await this.withUrls({
         id: page.id,
         maxUrls: SEO_SITEMAP_MAX_CANDIDATES,
+        ...(requiresPublicContent(page) && { routeSlugIds }),
       });
-      for (const entry of expanded.urls) {
+      const candidates: IPageUrl[] = [];
+      for (const entry of expandedUrls) {
         if (
           exclusions.some((candidate) => {
             try {
@@ -354,16 +453,53 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           })
         )
           continue;
-        if (!urls.has(entry.url))
-          urls.set(entry.url, {
+        if (!urls.has(entry.url)) {
+          candidates.push({
             ...entry,
             pageId: page.id,
             variant: page.variant,
           });
-        if (urls.size > SEO_SITEMAP_MAX_CANDIDATES)
-          throw new Error(
-            "Validation error. Page enumeration exceeds the URL limit",
+        }
+      }
+      if (urls.size + candidates.length > SEO_SITEMAP_MAX_CANDIDATES) {
+        throw new Error(
+          "Validation error. Page enumeration exceeds the URL limit",
+        );
+      }
+      if (isSeoIndexablePage(page) && requiresPublicContent(page)) {
+        // Check a few concrete candidates at a time; each document has
+        // its own bounded guest reads and shares the Page read cache.
+        const batchSize = 4;
+        for (let offset = 0; offset < candidates.length; offset += batchSize) {
+          const batch = await Promise.all(
+            candidates.slice(offset, offset + batchSize).map(async (entry) => {
+              const routeParams = extractRouteParams({
+                url: entry.url,
+                mask: expandedPage.url,
+              });
+              const resolvedIds = new Map<string, string | undefined>();
+              for (const [key, value] of Object.entries(routeParams)) {
+                const ids = routeSlugIds.get(key);
+                if (ids) {
+                  resolvedIds.set(key, ids.get(value));
+                }
+              }
+              const languages = await this.indexableLanguages({
+                page: { ...expandedPage, routeParams },
+                pathname: entry.url,
+                ...(resolvedIds.size > 0 && { resolvedIds }),
+              });
+              return { ...entry, languages };
+            }),
           );
+          for (const entry of batch) {
+            urls.set(entry.url, entry);
+          }
+        }
+      } else {
+        for (const entry of candidates) {
+          urls.set(entry.url, entry);
+        }
       }
     }
     return [...urls.values()];

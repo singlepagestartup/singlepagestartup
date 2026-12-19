@@ -35,6 +35,10 @@ function child(): IModuleAppEntry["app"] {
 
 it("uses the same nested prefixes for HTTP routing and serializable descriptions", async () => {
   const leaf = child();
+  const publicSlugIds = jest.fn().mockResolvedValue(["candidate-id"]);
+  leaf.controller = {
+    service: { repository: { publicSlugIds } as any, find: jest.fn() },
+  };
   const branch = new App(filter, () => ({
     apps: [{ type: "model", route: "/items", app: leaf }],
   }));
@@ -53,6 +57,14 @@ it("uses the same nested prefixes for HTTP routing and serializable descriptions
   const response = await root.hono.request("/catalog/items");
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ data: "item" });
+  await expect(
+    root.publicSlugIds("/catalog/items", "example", 2),
+  ).resolves.toEqual(["candidate-id"]);
+  expect(publicSlugIds).toHaveBeenCalledWith("example", 2);
+  await expect(
+    root.publicSlugIds("/catalog/unknown", "example", 2),
+  ).rejects.toThrow("Public slug route is unavailable");
+  expect(publicSlugIds).toHaveBeenCalledTimes(1);
 });
 
 it("describes scoped child routes before starting HTTP and mounts the same app", async () => {

@@ -21,6 +21,7 @@ export interface ITransferable {
 interface IDefaultRepository extends ITransferable {
   appAssembly?: IAppAssembly;
   describe?: () => IResourceDescription;
+  publicSlugIds?(slug: string, limit: number): Promise<string[]>;
   /**
    * The model configuration the repository was built from. Exposed so the REST
    * boundary can read `repository.outputSchema` (issue #270) without a second

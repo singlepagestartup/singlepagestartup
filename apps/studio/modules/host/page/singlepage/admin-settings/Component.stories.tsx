@@ -20,3 +20,15 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   name: "default",
 };
+
+export const Running: Story = {
+  args: { scanState: "running" },
+};
+
+export const FailedRussian: Story = {
+  args: { scanState: "failed", language: "ru" },
+};
+
+export const Baseline: Story = {
+  args: { scanState: "baseline" },
+};

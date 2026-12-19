@@ -166,6 +166,15 @@ paths:
                       properties:
                         url:
                           type: string
+                        pageId:
+                          type: string
+                        variant:
+                          type: string
+                        languages:
+                          type: array
+                          description: Locales verified by the Page's public content requirement, when enabled.
+                          items:
+                            type: string
 
   /host/pages/url-segment-value:
     get:
@@ -273,3 +282,50 @@ paths:
           description: Invalid pathname, invalid query or both parameters supplied.
         "404":
           description: Public text is unavailable at the requested pathname.
+
+  /host/pages/indexing:
+    post:
+      tags: ["host-page"]
+      summary: Check DNS and IndexNow, compare current pages or submit selected URLs
+      description: Requires the current administrator's access token. Submissions are available only in production with a verified public key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [action]
+                  additionalProperties: false
+                  properties:
+                    action: { type: string, enum: [check, scan] }
+                - type: object
+                  required: [action, query, offset]
+                  additionalProperties: false
+                  properties:
+                    action: { type: string, enum: [pages] }
+                    query: { type: string, maxLength: 2048 }
+                    offset: { type: integer, minimum: 0, maximum: 10000000 }
+                - type: object
+                  required: [action, urls]
+                  additionalProperties: false
+                  properties:
+                    action: { type: string, enum: [submit] }
+                    urls:
+                      type: array
+                      minItems: 1
+                      maxItems: 10
+                      items: { type: string, format: uri, maxLength: 2048 }
+      responses:
+        "200":
+          description: Data envelope with current DNS and key checks and scan progress, background scan status, up to 50 URL matches and total, or submitted and skipped URLs with the provider HTTP status. Scan compares pages without submitting them. Zero means no reply. An absent status means no submission. An active retryAt is the persisted delivery cooldown.
+        "400":
+          description: Invalid indexing operation or request.
+        "401":
+          description: A current access token is required.
+        "403":
+          description: Administrator access is required.
+        "413":
+          description: Request exceeds 32 KiB.
+        "503":
+          description: Could not enumerate public pages.

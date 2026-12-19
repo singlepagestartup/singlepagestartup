@@ -2,6 +2,8 @@ export const variant = "admin-settings";
 
 export interface IComponentVariantProps {
   variant?: "admin-settings";
+  language?: "en" | "ru";
+  scanState?: "complete" | "running" | "failed" | "baseline";
 }
 
 type IVariantInputs = NonNullable<IComponentVariantProps>;

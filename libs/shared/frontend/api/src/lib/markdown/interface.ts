@@ -33,16 +33,25 @@ export interface IContentFields {
   };
 }
 
+export type IContentProjection = (
+  context: IContentReadContext,
+  row: Readonly<IContentRecord>,
+) =>
+  | Promise<Readonly<Record<string, unknown>> | undefined>
+  | Readonly<Record<string, unknown>>
+  | undefined;
+
 export interface IContentChildRef {
   source: string;
   id: string;
   view?: string;
   linkPath?: string;
+  project?: IContentProjection;
 }
 
 export interface IContentRenderChild extends Omit<
   IContentChildRef,
-  "linkPath"
+  "linkPath" | "project"
 > {
   relation?: string;
   relationVariant?: string;
@@ -68,6 +77,7 @@ export type IContentRenderer = (
 
 export interface IContentView extends IContentFields {
   render?: IContentRenderer;
+  project?: IContentProjection;
 }
 
 export interface IContentCollectionQuery {
@@ -75,6 +85,8 @@ export interface IContentCollectionQuery {
   params?: IFindProps["params"];
   variants: readonly string[];
   limit: number;
+  /** Read every source page, using the document's existing row and read limits. */
+  paginate?: true;
 }
 
 export interface IContentReadContext {
@@ -84,7 +96,17 @@ export interface IContentReadContext {
     read: IContentSdk["find"],
     query: IContentCollectionQuery,
   ): Promise<IContentRecord[]>;
+  read<TInput, TResult>(
+    module: string,
+    action: (props: {
+      data: TInput;
+      options: IFindProps["options"];
+    }) => Promise<TResult>,
+    data: TInput,
+  ): Promise<TResult | undefined>;
   routeRecord(source: string): IContentRecord | undefined;
+  /** Already loaded guest-readable IDs, for batching a projection within the document. */
+  publicRecordIds?(source: string): readonly string[];
 }
 
 export interface IContentModelVariant {
@@ -96,14 +118,10 @@ export interface IContentModelVariant {
   leaf?: true;
   routeChild?: string;
   routeChildView?: string;
+  routeChildProject?: IContentProjection;
   requiresChild?: string;
   visible?: (row: Readonly<IContentRecord>) => boolean;
-  project?: (
-    context: IContentReadContext,
-    row: Readonly<IContentRecord>,
-  ) =>
-    | Promise<Readonly<Record<string, unknown>>>
-    | Readonly<Record<string, unknown>>;
+  project?: IContentProjection;
   children?: (
     context: IContentReadContext,
     row: IContentRecord,
@@ -133,6 +151,9 @@ export interface IContentRelationVariant {
   source: string | ((row: IContentRecord) => string | undefined);
   view?: IContentChildRef["view"];
   scope?: "chrome";
+  childProject?: IContentProjection;
+  /** Guests may intentionally lack access to this optional collection. */
+  optionalGuestAccess?: true;
   render?: IContentRenderer;
 }
 
@@ -190,4 +211,5 @@ export interface IPageContentResult {
   language: string;
   blocks: IPageContentBlock[];
   chrome?: IPageContentBlock[];
+  partial?: boolean;
 }

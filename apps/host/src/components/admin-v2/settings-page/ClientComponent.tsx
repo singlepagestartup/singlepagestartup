@@ -1,15 +1,19 @@
 "use client";
 
-import { api, Provider } from "@sps/rbac/models/subject/sdk/client";
+import {
+  api as rbacModuleSubjectApi,
+  Provider,
+} from "@sps/rbac/models/subject/sdk/client";
 import { Button, Card, Textarea } from "@sps/shared-ui-shadcn";
 import { useState } from "react";
 import { PermissionDefaults } from "./PermissionDefaults";
+import { Indexing } from "./Indexing";
 import { copy } from "./data";
 import type { ISettingsPageProps, ITemplateExampleProps } from "./interface";
 
 function Maintenance(props: ISettingsPageProps) {
   const text = props.language === "ru" ? copy.ru : copy.en;
-  const revalidate = api.hostCacheRevalidate();
+  const revalidate = rbacModuleSubjectApi.hostCacheRevalidate();
 
   return (
     <Card className="space-y-3 p-5">
@@ -75,6 +79,7 @@ export function Component(props: ISettingsPageProps) {
   return (
     <Provider>
       <Maintenance language={props.language} />
+      <Indexing language={props.language} />
       <PermissionDefaults language={props.language} />
     </Provider>
   );

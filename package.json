@@ -74,6 +74,7 @@
     "singlepagestartup:pipeline:check": "bun tools/singlepagestartup/pipeline/check.ts",
     "singlepagestartup:pipeline:test": "bun test tools/singlepagestartup/pipeline",
     "knowledge:index": "NX_DAEMON=false NX_ISOLATE_PLUGINS=false nx run @sps/knowledge:index --",
+    "check:sdk-imports": "node tools/agents/sdk-imports.mjs",
     "check:module-dependencies": "node tools/agents/module-dependencies.mjs"
   },
   "dependencies": {
@@ -154,6 +155,7 @@
     "grammy": "^1.46.0",
     "hono": "4.13.18",
     "html-to-image": "1.11.13",
+    "htmlparser2": "10.1.0",
     "image-size": "^2.1.0",
     "immer": "^11.2.10",
     "input-otp": "^1.5.0",

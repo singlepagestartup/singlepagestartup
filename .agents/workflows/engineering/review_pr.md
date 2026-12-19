@@ -11,6 +11,18 @@ comments, Project transitions, approval, or merge.
 
 ## Before a commit and before a pull request
 
+The implementing agent owns Code Review for the complete change, including
+work from other agents. Before reporting readiness, review the final diff
+against the task baseline, including unstaged edits and new files in scope.
+This applies even when no commit was requested. A delegated review covers
+only the revision and paths it examined.
+
+Fix confirmed defects within the authorized task immediately. Repeat the
+affected checks and review the resulting diff after each correction. Do not
+commit or report readiness while a confirmed defect in scope, a required
+check or a decision on an exception remains open. Report the specific blocker.
+For a review-only request, report findings and leave the files unchanged.
+
 1. **Before each commit**, inspect the staged diff and new files. Review each
    affected owner and the shared path that changed. Run the relevant behavior
    tests, lint and type checks. Check that results reflect the staged version.
@@ -28,6 +40,10 @@ comments, Project transitions, approval, or merge.
    the scope, commands, results, excluded changes and remaining gaps. Never
    mark a skipped or failing check as passing. For review of an existing PR,
    verify this evidence against the current head and report missing checks.
+4. In the handoff, summarize what Code Review covered, what was fixed and
+   which checks passed on the final revision. Confirm the commit ID and its
+   contents before reporting a commit. Verify the remote revision before
+   reporting a push.
 
 ### SPS checks for every affected module
 
@@ -165,6 +181,52 @@ For Admin V2 relation changes, apply the [relation table contract](../../contrac
   roles. Trace extra wrappers, queries in visual components, and constant
   query functions that would freeze an initial result. Verify refresh after a
   mutation or realtime event, not just the first render.
+
+### SDK import names
+
+Check every changed source file, including services, Markdown, tests and tools.
+Block incorrect SDK aliases in the review scope. Identify the owner from the
+import path, including when a relation points to a different module.
+
+- Within a module, name a model SDK after the model (`productApi`). Only the
+  model's own files may keep a single unaliased `api` for that model.
+- Use the complete relation name even inside the relation itself. For example,
+  use `productsToAttributesApi` and `attributesToBillingModuleCurrenciesApi`.
+  Keep the full relation name for imported components and loaded relations too.
+- From another module or an application, prefix the name with the owning
+  module and `Module`, as in `billingModuleCurrencyApi`,
+  `fileStorageModuleFileApi` and `ecommerceModuleStoresToProductsApi`.
+- When both client and server SDKs for the same entity are imported in one
+  file, insert `Client` or `Server` before `Api` on both names.
+
+Run `git diff --name-only --diff-filter=ACMRT -z <base>...HEAD | xargs -0 node tools/agents/sdk-imports.mjs`
+against the PR base. For local work, pass all staged, unstaged and new paths
+to the same script. It reads working files, so verify they match the revision
+under review. It checks named `api` imports from model and relation SDKs.
+Inspect other imports and loaded variables manually. Run
+`npm run check:sdk-imports` to audit all tracked sources and report existing
+findings outside the change separately.
+
+### Client and server SDK execution
+
+For changes to frontend code, shared helpers or SDKs, trace the affected
+operation from the entrypoint to the request. Include unchanged callers when
+moving a component under `"use client"`. Follow imports, reexports, effects,
+event handlers and callbacks through the effective Startup implementation.
+For a Server Function, check its body on the server. Check the actual branch
+of a shared reader and the [props crossing the boundary](../../contracts/engineering/frontend-components.md#explicit-props-at-the-client-boundary).
+
+Block a browser path that executes a server SDK with server defaults or
+loads server-only dependencies. Browser reads and mutations use the owning
+client SDK. Server readers await the server SDK. A type import, an unselected
+branch or a client SDK calling a shared HTTP operation with `clientHost`
+does not establish server execution in the browser. Check which API host,
+session and cache behavior the operation actually uses.
+
+When the operation changes or a mismatch is suspected, follow the
+[frontend verification steps](../../contracts/engineering/frontend-components.md#implementation-and-review-checks).
+Record the trigger, call site, selected SDK and observed or inferred request
+destination. Distinguish a traced path from a request observed in the browser.
 
 ### Instance composition and complete user operations
 
@@ -376,7 +438,9 @@ Lead with actionable findings in impact order. For each finding provide:
   exception that changes the recommendation. A finding may justify an issue
   or a local invalidation fix instead of a module-wide rewrite.
 
-The developer chooses fix now, defer to an issue, or accept a bounded exception.
+In a review-only task, the developer chooses whether to fix now, defer to an
+issue or accept a bounded exception. During implementation, fix confirmed
+defects in scope and leave exceptions and scope changes to the developer.
 Temporary code and infrequent cases can remain when the reason and affected
 conditions are documented. A frequent, reproducible failure on a used path
 supports a stronger correction. Do not assume rare usage without evidence or

@@ -55,5 +55,6 @@ export const pageContentResponseSchema = z.object({
     language: z.string().regex(/^[A-Za-z0-9-]+$/),
     blocks: z.array(blockSchema).min(1),
     chrome: z.array(blockSchema).optional(),
+    partial: z.boolean().optional(),
   }),
 });
