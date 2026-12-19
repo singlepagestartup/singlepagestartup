@@ -3,7 +3,7 @@ issue_number: 387
 issue_title: "Fresh install: в Getting Started пропущено создание bootstrap-администратора"
 repository: singlepagestartup
 created_at: 2026-12-19T20:28:22Z
-last_updated: 2026-12-19T21:46:17Z
+last_updated: 2026-12-19T21:59:49Z
 status: active
 current_phase: implement
 ---
@@ -21,7 +21,7 @@ current_phase: implement
 - Plan: completed
 - Implement: in_progress
 - Current phase: implement
-- Next step: complete implementation and submit PR
+- Next step: finish verification and submit PR #547 for review
 
 ## Phase Notes
 
@@ -46,7 +46,7 @@ current_phase: implement
 ### Implement
 
 - Summary: Оператор создаёт учётную запись через маршрут регистрации с проверенным ключом. Скрипт проверяет владельца Identity и вход, назначает роль и сверяет результат. Публичная регистрация сохраняет проверку кода.
-- Outputs: [BDD-сценарий первого запуска](../../../../tools/testing/first-administrator.test.ts), [инструкция установки](../../../../GETTING_STARTED.md#install-and-run), [результаты проверок](../../handoffs/singlepagestartup/ISSUE-387-progress.md#что-проверено).
+- Outputs: [Черновик PR #547](https://github.com/singlepagestartup/singlepagestartup/pull/547), [описание PR](../../prs/547_description.md), [BDD-сценарий первого запуска](../../../../tools/testing/first-administrator.test.ts), [инструкция установки](../../../../GETTING_STARTED.md#install-and-run), [результаты проверок](../../handoffs/singlepagestartup/ISSUE-387-progress.md#что-проверено).
 - Notes: На новой базе проверены создание пользователя, повторный запуск и вход по паролю без Host и SES. Пройдены 62 модульных теста, 8 интеграционных и 3 сценария регистрации. [Ограничения](../../handoffs/singlepagestartup/ISSUE-387-progress.md#ограничения-проверок) затрагивают полный набор RBAC, глобальную проверку импортов и браузерный вход. Ручная приёмка остаётся открытой.
 
 ## Incident Log

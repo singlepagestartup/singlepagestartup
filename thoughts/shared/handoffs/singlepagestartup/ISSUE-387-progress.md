@@ -88,8 +88,10 @@ status: in_progress
 
 ### Pull Request
 
-- [ ] PR created: —
-- [ ] PR number: —
+- [x] PR created: [черновик PR #547 в main](https://github.com/singlepagestartup/singlepagestartup/pull/547)
+- [x] PR number: 547
+
+В коммите [b0ef87a006](https://github.com/singlepagestartup/singlepagestartup/commit/b0ef87a0061b566c2bc0c2bde354f408e13ab97a) перед публикацией повторно прошли 62 модульных теста и проверки изменённых файлов TypeScript. Сборка API через Bun прошла. Тесты с PostgreSQL и Redis проводились на этапе реализации. [Описание PR](../../prs/547_description.md) содержит результаты и ограничения. Статус задачи остаётся `In Dev`, пока PR открыт как черновик.
 
 ### Final Status
 
@@ -97,4 +99,4 @@ status: in_progress
 - [ ] All automated verification passed
 - [ ] Issue marked as Done
 
-**Last updated**: 2026-12-19T21:46:17Z
+**Last updated**: 2026-12-19T21:59:49Z
