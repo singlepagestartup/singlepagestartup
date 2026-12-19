@@ -41,5 +41,21 @@ get_env_or_default() {
     echo "$ENV_VALUE"
 }
 
+# Preview runs from Actions carry BRANCH_NAME but no script argument.
+load_indexnow_key() {
+    local LC_ALL=C setting=INDEXNOW_KEY
+    INDEXNOW_ENABLED=false
+    case "$ENVIRONMENT_TYPE:${BRANCH_NAME:-}" in
+        *:*-preview*) setting=PREVIEW_INDEXNOW_KEY ;;
+        :*|PRODUCTION:*|production:*) INDEXNOW_ENABLED=true ;;
+        *) setting=PREVIEW_INDEXNOW_KEY ;;
+    esac
+    INDEXNOW_KEY=$(get_env "$1" "$setting") || return 1
+    if [[ -n "$INDEXNOW_KEY" && ! "$INDEXNOW_KEY" =~ ^[A-Za-z0-9-]{8,128}$ ]]; then
+        echo "$setting must contain 8-128 ASCII letters, digits or hyphens" >&2
+        return 1
+    fi
+}
+
 export -f get_env
 export -f get_env_or_default

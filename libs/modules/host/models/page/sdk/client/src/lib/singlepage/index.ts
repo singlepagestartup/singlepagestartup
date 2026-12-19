@@ -5,6 +5,11 @@ import {
   clientHost,
   query,
   options,
+  type IIndexingCheck,
+  type IIndexingPages,
+  type IIndexingRequest,
+  type IIndexingScan,
+  type IIndexingSubmission,
   type IPageSeoResult,
   type ISeoPreviewProps,
   type IResolvedPage,
@@ -12,6 +17,7 @@ import {
 } from "@sps/host/models/page/sdk/model";
 import {
   factory,
+  consistencyQueryKey,
   queryClient,
   subscription,
 } from "@sps/shared-frontend-client-api";
@@ -22,7 +28,8 @@ import {
   STALE_TIME,
   transformResponseItem,
 } from "@sps/shared-utils";
-import { useQuery } from "@tanstack/react-query";
+import { authorization } from "@sps/shared-frontend-client-utils";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import QueryString from "qs";
 import { globalActionsStore } from "@sps/shared-frontend-client-store";
 import { createId } from "@paralleldrive/cuid2";
@@ -52,6 +59,26 @@ export type IResult = {
   IUrlSegmentValueProps: string | null;
   IFindByUrlProps: IResolvedPage;
 };
+
+const indexingCheckKey = [`${route}/indexing`, "check"];
+
+async function indexing<T>(
+  input: IIndexingRequest,
+  signal?: AbortSignal,
+): Promise<T> {
+  const headers = new Headers(authorization.headers());
+  headers.set("Content-Type", "application/json");
+  const res = await fetch(`${clientHost}${route}/indexing`, {
+    method: "POST",
+    headers,
+    credentials: "omit",
+    body: JSON.stringify(input),
+    cache: "no-store",
+    signal,
+  });
+  const result = await responsePipe<{ data: T }>({ res });
+  return transformResponseItem<T>(result);
+}
 
 export const api = {
   ...factory<IModel>({
@@ -193,16 +220,70 @@ export const api = {
       staleTime: STALE_TIME,
     });
   },
-  previewSeo: (props: ISeoPreviewProps) =>
+  checkIndexing: () =>
+    useQuery({
+      queryKey: indexingCheckKey,
+      queryFn: ({ signal }) =>
+        indexing<IIndexingCheck>({ action: "check" }, signal),
+      enabled: false,
+      gcTime: 0,
+      retry: false,
+      refetchOnWindowFocus: false,
+    }),
+  scanIndexing: () =>
+    useMutation({
+      mutationKey: [`${route}/indexing`, "scan"],
+      mutationFn: () => indexing<IIndexingScan>({ action: "scan" }),
+      onSuccess: (scan) => {
+        queryClient.setQueryData<IIndexingCheck>(
+          indexingCheckKey,
+          (previous) => (previous ? { ...previous, scan } : previous),
+        );
+      },
+      gcTime: 0,
+      retry: false,
+    }),
+  indexingPages: (query: string, offset: number) =>
+    useQuery({
+      queryKey: [`${route}/indexing`, "pages", query, offset],
+      queryFn: () =>
+        indexing<IIndexingPages>({ action: "pages", query, offset }),
+      retry: false,
+      gcTime: 0,
+      refetchOnWindowFocus: false,
+    }),
+  submitIndexing: () =>
+    useMutation({
+      mutationKey: [`${route}/indexing`, "submit"],
+      mutationFn: (urls: string[]) =>
+        indexing<IIndexingSubmission>({ action: "submit", urls }),
+      gcTime: 0,
+      retry: false,
+    }),
+  previewSeo: (props: ISeoPreviewProps, activationKey?: string) =>
     useQuery<IPageSeoResult>({
-      queryKey: ["host.pages.seo-preview", props],
+      queryKey: props.page
+        ? [
+            ...consistencyQueryKey(
+              `${route}/seo-preview/page`,
+              undefined,
+              clientHost,
+            ),
+            props,
+            ...(activationKey ? [activationKey] : []),
+          ]
+        : ["host.pages.seo-preview", props],
       enabled: false,
       gcTime: 0,
       retry: false,
       queryFn: async () => {
-        const response = await fetch(`${clientHost}${route}/seo-preview`, {
+        const path = props.page ? "seo-preview/page" : "seo-preview";
+        const headers = new Headers(props.page ? authorization.headers() : {});
+        headers.set("Content-Type", "application/json");
+        const response = await fetch(`${clientHost}${route}/${path}`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
+          credentials: "omit",
           body: JSON.stringify(props),
           cache: "no-store",
         });

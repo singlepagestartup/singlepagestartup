@@ -2,59 +2,103 @@
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
 import { api } from "@sps/host/models/page/sdk/client";
-import { randomWordsGenerator } from "@sps/shared-utils";
-import { useForm } from "react-hook-form";
+import { pageRedirectError, randomWordsGenerator } from "@sps/shared-utils";
+import { internationalization } from "@sps/shared-configuration";
+import { useForm, useFormState } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { variants, insertSchema } from "@sps/host/models/page/sdk/model";
+import { insertSchema } from "@sps/host/models/page/sdk/model";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
-import { useRef, useMemo } from "react";
-import { MetadataField } from "@sps/shared-frontend-components/singlepage/admin/metadata-editor/field";
+import { useRef, useMemo, useState } from "react";
+import { editablePageMetadata, SeoTab } from "./SeoTab";
+
+const formSchema = insertSchema.superRefine((page, context) => {
+  const error = pageRedirectError(
+    { ...page, url: page.url ?? "/" },
+    internationalization.languages.map(({ code }) => code),
+  );
+  if (error)
+    context.addIssue({ code: "custom", path: ["metadata"], message: error });
+});
 
 export function Component(props: IComponentPropsExtended) {
   const expectedMetadata = useRef(props.data?.metadata || {});
+  const [createdId, setCreatedId] = useState<string>();
+  const createdPage = api.findById({
+    id: createdId ?? "",
+    reactQueryOptions: { enabled: Boolean(createdId) },
+  });
+  const page = props.data ?? createdPage.data;
+  const pageId = props.data?.id ?? createdId;
   const updateEntity = api.update();
   const createEntity = api.create();
 
-  const { status } = useGetAdminFormState({
+  const { status: mutationStatus } = useGetAdminFormState({
     updateEntity,
     createEntity,
   });
 
   const form = useForm<z.infer<typeof insertSchema>>({
-    resolver: zodResolver(insertSchema),
+    resolver: zodResolver(formSchema),
     defaultValues: {
-      metadata: props.data?.metadata || {},
+      metadata: editablePageMetadata(props.data?.metadata ?? {}),
       description: props.data?.description || "",
       title: props.data?.title || "",
       url: props.data?.url || "/",
       slug: props.data?.slug || randomWordsGenerator({ type: "slug" }),
-      variant: props.data?.variant || "default",
+      variant: props.data?.variant ?? "default",
       className: props.data?.className || "",
     },
   });
+  const { isDirty, errors } = useFormState({ control: form.control });
+  const saveError = updateEntity.error ?? createEntity.error;
+  const status =
+    updateEntity.isPending || createEntity.isPending
+      ? "pending"
+      : saveError
+        ? "error"
+        : isDirty && mutationStatus === "success"
+          ? "idle"
+          : mutationStatus;
+
+  function markSaved(record: IModel) {
+    expectedMetadata.current = record.metadata;
+    form.reset({
+      metadata: editablePageMetadata(record.metadata),
+      title: record.title,
+      description: record.description ?? "",
+      className: record.className ?? "",
+      url: record.url,
+      slug: record.slug,
+      variant: record.variant,
+    });
+  }
 
   async function onSubmit(data: z.infer<typeof insertSchema>) {
-    if (props.data?.id) {
+    if (pageId) {
       updateEntity.mutate(
         {
-          id: props.data.id,
+          id: pageId,
           data: { ...data, _expectedMetadata: expectedMetadata.current },
         },
         {
-          onSuccess: (record) => {
-            expectedMetadata.current = record.metadata;
-          },
+          onSuccess: markSaved,
         },
       );
       return;
     }
 
-    createEntity.mutate({
-      data,
-    });
+    createEntity.mutate(
+      { data },
+      {
+        onSuccess: (record) => {
+          markSaved(record);
+          setCreatedId(record.id);
+        },
+      },
+    );
   }
 
   const relationSections = useMemo(() => {
@@ -91,22 +135,59 @@ export function Component(props: IComponentPropsExtended) {
       isServer={false}
       module="host"
       form={form}
-      id={props.data?.id}
+      id={pageId}
+      data={page}
       onSubmit={onSubmit}
       variant={props.variant}
       name="page"
+      formSections={[
+        {
+          id: "seo",
+          title: "SEO",
+          content: (
+            <SeoTab
+              form={form}
+              page={page}
+              language={props.language}
+              busy={status === "pending"}
+            />
+          ),
+        },
+      ]}
+      footerStatus={
+        <div className="min-w-0 flex-1 text-sm" aria-live="polite">
+          {Object.keys(errors).length > 0 ? (
+            <p role="alert" className="break-words text-destructive">
+              {errors.metadata
+                ? "Correct the metadata in the SEO tab."
+                : "Check the form fields."}
+            </p>
+          ) : saveError ? (
+            <p role="alert" className="break-words text-destructive">
+              Could not save. {saveError.message}
+            </p>
+          ) : status === "success" ? (
+            <p className="text-green-700">Changes saved</p>
+          ) : isDirty ? (
+            <p className="text-muted-foreground">Unsaved changes</p>
+          ) : null}
+        </div>
+      }
       relationSections={relationSections.map((section) => ({
         id: section.id,
         title: section.title,
         content: section.render({
           language: props.language,
-          data: props.data,
+          data: page,
           isServer: false,
         }),
       }))}
       status={status}
     >
-      <div className="flex flex-col gap-6">
+      <fieldset
+        disabled={status === "pending"}
+        className="flex min-w-0 flex-col gap-6"
+      >
         <FormField
           ui="shadcn"
           type="text"
@@ -149,18 +230,7 @@ export function Component(props: IComponentPropsExtended) {
           form={form}
           placeholder="Type slug"
         />
-
-        <FormField
-          ui="shadcn"
-          type="select"
-          label="Variant"
-          name="variant"
-          form={form}
-          placeholder="Type title"
-          options={variants.map((variant) => [variant, variant])}
-        />
-        <MetadataField form={form} />
-      </div>
+      </fieldset>
     </ParentAdminForm>
   );
 }

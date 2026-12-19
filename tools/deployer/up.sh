@@ -3,6 +3,9 @@
 
 get_environment_type $1
 
+. ./get_env.sh
+load_indexnow_key "$BASH_SOURCE" || exit 1
+
 ./create_inventory.sh
 
 ./server.sh up $ENVIRONMENT_TYPE && \

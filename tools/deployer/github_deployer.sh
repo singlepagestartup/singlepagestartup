@@ -6,6 +6,7 @@ get_environment_type "$2"
 ./create_inventory.sh || exit 1
 
 . ./get_env.sh
+if [ "$1" != "down" ]; then load_indexnow_key "$BASH_SOURCE" || exit 1; fi
 . ./github/input.sh
 
 ANSIBLE_HOST=$(get_env "$BASH_SOURCE" "ANSIBLE_HOST")
@@ -61,6 +62,12 @@ HOST_SERVICE_DOCKER_HUB_REPOSITORY_NAME=$(get_env "$BASH_SOURCE" "HOST_SERVICE_D
 HOST_SERVICE_REVALIDATION_SECRET=$(get_env "$BASH_SOURCE" "HOST_SERVICE_REVALIDATION_SECRET")
 HOST_PUBLIC_MCP_URL=$(get_env "$BASH_SOURCE" "HOST_PUBLIC_MCP_URL")
 MCP_DNSSEC_ENABLED=$(get_env "$BASH_SOURCE" "MCP_DNSSEC_ENABLED")
+GOOGLE_SEARCH_CONSOLE_TXT_NAME=$(get_env "$BASH_SOURCE" "GOOGLE_SEARCH_CONSOLE_TXT_NAME")
+GOOGLE_SEARCH_CONSOLE_TXT_VALUE=$(get_env "$BASH_SOURCE" "GOOGLE_SEARCH_CONSOLE_TXT_VALUE")
+BING_WEBMASTER_CNAME_NAME=$(get_env "$BASH_SOURCE" "BING_WEBMASTER_CNAME_NAME")
+BING_WEBMASTER_CNAME_TARGET=$(get_env "$BASH_SOURCE" "BING_WEBMASTER_CNAME_TARGET")
+YANDEX_WEBMASTER_TXT_NAME=$(get_env "$BASH_SOURCE" "YANDEX_WEBMASTER_TXT_NAME")
+YANDEX_WEBMASTER_TXT_VALUE=$(get_env "$BASH_SOURCE" "YANDEX_WEBMASTER_TXT_VALUE")
 
 API_SERVICE_NAME=$(get_env "$BASH_SOURCE" "API_SERVICE_NAME")
 API_SERVICE_SUBDOMAIN=$(get_env "$BASH_SOURCE" "API_SERVICE_SUBDOMAIN")
@@ -271,8 +278,15 @@ VARIABLES=(
     "HOST_SERVICE_NAME $HOST_SERVICE_NAME"
     "HOST_SERVICE_SUBDOMAIN $HOST_SERVICE_SUBDOMAIN"
     "HOST_SERVICE_DOCKER_HUB_REPOSITORY_NAME $HOST_SERVICE_DOCKER_HUB_REPOSITORY_NAME"
+    "INDEXNOW_KEY $INDEXNOW_KEY"
     "HOST_PUBLIC_MCP_URL $HOST_PUBLIC_MCP_URL"
     "MCP_DNSSEC_ENABLED $MCP_DNSSEC_ENABLED"
+    "GOOGLE_SEARCH_CONSOLE_TXT_NAME $GOOGLE_SEARCH_CONSOLE_TXT_NAME"
+    "GOOGLE_SEARCH_CONSOLE_TXT_VALUE $GOOGLE_SEARCH_CONSOLE_TXT_VALUE"
+    "BING_WEBMASTER_CNAME_NAME $BING_WEBMASTER_CNAME_NAME"
+    "BING_WEBMASTER_CNAME_TARGET $BING_WEBMASTER_CNAME_TARGET"
+    "YANDEX_WEBMASTER_TXT_NAME $YANDEX_WEBMASTER_TXT_NAME"
+    "YANDEX_WEBMASTER_TXT_VALUE $YANDEX_WEBMASTER_TXT_VALUE"
     "API_SERVICE_NAME $API_SERVICE_NAME"
     "API_SERVICE_SUBDOMAIN $API_SERVICE_SUBDOMAIN"
     "API_SERVICE_DOCKER_HUB_REPOSITORY_NAME $API_SERVICE_DOCKER_HUB_REPOSITORY_NAME"
@@ -370,6 +384,13 @@ else
     )
 fi
 
+is_webmaster_setting() {
+    case "$1" in
+        GOOGLE_SEARCH_CONSOLE_TXT_*|BING_WEBMASTER_CNAME_*|YANDEX_WEBMASTER_TXT_*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 PREFIX=""
 if [ ! -z "$ENVIRONMENT_TYPE" ]
 then
@@ -389,13 +410,16 @@ then
     # Move configured non-sensitive settings first to free old secret slots.
     for i in "${VARIABLES[@]}"
     do
+        if [ -n "$PREFIX" ] && is_webmaster_setting "${i%% *}"; then continue; fi
         VARIABLE_NAME="${PREFIX}${i%% *}"
         VARIABLE_CONTENT="${i#* }"
         if [ -n "$VARIABLE_CONTENT" ]
         then
             github_command create_variable VARIABLE_NAME VARIABLE_CONTENT || exit 1
-        elif [ "${i%% *}" = "AWS_S3_BUCKET_NAME" ] ||
+        elif is_webmaster_setting "${i%% *}" ||
+            [ "${i%% *}" = "AWS_S3_BUCKET_NAME" ] ||
             [ "${i%% *}" = "AWS_S3_DEV_BUCKET_NAME" ] ||
+            [ "${i%% *}" = "INDEXNOW_KEY" ] ||
             [ "${i%% *}" = "HOST_PUBLIC_MCP_URL" ] ||
             [ "${i%% *}" = "MCP_DNSSEC_ENABLED" ] ||
             [ "${i%% *}" = "MCP_SERVER_NAME" ] ||
@@ -428,6 +452,7 @@ else
     done
     for i in "${VARIABLES[@]}"
     do
+        if [ -n "$PREFIX" ] && is_webmaster_setting "${i%% *}"; then continue; fi
         VARIABLE_NAME="${PREFIX}${i%% *}"
         github_command delete_variable VARIABLE_NAME || exit 1
     done

@@ -67,3 +67,17 @@ it.each([
     jest.dontMock(startupModule);
   }
 });
+
+it("identifies the release for warmup independently of IndexNow", async () => {
+  const previous = process.env.NEXT_DEPLOYMENT_ID;
+  mockSiteUrl = "https://example.test";
+  try {
+    process.env.NEXT_DEPLOYMENT_ID = "next-host";
+    expect((await GET()).headers.get("X-SPS-Deployment")).toBe("next-host");
+    delete process.env.NEXT_DEPLOYMENT_ID;
+    expect((await GET()).headers.has("X-SPS-Deployment")).toBe(false);
+  } finally {
+    if (previous === undefined) delete process.env.NEXT_DEPLOYMENT_ID;
+    else process.env.NEXT_DEPLOYMENT_ID = previous;
+  }
+});

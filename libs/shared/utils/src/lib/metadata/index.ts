@@ -6,6 +6,15 @@ export type {
   IMetadataTemplateOptions,
 } from "./interface";
 
+const socialTextSchema = z
+  .object({
+    title: z.record(z.string(), z.string().max(500).nullable()).optional(),
+    description: z
+      .record(z.string(), z.string().max(2000).nullable())
+      .optional(),
+  })
+  .strict();
+
 export const entityMetadataSchema = z
   .custom<import("./interface").IEntityMetadata>()
   .superRefine((value, context) => {
@@ -51,6 +60,8 @@ export const entityMetadataSchema = z
                 z.array(z.string().trim().min(1).max(120)).max(50),
               )
               .optional(),
+            openGraph: socialTextSchema.optional(),
+            twitter: socialTextSchema.optional(),
           })
           .strict()
           .optional(),

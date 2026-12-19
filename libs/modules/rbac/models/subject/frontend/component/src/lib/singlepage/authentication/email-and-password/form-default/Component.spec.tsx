@@ -276,6 +276,18 @@ it.each([
     "returnTo=/social/chats",
     "/en/social/chats",
   ],
+  [
+    "authentication",
+    "account-token",
+    "returnTo=%2Fadmin%2Fhost%2Fpage",
+    "/ru/admin/host/page",
+  ],
+  [
+    "authentication",
+    "account-token",
+    "returnTo=%2Fadmin%2Fbilling%2Fwallet%2Frecord-id",
+    "/en/admin/billing/wallet/record-id",
+  ],
   ["authentication", "account-token", "returnTo=//attacker.example", "/en/"],
   [
     "authentication",
@@ -283,12 +295,27 @@ it.each([
     "returnTo=https://attacker.example",
     "/en/",
   ],
+  ["authentication", "account-token", "returnTo=/administrator", "/en/"],
+  ["authentication", "account-token", "returnTo=/admin/../other", "/en/"],
+  [
+    "authentication",
+    "account-token",
+    "returnTo=%2Fadmin%2F%5C%5Cattacker.example",
+    "/en/",
+  ],
+  [
+    "authentication",
+    "account-token",
+    "returnTo=%2Fadmin%2F%252e%252e%2Fother",
+    "/en/",
+  ],
 ] as const)(
   "updates mounted account and project readers after %s with %s without a reload",
   async (mode, issuedJwt, search, destination) => {
+    const language = destination.startsWith("/ru/") ? "ru" : "en";
     mockSearch = search;
     mockPathname =
-      "/en/rbac/subject/authentication/email-and-password" +
+      `/${language}/rbac/subject/authentication/email-and-password` +
       (mode === "registration" ? "/registration" : "");
     mockIssuedJwt = issuedJwt;
     render(
@@ -334,7 +361,7 @@ it.each([
           </Client>
           <Component
             isServer={false}
-            language="en"
+            language={language}
             variant="authentication-email-and-password-form-default"
             mode={mode}
             successHref="/framework"
@@ -345,9 +372,12 @@ it.each([
     await screen.findByText("Guest menu");
     expect(screen.queryByLabelText("Project name")).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("Email"), {
-      target: { value: "test@example.com" },
-    });
+    fireEvent.change(
+      screen.getByLabelText(language === "ru" ? "Электронная почта" : "Email"),
+      {
+        target: { value: "test@example.com" },
+      },
+    );
     if (mode === "registration") {
       expect(screen.queryByLabelText("Password")).toBeNull();
       fireEvent.click(
@@ -367,13 +397,21 @@ it.each([
       });
       fireEvent.click(screen.getByRole("checkbox"));
     }
-    fireEvent.change(screen.getByLabelText(/^Password/), {
-      target: { value: "test-password" },
-    });
+    fireEvent.change(
+      screen.getByLabelText(language === "ru" ? /^Пароль/ : /^Password/),
+      {
+        target: { value: "test-password" },
+      },
+    );
     await act(async () => {
       fireEvent.click(
         screen.getByRole("button", {
-          name: mode === "registration" ? "Create account" : "Sign in",
+          name:
+            mode === "registration"
+              ? "Create account"
+              : language === "ru"
+                ? "Войти"
+                : "Sign in",
         }),
       );
     });

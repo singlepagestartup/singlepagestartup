@@ -71,6 +71,12 @@ type IComponentBaseProps<
   isTop?: boolean;
   standaloneRelationSections?: readonly IRelationSection[];
   relationSections?: readonly IRelationSection[];
+  /** Optional editor tabs between Details and Relations, including create mode. */
+  formSections?: readonly IRelationSection[];
+  /** Inline feedback beside the shared save action. */
+  footerStatus?: ReactNode;
+  saveLabel?: string;
+  pendingLabel?: string;
   /** Form body content (fields, relation sections, etc.). */
   children?: ReactNode;
 };

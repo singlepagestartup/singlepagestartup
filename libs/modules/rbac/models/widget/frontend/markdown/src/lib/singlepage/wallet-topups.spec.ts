@@ -2,12 +2,12 @@ import {
   defineMarkdownRelation,
   type IContentReadContext,
 } from "@sps/shared-frontend-api";
-import { api as productApi } from "@sps/ecommerce/models/product/sdk/server";
-import { api as ecommerceWidgetApi } from "@sps/ecommerce/models/widget/sdk/server";
-import { api as productLinksApi } from "@sps/ecommerce/relations/widgets-to-products/sdk/server";
-import { content as productLinks } from "@sps/ecommerce/relations/widgets-to-products/frontend/markdown";
-import { api as ecommerceWidgetLinksApi } from "@sps/rbac/relations/widgets-to-ecommerce-module-widgets/sdk/server";
-import { content as ecommerceWidgetLinks } from "@sps/rbac/relations/widgets-to-ecommerce-module-widgets/frontend/markdown";
+import { api as ecommerceModuleProductApi } from "@sps/ecommerce/models/product/sdk/server";
+import { api as ecommerceModuleWidgetApi } from "@sps/ecommerce/models/widget/sdk/server";
+import { api as ecommerceModuleWidgetsToProductsApi } from "@sps/ecommerce/relations/widgets-to-products/sdk/server";
+import { content as ecommerceModuleWidgetsToProductsContent } from "@sps/ecommerce/relations/widgets-to-products/frontend/markdown";
+import { api as widgetsToEcommerceModuleWidgetsApi } from "@sps/rbac/relations/widgets-to-ecommerce-module-widgets/sdk/server";
+import { content as widgetsToEcommerceModuleWidgetsContent } from "@sps/rbac/relations/widgets-to-ecommerce-module-widgets/frontend/markdown";
 import { walletTopups } from "./wallet-topups";
 
 afterEach(() => {
@@ -20,7 +20,7 @@ it("publishes only one-off products linked by the wallet top-up widget", async (
     language: "en",
     routeRecord: () => undefined,
     find: async (read) => {
-      if (read === ecommerceWidgetLinksApi.find) {
+      if (read === widgetsToEcommerceModuleWidgetsApi.find) {
         return [
           {
             id: "owner",
@@ -30,10 +30,10 @@ it("publishes only one-off products linked by the wallet top-up widget", async (
           },
         ];
       }
-      if (read === ecommerceWidgetApi.find) {
+      if (read === ecommerceModuleWidgetApi.find) {
         return [{ id: "catalogue", variant: "product-list-default" }];
       }
-      if (read === productLinksApi.find) {
+      if (read === ecommerceModuleWidgetsToProductsApi.find) {
         return ["one-off", "subscription"].map((id) => ({
           id,
           variant: "default",
@@ -41,7 +41,7 @@ it("publishes only one-off products linked by the wallet top-up widget", async (
           productId: id,
         }));
       }
-      if (read === productApi.find) {
+      if (read === ecommerceModuleProductApi.find) {
         return [
           { id: "one-off", variant: "default", type: "one_off" },
           { id: "subscription", variant: "default", type: "subscription" },
@@ -49,6 +49,7 @@ it("publishes only one-off products linked by the wallet top-up widget", async (
       }
       throw new Error("Unexpected content SDK");
     },
+    read: jest.fn(),
   } satisfies IContentReadContext;
 
   await expect(
@@ -57,13 +58,24 @@ it("publishes only one-off products linked by the wallet top-up widget", async (
       variant: "subject-me-ecommerce-module-token-find",
     }),
   ).resolves.toEqual([
-    { source: "ecommerce/models/product", id: "one-off", view: "card" },
+    {
+      source: "ecommerce/models/product",
+      id: "one-off",
+      view: "card",
+      project: expect.any(Function),
+    },
   ]);
 });
 
 it.each([
-  { name: "wallet's catalogue association", relation: ecommerceWidgetLinks },
-  { name: "catalogue's product association", relation: productLinks },
+  {
+    name: "wallet's catalogue association",
+    relation: widgetsToEcommerceModuleWidgetsContent,
+  },
+  {
+    name: "catalogue's product association",
+    relation: ecommerceModuleWidgetsToProductsContent,
+  },
 ])(
   "skips every lookup when Startup disables the $name",
   async ({ relation }) => {
@@ -77,6 +89,7 @@ it.each([
       language: "en",
       routeRecord: () => undefined,
       find,
+      read: jest.fn(),
     } satisfies IContentReadContext;
 
     await expect(

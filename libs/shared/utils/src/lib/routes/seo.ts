@@ -55,7 +55,9 @@ export function getSeoCanonicalUrl(props: ISeoCanonicalUrlProps): string {
 
 /** Publication is a property of the persisted Host Page, independent of URL or content module. */
 export function isSeoIndexablePage(page: { variant?: string }): boolean {
-  return !["hidden", "draft", "noindex"].includes(page.variant || "default");
+  return !["hidden", "draft", "noindex", "redirect"].includes(
+    page.variant || "default",
+  );
 }
 
 export function isHostDocumentPath(segments: string[]): boolean {

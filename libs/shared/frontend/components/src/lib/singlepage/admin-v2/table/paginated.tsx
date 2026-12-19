@@ -104,7 +104,10 @@ export function PaginatedTable<M extends { id: string }>({
 }: IPaginatedTableProps<M>) {
   const tabTitle = useContext(AdminRelationTabTitle);
   return (
-    <section className="grid min-w-0 gap-3" aria-label={props.title}>
+    <section
+      className="grid min-w-0 grid-cols-1 gap-3"
+      aria-label={props.title}
+    >
       {props.title && props.title !== tabTitle && (
         <h2 className="text-lg font-semibold">{props.title}</h2>
       )}

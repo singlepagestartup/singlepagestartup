@@ -1,0 +1,9 @@
+{
+  "id": "a508767d-5ff8-44b0-8a0a-5a7f307b54b5",
+  "createdAt": "2026-12-18T23:35:50.432Z",
+  "updatedAt": "2026-12-18T23:35:50.432Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/host/pages-to-file-storage-module-files/count"
+}

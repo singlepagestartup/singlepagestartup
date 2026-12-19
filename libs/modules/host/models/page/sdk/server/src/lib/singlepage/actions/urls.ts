@@ -9,19 +9,22 @@ interface IUrlsProps {
   catchErrors?: boolean;
   host?: string;
   signal?: AbortSignal;
+  indexableOnly?: boolean;
 }
 
 export async function action({
   host = serverHost,
   catchErrors = false,
   signal,
+  indexableOnly = false,
 }: IUrlsProps) {
   try {
     const options: Partial<NextRequestOptions> = {
       cache: "no-store",
       ...(signal ? { signal } : {}),
     };
-    const res = await fetch(`${host}${route}/urls`, options);
+    const query = indexableOnly ? "?indexableOnly=true" : "";
+    const res = await fetch(`${host}${route}/urls${query}`, options);
     const json = await responsePipe<{ data: { urls: IPageUrl[] } }>({ res });
     if (!Array.isArray(json?.data?.urls)) {
       throw new Error("Invalid page URL enumeration response");

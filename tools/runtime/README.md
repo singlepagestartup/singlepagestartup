@@ -11,8 +11,11 @@ After the database role check, the script migrates Consistency infrastructure
 and each module, verifies trigger coverage, then seeds application data.
 If any step fails, the release exits before starting the API.
 
-Check the startup ordering and failure handling with
-`node --test tools/runtime/api-startup.test.mjs`.
+Check startup ordering and failure handling with
+`node --test tools/runtime/api-startup.test.mjs tools/runtime/warm-host.test.mjs`.
+The deployed Host starts `warm-host.mjs` in the background. See the
+[rollout checks](../deployer/README.md#docker-image-rollout) for readiness
+and troubleshooting. Local development commands do not run the warmup.
 
 `sync-next-static.mjs` maintains deployed Next.js assets. The AI Chat Widget
 command below changes persisted content configuration through normal SDKs.

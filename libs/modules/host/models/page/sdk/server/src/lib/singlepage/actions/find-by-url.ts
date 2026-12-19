@@ -4,6 +4,7 @@ import {
   serverHost,
 } from "@sps/host/models/page/sdk/model";
 import {
+  type IPageRedirect,
   NextRequestOptions,
   consistencyRequestOptions,
   responsePipe,
@@ -11,6 +12,29 @@ import {
 } from "@sps/shared-utils";
 import QueryString from "qs";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
+
+/** Read only a public redirect. Never resolve a mask or forward visitor credentials. */
+export async function redirectByUrl(
+  url: string,
+): Promise<IPageRedirect | undefined> {
+  const query = new URLSearchParams({ url, redirectOnly: "true" });
+  const res = await fetch(`${serverHost}${route}/find-by-url?${query}`, {
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+    signal: AbortSignal.timeout(1500),
+  });
+  const json = await responsePipe<{ data: IPageRedirect | null }>({ res });
+  const redirect = json?.data;
+  if (
+    redirect &&
+    (redirect.status === 301 || redirect.status === 308) &&
+    typeof redirect.destination === "string"
+  ) {
+    return redirect;
+  }
+  return undefined;
+}
 
 interface Params {
   host?: string;

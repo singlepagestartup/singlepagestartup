@@ -7,4 +7,15 @@ allOf:
       metadata:
         type: object
         additionalProperties: true
-        description: JSON values, including localized SEO copy referenced by Metadata masks.
+        description: Localized SEO copy and optional redirect settings. Only the redirect Page variant activates the stored destination and status.
+        properties:
+          indexing:
+            type: object
+            additionalProperties: true
+            properties:
+              redirectTo:
+                type: string
+                example: /blog
+              redirectStatus:
+                type: integer
+                enum: [301, 308]

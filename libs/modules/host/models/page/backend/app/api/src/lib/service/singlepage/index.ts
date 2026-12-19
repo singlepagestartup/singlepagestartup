@@ -6,26 +6,37 @@ import {
   CRUDService,
   type FindByIdServiceProps,
 } from "@sps/shared-backend-api";
+import { internationalization } from "@sps/shared-configuration";
 import { Table } from "@sps/host/models/page/backend/repository/database";
 import {
   buildTreePaths,
   extractRouteParams,
   isSeoIndexablePage,
+  pageRedirectError,
+  pageRedirectSourcePath,
+  resolvePageRedirect,
   SEO_SITEMAP_MAX_CANDIDATES,
   type IRouteParams,
 } from "@sps/shared-utils";
 import { Service as RoutingService } from "../startup/routing";
 import {
   authorRouteParam,
+  productSlugParam,
+  isIndexableRouteRecord,
   getPageRouteSourceProvider,
   type IRouteSource,
   type IRouteRecord,
   type RouteSourceProvider,
 } from "./routing";
-import type { IPageUrl } from "@sps/host/models/page/sdk/model";
+import type {
+  IPageSeoDraft,
+  IPageUrl,
+  IResolvedPage,
+} from "@sps/host/models/page/sdk/model";
 import { Service as SeoService } from "../startup/seo";
 import { Service as ContentService } from "../startup/content";
 import { getPageContentModules } from "./content/configuration";
+import { Service as IndexingService } from "../startup/indexing";
 import { Service as SearchService } from "../startup/search";
 import type { Repository } from "../../repository";
 
@@ -57,9 +68,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   private explicitRouting?: RoutingService;
   private readonly seoService = new SeoService({
     findByUrl: (props, records) => this.findByUrl(props, records),
+    previewByUrl: (props, records) => this.previewByUrl(props, records),
   });
   private readonly contentService = new ContentService({
     findByUrl: ({ url, ...options }) => this.resolvePage(url, options),
+    publicRouteIds: (name, slug, limit) =>
+      this.routing.publicContentIds(name, slug, limit),
   });
 
   get content() {
@@ -68,6 +82,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       this.contentService.configureModules(config.mounted, config.registries);
     }
     return this.contentService;
+  }
+
+  get indexing() {
+    return new IndexingService({
+      urls: () => this.urls({ indexableOnly: true }),
+      repository: (origin) => (this.repository as Repository).indexing(origin),
+    });
   }
 
   get search() {
@@ -133,6 +154,110 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     this.routing = new RoutingService(sources);
   }
 
+  private redirectPages() {
+    return this.find({
+      params: {
+        filters: {
+          and: [{ column: "variant", method: "eq", value: "redirect" }],
+        },
+      },
+    });
+  }
+
+  async redirectByUrl(url: string) {
+    const path = pageRedirectSourcePath(url);
+    if (!path) return;
+    // Use the unique URL index for the common miss. Read the graph only
+    // when an active redirect needs a runtime cycle check.
+    const [match] = await this.find({
+      params: {
+        filters: {
+          and: [
+            { column: "url", method: "eq", value: path },
+            { column: "variant", method: "eq", value: "redirect" },
+          ],
+        },
+        limit: 1,
+      },
+    });
+    if (!match) return;
+    const languages = internationalization.languages.map(({ code }) => code);
+    return resolvePageRedirect(path, await this.redirectPages(), languages);
+  }
+
+  private async validateRedirect(
+    page: { url: unknown; variant?: string; metadata?: unknown },
+    id?: string,
+  ) {
+    if (page.variant !== "redirect") {
+      return;
+    }
+    if (typeof page.url !== "string") {
+      throw new Error("Validation error. Redirect Page URL must be a string");
+    }
+
+    const languages = internationalization.languages.map(({ code }) => code);
+    const pages = await this.redirectPages();
+    const others = pages.filter((candidate) => candidate.id !== id);
+    const error = pageRedirectError(
+      { ...page, url: page.url },
+      languages,
+      others,
+    );
+    if (error) {
+      throw new Error(`Validation error. ${error}`);
+    }
+  }
+
+  protected override async insert(data: Record<string, unknown>) {
+    if (data.variant !== "redirect") {
+      return super.insert(data);
+    }
+
+    const url = data.url === undefined ? "/" : data.url;
+    return (this.repository as Repository).withRedirectWrite(async () => {
+      await this.validateRedirect({
+        url,
+        variant: "redirect",
+        metadata: data.metadata,
+      });
+      return super.insert(data);
+    });
+  }
+
+  override async update(props: {
+    id: string;
+    data: Partial<typeof Table.$inferSelect>;
+  }) {
+    const { id, data } = props;
+    if (
+      data.variant !== "redirect" &&
+      data.url === undefined &&
+      data.metadata === undefined
+    ) {
+      return super.update(props);
+    }
+
+    // A concurrent activation can reuse either saved field.
+    return (this.repository as Repository).withRedirectWrite(async () => {
+      if (data.variant !== undefined && data.variant !== "redirect") {
+        return super.update(props);
+      }
+
+      const saved = await this.findById({ id });
+      if (saved) {
+        const effective = {
+          url: data.url === undefined ? saved.url : data.url,
+          variant: data.variant === undefined ? saved.variant : data.variant,
+          metadata:
+            data.metadata === undefined ? saved.metadata : data.metadata,
+        };
+        await this.validateRedirect(effective, id);
+      }
+      return super.update(props);
+    });
+  }
+
   protected async routePages(maxPages?: number) {
     const records = maxPages
       ? await this.find({ params: { limit: maxPages + 1 } })
@@ -155,16 +280,50 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.resolvePage(props.url, undefined, routeRecords);
   }
 
+  /** Resolve the concrete URL for the authenticated SEO editor's Page draft. */
+  async previewByUrl(
+    props: { url: string; page: IPageSeoDraft },
+    routeRecords?: Map<string, IRouteRecord>,
+  ) {
+    if (/\[|\]/.test(props.url)) {
+      throw new Error("Validation error. Enter a concrete Page URL");
+    }
+    const page = await this.resolvePage(
+      props.url,
+      undefined,
+      routeRecords,
+      props.page,
+    );
+    if (page.id !== props.page.id) {
+      throw new Error("Not Found error. Page not found");
+    }
+    return page;
+  }
+
   private async resolvePage(
     url: string,
     content?: IFindContentPage,
     routeRecords?: Map<string, IRouteRecord>,
+    draft?: IPageSeoDraft,
   ) {
     if (url.includes("?")) {
       throw new Error("Validation error. Query parameters are not allowed");
     }
     const pages = await this.routePages(content?.maxPages);
-    for (const page of pages) {
+    if (draft) {
+      const target = pages.find((page) => page.id === draft.id);
+      if (!target) {
+        throw new Error("Not Found error. Page not found");
+      }
+      try {
+        extractRouteParams({ url, mask: target.url });
+      } catch {
+        throw new Error("Not Found error. Page not found");
+      }
+    }
+    for (const savedPage of pages) {
+      const previewingPage = draft?.id === savedPage.id;
+      const page = previewingPage ? { ...savedPage, ...draft } : savedPage;
       let routeParams: Record<string, string>;
       try {
         routeParams = extractRouteParams({ url, mask: page.url });
@@ -180,7 +339,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         }
         break;
       }
-      if (["hidden", "draft"].includes(page.variant)) {
+      if (["hidden", "draft", "redirect"].includes(page.variant)) {
+        if (previewingPage) {
+          routeRecords?.clear();
+          return { ...page, routeParams };
+        }
         throw new Error("Not Found error. Page not found");
       }
       routeRecords?.clear();
@@ -265,8 +428,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
 
   async withUrls(props: { id: string; maxUrls?: number }) {
     const page = await this.findById({ id: props.id });
-    if (!page || ["hidden", "draft"].includes(page.variant))
+    if (!page || ["hidden", "draft", "redirect"].includes(page.variant)) {
       throw new Error("Not Found error. Page not found");
+    }
     const segments: (string | string[])[] = [];
     for (const segment of page.url.split("/").filter(Boolean)) {
       if (!segment.includes("[")) {
@@ -297,21 +461,28 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         match[1] + "." + match[2],
         match[3],
       );
-      segments.push([
-        ...new Set(
-          records
-            .filter(({ variant }) =>
-              isSeoIndexablePage({
-                variant: typeof variant === "string" ? variant : undefined,
-              }),
-            )
-            .map((record) => record[match[3]])
-            .filter(
-              (value) => typeof value === "string" || typeof value === "number",
-            )
-            .map((value) => encodeURIComponent(String(value))),
-        ),
-      ]);
+      const serviceIds =
+        token === productSlugParam && isSeoIndexablePage(page)
+          ? await this.routing.serviceProductIds(page.id)
+          : undefined;
+      // A concrete route must resolve to one guest-readable record.
+      const values = new Map<string, string | undefined>();
+      for (const record of records) {
+        const value = record[match[3]];
+        if (typeof value !== "string" && typeof value !== "number") continue;
+        const segmentValue = encodeURIComponent(String(value));
+        if (
+          !isIndexableRouteRecord(record, serviceIds) ||
+          (values.has(segmentValue) && values.get(segmentValue) !== record.id)
+        ) {
+          values.set(segmentValue, undefined);
+        } else {
+          values.set(segmentValue, record.id);
+        }
+      }
+      segments.push(
+        [...values.keys()].filter((value) => values.get(value) !== undefined),
+      );
     }
     const count = segments.reduce(
       (count, segment) => count * (Array.isArray(segment) ? segment.length : 1),
@@ -330,19 +501,28 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     };
   }
 
-  async urls() {
+  async urls(props: { indexableOnly?: boolean } = {}): Promise<IPageUrl[]> {
     const urls = new Map<string, IPageUrl>();
     const pages = await this.routePages();
-    for (const [index, page] of pages.entries()) {
-      if (["hidden", "draft"].includes(page.variant)) continue;
-      const exclusions = pages
-        .slice(0, index)
-        .filter((candidate) => ["hidden", "draft"].includes(candidate.variant));
-      const expanded = await this.withUrls({
+    const exclusions: (typeof pages)[number][] = [];
+    for (const page of pages) {
+      if (
+        ["hidden", "draft", "redirect"].includes(page.variant) ||
+        (props.indexableOnly && !isSeoIndexablePage(page))
+      ) {
+        // A more specific non-indexable route still owns matching URLs.
+        exclusions.push(page);
+        continue;
+      }
+      const { urls: expandedUrls, ...expandedPage } = await this.withUrls({
         id: page.id,
         maxUrls: SEO_SITEMAP_MAX_CANDIDATES,
       });
-      for (const entry of expanded.urls) {
+      if (props.indexableOnly && !isSeoIndexablePage(expandedPage)) {
+        exclusions.push(expandedPage);
+        continue;
+      }
+      for (const entry of expandedUrls) {
         if (
           exclusions.some((candidate) => {
             try {
@@ -352,18 +532,21 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
               return false;
             }
           })
-        )
+        ) {
           continue;
-        if (!urls.has(entry.url))
+        }
+        if (!urls.has(entry.url)) {
           urls.set(entry.url, {
             ...entry,
             pageId: page.id,
-            variant: page.variant,
+            variant: expandedPage.variant,
           });
-        if (urls.size > SEO_SITEMAP_MAX_CANDIDATES)
-          throw new Error(
-            "Validation error. Page enumeration exceeds the URL limit",
-          );
+          if (urls.size > SEO_SITEMAP_MAX_CANDIDATES) {
+            throw new Error(
+              "Validation error. Page enumeration exceeds the URL limit",
+            );
+          }
+        }
       }
     }
     return [...urls.values()];

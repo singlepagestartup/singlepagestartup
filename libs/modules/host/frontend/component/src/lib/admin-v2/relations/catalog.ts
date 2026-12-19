@@ -10,6 +10,10 @@ export const catalog = [
     { column: "metadataId", module: "host", name: "metadata", kind: "model", label: "Metadata" },
     { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
   ] },
+  { module: "host", name: "pages-to-file-storage-module-files", kind: "relation", left: "pageId", right: "fileStorageModuleFileId", title: "Pages to Files", roleColumn: "variant", fields: [
+    { column: "pageId", module: "host", name: "page", kind: "model", label: "Page" },
+    { column: "fileStorageModuleFileId", module: "file-storage", name: "file", kind: "model", label: "File" },
+  ] },
   { module: "host", name: "pages-to-layouts", kind: "relation", left: "pageId", right: "layoutId", title: "Pages to Layouts", roleColumn: "variant", fields: [
     { column: "pageId", module: "host", name: "page", kind: "model", label: "Page" },
     { column: "layoutId", module: "host", name: "layout", kind: "model", label: "Layout" },

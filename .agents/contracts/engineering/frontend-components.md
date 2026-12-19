@@ -258,7 +258,10 @@ override that changes those props.
 Name a same-module component after the model, such as `Identity`, and its SDK
 `identityApi`. Name a foreign component with
 module and model, such as `FileStorageModuleFile`; a foreign SDK alias includes
-module and model, such as `fileStorageFileApi`. Relations and their loaded data
+module and model, such as `fileStorageModuleFileApi`. Follow the
+[SDK naming rules](../../workflows/engineering/review_pr.md#sdk-import-names)
+for relation SDKs such as `productsToAttributesApi` in Ecommerce and
+`ecommerceModuleProductsToAttributesApi` elsewhere. Relations and their loaded data
 use the actual relation name, such as `OrdersToFileStorageModuleFiles` and
 `ordersToFileStorageModuleFiles`. In client/server readers, alias the local view
 as `ChildComponent`. Registry imports and story compositions use descriptive
@@ -551,6 +554,12 @@ cache ordering.
 - Trace the runtime props reaching each Client Component, including objects
   added by a parent reader. Check every ordinary function prop's producer and
   consumer, and verify that slots carry nodes rather than server render callbacks.
+- When SDK selection or request routing changes, configure distinct public and
+  server API origins. Trigger the interaction through the real component and
+  SDK. Observe the request at the HTTP boundary, including dependent requests.
+  Verify the destination, method, expected session scope and resulting UI or
+  cache update. Use a test session and omit credential values from evidence.
+  Mocking the SDK method hides which address it chose.
 - For a boundary regression, exercise the public component through its real
   shared reader. Verify loaded data and the absence of SDK bindings in the
   client view props. A test that calls only the visual component skips that path.

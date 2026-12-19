@@ -14,6 +14,7 @@ import { consistencyContext } from "@sps/shared-backend-api";
 import { contentModules } from "@sps/host/backend/app/api/src/lib/content-modules";
 import {
   CONSISTENCY_LEASE_MS,
+  CONSISTENCY_MAX_DEPENDENCIES,
   createMemoryCache,
   HTTP_CACHE_MAX_ENTRY_BYTES,
   MIDDLEWARE_HTTP_CACHE,
@@ -32,6 +33,7 @@ interface IPageReader {
     maxPages: number;
     resolveParams: (params: IRouteParams) => Promise<boolean>;
   }): Promise<IResolvedPage | undefined>;
+  publicRouteIds?(name: string, slug: string, limit: number): Promise<string[]>;
 }
 
 export class Service {
@@ -121,7 +123,11 @@ export class Service {
       // Share the wait only. Each caller validates and records its own read.
       await pending;
       const shared = await this.reads.getAsync<T>(key);
-      return shared === undefined ? load() : structuredClone(shared);
+      if (shared !== undefined) {
+        return structuredClone(shared);
+      }
+      parent.complete = false;
+      return load();
     }
     const scope = {
       isCovered: parent.isCovered,
@@ -135,6 +141,7 @@ export class Service {
       if (
         scope.complete &&
         scope.dependencies.size &&
+        scope.dependencies.size <= CONSISTENCY_MAX_DEPENDENCIES &&
         scope.isCurrent?.() &&
         complete(value) &&
         Buffer.byteLength(JSON.stringify(value)) <= this.cacheOptions.maxBytes
@@ -158,13 +165,15 @@ export class Service {
         return result;
       }
       return structuredClone(result);
+    } catch (error) {
+      parent.complete = false;
+      throw error;
     } finally {
       this.pending.delete(key);
     }
   };
 
   async resolve(url: string): Promise<IPageContentResult> {
-    const policy = this.effectivePolicy;
     const route = resolveSeoRoute(
       url,
       internationalization.languages.map(({ code }) => code),
@@ -172,11 +181,12 @@ export class Service {
     );
     const limits = this.createLimits();
     const context = new ContentDocument(
-      policy,
+      this.effectivePolicy,
       limits,
       route.pathname,
       route.language,
       this.guestRead,
+      this.pages.publicRouteIds?.bind(this.pages),
     );
     const resolved = await this.pages.findByUrl({
       url: route.pathname,

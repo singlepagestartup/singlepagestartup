@@ -1,0 +1,51 @@
+---
+- name: Publish site verification records after a production Host deployment
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    verification:
+      domain: "{{ DOMAIN }}"
+      host: "{{ SERVICE_URL }}"
+      email: "{{ ROOT_CLOUDFLARE_ACCOUNT_EMAIL | default('') }}"
+      key: "{{ ROOT_CLOUDFLARE_ACCOUNT_API_KEY | default('') }}"
+      google:
+        [
+          "{{ GOOGLE_SEARCH_CONSOLE_TXT_NAME | default('') }}",
+          "{{ GOOGLE_SEARCH_CONSOLE_TXT_VALUE | default('') }}",
+        ]
+      bing:
+        [
+          "{{ BING_WEBMASTER_CNAME_NAME | default('') }}",
+          "{{ BING_WEBMASTER_CNAME_TARGET | default('') }}",
+        ]
+      yandex:
+        [
+          "{{ YANDEX_WEBMASTER_TXT_NAME | default('') }}",
+          "{{ YANDEX_WEBMASTER_TXT_VALUE | default('') }}",
+        ]
+      api: "{{ cloudflare_api_url | default('https://api.cloudflare.com/client/v4') }}"
+      resolver: "{{ webmaster_resolver_url | default('https://dns.google/resolve') }}"
+      origin: "{{ webmaster_site_url | default('https://' ~ SERVICE_URL) }}"
+  tasks:
+    - name: Skip non-production deployments and dry runs
+      ansible.builtin.meta: end_play
+      when: >-
+        ansible_check_mode or (ENVIRONMENT_TYPE | default('') | lower) not in ['', 'production']
+        or '-preview' in (lookup('ansible.builtin.env', 'BRANCH_NAME') | lower)
+
+    - name: Check Cloudflare and public DNS on the controller
+      ansible.builtin.command:
+        argv:
+          [
+            "{{ ansible_playbook_python }}",
+            "{{ playbook_dir }}/webmaster_dns.py",
+          ]
+        stdin: "{{ verification | to_json }}"
+      register: verification_result
+      no_log: true
+      changed_when: verification_result.rc == 0 and (verification_result.stdout | from_json).changed
+
+    - name: Show publication and public site checks
+      ansible.builtin.debug:
+        msg: "{{ (verification_result.stdout | from_json).report }}"

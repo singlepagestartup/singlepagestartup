@@ -18,6 +18,17 @@ export class Handler {
       const sanitizedUrl = queryUrl?.split("?")[0];
       let url = sanitizedUrl;
 
+      if (c.req.query("redirectOnly") === "true") {
+        const path = resolveSeoRoute(
+          url ?? "/",
+          internationalization.languages.map(({ code }) => code),
+          internationalization.defaultLanguage.code,
+        ).pathname;
+        return c.json({
+          data: (await this.service.redirectByUrl(path)) ?? null,
+        });
+      }
+
       if (url === "/favicon.ico") {
         return c.json({});
       }

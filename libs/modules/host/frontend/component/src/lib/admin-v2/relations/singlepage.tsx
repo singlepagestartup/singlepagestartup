@@ -9,6 +9,7 @@ import { Component as LayoutsToWidgets } from "@sps/host/relations/layouts-to-wi
 import { Component as MetadataForm } from "@sps/host/frontend/component/src/lib/admin-v2/overview/metadata/admin-v2-form";
 import { Component as MetadataToFileStorageModuleFiles } from "@sps/host/relations/metadata-to-file-storage-module-files/frontend/component";
 import { Component as PageForm } from "@sps/host/frontend/component/src/lib/admin-v2/overview/page/admin-v2-form";
+import { Component as PagesToFileStorageModuleFiles } from "@sps/host/relations/pages-to-file-storage-module-files/frontend/component";
 import { Component as PagesToLayouts } from "@sps/host/relations/pages-to-layouts/frontend/component";
 import { Component as PagesToMetadata } from "@sps/host/relations/pages-to-metadata/frontend/component";
 import { Component as PagesToWidgets } from "@sps/host/relations/pages-to-widgets/frontend/component";
@@ -29,6 +30,10 @@ export const relationBindings = {
   "metadata-to-file-storage-module-files": relationTable(
     MetadataToFileStorageModuleFiles,
     { renderForm: relationForm(MetadataToFileStorageModuleFiles) },
+  ),
+  "pages-to-file-storage-module-files": relationTable(
+    PagesToFileStorageModuleFiles,
+    { renderForm: relationForm(PagesToFileStorageModuleFiles) },
   ),
   "pages-to-layouts": relationTable(PagesToLayouts, {
     renderForm: relationForm(PagesToLayouts),

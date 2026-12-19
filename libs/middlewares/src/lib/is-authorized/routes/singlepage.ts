@@ -63,4 +63,9 @@ export const allowedRoutes: IRouteRule[] = [
   { regexPath: /^\/api\/host\/pages\/seo\/?$/, methods: ["GET"] },
   { regexPath: /^\/api\/host\/pages\/content\/?$/, methods: ["GET"] },
   { regexPath: /^\/api\/host\/pages\/seo-preview\/?$/, methods: ["POST"] },
+  // The Page draft operation verifies the authenticated administrator itself.
+  {
+    regexPath: /^\/api\/host\/pages\/seo-preview\/page\/?$/,
+    methods: ["POST"],
+  },
 ];

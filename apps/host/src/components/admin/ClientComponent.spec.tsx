@@ -1,28 +1,24 @@
 /** @jest-environment jsdom */
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { IProps as ISubjectClientProps } from "@sps/rbac/models/subject/sdk/client";
 import type { IModel as ISubject } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as IRole } from "@sps/rbac/models/role/sdk/model";
 import type { IModel as ISubjectRole } from "@sps/rbac/relations/subjects-to-roles/sdk/model";
-import type { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
+import type { Component as RbacModuleSubject } from "@sps/rbac/models/subject/frontend/component";
 import type { IFindProps } from "@sps/shared-frontend-api";
 
 type ISubjectFixture = Pick<ISubject, "id">;
 type IRoleFixture = Pick<IRole, "id" | "slug">;
 type ISubjectRoleFixture = Pick<ISubjectRole, "subjectId" | "roleId">;
 type IAuthorizationProps = Extract<
-  Parameters<typeof Subject>[0],
+  Parameters<typeof RbacModuleSubject>[0],
   { variant: "authentication-is-authorized-wrapper-default" }
 >;
-
-interface ISubjectReaderProps {
-  variant: "authentication-me-default";
-  children: (result: {
-    data: ISubjectFixture | undefined;
-    authenticated: boolean;
-  }) => ReactNode;
-}
+type ISubjectReaderProps = Extract<
+  Parameters<typeof RbacModuleSubject>[0],
+  { variant: "authentication-me-default" }
+>;
 
 interface IFixtureReaderProps<T> {
   apiProps?: { params?: IFindProps["params"] };
@@ -30,11 +26,15 @@ interface IFixtureReaderProps<T> {
 }
 
 jest.mock("client-only", () => ({}), { virtual: true });
-const mockSubjectReader = jest.fn();
 const mockRoleReader = jest.fn();
 const mockSubjectRoleReader = jest.fn();
+const mockRouter = { replace: jest.fn() };
+const mockQueryClient = { invalidateQueries: jest.fn() };
 let mockSubject: ISubjectFixture | undefined;
 let mockAuthenticated = true;
+let mockSessionPending = false;
+let mockSessionFetching = false;
+let mockSessionError: Error | undefined;
 let mockSubjectRoles: ISubjectRoleFixture[];
 let mockRoles: IRoleFixture[];
 let mockAuthorizedSubjects: Set<string>;
@@ -42,11 +42,38 @@ const mockAuthorization = jest.fn();
 const mockAdminContent = jest.fn();
 const mockLoadDashboard = jest.fn();
 
+jest.mock("next/navigation", () => ({
+  ...jest.requireActual("next/navigation"),
+  useRouter: () => mockRouter,
+}));
+jest.mock("@tanstack/react-query", () => ({
+  ...jest.requireActual("@tanstack/react-query"),
+  useQueryClient: () => mockQueryClient,
+  useMutationState: () => [],
+}));
+jest.mock("react-jwt", () => ({
+  useJwt: (token: string) => ({
+    decodedToken: token && mockSubject ? { subject: mockSubject } : null,
+    isExpired: false,
+  }),
+}));
 jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
   route: "/api/rbac/subjects",
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
+    authenticationInit: () => ({ isError: false, isFetching: false }),
+    authenticationMe: (
+      props: ISubjectClientProps["IAuthenticationMeProps"],
+    ) => ({
+      data:
+        props.subjectId && mockSubject
+          ? { ...mockSubject, authenticated: mockAuthenticated }
+          : undefined,
+      isPending: mockSessionPending,
+      isFetching: mockSessionFetching,
+      error: mockSessionError,
+    }),
     authenticationIsAuthorized: (
       props: ISubjectClientProps["IAuthenticationIsAuthorizedProps"],
     ) => {
@@ -70,11 +97,10 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
       ).default;
       return <Authorized {...props} />;
     }
-    mockSubjectReader(props);
-    return props.children({
-      data: mockSubject,
-      authenticated: Boolean(mockSubject) && mockAuthenticated,
-    });
+    const Reader = jest.requireActual(
+      "../../../../../libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/authentication/me-default/client",
+    ).default;
+    return <Reader {...props} />;
   },
 }));
 jest.mock("@sps/rbac/relations/subjects-to-roles/frontend/component", () => ({
@@ -119,28 +145,37 @@ jest.mock("../admin-v2/Component", () => ({
 import { Component as Admin } from "./ClientComponent";
 import { Component as AdminV2 } from "../admin-v2/ClientComponent";
 
+beforeEach(() => {
+  jest.clearAllMocks();
+  document.cookie = "rbac.subject.jwt=valid-token; path=/";
+  mockAuthenticated = true;
+  mockSessionPending = false;
+  mockSessionFetching = false;
+  mockSessionError = undefined;
+  mockSubject = { id: "visitor" };
+  mockSubjectRoles = [];
+  mockAuthorizedSubjects = new Set();
+  mockRoles = [
+    { id: "admin-role", slug: "admin" },
+    { id: "member-role", slug: "member" },
+  ];
+});
+
 describe.each([
   ["Admin", () => <Admin language="en" />],
-  ["AdminV2", () => <AdminV2 url="/admin/host" language="ru" />],
+  ["AdminV2", () => <AdminV2 url="/admin/host/page" language="ru" />],
 ] as const)("%s role checks", (name, view) => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockAuthenticated = true;
-    mockSubject = { id: "visitor" };
-    mockSubjectRoles = [];
-    mockAuthorizedSubjects = new Set();
-    mockRoles = [
-      { id: "admin-role", slug: "admin" },
-      { id: "member-role", slug: "member" },
-    ];
-  });
-
   it("does not check admin permissions for a visitor with a valid Subject session", () => {
     mockAuthenticated = false;
     render(view());
     expect(mockAuthorization).not.toHaveBeenCalled();
     expect(mockSubjectRoleReader).not.toHaveBeenCalled();
     expect(mockRoleReader).not.toHaveBeenCalled();
+    if (name === "AdminV2") {
+      expect(mockRouter.replace).toHaveBeenCalledWith(
+        "/ru/rbac/subject/authentication/email-and-password?returnTo=%2Fadmin%2Fhost%2Fpage",
+      );
+    }
   });
 
   it("does not request protected role records for an anonymous Subject", () => {
@@ -157,6 +192,7 @@ describe.each([
     render(view());
     expect(screen.queryByText("Admin content")).toBeNull();
     expect(mockRoleReader).not.toHaveBeenCalled();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
   });
 
   it("limits role records to the authorized Subject's assignments", () => {
@@ -183,7 +219,7 @@ describe.each([
     if (mockAdminContent.mock.calls.length) {
       expect(mockAdminContent).toHaveBeenLastCalledWith({
         isServer: false,
-        url: "/admin/host",
+        url: "/admin/host/page",
         language: "ru",
         className: undefined,
       });
@@ -194,6 +230,7 @@ describe.each([
     rerender(view());
     expect(mockRoleReader).not.toHaveBeenCalled();
     expect(screen.queryByText("Admin content")).toBeNull();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
     expect(mockAuthorization.mock.calls.at(-1)?.[0]).toMatchObject({
       params: { permission: { route: "/api/rbac/roles", method: "GET" } },
       mute: true,
@@ -214,5 +251,52 @@ describe.each([
     expect(mockSubjectRoleReader).not.toHaveBeenCalled();
     expect(mockRoleReader).not.toHaveBeenCalled();
     expect(screen.queryByText("Admin content")).toBeNull();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
   });
+});
+
+describe("AdminV2 guest routes", () => {
+  it("redirects an English visitor to sign-in with the original admin path", () => {
+    mockAuthenticated = false;
+    render(<AdminV2 url="/admin/billing/wallet/record-id" language="en" />);
+
+    expect(mockRouter.replace).toHaveBeenCalledWith(
+      "/en/rbac/subject/authentication/email-and-password?returnTo=%2Fadmin%2Fbilling%2Fwallet%2Frecord-id",
+    );
+    expect(screen.queryByText("Admin content")).toBeNull();
+  });
+
+  it("redirects only after the visitor session has initialized", () => {
+    document.cookie = "rbac.subject.jwt=; Max-Age=0; path=/";
+    mockAuthenticated = false;
+    render(<AdminV2 url="/admin/host/page" language="ru" />);
+
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(mockAuthorization).not.toHaveBeenCalled();
+
+    act(() => {
+      document.cookie = "rbac.subject.jwt=visitor-token; path=/";
+      window.dispatchEvent(new Event("sps-rbac-auth-storage-change"));
+    });
+
+    expect(mockRouter.replace).toHaveBeenCalledWith(
+      "/ru/rbac/subject/authentication/email-and-password?returnTo=%2Fadmin%2Fhost%2Fpage",
+    );
+    expect(mockAuthorization).not.toHaveBeenCalled();
+  });
+
+  it.each(["pending", "refetching", "error"])(
+    "does not redirect a visitor while the session is %s",
+    (status) => {
+      mockAuthenticated = false;
+      mockSessionPending = status === "pending";
+      mockSessionFetching = status === "refetching";
+      mockSessionError =
+        status === "error" ? new Error("Unavailable") : undefined;
+      render(<AdminV2 url="/admin/host/page" language="ru" />);
+      expect(mockRouter.replace).not.toHaveBeenCalled();
+      expect(mockAuthorization).not.toHaveBeenCalled();
+      expect(screen.queryByText("Admin content")).toBeNull();
+    },
+  );
 });

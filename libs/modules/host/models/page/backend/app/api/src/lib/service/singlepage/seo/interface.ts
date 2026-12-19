@@ -12,6 +12,8 @@ export interface IGeneratePageSeoProps {
   /** Retained for compatibility; SEO reads propagate failures. */
   catchErrors?: boolean;
   metadataDraft?: Partial<IMetadata>;
+  /** Authenticated Page draft preview, with source details for the editor. */
+  pagePreview?: boolean;
   /** Preview reads bypass the public ISR data cache. */
   options?: Partial<NextRequestOptions>;
 }

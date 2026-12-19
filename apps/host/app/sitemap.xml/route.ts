@@ -1,9 +1,8 @@
 import {
   NEXT_PUBLIC_HOST_SERVICE_URL,
-  getSeoCanonicalUrl,
+  sitemapUrls,
   sitemapDocuments,
   sitemapIndex,
-  isSeoIndexablePage,
 } from "@sps/shared-utils";
 import { internationalization } from "@sps/shared-configuration";
 import { api as hostModulePageApi } from "@sps/host/models/page/sdk/server";
@@ -13,25 +12,13 @@ export const dynamic = "force-dynamic";
 let sitemapInProgress: Promise<string[]> | undefined;
 
 async function buildDocuments() {
-  const pages = await hostModulePageApi.urls({});
+  const pages = await hostModulePageApi.urls({ indexableOnly: true });
   if (!pages) throw new Error("Page enumeration unavailable");
 
   const languages = internationalization.languages.map(({ code }) => code);
-  const urls = new Set<string>();
-  for (const page of pages) {
-    if (!isSeoIndexablePage(page)) continue;
-    const pathname = `/${page.url.join("/")}`;
-    for (const language of languages) {
-      urls.add(
-        getSeoCanonicalUrl({
-          origin: NEXT_PUBLIC_HOST_SERVICE_URL,
-          pathname,
-          language,
-        }),
-      );
-    }
-  }
-  return sitemapDocuments([...urls].sort());
+  return sitemapDocuments(
+    sitemapUrls(pages, languages, NEXT_PUBLIC_HOST_SERVICE_URL),
+  );
 }
 
 function partNotFound() {

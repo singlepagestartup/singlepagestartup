@@ -3,9 +3,9 @@ issue_number: 504
 issue_title: "При деплое создавать в Cloudflare DNS-записи для Google Search Console, Bing Webmaster Tools и Яндекс Вебмастера"
 repository: singlepagestartup
 created_at: 2026-12-14T23:30:34Z
-last_updated: 2026-12-15T00:38:22Z
+last_updated: 2026-12-18T13:48:01Z
 status: active
-current_phase: research
+current_phase: complete
 ---
 
 # Process Log: ISSUE-504 - При деплое создавать в Cloudflare DNS-записи для Google Search Console, Bing Webmaster Tools и Яндекс Вебмастера
@@ -18,10 +18,10 @@ current_phase: research
 
 - Create: completed
 - Research: completed
-- Plan: not_started
-- Implement: not_started
-- Current phase: research
-- Next step: Проверка исследования владельцем, затем `core/20-plan`.
+- Plan: completed
+- Implement: completed
+- Current phase: complete
+- Next step: code review / merge
 
 ## Phase Notes
 
@@ -39,19 +39,19 @@ current_phase: research
 
 ### Plan
 
-- Summary:
-- Outputs:
-- Notes:
+- Summary: Три этапа охватывают передачу шести параметров, публикацию DNS и проверку записей и карты сайта.
+- Outputs: thoughts/shared/plans/singlepagestartup/ISSUE-504.md, https://github.com/singlepagestartup/singlepagestartup/issues/504#issuecomment-7841975934
+- Notes: Владелец согласовал этапы и переход к реализации в текущей ветке вместе с #299. Вызов Ansible на управляющем узле учитывает обновления деплоера после исследования.
 
 ### Implement
 
-- Summary:
-- Outputs:
-- Notes:
+- Summary: После успешного запуска Host деплоер добавляет в Cloudflare недостающие записи, сверяет публичный DNS, ссылку в robots.txt и XML карты. Для каждого сервиса выводится результат.
+- Outputs: thoughts/shared/handoffs/singlepagestartup/ISSUE-504-progress.md, `tools/deployer/README.md`, https://github.com/singlepagestartup/singlepagestartup/pull/544
+- Notes: Прошли 14 тестов настроек и 6 сценариев деплоя с локальными ответами Cloudflare, DNS и сайта. Проверка в рабочей зоне и подтверждение прав в кабинетах остаются за владельцем.
 
 ## Incident Log
 
-<!-- incident-count: 1 -->
+<!-- incident-count: 2 -->
 
 ### Incident 1 — Недоступные модели исследовательских ролей
 
@@ -62,6 +62,16 @@ current_phase: research
 - **Fix**: Обе проверки выполнили агенты с доступной моделью по тем же инструкциям ролей.
 - **Preventive Action**: При таком отказе использовать доступную модель с инструкциями соответствующей роли.
 - **References**: `.codex/agents/codebase-analyzer.toml`, `.codex/agents/web-search-researcher.toml`.
+
+### Incident 2 — Публичный DNS может сохранить неполный набор TXT
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: При проверке кода обнаружили, что ответ DNS после публикации Google мог попасть в кеш до добавления записи Яндекса.
+- **Root Cause**: Публикация и проверка чередовались для сервисов с одним именем TXT.
+- **Fix**: Сначала опубликовать записи всех сервисов, затем запросить каждую пару имени и типа один раз.
+- **Preventive Action**: При первом деплое проверить видимость обоих TXT в общем ответе и число запросов к резолверу.
+- **References**: `tools/deployer/cloudflare/webmaster_dns.py`, `tools/deployer/cloudflare/webmaster_dns.test.mjs`.
 
 ## Reusable Learnings
 

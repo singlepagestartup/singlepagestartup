@@ -20,6 +20,14 @@ import YAML from "yaml";
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const deployer = path.join(root, "tools/deployer");
 const scriptNames = ["github_deployer.sh", "github_releaser.sh"];
+const verification = {
+  GOOGLE_SEARCH_CONSOLE_TXT_NAME: "example.test",
+  GOOGLE_SEARCH_CONSOLE_TXT_VALUE: "google-site-verification=test_1-2",
+  BING_WEBMASTER_CNAME_NAME: "code.example.test",
+  BING_WEBMASTER_CNAME_TARGET: "verify.bing.com",
+  YANDEX_WEBMASTER_TXT_NAME: "www.example.test",
+  YANDEX_WEBMASTER_TXT_VALUE: "yandex-verification: 123abc",
+};
 
 function entries(script, group) {
   const text = readFileSync(path.join(deployer, script), "utf8");
@@ -222,6 +230,9 @@ with open(os.environ['CALL_LOG'], 'a') as target:
     values.DOMAIN = 'example.test-$(touch should-not-exist)-"quoted"';
     values.RBAC_RATE_LIMIT_ENABLED = "false";
     values.NOTIFICATION_SES_MESSAGES_PER_SECOND = "0";
+    values.INDEXNOW_KEY = "live-123456";
+    values.PREVIEW_INDEXNOW_KEY = "test-654321";
+    Object.assign(values, verification);
   }
   writeFileSync(
     path.join(directory, ".env"),
@@ -267,7 +278,17 @@ for (const prefix of ["", "PREVIEW_"]) {
         entries(script, "VARIABLES").length,
       0,
     );
-    assert.equal(writes.length, configuredCount);
+    const keys = Object.keys(verification);
+    assert.equal(writes.length, configuredCount - (prefix ? keys.length : 0));
+    const verificationWrites = writes
+      .filter(({ data }) =>
+        keys.includes(data.VARIABLE_NAME?.replace(/^PREVIEW_/, "")),
+      )
+      .map(({ data }) => [data.VARIABLE_NAME, data.VARIABLE_CONTENT]);
+    assert.deepEqual(
+      Object.fromEntries(verificationWrites),
+      prefix ? {} : verification,
+    );
     for (const { operation, data } of writes) {
       const secret = operation === "create_secret.js";
       const name = data[secret ? "SECRET_NAME" : "VARIABLE_NAME"];
@@ -277,6 +298,11 @@ for (const prefix of ["", "PREVIEW_"]) {
         name,
       );
     }
+    assert.equal(
+      writes.find(({ data }) => data.VARIABLE_NAME === prefix + "INDEXNOW_KEY")
+        .data.VARIABLE_CONTENT,
+      fixture.values[prefix + "INDEXNOW_KEY"],
+    );
     const domain = writes.find(
       ({ data }) => data.VARIABLE_NAME === `${prefix}DOMAIN`,
     );
@@ -304,6 +330,16 @@ for (const prefix of ["", "PREVIEW_"]) {
     assert.equal(down.status, 0, down.stderr);
     const deletes = fixture.calls().slice(before);
     assert.equal(deletes.length, writes.length);
+    assert.deepEqual(
+      deletes
+        .map(({ data }) => data.VARIABLE_NAME)
+        .filter(Boolean)
+        .sort(),
+      writes
+        .map(({ data }) => data.VARIABLE_NAME)
+        .filter(Boolean)
+        .sort(),
+    );
     assert.ok(
       deletes.every(
         ({ operation }) =>
@@ -344,8 +380,10 @@ test("absent settings retain the embedding provider default and clear optional v
     [
       "AWS_S3_BUCKET_NAME",
       "AWS_S3_DEV_BUCKET_NAME",
+      "INDEXNOW_KEY",
       "HOST_PUBLIC_MCP_URL",
       "MCP_DNSSEC_ENABLED",
+      ...Object.keys(verification),
       "MCP_SERVER_NAME",
       "MCP_SERVER_VERSION",
     ],
@@ -380,7 +418,9 @@ for (const preview of [false, true]) {
         /^\$\{\{ (secrets|vars)\.(\w+) \}\}$/,
       );
       assert.equal(name.startsWith("PREVIEW_"), preview, key);
-      env[key] = `${store}-${name}-$(touch should-not-exist)-"quote"`;
+      env[key] =
+        verification[name] ??
+        `${store}-${name}-$(touch should-not-exist)-"quote"`;
     }
     const result = spawnSync("bash", ["-c", step.run], {
       cwd: directory,
@@ -389,6 +429,12 @@ for (const preview of [false, true]) {
     });
     assert.equal(result.status, 0, result.stderr);
     const output = readFileSync(path.join(directory, ".env"), "utf8");
+    for (const [key, value] of Object.entries(verification)) {
+      const actual = output
+        .split("\n")
+        .filter((line) => line.startsWith(key + "="));
+      assert.deepEqual(actual, preview ? [] : [`${key}=${value}`]);
+    }
     for (const key of Object.keys(step.env)) {
       assert.ok(output.includes(`${key}=${env[key]}\n`), key);
     }
@@ -635,3 +681,132 @@ echo "$SERVICE_URL $STATE $ENVIRONMENT_TYPE $MCP_DNSSEC_ENABLED" >> "$LOG"
     "agent.example.test release production false\n",
   );
 });
+
+test("IndexNow rejects invalid settings before sync and never falls back to the production key", (t) => {
+  const fixture = shellFixture(t, false);
+  const check = (key, env = "", branch = "") => {
+    writeFileSync(
+      path.join(fixture.directory, ".env"),
+      "INDEXNOW_KEY=" + key + "\n",
+    );
+    return spawnSync(
+      "bash",
+      [
+        "-c",
+        '. ./get_env.sh; load_indexnow_key ./host.sh && printf "%s/%s" "$INDEXNOW_ENABLED" "$INDEXNOW_KEY"',
+      ],
+      {
+        cwd: fixture.directory,
+        env: { ...fixture.env, ENVIRONMENT_TYPE: env, BRANCH_NAME: branch },
+        encoding: "utf8",
+      },
+    );
+  };
+  for (const key of ["a".repeat(8), "A-0" + "b".repeat(125), ""]) {
+    assert.equal(check(key).stdout, "true/" + key);
+    assert.equal(check(key, "PREVIEW").stdout, "false/");
+    assert.equal(check(key, "", "ansible-up-preview").stdout, "false/");
+  }
+  for (const key of [
+    "a".repeat(7),
+    "a".repeat(129),
+    "bad_name",
+    "bad key!!",
+    "атьаааааааа",
+  ]) {
+    assert.notEqual(check(key).status, 0);
+  }
+  const result = spawnSync("bash", ["github.sh", "up"], {
+    cwd: fixture.directory,
+    env: fixture.env,
+  });
+  assert.notEqual(result.status, 0);
+  assert.deepEqual(fixture.calls(), []);
+});
+
+test(
+  "the running Host and API receive the selected key, only production can send",
+  { skip: Boolean(spawnSync("ansible-playbook", ["--version"]).error) },
+  (t) => {
+    const directory = temporary(t);
+    const playbook = path.join(directory, "indexnow.yaml");
+    const templates = { host: "host/host.env.local.j2", api: "api/api.env.j2" };
+    const settings = {
+      HOST_SERVICE_URL: "example.test",
+      SERVICE_URL: "api.example.test",
+      HOST_SERVICE_REVALIDATION_SECRET: "fixture",
+      RBAC_SECRET_KEY: "fixture",
+      RBAC_JWT_SECRET: "fixture",
+      RBAC_COOKIE_SESSION_SECRET: "fixture",
+      MCP_SERVICE_INTERNAL_TOKEN_EXCHANGE_SECRET: "fixture",
+      DATABASE_HOST: "postgres",
+      REDIS_PASSWORD: "fixture",
+      REDIS_PORT: "6379",
+      ALLOWED_BILLING_SERVICE_PROVIDERS: "dummy",
+      traefik_network: {
+        stdout: JSON.stringify([
+          { IPAM: { Config: [{ Subnet: "10.1.0.0/24" }] } },
+        ]),
+      },
+      ...verification,
+    };
+    writeFileSync(
+      playbook,
+      YAML.stringify([
+        {
+          hosts: "localhost",
+          connection: "local",
+          gather_facts: false,
+          vars: settings,
+          tasks: Object.entries(templates).map(([name, file]) => ({
+            "ansible.builtin.template": {
+              src: path.join(deployer, file),
+              dest: path.join(directory, name + ".env"),
+            },
+          })),
+        },
+      ]),
+    );
+    writeFileSync(
+      path.join(directory, ".env"),
+      "INDEXNOW_KEY=live-123456\nPREVIEW_INDEXNOW_KEY=test-654321\n",
+    );
+    for (const [branch, key, enabled] of [
+      ["ansible-up", "live-123456", "true"],
+      ["ansible-up-preview", "test-654321", "false"],
+    ]) {
+      const result = spawnSync(
+        "bash",
+        [
+          "-c",
+          [
+            '. "$1/get_env.sh"',
+            '. "$1/ansible_vars.sh"',
+            "load_indexnow_key ./up.sh",
+            "ansible_with_vars ./indexnow.yaml --localhost INDEXNOW_KEY INDEXNOW_ENABLED",
+          ].join(" && "),
+          "fixture",
+          deployer,
+        ],
+        {
+          cwd: directory,
+          encoding: "utf8",
+          env: { ...process.env, BRANCH_NAME: branch, ENVIRONMENT_TYPE: "" },
+        },
+      );
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      const host = readFileSync(path.join(directory, "host.env"), "utf8").split(
+        "\n",
+      );
+      const api = readFileSync(path.join(directory, "api.env"), "utf8").split(
+        "\n",
+      );
+      assert.ok(host.includes("INDEXNOW_KEY=" + key));
+      assert.ok(api.includes("INDEXNOW_KEY=" + key));
+      assert.ok(api.includes("INDEXNOW_ENABLED=" + enabled));
+      assert.ok(!host.some((line) => line.startsWith("INDEXNOW_ENABLED=")));
+      for (const [name, value] of Object.entries(verification))
+        assert.ok(api.includes(name + "=" + value));
+    }
+  },
+);

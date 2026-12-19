@@ -12,7 +12,8 @@ export class Handler {
 
   async execute(c: Context, next: any): Promise<Response> {
     try {
-      const urls = await this.service.urls();
+      const indexableOnly = c.req.query("indexableOnly") === "true";
+      const urls = await this.service.urls({ indexableOnly });
 
       return c.json({
         data: { urls },

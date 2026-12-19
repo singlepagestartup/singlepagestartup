@@ -137,13 +137,34 @@ paths:
           required: true
           schema:
             type: string
+        - name: redirectOnly
+          in: query
+          description: Return only the permanent redirect for this path, or null when no rule applies.
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
-          description: Page
+          description: Resolved Page or redirect lookup result
           content:
             application/json:
               schema:
-                $ref: "host-page.yaml"
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    oneOf:
+                      - $ref: "host-page.yaml"
+                      - type: object
+                        nullable: true
+                        required: [status, destination]
+                        properties:
+                          status:
+                            type: integer
+                            enum: [301, 308]
+                          destination:
+                            type: string
+                            example: /blog
 
   /host/pages/urls:
     get:
@@ -151,6 +172,14 @@ paths:
         - "host-page"
       summary: List URLs
       description: Retrieve available page URLs
+      parameters:
+        - in: query
+          name: indexableOnly
+          description: Enumerate indexable Page masks for Sitemap or IndexNow.
+          required: false
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
           description: URLs
@@ -166,6 +195,15 @@ paths:
                       properties:
                         url:
                           type: string
+                        pageId:
+                          type: string
+                        variant:
+                          type: string
+                        languages:
+                          type: array
+                          description: Optional locale restriction from a custom or older URL provider. Omit to use all configured languages.
+                          items:
+                            type: string
 
   /host/pages/url-segment-value:
     get:
@@ -195,7 +233,7 @@ paths:
   /host/pages/seo:
     get:
       tags: ["host-page"]
-      summary: Resolve a Page and its SEO using public content
+      summary: Resolve a Page and its SEO using the public route
       description: Receives a concrete pathname; its locale prefix selects rendering language, otherwise the configured default is used. Uses the same Page SEO service as draft preview.
       parameters:
         - name: url
@@ -210,7 +248,7 @@ paths:
         "400":
           description: Invalid pathname or locale.
         "404":
-          description: Page or required public content is missing.
+          description: Page or route record is unavailable.
 
   /host/pages/seo-preview:
     post:
@@ -238,7 +276,7 @@ paths:
         "400":
           description: Invalid JSON, Metadata masks or locale.
         "404":
-          description: Public page or required public content is missing.
+          description: Public Page or route record is unavailable.
         "413":
           description: Request exceeds 64 KiB.
         "503":
@@ -273,3 +311,50 @@ paths:
           description: Invalid pathname, invalid query or both parameters supplied.
         "404":
           description: Public text is unavailable at the requested pathname.
+
+  /host/pages/indexing:
+    post:
+      tags: ["host-page"]
+      summary: Check DNS and IndexNow, compare current pages or submit selected URLs
+      description: Requires the current administrator's access token. Submissions are available only in production with a verified public key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [action]
+                  additionalProperties: false
+                  properties:
+                    action: { type: string, enum: [check, scan] }
+                - type: object
+                  required: [action, query, offset]
+                  additionalProperties: false
+                  properties:
+                    action: { type: string, enum: [pages] }
+                    query: { type: string, maxLength: 2048 }
+                    offset: { type: integer, minimum: 0, maximum: 10000000 }
+                - type: object
+                  required: [action, urls]
+                  additionalProperties: false
+                  properties:
+                    action: { type: string, enum: [submit] }
+                    urls:
+                      type: array
+                      minItems: 1
+                      maxItems: 10
+                      items: { type: string, format: uri, maxLength: 2048 }
+      responses:
+        "200":
+          description: Data envelope with current DNS and key checks and scan progress, background scan status, up to 50 URL matches and total, or submitted and skipped URLs with the provider HTTP status. Scan compares pages without submitting them. Zero means no reply. An absent status means no submission. An active retryAt is the persisted delivery cooldown.
+        "400":
+          description: Invalid indexing operation or request.
+        "401":
+          description: A current access token is required.
+        "403":
+          description: Administrator access is required.
+        "413":
+          description: Request exceeds 32 KiB.
+        "503":
+          description: Could not enumerate public pages.

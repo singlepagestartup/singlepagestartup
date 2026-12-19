@@ -1,7 +1,7 @@
 ---
 repository: singlepagestartup
 issue_number: 504
-status: Research in Review
+status: Code Review
 created: 2026-12-15
 ---
 
@@ -11,7 +11,7 @@ created: 2026-12-15
 
 **URL**: https://github.com/singlepagestartup/singlepagestartup/issues/504
 **Issue**: #504
-**Status**: Research in Review
+**Status**: Code Review
 **Created**: 2026-12-15
 **Priority**: medium
 **Size**: large

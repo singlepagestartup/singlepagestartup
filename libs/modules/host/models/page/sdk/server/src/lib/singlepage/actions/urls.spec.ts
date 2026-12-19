@@ -34,6 +34,32 @@ it("preserves the segment-array contract without Page language data", async () =
     { cache: "no-store" },
   );
 });
+
+it("opts into indexable route enumeration and accepts the legacy full URL response", async () => {
+  (global.fetch as jest.Mock).mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        data: {
+          urls: [
+            { url: "/article", pageId: "article-page", variant: "default" },
+            { url: "/login", pageId: "login-page", variant: "noindex" },
+          ],
+        },
+      }),
+    ),
+  );
+  await expect(
+    action({ host: "https://api.example.test", indexableOnly: true }),
+  ).resolves.toEqual([
+    { url: ["article"], pageId: "article-page", variant: "default" },
+    { url: ["login"], pageId: "login-page", variant: "noindex" },
+  ]);
+  expect(global.fetch).toHaveBeenCalledWith(
+    "https://api.example.test/api/host/pages/urls?indexableOnly=true",
+    { cache: "no-store" },
+  );
+});
+
 it("propagates HTTP failures and only suppresses them when explicitly requested", async () => {
   (global.fetch as jest.Mock).mockImplementation(
     async () =>

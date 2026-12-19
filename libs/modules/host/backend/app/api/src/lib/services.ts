@@ -5,6 +5,7 @@ import { createService as createLayoutsToWidgetsService } from "@sps/host/relati
 import { createService as createMetadataService } from "@sps/host/models/metadata/backend/app/api/src/lib/bootstrap";
 import { createService as createMetadataToFileStorageModuleFilesService } from "@sps/host/relations/metadata-to-file-storage-module-files/backend/app/api/src/lib/bootstrap";
 import { createService as createPageService } from "@sps/host/models/page/backend/app/api/src/lib/bootstrap";
+import { createService as createPagesToFileStorageModuleFilesService } from "@sps/host/relations/pages-to-file-storage-module-files/backend/app/api/src/lib/bootstrap";
 import { createService as createPagesToLayoutsService } from "@sps/host/relations/pages-to-layouts/backend/app/api/src/lib/bootstrap";
 import { createService as createPagesToMetadataService } from "@sps/host/relations/pages-to-metadata/backend/app/api/src/lib/bootstrap";
 import { createService as createPagesToWidgetsService } from "@sps/host/relations/pages-to-widgets/backend/app/api/src/lib/bootstrap";
@@ -27,6 +28,9 @@ export function createServices(assembly: IAppAssembly) {
     },
     get page() {
       return createPageService(assembly);
+    },
+    get pagesToFileStorageModuleFiles() {
+      return createPagesToFileStorageModuleFilesService(assembly);
     },
     get pagesToLayouts() {
       return createPagesToLayoutsService(assembly);

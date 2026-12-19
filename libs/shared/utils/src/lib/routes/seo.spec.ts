@@ -56,7 +56,7 @@ describe("SEO URL policy", () => {
       expect(isSeoIndexablePage({ variant })).toBe(true);
     },
   );
-  it.each(["hidden", "draft", "noindex"])(
+  it.each(["hidden", "draft", "noindex", "redirect"])(
     "excludes Page variant %s",
     (variant) => {
       expect(isSeoIndexablePage({ variant })).toBe(false);

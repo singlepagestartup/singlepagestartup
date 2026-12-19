@@ -6,8 +6,9 @@
  * Then: redirects retain the public host, port, path and query parameters.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { api as pageApi } from "@sps/host/models/page/sdk/server";
-import { proxy } from "./proxy";
+import { api as hostModulePageApi } from "@sps/host/models/page/sdk/server";
+import { config, proxy } from "./proxy";
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 
 jest.mock("@sps/shared-configuration", () => ({
   internationalization: {
@@ -24,7 +25,7 @@ jest.mock("@sps/shared-utils", () => ({
   },
 }));
 jest.mock("@sps/host/models/page/sdk/server", () => ({
-  api: { content: jest.fn() },
+  api: { content: jest.fn(), redirectByUrl: jest.fn(async () => undefined) },
 }));
 
 afterEach(() => jest.restoreAllMocks());
@@ -251,7 +252,7 @@ describe("public MCP discovery", () => {
 });
 
 describe("public Markdown at the HTML pathname", () => {
-  const content = jest.mocked(pageApi.content);
+  const content = jest.mocked(hostModulePageApi.content);
 
   beforeEach(() => {
     content.mockReset().mockResolvedValue({
@@ -433,5 +434,132 @@ describe("public Markdown at the HTML pathname", () => {
     const failed = await proxy(request);
     expect(failed.status).toBe(503);
     expect(await failed.text()).not.toContain("internal error");
+  });
+});
+
+describe("IndexNow verification before localization", () => {
+  const deployment = process.env.NEXT_DEPLOYMENT_ID;
+  const original = process.env.INDEXNOW_KEY;
+  afterEach(() => {
+    if (deployment === undefined) delete process.env.NEXT_DEPLOYMENT_ID;
+    else process.env.NEXT_DEPLOYMENT_ID = deployment;
+    if (original === undefined) delete process.env.INDEXNOW_KEY;
+    else process.env.INDEXNOW_KEY = original;
+  });
+  const request = (path: string, method = "GET") =>
+    proxy(
+      new NextRequest("https://example.test" + path, {
+        method,
+        headers: { accept: "text/markdown" },
+      }),
+    );
+  it.each(["api-1234", "robots-key", "sitemap-new", "a".repeat(128)])(
+    "serves only the current key %s for GET and HEAD",
+    async (key) => {
+      process.env.INDEXNOW_KEY = key;
+      process.env.NEXT_DEPLOYMENT_ID = "current-release";
+      const path = "/" + key + ".txt";
+      expect(unstable_doesMiddlewareMatch({ config, url: path })).toBe(true);
+      for (const method of ["GET", "HEAD"]) {
+        const response = await request(path, method);
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-type")).toBe(
+          "text/plain; charset=utf-8",
+        );
+        expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(response.headers.has("location")).toBe(false);
+        expect(response.headers.get("x-sps-deployment")).toBe(
+          "current-release",
+        );
+        expect(await response.text()).toBe(method === "GET" ? key : "");
+      }
+    },
+  );
+  it("stops serving the previous key after rotation or removal", async () => {
+    process.env.INDEXNOW_KEY = "first-key";
+    expect(await (await request("/first-key.txt")).text()).toBe("first-key");
+    process.env.INDEXNOW_KEY = "second-key";
+    expect((await request("/first-key.txt")).status).toBe(308);
+    expect(await (await request("/second-key.txt")).text()).toBe("second-key");
+    expect((await request("/second-key.txt", "POST")).status).toBe(308);
+    expect(await (await request("/ru/second-key.txt")).text()).toBe("");
+    delete process.env.INDEXNOW_KEY;
+    expect((await request("/second-key.txt")).status).toBe(308);
+  });
+  it.each(["short", "key_name", "a".repeat(129)])(
+    "never verifies malformed key %s",
+    async (key) => {
+      process.env.INDEXNOW_KEY = key;
+      expect((await request("/" + key + ".txt")).status).toBe(308);
+    },
+  );
+});
+
+describe("Permanent Page redirects before locale and content negotiation", () => {
+  it.each([
+    ["/apiary", true],
+    ["/images-old", true],
+    ["/robots.txt", false],
+    ["/sitemap.xml", false],
+    ["/api/test", false],
+    ["/_next/static/foo", false],
+  ] as const)(
+    "matches page names without capturing system paths at %s",
+    (url, expected) => {
+      expect(unstable_doesMiddlewareMatch({ config, url })).toBe(expected);
+    },
+  );
+
+  const lookup = jest.mocked(hostModulePageApi.redirectByUrl);
+  beforeEach(() => lookup.mockClear());
+
+  it.each([
+    ["/old", 301, "GET", "text/html", "/ru/blog"],
+    ["/en/old", 308, "HEAD", "text/html", "/en/blog"],
+    ["/ru/old", 301, "GET", "text/markdown", "/ru/blog"],
+    ["/ru/old", 308, "GET", "text/x-component", "/ru/blog"],
+  ] as const)(
+    "moves %s with %i for %s %s",
+    async (source, status, method, accept, path) => {
+      lookup.mockResolvedValueOnce({
+        status,
+        destination: "/blog?from=page#main",
+      });
+      const request = new NextRequest(
+        "https://localhost:3000" + source + "?utm=test&from=old",
+        {
+          method,
+          headers: {
+            host: "project.example",
+            accept,
+            ...(accept === "text/x-component" ? { RSC: "1" } : {}),
+          },
+        },
+      );
+      const result = await proxy(request);
+      expect(result.status).toBe(status);
+      expect(result.headers.get("location")).toBe(
+        "https://project.example" + path + "?utm=test&from=page#main",
+      );
+      expect(lookup).toHaveBeenCalledWith(source);
+    },
+  );
+
+  it("does not turn a lookup failure into an outage of unrelated pages", async () => {
+    lookup.mockRejectedValueOnce(new Error("timeout"));
+    const response = await proxy(
+      new NextRequest("https://project.example/ru/blog"),
+    );
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it.each([
+    "/ru/admin",
+    "/ru/api/private",
+    "/ru/images/icon.png",
+    "/sitemap.xml",
+  ])("skips %s", async (pathname) => {
+    await proxy(new NextRequest("https://project.example" + pathname));
+    expect(lookup).not.toHaveBeenCalled();
   });
 });

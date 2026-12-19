@@ -16,7 +16,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/host/pages";
-export const variants = ["hidden", "default", "noindex"];
+export const variants = ["hidden", "default", "noindex", "redirect"];
 export const query = {};
 export const options = {
   next: {
@@ -34,8 +34,11 @@ export interface IPageUrl {
   url: string;
   pageId: string;
   variant: ISelectSchema["variant"];
+  /** Optional restriction supplied by a custom or older URL provider. */
+  languages?: string[];
 }
 
 export * from "./seo";
 export * from "./content";
 export * from "./search";
+export * from "./indexing";

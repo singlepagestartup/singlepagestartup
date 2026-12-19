@@ -163,16 +163,16 @@ export function Component<M extends { id?: string }>(
           : {
               "data-model": props.name,
             })}
-        className={cn("w-full space-y-3", props.className)}
+        className={cn("@container w-full min-w-0 space-y-3", props.className)}
       >
         <section className="rounded-lg border border-border bg-card p-4">
           <div
             className={cn(
-              "flex items-center gap-3",
-              props.readOnly && "flex-wrap",
+              "flex flex-wrap items-center gap-3 @lg:flex-nowrap",
+              props.readOnly && "@lg:flex-wrap",
             )}
           >
-            <div className="relative min-w-0 flex-1">
+            <div className="relative min-w-0 flex-1 basis-full @lg:basis-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder="Search entities..."
@@ -205,7 +205,7 @@ export function Component<M extends { id?: string }>(
                 }));
               }}
             >
-              <SelectTrigger className="w-[180px] shrink-0">
+              <SelectTrigger className="min-w-0 flex-1 basis-32 @lg:w-[180px] @lg:flex-none">
                 <SelectValue placeholder="Field" />
               </SelectTrigger>
               <SelectContent>
@@ -254,9 +254,9 @@ export function Component<M extends { id?: string }>(
           onPrevious={goPrevious}
           onNext={goNext}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <Select value={selectedCount} onValueChange={setSelectedCount}>
-              <SelectTrigger className="w-[140px]">
+              <SelectTrigger className="w-[140px] max-w-full">
                 <SelectValue placeholder="Per page" />
               </SelectTrigger>
               <SelectContent>

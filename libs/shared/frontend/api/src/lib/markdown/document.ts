@@ -35,10 +35,17 @@ type GuestRead = <T>(
   complete: (result: T) => boolean,
 ) => Promise<T>;
 
+type PublicRouteIds = (
+  name: string,
+  slug: string,
+  limit: number,
+) => Promise<string[]>;
+
 export const defaultContentLimits = {
   nodes: 512,
   depth: 12,
-  reads: 96,
+  reads: 160,
+  operationReads: 128,
   exactReads: 64,
   rows: 1600,
   textNodes: 16000,
@@ -70,12 +77,23 @@ interface IRouteBinding {
   row: IContentRecord;
 }
 
+interface IRequestedRows {
+  rows: unknown[];
+  count: number;
+}
+
 function inaccessible(error: unknown): boolean {
   return (
     !!error &&
     typeof error === "object" &&
     "status" in error &&
     [401, 403, 404].includes(Number(error.status))
+  );
+}
+
+function protectedCollection(error: unknown): boolean {
+  return (
+    inaccessible(error) && Number((error as { status: number }).status) !== 404
   );
 }
 
@@ -103,12 +121,18 @@ function relationOrder(a: IContentRecord, b: IContentRecord) {
 /** Cache rows per request and batch each traversal level before rendering it. */
 export class ContentDocument implements IContentReadContext {
   private reads = 0;
+  private operationReads = 0;
+  private incomplete = false;
   private exactReads = 0;
   private fetchedRows = 0;
   private visitedNodes = 1;
   private textNodes = 0;
   private characters = 0;
   private readonly routeRecords = new Map<string, IRouteBinding>();
+  private readonly collectionReads = new WeakMap<
+    object,
+    Map<string, Promise<IRequestedRows>>
+  >();
   private readonly nodes = new Map<
     string,
     Map<string, IContentRecord | undefined>
@@ -124,6 +148,7 @@ export class ContentDocument implements IContentReadContext {
     readonly pathname: string,
     readonly language: string,
     private readonly guestRead: GuestRead = (_reader, _params, load) => load(),
+    private readonly publicRouteIds?: PublicRouteIds,
   ) {}
 
   async resolveParams(params: IRouteParams): Promise<boolean> {
@@ -145,7 +170,8 @@ export class ContentDocument implements IContentReadContext {
 
   private async resolveBinding(key: string, encoded: string | undefined) {
     const separator = key.lastIndexOf(".");
-    const source = this.policy.routeSources.get(key.slice(0, separator));
+    const name = key.slice(0, separator);
+    const source = this.policy.routeSources.get(name);
     const column = key.slice(separator + 1);
     const definition = source && this.policy.sources.get(source);
     if (
@@ -173,24 +199,87 @@ export class ContentDocument implements IContentReadContext {
 
     let id = value;
     if (column === "slug") {
-      const rows = await this.findByValues(
-        definition.api,
-        column,
-        [value],
-        Object.keys(definition.variants),
-        false,
-        2,
-      );
-      if (rows.length !== 1 || rows[0].slug !== value) {
-        return;
+      try {
+        const rows = await this.findByValues(
+          definition.api,
+          column,
+          [value],
+          Object.keys(definition.variants),
+          false,
+          2,
+          false,
+          Boolean(this.publicRouteIds),
+        );
+        if (rows.length !== 1 || rows[0].slug !== value) {
+          return;
+        }
+        id = rows[0].id;
+      } catch (error) {
+        if (!this.publicRouteIds || !protectedCollection(error)) {
+          throw error;
+        }
+        const row = await this.resolveProtectedSlug(
+          name,
+          value,
+          definition,
+          this.publicRouteIds,
+        );
+        if (row) {
+          return { ref: { source, id: row.id }, row };
+        }
+        return undefined;
       }
-      id = rows[0].id;
+    }
+    if (!id) {
+      return;
     }
     const row = await this.readExact(definition, id);
     if (!row || row[column] !== value) {
       return;
     }
     return { ref: { source, id: row.id }, row };
+  }
+
+  private async resolveProtectedSlug(
+    name: string,
+    slug: string,
+    definition: IContentSource,
+    publicRouteIds: PublicRouteIds,
+  ): Promise<IContentRecord | undefined> {
+    // Discovery itself is one read. Exact candidate reads share the same
+    // limits as all other anonymous SDK requests in this document.
+    this.useRead();
+    const limit = Math.min(
+      this.limits.reads - this.reads,
+      this.limits.exactReads - this.exactReads,
+    );
+    const ids = await publicRouteIds(name, slug, limit);
+    if (ids.length > limit) {
+      throw new Error("Public page content exceeds the route candidate limit");
+    }
+
+    let match: IContentRecord | undefined;
+    const batchSize = 4;
+    for (let offset = 0; offset < ids.length; offset += batchSize) {
+      const batch = await Promise.all(
+        ids
+          .slice(offset, offset + batchSize)
+          .map((id) => this.readGuestRecord(definition, id)),
+      );
+      for (const row of batch) {
+        if (row?.slug !== slug) {
+          continue;
+        }
+        if (match) {
+          return undefined;
+        }
+        match = row;
+      }
+    }
+    if (match && contentVariant(match, definition.variants)) {
+      return match;
+    }
+    return undefined;
   }
 
   private routeBinding(source: string) {
@@ -217,6 +306,17 @@ export class ContentDocument implements IContentReadContext {
     return this.routeBinding(source)?.row;
   }
 
+  publicRecordIds(source: string): readonly string[] {
+    const definition = this.policy.sources.get(source);
+    if (!definition) return [];
+    return [...(this.nodes.get(source)?.values() ?? [])]
+      .filter((row): row is IContentRecord =>
+        Boolean(row && contentVariant(row, definition.variants)),
+      )
+      .map(({ id }) => id)
+      .sort();
+  }
+
   private useRead() {
     this.reads += 1;
     if (this.reads > this.limits.reads) {
@@ -235,7 +335,7 @@ export class ContentDocument implements IContentReadContext {
     }
   }
 
-  private async readExact(definition: IContentSource, id: string) {
+  private async readGuestRecord(definition: IContentSource, id: string) {
     if (!definition.api?.findById || !uuid.test(id)) {
       return undefined;
     }
@@ -254,7 +354,7 @@ export class ContentDocument implements IContentReadContext {
         (value) => record(value)?.id === id,
       );
       const row = record(response);
-      if (row?.id === id && contentVariant(row, definition.variants)) {
+      if (row?.id === id) {
         return row;
       }
     } catch (error) {
@@ -265,56 +365,95 @@ export class ContentDocument implements IContentReadContext {
     return undefined;
   }
 
+  private async readExact(definition: IContentSource, id: string) {
+    const row = await this.readGuestRecord(definition, id);
+    if (row && contentVariant(row, definition.variants)) {
+      return row;
+    }
+    return undefined;
+  }
+
   private async requestRows(
     read: IContentSdk["find"],
     params: IContentCollectionQuery["params"],
     limit: number,
     api?: IContentSdk,
-  ) {
-    this.useRead();
-    let rows: unknown[] | undefined;
-    let positions: number | undefined;
+    optionalGuestAccess = false,
+    throwOnProtectedCollection = false,
+  ): Promise<IRequestedRows> {
     const query = { ...params, limit };
+    const reader = api ?? read;
+    const entries =
+      this.collectionReads.get(reader) ??
+      new Map<string, Promise<IRequestedRows>>();
+    this.collectionReads.set(reader, entries);
+    const key = JSON.stringify(query);
+    let request = entries.get(key);
+    if (!request) {
+      request = this.loadRows(read, query, limit, api);
+      entries.set(key, request);
+    }
     try {
-      const page = await this.guestRead(
-        api ?? read,
-        query,
-        async () => {
-          let confirmed = false;
-          let ids: readonly string[] | undefined;
-          const data = await read.call(api, {
-            options: publicOptions,
-            params: query,
-            onCollectionRead: (sourceIds) => {
-              confirmed = true;
-              ids = sourceIds;
-            },
-          });
-          return { data, ids, confirmed };
-        },
-        ({ data, ids, confirmed }) =>
-          confirmed &&
-          Array.isArray(data) &&
-          data.length <= limit &&
-          (!ids || ids.length === data.length) &&
-          data.every((row, index) => {
-            const entry = record(row);
-            return entry && (!ids || ids[index] === entry.id);
-          }),
-      );
-      rows = page.data;
-      positions = page.ids?.length;
+      return await request;
     } catch (error) {
+      // Only successful reads can be reused. A later required placement
+      // must still observe denial of the same optional collection.
+      if (entries.get(key) === request) entries.delete(key);
+      if (throwOnProtectedCollection && protectedCollection(error)) {
+        throw error;
+      }
       if (inaccessible(error)) {
+        if (
+          !optionalGuestAccess ||
+          Number((error as { status: number }).status) === 404
+        ) {
+          this.incomplete = true;
+        }
         return { rows: [], count: 0 };
       }
       throw error;
     }
+  }
+
+  private async loadRows(
+    read: IContentSdk["find"],
+    query: IContentCollectionQuery["params"],
+    limit: number,
+    api?: IContentSdk,
+  ): Promise<IRequestedRows> {
+    this.useRead();
+    const page = await this.guestRead(
+      api ?? read,
+      query,
+      async () => {
+        let confirmed = false;
+        let ids: readonly string[] | undefined;
+        const data = await read.call(api, {
+          options: publicOptions,
+          params: query,
+          onCollectionRead: (sourceIds) => {
+            confirmed = true;
+            ids = sourceIds;
+          },
+        });
+        return { data, ids, confirmed };
+      },
+      ({ data, ids, confirmed }) =>
+        confirmed &&
+        Array.isArray(data) &&
+        data.length <= limit &&
+        (!ids || ids.length === data.length) &&
+        data.every((row, index) => {
+          const entry = record(row);
+          return entry && (!ids || ids[index] === entry.id);
+        }),
+    );
+    const rows = page.data;
     if (!Array.isArray(rows)) {
       throw new Error("Public page content source is unavailable");
     }
     // Denied IDs still occupy positions in the source page.
-    const count = Math.max(positions ?? 0, rows.length);
+    const count = Math.max(page.ids?.length ?? 0, rows.length);
     this.fetchedRows += count;
     if (count > limit || this.fetchedRows > this.limits.rows) {
       throw new Error("Public page content exceeds the row limit");
@@ -333,19 +472,53 @@ export class ContentDocument implements IContentReadContext {
     ) {
       throw new Error("Invalid public content collection limit");
     }
-    const { rows: values } = await this.requestRows(
-      read,
-      query.params,
-      query.limit,
-    );
     const records: IContentRecord[] = [];
-    for (const value of values) {
-      const row = record(value);
-      if (row && isPublicContentRecord(row, query.variants)) {
-        records.push(row);
+    let offset = Number(query.params?.offset ?? 0);
+    if (query.paginate && (!Number.isSafeInteger(offset) || offset < 0)) {
+      throw new Error("Invalid public content collection offset");
+    }
+    let more = true;
+    while (more) {
+      const params = query.paginate
+        ? { ...query.params, offset }
+        : query.params;
+      const { rows: values, count } = await this.requestRows(
+        read,
+        params,
+        query.limit,
+      );
+      for (const value of values) {
+        const row = record(value);
+        if (row && isPublicContentRecord(row, query.variants)) {
+          records.push(structuredClone(row));
+        }
       }
+      more = Boolean(query.paginate && count === query.limit);
+      offset += query.limit;
     }
     return records;
+  }
+
+  async read<TInput, TResult>(
+    module: string,
+    action: (props: {
+      data: TInput;
+      options: typeof publicOptions;
+    }) => Promise<TResult>,
+    data: TInput,
+  ): Promise<TResult | undefined> {
+    if (!this.policy.modules.has(module)) return undefined;
+    this.operationReads += 1;
+    if (this.operationReads > this.limits.operationReads) {
+      throw new Error("Public page content exceeds the operation read limit");
+    }
+    try {
+      return await action({ data, options: publicOptions });
+    } catch (error) {
+      if (!inaccessible(error)) throw error;
+      this.incomplete = true;
+      return undefined;
+    }
   }
 
   private async findByValues(
@@ -355,6 +528,8 @@ export class ContentDocument implements IContentReadContext {
     variants: readonly string[],
     ordered: boolean,
     pageSize = queryPageSize,
+    optionalGuestAccess = false,
+    throwOnProtectedCollection = false,
   ): Promise<IContentRecord[]> {
     const records: IContentRecord[] = [];
     let offset = 0;
@@ -379,6 +554,8 @@ export class ContentDocument implements IContentReadContext {
         },
         pageSize,
         api,
+        optionalGuestAccess,
+        throwOnProtectedCollection,
       );
       for (const value of values) {
         const row = record(value);
@@ -404,6 +581,12 @@ export class ContentDocument implements IContentReadContext {
     const missing = [...new Set(parents.map(({ row }) => row.id))].filter(
       (id) => !rows.has(id),
     );
+    const optionalGuestAccess = [...edge.variants.values()]
+      .flat()
+      .filter((placement) =>
+        parents.some((parent) => this.usesPlacement(parent, placement)),
+      )
+      .every((placement) => placement.optionalGuestAccess);
     for (let offset = 0; offset < missing.length; offset += queryBatchSize) {
       const ids = missing.slice(offset, offset + queryBatchSize);
       const values = await this.findByValues(
@@ -412,6 +595,8 @@ export class ContentDocument implements IContentReadContext {
         ids,
         [...edge.variants.keys()],
         true,
+        queryPageSize,
+        optionalGuestAccess,
       );
       for (const id of ids) {
         rows.set(id, []);
@@ -487,6 +672,7 @@ export class ContentDocument implements IContentReadContext {
                 source,
                 id,
                 view: placement.view,
+                project: placement.childProject,
                 scope: placement.scope,
                 placement: {
                   relation: edge.relation,
@@ -626,7 +812,14 @@ export class ContentDocument implements IContentReadContext {
           throw new Error("Public page content exceeds the node limit");
         }
         const placements = route
-          ? [{ ...route.ref, view: variant.routeChildView }, ...children]
+          ? [
+              {
+                ...route.ref,
+                view: variant.routeChildView,
+                project: variant.routeChildProject,
+              },
+              ...children,
+            ]
           : children;
         return this.childRefs(parent, placements);
       }),
@@ -717,11 +910,16 @@ export class ContentDocument implements IContentReadContext {
     }
 
     const fields = contentFields(variant, node.view);
-    const projected =
-      !node.view && (fields || variant.render)
-        ? await variant.project?.(this, node.row)
-        : undefined;
-    const row = projected ? { ...node.row, ...projected } : node.row;
+    const placementProjected = await node.project?.(this, node.row);
+    // A linked view can supply its price/data projection in the owning
+    // consumer. Without one, retain the standalone view's projection.
+    const projection = node.view
+      ? placementProjected === undefined
+        ? fields?.project
+        : undefined
+      : variant.project;
+    const projected = await projection?.(this, node.row);
+    const row = { ...node.row, ...projected, ...placementProjected };
     const project = (selection: IContentFields) =>
       this.projectBlocks(row, selection, output, node.linkPath);
     const data = rendererData(row);
@@ -832,6 +1030,10 @@ export class ContentDocument implements IContentReadContext {
     if ([...routeKeys].some((key) => !published.has(key))) {
       return undefined;
     }
-    return chrome.length ? { blocks, chrome } : { blocks };
+    return {
+      blocks,
+      ...(chrome.length && { chrome }),
+      ...(this.incomplete && { partial: true }),
+    };
   }
 }

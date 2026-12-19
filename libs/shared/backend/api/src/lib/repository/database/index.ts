@@ -153,6 +153,64 @@ export class Database<
     };
   }
 
+  /** Server-side route candidates with exact anonymous GET record grants. */
+  async publicSlugIds(slug: string, limit: number): Promise<string[]> {
+    const config = this.configuration.repository;
+    const route = recordRouteFor(config);
+    const slugColumn = this.queryColumns.slug;
+    if (!route || !slugColumn) {
+      throw new Error("Configuration error. Public slug lookup is unavailable");
+    }
+    if (
+      typeof slug !== "string" ||
+      !slug ||
+      slug.length > 255 ||
+      !Number.isSafeInteger(limit) ||
+      limit < 0 ||
+      limit === Number.MAX_SAFE_INTEGER
+    ) {
+      throw new Error("Validation error. Invalid public slug lookup");
+    }
+    return withRecordReadScope(
+      route,
+      undefined,
+      async () => {
+        const scope = await recordReadScope(route, this.Table.id);
+        if (!scope) {
+          throw new Error(
+            "Configuration error. Public record scope is unavailable",
+          );
+        }
+        await this.trackRead({
+          and: [{ column: "slug", method: "eq", value: slug }],
+        });
+        const records = await this.db
+          .select({ id: this.Table.id })
+          .from(this.Table as PgTable)
+          .where(
+            methods.and(this.readScope, scope, methods.eq(slugColumn, slug)),
+          )
+          .limit(limit + 1)
+          .execute();
+        if (records.length > limit) {
+          throw new Error(
+            "Public page content exceeds the route candidate limit",
+          );
+        }
+        return records.map(({ id }) => {
+          if (typeof id !== "string" || !UUID_VALUE_REGEX.test(id)) {
+            throw new Error(
+              "Configuration error. Invalid public route identifier",
+            );
+          }
+          return id;
+        });
+      },
+      true,
+      this.appAssembly,
+    );
+  }
+
   inTransaction<R>(operation: () => Promise<R>): Promise<R> {
     if (consistencyContext.getStore()?.database) {
       return operation();
@@ -388,20 +446,40 @@ export class Database<
   }
 
   async insert(data: any): Promise<T["$inferSelect"]> {
+    return this.insertRecord(data, false);
+  }
+
+  /** Opt-in seed inserts retain a snapshot's identity and use the normal record access lifecycle. */
+  protected insertSeedRecord(
+    data: T["$inferInsert"],
+  ): Promise<T["$inferSelect"]> {
+    if (typeof data.id !== "string" || !UUID_VALUE_REGEX.test(data.id)) {
+      throw new Error("Validation error. Seed record must have a valid ID");
+    }
+    return this.insertRecord(data, true);
+  }
+
+  private async insertRecord(
+    data: any,
+    preserveId: boolean,
+  ): Promise<T["$inferSelect"]> {
     const route = recordCreationRouteFor(this.configuration?.repository);
-    if (!route) return this.insertRow(data);
+    if (!route) return this.insertRow(data, preserveId);
     return this.inTransaction(async () => {
-      const row = await this.insertRow(data);
+      const row = await this.insertRow(data, preserveId);
       await recordAccess(this.appAssembly).create(route, row);
       return row;
     });
   }
 
-  private async insertRow(data: any): Promise<T["$inferSelect"]> {
+  private async insertRow(
+    data: any,
+    preserveId: boolean,
+  ): Promise<T["$inferSelect"]> {
     try {
       const shape = this.insertSchema.shape;
 
-      delete data.id;
+      if (!preserveId) delete data.id;
 
       Object.entries(shape).forEach(([key, value]) => {
         if (isDateSchema(value) && typeof data[key] === "string") {

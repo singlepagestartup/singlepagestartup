@@ -38,12 +38,17 @@ export async function resolveSeo(
 }
 
 export async function preview(
-  props: ISeoPreviewProps,
+  props: ISeoPreviewProps & { options?: Partial<NextRequestOptions> },
 ): Promise<IPageSeoResult> {
-  const res = await fetch(`${serverHost}${route}/seo-preview`, {
+  const { options, ...draft } = props;
+  const path = props.page ? "seo-preview/page" : "seo-preview";
+  const headers = new Headers(options?.headers);
+  headers.set("Content-Type", "application/json");
+  const res = await fetch(`${serverHost}${route}/${path}`, {
+    ...options,
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(props),
+    headers,
+    body: JSON.stringify(draft),
     cache: "no-store",
   });
   const result = await responsePipe<{ data: IPageSeoResult }>({ res });
