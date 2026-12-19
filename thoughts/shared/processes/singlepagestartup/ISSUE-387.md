@@ -3,7 +3,7 @@ issue_number: 387
 issue_title: "Fresh install: в Getting Started пропущено создание bootstrap-администратора"
 repository: singlepagestartup
 created_at: 2026-12-19T20:28:22Z
-last_updated: 2026-12-19T22:38:33Z
+last_updated: 2026-12-19T22:48:09Z
 status: active
 current_phase: plan
 ---
@@ -39,8 +39,8 @@ current_phase: plan
 
 ### Plan
 
-- Summary: После миграций и штатного seed внутренняя команда RBAC создаёт первого администратора в одной транзакции. Локально владелец получает сгенерированный пароль, для сервера задаёт адрес и пароль заранее. Обычная регистрация требует код.
-- Outputs: [План из трёх этапов](../../plans/singlepagestartup/ISSUE-387.md) охватывает запись в БД, локальный запуск и развёртывание, затем BDD и инструкции. Он заменяет [прежний план](https://github.com/singlepagestartup/singlepagestartup/issues/387#issuecomment-7874748495).
+- Summary: После миграций и штатного seed внутренняя команда RBAC создаёт первого администратора в одной транзакции. Команда берёт готовые адрес и пароль из `apps/api/.env` локально и из секретов окружения GitHub при развёртывании. Обычная регистрация требует код.
+- Outputs: [План из трёх этапов](../../plans/singlepagestartup/ISSUE-387.md) охватывает запись в БД, локальный запуск и развёртывание, затем BDD и инструкции. Он уточняет [источник локальных реквизитов](https://github.com/singlepagestartup/singlepagestartup/issues/387#issuecomment-7876035410) и заменяет [прежний план](https://github.com/singlepagestartup/singlepagestartup/issues/387#issuecomment-7874748495).
 - Notes: В [черновике #547](https://github.com/singlepagestartup/singlepagestartup/pull/547) остаётся HTTP-вариант. Для нового плана проверены пути запуска, границы транзакции, настройки окружения и структура сценария в tools. Реализация и проверка на стенде ещё предстоят.
 
 ### Implement
@@ -51,7 +51,7 @@ current_phase: plan
 
 ## Incident Log
 
-<!-- incident-count: 6 -->
+<!-- incident-count: 7 -->
 
 ### Incident 1 — Порядок запуска из исходного отчёта устарел
 
@@ -112,6 +112,16 @@ current_phase: plan
 - **Fix**: В пересмотренном плане команда работает после seed через сервисы RBAC. На сервере временные секреты доступны одноразовой задаче. В рабочий API они не передаются. Технический признак подтверждения и исключение из проверки кода предстоит убрать из PR.
 - **Preventive Action**: Проверять отдельно создание без HTTP, повтор после смены пароля, отзыв роли и удаление временных секретов при ошибке.
 - **References**: [Обсуждение параметра](https://github.com/singlepagestartup/singlepagestartup/pull/547#discussion_r4990207342), [генератор окружения](../../../../create_env.sh#L5), [конфигурация Swarm](../../../../tools/deployer/api/docker-compose.api.yaml.j2#L11), [новый план](../../plans/singlepagestartup/ISSUE-387.md).
+
+### Incident 7 — Источник локального пароля
+
+- **Phase**: Plan
+- **Occurrences**: 1
+- **Symptom**: В плане владелец получал пароль из терминала после создания учётной записи, хотя оба значения уже доступны в `apps/api/.env`.
+- **Root Cause**: В описании первого запуска смешались подготовка файла окружения и создание администратора в базе.
+- **Fix**: Локальная команда читает готовую пару из файла. Генерация возможна только при первичном создании самого файла, если владелец не задал пароль. Для серверной установки пара по-прежнему задаётся заранее.
+- **Preventive Action**: В BDD проверить вход с паролем из файла, неизменность файла, отсутствие пароля в выводе и отказ при неполной паре.
+- **References**: [Подготовка окружения](../../../../apps/api/create_env.sh#L123), [чтение реквизитов](../../../../apps/api/create_rbac_subject.sh#L18), [этап установки](../../plans/singlepagestartup/ISSUE-387.md#phase-2-локальная-установка-и-развёртывание).
 
 ## Reusable Learnings
 
