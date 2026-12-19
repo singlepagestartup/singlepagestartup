@@ -1,6 +1,9 @@
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { Agent, fetch } from "undici";
+
+const warmupTimeoutMs = 30 * 60 * 1000;
 
 async function ready(request, url, deployment) {
   try {
@@ -40,19 +43,40 @@ export async function warmHost(env, request = fetch, wait = sleep) {
       (await ready(request, health, deployment))
     ) {
       // A lost response does not imply the Agent stopped. Never replay a POST.
-      const response = await request(target, {
-        method: "POST",
-        headers: { "X-RBAC-SECRET-KEY": secret },
-        redirect: "error",
-        signal: AbortSignal.timeout(30 * 60 * 1000),
+      // Agent sends headers only after the crawl. The default HTTP client
+      // would close the connection after five minutes despite the longer signal.
+      const dispatcher = new Agent({
+        headersTimeout: warmupTimeoutMs,
+        bodyTimeout: warmupTimeoutMs,
       });
-      if (!response.ok) {
-        await response.body?.cancel();
-        return `agent-http-${response.status}`;
+      const signal = AbortSignal.timeout(warmupTimeoutMs);
+      try {
+        const response = await request(target, {
+          method: "POST",
+          headers: { "X-RBAC-SECRET-KEY": secret },
+          redirect: "error",
+          dispatcher,
+          signal,
+        });
+        if (!response.ok) {
+          await response.body?.cancel();
+          return `agent-http-${response.status}`;
+        }
+        return (await response.json())?.data?.ok === true
+          ? "finished"
+          : "incomplete";
+      } catch (error) {
+        if (
+          signal.aborted ||
+          error?.cause?.code === "UND_ERR_HEADERS_TIMEOUT" ||
+          error?.cause?.code === "UND_ERR_BODY_TIMEOUT"
+        ) {
+          return "agent-timeout";
+        }
+        throw error;
+      } finally {
+        await dispatcher.destroy();
       }
-      return (await response.json())?.data?.ok === true
-        ? "finished"
-        : "incomplete";
     }
     await wait(10000);
   }

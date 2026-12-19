@@ -48,10 +48,6 @@ export class Service {
   private readonly cacheOptions = this.createReadCacheOptions();
   private readonly reads = createMemoryCache(this.cacheOptions);
 
-  // Keep the publication checks warm even when rendering a large catalog
-  // has already evicted the underlying SDK batches from the read cache.
-  private readonly publications = createMemoryCache(this.cacheOptions);
-
   constructor(private readonly pages: IPageReader) {}
 
   configureModules(
@@ -67,13 +63,12 @@ export class Service {
         modules,
       );
       this.reads.clear();
-      this.publications.clear();
       this.mountedModules = modules;
       this.moduleOverrides = registries;
     }
   }
 
-  get effectivePolicy() {
+  private get effectivePolicy() {
     return (this.policy ??= createContentPolicy(this.registries));
   }
 
@@ -103,7 +98,6 @@ export class Service {
     params: unknown,
     load: () => Promise<T>,
     complete: (result: T) => boolean,
-    cache = this.reads,
   ): Promise<T> => {
     const parent = consistencyContext.getStore();
     if (
@@ -120,7 +114,7 @@ export class Service {
       this.readerIds.set(reader, id);
     }
     const key = JSON.stringify([id, params]);
-    const saved = await cache.getAsync<T>(key);
+    const saved = await this.reads.getAsync<T>(key);
     if (saved !== undefined) {
       return structuredClone(saved);
     }
@@ -128,8 +122,10 @@ export class Service {
     if (pending) {
       // Share the wait only. Each caller validates and records its own read.
       await pending;
-      const shared = await cache.getAsync<T>(key);
-      if (shared !== undefined) return structuredClone(shared);
+      const shared = await this.reads.getAsync<T>(key);
+      if (shared !== undefined) {
+        return structuredClone(shared);
+      }
       parent.complete = false;
       return load();
     }
@@ -150,7 +146,7 @@ export class Service {
         complete(value) &&
         Buffer.byteLength(JSON.stringify(value)) <= this.cacheOptions.maxBytes
       ) {
-        cache.set(key, value);
+        this.reads.set(key, value);
       }
       return value;
     });
@@ -164,7 +160,7 @@ export class Service {
     try {
       const result = await request;
       // Replay the captured dependencies into the caller, including on a miss.
-      if (result === undefined || cache.get(key) !== result) {
+      if (result === undefined || this.reads.get(key) !== result) {
         parent.complete = false;
         return result;
       }
@@ -177,64 +173,6 @@ export class Service {
     }
   };
 
-  private document(
-    pathname: string,
-    language: string,
-    limits = this.createLimits(),
-  ) {
-    return new ContentDocument(
-      this.effectivePolicy,
-      limits,
-      pathname,
-      language,
-      this.guestRead,
-      this.pages.publicRouteIds?.bind(this.pages),
-    );
-  }
-
-  /** Applies the same guest rendering policy to an already selected Page. */
-  async isPublished(props: {
-    page: IResolvedPage;
-    pathname: string;
-    language: string;
-    resolvedIds?: ReadonlyMap<string, string | undefined>;
-  }): Promise<boolean> {
-    const limits = this.createLimits();
-    const context = this.document(props.pathname, props.language, limits);
-    const check = async () => {
-      if (
-        await context.resolveParams(props.page.routeParams, props.resolvedIds)
-      ) {
-        const result = await context.blocks(pageSource, props.page);
-        if (result?.blocks.length) return true;
-      }
-      if (context.partial) {
-        throw new Error("Public page content is incomplete");
-      }
-      return false;
-    };
-
-    // Page fields and route IDs are supplied by the caller, outside the
-    // dependency collector. Include them alongside the locale and read limits.
-    const params = {
-      ...props,
-      resolvedIds: props.resolvedIds && [...props.resolvedIds],
-      limits,
-    };
-    if (
-      Buffer.byteLength(JSON.stringify(params)) > this.cacheOptions.maxBytes
-    ) {
-      return check();
-    }
-    return this.guestRead(
-      this.effectivePolicy,
-      params,
-      check,
-      (published) => published && !context.partial,
-      this.publications,
-    );
-  }
-
   async resolve(url: string): Promise<IPageContentResult> {
     const route = resolveSeoRoute(
       url,
@@ -242,7 +180,14 @@ export class Service {
       internationalization.defaultLanguage.code,
     );
     const limits = this.createLimits();
-    const context = this.document(route.pathname, route.language, limits);
+    const context = new ContentDocument(
+      this.effectivePolicy,
+      limits,
+      route.pathname,
+      route.language,
+      this.guestRead,
+      this.pages.publicRouteIds?.bind(this.pages),
+    );
     const resolved = await this.pages.findByUrl({
       url: route.pathname,
       maxPages: limits.pages,

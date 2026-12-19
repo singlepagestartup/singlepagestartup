@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 let sitemapInProgress: Promise<string[]> | undefined;
 
 async function buildDocuments() {
-  const pages = await hostModulePageApi.urls({});
+  const pages = await hostModulePageApi.urls({ indexableOnly: true });
   if (!pages) throw new Error("Page enumeration unavailable");
 
   const languages = internationalization.languages.map(({ code }) => code);

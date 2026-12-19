@@ -26,3 +26,17 @@ it.each(["/about", "/ru/about", "/en/about"])(
     });
   },
 );
+
+it("returns only the redirect for a localized path without loading normal Page content", async () => {
+  const target = { status: 301, destination: "/new" };
+  const redirectByUrl = jest.fn().mockResolvedValueOnce(target);
+  const handler = new Handler({ redirectByUrl } as unknown as Service);
+  const app = new Hono();
+  app.get("/", (c) => handler.execute(c, undefined));
+  const result = await app.request("/?redirectOnly=true&url=/en/old");
+  expect(await result.json()).toEqual({ data: target });
+  expect(redirectByUrl).toHaveBeenCalledWith("/old");
+  expect(
+    await (await app.request("/?redirectOnly=true&url=/en/news")).json(),
+  ).toEqual({ data: null });
+});

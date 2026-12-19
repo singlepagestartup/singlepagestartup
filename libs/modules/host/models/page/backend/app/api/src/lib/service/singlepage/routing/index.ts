@@ -1,3 +1,8 @@
+import {
+  primaryStoreParams,
+  selectPrimaryStore,
+} from "@sps/ecommerce/models/store/sdk/model";
+import { isOpenStandaloneStoreOffer } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import { factory } from "@sps/shared-frontend-server-api";
 import { api as rbacModuleRoleApi } from "@sps/rbac/models/role/sdk/server";
 import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
@@ -21,6 +26,21 @@ export interface IRouteRecord {
   id: string;
   [field: string]: unknown;
 }
+export function isIndexableRouteRecord(
+  record: IRouteRecord,
+  serviceIds?: ReadonlySet<string>,
+) {
+  if (serviceIds) {
+    return (
+      record.kind === "service" &&
+      record.variant === "default" &&
+      serviceIds.has(record.id)
+    );
+  }
+  return isSeoIndexablePage({
+    variant: typeof record.variant === "string" ? record.variant : undefined,
+  });
+}
 export interface IRouteSource {
   name: string;
   route: string;
@@ -36,6 +56,7 @@ export interface IRouteRelation {
 
 export type RouteSourceProvider = () => IRouteSource[];
 
+export const productSlugParam = "ecommerce.products.slug";
 export const authorRouteParam = "social.profiles.id";
 
 const guestRequestOptions = {
@@ -90,6 +111,100 @@ export class Service {
       isSeoIndexablePage(page) &&
       page.url.split("/").includes(`[${authorRouteParam}]`)
     );
+  }
+
+  /** A service detail placement accepts only the primary store's standalone
+   * services. Resolve its scope once per Page, independent of URL and locale. */
+  async serviceProductIds(pageId: string): Promise<Set<string> | undefined> {
+    if (
+      !this.sources.has("rbac.widgets") ||
+      !this.sources.has("host.pages-to-widgets") ||
+      !this.sources.has("host.widgets") ||
+      !this.sources.has("host.widgets-to-external-widgets")
+    )
+      return;
+
+    const pagesToWidgets = await this.all("host.pages-to-widgets", {
+      filters: {
+        and: [
+          { column: "pageId", method: "eq", value: pageId },
+          { column: "variant", method: "eq", value: "default" },
+        ],
+      },
+    });
+    const widgetIds = pagesToWidgets.flatMap(({ widgetId }) =>
+      typeof widgetId === "string" ? [widgetId] : [],
+    );
+    if (!widgetIds.length) return;
+    const widgets = await this.all("host.widgets", {
+      filters: {
+        and: [
+          { column: "id", method: "inArray", value: widgetIds },
+          { column: "variant", method: "eq", value: "default" },
+        ],
+      },
+    });
+    if (!widgets.length) return;
+    const widgetsToExternalWidgets = await this.all(
+      "host.widgets-to-external-widgets",
+      {
+        filters: {
+          and: [
+            {
+              column: "widgetId",
+              method: "inArray",
+              value: widgets.map(({ id }) => id),
+            },
+            { column: "variant", method: "eq", value: "default" },
+            { column: "externalModule", method: "eq", value: "rbac" },
+          ],
+        },
+      },
+    );
+    const rbacModuleWidgetIds = widgetsToExternalWidgets.flatMap(
+      ({ externalWidgetId }) =>
+        typeof externalWidgetId === "string" ? [externalWidgetId] : [],
+    );
+    if (!rbacModuleWidgetIds.length) return;
+    const details = await this.all("rbac.widgets", {
+      filters: {
+        and: [
+          { column: "id", method: "inArray", value: rbacModuleWidgetIds },
+          {
+            column: "variant",
+            method: "eq",
+            value: "subject-ecommerce-module-service-detail-default",
+          },
+        ],
+      },
+    });
+    if (!details.length) return;
+
+    const stores = await this.find("ecommerce.stores", primaryStoreParams);
+    const store = selectPrimaryStore(
+      stores.flatMap(({ id, variant }) =>
+        typeof variant === "string" ? [{ id, variant }] : [],
+      ),
+    );
+    const ids = new Set<string>();
+    if (!store) return ids;
+    const storesToProducts = await this.all("ecommerce.stores-to-products", {
+      filters: {
+        and: [
+          { column: "storeId", method: "eq", value: store.id },
+          { column: "variant", method: "eq", value: "default" },
+        ],
+      },
+    });
+    for (const offer of storesToProducts) {
+      if (
+        typeof offer.productId === "string" &&
+        isOpenStandaloneStoreOffer(offer.settings)
+      ) {
+        ids.add(offer.productId);
+      }
+    }
+    return ids;
   }
 
   async publicAuthor(id: string) {

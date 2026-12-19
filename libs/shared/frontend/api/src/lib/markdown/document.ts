@@ -123,10 +123,6 @@ export class ContentDocument implements IContentReadContext {
   private reads = 0;
   private operationReads = 0;
   private incomplete = false;
-
-  get partial() {
-    return this.incomplete;
-  }
   private exactReads = 0;
   private fetchedRows = 0;
   private visitedNodes = 1;
@@ -155,17 +151,14 @@ export class ContentDocument implements IContentReadContext {
     private readonly publicRouteIds?: PublicRouteIds,
   ) {}
 
-  async resolveParams(
-    params: IRouteParams,
-    resolvedIds?: ReadonlyMap<string, string | undefined>,
-  ): Promise<boolean> {
+  async resolveParams(params: IRouteParams): Promise<boolean> {
     this.routeRecords.clear();
     const entries = Object.entries(params);
     if (entries.length > this.limits.exactReads) {
       return false;
     }
     for (const [key, value] of entries) {
-      const binding = await this.resolveBinding(key, value, resolvedIds);
+      const binding = await this.resolveBinding(key, value);
       if (!binding) {
         this.routeRecords.clear();
         return false;
@@ -175,11 +168,7 @@ export class ContentDocument implements IContentReadContext {
     return true;
   }
 
-  private async resolveBinding(
-    key: string,
-    encoded: string | undefined,
-    resolvedIds?: ReadonlyMap<string, string | undefined>,
-  ) {
+  private async resolveBinding(key: string, encoded: string | undefined) {
     const separator = key.lastIndexOf(".");
     const name = key.slice(0, separator);
     const source = this.policy.routeSources.get(name);
@@ -208,41 +197,37 @@ export class ContentDocument implements IContentReadContext {
       return;
     }
 
-    let id: string | undefined = value;
+    let id = value;
     if (column === "slug") {
-      if (resolvedIds?.has(key)) {
-        id = resolvedIds.get(key);
-      } else {
-        try {
-          const rows = await this.findByValues(
-            definition.api,
-            column,
-            [value],
-            Object.keys(definition.variants),
-            false,
-            2,
-            false,
-            Boolean(this.publicRouteIds),
-          );
-          if (rows.length !== 1 || rows[0].slug !== value) {
-            return;
-          }
-          id = rows[0].id;
-        } catch (error) {
-          if (!this.publicRouteIds || !protectedCollection(error)) {
-            throw error;
-          }
-          const row = await this.resolveProtectedSlug(
-            name,
-            value,
-            definition,
-            this.publicRouteIds,
-          );
-          if (row) {
-            return { ref: { source, id: row.id }, row };
-          }
-          return undefined;
+      try {
+        const rows = await this.findByValues(
+          definition.api,
+          column,
+          [value],
+          Object.keys(definition.variants),
+          false,
+          2,
+          false,
+          Boolean(this.publicRouteIds),
+        );
+        if (rows.length !== 1 || rows[0].slug !== value) {
+          return;
         }
+        id = rows[0].id;
+      } catch (error) {
+        if (!this.publicRouteIds || !protectedCollection(error)) {
+          throw error;
+        }
+        const row = await this.resolveProtectedSlug(
+          name,
+          value,
+          definition,
+          this.publicRouteIds,
+        );
+        if (row) {
+          return { ref: { source, id: row.id }, row };
+        }
+        return undefined;
       }
     }
     if (!id) {
@@ -1048,7 +1033,7 @@ export class ContentDocument implements IContentReadContext {
     return {
       blocks,
       ...(chrome.length && { chrome }),
-      ...(this.partial && { partial: true }),
+      ...(this.incomplete && { partial: true }),
     };
   }
 }

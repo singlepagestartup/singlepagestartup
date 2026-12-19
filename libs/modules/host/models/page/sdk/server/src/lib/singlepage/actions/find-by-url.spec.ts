@@ -105,3 +105,19 @@ it("returns a resolved Page including named route values", async () => {
     routeParams: { "blog.articles.slug": "example" },
   });
 });
+
+it("requests a bounded guest redirect lookup without hydrating the Page", async () => {
+  const data = { status: 308, destination: "/blog" };
+  (global.fetch as jest.Mock).mockResolvedValue(
+    new Response(JSON.stringify({ data })),
+  );
+  await expect(api.redirectByUrl("/en/old")).resolves.toEqual(data);
+  const [url, options] = (global.fetch as jest.Mock).mock.calls[0];
+  expect(url).toContain("/find-by-url?url=%2Fen%2Fold&redirectOnly=true");
+  expect(options).toMatchObject({
+    credentials: "omit",
+    redirect: "error",
+    cache: "no-store",
+    signal: expect.anything(),
+  });
+});

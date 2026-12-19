@@ -2,7 +2,8 @@
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
 import { api } from "@sps/host/models/page/sdk/client";
-import { randomWordsGenerator } from "@sps/shared-utils";
+import { pageRedirectError, randomWordsGenerator } from "@sps/shared-utils";
+import { internationalization } from "@sps/shared-configuration";
 import { useForm, useFormState } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
@@ -11,7 +12,16 @@ import { insertSchema } from "@sps/host/models/page/sdk/model";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 import { useRef, useMemo, useState } from "react";
-import { SeoTab } from "./SeoTab";
+import { editablePageMetadata, SeoTab } from "./SeoTab";
+
+const formSchema = insertSchema.superRefine((page, context) => {
+  const error = pageRedirectError(
+    { ...page, url: page.url ?? "/" },
+    internationalization.languages.map(({ code }) => code),
+  );
+  if (error)
+    context.addIssue({ code: "custom", path: ["metadata"], message: error });
+});
 
 export function Component(props: IComponentPropsExtended) {
   const expectedMetadata = useRef(props.data?.metadata || {});
@@ -31,14 +41,14 @@ export function Component(props: IComponentPropsExtended) {
   });
 
   const form = useForm<z.infer<typeof insertSchema>>({
-    resolver: zodResolver(insertSchema),
+    resolver: zodResolver(formSchema),
     defaultValues: {
-      metadata: props.data?.metadata || {},
+      metadata: editablePageMetadata(props.data?.metadata ?? {}),
       description: props.data?.description || "",
       title: props.data?.title || "",
       url: props.data?.url || "/",
       slug: props.data?.slug || randomWordsGenerator({ type: "slug" }),
-      variant: props.data?.variant || "default",
+      variant: props.data?.variant ?? "default",
       className: props.data?.className || "",
     },
   });
@@ -56,7 +66,7 @@ export function Component(props: IComponentPropsExtended) {
   function markSaved(record: IModel) {
     expectedMetadata.current = record.metadata;
     form.reset({
-      metadata: record.metadata,
+      metadata: editablePageMetadata(record.metadata),
       title: record.title,
       description: record.description ?? "",
       className: record.className ?? "",

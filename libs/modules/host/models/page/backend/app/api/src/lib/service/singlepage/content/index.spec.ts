@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: public Page content.
+ * Given saved content and its anonymous SDK access policy,
+ * When a visitor requests Markdown for a concrete URL and locale,
+ * Then only the current public content is rendered within the document limits.
+ */
 import QueryString from "qs";
 import { factory } from "@sps/shared-frontend-server-api";
 import { ConsistencyStore } from "@sps/providers-db/consistency";
@@ -7,6 +13,7 @@ import {
   defineMarkdownModel,
   type IContentModule,
   type IContentRecord,
+  type IContentRenderer,
   type IContentSdk,
 } from "@sps/shared-frontend-api";
 import { createContentPolicy } from "@sps/shared-frontend-api/markdown";
@@ -486,7 +493,7 @@ it("publishes an article and its byline only through their anonymous SDK reads",
   );
 });
 
-it("checks actual guest route body publication without resolving the Page again", async () => {
+it("requires a guest-readable route record even when its slug collection is protected", async () => {
   const mask = "/articles/[blog.articles.slug]";
   const template = page("default", mask);
   const data = publishedRows({
@@ -515,30 +522,23 @@ it("checks actual guest route body publication without resolving the Page again"
     "/api/blog/articles-to-website-builder-module-widgets": [],
   });
   let fetch = mockSdk(data);
-  const findByUrl = jest.fn();
-  const service = new Service({ findByUrl });
-  async function published(pathname: string) {
-    return service.isPublished({
-      page: {
-        ...template,
-        routeParams: extractRouteParams({ url: pathname, mask }),
-      },
-      pathname,
-      language: "en",
-    });
-  }
-  await expect(published("/articles/open")).resolves.toBe(true);
-  await expect(published("/articles/closed")).resolves.toBe(false);
-  expect(findByUrl).not.toHaveBeenCalled();
+  const service = reader(template);
+  await expect(service.resolve("/en/articles/open")).resolves.toEqual({
+    language: "en",
+    blocks: [{ type: "heading", level: 1, text: "Public article" }],
+  });
+  await expect(service.resolve("/en/articles/closed")).rejects.toThrow(
+    "Not Found",
+  );
   fetch.mockRestore();
 
   fetch = mockSdk(data, { "/api/blog/articles": 503 });
-  await expect(published("/articles/open")).rejects.toThrow();
+  await expect(service.resolve("/en/articles/open")).rejects.toThrow();
   fetch.mockRestore();
 
   fetch = mockSdk(data, { "/api/blog/articles": 403 });
-  await expect(published("/articles/open")).rejects.toThrow(
-    "Public page content is incomplete",
+  await expect(service.resolve("/en/articles/open")).rejects.toThrow(
+    "Not Found",
   );
   fetch.mockRestore();
 
@@ -594,41 +594,27 @@ it("checks actual guest route body publication without resolving the Page again"
   );
   fetch.mockRestore();
 
-  publicRouteIds.mockClear();
+  publicRouteIds.mockResolvedValueOnce([id(71)]);
   fetch = mockSdk(data, { "/api/blog/articles": 403 });
-  async function publishedWithKnownId(
-    slug: string,
-    recordId: string | undefined,
-  ) {
-    const pathname = "/articles/" + slug;
-    return protectedService.isPublished({
-      page: {
-        ...template,
-        routeParams: extractRouteParams({ url: pathname, mask }),
-      },
-      pathname,
-      language: "en",
-      resolvedIds: new Map([["blog.articles.slug", recordId]]),
-    });
-  }
-  await expect(publishedWithKnownId("open", id(71))).resolves.toBe(true);
-  await expect(publishedWithKnownId("closed", id(72))).resolves.toBe(false);
-  await expect(publishedWithKnownId("missing", id(71))).resolves.toBe(false);
-  await expect(publishedWithKnownId("open", undefined)).resolves.toBe(false);
-  expect(publicRouteIds).not.toHaveBeenCalled();
-  expect(
-    fetch.mock.calls.some(
-      ([url]) => new URL(String(url)).pathname === "/api/blog/articles",
-    ),
-  ).toBe(false);
+  await expect(
+    protectedService.resolve("/en/articles/missing"),
+  ).rejects.toThrow("Not Found");
   fetch.mockRestore();
 
-  fetch = mockSdk(data, { ["/api/blog/articles/" + id(71)]: 403 });
-  await expect(publishedWithKnownId("open", id(71))).resolves.toBe(false);
+  fetch = mockSdk(data, {
+    "/api/blog/articles": 403,
+    ["/api/blog/articles/" + id(71)]: 403,
+  });
+  await expect(protectedService.resolve("/en/articles/open")).rejects.toThrow(
+    "Not Found",
+  );
   fetch.mockRestore();
 
-  mockSdk(data, { ["/api/blog/articles/" + id(71)]: 503 });
-  await expect(publishedWithKnownId("open", id(71))).rejects.toThrow();
+  mockSdk(data, {
+    "/api/blog/articles": 403,
+    ["/api/blog/articles/" + id(71)]: 503,
+  });
+  await expect(protectedService.resolve("/en/articles/open")).rejects.toThrow();
 });
 
 it("fails bounded protected route discovery before reading any excess candidate details", async () => {
@@ -638,23 +624,21 @@ it("fails bounded protected route discovery before reading any excess candidate 
     }
   }
   const publicRouteIds = jest.fn(async () => [id(71), id(72)]);
-  const service = new LimitedService({
-    findByUrl: jest.fn(),
-    publicRouteIds,
-  });
-  const pathname = "/articles/missing";
   const mask = "/articles/[blog.articles.slug]";
+  const service = new LimitedService({
+    publicRouteIds,
+    async findByUrl({ url, resolveParams }) {
+      const routeParams = extractRouteParams({ url, mask });
+      if (await resolveParams(routeParams)) {
+        return { ...page("default", mask), routeParams };
+      }
+      return undefined;
+    },
+  });
   const request = mockSdk({}, { "/api/blog/articles": 403 });
-  await expect(
-    service.isPublished({
-      page: {
-        ...page("default", mask),
-        routeParams: extractRouteParams({ url: pathname, mask }),
-      },
-      pathname,
-      language: "en",
-    }),
-  ).rejects.toThrow("route candidate limit");
+  await expect(service.resolve("/en/articles/missing")).rejects.toThrow(
+    "route candidate limit",
+  );
   expect(publicRouteIds).toHaveBeenCalledWith("blog.articles", "missing", 1);
   expect(request).toHaveBeenCalledTimes(1);
 });
@@ -1719,7 +1703,11 @@ it("requires every named route binding to remain attached to body content", asyn
 });
 
 describe("anonymous Markdown reads across requests", () => {
-  function fixture(api: Partial<IContentSdk>, limits: { rows?: number } = {}) {
+  function fixture(
+    api: Partial<IContentSdk>,
+    limits: { rows?: number } = {},
+    render?: IContentRenderer,
+  ) {
     class CachedService extends Service {
       protected createLimits() {
         return { ...super.createLimits(), ...limits };
@@ -1752,7 +1740,7 @@ describe("anonymous Markdown reads across requests", () => {
           widget: {
             api: { find: async () => [], ...api },
             requireExactRead: !!api.findById && !api.find,
-            variants: { default: { fields: { title: 2 } } },
+            variants: { default: { fields: { title: 2 }, render } },
           },
         },
         relations: {
@@ -1773,69 +1761,80 @@ describe("anonymous Markdown reads across requests", () => {
       },
     });
 
-    function scoped<T>(read: () => Promise<T>) {
+    function scoped<T>(read: () => Promise<T>, isCurrent = () => true) {
       return consistencyContext.run(
         {
           dependencies: new Map(),
           resources: new Set(),
           complete: true,
-          isCurrent: () => true,
+          isCurrent,
           isCovered: async () => true,
         },
         read,
       );
     }
-    const resolve = () =>
+    const resolve = (language = "en", isCurrent = () => true) =>
       scoped(async () => {
-        const { blocks } = await service.resolve("/en");
+        const { blocks } = await service.resolve("/" + language);
         return blocks.map((block) => "text" in block && block.text);
-      });
-    const published = (language = "en") =>
-      scoped(() =>
-        service.isPublished({ page: page(), language, pathname: "/" }),
-      );
+      }, isCurrent);
 
-    return { resolve, versions, published };
+    return { resolve, versions, scoped, service };
   }
 
-  it("reuses a published locale in one validated read and rechecks access after revocation", async () => {
+  it("renders each locale from validated guest reads and bypasses reuse for stale scopes", async () => {
+    let title = "Available";
     const find = jest.fn(async (props: Parameters<IContentSdk["find"]>[0]) => {
-      const scope = consistencyContext.getStore()!;
-      scope.dependencies.set("record", versions.record);
-      scope.dependencies.set("permission", versions.permission);
-      const visible = versions.permission === "1";
-      props?.onCollectionRead?.(visible ? [id(2)] : []);
-      return visible ? [row(2, { title: "Available" })] : [];
+      expect(props?.options).toMatchObject({
+        credentials: "omit",
+        cache: "no-store",
+      });
+      consistencyContext.getStore()!.dependencies.set("record", "1");
+      props?.onCollectionRead?.([id(2)]);
+      return [row(2, { title })];
     });
-    const { published, versions } = fixture({ find });
-    const validate = jest.mocked(ConsistencyStore.prototype.versions);
-    await expect(published()).resolves.toBe(true);
-    validate.mockClear();
-    await expect(published()).resolves.toBe(true);
-    expect(validate).toHaveBeenCalledTimes(1);
-    expect(validate).toHaveBeenCalledWith(
-      expect.arrayContaining(["record", "permission"]),
+    const { resolve } = fixture({ find }, {}, ({ blocks, language }) =>
+      language === "en" ? blocks : [],
     );
-    validate.mockClear();
-    await expect(published("ru")).resolves.toBe(true);
-    expect(validate.mock.calls.length).toBeGreaterThan(1);
-    versions.record = "2";
-    await expect(published()).resolves.toBe(true);
+    await expect(resolve()).resolves.toEqual(["Cover", "Available"]);
+    await expect(resolve("ru")).resolves.toEqual(["Cover"]);
+    expect(find).toHaveBeenCalledTimes(1);
+
+    title = "Updated";
+    await expect(resolve("en", () => false)).resolves.toEqual([
+      "Cover",
+      "Updated",
+    ]);
     expect(find).toHaveBeenCalledTimes(2);
-    versions.permission = "2";
-    await expect(published()).resolves.toBe(false);
   });
 
-  it("retries the publication check when a dependency snapshot is incomplete", async () => {
+  it("records the dependencies of both newly loaded and cached guest reads", async () => {
     const find = jest.fn(async (props: Parameters<IContentSdk["find"]>[0]) => {
-      consistencyContext.getStore()!.complete = false;
+      consistencyContext.getStore()!.dependencies.set("record", "1");
       props?.onCollectionRead?.([id(2)]);
       return [row(2, { title: "Available" })];
     });
-    const { published } = fixture({ find });
-    await expect(published()).resolves.toBe(true);
-    await expect(published()).resolves.toBe(true);
-    expect(find).toHaveBeenCalledTimes(2);
+    const { service, scoped } = fixture({ find });
+    for (const language of ["en", "ru"]) {
+      await scoped(async () => {
+        await expect(service.resolve("/" + language)).resolves.toMatchObject({
+          language,
+          blocks: [
+            { type: "heading", level: 1, text: "Cover" },
+            { type: "heading", level: 2, text: "Available" },
+          ],
+        });
+        const scope = consistencyContext.getStore()!;
+        expect(scope.complete).toBe(true);
+        expect(scope.dependencies).toEqual(
+          new Map([
+            ["permission", "1"],
+            ["record", "1"],
+          ]),
+        );
+      });
+    }
+    expect(find).toHaveBeenCalledTimes(1);
   });
 
   it("reuses a complete batch until its data or permission changes", async () => {
@@ -1900,15 +1899,20 @@ describe("anonymous Markdown reads across requests", () => {
     await expect(resolve()).resolves.toEqual(["Cover", "Available"]);
   });
 
-  it("retries an exact read after denial or failure without sharing it with a concurrent caller", async () => {
+  it("retries exact reads after denial or failure and rechecks access after revocation", async () => {
     const findById = jest
       .fn(async () => {
-        consistencyContext.getStore()!.dependencies.set("permission", "1");
+        consistencyContext
+          .getStore()!
+          .dependencies.set("permission", versions.permission);
+        if (versions.permission !== "1") {
+          throw Object.assign(new Error("Denied"), { status: 403 });
+        }
         return row(2, { title: "Available" });
       })
       .mockRejectedValueOnce({ status: 403 })
       .mockRejectedValueOnce(new Error("Service unavailable"));
-    const { resolve } = fixture({ findById });
+    const { resolve, versions } = fixture({ findById });
     await expect(Promise.allSettled([resolve(), resolve()])).resolves.toEqual([
       { status: "fulfilled", value: ["Cover"] },
       { status: "rejected", reason: new Error("Service unavailable") },
@@ -1916,6 +1920,9 @@ describe("anonymous Markdown reads across requests", () => {
     await expect(resolve()).resolves.toEqual(["Cover", "Available"]);
     await expect(resolve()).resolves.toEqual(["Cover", "Available"]);
     expect(findById).toHaveBeenCalledTimes(3);
+    versions.permission = "2";
+    await expect(resolve()).resolves.toEqual(["Cover"]);
+    expect(findById).toHaveBeenCalledTimes(4);
   });
 
   it("never reuses reads with missing Consistency metadata or a custom find-only reader", async () => {

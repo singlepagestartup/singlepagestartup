@@ -13,13 +13,16 @@ import { z } from "zod";
 import { internationalization } from "@sps/shared-configuration";
 import {
   entityMetadataSchema,
+  pageRedirectError,
+  pageRedirectSourceError,
   resolveSeoRoute,
   type IEntityMetadata,
 } from "@sps/shared-utils";
 import {
   Button,
-  Checkbox,
   Input,
+  RadioGroup,
+  RadioGroupItem,
   Select,
   SelectContent,
   SelectItem,
@@ -31,7 +34,6 @@ import { getFilePreviewUrl } from "@sps/shared-frontend-client-utils";
 import { api } from "@sps/host/models/page/sdk/client";
 import {
   insertSchema,
-  variants,
   type IModel,
   type IPageSeoSources,
   type ISeoCoverSource,
@@ -56,6 +58,33 @@ const socialModes = [
   { value: "search", label: "Search text" },
   { value: "custom", label: "Custom" },
 ] as const;
+const visibilityOptions = [
+  { value: "default", label: "Public · allow indexing" },
+  { value: "noindex", label: "Public · noindex" },
+  { value: "hidden", label: "Hidden · 404" },
+  { value: "redirect-301", label: "Redirect · 301" },
+  { value: "redirect-308", label: "Redirect · 308" },
+] as const;
+
+export function editablePageMetadata(
+  metadata: IEntityMetadata,
+): IEntityMetadata {
+  const indexing = metadata.indexing;
+  if (
+    !indexing ||
+    typeof indexing !== "object" ||
+    Array.isArray(indexing) ||
+    !Object.hasOwn(indexing, "requirePublicContent")
+  )
+    return metadata;
+
+  const remaining = { ...indexing } as Record<string, unknown>;
+  delete remaining.requirePublicContent;
+  const result = { ...metadata };
+  if (Object.keys(remaining).length) result.indexing = remaining;
+  else delete result.indexing;
+  return result;
+}
 
 function sourceLabel(
   sources: IPageSeoSources | undefined,
@@ -106,7 +135,9 @@ export function SeoTab({ form, page, language, busy }: ISeoTabProps) {
     control: form.control,
     name: ["title", "description", "variant", "url"],
   });
-  const lastValid = useRef<IEntityMetadata>(page?.metadata ?? {});
+  const lastValid = useRef<IEntityMetadata>(
+    editablePageMetadata(page?.metadata ?? {}),
+  );
   if (field.value && typeof field.value === "object")
     lastValid.current = field.value;
   const metadata = lastValid.current;
@@ -181,17 +212,45 @@ export function SeoTab({ form, page, language, busy }: ISeoTabProps) {
   const effective = fresh ? preview.data?.metadata : undefined;
   const sources = fresh ? preview.data?.sources : undefined;
   const seo = metadata.seo;
-  const requirePublicContent = Boolean(
-    (metadata.indexing as { requirePublicContent?: boolean } | undefined)
-      ?.requirePublicContent === true,
-  );
+  const indexing =
+    metadata.indexing &&
+    typeof metadata.indexing === "object" &&
+    !Array.isArray(metadata.indexing)
+      ? (metadata.indexing as Record<string, unknown>)
+      : {};
+  const redirect = variant === "redirect";
+  const redirectStatus = indexing.redirectStatus;
+  const redirectTo =
+    typeof indexing.redirectTo === "string" ? indexing.redirectTo : "";
+  const savedVariant = variant ?? "default";
+  let visibility = "";
+  if (redirect) {
+    if (redirectStatus === 301 || redirectStatus === 308)
+      visibility = `redirect-${redirectStatus}`;
+  } else if (
+    savedVariant === "default" ||
+    savedVariant === "noindex" ||
+    savedVariant === "hidden"
+  ) {
+    visibility = savedVariant;
+  }
+  const customVisibility = !redirect && !visibility;
+  const sourceError = pageRedirectSourceError(draftUrl ?? "/");
+  const redirectError =
+    jsonError || sourceError
+      ? undefined
+      : pageRedirectError(
+          { url: draftUrl ?? "/", variant, metadata },
+          localeCodes,
+        );
 
   function acceptMetadata(next: unknown, raw?: string) {
     const validated = entityMetadataSchema.safeParse(next);
     if (validated.success) {
+      const editable = editablePageMetadata(validated.data);
       setJsonError("");
-      setJsonText(raw);
-      field.onChange(validated.data);
+      setJsonText(editable === validated.data ? raw : undefined);
+      field.onChange(editable);
       form.clearErrors("metadata");
     } else {
       invalidateMetadata(
@@ -209,6 +268,22 @@ export function SeoTab({ form, page, language, busy }: ISeoTabProps) {
     form.setError("metadata", {
       message: "Correct metadata JSON before saving",
     });
+  }
+
+  function updateVisibility(value: string) {
+    if (value === "redirect-301" || value === "redirect-308") {
+      acceptMetadata({
+        ...metadata,
+        indexing: {
+          ...indexing,
+          redirectStatus: value === "redirect-301" ? 301 : 308,
+        },
+      });
+      form.setValue("variant", "redirect", { shouldDirty: true });
+    } else {
+      form.setValue("variant", value, { shouldDirty: true });
+    }
+    void form.trigger("metadata");
   }
 
   function updateSearch(name: "title" | "description", value: string) {
@@ -267,31 +342,29 @@ export function SeoTab({ form, page, language, busy }: ISeoTabProps) {
   return (
     <div className="space-y-5">
       <section className={panelClass}>
-        <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,10rem)]">
-          <h3 className="text-lg font-semibold">Search preview</h3>
-          <div className={fieldClass}>
-            <label htmlFor={`${id}-language`}>Content language</label>
-            <Select
-              value={locale}
-              onValueChange={(next) => {
-                const prefix = localizedPrefix(path);
-                if (prefix)
-                  setExamplePath(`/${next}${path.slice(prefix.length + 1)}`);
-                setLocale(next);
-              }}
-            >
-              <SelectTrigger id={`${id}-language`}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {languages.map(({ code, title }) => (
-                  <SelectItem key={code} value={code}>
-                    {title} ({code})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+        <h3 className="text-lg font-semibold">Search preview</h3>
+        <div className={fieldClass}>
+          <label htmlFor={`${id}-language`}>Content language</label>
+          <Select
+            value={locale}
+            onValueChange={(next) => {
+              const prefix = localizedPrefix(path);
+              if (prefix)
+                setExamplePath(`/${next}${path.slice(prefix.length + 1)}`);
+              setLocale(next);
+            }}
+          >
+            <SelectTrigger id={`${id}-language`} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {languages.map(({ code, title }) => (
+                <SelectItem key={code} value={code}>
+                  {title} ({code})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <label className={fieldClass}>
           Preview path
@@ -542,79 +615,91 @@ export function SeoTab({ form, page, language, busy }: ISeoTabProps) {
       <section className={panelClass}>
         <h3 className="text-lg font-semibold">Indexing</h3>
         <div className={fieldClass}>
-          <label htmlFor={`${id}-visibility`}>Page visibility</label>
-          <Select
-            disabled={disabled}
-            value={variant ?? "default"}
-            onValueChange={(value) =>
-              form.setValue("variant", value, {
-                shouldDirty: true,
-                shouldValidate: true,
-              })
+          <p id={`${id}-visibility`}>Page visibility</p>
+          <RadioGroup
+            aria-labelledby={`${id}-visibility`}
+            aria-describedby={
+              customVisibility ? `${id}-custom-visibility` : undefined
             }
-          >
-            <SelectTrigger id={`${id}-visibility`}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {[...new Set([...(variant ? [variant] : []), ...variants])].map(
-                (value) => (
-                  <SelectItem key={value} value={value}>
-                    {value === "default"
-                      ? "Public · allow indexing"
-                      : value === "noindex"
-                        ? "Public · noindex"
-                        : value === "hidden"
-                          ? "Hidden · 404"
-                          : value}
-                  </SelectItem>
-                ),
-              )}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex items-start gap-3 text-sm">
-          <Checkbox
-            id={`${id}-public-content`}
-            aria-describedby={`${id}-public-content-hint`}
-            className="mt-0.5 h-5 w-5 border-2 border-slate-500 bg-white data-[state=checked]:border-primary"
             disabled={disabled}
-            checked={requirePublicContent}
-            onCheckedChange={(checked) => {
-              const previous =
-                metadata.indexing &&
-                typeof metadata.indexing === "object" &&
-                !Array.isArray(metadata.indexing)
-                  ? metadata.indexing
-                  : {};
+            orientation="vertical"
+            value={visibility}
+            onValueChange={updateVisibility}
+          >
+            {visibilityOptions.map((option) => {
+              const unavailable =
+                Boolean(sourceError) && option.value.startsWith("redirect-");
+              return (
+                <label
+                  key={option.value}
+                  htmlFor={`${id}-visibility-${option.value}`}
+                  className="flex cursor-pointer items-center gap-2 py-1 has-[:disabled]:cursor-not-allowed has-[:disabled]:text-muted-foreground"
+                >
+                  <RadioGroupItem
+                    disabled={unavailable || disabled}
+                    aria-describedby={
+                      unavailable ? `${id}-redirect-source` : undefined
+                    }
+                    className="h-5 w-5 border-slate-500 text-slate-950 data-[state=checked]:border-slate-900 data-[state=checked]:bg-primary"
+                    id={`${id}-visibility-${option.value}`}
+                    value={option.value}
+                  />
+                  {option.label}
+                </label>
+              );
+            })}
+          </RadioGroup>
+          {sourceError && (
+            <p
+              id={`${id}-redirect-source`}
+              role={redirect ? "alert" : undefined}
+              className="break-words rounded-md bg-slate-50 p-3 text-sm font-normal text-slate-700"
+            >
+              {sourceError}
+              {redirect && " Choose another page visibility option to save."}
+            </p>
+          )}
+          {customVisibility && (
+            <p id={`${id}-custom-visibility`} className={hintClass}>
+              Current variant is “{savedVariant}”. Choose a visibility option to
+              replace it.
+            </p>
+          )}
+        </div>
+        <div className={fieldClass}>
+          <label htmlFor={`${id}-redirect-to`}>Redirect to</label>
+          <Input
+            id={`${id}-redirect-to`}
+            value={redirectTo}
+            placeholder="/new-path"
+            disabled={disabled}
+            aria-invalid={Boolean(redirectError)}
+            aria-describedby={
+              redirectError || (!redirect && redirectTo)
+                ? `${id}-redirect-hint`
+                : undefined
+            }
+            onChange={(event) =>
               acceptMetadata({
                 ...metadata,
-                indexing: {
-                  ...previous,
-                  requirePublicContent: checked === true,
-                },
-              });
-            }}
+                indexing: { ...indexing, redirectTo: event.target.value },
+              })
+            }
           />
-          <div className="space-y-1">
-            <label
-              className="cursor-pointer font-medium"
-              htmlFor={`${id}-public-content`}
+          {redirectError ? (
+            <p
+              id={`${id}-redirect-hint`}
+              role="alert"
+              className="text-sm font-normal text-destructive"
             >
-              Require public content for indexing
-            </label>
-            <p id={`${id}-public-content-hint`} className={hintClass}>
-              Each URL and language must have Markdown content available without
-              signing in to be indexable and included in the sitemap.
+              {redirectError}
             </p>
-          </div>
+          ) : !redirect && redirectTo ? (
+            <p id={`${id}-redirect-hint`} className={hintClass}>
+              This address has no effect in the selected mode.
+            </p>
+          ) : null}
         </div>
-        {effective?.robots && (
-          <div className="rounded-md border bg-slate-50 p-3 text-sm font-medium">
-            Robots preview · {effective.robots.index ? "index" : "noindex"},{" "}
-            {effective.robots.follow ? "follow" : "nofollow"}
-          </div>
-        )}
       </section>
 
       <section className={panelClass}>

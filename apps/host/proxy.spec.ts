@@ -25,7 +25,7 @@ jest.mock("@sps/shared-utils", () => ({
   },
 }));
 jest.mock("@sps/host/models/page/sdk/server", () => ({
-  api: { content: jest.fn() },
+  api: { content: jest.fn(), redirectByUrl: jest.fn(async () => undefined) },
 }));
 
 afterEach(() => jest.restoreAllMocks());
@@ -493,4 +493,73 @@ describe("IndexNow verification before localization", () => {
       expect((await request("/" + key + ".txt")).status).toBe(308);
     },
   );
+});
+
+describe("Permanent Page redirects before locale and content negotiation", () => {
+  it.each([
+    ["/apiary", true],
+    ["/images-old", true],
+    ["/robots.txt", false],
+    ["/sitemap.xml", false],
+    ["/api/test", false],
+    ["/_next/static/foo", false],
+  ] as const)(
+    "matches page names without capturing system paths at %s",
+    (url, expected) => {
+      expect(unstable_doesMiddlewareMatch({ config, url })).toBe(expected);
+    },
+  );
+
+  const lookup = jest.mocked(hostModulePageApi.redirectByUrl);
+  beforeEach(() => lookup.mockClear());
+
+  it.each([
+    ["/old", 301, "GET", "text/html", "/ru/blog"],
+    ["/en/old", 308, "HEAD", "text/html", "/en/blog"],
+    ["/ru/old", 301, "GET", "text/markdown", "/ru/blog"],
+    ["/ru/old", 308, "GET", "text/x-component", "/ru/blog"],
+  ] as const)(
+    "moves %s with %i for %s %s",
+    async (source, status, method, accept, path) => {
+      lookup.mockResolvedValueOnce({
+        status,
+        destination: "/blog?from=page#main",
+      });
+      const request = new NextRequest(
+        "https://localhost:3000" + source + "?utm=test&from=old",
+        {
+          method,
+          headers: {
+            host: "project.example",
+            accept,
+            ...(accept === "text/x-component" ? { RSC: "1" } : {}),
+          },
+        },
+      );
+      const result = await proxy(request);
+      expect(result.status).toBe(status);
+      expect(result.headers.get("location")).toBe(
+        "https://project.example" + path + "?utm=test&from=page#main",
+      );
+      expect(lookup).toHaveBeenCalledWith(source);
+    },
+  );
+
+  it("does not turn a lookup failure into an outage of unrelated pages", async () => {
+    lookup.mockRejectedValueOnce(new Error("timeout"));
+    const response = await proxy(
+      new NextRequest("https://project.example/ru/blog"),
+    );
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it.each([
+    "/ru/admin",
+    "/ru/api/private",
+    "/ru/images/icon.png",
+    "/sitemap.xml",
+  ])("skips %s", async (pathname) => {
+    await proxy(new NextRequest("https://project.example" + pathname));
+    expect(lookup).not.toHaveBeenCalled();
+  });
 });

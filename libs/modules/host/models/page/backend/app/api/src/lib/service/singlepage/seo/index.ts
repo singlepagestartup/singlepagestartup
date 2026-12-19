@@ -1,5 +1,9 @@
 import { Service as RoutingService } from "@sps/host/models/page/backend/app/api/src/lib/service/startup/routing";
-import type { IRouteRecord } from "../routing";
+import {
+  isIndexableRouteRecord,
+  productSlugParam,
+  type IRouteRecord,
+} from "../routing";
 import type { IModel as IMetadata } from "@sps/host/models/metadata/sdk/model";
 import { api as metadataApi } from "@sps/host/models/metadata/sdk/server";
 import { api as pagesToMetadataApi } from "@sps/host/relations/pages-to-metadata/sdk/server";
@@ -33,7 +37,6 @@ import {
   meaningfulPageText,
   plainText,
   notFound,
-  requiresPublicContent,
 } from "./utils";
 
 interface IPageReader {
@@ -45,11 +48,6 @@ interface IPageReader {
     props: { url: string; page: IPageSeoDraft },
     records?: Map<string, IRouteRecord>,
   ) => Promise<IResolvedPage | undefined>;
-  indexableLanguages: (props: {
-    page: IResolvedPage;
-    pathname: string;
-    resolvedIds?: ReadonlyMap<string, string | undefined>;
-  }) => Promise<string[]>;
 }
 
 export class Service {
@@ -67,7 +65,8 @@ export class Service {
       (await this.pages.findByUrl({ url: route.pathname }, records));
     if (
       !resolvedPage ||
-      (!props.pagePreview && ["hidden", "draft"].includes(resolvedPage.variant))
+      (!props.pagePreview &&
+        ["hidden", "draft", "redirect"].includes(resolvedPage.variant))
     ) {
       notFound();
     }
@@ -78,26 +77,22 @@ export class Service {
       pathname: route.pathname,
     };
     const canonical = getSeoCanonicalUrl({ ...canonicalPath, language });
-    let indexable = isSeoIndexablePage(page);
-    let eligibleLanguages = internationalization.languages.map(
-      ({ code }) => code,
-    );
-    if (indexable && requiresPublicContent(page)) {
-      eligibleLanguages = await this.pages.indexableLanguages({
-        page,
-        pathname: route.pathname,
-        ...(records.size > 0 && {
-          resolvedIds: new Map(
-            [...records].map(([key, record]) => [key, record.id]),
-          ),
-        }),
-      });
-      indexable = eligibleLanguages.includes(language);
-    }
+    const serviceIds =
+      records.has(productSlugParam) && isSeoIndexablePage(page)
+        ? await this.routing.serviceProductIds(page.id)
+        : undefined;
+    const indexable =
+      isSeoIndexablePage(page) &&
+      [...records].every(([key, record]) =>
+        isIndexableRouteRecord(
+          record,
+          key === productSlugParam ? serviceIds : undefined,
+        ),
+      );
     const languages =
       indexable && !props.metadataDraft && !props.pagePreview
         ? Object.fromEntries(
-            eligibleLanguages.map((code) => [
+            internationalization.languages.map(({ code }) => [
               code,
               getSeoCanonicalUrl({ ...canonicalPath, language: code }),
             ]),
@@ -485,7 +480,10 @@ export class Service {
           records,
         )
       : await this.pages.findByUrl({ url: route.pathname }, records);
-    if (!page || (!props.page && ["hidden", "draft"].includes(page.variant))) {
+    if (
+      !page ||
+      (!props.page && ["hidden", "draft", "redirect"].includes(page.variant))
+    ) {
       notFound();
     }
     if (props.page && page.id !== props.page.id) {

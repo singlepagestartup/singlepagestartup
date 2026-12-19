@@ -5,21 +5,6 @@ interface IRichTextNode {
   content?: IRichTextNode[];
 }
 
-/** Page opt-in for checking the body rendered by the guest Markdown policy. */
-export function requiresPublicContent(page: { metadata?: unknown }): boolean {
-  const metadata = page.metadata;
-  if (!metadata || typeof metadata !== "object" || !("indexing" in metadata)) {
-    return false;
-  }
-  const indexing = metadata.indexing;
-  return (
-    !!indexing &&
-    typeof indexing === "object" &&
-    "requirePublicContent" in indexing &&
-    indexing.requirePublicContent === true
-  );
-}
-
 function nodeText(node: IRichTextNode): string {
   if (!node || typeof node !== "object") return "";
   if (typeof node.text === "string") return node.text;

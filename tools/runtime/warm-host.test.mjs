@@ -107,6 +107,30 @@ test("a failed or interrupted POST is reported without starting another crawl", 
   }
 });
 
+test("a timeout while waiting for Agent is reported without replaying the crawl", async () => {
+  let posts = 0;
+  let dispatcher;
+  const result = await warmHost(
+    environment,
+    async (_url, options) => {
+      if (options.method === "GET") {
+        assert.equal(options.dispatcher, undefined);
+        return release();
+      }
+      posts++;
+      dispatcher = options.dispatcher;
+      assert.equal(dispatcher.closed, false);
+      throw new TypeError("fetch failed", {
+        cause: { code: "UND_ERR_HEADERS_TIMEOUT" },
+      });
+    },
+    wait,
+  );
+  assert.equal(result, "agent-timeout");
+  assert.equal(posts, 1);
+  assert.equal(dispatcher.destroyed, true);
+});
+
 test("an older API still serving the health check cannot start the crawl", async () => {
   const methods = [];
   const result = await warmHost(

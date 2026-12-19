@@ -1,3 +1,4 @@
+import { api as hostModulePageApi } from "@sps/host/models/page/sdk/server";
 import { internationalization } from "@sps/shared-configuration";
 import {
   AGENT_SEARCH_PATH,
@@ -7,6 +8,7 @@ import {
   API_CATALOG_PATH,
   INDEXNOW_KEY_PATTERN,
   isHostDocumentPath,
+  localizedRedirectPath,
   MCP_SERVER_CARD_PATH,
   NEXT_PUBLIC_HOST_SERVICE_URL,
   resolveMcpDiscovery,
@@ -76,6 +78,43 @@ function acceptsMarkdown(accept: string | null) {
   );
 }
 
+function publicUrl(request: NextRequest) {
+  const nextUrl = request.nextUrl.clone();
+  const requestHost = request.headers.get("host");
+  if (requestHost) {
+    // Setting a host without a port retains the URL's existing port.
+    nextUrl.port = "";
+    nextUrl.host = requestHost;
+  }
+  return nextUrl;
+}
+
+async function pageRedirect(request: NextRequest, language: string) {
+  const redirect = await hostModulePageApi
+    .redirectByUrl(request.nextUrl.pathname)
+    .catch(() => undefined);
+  if (!redirect) return;
+  const pathname = localizedRedirectPath(
+    redirect.destination,
+    internationalization.languages.map(({ code }) => code),
+    language,
+  );
+  if (!pathname || pathname === request.nextUrl.pathname) return;
+
+  const target = publicUrl(request);
+  const destination = new URL(redirect.destination, target.origin);
+  target.pathname = pathname;
+  for (const key of destination.searchParams.keys())
+    target.searchParams.delete(key);
+  for (const [key, value] of destination.searchParams)
+    target.searchParams.append(key, value);
+  target.hash = destination.hash;
+  return NextResponse.redirect(target, {
+    status: redirect.status,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const key = process.env.INDEXNOW_KEY;
@@ -133,16 +172,11 @@ export async function proxy(request: NextRequest) {
     (request.method === "GET" || request.method === "HEAD") &&
     isHostDocumentPath(pagePath);
   let response: Response;
-  if (!hasLanguagePrefix) {
-    const nextUrl = request.nextUrl.clone();
-    const requestHost = request.headers.get("host");
-
-    if (requestHost) {
-      // Setting a host without a port retains the URL's existing port.
-      nextUrl.port = "";
-      nextUrl.host = requestHost;
-    }
-
+  const redirect = document && (await pageRedirect(request, language));
+  if (redirect) {
+    response = redirect;
+  } else if (!hasLanguagePrefix) {
+    const nextUrl = publicUrl(request);
     nextUrl.pathname = `/${language}${pathname}`;
     response = NextResponse.redirect(nextUrl, 308);
   } else if (
@@ -176,6 +210,6 @@ export const config = {
   matcher: [
     // Keys may start with a normally excluded prefix, e.g. "api".
     "/:key([A-Za-z0-9-]{8,128}).txt",
-    "/((?!_next|images|_next/static|_next/image|sitemap|robots|api|favicon|healthz|google[a-zA-Z0-9]+\\.html).*)",
+    "/((?!(?:_next|images|api|healthz)(?:/|$)|sitemap\\.xml|robots\\.txt|favicon\\.ico|google[a-zA-Z0-9]+\\.html).*)",
   ],
 };

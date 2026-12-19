@@ -43,33 +43,46 @@ variant registry; shared readers do not suppress records by their saved variant.
 
 ## Visibility and caching
 
-Publication and indexing use the persisted Page.variant:
-default and project presentation variants are indexable, noindex keeps the
-Page accessible but excludes it from sitemap, and hidden returns 404.
-Legacy draft records also return 404. An indexable Page can additionally
-require a public Markdown body for each concrete path and language. Hidden
-remains publication state rather than an authorization boundary.
+Choose **Host → Page → Edit → SEO → Indexing → Page visibility**.
 
-Open **Host → Page → Edit → SEO → Indexing** to require content that a
-visitor can read without signing in. The Page metadata JSON displays the same
-setting.
+| Option                  | Page variant | Public response   | Sitemap and IndexNow candidates |
+| ----------------------- | ------------ | ----------------- | ------------------------------- |
+| Public · allow indexing | `default`    | `index, follow`   | Included                        |
+| Public · noindex        | `noindex`    | `noindex, follow` | Excluded                        |
+| Hidden · 404            | `hidden`     | HTTP 404          | Excluded                        |
+| Redirect · 301          | `redirect`   | HTTP 301          | Excluded                        |
+| Redirect · 308          | `redirect`   | HTTP 308          | Excluded                        |
 
-```json
-{
-  "indexing": {
-    "requirePublicContent": true
-  }
-}
-```
+The choice applies to every language and address served by the Page. Legacy
+`draft` Pages return 404. Project presentation variants retain their saved
+value until an editor explicitly chooses a visibility option. Use RBAC to
+protect private data. A public noindex Page remains accessible to visitors.
 
-The condition is useful when one Page mask serves both published and
-unavailable content, such as a guest detail renderer that may show an
-unavailable-item message. It also works on static Pages. The effective
-public Markdown policy must resolve every named route record and render a
-nonempty body. A Page can stay accessible in HTML while a concrete address
-has no public Markdown and cannot be indexed. The condition uses the owning
-Page only, so another URL mask for the same record has its own policy.
-Removing this key or setting it to false restores variant-only indexing.
+To move an existing page, keep its old path in **Details → Url**. Choose
+**Redirect · 301** or **Redirect · 308** and enter a local path in **Redirect to**.
+For example, moving `/news` to `/blog` sends `/ru/news` to `/ru/blog` and
+`/en/news` to `/en/blog`. To force one language, enter `/en/blog`. Incoming
+query parameters survive unless the destination sets its own value for the
+same key. A fragment in the destination is included in the redirect.
+
+The Page stores the numeric status in `metadata.indexing.redirectStatus` and
+the path in `metadata.indexing.redirectTo`. Changing visibility keeps both
+values. Only the `redirect` variant activates them. Use a concrete Page URL
+such as `/news`, without a wildcard, encoded alias or trailing slash. The
+editor and API reject external destinations and self-redirects. The API also
+checks for indirect cycles. Check that the destination serves the intended
+content before enabling a redirect.
+
+For public document GET and HEAD requests, the Host proxy calls
+`Page.redirectByUrl` before choosing HTML or Markdown. The API uses the
+unique URL index to check for a redirect and verifies the chain on a match.
+The lookup has a 1.5-second timeout. If it fails, regular routing continues.
+The old URL can then return 404 until the lookup recovers.
+
+Sitemap and SEO no longer render Markdown to decide whether to list a URL.
+Older installations may still have `metadata.indexing.requirePublicContent`.
+Host ignores that key and the Page editor removes it on save, preserving
+other metadata. IndexNow still reads guest Markdown when comparing pages.
 
 Shared REST reads, counts and ID lookups use the requested filters without
 assigning access rules to variant names. Authorization, ownership and output
@@ -104,7 +117,7 @@ Open **Host → Page → Edit → SEO**. **Details** contains the internal page
 title, description and route. The editor labels stay in English when you
 switch the content language.
 
-1. Choose a language. For a dynamic Page, enter a matching path for an
+1. Choose **Content language** under **Search preview**. For a dynamic Page, enter a matching path for an
    existing record, such as `/en/blog/articles/example`. The preview updates
    as you edit. A Page's fields and cover apply to every URL it serves.
    When a template reads an article's title and subtitle, edit that article
@@ -117,7 +130,7 @@ switch the content language.
    order of `orderIndex`, then relation ID. A value of `-1` comes before `0`.
 3. In **Social sharing**, choose the template, search text or custom text
    independently for each title and description in Open Graph and X.
-   Review the robots preview for the selected address and language.
+   In **Indexing**, choose the Page visibility.
    **Save Changes** saves all edited languages, visibility and Page metadata.
 4. Save a new Page before opening **Relations → Files**. Select an existing
    image or upload a new public file. Uploading adds the file to the library
@@ -157,11 +170,10 @@ explicitly read the current language's Page SEO fields. A valid mask such as
 `[blog.articles.title]` keeps precedence over the Page fields. Pagination
 adds a page number. Hidden and draft Pages return 404.
 
-For Pages with the public content requirement, SEO uses the same eligibility
-check as Sitemap and IndexNow. An ineligible localized URL emits noindex,
-has no language alternates, and omits WebPage structured data. Source failures
-propagate; invalid/missing mask values use fallback and produce preview
-diagnostics.
+An accessible noindex Page or a noindex route record emits noindex, omits
+language alternates and has no WebPage structured data. Source failures
+propagate. Invalid or missing mask values use fallback text and produce
+preview diagnostics.
 
 Public rendering uses `GET /api/host/pages/seo?url=...` on apps/api.
 A supported prefix such as `/en/about` selects the rendering language; `/about`
@@ -197,35 +209,33 @@ locale segment, preserving the concrete pathname, encoded values and page
 number. The current locale's link equals its canonical URL. An installation
 with one eligible language emits one self-reference.
 
-By default, the configured languages apply even when Page Metadata or
-translated content is missing. For Pages with the public content requirement,
-each language must render a public body. Host uses the resolved URL and
-indexing policy to build the links. Previews and accessible `noindex` Pages
-keep only the canonical link.
+The configured languages apply even when Page Metadata or translated
+content is missing. Previews and accessible `noindex` Pages keep only the
+canonical link.
 
 ## Sitemap and robots
 
 Anonymous `GET /api/host/pages/urls` lists concrete, language-neutral available
 Page URLs. Each entry contains `url`, `pageId` and the owning Page's `variant`.
-It includes accessible noindex Pages and excludes hidden/draft Pages. The most
+It includes accessible noindex Pages and excludes hidden, draft and redirect Pages. The most
 specific matching Page owns the URL; broader masks cannot restore a hidden URL
 or replace the noindex policy of a more specific Page.
 
-An indexable Page with `metadata.indexing.requirePublicContent` enabled adds
-a `languages` array to each concrete entry. The array contains only locales
-that render a guest Markdown body. An empty array keeps the Page's ownership
-of the URL while excluding it from Sitemap and IndexNow. The Page service uses
-the selected Page's guest body policy with bounded concurrent checks. When
-a public source fails and the service cannot establish whether a body exists,
-enumeration fails instead of treating the whole affected route as unpublished.
+Sitemap requests `GET /api/host/pages/urls?indexableOnly=true`. IndexNow uses
+the same Page service option. This skips expansion of non-indexable masks
+while preserving their priority over broader routes. The Agent's HTML warmup
+still uses the full list, including accessible noindex Pages.
 
-When public read caching is enabled, Host Page can reuse a positive guest
-publication check for the same Page fields, URL, language, route IDs and
-read limits. Each hit validates the recorded data and permission versions
-through Consistency. An incomplete dependency snapshot, partial render or
-failed read cannot populate this cache. The cache holds up to 512 checks
-per service instance for up to five minutes. Each sitemap request still
-enumerates current Page routes. Concurrent requests share a pending build.
+A URL segment must identify one visible record. Ambiguous values are
+excluded from the list. Missing Markdown does not hide an otherwise public
+address.
+
+A Product slug under a Page with the visible RBAC service detail Widget
+must match a default service with an open standalone offer at the primary
+Store. The route reader checks the saved Widget placements and guest
+catalog once per template when building the URL list. A mismatched service
+URL gets noindex and stays out of Sitemap. The same product can still be
+indexed under an ordinary Product Page.
 
 Page URL masks expand registered API fields and pagination. Sources come from
 the module registry used to mount apps/api. Public collections supply candidates;
@@ -323,7 +333,6 @@ For a protected slug collection, the mounted resource repository looks up IDs
 matching the slug and the anonymous exact GET Permission scope. It limits
 the result to the remaining guest read budget. The Markdown policy reads
 each candidate anonymously by ID and confirms the slug and public variant.
-Sitemap and SEO reuse the route IDs they have already resolved for these checks.
 If the remaining budget cannot cover the matching candidates, the request fails.
 Hidden, draft, private, noindex and unregistered variants are omitted. A public
 body can include separate layout content in the Markdown response. Search

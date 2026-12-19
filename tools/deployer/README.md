@@ -1463,14 +1463,16 @@ it on the health check with `X-SPS-Deployment-Probe: 1`. The runtime then
 sends one operator POST to the internal Agent using `API_SERVICE_URL` and
 `RBAC_SECRET_KEY`. It never forwards the key to Host or follows redirects.
 Missing configuration skips warmup. The job checks readiness up to 60 times,
-waiting ten seconds between attempts. It waits up to 30 minutes for the POST
-and leaves the site running on failure.
+waiting ten seconds between attempts. The POST has a 30-minute deadline,
+including the wait for response headers while Agent visits the pages.
+The site stays up if the warmup fails.
 
 Look for `[host] Page cache warmup: finished` in the Host log. If readiness
 times out, compare the image revisions and check internal service addresses.
 For `agent-http-502`, check the Agent log for failed paths and check the API
-and Redis before retrying. A client timeout can leave the Agent working.
-Confirm completion before starting another run. Verify the public
+and Redis before retrying. For `agent-timeout` or `request-failed`, check the API
+log for `Host module page cache finished` or a stop reason. The crawl can
+continue after Host disconnects. Confirm completion before starting another run. Verify the public
 `/robots.txt` and `/sitemap.xml` separately. Internal requests do not fill
 the public CDN cache. See [Agent warmup](../../libs/modules/agent/models/agent/README.md#host-cache-warmup).
 

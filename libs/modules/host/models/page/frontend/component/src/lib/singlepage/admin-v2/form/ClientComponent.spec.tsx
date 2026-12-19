@@ -21,29 +21,43 @@ import {
 } from "@tanstack/react-query";
 import { api } from "@sps/host/models/page/sdk/client";
 import type { IModel, IPageSeoResult } from "@sps/host/models/page/sdk/model";
-import { Component } from "./ClientComponent";
+import { Component } from "@sps/host/models/page/frontend/component";
 
 const mutate = jest.fn();
 const refetch = jest.fn();
 
 jest.mock("@sps/host/models/page/sdk/client", () => ({
+  Provider: ({ children }: { children: React.ReactNode }) => children,
   api: {
     create: () => ({ mutate }),
     update: () => ({ mutate }),
-    findById: ({ id }: { id: string }) => ({ data: id ? page : undefined }),
+    findById: ({ id }: { id: string }) => ({
+      data: id ? currentPage : undefined,
+    }),
     previewSeo: jest.fn(),
   },
 }));
+jest.mock("@sps/host/models/page/sdk/server", () => ({ api: {} }));
+jest.mock("../../variants", () => ({
+  variants: { "admin-v2-form": jest.requireActual("./index").Component },
+}));
+jest.mock("client-only", () => ({}));
+jest.mock("server-only", () => ({}));
 jest.mock("@sps/shared-frontend-client-hooks", () => ({
   useGetAdminFormState: () => ({ status: "idle" }),
 }));
 jest.mock("@sps/shared-frontend-client-api", () => ({
   useRecordCreation: () => null,
+  RecordCreationProvider: ({ children }: { children: React.ReactNode }) =>
+    children,
 }));
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils/metadata"),
   ...jest.requireActual(
     `${process.cwd()}/libs/shared/utils/src/lib/routes/seo`,
+  ),
+  ...jest.requireActual(
+    `${process.cwd()}/libs/shared/utils/src/lib/routes/page-redirect`,
   ),
   randomWordsGenerator: () => "generated-page",
 }));
@@ -52,6 +66,7 @@ jest.mock("@sps/shared-frontend-client-utils", () => ({
   getFilePreviewUrl: (url: string) => url,
 }));
 jest.mock("@sps/ui-adapter", () => ({
+  ErrorBoundary: ({ children }: { children: React.ReactNode }) => children,
   FormField: ({ name, label, form }: any) => (
     <label>
       {label}
@@ -63,6 +78,7 @@ jest.mock("@sps/shared-ui-shadcn", () => ({
   ...jest.requireActual("@sps/shared-ui-shadcn/tabs"),
   ...jest.requireActual("@sps/shared-ui-shadcn/select/primitives"),
   ...jest.requireActual("@sps/shared-ui-shadcn/checkbox"),
+  ...jest.requireActual("@sps/shared-ui-shadcn/radio-group"),
   Button: ({ children, variant, size, ...props }: any) => (
     <button {...props}>{children}</button>
   ),
@@ -93,8 +109,10 @@ const page = {
   variant: "default",
   metadata: initialMetadata,
 } as IModel;
+let currentPage: IModel | undefined;
 
 function renderForm(data?: IModel, language = "en") {
+  currentPage = data;
   render(
     <Component
       data={data}
@@ -127,6 +145,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  currentPage = page;
   refetch.mockResolvedValue({ isSuccess: true });
   jest
     .mocked(api.previewSeo)
@@ -372,40 +391,398 @@ describe("GIVEN a Page admin-v2 form with localized metadata and a dynamic URL m
     }
   });
 
-  it("WHEN changing page visibility and public content enforcement THEN the draft and saved metadata contain the new indexing policy", async () => {
+  it("WHEN choosing page visibility THEN all five radio options are visible and the chosen policy is saved without obsolete indexing controls", async () => {
     jest.mocked(api.previewSeo).mockReturnValue({
-      data: { metadata: { robots: { index: false, follow: true } } },
+      data: {
+        metadata: {
+          title: "Resolved title",
+          description: "Resolved description",
+          robots: { index: false, follow: true },
+        },
+      },
       refetch,
     } as any);
-    renderForm(page);
+    renderForm(page, "ru");
     openTab("SEO");
     fireEvent.change(screen.getByLabelText("Preview path"), {
       target: { value: "/blog/actual-article" },
     });
-    chooseOption("Page visibility", "Public · noindex");
-    const checkbox = screen.getByRole("checkbox", {
-      name: "Require public content for indexing",
+    const group = screen.getByRole("radiogroup", { name: "Page visibility" });
+    expect(within(group).getAllByRole("radio")).toHaveLength(5);
+    const publicPage = within(group).getByRole("radio", {
+      name: "Public · allow indexing",
     });
-    expect(checkbox.getAttribute("aria-checked")).toBe("false");
-    fireEvent.click(checkbox);
-    expect(checkbox.getAttribute("aria-checked")).toBe("true");
+    expect(publicPage.getAttribute("aria-checked")).toBe("true");
+    for (const [label, expectedVariant] of [
+      ["Hidden · 404", "hidden"],
+      ["Public · allow indexing", "default"],
+      ["Public · noindex", "noindex"],
+    ]) {
+      const radio = within(group).getByRole("radio", { name: label });
+      fireEvent.click(radio);
+      expect(radio.getAttribute("aria-checked")).toBe("true");
+      expect(api.previewSeo).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          page: expect.objectContaining({ variant: expectedVariant }),
+        }),
+        expect.any(String),
+      );
+    }
     await waitFor(() =>
-      expect(screen.getByText("Robots preview · noindex, follow")).toBeTruthy(),
+      expect(screen.getAllByText("Resolved title").length).toBeGreaterThan(0),
     );
+    expect(screen.getAllByText("Resolved description").length).toBeGreaterThan(
+      0,
+    );
+    expect(screen.queryByText(/Robots preview/)).toBeNull();
+    expect(
+      screen.queryByText("Require public content for indexing"),
+    ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
     await waitFor(() =>
       expect(mutate).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
             variant: "noindex",
-            metadata: {
-              ...initialMetadata,
-              indexing: { requirePublicContent: true },
-            },
+            metadata: initialMetadata,
           }),
         }),
         expect.anything(),
       ),
+    );
+  });
+
+  it.each(["draft", "custom"])(
+    "WHEN the saved variant is %s THEN unrelated edits preserve that variant and the visibility options are available for an explicit change",
+    async (customVariant) => {
+      const metadata = {
+        ...initialMetadata,
+        indexing: { requirePublicContent: false, custom: { flag: true } },
+      };
+      const editable = {
+        ...initialMetadata,
+        indexing: { custom: { flag: true } },
+      };
+      renderForm({ ...page, variant: customVariant, metadata });
+      openTab("SEO");
+      expect(
+        screen.getByText(
+          `Current variant is “${customVariant}”. Choose a visibility option to replace it.`,
+        ),
+      ).toBeTruthy();
+      const radios = within(
+        screen.getByRole("radiogroup", { name: "Page visibility" }),
+      ).getAllByRole("radio");
+      expect(radios).toHaveLength(5);
+      expect(
+        radios.every((radio) => radio.getAttribute("aria-checked") === "false"),
+      ).toBe(true);
+      expect(
+        JSON.parse(
+          (screen.getByLabelText("All metadata (JSON)") as HTMLTextAreaElement)
+            .value,
+        ),
+      ).toEqual(editable);
+      openTab("Details");
+      fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
+        target: { value: "Edited title" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+      await waitFor(() =>
+        expect(mutate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({
+              title: "Edited title",
+              variant: customVariant,
+              _expectedMetadata: metadata,
+              metadata: editable,
+            }),
+          }),
+          expect.anything(),
+        ),
+      );
+    },
+  );
+
+  it("WHEN editing only the Details tab THEN save clears the obsolete indexing requirement without opening SEO", async () => {
+    const metadata = {
+      ...initialMetadata,
+      indexing: { requirePublicContent: true },
+    };
+    renderForm({ ...page, metadata });
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
+      target: { value: "Edited title" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            title: "Edited title",
+            _expectedMetadata: metadata,
+            metadata: initialMetadata,
+          }),
+        }),
+        expect.anything(),
+      ),
+    );
+  });
+
+  it("WHEN a redirect target is entered and visibility changes THEN the inactive settings remain editable and both redirect statuses map to the redirect variant", async () => {
+    const metadata = { ...initialMetadata, indexing: { custom: true } };
+    renderForm({ ...page, url: "/old-page", metadata });
+    openTab("SEO");
+    const target = screen.getByRole("textbox", {
+      name: "Redirect to",
+    }) as HTMLInputElement;
+    const redirect301 = screen.getByRole("radio", { name: "Redirect · 301" });
+    const redirect308 = screen.getByRole("radio", { name: "Redirect · 308" });
+    const json = screen.getByLabelText(
+      "All metadata (JSON)",
+    ) as HTMLTextAreaElement;
+    fireEvent.change(target, { target: { value: "/new-page?from=old#about" } });
+    expect(
+      screen.getByText("This address has no effect in the selected mode."),
+    ).toBeTruthy();
+    fireEvent.click(redirect301);
+    expect(redirect301.getAttribute("aria-checked")).toBe("true");
+    expect(
+      screen.queryByText("This address has no effect in the selected mode."),
+    ).toBeNull();
+    expect(JSON.parse(json.value)).toEqual({
+      ...metadata,
+      indexing: { custom: true, redirectStatus: 301, redirectTo: target.value },
+    });
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Save Changes" })),
+    );
+    expect(mutate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          variant: "redirect",
+          _expectedMetadata: metadata,
+          metadata: JSON.parse(json.value),
+        }),
+      }),
+      expect.anything(),
+    );
+    fireEvent.click(redirect308);
+    expect(redirect308.getAttribute("aria-checked")).toBe("true");
+    expect(JSON.parse(json.value).indexing.redirectStatus).toBe(308);
+    fireEvent.click(screen.getByRole("radio", { name: "Public · noindex" }));
+    expect(
+      screen.getByText("This address has no effect in the selected mode."),
+    ).toBeTruthy();
+    expect(target.disabled).toBe(false);
+    expect(target.value).toBe("/new-page?from=old#about");
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Save Changes" })),
+    );
+    expect(mutate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          variant: "noindex",
+          metadata: {
+            ...metadata,
+            indexing: {
+              custom: true,
+              redirectStatus: 308,
+              redirectTo: "/new-page?from=old#about",
+            },
+          },
+        }),
+      }),
+      expect.anything(),
+    );
+  });
+
+  it("WHEN an existing redirect is edited through JSON THEN the status and destination controls reflect the draft and save the new redirect", async () => {
+    const metadata = {
+      ...initialMetadata,
+      indexing: { redirectStatus: 301, redirectTo: "/first", custom: true },
+    };
+    renderForm({ ...page, url: "/old-page", variant: "redirect", metadata });
+    openTab("SEO");
+    expect(
+      screen
+        .getByRole("radio", { name: "Redirect · 301" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    const edited = {
+      ...metadata,
+      indexing: {
+        ...metadata.indexing,
+        redirectStatus: 308,
+        redirectTo: "/ru/second?a=1#b",
+      },
+    };
+    fireEvent.change(screen.getByLabelText("All metadata (JSON)"), {
+      target: { value: JSON.stringify(edited) },
+    });
+    expect(
+      screen
+        .getByRole("radio", { name: "Redirect · 308" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(
+      (screen.getByRole("textbox", { name: "Redirect to" }) as HTMLInputElement)
+        .value,
+    ).toBe("/ru/second?a=1#b");
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await waitFor(() =>
+      expect(mutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            variant: "redirect",
+            metadata: edited,
+          }),
+        }),
+        expect.anything(),
+      ),
+    );
+  });
+
+  it.each([
+    "",
+    "https://example.com/external",
+    "//example.com/external",
+    "/old-page",
+  ])(
+    "WHEN the active redirect target is invalid (%s) THEN an inline error explains the problem and save is blocked even from Details",
+    async (invalidTarget) => {
+      renderForm({ ...page, url: "/old-page" });
+      openTab("SEO");
+      fireEvent.click(screen.getByRole("radio", { name: "Redirect · 301" }));
+      const target = screen.getByRole("textbox", { name: "Redirect to" });
+      fireEvent.change(target, { target: { value: invalidTarget } });
+      expect(target.getAttribute("aria-invalid")).toBe("true");
+      const error = document.getElementById(
+        target.getAttribute("aria-describedby")!,
+      );
+      expect(error?.getAttribute("role")).toBe("alert");
+      expect(error?.textContent).toBeTruthy();
+      openTab("Details");
+      await act(async () =>
+        fireEvent.click(screen.getByRole("button", { name: "Save Changes" })),
+      );
+      expect(
+        screen.getByText("Correct the metadata in the SEO tab."),
+      ).toBeTruthy();
+      expect(mutate).not.toHaveBeenCalled();
+      openTab("SEO");
+      fireEvent.click(
+        screen.getByRole("radio", { name: "Public · allow indexing" }),
+      );
+      expect(target.getAttribute("aria-invalid")).toBe("false");
+      await act(async () =>
+        fireEvent.click(screen.getByRole("button", { name: "Save Changes" })),
+      );
+      expect(mutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ variant: "default" }),
+        }),
+        expect.anything(),
+      );
+    },
+  );
+
+  it("WHEN a redirect has invalid stored settings THEN the Details tab cannot save until its SEO settings are corrected", async () => {
+    renderForm({
+      ...page,
+      url: "/old-page",
+      variant: "redirect",
+      metadata: initialMetadata,
+    });
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Save Changes" })),
+    );
+    expect(
+      screen.getByText("Correct the metadata in the SEO tab."),
+    ).toBeTruthy();
+    expect(mutate).not.toHaveBeenCalled();
+    openTab("SEO");
+    fireEvent.click(screen.getByRole("radio", { name: "Redirect · 308" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Redirect to" }), {
+      target: { value: "/valid" },
+    });
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Save Changes" })),
+    );
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          variant: "redirect",
+          metadata: {
+            ...initialMetadata,
+            indexing: { redirectStatus: 308, redirectTo: "/valid" },
+          },
+        }),
+      }),
+      expect.anything(),
+    );
+  });
+
+  it("WHEN a Page has URL placeholders THEN both redirect options explain their restriction before selection", () => {
+    renderForm(page);
+    openTab("SEO");
+    const notice = screen.getByText(
+      /301 and 308 redirects are unavailable for dynamic URLs/,
+    );
+    expect(notice.textContent).toContain("[blog.articles.slug]");
+    for (const code of [301, 308]) {
+      const radio = screen.getByRole("radio", { name: `Redirect · ${code}` });
+      expect(radio.hasAttribute("disabled")).toBe(true);
+      expect(radio.getAttribute("aria-describedby")).toBe(notice.id);
+    }
+    expect(
+      screen
+        .getByRole("radio", { name: "Public · noindex" })
+        .hasAttribute("disabled"),
+    ).toBe(false);
+    const target = screen.getByRole("textbox", { name: "Redirect to" });
+    fireEvent.change(target, { target: { value: "/blog" } });
+    expect(target.getAttribute("aria-invalid")).toBe("false");
+  });
+
+  it("WHEN a dynamic Page is changed to a concrete URL in Details THEN its redirect can be saved using the edited URL", async () => {
+    renderForm({
+      ...page,
+      variant: "redirect",
+      metadata: { indexing: { redirectTo: "/new-page", redirectStatus: 308 } },
+    });
+    openTab("SEO");
+    const target = screen.getByRole("textbox", { name: "Redirect to" });
+    expect(target.getAttribute("aria-invalid")).toBe("false");
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Choose another page visibility option",
+    );
+    openTab("Details");
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Save Changes" })),
+    );
+    expect(mutate).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("textbox", { name: "Url" }), {
+      target: { value: "/old-page" },
+    });
+    openTab("SEO");
+    expect(screen.queryByText(/redirects are unavailable/)).toBeNull();
+    expect(
+      screen
+        .getByRole("radio", { name: "Redirect · 308" })
+        .hasAttribute("disabled"),
+    ).toBe(false);
+    expect(target.getAttribute("aria-invalid")).toBe("false");
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Save Changes" })),
+    );
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          url: "/old-page",
+          variant: "redirect",
+        }),
+      }),
+      expect.anything(),
     );
   });
 
@@ -595,12 +972,15 @@ describe("GIVEN a Page admin-v2 form with localized metadata and a dynamic URL m
       indexing: { requirePublicContent: true },
     };
     fireEvent.change(json, { target: { value: JSON.stringify(corrected) } });
+    expect(JSON.parse((json as HTMLTextAreaElement).value)).toEqual(
+      initialMetadata,
+    );
     openTab("Details");
     fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
     await waitFor(() =>
       expect(mutate).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: expect.objectContaining({ metadata: corrected }),
+          data: expect.objectContaining({ metadata: initialMetadata }),
         }),
         expect.anything(),
       ),

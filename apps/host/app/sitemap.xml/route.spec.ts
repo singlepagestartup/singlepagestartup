@@ -165,7 +165,7 @@ it("splits a large sitemap into discoverable protocol-compliant parts", async ()
   expect(outOfRange.status).toBe(404);
 });
 
-it("filters indexing policy independently from the general available URL list", async () => {
+it("requests indexable routes and filters the legacy full list from an older API", async () => {
   urls.mockResolvedValue([
     { url: ["authors", "public"], variant: "default" },
     { url: ["login"], variant: "noindex" },
@@ -174,6 +174,7 @@ it("filters indexing policy independently from the general available URL list", 
   ]);
   const response = await GET(new Request("https://example.test/sitemap.xml"));
   const body = await response.text();
+  expect(urls).toHaveBeenCalledWith({ indexableOnly: true });
   expect(response.status).toBe(200);
   expect(body).toContain("/authors/public</loc>");
   expect(body).not.toMatch(/\/(login|hidden|draft)<\/loc>/);

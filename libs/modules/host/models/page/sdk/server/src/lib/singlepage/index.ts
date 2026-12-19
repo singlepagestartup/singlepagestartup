@@ -6,7 +6,7 @@ import {
 import { preview as previewSeo, resolveSeo } from "./actions/seo";
 export type { IGeneratePageSeoProps, IPageSeoResult } from "./actions/generate";
 import { factory } from "@sps/shared-frontend-server-api";
-import { action as findByUrl } from "./actions/find-by-url";
+import { action as findByUrl, redirectByUrl } from "./actions/find-by-url";
 import { action as content } from "./actions/content";
 import { action as search } from "./actions/search";
 import { action as urls } from "./actions/urls";
@@ -35,6 +35,7 @@ export const api = {
   content,
   search,
   findByUrl,
+  redirectByUrl,
   generate,
   generatePageSeo,
   resolvePageSeo,

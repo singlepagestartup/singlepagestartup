@@ -2,6 +2,7 @@ import { UUID_PATH_SUFFIX_REGEX } from "../constants";
 
 export * from "./sitemap";
 export * from "./seo";
+export * from "./page-redirect";
 export * from "./mcp-discovery";
 
 /** A stored permission for exactly one UUID below the given resource. */
