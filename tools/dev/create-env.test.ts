@@ -58,7 +58,6 @@ function runShell(
         PATH: process.env["PATH"],
         NODE_ENV: "test",
         HOME: scratch,
-        RBAC_SUBJECT_IDENTITY_PASSWORD: "bootstrap-admin-password",
         ...env,
       },
       stdio: "ignore",
@@ -219,11 +218,11 @@ describe("first administrator credentials in the local API environment", () => {
     "keeps the password private and preserves the file across setup attempts (%#)",
     (password) => {
       const root = createCheckout(
-        "administrator-" + (password ? "given" : "generated"),
+        "administrator-" + (password ? "given" : "empty"),
       );
       runCreateEnv(root, "db");
       const file = path.join(root, "apps/api/.env");
-      const email = "owner@example.test";
+      const email = password ? "owner@example.test" : "";
       const result = runShell(root, "cd apps/api && ./create_env.sh", {
         RBAC_SUBJECT_IDENTITY_EMAIL: email,
         RBAC_SUBJECT_IDENTITY_PASSWORD: password,
@@ -232,12 +231,8 @@ describe("first administrator credentials in the local API environment", () => {
       const values = readEnv(file);
       const saved = values["RBAC_SUBJECT_IDENTITY_PASSWORD"];
       expect(values["RBAC_SUBJECT_IDENTITY_EMAIL"]).toBe(email);
-      if (password) {
-        expect(saved).toBe(password);
-      } else {
-        expect(saved).toMatch(/^[a-f0-9]{32}$/);
-      }
-      expect(result.stdout + result.stderr).not.toContain(saved);
+      expect(saved).toBe(password);
+      if (password) expect(result.stdout + result.stderr).not.toContain(saved);
       expect(statSync(file).mode & 0o777).toBe(0o600);
       const before = readFileSync(file, "utf8");
       runShell(root, "cd apps/api && ./create_env.sh");

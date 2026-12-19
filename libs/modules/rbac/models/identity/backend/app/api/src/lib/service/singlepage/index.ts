@@ -219,6 +219,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return identity ?? null;
   }
 
+  /** Hold the binding through the caller's transaction without reading password material. */
+  async lockVerifiedPasswordBinding(props: { id: string; email: string }) {
+    const binding = await this.repository.lockInboundBinding(props);
+    return Boolean(
+      binding?.provider === "email_and_password" &&
+      binding.emailMatches &&
+      binding.emailVerifiedAt &&
+      binding.hasPassword &&
+      binding.hasSalt,
+    );
+  }
+
   async preparePasswordRegistration({
     password,
   }: {

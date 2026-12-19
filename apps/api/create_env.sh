@@ -128,14 +128,7 @@ add_env "OLLAMA_URL" "http://localhost:11434"
 add_env "ANTHROPIC_API_KEY" ""
 add_env "ANTHROPIC_MODEL" "claude-sonnet-4-20250514"
 
-# The bootstrap administrator. Both values may be supplied through the process
-# environment, which is how CI and scripted setups keep a known credential.
-RBAC_SUBJECT_IDENTITY_EMAIL="${RBAC_SUBJECT_IDENTITY_EMAIL:-admin@example.com}"
-add_env "RBAC_SUBJECT_IDENTITY_EMAIL" "$RBAC_SUBJECT_IDENTITY_EMAIL"
-
-if [ -z "$RBAC_SUBJECT_IDENTITY_PASSWORD" ]; then
-    RBAC_SUBJECT_IDENTITY_PASSWORD=$(generate_secret 16) || exit 1
-fi
-
-add_env "RBAC_SUBJECT_IDENTITY_PASSWORD" "$RBAC_SUBJECT_IDENTITY_PASSWORD"
+# An empty pair leaves automatic administrator setup disabled.
+add_env "RBAC_SUBJECT_IDENTITY_EMAIL" "${RBAC_SUBJECT_IDENTITY_EMAIL:-}"
+add_env "RBAC_SUBJECT_IDENTITY_PASSWORD" "${RBAC_SUBJECT_IDENTITY_PASSWORD:-}"
 chmod 600 .env

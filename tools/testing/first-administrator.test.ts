@@ -1,8 +1,8 @@
 /**
  * BDD Scenario: Create the first administrator on a fresh SPS installation.
- * Given: migrations and seed have run, with no Subjects, Identities or installation marker.
+ * Given: migrations and seed have run, with no Subjects or Identities.
  * When: the operator runs create_rbac_subject.sh before starting the API, then signs in and changes the password.
- * Then: one administrator exists, and later invocations preserve the owner's credentials and revocations.
+ * Then: reruns reconcile the configured email and keep the password of any surviving Identity.
  */
 import { expect, test } from "bun:test";
 import bcrypt from "bcrypt";
@@ -19,7 +19,6 @@ import {
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { and, eq, isNull, sql } from "drizzle-orm";
 
 interface ICredentials {
   login: string;
@@ -189,12 +188,15 @@ async function checkAccount(
     subjectsToRoles,
     subjectsToSocialModuleProfiles,
   } = subjects.module;
-  const users = await subjects.find({});
-  const logins = await identity.find({});
-  expect(users).toHaveLength(1);
+  const logins = await identity.find(by("email", credentials.login));
   expect(logins).toHaveLength(1);
-  const subjectId = users[0].id;
   const credential = logins[0];
+  const links = await subjectsToIdentities.find(
+    by("identityId", credential.id),
+  );
+  expect(links).toHaveLength(1);
+  const subjectId = links[0].subjectId;
+  expect(await subjects.findById({ id: subjectId })).toBeTruthy();
   expect(credential).toMatchObject({
     email: credentials.login,
     provider: "email_and_password",
@@ -217,13 +219,9 @@ async function checkAccount(
     await bcrypt.compare(credentials.password, storedPassword.password),
   ).toBe(true);
 
-  const links = await subjectsToIdentities.find({});
-  expect(links).toHaveLength(1);
-  expect(links[0]).toMatchObject({ subjectId, identityId: credential.id });
-  const assigned = await subjectsToRoles.find(by("roleId", adminId));
-  expect(assigned).toHaveLength(1);
-  expect(assigned[0].subjectId).toBe(subjectId);
   const roles = await subjectsToRoles.find(by("subjectId", subjectId));
+  const assigned = roles.filter(({ roleId }) => roleId === adminId);
+  expect(assigned).toHaveLength(1);
   const registrationRoles = await role.find(
     by("availableOnRegistration", "true"),
   );
@@ -276,6 +274,8 @@ async function checkAccount(
     emailVerifiedAt: evidence?.emailVerifiedAt,
     linkId: links[0].id,
     profileId,
+    profileLinkId: profiles[0].id,
+    permissionLinkId: permissionGrants.map((p) => p.id).sort()[0],
     grantId: assigned[0].id,
     roleLinkIds: roles.map(({ id }) => id).sort(),
     permissionIds: permissionGrants
@@ -331,7 +331,7 @@ function newCredentials(): ICredentials {
   };
 }
 
-test("the first administrator is created once and can sign in without restoring revoked access", async () => {
+test("the configured administrator recovers missing links and roles without overwriting a changed password", async () => {
   const local = ["127.0.0.1", "localhost"];
   if (
     !local.includes(process.env.DATABASE_HOST ?? "") ||
@@ -372,25 +372,13 @@ test("the first administrator is created once and can sign in without restoring 
       await import("@sps/rbac/models/identity/backend/repository/database");
     const { Table: Subject } =
       await import("@sps/rbac/models/subject/backend/repository/database");
-    const { Table: Action } =
-      await import("@sps/rbac/models/action/backend/repository/database");
-    const { firstAdministratorOperationId, firstAdministratorOperationType } =
-      await import("@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/authentication/first-administrator");
-    if (
-      (await db.$count(Subject)) ||
-      (await db.$count(Identity)) ||
-      (await db.$count(Action, eq(Action.id, firstAdministratorOperationId)))
-    ) {
+    if ((await db.$count(Subject)) || (await db.$count(Identity))) {
       throw new Error(
-        "Expected a newly seeded database without accounts or an installation marker. No account was changed.",
+        "Expected a newly seeded database without accounts. No account was changed.",
       );
     }
-
-    const {
-      consistencyContext,
-      createAppAssembly,
-      withConsistencyTransaction,
-    } = await import("@sps/shared-backend-api");
+    const { createAppAssembly, withConsistencyTransaction } =
+      await import("@sps/shared-backend-api");
     const { configureSubjectRecordAccess } =
       await import("@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap");
     const { cleanAccount } = await import("./browser-cleanup");
@@ -400,18 +388,9 @@ test("the first administrator is created once and can sign in without restoring 
     expect(admins).toHaveLength(1);
     const grants = () => subjectsToRoles.find(by("roleId", admins[0].id));
     expect(await grants()).toHaveLength(0);
-    const marker = () =>
-      action.findOperation({
-        id: firstAdministratorOperationId,
-        type: firstAdministratorOperationType,
-      });
-    const markers = () =>
-      action.findOperations({ type: firstAdministratorOperationType });
-    expect(await markers()).toHaveLength(0);
     const challenges = () =>
       action.find(by("payload->>type", "password-registration-code"));
     const before = (await challenges()).map(({ id }) => id).sort();
-    let ownedMarker = false;
     const ownedAccounts: IOwnedAccount[] = [];
     try {
       for (const invalid of [
@@ -424,7 +403,6 @@ test("the first administrator is created once and can sign in without restoring 
       }
       expect(await db.$count(Subject)).toBe(0);
       expect(await db.$count(Identity)).toBe(0);
-      expect(await marker()).toBeUndefined();
 
       const { checkInstallationRollback } =
         await import("./first-administrator-rollback");
@@ -433,8 +411,12 @@ test("the first administrator is created once and can sign in without restoring 
         password: credentials.password,
       });
 
-      // The independent CLI processes contend both for the same address and for a different one.
-      const candidates = [credentials, credentials, alternative];
+      // Race three independent CLI processes for one normalized address.
+      const candidates = [
+        credentials,
+        credentials,
+        { ...credentials, login: credentials.login.toUpperCase() },
+      ];
       const attempts = await Promise.allSettled(
         candidates.map((candidate) => runBootstrap(directory, candidate)),
       );
@@ -448,28 +430,16 @@ test("the first administrator is created once and can sign in without restoring 
         expect(result.status, result.stderr).toBe(0);
       }
       expect(results.map(({ stdout }) => stdout).sort()).toEqual([
-        "already-initialized",
-        "already-initialized",
         "created",
+        "reconciled",
+        "reconciled",
       ]);
-      const owner =
-        candidates[results.findIndex(({ stdout }) => stdout === "created")];
-      const other =
-        owner.login === credentials.login ? alternative : credentials;
+      const owner = credentials;
       const account = await checkAccount(subjects, admins[0].id, owner);
       ownedAccounts.push(account);
-      const initialMarker = await marker();
-      expect(initialMarker).toMatchObject({
-        id: firstAdministratorOperationId,
-        variant: "operation",
-        expiresAt: null,
-        payload: { type: firstAdministratorOperationType },
-      });
-      expect(initialMarker?.payload).toEqual({
-        type: firstAdministratorOperationType,
-      });
-      ownedMarker = true;
-      expect(await markers()).toHaveLength(1);
+      expect(await db.$count(Subject)).toBe(1);
+      expect(await db.$count(Identity)).toBe(1);
+      expect(await grants()).toHaveLength(1);
       expect((await challenges()).map(({ id }) => id).sort()).toEqual(before);
 
       // Only now start the real HTTP app and verify the owner can use it.
@@ -500,11 +470,16 @@ test("the first administrator is created once and can sign in without restoring 
         options: { headers: { Authorization: "Bearer " + jwt } },
         data: { password: owner.password, newPassword: changed.password },
       });
-      for (const candidate of [owner, changed, other]) {
-        const repeat = await runBootstrap(directory, candidate);
-        expect(repeat.status, repeat.stderr).toBe(0);
-        expect(repeat.stdout).toBe("already-initialized");
-      }
+      // Only a missing row may be recreated. The configured password is now stale.
+      const reconcile = async (pair: ICredentials, expected: string) => {
+        const result = await runBootstrap(directory, pair);
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stdout).toBe(expected);
+      };
+      await reconcile(
+        { ...owner, login: "  " + owner.login.toUpperCase() + "  " },
+        "reconciled",
+      );
       await expect(
         rbacModuleSubjectApi.authenticationEmailAndPasswordAuthentication({
           host,
@@ -512,15 +487,12 @@ test("the first administrator is created once and can sign in without restoring 
         }),
       ).rejects.toThrow();
       await signIn(host, account.subjectId, changed);
-      expect(await checkAccount(subjects, admins[0].id, changed)).toEqual(
-        account,
-      );
-      expect(await marker()).toEqual(initialMarker);
+      const check = (pair: ICredentials) =>
+        checkAccount(subjects, admins[0].id, pair);
+      expect(await check(changed)).toEqual(account);
 
+      // Simulate partial loss of grants and profile ownership.
       await subjectsToRoles.delete({ id: account.grantId });
-      const afterRevocation = await runBootstrap(directory, owner);
-      expect(afterRevocation.status, afterRevocation.stderr).toBe(0);
-      expect(afterRevocation.stdout).toBe("already-initialized");
       expect(await grants()).toHaveLength(0);
       const revokedJwt = await signIn(host, account.subjectId, changed);
       await expect(
@@ -529,70 +501,114 @@ test("the first administrator is created once and can sign in without restoring 
           options: { headers: { Authorization: "Bearer " + revokedJwt } },
         }),
       ).rejects.toThrow();
-      expect(await marker()).toEqual(initialMarker);
-
-      await withConsistencyTransaction(db, () =>
-        cleanAccount(subjects, {
-          id: account.subjectId,
-          identityId: account.identityId,
-        }),
-      );
-      const afterDeletion = await runBootstrap(directory, other);
-      expect(afterDeletion.status, afterDeletion.stderr).toBe(0);
-      expect(afterDeletion.stdout).toBe("already-initialized");
-      expect(await db.$count(Subject)).toBe(0);
-      expect(await db.$count(Identity)).toBe(0);
-      expect(await grants()).toHaveLength(0);
-      expect(await marker()).toEqual(initialMarker);
-      expect((await challenges()).map(({ id }) => id).sort()).toEqual(before);
-      for (const permissionId of account.permissionIds) {
-        expect(
-          await role.module.permission.findById({ id: permissionId }),
-        ).toBeFalsy();
+      for (const row of await subjectsToRoles.find(
+        by("subjectId", account.subjectId),
+      )) {
+        await subjectsToRoles.delete({ id: row.id });
       }
+      await subjects.module.subjectsToSocialModuleProfiles.delete({
+        id: account.profileLinkId,
+      });
+      await role.module.rolesToPermissions.delete({
+        id: account.permissionLinkId,
+      });
+      await reconcile(owner, "reconciled");
+      const repaired = await check(changed);
+      expect(repaired).toMatchObject({
+        subjectId: account.subjectId,
+        identityId: account.identityId,
+        linkId: account.linkId,
+        profileId: account.profileId,
+        createdAt: account.createdAt,
+        emailVerifiedAt: account.emailVerifiedAt,
+        permissionIds: account.permissionIds,
+      });
+      expect(repaired.grantId).not.toBe(account.grantId);
+      expect(repaired.profileLinkId).not.toBe(account.profileLinkId);
+      const restoredJwt = await signIn(host, account.subjectId, changed);
+      expect(
+        await rbacModuleRoleApi.findById({
+          id: admins[0].id,
+          options: { headers: { Authorization: "Bearer " + restoredJwt } },
+        }),
+      ).toMatchObject({ slug: "admin" });
+      await reconcile(owner, "reconciled");
+      expect(await check(changed)).toEqual(repaired);
+
+      // The old Subject retains its own profile and roles when the sign-in link disappears.
+      await subjects.module.subjectsToIdentities.delete({
+        id: repaired.linkId,
+      });
+      await reconcile(owner, "reconciled");
+      const attached = await check(changed);
+      ownedAccounts.push(attached);
+      expect(attached.identityId).toBe(account.identityId);
+      expect(attached.subjectId).not.toBe(account.subjectId);
+      expect(attached.profileId).not.toBe(account.profileId);
+      expect(await subjects.findById({ id: account.subjectId })).toBeTruthy();
+      expect(
+        await subjectsToRoles.findById({ id: repaired.grantId }),
+      ).toBeTruthy();
+      await signIn(host, attached.subjectId, changed);
+
+      // Deleting an Identity destroys its old password. The new one uses the configured value.
+      await subjects.module.identity.delete({ id: attached.identityId });
+      await reconcile(owner, "created");
+      const rebuilt = await check(owner);
+      ownedAccounts.push(rebuilt);
+      expect(rebuilt.identityId).not.toBe(attached.identityId);
+      expect(rebuilt.subjectId).not.toBe(attached.subjectId);
+      expect(rebuilt.subjectId).not.toBe(account.subjectId);
+      expect(
+        await subjectsToRoles.findById({ id: attached.grantId }),
+      ).toBeTruthy();
+      await signIn(host, rebuilt.subjectId, owner);
+
+      // Another configured address provisions its own administrator without touching the first one.
+      await reconcile(alternative, "created");
+      const second = await check(alternative);
+      ownedAccounts.push(second);
+      expect(second.subjectId).not.toBe(rebuilt.subjectId);
+      await reconcile(owner, "reconciled");
+      expect(await check(owner)).toEqual(rebuilt);
+      expect(await db.$count(Subject)).toBe(4);
+      expect(await db.$count(Identity)).toBe(2);
+      expect(await grants()).toHaveLength(4);
+
+      // Generic email edits clear verification. An unverified address cannot claim admin.
+      const edited = newCredentials();
+      emails.push(edited.login);
+      await subjectsToRoles.delete({ id: second.grantId });
+      await subjects.module.identity.update({
+        id: second.identityId,
+        data: { email: edited.login },
+      });
+      const refused = await runBootstrap(directory, edited);
+      expect(refused.status).not.toBe(0);
+      expect(refused.stderr).toContain("verified email");
+      expect(await grants()).toHaveLength(3);
+      expect(await db.$count(Subject)).toBe(4);
+      expect(await db.$count(Identity)).toBe(2);
+      expect((await challenges()).map(({ id }) => id).sort()).toEqual(before);
     } finally {
-      // Stop serving requests before removing the exact synthetic account and marker.
       await server?.stop(true);
       server = undefined;
       stop?.();
       stop = undefined;
       const observed = await knownAccounts(subjects, emails);
+      // One test Identity can belong to distinct Subjects over time. Track both.
       const accounts = new Map(
-        [...observed, ...ownedAccounts].map((account) => [
-          account.identityId,
+        [...ownedAccounts, ...observed].map((account) => [
+          account.subjectId,
           account,
         ]),
       );
-      const installations = await marker();
-      if (installations && !ownedMarker && !observed.length) {
-        throw new Error(
-          "Cannot establish ownership of an unexpected installation marker for cleanup",
-        );
-      }
       await withConsistencyTransaction(db, async () => {
         for (const account of accounts.values()) {
           await cleanAccount(subjects, {
             id: account.subjectId,
             identityId: account.identityId,
           });
-        }
-        if (installations) {
-          const transaction = consistencyContext.getStore()?.database;
-          if (!transaction) {
-            throw new Error("Marker cleanup requires a transaction");
-          }
-          const removed = await transaction
-            .delete(Action)
-            .where(
-              and(
-                eq(Action.id, firstAdministratorOperationId),
-                eq(Action.variant, "operation"),
-                isNull(Action.expiresAt),
-                sql`${Action.payload} = ${JSON.stringify({ type: firstAdministratorOperationType })}::jsonb`,
-              ),
-            )
-            .returning({ id: Action.id });
-          expect(removed).toEqual([{ id: firstAdministratorOperationId }]);
         }
       });
       for (const account of accounts.values()) {
@@ -617,10 +633,6 @@ test("the first administrator is created once and can sign in without restoring 
       expect(await db.$count(Subject)).toBe(0);
       expect(await db.$count(Identity)).toBe(0);
       expect(await grants()).toHaveLength(0);
-      expect(
-        await db.$count(Action, eq(Action.id, firstAdministratorOperationId)),
-      ).toBe(0);
-      expect(await markers()).toHaveLength(0);
     }
   } finally {
     await server?.stop(true);

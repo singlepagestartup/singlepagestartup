@@ -429,6 +429,32 @@ describe("email ownership evidence", () => {
     expect(stored.emailVerifiedAt).toBeNull();
   });
 
+  it("accepts only a complete verified password binding for the locked address", async () => {
+    const valid = {
+      provider: "email_and_password",
+      emailMatches: true,
+      emailVerifiedAt: new Date(),
+      hasPassword: true,
+      hasSalt: true,
+    };
+    const locked = jest.fn().mockResolvedValue(valid);
+    const service = new Service({ lockInboundBinding: locked } as any);
+    const binding = { id: "login", email: "owner@example.test" };
+    expect(await service.lockVerifiedPasswordBinding(binding)).toBe(true);
+    expect(locked).toHaveBeenCalledWith(binding);
+    for (const row of [
+      undefined,
+      { ...valid, emailMatches: false },
+      { ...valid, emailVerifiedAt: null },
+      { ...valid, hasPassword: false },
+      { ...valid, hasSalt: false },
+      { ...valid, provider: "oauth_google" },
+    ]) {
+      locked.mockResolvedValueOnce(row);
+      expect(await service.lockVerifiedPasswordBinding(binding)).toBe(false);
+    }
+  });
+
   it("rejects an old password address or an Identity without a password credential", async () => {
     const current = {
       provider: "email_and_password",

@@ -37,28 +37,31 @@ Docker and Docker Compose. From the repository root, run
 
 ```bash
 npm install
-./up.sh
-npx nx run api:db:seed
+./create_env.sh
 ```
 
-The seed loads the roles. Before starting API or Host, open `apps/api/.env`
-and replace `admin@example.com` in `RBAC_SUBJECT_IDENTITY_EMAIL` with an address
-you control. Save the value of `RBAC_SUBJECT_IDENTITY_PASSWORD` in a password
-manager or set your own. Keep the file private.
+Set `RBAC_SUBJECT_IDENTITY_EMAIL` and `RBAC_SUBJECT_IDENTITY_PASSWORD`
+in `apps/api/.env`. Choose an address you control, save the password in a
+password manager and keep this file private. Then run
 
 ```bash
-./apps/api/create_rbac_subject.sh
+./up.sh
 ```
 
-The [administrator command](apps/api/README.md#creating-an-administrator)
-prints `created` after saving the account in PostgreSQL. It sends no email.
-If you already supply both variables before the first run, `./up.sh --first-admin`
-combines setup, migrations, seed and account creation.
+With both fields set, this starts PostgreSQL and Redis, runs migrations
+and seed, then [creates or repairs the administrator](apps/api/README.md#creating-an-administrator).
+The command sends no email. A matching verified password account keeps its
+current password. Each run restores missing administrator access for that
+address. Clear both fields before revoking access permanently.
+
+With both fields blank, setup stops after migrations. You can load the roles
+with `npx nx run api:db:seed` and run `./apps/api/create_rbac_subject.sh`
+after filling in both fields.
 
 Run `npm run api:dev` and `npm run host:dev` in separate terminals. Sign in
-at `/{language}/rbac/subject/authentication/email-and-password` with the email
-and password from `apps/api/.env`. Use the language of your project. You can
-change the password under account settings without email delivery.
+at `/{language}/rbac/subject/authentication/email-and-password` with the configured
+email and the current password. For a new account use the password from
+`apps/api/.env`. You can change it in account settings without email delivery.
 
 Only if you intend to use the AI workflows, run the agent setup separately:
 

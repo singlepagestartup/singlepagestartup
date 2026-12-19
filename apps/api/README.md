@@ -150,42 +150,44 @@ response.
 
 ## Creating an administrator
 
-From the repository root, run `./up.sh` and `npx nx run api:db:seed`.
-Before anyone connects, run `./apps/api/create_rbac_subject.sh`. You can also
-run `bash create_rbac_subject.sh` from `apps/api`. Bun uses the database
-application role and the server-side RBAC services. API, Host, SES and an
-operator key are unnecessary for this command.
+Run `./create_env.sh` from the repository root. Set both entries in the private
+`apps/api/.env` file (mode `0600`) before running `./up.sh`.
 
-Set these two lines in the private `apps/api/.env` file (mode `0600`).
+- `RBAC_SUBJECT_IDENTITY_EMAIL` selects the administrator. Use a mailbox you
+  control. For a new Identity you attest to ownership during installation.
+- `RBAC_SUBJECT_IDENTITY_PASSWORD` supplies the initial password only when
+  creating a new Identity. Use at least 8 characters and at most 72 UTF-8 bytes.
+  Write the literal value on one line without quotes. Characters such as
+  `#`, `$` and `=` are part of the password.
 
-- `RBAC_SUBJECT_IDENTITY_EMAIL` must be an address you control. Replace the
-  placeholder `admin@example.com`. You attest to ownership during installation.
-  Changing the address later requires codes from both mailboxes.
-- `RBAC_SUBJECT_IDENTITY_PASSWORD` holds the initial password. Use 8 or more
-  characters and at most 72 UTF-8 bytes. Enter the literal value on one line
-  without surrounding quotes. Characters such as `#`, `$` and `=` are part
-  of the password. The installer never prints it.
+The environment generator accepts both variables when first creating the
+file. By default both entries are blank. Existing files take precedence.
+`./up.sh` runs migrations, then seed and the administrator command for a
+configured pair. Two empty entries or the old `admin@example.com` placeholder
+skip automatic setup. An incomplete pair stops setup.
 
-On a new checkout you can supply both variables before `./up.sh --first-admin`.
-It prepares the environment, starts PostgreSQL and Redis, runs migrations
-and seed, then creates the account. Only the environment generator can
-generate a missing password, and only when it creates a new file.
-The account command never rewrites an existing file.
+On a seeded database run `./apps/api/create_rbac_subject.sh` to apply the
+configuration directly. Bun uses the database application role and server-side
+RBAC services. API, Host, SES and an operator key are unnecessary.
 
-| Result                | Meaning                                                                                                                                                                                       |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `created`             | One transaction committed the Subject, password Identity, personal profile, role grants and installation marker. Start the API and Host and sign in.                                          |
-| `already-initialized` | A previous transaction committed. This says nothing about current access. Use the owner's current credentials.                                                                                |
-| Nonzero exit          | Check the credential files, database login, seed roles and existing accounts. A failed transaction leaves no partial account. If output was lost after commit, repeat with the original pair. |
+| State for the normalized email                                                                      | Result                                                                                                                                                         |
+| --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No matching sign-in method                                                                          | `created`. A new Subject and verified password Identity use the configured credentials.                                                                        |
+| Verified password Identity and a linked Subject                                                     | `reconciled`. Keep both IDs, credential, dates and existing grants. Restore missing registration roles, `admin`, personal profile links and owner permissions. |
+| Verified password Identity without a Subject link                                                   | `reconciled`. Attach the same Identity to a new Subject with its own profile and roles. Keep the existing password.                                            |
+| Ambiguous ownership, unverified address, incomplete stored credential or a conflicting Google login | Fail without granting access. Resolve the sign-in methods or verify the address first.                                                                         |
 
-An installation with existing Subjects or Identities and no marker is
-ineligible. The command cannot promote an existing user, restore a revoked
-grant or reset a password. For development scenarios on such databases, leave
-`SCENARIO_ENSURE_SUBJECT` unset and supply valid test credentials separately.
+**The email controls who gets administrator access.** An existing verified
+password account at that address receives the role even if its password
+differs from the configured value. Changing the password in account settings
+survives retries. Deleting the Identity makes the configured password active
+again on the next run. Changing the address in the file provisions the newly
+selected account and leaves previous grants intact.
 
-After signing in, use account settings to change your password with the current
-one. Store the new password securely. The original password in the file
-then stops working. Update test credentials separately if needed.
+Clear both entries before permanent revocation, deletion or a mailbox change.
+Review detached Subjects and their roles separately. The command never
+guesses their ownership or deletes them. Keep `SCENARIO_ENSURE_SUBJECT` unset
+unless the scenario should explicitly apply this configuration.
 
 ## Guidelines
 

@@ -429,10 +429,13 @@ allows a measured clock difference.
 
 ### Password registration and existing installations
 
-[First administrator setup](../../../../../apps/api/README.md#creating-an-administrator)
-runs through the Subject service before the API starts. The installation
-and normalized email locks protect a single transaction. Its [internal Action](../action/README.md#internal-operations)
-survives account deletion and role revocation. The command issues no session.
+[Administrator setup](../../../../../apps/api/README.md#creating-an-administrator)
+locks the normalized email, resolves its inbound password Identity and restores
+the linked Subject's missing grants and profile in a single transaction.
+A detached Identity gets a new Subject. Without a matching sign-in method,
+the command creates both records. Existing passwords and former Subjects
+remain untouched. Remove the configured pair before permanently revoking
+the role. The command issues no session.
 HTTP registration and adding a password require an email challenge even when
 the caller supplies the operator key.
 

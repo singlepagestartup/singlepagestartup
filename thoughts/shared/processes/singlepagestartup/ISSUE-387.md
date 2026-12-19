@@ -3,7 +3,7 @@ issue_number: 387
 issue_title: "Fresh install: в Getting Started пропущено создание bootstrap-администратора"
 repository: singlepagestartup
 created_at: 2026-12-19T20:28:22Z
-last_updated: 2026-12-19T23:26:52Z
+last_updated: 2026-12-19T23:46:38Z
 status: active
 current_phase: implement
 ---
@@ -45,7 +45,7 @@ current_phase: implement
 
 ### Implement
 
-- Summary: Вместо [первой версии через API](https://github.com/singlepagestartup/singlepagestartup/commit/583d77faa99ca27ff40fc1ca2c735f6509d709e2) команда вызывает сервис RBAC после seed. В одной транзакции создаются Subject, подтверждённая Identity, личный профиль, права и отметка установки. Повтор не меняет пароль и не возвращает доступ.
+- Summary: После [версии с отметкой установки](https://github.com/singlepagestartup/singlepagestartup/commit/0fee925e83cf976c6f27a8d496deb6f262087e59) владелец уточнил поведение повторного запуска. Команда находит парольную Identity по почте, при потере связи создаёт новый Subject и восстанавливает роли и личный профиль. Удалённая Identity создаётся заново с паролем из конфигурации. Действующий пароль и прежние Subjects сохраняются.
 - Outputs: [PR #547](https://github.com/singlepagestartup/singlepagestartup/pull/547), [описание PR](../../prs/547_description.md), [первый запуск](../../../../GETTING_STARTED.md#install-and-run), [развёртывание](../../../../tools/deployer/README.md#first-administrator-in-github-actions), [сценарий](../../../../tools/testing/first-administrator.test.ts), [результаты](../../handoffs/singlepagestartup/ISSUE-387-progress.md#что-проверено).
 - Notes: Проверены создание без API, повторный seed, выгрузка, вход, смена пароля, отзыв роли и удаление аккаунта. [Ручная проверка и ограничения](../../handoffs/singlepagestartup/ISSUE-387-progress.md#ограничения-проверок) остаются открытыми.
 
@@ -119,7 +119,7 @@ current_phase: implement
 - **Occurrences**: 1
 - **Symptom**: В плане владелец получал пароль из терминала после создания учётной записи, хотя оба значения уже доступны в `apps/api/.env`.
 - **Root Cause**: В описании первого запуска смешались подготовка файла окружения и создание администратора в базе.
-- **Fix**: Локальная команда читает готовую пару из файла. Генерация возможна только при первичном создании самого файла, если владелец не задал пароль. Для серверной установки пара по-прежнему задаётся заранее.
+- **Fix**: Команда читает готовую пару из файла. Владелец задаёт обе переменные. По умолчанию оба поля пусты.
 - **Preventive Action**: В BDD проверить вход с паролем из файла, неизменность файла, отсутствие пароля в выводе и отказ при неполной паре.
 - **References**: [Подготовка окружения](../../../../apps/api/create_env.sh#L133), [чтение реквизитов](../../../../apps/api/src/db/first-administrator.ts#L18), [этап установки](../../plans/singlepagestartup/ISSUE-387.md#phase-2-локальная-установка-и-развёртывание).
 
@@ -136,4 +136,4 @@ current_phase: implement
 ## Reusable Learnings
 
 - HTTP 200 от `/authentication/me` возможен с пустой сессией. Успех подтверждают `authenticated: true`, правильный ID пользователя и сохранённая связь с ролью `admin`.
-- Проверка наличия роли `admin` не отличает новую установку от отзыва прав. Отдельная отметка об успешной установке должна пережить удаление пользователя и повторный seed.
+- Наличие другого администратора не определяет состояние выбранной учётной записи. Ключ поиска — нормализованная почта. Перед окончательным отзывом роли или удалением учётной записи сначала убирают оба значения из конфигурации.

@@ -6,11 +6,6 @@ import {
   RegistrationCredentialError,
 } from "./email-and-password/utils";
 
-// UUIDv5 of https://singlepagestartup.com/rbac/first-administrator.
-export const firstAdministratorOperationId =
-  "9bebcdf9-c5b9-500a-ba15-99390084bd78";
-export const firstAdministratorOperationType = "first-administrator";
-
 export class FirstAdministratorError extends Error {}
 
 export interface IExecuteProps {
@@ -18,7 +13,7 @@ export interface IExecuteProps {
   password: string;
 }
 
-export type IResult = "created" | "already-initialized";
+export type IResult = "created" | "reconciled";
 
 interface IVerifyProps {
   subjectId: string;
@@ -37,58 +32,92 @@ export class Service {
   async execute({ email, password }: IExecuteProps): Promise<IResult> {
     const login = this.validateCredentials({ email, password });
     return this.accounts.withLocks<IResult>(
-      [`operation:${firstAdministratorOperationId}`, `email:${login}`],
+      [`email:${login}`],
       undefined,
       async () => {
-        const { action, identity, subjectsToRoles } = this.service.module;
-        if (
-          await action.findOperation({
-            id: firstAdministratorOperationId,
-            type: firstAdministratorOperationType,
-          })
-        ) {
-          return "already-initialized";
-        }
+        const adminRoleId = await this.adminRoleId();
+        const { identity } = this.service.module;
+        const { password: existing, google } =
+          await this.accounts.byEmail(login);
+        const owner = existing && (await this.accounts.owner(existing.id));
 
-        const adminRoleId = await this.prepare();
-        const credentials = await identity.preparePasswordRegistration({
-          password,
-        });
-        const subject = await this.service.create({ data: { name: login } });
-        const createdIdentity = await identity.createVerifiedPasswordIdentity({
-          email: login,
-          ...credentials,
-        });
-        await this.accounts.link(subject.id, createdIdentity.id);
-        const registrationRoles = await this.grantRegistrationRoles(subject.id);
-        const roleIds = registrationRoles.map((role) => role.id);
-        if (!roleIds.includes(adminRoleId)) {
-          await subjectsToRoles.create({
-            data: { subjectId: subject.id, roleId: adminRoleId },
-          });
-        }
-        const { profile, role } =
-          await this.service.socialModuleProfileOwnershipEnsure({
-            subjectId: subject.id,
-          });
-        if (profile.variant !== "default") {
+        // Never infer that two different sign-in methods belong to one person.
+        if (
+          google &&
+          (!owner || (await this.accounts.owner(google.id)) !== owner)
+        ) {
           throw new FirstAdministratorError(
-            "Conflict error. The first administrator's personal profile could not be verified",
+            "Conflict error. Resolve the Google sign-in method before assigning administrator access",
           );
         }
-        await this.verify({
-          subjectId: subject.id,
-          identityId: createdIdentity.id,
-          roleIds: [...new Set([...roleIds, adminRoleId, role.id])],
-          profileId: profile.id,
-        });
-        await action.createOperation({
-          id: firstAdministratorOperationId,
-          payload: { type: firstAdministratorOperationType },
-        });
-        return "created";
+        if (
+          existing &&
+          !(await identity.lockVerifiedPasswordBinding({
+            id: existing.id,
+            email: login,
+          }))
+        ) {
+          throw new FirstAdministratorError(
+            "Conflict error. The existing password Identity must have a verified email and a complete credential",
+          );
+        }
+        const credential =
+          existing ??
+          (await identity.createVerifiedPasswordIdentity({
+            email: login,
+            ...(await identity.preparePasswordRegistration({ password })),
+          }));
+        // A detached Identity carries no trustworthy reference to its former Subject.
+        const subjectId =
+          owner ?? (await this.service.create({ data: { name: login } })).id;
+        await this.service.repository.withSubjectLock(
+          { subjectId },
+          async () => {
+            if (!owner) {
+              await this.accounts.link(subjectId, credential.id);
+            }
+            await this.ensureAccess(subjectId, credential.id, adminRoleId);
+          },
+        );
+        return existing ? "reconciled" : "created";
       },
     );
+  }
+
+  private async ensureAccess(
+    subjectId: string,
+    identityId: string,
+    adminRoleId: string,
+  ) {
+    const registrationRoles = await this.grantRegistrationRoles(subjectId);
+    const roleIds = registrationRoles.map((role) => role.id);
+    const { subjectsToRoles } = this.service.module;
+    if (!roleIds.includes(adminRoleId)) {
+      const grants = await subjectsToRoles.find({
+        params: {
+          filters: {
+            and: [
+              { column: "subjectId", method: "eq", value: subjectId },
+              { column: "roleId", method: "eq", value: adminRoleId },
+            ],
+          },
+          limit: 1,
+        },
+      });
+      if (!grants.length) {
+        await subjectsToRoles.create({
+          data: { subjectId, roleId: adminRoleId },
+        });
+      }
+    }
+    const { profile, role } =
+      await this.service.socialModuleProfileOwnershipEnsure({ subjectId });
+    await this.verify({
+      subjectId,
+      identityId,
+      roleIds: [...new Set([...roleIds, adminRoleId, role.id])],
+      profileId: profile.id,
+    });
   }
 
   private validateCredentials({ email, password }: IExecuteProps) {
@@ -110,13 +139,8 @@ export class Service {
     return login;
   }
 
-  private async prepare() {
-    const { role, subjectsToRoles } = this.service.module;
-    if (await this.service.repository.hasExistingSubjectsOrIdentities()) {
-      throw new FirstAdministratorError(
-        "Conflict error. First administrator requires an empty Subject and Identity installation",
-      );
-    }
+  private async adminRoleId() {
+    const { role } = this.service.module;
     const admins = await role.find({
       params: {
         filters: { and: [{ column: "slug", method: "eq", value: "admin" }] },
@@ -128,21 +152,7 @@ export class Service {
         "Configuration error. Exactly one admin role is required",
       );
     }
-    const adminRole = admins[0];
-    const assignments = await subjectsToRoles.find({
-      params: {
-        filters: {
-          and: [{ column: "roleId", method: "eq", value: adminRole.id }],
-        },
-        limit: 1,
-      },
-    });
-    if (assignments.length) {
-      throw new FirstAdministratorError(
-        "Conflict error. The admin role is already assigned",
-      );
-    }
-    return adminRole.id;
+    return admins[0].id;
   }
 
   private async grantRegistrationRoles(subjectId: string) {
@@ -170,7 +180,7 @@ export class Service {
     const owner = await this.accounts.owner(identityId);
     if (owner !== subjectId) {
       throw new FirstAdministratorError(
-        "Conflict error. The first administrator's Identity link could not be verified",
+        "Conflict error. The configured administrator's Identity link could not be verified",
       );
     }
     const grants = await subjectsToRoles.find({
@@ -183,7 +193,7 @@ export class Service {
     for (const roleId of roleIds) {
       if (grants.filter((grant) => grant.roleId === roleId).length !== 1) {
         throw new FirstAdministratorError(
-          "Conflict error. The first administrator's role assignment could not be verified",
+          "Conflict error. The configured administrator's role assignment could not be verified",
         );
       }
     }
@@ -201,7 +211,7 @@ export class Service {
     });
     if (links.length !== 1) {
       throw new FirstAdministratorError(
-        "Conflict error. The first administrator's profile link could not be verified",
+        "Conflict error. The configured administrator's profile link could not be verified",
       );
     }
   }

@@ -32,12 +32,12 @@ export async function checkInstallationRollback(
       db.$count(Action),
     ]);
   const before = await counts();
-  const { identity, action, subjectsToRoles } = subjects.module;
+  const { identity, subjectsToIdentities, subjectsToRoles } = subjects.module;
   for (const injectFailure of [
     () => spyOn(identity, "createVerifiedPasswordIdentity"),
     () => spyOn(subjectsToRoles, "create"),
     () => spyOn(subjects, "socialModuleProfileOwnershipEnsure"),
-    () => spyOn(action, "createOperation"),
+    () => spyOn(subjectsToIdentities, "create"),
   ]) {
     const fault = injectFailure();
     try {

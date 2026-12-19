@@ -20,7 +20,13 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-async function runStartup(failingTarget = "", mode = "api") {
+const configured =
+  "RBAC_SUBJECT_IDENTITY_EMAIL=owner@example.test\nRBAC_SUBJECT_IDENTITY_PASSWORD=private # $a=b\n";
+async function runStartup(
+  failingTarget = "",
+  mode = "api",
+  credentials = configured,
+) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "sps-api-startup-"));
   try {
     for (const name of ["start.sh", "migrate.sh", "up.sh"]) {
@@ -65,12 +71,8 @@ async function runStartup(failingTarget = "", mode = "api") {
       '#!/bin/bash\necho "create-admin${1:+ $1}" >> "$STARTUP_LOG"\nif [ "$FAILING_TARGET" = create-admin ]; then exit 17; fi\n',
       { mode: 0o755 },
     );
-    let args = ["start.sh", mode];
-    if (mode === "local") {
-      args = ["up.sh"];
-    } else if (mode === "--first-admin") {
-      args = ["up.sh", mode];
-    }
+    await writeFile(path.join(directory, "apps/api/.env"), credentials);
+    const args = mode === "local" ? ["up.sh"] : ["start.sh", mode];
     const result = spawnSync("bash", args, {
       cwd: directory,
       env: {
@@ -85,7 +87,11 @@ async function runStartup(failingTarget = "", mode = "api") {
     return {
       status: result.status,
       stderr: result.stderr,
-      commands: (await readFile(log, "utf8")).trim().split("\n"),
+      commands: (await readFile(log, "utf8").catch(() => ""))
+        .trim()
+        .split("\n")
+        .filter(Boolean),
+      output: result.stdout + result.stderr,
     };
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -122,17 +128,37 @@ for (const target of [
   });
 }
 
-test("local setup only seeds and creates the first administrator on request", async () => {
-  const ordinary = await runStartup("", "local");
-  assert.equal(ordinary.status, 0, ordinary.stderr);
-  assert.deepEqual(ordinary.commands, ["nx run api:db:migrate"]);
-  const install = await runStartup("", "--first-admin");
+test("local setup without a configured administrator only runs migrations", async () => {
+  for (const pair of [
+    "",
+    "RBAC_SUBJECT_IDENTITY_EMAIL=\nRBAC_SUBJECT_IDENTITY_PASSWORD=\n",
+    "RBAC_SUBJECT_IDENTITY_EMAIL=admin@example.com\nRBAC_SUBJECT_IDENTITY_PASSWORD=previously-generated\n",
+  ]) {
+    const ordinary = await runStartup("", "local", pair);
+    assert.equal(ordinary.status, 0, ordinary.stderr);
+    assert.deepEqual(ordinary.commands, ["nx run api:db:migrate"]);
+  }
+});
+
+test("local setup seeds and reconciles the configured administrator with no flag", async () => {
+  const install = await runStartup("", "local");
   assert.equal(install.status, 0, install.stderr);
   assert.deepEqual(install.commands, [
     "nx run api:db:migrate",
     "nx run api:db:seed",
     "create-admin",
   ]);
+  assert.doesNotMatch(install.output, /private|owner@example/);
+});
+
+test("incomplete administrator settings stop setup before migration without exposing secrets", async () => {
+  for (const field of configured.trim().split("\n")) {
+    const result = await runStartup("", "local", field);
+    assert.notEqual(result.status, 0);
+    assert.deepEqual(result.commands, []);
+    assert.match(result.stderr, /RBAC_SUBJECT_IDENTITY/);
+    assert.doesNotMatch(result.output, /private|owner@example/);
+  }
 });
 
 test("the Swarm installation task reads secrets after seed and exits without serving HTTP", async () => {
@@ -146,7 +172,7 @@ test("the Swarm installation task reads secrets after seed and exits without ser
   assert.ok(!result.commands.includes("npm run api:start"));
 });
 
-for (const mode of ["--first-admin", "first-admin"]) {
+for (const mode of ["local", "first-admin"]) {
   for (const target of ["nx run api:db:seed", "create-admin"]) {
     test(`${mode} propagates failure of ${target} without starting the API`, async () => {
       const result = await runStartup(target, mode);

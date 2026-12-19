@@ -14,8 +14,10 @@ Identities store authentication credentials, external account identifiers and pr
 - `email`: email address.
 - `emailVerifiedAt` records when the current address was confirmed.
   For a new verified password Identity it equals `createdAt`. Registration
-  verifies a code. During first administrator setup the installer vouches
-  for the address without a mailbox check.
+  verifies a code. When administrator setup creates a password
+  Identity, the installer vouches for the address without a mailbox check.
+  Reusing a password Identity requires an already verified address, a
+  password and salt. The installer preserves these and the verification date.
   A null value means the evidence is unknown. Existing users keep their sign-in
   methods. Changing or resetting a password leaves this field unchanged.
 - `provider`: auth provider (`email_and_password`, `oauth_google`, `ethereum_virtual_machine`, etc.).

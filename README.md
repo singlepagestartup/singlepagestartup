@@ -571,42 +571,36 @@ them and regenerate the root lockfile with npm. Hono is pinned to the same
 version in the root, API, Host, OpenAPI and Telegram manifests; the root lockfile
 selects the version used by the running services.
 
-### 2. Start PostgreSQL and Redis and run migrations
+### 2. Configure the administrator
+
+Run `./create_env.sh` to prepare local configuration files. Set both
+`RBAC_SUBJECT_IDENTITY_EMAIL` and `RBAC_SUBJECT_IDENTITY_PASSWORD` in
+`apps/api/.env`. Use a mailbox you control and save the initial password
+securely. You can also supply both variables in the process environment
+before the first run. Existing files take precedence.
+
+### 3. Start PostgreSQL and Redis and run migrations
 
 ```bash
 ./up.sh
 ```
 
-`up.sh` creates the environment files and runs the migrations.
+With a configured pair, this command also runs `api:db:seed` and
+[ensures administrator access](apps/api/README.md#creating-an-administrator).
+With both fields empty it stops after migrations. To load initial data
+without an administrator, run `npx nx run api:db:seed` separately.
 
-### 3. Load the initial data
+### 4. Check the configured account
 
-On a new database, load the roles and permissions before creating the first
-administrator. The seed does not create user accounts.
+`created` means a new password Identity was created. `reconciled` means
+the existing Identity kept its current password. If you have already
+seeded the database, you can repeat just this step with
+`./apps/api/create_rbac_subject.sh`. No running API or email service is needed.
 
-```bash
-npx nx run api:db:seed
-```
-
-### 4. Create the first administrator
-
-Before starting the applications, replace the placeholder address in
-`apps/api/.env` with an address you control (`RBAC_SUBJECT_IDENTITY_EMAIL`).
-Keep `RBAC_SUBJECT_IDENTITY_PASSWORD` in a password manager. You can supply
-your own password before creating the account.
-
-```bash
-./apps/api/create_rbac_subject.sh
-```
-
-The [command](apps/api/README.md#creating-an-administrator) prints `created`
-once. On a completed installation it prints `already-initialized` and leaves
-credentials and roles alone. It uses the application database login. Neither
-a running API nor email delivery is required.
-
-To combine steps 2–4 on a fresh checkout, supply both variables in the
-environment and run `./up.sh --first-admin`. Existing local settings take
-precedence. For deployments see [the first administrator in GitHub Actions](tools/deployer/README.md#first-administrator-in-github-actions).
+While the pair remains configured, every `./up.sh` restores missing roles and
+links. Clear both fields before permanently revoking administrator access.
+Changing the configured email can grant access to another account. Review
+old grants separately. See [server installation](tools/deployer/README.md#first-administrator-in-github-actions).
 
 ### 5. Start API and Host
 
@@ -713,7 +707,7 @@ scenarios and report the results, including any that could not run.
 
 ### First administrator on a fresh installation
 
-After `./up.sh` and `npx nx run api:db:seed`, run
+With both administrator fields empty, run `./up.sh` and `npx nx run api:db:seed`. Run
 `npm run test:framework:first-admin` **before** creating any accounts or
 opening Host. The [BDD scenario](tools/testing/first-administrator.test.ts)
 requires the local PostgreSQL and Redis configuration in `apps/api/.env`.
@@ -721,9 +715,9 @@ It stops if the database already contains Subjects or Identities.
 
 The test exercises rollback and runs the command concurrently before starting
 the local API. It checks the Identity, profile and administrator grant, signs
-in through the SDK, changes the password and verifies that retries preserve
-the change and any later revocation. It cleans up the test account and its
-installation marker.
+in through the SDK and changes the password. It removes roles, profile links,
+the sign-in link and the Identity in turn, then checks the repaired records
+and actual sign-in after each run. It cleans up the synthetic accounts.
 
 ### Cross-module journeys
 
