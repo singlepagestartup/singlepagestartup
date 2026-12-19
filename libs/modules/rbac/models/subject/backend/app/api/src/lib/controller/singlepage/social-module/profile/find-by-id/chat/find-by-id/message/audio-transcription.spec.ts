@@ -12,6 +12,25 @@ const mockThreadFindById = jest.fn();
 const mockThreadUpdate = jest.fn();
 const mockTranscribeAudio = jest.fn();
 
+const mockReadBytes = jest.fn();
+const mockDownload = jest.fn();
+jest.mock(
+  "../../../../../../../../../../../../../../../../../shared/backend/utils/src/lib/outbound-url/transport",
+  () => ({
+    requestOutboundUrl: async (target, init, signal) => ({
+      response: await mockDownload(
+        target.url.href,
+        init.method ?? "GET",
+        signal,
+      ),
+      close: async () => undefined,
+    }),
+  }),
+);
+jest.mock("node:dns/promises", () => ({
+  lookup: async () => [{ address: "93.184.215.14", family: 4 }],
+}));
+
 jest.mock("@sps/shared-utils", () => {
   return {
     AUDIO_TRANSCRIPTION_ACTION_TYPE: "audio_transcription_completed",
@@ -21,6 +40,9 @@ jest.mock("@sps/shared-utils", () => {
     AUDIO_TRANSCRIPTION_METADATA_KEY: "audioTranscription",
     AUDIO_TRANSCRIPTION_SILENCE_MAX_VOLUME_DB: -25,
     AUDIO_TRANSCRIPTION_SILENCE_MEAN_VOLUME_DB: -40,
+    OUTBOUND_URL_ALLOWED_ORIGINS: "",
+    OUTBOUND_URL_TIMEOUT_MS: 30000,
+    OUTBOUND_URL_MAX_RESPONSE_BYTES: 50 * 1024 * 1024,
     OPEN_AI_TRANSCRIPTION_MODEL: "gpt-4o-transcribe",
     RBAC_JWT_SECRET: "rbac-jwt-secret",
     RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS: 3600,
@@ -100,7 +122,10 @@ function transcriber() {
     findById: async () => current,
   };
   return new AudioTranscriptionService({
-    modules: { social: { message } },
+    modules: {
+      social: { message },
+      fileStorage: { file: { readBytes: mockReadBytes } },
+    },
   } as never);
 }
 
@@ -130,17 +155,70 @@ describe("Given: RBAC audio transcription service", () => {
       },
       text: "transcribed audio",
     });
-    (global as any).fetch = jest.fn().mockResolvedValue({
-      arrayBuffer: async () => new TextEncoder().encode("audio").buffer,
-      headers: {
-        get: () => "audio/ogg",
-      },
-      ok: true,
-    });
+    mockDownload.mockImplementation(
+      async () =>
+        new Response("audio", { headers: { "content-type": "audio/ogg" } }),
+    );
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  async function processRecording(url: string) {
+    await transcriber().prepareAndRun({
+      fileStorageModuleFiles: [
+        { id: "voice", file: url, mimeType: "audio/ogg", size: 1024 },
+      ] as never,
+      rbacModuleSubjectId: "buyer",
+      socialModuleChatId: "chat",
+      socialModuleProfileId: "profile",
+      socialModuleThreadId: "thread",
+      socialModuleMessage: {
+        id: "message",
+        metadata: {},
+        description: "",
+      } as never,
+    });
+    await flushBackgroundTasks();
+    return mockMessageUpdate.mock.lastCall![0].data.metadata[
+      AUDIO_TRANSCRIPTION_METADATA_KEY
+    ];
+  }
+
+  it("reads a local recording through File Storage without contacting a remote server", async () => {
+    mockReadBytes.mockResolvedValueOnce(Buffer.from("recording"));
+    await processRecording("/files/voice.ogg");
+    expect(mockReadBytes).toHaveBeenCalledWith(
+      { file: "/files/voice.ogg" },
+      { maxBytes: 25 * 1024 * 1024 },
+    );
+    expect(mockDownload).not.toHaveBeenCalled();
+    const { file } = mockTranscribeAudio.mock.calls[0][0];
+    expect(await file.text()).toBe("recording");
+  });
+
+  it("refuses a private address before downloading or transcribing a recording", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const result = await processRecording("http://10.2.3.4/voice.ogg");
+    expect(result.status).toBe("failed");
+    expect(mockDownload).not.toHaveBeenCalled();
+    expect(mockTranscribeAudio).not.toHaveBeenCalled();
+  });
+
+  it("records a validation failure before consuming a recording over 25 MiB", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    mockDownload.mockResolvedValueOnce(
+      new Response(null, {
+        headers: { "content-length": String(25 * 1024 * 1024 + 1) },
+      }),
+    );
+    const result = await processRecording(
+      "https://files.example.com/voice.ogg",
+    );
+    expect(result.status).toBe("failed");
+    expect(result.error).toEqual({ category: "validation" });
+    expect(mockTranscribeAudio).not.toHaveBeenCalled();
   });
 
   it("calls the provider once when concurrent requests both read an unclaimed message", async () => {

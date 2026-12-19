@@ -34,7 +34,12 @@ export {
   signObserverPost,
   validObserverPost,
 } from "./rbac-secret";
-export { assertOutboundUrl, fetchOutboundUrl } from "./outbound-url";
+export {
+  assertOutboundUrl,
+  fetchAttachmentUrl,
+  fetchOutboundUrl,
+  publicAttachmentUrl,
+} from "./outbound-url";
 export {
   normalizeLocalizedField,
   localizedFieldHasValue,

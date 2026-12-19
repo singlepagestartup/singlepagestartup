@@ -9,14 +9,17 @@
  *       only in a cookie is refused.
  */
 
-const mockConfiguredSecret = "configured-operator-secret";
+const CONFIGURED_SECRET = "configured-operator-secret";
+let mockConfiguredSecret: string | undefined = CONFIGURED_SECRET;
 const mockJwtSecret = "configured-jwt-secret";
 
 jest.mock("@sps/shared-utils", () => {
   return {
     ...jest.requireActual("@sps/shared-utils"),
     RBAC_JWT_SECRET: mockJwtSecret,
-    RBAC_SECRET_KEY: mockConfiguredSecret,
+    get RBAC_SECRET_KEY() {
+      return mockConfiguredSecret;
+    },
   };
 });
 
@@ -26,11 +29,11 @@ import { Middleware } from "./index";
 
 const OWNER_ID = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
 
-function createSubjectRoute() {
+function createSubjectRoute(options?: Parameters<Middleware["init"]>[0]) {
   const handler = jest.fn((c: any) => c.json({ ok: true }));
   const hono = new Hono();
 
-  hono.get("/api/rbac/subjects/:id", new Middleware().init(), handler);
+  hono.get("/api/rbac/subjects/:id", new Middleware().init(options), handler);
 
   return { handler, hono };
 }
@@ -45,6 +48,10 @@ function signOwnerJwt() {
   );
 }
 
+beforeEach(() => {
+  mockConfiguredSecret = CONFIGURED_SECRET;
+});
+
 describe("Given: a subject route guarded by the ownership middleware", () => {
   /**
    * BDD Scenario: the operator secret in its header.
@@ -57,7 +64,7 @@ describe("Given: a subject route guarded by the ownership middleware", () => {
     const { handler, hono } = createSubjectRoute();
 
     const response = await hono.request(`/api/rbac/subjects/${OWNER_ID}`, {
-      headers: { "X-RBAC-SECRET-KEY": mockConfiguredSecret },
+      headers: { "X-RBAC-SECRET-KEY": CONFIGURED_SECRET },
     });
 
     expect(response.status).toBe(200);
@@ -76,12 +83,72 @@ describe("Given: a subject route guarded by the ownership middleware", () => {
     const { handler, hono } = createSubjectRoute();
 
     const response = await hono.request(`/api/rbac/subjects/${OWNER_ID}`, {
-      headers: { Cookie: `rbac.secret-key=${mockConfiguredSecret}` },
+      headers: { Cookie: `rbac.secret-key=${CONFIGURED_SECRET}` },
     });
 
     expect(response.status).toBe(400);
     expect(await response.text()).toContain("No JWT token provided");
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, ""])(
+    "keeps the configuration error when RBAC_SECRET_KEY is %p",
+    async (configured) => {
+      mockConfiguredSecret = configured;
+      const { handler, hono } = createSubjectRoute();
+
+      const response = await hono.request(`/api/rbac/subjects/${OWNER_ID}`, {
+        headers: {
+          "X-RBAC-SECRET-KEY": CONFIGURED_SECRET,
+          Authorization: `Bearer ${await signOwnerJwt()}`,
+        },
+      });
+
+      expect(response.status).toBe(500);
+      expect(await response.text()).toContain("RBAC_SECRET_KEY not set");
+      expect(handler).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects a wrong nonempty operator key even with the owner's JWT", async () => {
+    const { handler, hono } = createSubjectRoute();
+
+    const response = await hono.request(`/api/rbac/subjects/${OWNER_ID}`, {
+      headers: {
+        "X-RBAC-SECRET-KEY": "wrong-secret",
+        Authorization: `Bearer ${await signOwnerJwt()}`,
+      },
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("Wrong secret key");
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("requires the owner's JWT even with a matching operator key when requireJwt is true", async () => {
+    const activeSubjectId = jest.fn().mockResolvedValue(OWNER_ID);
+    const { handler, hono } = createSubjectRoute({
+      requireJwt: true,
+      activeSubjectId,
+    });
+
+    const operatorOnly = await hono.request(`/api/rbac/subjects/${OWNER_ID}`, {
+      headers: { "X-RBAC-SECRET-KEY": CONFIGURED_SECRET },
+    });
+    expect(operatorOnly.status).toBe(400);
+    expect(handler).not.toHaveBeenCalled();
+
+    const token = await signOwnerJwt();
+    const response = await hono.request(`/api/rbac/subjects/${OWNER_ID}`, {
+      headers: {
+        "X-RBAC-SECRET-KEY": CONFIGURED_SECRET,
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(activeSubjectId).toHaveBeenCalledWith(token);
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   /**

@@ -225,17 +225,23 @@ its exact server-constructed URL under
 `HOST_SERVICE_URL/api/image-generator/image.png`, including the requested query.
 That exception does not grant another internal path or a redirected internal URL.
 
+Notification and SES can read an exact public file URL on
+`NEXT_PUBLIC_API_SERVICE_URL`. The path must identify a file under `/public/`.
+File Storage enforces guest visibility. Redirects undergo a fresh destination
+check. Remote audio and media downloaded by OpenRouter use the same public
+address checks as other external files.
+
 Trusted Broadcast observer steps explicitly use `{ allowServiceOrigins: true }`.
 They may call the origins of `API_SERVICE_URL`, `NEXT_PUBLIC_API_SERVICE_URL`,
 `HOST_SERVICE_URL` and `NEXT_PUBLIC_HOST_SERVICE_URL`. Their writes and headers
 still follow the redirect rules above. Access to configure observer messages
 must remain restricted through RBAC.
 
-| Variable                          | Default    | Meaning                                                                                                                                   |
-| --------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `OUTBOUND_URL_ALLOWED_ORIGINS`    | empty      | Extra trusted origins for both download and observer calls, e.g. `http://crm:8080`; bypasses IP restrictions for all paths on that origin |
-| `OUTBOUND_URL_TIMEOUT_MS`         | `30000`    | Total deadline, including DNS and the complete response                                                                                   |
-| `OUTBOUND_URL_MAX_RESPONSE_BYTES` | `52428800` | Observer response limit; File Storage uses `FILE_STORAGE_MAX_UPLOAD_BYTES` instead                                                        |
+| Variable                          | Default    | Meaning                                                                                                   |
+| --------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------- |
+| `OUTBOUND_URL_ALLOWED_ORIGINS`    | empty      | Additional trusted origins for every guarded caller. Each entry grants access to all paths on that origin |
+| `OUTBOUND_URL_TIMEOUT_MS`         | `30000`    | Total deadline, including DNS and the complete response                                                   |
+| `OUTBOUND_URL_MAX_RESPONSE_BYTES` | `52428800` | Default response limit. Uploads and audio transcription apply their own size limits                       |
 
 Keep the allowlist empty unless an integration needs internal access. A user
 with download permission can request any path on an explicitly allowed origin;

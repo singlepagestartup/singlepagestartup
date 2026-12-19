@@ -18,6 +18,7 @@ import { Provider } from "@sps/providers-kv";
 import {
   DeliveryRateLimit,
   DeliveryNotDispatchedError,
+  fetchAttachmentUrl,
 } from "@sps/backend-utils";
 
 interface IQuota {
@@ -77,7 +78,6 @@ export class Service {
     // Shared by all credentials/from-addresses in a region, including verification emails.
     const key = `ses:${AWS_REGION}`;
     const quota = await this.quota(store, limiter, key, signal);
-    const root = process.cwd();
 
     const boundary = "BOUNDARY_" + Date.now().toString();
 
@@ -90,16 +90,10 @@ export class Service {
       )
     ) {
       for (const filePath of props.filePaths) {
-        let fileContent;
-        if (filePath.startsWith("http")) {
-          fileContent = await fetch(filePath, { signal })
-            .then((res) => res.arrayBuffer())
-            .then((buffer) => Buffer.from(buffer));
-        } else {
-          fileContent = fs.readFileSync(path.join(root, "public", filePath));
-        }
-
-        const fileName = path.basename(filePath);
+        const { fileContent, fileName } = await this.readAttachment(
+          filePath,
+          signal,
+        );
 
         attachments.push(
           [
@@ -176,6 +170,45 @@ export class Service {
       return props.deliver(send);
     }
     return send();
+  }
+
+  private async readAttachment(filePath: string, signal: AbortSignal) {
+    const url = URL.parse(filePath);
+    const fileName = path.basename(url?.pathname ?? filePath) || "attachment";
+    if (/[\p{Cc}"\\]/u.test(fileName)) {
+      throw new Error("Validation error. Invalid SES attachment filename");
+    }
+    if (url?.protocol === "http:" || url?.protocol === "https:") {
+      const response = await fetchAttachmentUrl(filePath, { signal });
+      if (!response.ok) {
+        throw new Error(`SES attachment download failed: ${response.status}`);
+      }
+      return {
+        fileName,
+        fileContent: Buffer.from(await response.arrayBuffer()),
+      };
+    }
+
+    if (url || /^\s*(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i.test(filePath)) {
+      throw new Error("Validation error. Invalid SES attachment path");
+    }
+
+    signal.throwIfAborted();
+    const directory = await fs.promises.realpath(
+      path.join(process.cwd(), "public"),
+    );
+    const location = path.join(directory, filePath);
+    if (!location.startsWith(directory + path.sep)) {
+      throw new Error("Validation error. Invalid SES attachment path");
+    }
+    const resolved = await fs.promises.realpath(location);
+    if (!resolved.startsWith(directory + path.sep)) {
+      throw new Error("Validation error. Invalid SES attachment path");
+    }
+    return {
+      fileName,
+      fileContent: await fs.promises.readFile(resolved, { signal }),
+    };
   }
 
   private async quota(

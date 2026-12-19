@@ -99,6 +99,7 @@ it.each([
     const messages = mockBroadcastChannelPushMessage.mock.calls.map(
       ([input], index) => ({
         id: `observer-${index}`,
+        expiresAt: input.data.expiresAt,
         payload: input.data.payload,
       }),
     );
@@ -210,6 +211,7 @@ it("fulfills through the webhook pipeline after an earlier pending check consume
   let messages = mockBroadcastChannelPushMessage.mock.calls.map(
     ([input], index) => ({
       id: `observer-${index}`,
+      expiresAt: input.data.expiresAt,
       payload: input.data.payload,
     }),
   );

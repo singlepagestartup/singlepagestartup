@@ -6,6 +6,7 @@ import {
   authorization,
   getHttpErrorType,
   readRbacSecret,
+  rbacSecretMatches,
   verifyJwt,
 } from "@sps/backend-utils";
 
@@ -59,7 +60,7 @@ export class Middleware {
             );
           }
         } else {
-          if (secretKey !== RBAC_SECRET_KEY) {
+          if (!rbacSecretMatches(secretKey)) {
             throw new Error("Validation error. Wrong secret key");
           }
         }

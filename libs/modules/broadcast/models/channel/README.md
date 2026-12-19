@@ -52,6 +52,13 @@ the service credential at execution time and removes the registration after
 all steps succeed. A failed step can cause earlier steps to run again, so each
 handler must accept a replay.
 
+The observer skips expired registrations even before cleanup runs. If a
+stored step contains an `X-RBAC-SECRET-KEY` header in any casing, the whole
+pipeline is rejected before the first request. Older checkout registrations
+with this header expire through normal Message cleanup. Check pending orders
+during an upgrade and use the order and Subject checks to reconcile them.
+Unsigned steps can still supply ordinary application headers.
+
 ## Worker queues
 
 Each channel can serve a group of competing workers. The producer supplies an

@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { Context } from "hono";
+import type { Context } from "hono";
 import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 
 /**
@@ -32,19 +32,29 @@ export function validObserverPost(url: string, signature: string) {
   );
 }
 
+interface IRbacSecretMatchOptions {
+  configuredSecret: string | null | undefined;
+}
+
 /**
  * Compares a caller-supplied credential with the configured `RBAC_SECRET_KEY`
- * in constant time.
+ * in constant time. Callers with a different configuration source, such as
+ * the MCP HTTP service, can supply its current value explicitly.
  *
  * A deployment that configures no secret matches nobody: a guard standing on an
  * unset variable must refuse every caller rather than admit every caller.
  */
-export function rbacSecretMatches(provided?: string | null): boolean {
-  if (!RBAC_SECRET_KEY || !provided) {
+export function rbacSecretMatches(
+  provided?: string | null,
+  { configuredSecret }: IRbacSecretMatchOptions = {
+    configuredSecret: RBAC_SECRET_KEY,
+  },
+): boolean {
+  if (!configuredSecret || !provided) {
     return false;
   }
 
-  const expected = Buffer.from(RBAC_SECRET_KEY, "utf8");
+  const expected = Buffer.from(configuredSecret, "utf8");
   const candidate = Buffer.from(provided, "utf8");
 
   // timingSafeEqual throws on buffers of different sizes, so the length is

@@ -21,6 +21,11 @@ The RBAC module defines authentication subjects, identities, roles, permissions,
 
 ### Authorization layering:
 
+- Server-side operator checks use `rbacSecretMatches`. An empty or missing
+  configured key never matches. Each handler retains its credential source,
+  JWT requirements and permission checks. MCP reads the current key from its
+  environment only when its fallback is enabled and no bearer token was supplied.
+
 - Session and refresh JWTs use HS256. Hono verification calls specify this
   algorithm explicitly; the shared `verifyJwt` helper also sanitizes credential
   failures, including algorithm mismatches.

@@ -5,8 +5,11 @@ import {
   type FindServiceProps,
   type IParseQueryMiddlewareGeneric,
 } from "@sps/shared-backend-api";
-import { authorization, getHttpErrorType } from "@sps/backend-utils";
-import { RBAC_SECRET_KEY } from "@sps/shared-utils";
+import {
+  authorization,
+  getHttpErrorType,
+  rbacSecretMatches,
+} from "@sps/backend-utils";
 import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 
 export class Handler {
@@ -72,22 +75,21 @@ export class Handler {
       };
 
       const chats = await this.service.module.chat.find({
-        params:
-          RBAC_SECRET_KEY && authorization(c) === RBAC_SECRET_KEY
-            ? mergedParams
-            : {
-                ...mergedParams,
-                filters: {
-                  and: [
-                    ...(mergedParams.filters?.and ?? []),
-                    {
-                      column: "variant",
-                      method: "ne",
-                      value: PLACED_ORDER_SUPPORT_CHAT_VARIANT,
-                    },
-                  ],
-                },
+        params: rbacSecretMatches(authorization(c))
+          ? mergedParams
+          : {
+              ...mergedParams,
+              filters: {
+                and: [
+                  ...(mergedParams.filters?.and ?? []),
+                  {
+                    column: "variant",
+                    method: "ne",
+                    value: PLACED_ORDER_SUPPORT_CHAT_VARIANT,
+                  },
+                ],
               },
+            },
       });
 
       return c.json({

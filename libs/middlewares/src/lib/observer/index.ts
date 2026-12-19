@@ -10,9 +10,9 @@ import {
 } from "@sps/shared-utils";
 import { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
-import { api as channelApi } from "@sps/broadcast/models/channel/sdk/server";
-import { api as messagesApi } from "@sps/broadcast/models/message/sdk/server";
-import { IModel as IBroadcastMessage } from "@sps/broadcast/models/message/sdk/model";
+import { api as broadcastModuleChannelApi } from "@sps/broadcast/models/channel/sdk/server";
+import { api as broadcastModuleMessageApi } from "@sps/broadcast/models/message/sdk/server";
+import { IModel as IBroadcastModuleMessage } from "@sps/broadcast/models/message/sdk/model";
 import {
   fetchOutboundUrl,
   logger,
@@ -83,7 +83,7 @@ export class Middleware {
             );
           }
 
-          const observerChannels = await channelApi.find({
+          const observerChannels = await broadcastModuleChannelApi.find({
             metadataOnly: true,
             options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },
             params: {
@@ -112,7 +112,7 @@ export class Middleware {
                 );
               }
 
-              return channelApi
+              return broadcastModuleChannelApi
                 .messageFind({
                   id: channel.id,
                   params: {
@@ -200,7 +200,7 @@ export class Middleware {
   }
 
   async executePipeline(props: {
-    message: IBroadcastMessage;
+    message: IBroadcastModuleMessage;
     pipe: IPayload["pipe"];
     index: number;
     triggerResult: any;
@@ -209,14 +209,33 @@ export class Middleware {
     try {
       const { pipe, index, triggerResult, message, previouseResult } = props;
 
-      const options: any = {
-        method: props.pipe[index].method,
-        headers: {
-          ...props.pipe[index].headers,
-        },
-      };
+      if (message.expiresAt != null) {
+        const expiresAt = new Date(message.expiresAt).getTime();
+        if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+          return;
+        }
+      }
+
+      // Check the entire pipeline before its first request, including later
+      // steps. Recheck the current step on subsequent calls.
+      for (const step of index === 0 ? pipe : [pipe[index]]) {
+        let headers: Headers;
+        try {
+          headers = new Headers(step.headers ?? undefined);
+        } catch {
+          throw new Error("Invalid observer request headers");
+        }
+        if (headers.has("X-RBAC-SECRET-KEY")) {
+          throw new Error("Stored operator credential in observer pipeline");
+        }
+      }
 
       const step = pipe[index];
+      const options: RequestInit = {
+        method: step.method,
+        headers: step.headers ?? undefined,
+      };
+
       if (step.postSignature !== undefined) {
         if (
           !RBAC_SECRET_KEY ||
@@ -278,7 +297,9 @@ export class Middleware {
       const response = await fetchOutboundUrl(pipe[index].url, options, {
         allowServiceOrigins: true,
       });
-      if (!response.ok) return;
+      if (!response.ok) {
+        return;
+      }
       if (pipe.length > index + 1) {
         const result = await response.json();
         return this.executePipeline({
@@ -289,9 +310,10 @@ export class Middleware {
           previouseResult: result,
         });
       }
-      if (!RBAC_SECRET_KEY)
+      if (!RBAC_SECRET_KEY) {
         throw new Error("Missing observer service credential");
-      await messagesApi.delete({
+      }
+      await broadcastModuleMessageApi.delete({
         id: message.id,
         options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },
       });
