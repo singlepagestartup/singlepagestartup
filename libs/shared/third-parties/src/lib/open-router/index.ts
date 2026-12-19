@@ -2,6 +2,8 @@ import {
   OPEN_ROUTER_API_KEY,
   OPEN_ROUTER_JEV_DECISION_MODEL,
 } from "@sps/shared-utils";
+import { fetchOutboundUrl } from "@sps/backend-utils";
+import { fetch as fetchDataUrl } from "undici/index.js";
 import type {
   IOpenRouterDecisionsProps,
   IOpenRouterDecisionsResult,
@@ -245,7 +247,11 @@ export class Service {
     url: string;
     fallbackMimeType: string;
   }): Promise<{ dataUrl: string; mimeType: string; filename?: string }> {
-    const response = await fetch(props.url);
+    const url = new URL(props.url);
+    const response =
+      url.protocol === "data:"
+        ? await fetchDataUrl(url)
+        : await fetchOutboundUrl(url);
 
     if (!response.ok) {
       throw new Error(`OpenRouter file fetch failed: ${response.status}`);
@@ -260,15 +266,10 @@ export class Service {
       props.fallbackMimeType.split(";")[0]?.trim().toLowerCase() ||
       "application/octet-stream";
     const dataUrl = `data:${mimeType};base64,${buffer.toString("base64")}`;
-    const filename = (() => {
-      try {
-        const parsed = new URL(props.url);
-        const last = parsed.pathname.split("/").pop();
-        return last || undefined;
-      } catch (error) {
-        return undefined;
-      }
-    })();
+    const filename =
+      url.protocol === "data:"
+        ? undefined
+        : url.pathname.split("/").pop() || undefined;
 
     return { dataUrl, mimeType, filename };
   }
@@ -279,7 +280,9 @@ export class Service {
     }
 
     try {
-      const hostname = new URL(url).hostname.toLowerCase();
+      const hostname = new URL(url).hostname
+        .toLowerCase()
+        .replace(/^\[(.*)\]$/, "$1");
 
       return (
         hostname === "localhost" ||

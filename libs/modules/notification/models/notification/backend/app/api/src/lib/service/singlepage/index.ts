@@ -8,8 +8,6 @@ import {
 import { Repository } from "../../repository";
 import "reflect-metadata";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { join, normalize } from "node:path";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/notification/models/notification/backend/repository/database";
@@ -30,6 +28,7 @@ import {
 import { InputFile } from "grammy";
 import { InlineKeyboardButton } from "@grammyjs/types";
 import {
+  fetchAttachmentUrl,
   telegramMarkdownFormatter,
   logger,
   getNotificationTemplateChannel,
@@ -730,74 +729,16 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   protected async createTelegramAttachmentInputFile(props: {
     attachment: INotificationAttachment;
   }) {
-    let bytes: Uint8Array | undefined;
+    const response = await fetchAttachmentUrl(props.attachment.url, {
+      signal: AbortSignal.timeout(10000),
+    });
+    const bytes = response.ok && new Uint8Array(await response.arrayBuffer());
 
-    try {
-      const response = await fetch(props.attachment.url, {
-        signal: AbortSignal.timeout(10000),
-      });
-      if (response.ok) {
-        const arrayBuffer = await response.arrayBuffer();
-        if (arrayBuffer.byteLength) {
-          bytes = new Uint8Array(arrayBuffer);
-        }
-      }
-    } catch {
-      bytes = undefined;
-    }
-
-    if (!bytes) {
-      bytes = await this.readLocalPublicAttachmentBytes({
-        attachment: props.attachment,
-      });
-    }
-
-    if (!bytes?.byteLength) {
-      throw new Error(
-        `Telegram attachment upload fallback failed. Could not fetch ${props.attachment.url}`,
-      );
+    if (!bytes || !bytes.byteLength) {
+      throw new Error("Telegram attachment upload failed. No file content");
     }
 
     return new InputFile(bytes, this.getAttachmentFilename(props.attachment));
-  }
-
-  protected async readLocalPublicAttachmentBytes(props: {
-    attachment: INotificationAttachment;
-  }) {
-    let pathname: string;
-
-    try {
-      pathname = new URL(props.attachment.url).pathname;
-    } catch {
-      return;
-    }
-
-    if (!pathname.startsWith("/public/")) {
-      return;
-    }
-
-    const relativePath = normalize(
-      decodeURIComponent(pathname.replace(/^\/public\//, "")),
-    );
-
-    if (relativePath.startsWith("..")) {
-      return;
-    }
-
-    const candidates = [
-      join(process.cwd(), "public", relativePath),
-      join(process.cwd(), "apps/api/public", relativePath),
-    ];
-
-    for (const candidate of candidates) {
-      try {
-        return await readFile(candidate);
-      } catch {
-        continue;
-      }
-    }
-
-    return undefined;
   }
 
   protected async createTelegramMediaGroup(props: {
@@ -899,7 +840,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         continue;
       }
       try {
-        const response = await fetch(attachment.url, {
+        const response = await fetchAttachmentUrl(attachment.url, {
           method: "HEAD",
           signal: AbortSignal.any([
             preparationSignal,
@@ -909,8 +850,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         if (response.ok) {
           validAttachments.push(attachment);
         }
-      } catch (error) {
-        console.log(`Error checking ${attachment.url}:`, error);
+      } catch {
+        preparationSignal.throwIfAborted();
+        logger.warn({
+          event: "notification.attachment.unavailable",
+          notificationId: entity.id,
+        });
       }
     }
 

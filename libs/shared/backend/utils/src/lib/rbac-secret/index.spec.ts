@@ -121,6 +121,28 @@ describe("Given: a deployment configured no operator credential", () => {
   });
 });
 
+describe("Given: a caller supplies its own configured operator credential", () => {
+  beforeEach(() => {
+    mockConfiguredSecret = CONFIGURED_SECRET;
+  });
+
+  it("uses the explicitly configured credential instead of the API configuration", () => {
+    const options = { configuredSecret: "separate-operator-secret" };
+    expect(rbacSecretMatches("separate-operator-secret", options)).toBe(true);
+    expect(rbacSecretMatches(CONFIGURED_SECRET, options)).toBe(false);
+  });
+
+  it.each([undefined, null, ""])(
+    "rejects the API credential when the explicit configuration is %p",
+    (configuredSecret) => {
+      expect(rbacSecretMatches(CONFIGURED_SECRET, { configuredSecret })).toBe(
+        false,
+      );
+      expect(rbacSecretMatches(undefined, { configuredSecret })).toBe(false);
+    },
+  );
+});
+
 describe("Given: a request carries the credential in a header or a cookie", () => {
   beforeEach(() => {
     mockConfiguredSecret = CONFIGURED_SECRET;

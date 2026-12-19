@@ -1,4 +1,4 @@
-import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
+import { publicAttachmentUrl } from "@sps/backend-utils";
 import type { Service as Subject } from "../../index";
 import { criteria, inIds } from "../ecommerce/customer-work/utils";
 import {
@@ -89,14 +89,8 @@ export class TelegramMessageDelivery {
       return;
     const publicFiles = fileIds.flatMap((id) => {
       const path = files.find((file) => file.id === id)?.file;
-      // Only local public assets may be resolved into URLs for this transport.
-      if (
-        !path ||
-        !/^\/(?!\/)/.test(path) ||
-        /[\\%?#]|(?:^|\/)\.{1,2}(?:\/|$)/.test(path)
-      )
-        return [];
-      return [NEXT_PUBLIC_API_SERVICE_URL + "/public" + path];
+      const url = publicAttachmentUrl(path);
+      return url ? [url] : [];
     });
     if (!message.description?.trim() && !publicFiles.length) return;
     const queued = await notification.topic.queueConversationReply({

@@ -14,6 +14,7 @@ import {
   mockOrdersToBillingModulePaymentIntentsCreate,
   mockBroadcastChannelPushMessage,
 } from "./checkout.fixture";
+import { validObserverPost } from "@sps/backend-utils";
 
 jest.mock("@sps/broadcast/models/channel/sdk/server", () => ({
   api: {
@@ -542,6 +543,14 @@ describe("Given: subject starts checkout for a product", () => {
       for (const [request] of mockBroadcastChannelPushMessage.mock.calls) {
         expect(request.data.deduplicate).toBe(true);
         expect(request.data.payload).not.toContain("test-rbac-secret");
+        const { pipe } = JSON.parse(request.data.payload);
+        for (const step of pipe) {
+          expect(step).not.toHaveProperty("headers");
+          expect(step).not.toHaveProperty("body");
+          expect(step.method).toBe("POST");
+          expect(typeof step.postSignature).toBe("string");
+          expect(validObserverPost(step.url, step.postSignature)).toBe(true);
+        }
       }
 
       const firstMessagePayload = JSON.parse(

@@ -8,14 +8,20 @@ const mockSocialModuleActionCreate = jest.fn();
 const mockSocialModuleChatsToActionsCreate = jest.fn();
 const mockSocialModuleThreadsToActionsCreate = jest.fn();
 const mockSocialModuleProfilesToActionsCreate = jest.fn();
+const mockAuthorization = jest.fn();
+const CONFIGURED_SECRET = "test-rbac-secret-key";
+let mockConfiguredSecret: string | undefined = CONFIGURED_SECRET;
 
 jest.mock("@sps/shared-utils", () => ({
   RBAC_JWT_SECRET: "test-rbac-jwt-secret",
-  RBAC_SECRET_KEY: "test-rbac-secret-key",
+  get RBAC_SECRET_KEY() {
+    return mockConfiguredSecret;
+  },
 }));
 
 jest.mock("@sps/backend-utils", () => ({
-  authorization: () => undefined,
+  ...jest.requireActual("@sps/backend-utils/rbac-secret"),
+  authorization: (...args: unknown[]) => mockAuthorization(...args),
   getHttpErrorType: (error: Error) => ({
     status: 400,
     message: error.message,
@@ -50,11 +56,14 @@ jest.mock("@sps/social/relations/profiles-to-actions/sdk/server", () => ({
   },
 }));
 
+import { Hono } from "hono";
 import { Handler } from "./create";
 
 describe("Given: thread-scoped social action create", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockConfiguredSecret = CONFIGURED_SECRET;
+    mockAuthorization.mockReturnValue(undefined);
 
     mockSocialModuleActionCreate.mockResolvedValue({
       id: "action-1",
@@ -93,6 +102,95 @@ describe("Given: thread-scoped social action create", () => {
     );
     expect(mockSocialModuleActionCreate).not.toHaveBeenCalled();
   });
+
+  const nativeButton = {
+    callbackId: "callback-1",
+    value: "command_help",
+  };
+
+  function createNativeButtonRoute() {
+    const record = jest.fn().mockResolvedValue({ id: "action-1" });
+    const handler = new Handler({ telegramButtons: { record } } as never);
+    const app = new Hono();
+    app.post(
+      "/:id/profiles/:socialModuleProfileId/chats/:socialModuleChatId/actions",
+      (c, next) => handler.execute(c, next),
+    );
+    return { app, record };
+  }
+
+  function requestNativeButton(app: Hono, headers: HeadersInit = {}) {
+    const body = new FormData();
+    body.set(
+      "data",
+      JSON.stringify({ socialModuleThreadId: "thread-1", nativeButton }),
+    );
+    return app.request("/subject-1/profiles/profile-1/chats/chat-1/actions", {
+      method: "POST",
+      headers,
+      body,
+    });
+  }
+
+  it("records a native Telegram button with both the caller JWT and the matching operator header", async () => {
+    mockAuthorization.mockReturnValue("signed-subject-jwt");
+    const { app, record } = createNativeButtonRoute();
+
+    const response = await requestNativeButton(app, {
+      "X-RBAC-SECRET-KEY": CONFIGURED_SECRET,
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ data: { id: "action-1" } });
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(record).toHaveBeenCalledWith(
+      "subject-1",
+      { profileId: "profile-1", chatId: "chat-1", threadId: "thread-1" },
+      nativeButton,
+      "signed-subject-jwt",
+    );
+  });
+
+  it.each([
+    {
+      name: "wrong operator",
+      configured: CONFIGURED_SECRET,
+      presented: "wrong-secret",
+      token: "signed-subject-jwt",
+    },
+    {
+      name: "missing operator",
+      configured: CONFIGURED_SECRET,
+      presented: "",
+      token: "signed-subject-jwt",
+    },
+    {
+      name: "unconfigured operator",
+      configured: undefined,
+      presented: CONFIGURED_SECRET,
+      token: "signed-subject-jwt",
+    },
+    {
+      name: "missing JWT",
+      configured: CONFIGURED_SECRET,
+      presented: CONFIGURED_SECRET,
+      token: undefined,
+    },
+  ])(
+    "refuses a native Telegram button with $name",
+    async ({ configured, presented, token }) => {
+      mockConfiguredSecret = configured;
+      mockAuthorization.mockReturnValue(token);
+      const { app, record } = createNativeButtonRoute();
+
+      const response = await requestNativeButton(app, {
+        "X-RBAC-SECRET-KEY": presented,
+      });
+
+      expect(response.status).toBeGreaterThanOrEqual(400);
+      expect(record).not.toHaveBeenCalled();
+    },
+  );
 
   /**
    * BDD Scenario: action create uses raw query thread id.

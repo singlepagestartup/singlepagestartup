@@ -28,6 +28,19 @@ Notifications store delivery metadata for messages sent to users.
 - `admin-table`: admin table listing notifications.
 - `admin-table-row`: admin row showing notification fields.
 
+## Attachment delivery
+
+Notification checks each stored URL with HEAD. An unavailable attachment is
+skipped so the message can still reach its recipient. Telegram upload retries
+and SES downloads check the destination again when reading the bytes. A
+failed download cannot fall back to a file on disk with the same name.
+
+A public file served by this installation uses the exact URL generated from
+`NEXT_PUBLIC_API_SERVICE_URL` and its path under `/public/`. File Storage
+checks guest access on each request. Private Telegram documents use a signed
+reference bound to the notification and recipient. Other downloads follow the
+[shared outbound rules](../../../file-storage/models/file/README.md#internal-access).
+
 ## Delivery, retries and provider limits
 
 `sendVerificationCode` asks [Template](../template/README.md#email-verification-codes)

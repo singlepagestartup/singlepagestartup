@@ -5,8 +5,11 @@ import {
   type FindServiceProps,
   type IParseQueryMiddlewareGeneric,
 } from "@sps/shared-backend-api";
-import { authorization, getHttpErrorType } from "@sps/backend-utils";
-import { RBAC_SECRET_KEY } from "@sps/shared-utils";
+import {
+  authorization,
+  getHttpErrorType,
+  rbacSecretMatches,
+} from "@sps/backend-utils";
 import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 import { PLACED_ORDER_SUPPORT_MESSAGE_VARIANT } from "@sps/social/models/message/sdk/model";
 
@@ -29,9 +32,7 @@ export class Handler {
         throw new Error("Validation error. Invalid id, id is required.");
       }
 
-      const operator = Boolean(
-        RBAC_SECRET_KEY && authorization(c) === RBAC_SECRET_KEY,
-      );
+      const operator = rbacSecretMatches(authorization(c));
       if (!operator) {
         const chat = await this.service.findById({ id });
         if (chat?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {

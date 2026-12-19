@@ -4,7 +4,6 @@ import {
   IRouteRule,
   RBAC_PRIVILEGED_CONTEXT_KEY,
   RBAC_REVOKED_SUBJECT_CONTEXT_KEY,
-  RBAC_SECRET_KEY,
   RouteMatcher,
   createMemoryCache,
 } from "@sps/shared-utils";
@@ -14,12 +13,13 @@ import {
   isRecordCollection,
 } from "@sps/shared-backend-api";
 import { Context, MiddlewareHandler } from "hono";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { decode } from "hono/jwt";
 import {
   authorization,
   getHttpErrorType,
   readRbacSecret,
+  rbacSecretMatches,
 } from "@sps/backend-utils";
 import { createAllowedRoutesMatcher } from "./routes";
 
@@ -33,7 +33,7 @@ export type IMiddlewareGeneric = unknown;
 export interface IMiddlewareOptions {
   allowedRoutes?: IRouteRule[];
   dispatchAuthorizationRequest?: Parameters<
-    typeof subjectApi.authenticationIsAuthorized
+    typeof rbacModuleSubjectApi.authenticationIsAuthorized
   >[0]["request"];
 }
 
@@ -67,7 +67,7 @@ export class Middleware {
       const secretKey = readRbacSecret(c);
       const token = authorization(c);
 
-      if (secretKey && secretKey === RBAC_SECRET_KEY) {
+      if (rbacSecretMatches(secretKey)) {
         // A server-verified credential is scoped to this request only.
         c.header("Cache-Control", "private, no-store");
         c.set(RBAC_PRIVILEGED_CONTEXT_KEY, true);
@@ -103,19 +103,20 @@ export class Middleware {
         } else {
           const promise = (async () => {
             try {
-              const decision = await subjectApi.authenticationIsAuthorized({
-                request: cacheable
-                  ? undefined
-                  : this.options?.dispatchAuthorizationRequest,
-                params: {
-                  permission: {
-                    route: reqPath,
-                    method: reqMethod,
-                    type: "HTTP",
+              const decision =
+                await rbacModuleSubjectApi.authenticationIsAuthorized({
+                  request: cacheable
+                    ? undefined
+                    : this.options?.dispatchAuthorizationRequest,
+                  params: {
+                    permission: {
+                      route: reqPath,
+                      method: reqMethod,
+                      type: "HTTP",
+                    },
                   },
-                },
-                options: { headers },
-              });
+                  options: { headers },
+                });
               if (decision?.ok !== true) {
                 throw new Error(
                   "Permission error. Missing authorization decision",

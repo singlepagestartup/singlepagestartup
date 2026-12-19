@@ -10,12 +10,15 @@
  *       permission decision as an anonymous caller.
  */
 
-const mockConfiguredSecret = "configured-operator-secret";
+const CONFIGURED_SECRET = "configured-operator-secret";
+let mockConfiguredSecret: string | undefined = CONFIGURED_SECRET;
 
 jest.mock("@sps/shared-utils", () => {
   return {
     ...jest.requireActual("@sps/shared-utils"),
-    RBAC_SECRET_KEY: mockConfiguredSecret,
+    get RBAC_SECRET_KEY() {
+      return mockConfiguredSecret;
+    },
   };
 });
 
@@ -37,6 +40,10 @@ function createIsAuthorizedRoute() {
   return { hono, service };
 }
 
+beforeEach(() => {
+  mockConfiguredSecret = CONFIGURED_SECRET;
+});
+
 describe("Given: the is-authorized controller answers a permission question", () => {
   /**
    * BDD Scenario: the operator secret in its header.
@@ -49,7 +56,7 @@ describe("Given: the is-authorized controller answers a permission question", ()
     const { hono, service } = createIsAuthorizedRoute();
 
     const response = await hono.request(`/is-authorized?${PERMISSION_QUERY}`, {
-      headers: { "X-RBAC-SECRET-KEY": mockConfiguredSecret },
+      headers: { "X-RBAC-SECRET-KEY": CONFIGURED_SECRET },
     });
 
     expect(response.status).toBe(200);
@@ -73,8 +80,47 @@ describe("Given: the is-authorized controller answers a permission question", ()
       headers: { "X-RBAC-SECRET-KEY": "not-the-configured-secret" },
     });
 
-    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(response.status).toBe(400);
     expect(service.isAuthorized).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, ""])(
+    "rejects any nonempty operator key when RBAC_SECRET_KEY is %p",
+    async (configured) => {
+      mockConfiguredSecret = configured;
+      const { hono, service } = createIsAuthorizedRoute();
+
+      const response = await hono.request(
+        `/is-authorized?${PERMISSION_QUERY}`,
+        {
+          headers: {
+            "X-RBAC-SECRET-KEY": CONFIGURED_SECRET,
+            Authorization: "Bearer header-jwt",
+          },
+        },
+      );
+
+      expect(response.status).toBe(400);
+      expect(service.isAuthorized).not.toHaveBeenCalled();
+    },
+  );
+
+  it("treats an empty operator header as an ordinary permission request", async () => {
+    const { hono, service } = createIsAuthorizedRoute();
+
+    const response = await hono.request(`/is-authorized?${PERMISSION_QUERY}`, {
+      headers: {
+        "X-RBAC-SECRET-KEY": "",
+        Authorization: "Bearer header-jwt",
+      },
+    });
+
+    expect(response.status).toBe(200);
+    expect(service.isAuthorized).toHaveBeenCalledWith(
+      expect.objectContaining({
+        authorization: { value: "header-jwt" },
+      }),
+    );
   });
 
   /**
@@ -94,7 +140,7 @@ describe("Given: the is-authorized controller answers a permission question", ()
     );
 
     const response = await hono.request(`/is-authorized?${PERMISSION_QUERY}`, {
-      headers: { Cookie: `rbac.secret-key=${mockConfiguredSecret}` },
+      headers: { Cookie: `rbac.secret-key=${CONFIGURED_SECRET}` },
     });
 
     expect(response.status).toBe(403);

@@ -1713,6 +1713,12 @@ uses editable Host records.
 
 ### Audio recovery
 
+Local recordings are read through File Storage. Remote recordings use the
+[shared outbound rules](../../../file-storage/models/file/README.md#internal-access)
+and keep the server's content type when it is more specific than
+`application/octet-stream`. A recording larger than 25 MiB fails validation
+before the provider receives it.
+
 The transcriber claims an input version on the Social message before calling
 the provider. A conditional write publishes the transcript and resumes the
 message delivery job in one transaction. Replaying a completed input resumes

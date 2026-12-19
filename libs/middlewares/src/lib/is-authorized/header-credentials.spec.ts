@@ -10,13 +10,16 @@
  *       an anonymous caller.
  */
 
-const mockConfiguredSecret = "configured-operator-secret";
+const CONFIGURED_SECRET = "configured-operator-secret";
+let mockConfiguredSecret: string | undefined = CONFIGURED_SECRET;
 const mockAuthenticationIsAuthorized = jest.fn();
 
 jest.mock("@sps/shared-utils", () => {
   return {
     ...jest.requireActual("@sps/shared-utils"),
-    RBAC_SECRET_KEY: mockConfiguredSecret,
+    get RBAC_SECRET_KEY() {
+      return mockConfiguredSecret;
+    },
   };
 });
 
@@ -49,6 +52,10 @@ function forwardedHeaders() {
   return mockAuthenticationIsAuthorized.mock.calls[0][0].options.headers;
 }
 
+beforeEach(() => {
+  mockConfiguredSecret = CONFIGURED_SECRET;
+});
+
 describe("Given: a protected route behind the is-authorized middleware", () => {
   beforeEach(() => {
     mockAuthenticationIsAuthorized.mockReset();
@@ -69,7 +76,7 @@ describe("Given: a protected route behind the is-authorized middleware", () => {
     const { handler, hono } = createProtectedRoute();
 
     const response = await hono.request("/api/ecommerce/orders/secret-header", {
-      headers: { "X-RBAC-SECRET-KEY": mockConfiguredSecret },
+      headers: { "X-RBAC-SECRET-KEY": CONFIGURED_SECRET },
     });
 
     expect(response.status).toBe(200);
@@ -77,6 +84,36 @@ describe("Given: a protected route behind the is-authorized middleware", () => {
     expect(handler).toHaveBeenCalledTimes(1);
     expect(mockAuthenticationIsAuthorized).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { name: "wrong", configured: CONFIGURED_SECRET, presented: "wrong-secret" },
+    { name: "unset", configured: undefined, presented: CONFIGURED_SECRET },
+    { name: "empty-config", configured: "", presented: CONFIGURED_SECRET },
+    { name: "empty-header", configured: CONFIGURED_SECRET, presented: "" },
+  ])(
+    "resolves $name operator credentials through the normal permission check",
+    async ({ name, configured, presented }) => {
+      mockConfiguredSecret = configured;
+      mockAuthenticationIsAuthorized.mockResolvedValue({ ok: true });
+      const { handler, hono } = createProtectedRoute();
+
+      const response = await hono.request(`/api/ecommerce/orders/${name}`, {
+        headers: {
+          "X-RBAC-SECRET-KEY": presented,
+          Authorization: "Bearer user-jwt",
+        },
+      });
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ privileged: false });
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(mockAuthenticationIsAuthorized).toHaveBeenCalledTimes(1);
+      expect(forwardedHeaders().Authorization).toBe("user-jwt");
+      expect(forwardedHeaders()["X-RBAC-SECRET-KEY"]).toBe(
+        presented || undefined,
+      );
+    },
+  );
 
   /**
    * BDD Scenario: the operator secret only in a cookie.
@@ -91,7 +128,7 @@ describe("Given: a protected route behind the is-authorized middleware", () => {
     const { handler, hono } = createProtectedRoute();
 
     const response = await hono.request("/api/ecommerce/orders/secret-cookie", {
-      headers: { Cookie: `rbac.secret-key=${mockConfiguredSecret}` },
+      headers: { Cookie: `rbac.secret-key=${CONFIGURED_SECRET}` },
     });
 
     expect(response.status).toBe(403);
@@ -161,7 +198,7 @@ it("keeps raw catalogue writes available to the operator credential", async () =
   app.patch("/api/ecommerce/attributes/:id", handler);
   const response = await app.request(
     "/api/ecommerce/attributes/00000000-0000-4000-8000-000000000414",
-    { method: "PATCH", headers: { "X-RBAC-SECRET-KEY": mockConfiguredSecret } },
+    { method: "PATCH", headers: { "X-RBAC-SECRET-KEY": CONFIGURED_SECRET } },
   );
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ privileged: true });

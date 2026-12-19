@@ -40,13 +40,13 @@ export const API_MAX_REQUEST_BODY_BYTES =
   Number(process.env["API_MAX_REQUEST_BODY_BYTES"]) || 128 * 1024 * 1024;
 
 /**
- * Bounds for requests the API sends to a URL that a caller supplied or stored
- * (issue #307): `create-from-url` downloads and observer pipeline steps.
- *
- * User downloads require public addresses, except for the exact image-generator
- * URL constructed by File Storage. Trusted observer steps may also use service
- * origins. `OUTBOUND_URL_ALLOWED_ORIGINS` grants both callers additional origins
- * (comma-separated, for example `http://crm:8080`); keep it empty unless needed.
+ * Bounds for URLs supplied by a caller or loaded from stored data.
+ * Downloads normally require public addresses. File Storage can authorize
+ * its exact generator URL and attachment readers can authorize a public SPS
+ * file. Trusted observer steps may also use deployment service origins.
+ * OUTBOUND_URL_ALLOWED_ORIGINS grants every guarded caller access to all
+ * paths on the listed origins. Leave this comma-separated list empty unless
+ * an integration needs it.
  * `OUTBOUND_URL_TIMEOUT_MS` covers the whole exchange, DNS, redirects and body
  * included, and `OUTBOUND_URL_MAX_RESPONSE_BYTES` is the largest body read when
  * the caller sets no limit of its own.

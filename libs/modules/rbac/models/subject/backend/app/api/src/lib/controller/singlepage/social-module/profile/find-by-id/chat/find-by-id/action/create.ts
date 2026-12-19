@@ -7,7 +7,12 @@ import { api as socialModuleProfilesToActionsApi } from "@sps/social/relations/p
 import { api as socialModuleActionApi } from "@sps/social/models/action/sdk/server";
 import { api as socialModuleChatsToActionsApi } from "@sps/social/relations/chats-to-actions/sdk/server";
 import { api as socialModuleThreadsToActionsApi } from "@sps/social/relations/threads-to-actions/sdk/server";
-import { authorization, getHttpErrorType } from "@sps/backend-utils";
+import {
+  authorization,
+  getHttpErrorType,
+  rbacSecretMatches,
+  readRbacSecret,
+} from "@sps/backend-utils";
 
 export class Handler {
   service: Service;
@@ -149,11 +154,12 @@ export class Handler {
           !data.nativeButton ||
           typeof data.socialModuleThreadId !== "string" ||
           !token ||
-          c.req.header("X-RBAC-SECRET-KEY") !== RBAC_SECRET_KEY
-        )
+          !rbacSecretMatches(readRbacSecret(c))
+        ) {
           throw new Error(
             "Forbidden error. Use the Telegram conversation button",
           );
+        }
         const action = await this.service.telegramButtons.record(
           id,
           {

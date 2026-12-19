@@ -2,11 +2,11 @@ import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import QueryString from "qs";
 import { Service } from "../../../../service";
-import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import {
   authorization,
   getHttpErrorType,
   readRbacSecret,
+  rbacSecretMatches,
 } from "@sps/backend-utils";
 
 export class Handler {
@@ -20,11 +20,11 @@ export class Handler {
     try {
       const secretKey = readRbacSecret(c);
 
-      if (secretKey && secretKey !== RBAC_SECRET_KEY) {
-        throw new Error("Validation error. Unauthorized");
-      }
+      if (secretKey) {
+        if (!rbacSecretMatches(secretKey)) {
+          throw new Error("Validation error. Unauthorized");
+        }
 
-      if (secretKey && secretKey === RBAC_SECRET_KEY) {
         return c.json({
           data: {
             ok: true,

@@ -59,6 +59,7 @@ import { lookup } from "node:dns/promises";
 import { requestOutboundUrl } from "./transport";
 import {
   assertOutboundUrl,
+  fetchAttachmentUrl,
   fetchOutboundUrl,
   OUTBOUND_URL_MAX_REDIRECTS,
 } from "./index";
@@ -433,6 +434,47 @@ describe("Given: a URL on one of the deployment's own origins", () => {
     await expect(assertOutboundUrl("http://localhost:6379/")).rejects.toThrow(
       NON_PUBLIC_MESSAGE,
     );
+  });
+});
+
+describe("Given the public API is on a local address", () => {
+  const origin = "http://127.0.0.1:4000";
+
+  beforeEach(() => {
+    mockSettings.NEXT_PUBLIC_API_SERVICE_URL = origin;
+  });
+
+  it.each(["HEAD", "GET"] as const)(
+    "allows %s of an SPS public file without trusting the API origin",
+    async (method) => {
+      mockFetch.mockResolvedValue(new Response(null));
+      const url = origin + "/public/files/photo.jpg";
+      await fetchAttachmentUrl(url, { method });
+      expect(requestAt(0)).toMatchObject({ url, init: { method } });
+    },
+  );
+
+  it.each([
+    "/api/files",
+    "/public/../api/files",
+    "/public/%2e%2e/api/files",
+    "/public/..\\api/files",
+    "/public/files/item?download=1",
+    "/public/files/.. ",
+    "/public/files/..\0",
+  ])("rejects a stored path outside the file contract: %s", async (path) => {
+    await expect(fetchAttachmentUrl(origin + path)).rejects.toThrow(
+      NON_PUBLIC_MESSAGE,
+    );
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("rechecks the destination when a public file redirects", async () => {
+    mockFetch.mockResolvedValue(redirectTo("/api/files"));
+    await expect(
+      fetchAttachmentUrl(origin + "/public/files/photo.jpg"),
+    ).rejects.toThrow(NON_PUBLIC_MESSAGE);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 });
 

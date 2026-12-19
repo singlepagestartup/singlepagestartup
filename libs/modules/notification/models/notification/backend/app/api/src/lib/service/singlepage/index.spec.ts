@@ -16,6 +16,24 @@ const mockTelegramEditMessageCaption = jest.fn();
 const mockTelegramEditMessageText = jest.fn();
 const mockSesSendEmail = jest.fn();
 
+const mockDownload = jest.fn();
+jest.mock(
+  "../../../../../../../../../../../shared/backend/utils/src/lib/outbound-url/transport",
+  () => ({
+    requestOutboundUrl: async (target, init, signal) => ({
+      response: await mockDownload(
+        target.url.href,
+        init.method ?? "GET",
+        signal,
+      ),
+      close: async () => undefined,
+    }),
+  }),
+);
+jest.mock("node:dns/promises", () => ({
+  lookup: async () => [{ address: "93.184.215.14", family: 4 }],
+}));
+
 jest.mock("@sps/shared-third-parties", () => ({
   ...jest.requireActual("@sps/shared-third-parties"),
   AWS: function () {
@@ -41,6 +59,8 @@ jest.mock("grammy", () => ({
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
   AWS_SES_FROM_EMAIL: "auth@example.com",
+  NEXT_PUBLIC_API_SERVICE_URL: "http://127.0.0.1:4000",
+  OUTBOUND_URL_ALLOWED_ORIGINS: "",
   RBAC_SECRET_KEY: "test-rbac-secret",
   TELEGRAM_SERVICE_BOT_TOKEN: "test-telegram-token",
 }));
@@ -772,6 +792,113 @@ describe("notification send service", () => {
     );
   });
 
+  /**
+   * Given a stored attachment, when Telegram cannot read its public URL,
+   * then both the availability check and the upload use the guarded transport.
+   */
+  it.each([
+    "https://cdn.example.test/note.txt",
+    "http://127.0.0.1:4000/public/files/note.txt",
+  ])("retries a Telegram document as bytes from %s", async (url) => {
+    const notification = createNotification({
+      reciever: "123",
+      attachments: [{ type: "document", url }],
+    });
+    const service = Object.assign(Object.create(Service.prototype), {
+      findById: jest.fn().mockResolvedValue(notification),
+      update: jest.fn().mockResolvedValue(notification),
+    }) as Service;
+    mockDownload
+      .mockResolvedValueOnce(new Response(null))
+      .mockResolvedValueOnce(new Response("note"));
+    mockTelegramSendDocument
+      .mockRejectedValueOnce(new Error("WEBPAGE_CURL_FAILED"))
+      .mockResolvedValueOnce({ message_id: 321 });
+    (templateApi.render as jest.Mock).mockResolvedValue(
+      JSON.stringify({ method: "sendMessage", props: ["Document", {}] }),
+    );
+    await service.provider({
+      method: "telegram",
+      provider: "Telegram",
+      id: notification.id,
+      template: { id: "template" } as never,
+    });
+    expect(
+      mockDownload.mock.calls.map(([target, method]) => [target, method]),
+    ).toEqual([
+      [url, "HEAD"],
+      [url, "GET"],
+    ]);
+    expect(jest.requireMock("grammy").InputFile).toHaveBeenCalledWith(
+      new TextEncoder().encode("note"),
+      "note.txt",
+    );
+  });
+
+  it("rechecks the destination when the Telegram upload redirects after a successful HEAD", async () => {
+    const notification = createNotification({
+      reciever: "123",
+      attachments: [
+        { type: "document", url: "https://cdn.example.test/public/note.txt" },
+      ],
+    });
+    const service = Object.assign(Object.create(Service.prototype), {
+      findById: jest.fn().mockResolvedValue(notification),
+      update: jest.fn(),
+    }) as Service;
+    mockDownload
+      .mockResolvedValueOnce(new Response(null))
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://10.2.3.4/public/note.txt" },
+        }),
+      );
+    mockTelegramSendDocument.mockRejectedValueOnce(
+      new Error("WEBPAGE_CURL_FAILED"),
+    );
+    (templateApi.render as jest.Mock).mockResolvedValue(
+      JSON.stringify({ method: "sendMessage", props: ["Document", {}] }),
+    );
+    await expect(
+      service.provider({
+        method: "telegram",
+        provider: "Telegram",
+        id: notification.id,
+        template: { id: "template" } as never,
+      }),
+    ).rejects.toThrow("public addresses only");
+    expect(mockDownload).toHaveBeenCalledTimes(2);
+    expect(jest.requireMock("grammy").InputFile).not.toHaveBeenCalled();
+    expect(mockTelegramSendDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the message but omits an attachment pointing to a private server", async () => {
+    const notification = createNotification({
+      reciever: "123",
+      attachments: [
+        { type: "document", url: "http://10.2.3.4/public/files/note.txt" },
+      ],
+    });
+    const service = Object.assign(Object.create(Service.prototype), {
+      findById: jest.fn().mockResolvedValue(notification),
+      update: jest.fn().mockResolvedValue(notification),
+    }) as Service;
+    mockTelegramSendMessage.mockResolvedValue({ message_id: 123 });
+    (templateApi.render as jest.Mock).mockResolvedValue(
+      JSON.stringify({ method: "sendMessage", props: ["Document", {}] }),
+    );
+    await service.provider({
+      method: "telegram",
+      provider: "Telegram",
+      id: notification.id,
+      template: { id: "template" } as never,
+    });
+    expect(mockDownload).not.toHaveBeenCalled();
+    expect(mockTelegramSendDocument).not.toHaveBeenCalled();
+    expect(mockTelegramSendMessage).toHaveBeenCalledTimes(1);
+  });
+
   it("sends one TXT attachment as a Telegram document", async () => {
     const notification = createNotification({
       reciever: "-100123",
@@ -791,10 +918,7 @@ describe("notification send service", () => {
       findById: jest.fn().mockResolvedValue(notification),
       update: jest.fn().mockResolvedValue(sentNotification),
     }) as Service;
-    const fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue({
-      ok: true,
-      headers: new Headers({ "content-type": "text/plain" }),
-    } as Response);
+    mockDownload.mockResolvedValue(new Response(null));
     mockTelegramSendDocument.mockResolvedValue({ message_id: 321 });
     (templateApi.render as jest.Mock).mockResolvedValue(
       JSON.stringify({
@@ -832,7 +956,11 @@ describe("notification send service", () => {
     });
     expect(mockTelegramSendMessage).not.toHaveBeenCalled();
 
-    fetchSpy.mockRestore();
+    expect(mockDownload).toHaveBeenCalledWith(
+      notification.attachments?.[0].url,
+      "HEAD",
+      expect.any(AbortSignal),
+    );
   });
   it("does not mark an unconfirmed provider delivery as sent", async () => {
     const notification = createNotification({

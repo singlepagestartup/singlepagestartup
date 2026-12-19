@@ -6,12 +6,23 @@
  * Then: protocol fields and billing survive without changing existing no-tool behavior.
  */
 
+let mockAllowedOrigins = "";
+const mockDownloadTransport = jest.fn();
+jest.mock("../../../../backend/utils/src/lib/outbound-url/transport", () => ({
+  requestOutboundUrl: (...args: unknown[]) => mockDownloadTransport(...args),
+}));
+
 jest.mock(
   "@sps/shared-utils",
   () => {
     return {
       OPEN_ROUTER_API_KEY: "test-open-router-api-key",
       OPEN_ROUTER_JEV_DECISION_MODEL: "typesafe/jev-1.13",
+      get OUTBOUND_URL_ALLOWED_ORIGINS() {
+        return mockAllowedOrigins;
+      },
+      OUTBOUND_URL_TIMEOUT_MS: 30000,
+      OUTBOUND_URL_MAX_RESPONSE_BYTES: 1024 * 1024,
     };
   },
   {
@@ -21,8 +32,20 @@ jest.mock(
 
 import { Service } from "./index";
 
+const mockProviderFetch = jest.fn();
+
+beforeEach(() => {
+  mockAllowedOrigins = "";
+  mockDownloadTransport.mockReset();
+  mockProviderFetch.mockReset();
+  jest.spyOn(global, "fetch").mockImplementation(mockProviderFetch);
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
 describe("OpenRouter model catalog cache", () => {
-  const originalFetch = global.fetch;
   let service: Service;
 
   beforeEach(() => {
@@ -32,11 +55,6 @@ describe("OpenRouter model catalog cache", () => {
       service = new IsolatedService();
     });
     jest.spyOn(console, "warn").mockImplementation(() => undefined);
-  });
-
-  afterEach(() => {
-    global.fetch = originalFetch;
-    jest.restoreAllMocks();
   });
 
   it.each([
@@ -49,17 +67,17 @@ describe("OpenRouter model catalog cache", () => {
     "does not cache a cold %s and recovers on the next call",
     async (_, status, body) => {
       const models = [{ id: "openai/test-model" }];
-      const fetchMock = jest
-        .fn()
+      mockProviderFetch
         .mockResolvedValueOnce(Response.json(body, { status }))
         .mockResolvedValueOnce(Response.json({ data: models }));
-      global.fetch = fetchMock;
 
       await expect(service.getModels()).rejects.toThrow();
       await expect(service.getModels()).resolves.toEqual(models);
       await expect(service.getModels()).resolves.toEqual(models);
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-      expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+      expect(mockProviderFetch).toHaveBeenCalledTimes(2);
+      expect(mockProviderFetch.mock.calls[0][1].signal).toBeInstanceOf(
+        AbortSignal,
+      );
     },
   );
 
@@ -69,35 +87,37 @@ describe("OpenRouter model catalog cache", () => {
       const now = jest.spyOn(Date, "now").mockReturnValue(1_000);
       const oldModels = [{ id: "openai/old-model" }];
       const newModels = [{ id: "openai/new-model" }];
-      const fetchMock = jest
-        .fn()
-        .mockResolvedValueOnce(Response.json({ data: oldModels }));
+      mockProviderFetch.mockResolvedValueOnce(
+        Response.json({ data: oldModels }),
+      );
       if (failure === "HTTP") {
-        fetchMock.mockResolvedValueOnce(
+        mockProviderFetch.mockResolvedValueOnce(
           Response.json({ error: { message: "Unavailable" } }, { status: 503 }),
         );
       } else if (failure === "network") {
-        fetchMock.mockRejectedValueOnce(new Error("Network unavailable"));
+        mockProviderFetch.mockRejectedValueOnce(
+          new Error("Network unavailable"),
+        );
       } else {
-        fetchMock.mockResolvedValueOnce(new Response("invalid JSON"));
+        mockProviderFetch.mockResolvedValueOnce(new Response("invalid JSON"));
       }
-      fetchMock.mockResolvedValueOnce(Response.json({ data: newModels }));
-      global.fetch = fetchMock;
+      mockProviderFetch.mockResolvedValueOnce(
+        Response.json({ data: newModels }),
+      );
 
       await expect(service.getModels()).resolves.toEqual(oldModels);
       await expect(service.getModels()).resolves.toEqual(oldModels);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(mockProviderFetch).toHaveBeenCalledTimes(1);
 
       now.mockReturnValue(6 * 60 * 1_000);
       await expect(service.getModels()).resolves.toEqual(oldModels);
       await expect(service.getModels()).resolves.toEqual(newModels);
-      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(mockProviderFetch).toHaveBeenCalledTimes(3);
     },
   );
 
   it("preserves a completed generation and reported billing when the catalog is unavailable", async () => {
-    global.fetch = jest
-      .fn()
+    mockProviderFetch
       .mockResolvedValueOnce(
         Response.json({
           choices: [{ message: { content: "Answer" } }],
@@ -118,71 +138,76 @@ describe("OpenRouter model catalog cache", () => {
 });
 
 describe("OpenRouter completion, tool-calling, and billing contracts", () => {
-  const originalFetch = global.fetch;
-
-  afterEach(() => {
-    global.fetch = originalFetch;
-    jest.restoreAllMocks();
-  });
-
-  it("converts SVG image input to PNG while retaining image content in the request", async () => {
-    const service = new Service();
-    jest.spyOn(service, "getModels").mockResolvedValue([]);
-    const svg =
-      '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="violet"/></svg>';
-    global.fetch = jest
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(svg, { headers: { "content-type": "image/svg+xml" } }),
-      )
-      .mockResolvedValueOnce({
+  it.each(["base64", "percent-encoded", "public HTTPS"])(
+    "converts %s SVG image input to PNG while retaining image content in the request",
+    async (source) => {
+      const service = new Service();
+      jest.spyOn(service, "getModels").mockResolvedValue([]);
+      const svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="violet"/></svg>';
+      const url =
+        source === "public HTTPS"
+          ? "https://93.184.215.14/image.svg"
+          : source === "base64"
+            ? `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`
+            : `data:image/svg+xml,${encodeURIComponent(svg)}`;
+      mockDownloadTransport.mockResolvedValue({
+        response: new Response(svg, {
+          headers: { "content-type": "image/svg+xml" },
+        }),
+        close: async () => undefined,
+      });
+      mockProviderFetch.mockResolvedValue({
         json: async () => ({
           choices: [{ message: { content: "Image understood" } }],
         }),
-      }) as any;
-    await service.generate({
-      model: "test/vision",
-      context: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "image_url",
-              image_url: {
-                url: `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`,
+      });
+      await service.generate({
+        model: "test/vision",
+        context: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "image_url",
+                image_url: {
+                  url,
+                },
               },
-            },
-          ],
-        },
-      ],
-    });
-    const request = JSON.parse(
-      (global.fetch as jest.Mock).mock.calls[1][1].body,
-    );
-    expect(request.messages[0].content[0].image_url.url).toMatch(
-      /^data:image\/png;base64,/,
-    );
-    expect(
-      Buffer.from(
-        request.messages[0].content[0].image_url.url.split(",")[1],
-        "base64",
-      )
-        .subarray(1, 4)
-        .toString(),
-    ).toBe("PNG");
-  });
+            ],
+          },
+        ],
+      });
+      const request = JSON.parse(mockProviderFetch.mock.calls[0][1].body);
+      expect(request.messages[0].content[0].image_url.url).toMatch(
+        /^data:image\/png;base64,/,
+      );
+      expect(
+        Buffer.from(
+          request.messages[0].content[0].image_url.url.split(",")[1],
+          "base64",
+        )
+          .subarray(1, 4)
+          .toString(),
+      ).toBe("PNG");
+      expect(mockProviderFetch).toHaveBeenCalledTimes(1);
+      expect(mockDownloadTransport).toHaveBeenCalledTimes(
+        source === "public HTTPS" ? 1 : 0,
+      );
+    },
+  );
 
   it("uses the OpenRouter Decisions endpoint and records its token usage and cost", async () => {
     const service = new Service();
     const getModels = jest.spyOn(service, "getModels");
-    global.fetch = jest.fn(async () => ({
+    mockProviderFetch.mockImplementation(async () => ({
       ok: true,
       json: async () => ({
         model: "typesafe/jev-1.13-20260917",
         answers: { save: { type: "noul", noul: 0.95 } },
         usage: { input_tokens: 100, output_tokens: 8, cost: 0.0000042 },
       }),
-    })) as any;
+    }));
     const result = await service.decide({
       state: { text: "Save this" },
       questions: {
@@ -193,7 +218,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
         },
       },
     });
-    expect(global.fetch).toHaveBeenCalledWith(
+    expect(mockProviderFetch).toHaveBeenCalledWith(
       "https://openrouter.ai/api/alpha/decisions",
       expect.anything(),
     );
@@ -211,7 +236,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
 
   it("rejects invalid Decisions answers while retaining reported billing", async () => {
     const service = new Service();
-    global.fetch = jest.fn(async () => ({
+    mockProviderFetch.mockImplementation(async () => ({
       ok: true,
       json: async () => ({
         answers: {
@@ -224,7 +249,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
         },
         usage: { input_tokens: 10, output_tokens: 2, cost: 0.000001 },
       }),
-    })) as any;
+    }));
     const result = await service.decide({
       state: {},
       questions: {
@@ -249,20 +274,18 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
         pricing: { prompt: "0.01", completion: "0.01" },
       } as any,
     ]);
-    global.fetch = jest.fn(async () => ({
+    mockProviderFetch.mockImplementation(async () => ({
       json: async () => ({
         model: "test/answer",
         choices: [{ message: { content: "Answer" } }],
         usage: { prompt_tokens: 100, completion_tokens: 2, cost: 0.0002 },
       }),
-    })) as any;
+    }));
     const result = await service.generate({
       model: "test/answer",
       context: [{ role: "user", content: "Question" }],
     });
-    const request = JSON.parse(
-      (global.fetch as jest.Mock).mock.calls[0][1].body,
-    );
+    const request = JSON.parse(mockProviderFetch.mock.calls[0][1].body);
     expect(request.plugins).toBeUndefined();
     expect(request.model).toBe("test/answer");
     expect(result.billing).toMatchObject({
@@ -337,9 +360,9 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
   it("returns an error result for certificate verification failures", async () => {
     const service = new Service();
 
-    global.fetch = jest
-      .fn()
-      .mockRejectedValue(new Error("unknown certificate verification error"));
+    mockProviderFetch.mockRejectedValue(
+      new Error("unknown certificate verification error"),
+    );
 
     const result = await service.generate({
       model: "openai/gpt-5.2",
@@ -370,7 +393,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
     const service = new Service();
 
     jest.spyOn(service, "getModels").mockResolvedValue([]);
-    global.fetch = jest.fn().mockResolvedValue({
+    mockProviderFetch.mockResolvedValue({
       json: async () => ({
         model: "openai/gpt-5.2",
         choices: [
@@ -397,9 +420,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
       },
     });
 
-    const requestBody = JSON.parse(
-      (global.fetch as jest.Mock).mock.calls[0][1].body,
-    );
+    const requestBody = JSON.parse(mockProviderFetch.mock.calls[0][1].body);
 
     expect(requestBody.reasoning).toEqual({
       effort: "high",
@@ -407,58 +428,44 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
     });
   });
 
-  /**
-   * BDD Scenario
-   * Given: a user message contains two local text files and one local image.
-   * When: generation normalizes the multimodal request for OpenRouter.
-   * Then: the exact bytes of both files and the image are present in the outbound payload as data URLs.
-   */
-  it("inlines every local attachment without replacing text files by extracted text", async () => {
+  it("inlines public and explicitly allowed remote attachments and preserves public image URLs", async () => {
     const service = new Service();
-
-    jest.spyOn(service, "getModels").mockResolvedValue([]);
-    global.fetch = jest.fn(async (input: string | URL | Request) => {
-      const url = String(input);
-      const attachmentByUrl: Record<
-        string,
-        { bytes: string; mimeType: string }
-      > = {
-        "http://localhost:4000/part-1.txt": {
+    mockAllowedOrigins = "http://127.0.0.1:4000";
+    const publicFileUrl = "https://93.184.215.14/part-1.txt";
+    const internalFileUrl = "http://127.0.0.1:4000/part-2.txt";
+    const internalImageUrl = "http://127.0.0.1:4000/cat.jpeg";
+    const publicImageUrl = "https://example.test/public.jpeg";
+    const attachmentByUrl: Record<string, { bytes: string; mimeType: string }> =
+      {
+        [publicFileUrl]: {
           bytes: "Кота зовут Барсик.",
           mimeType: "text/plain;charset=utf-8",
         },
-        "http://localhost:4000/part-2.txt": {
+        [internalFileUrl]: {
           bytes: "Любимая игрушка — зелёный мяч.",
           mimeType: "text/plain; charset=utf-8",
         },
-        "http://localhost:4000/cat.jpeg": {
+        [internalImageUrl]: {
           bytes: "exact-jpeg-bytes",
           mimeType: "image/jpeg",
         },
       };
-      const attachment = attachmentByUrl[url];
-
-      if (attachment) {
-        return {
-          ok: true,
-          arrayBuffer: async () => Buffer.from(attachment.bytes),
-          headers: {
-            get: (name: string) => {
-              return name.toLowerCase() === "content-type"
-                ? attachment.mimeType
-                : null;
-            },
-          },
-        } as any;
-      }
-
+    mockDownloadTransport.mockImplementation(async ({ url }) => {
+      const attachment = attachmentByUrl[String(url)];
       return {
-        json: async () => ({
-          model: "openai/gpt-5.2",
-          choices: [{ message: { content: "Барсик любит зелёный мяч." } }],
+        response: new Response(attachment.bytes, {
+          headers: { "content-type": attachment.mimeType },
         }),
-      } as any;
-    }) as jest.Mock;
+        close: async () => undefined,
+      };
+    });
+    jest.spyOn(service, "getModels").mockResolvedValue([]);
+    mockProviderFetch.mockResolvedValue({
+      json: async () => ({
+        model: "openai/gpt-5.2",
+        choices: [{ message: { content: "Барсик любит зелёный мяч." } }],
+      }),
+    });
 
     const result = await service.generate({
       model: "openai/gpt-5.2",
@@ -468,26 +475,15 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
           role: "user",
           content: [
             { type: "text", text: "Сопоставь все вложения." },
-            {
-              type: "file_url",
-              file_url: { url: "http://localhost:4000/part-1.txt" },
-            },
-            {
-              type: "file_url",
-              file_url: { url: "http://localhost:4000/part-2.txt" },
-            },
-            {
-              type: "image_url",
-              image_url: { url: "http://localhost:4000/cat.jpeg" },
-            },
+            { type: "file_url", file_url: { url: publicFileUrl } },
+            { type: "file", file: { url: internalFileUrl } },
+            { type: "image_url", image_url: { url: internalImageUrl } },
+            { type: "image_url", image_url: { url: publicImageUrl } },
           ],
         },
       ],
     });
-    const completionCall = (global.fetch as jest.Mock).mock.calls.find(
-      ([url]) => String(url).endsWith("/chat/completions"),
-    );
-    const requestBody = JSON.parse(completionCall?.[1]?.body);
+    const requestBody = JSON.parse(mockProviderFetch.mock.calls[0][1].body);
 
     expect(result).toMatchObject({ text: "Барсик любит зелёный мяч." });
     expect(requestBody.messages[0].content).toEqual([
@@ -520,7 +516,76 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
           ).toString("base64")}`,
         },
       },
+      { type: "image_url", image_url: { url: publicImageUrl } },
     ]);
+    expect(mockDownloadTransport).toHaveBeenCalledTimes(3);
+    expect(mockProviderFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    {
+      type: "file_url",
+      file_url: { url: "http://127.0.0.1/part.txt" },
+    } as const,
+    { type: "file", file: { url: "http://127.0.0.1/part.txt" } } as const,
+    {
+      type: "image_url",
+      image_url: { url: "http://127.0.0.1/photo.jpeg" },
+    } as const,
+    {
+      type: "image_url",
+      image_url: { url: "http://[::1]/photo.jpeg" },
+    } as const,
+  ])(
+    "rejects private attachment URLs before download or completion (%j)",
+    async (part) => {
+      const service = new Service();
+
+      await expect(
+        service.generate({
+          model: "test/media",
+          context: [{ role: "user", content: [part] }],
+        }),
+      ).rejects.toThrow("public addresses only");
+      expect(mockDownloadTransport).not.toHaveBeenCalled();
+      expect(mockProviderFetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("inlines percent-encoded binary data locally", async () => {
+    const service = new Service();
+    jest.spyOn(service, "getModels").mockResolvedValue([]);
+    mockProviderFetch.mockResolvedValue({
+      json: async () => ({ choices: [{ message: { content: "Answer" } }] }),
+    });
+
+    await service.generate({
+      model: "test/media",
+      context: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "file_url",
+              file_url: { url: "data:application/octet-stream,%FF%00%61" },
+            },
+          ],
+        },
+      ],
+    });
+    const request = JSON.parse(mockProviderFetch.mock.calls[0][1].body);
+    expect(request.messages[0].content).toEqual([
+      {
+        type: "file",
+        file: {
+          file_data: "data:application/octet-stream;base64,/wBh",
+          mime_type: "application/octet-stream",
+          filename: "file",
+        },
+      },
+    ]);
+    expect(mockDownloadTransport).not.toHaveBeenCalled();
+    expect(mockProviderFetch).toHaveBeenCalledTimes(1);
   });
 
   /**
@@ -533,7 +598,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
     const service = new Service();
 
     jest.spyOn(service, "getModels").mockResolvedValue([]);
-    global.fetch = jest.fn().mockResolvedValue({
+    mockProviderFetch.mockResolvedValue({
       json: async () => ({
         model: "openai/gpt-5.2",
         choices: [
@@ -580,9 +645,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
       parallelToolCalls: false,
     });
 
-    const requestBody = JSON.parse(
-      (global.fetch as jest.Mock).mock.calls[0][1].body,
-    );
+    const requestBody = JSON.parse(mockProviderFetch.mock.calls[0][1].body);
 
     expect(requestBody).toMatchObject({
       tools: [
@@ -630,7 +693,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
     const service = new Service();
 
     jest.spyOn(service, "getModels").mockResolvedValue([]);
-    global.fetch = jest.fn().mockResolvedValue({
+    mockProviderFetch.mockResolvedValue({
       json: async () => ({
         model: "openai/gpt-5.2",
         usage: {
@@ -714,7 +777,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
     const service = new Service();
 
     jest.spyOn(service, "getModels").mockResolvedValue([]);
-    global.fetch = jest.fn().mockResolvedValue({
+    mockProviderFetch.mockResolvedValue({
       json: async () => ({
         model: "openai/gpt-5.2",
         choices: [{ message: { content: "Project Alpha is active." } }],
@@ -747,9 +810,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
       ],
     });
 
-    const requestBody = JSON.parse(
-      (global.fetch as jest.Mock).mock.calls[0][1].body,
-    );
+    const requestBody = JSON.parse(mockProviderFetch.mock.calls[0][1].body);
     expect(requestBody.messages).toEqual([
       { role: "user", content: "Find project Alpha" },
       {
@@ -785,7 +846,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
     const service = new Service();
 
     jest.spyOn(service, "getModels").mockResolvedValue([]);
-    global.fetch = jest.fn().mockResolvedValue({
+    mockProviderFetch.mockResolvedValue({
       json: async () => ({
         model: "openai/gpt-5.2",
         choices: [{ message: { content: "Hello" } }],
@@ -797,9 +858,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
       context: [{ role: "user", content: "Hello" }],
     });
 
-    const requestBody = JSON.parse(
-      (global.fetch as jest.Mock).mock.calls[0][1].body,
-    );
+    const requestBody = JSON.parse(mockProviderFetch.mock.calls[0][1].body);
     expect(requestBody).not.toHaveProperty("tools");
     expect(requestBody).not.toHaveProperty("tool_choice");
     expect(requestBody).not.toHaveProperty("parallel_tool_calls");
@@ -816,7 +875,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
     const service = new Service();
 
     jest.spyOn(service, "getModels").mockResolvedValue([]);
-    global.fetch = jest.fn().mockResolvedValue({
+    mockProviderFetch.mockResolvedValue({
       json: async () => ({
         model: "openai/gpt-5.5",
         choices: [
@@ -853,7 +912,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
     const service = new Service();
 
     jest.spyOn(service, "getModels").mockResolvedValue([]);
-    global.fetch = jest.fn().mockResolvedValue({
+    mockProviderFetch.mockResolvedValue({
       json: async () => ({
         model: "openai/gpt-5.5",
         choices: [
@@ -895,7 +954,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
     const service = new Service();
 
     jest.spyOn(service, "getModels").mockResolvedValue([]);
-    global.fetch = jest.fn().mockResolvedValue({
+    mockProviderFetch.mockResolvedValue({
       json: async () => ({
         model: "black-forest-labs/flux.2-pro",
         choices: [
@@ -930,7 +989,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
   it("does not retry a conversation that already contains tool calls", async () => {
     const service = new Service();
 
-    global.fetch = jest.fn().mockResolvedValue({
+    mockProviderFetch.mockResolvedValue({
       json: async () => ({ error: { message: "context length exceeded" } }),
     } as any);
 
@@ -966,7 +1025,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
       ],
     });
 
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(mockProviderFetch).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({
       error: { message: "context length exceeded" },
     });
@@ -983,8 +1042,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
 
     jest.spyOn(service, "getModels").mockResolvedValue([]);
 
-    global.fetch = jest
-      .fn()
+    mockProviderFetch
       .mockResolvedValueOnce({
         json: async () => ({
           error: {
@@ -1030,11 +1088,9 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
     expect(result).toMatchObject({
       text: "Recovered without images",
     });
-    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(mockProviderFetch).toHaveBeenCalledTimes(2);
 
-    const retryBody = JSON.parse(
-      (global.fetch as jest.Mock).mock.calls[1][1].body,
-    );
+    const retryBody = JSON.parse(mockProviderFetch.mock.calls[1][1].body);
     expect(retryBody.messages).toEqual([
       {
         role: "user",
@@ -1057,8 +1113,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
   it("returns the retry error when stripped non-text fallback also fails", async () => {
     const service = new Service();
 
-    global.fetch = jest
-      .fn()
+    mockProviderFetch
       .mockResolvedValueOnce({
         json: async () => ({
           error: {
@@ -1095,7 +1150,7 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
       ],
     });
 
-    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(mockProviderFetch).toHaveBeenCalledTimes(2);
     expect(result).toMatchObject({
       error: {
         message: "retry context still failed",
@@ -1105,11 +1160,9 @@ describe("OpenRouter completion, tool-calling, and billing contracts", () => {
 });
 
 it("keeps the thread session across decisions, generation and a retry", async () => {
-  const originalFetch = global.fetch;
   const service = new Service({ sessionId: "thread-profile" });
   jest.spyOn(service, "getModels").mockResolvedValue([]);
-  const fetchMock = jest
-    .fn()
+  mockProviderFetch
     .mockResolvedValueOnce({ json: async () => ({ answers: {} }) })
     .mockResolvedValueOnce({
       json: async () => ({ error: { message: "unsupported media" } }),
@@ -1117,35 +1170,29 @@ it("keeps the thread session across decisions, generation and a retry", async ()
     .mockResolvedValueOnce({
       json: async () => ({ choices: [{ message: { content: "ok" } }] }),
     });
-  global.fetch = fetchMock as any;
-  try {
-    await service.decide({ state: {}, questions: {} });
-    await service.generate({
-      model: "test/text",
-      context: [
-        {
-          role: "user",
-          content: [
-            { type: "text", text: "question" },
-            {
-              type: "image_url",
-              image_url: { url: "https://example.test/image.png" },
-            },
-          ],
-        },
-      ],
-    });
-    expect(fetchMock.mock.calls[0][1].headers["x-session-id"]).toBe(
-      "thread-profile",
-    );
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body).session_id).toBe(
-      "thread-profile",
-    );
-    expect(JSON.parse(fetchMock.mock.calls[2][1].body).session_id).toBe(
-      "thread-profile",
-    );
-  } finally {
-    global.fetch = originalFetch;
-    jest.restoreAllMocks();
-  }
+  await service.decide({ state: {}, questions: {} });
+  await service.generate({
+    model: "test/text",
+    context: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "question" },
+          {
+            type: "image_url",
+            image_url: { url: "https://example.test/image.png" },
+          },
+        ],
+      },
+    ],
+  });
+  expect(mockProviderFetch.mock.calls[0][1].headers["x-session-id"]).toBe(
+    "thread-profile",
+  );
+  expect(JSON.parse(mockProviderFetch.mock.calls[1][1].body).session_id).toBe(
+    "thread-profile",
+  );
+  expect(JSON.parse(mockProviderFetch.mock.calls[2][1].body).session_id).toBe(
+    "thread-profile",
+  );
 });

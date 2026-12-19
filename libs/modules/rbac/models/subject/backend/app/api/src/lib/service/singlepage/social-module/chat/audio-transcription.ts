@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join, normalize } from "node:path";
-import { api as rbacSubjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { basename, join } from "node:path";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
 import type { Service as Subject } from "../../index";
 import { createHash, randomUUID } from "node:crypto";
 import { api as socialModuleThreadApi } from "@sps/social/models/thread/sdk/server";
@@ -23,7 +23,11 @@ import {
   RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS,
   RBAC_SECRET_KEY,
 } from "@sps/shared-utils";
-import { signJwt } from "@sps/backend-utils";
+import {
+  fetchOutboundUrl,
+  getHttpErrorType,
+  signJwt,
+} from "@sps/backend-utils";
 
 const AUDIO_EXTENSIONS = [
   "aac",
@@ -349,7 +353,7 @@ export class Service {
       rbacModuleSubjectId: props.rbacModuleSubjectId,
     });
 
-    await rbacSubjectApi.socialModuleProfileFindByIdChatFindByIdActionCreate({
+    await subjectApi.socialModuleProfileFindByIdChatFindByIdActionCreate({
       id: props.rbacModuleSubjectId,
       socialModuleProfileId: props.socialModuleProfileId,
       socialModuleChatId: props.socialModuleChatId,
@@ -418,7 +422,7 @@ export class Service {
         rbacModuleSubjectId: props.rbacModuleSubjectId,
       });
 
-      await rbacSubjectApi.socialModuleChatFindByIdThreadUpdate({
+      await subjectApi.socialModuleChatFindByIdThreadUpdate({
         id: props.rbacModuleSubjectId,
         socialModuleChatId: props.socialModuleChatId,
         socialModuleThreadId: props.socialModuleThreadId,
@@ -715,58 +719,51 @@ export class Service {
       props.fileStorageModuleFile,
     );
 
-    if (/^https?:\/\//i.test(source)) {
-      const response = await fetch(source);
+    const remote = /^https?:\/\//i.test(source);
+    try {
+      if (!remote) {
+        const bytes = await this.subject.modules.fileStorage.file.readBytes(
+          { file: source },
+          { maxBytes: AUDIO_TRANSCRIPTION_MAX_BYTES },
+        );
+        return new File([new Uint8Array(bytes)], transcriptionFile.name, {
+          type: transcriptionFile.type,
+        });
+      }
 
+      // Remote storage may supply a more specific MIME type than the record.
+      const response = await fetchOutboundUrl(
+        source,
+        {},
+        {
+          maxResponseBytes: AUDIO_TRANSCRIPTION_MAX_BYTES,
+          limitName: "audio transcription",
+        },
+      );
       if (!response.ok) {
         throw new Error(
           `Audio file download failed with status ${response.status}`,
         );
       }
 
-      const responseType = response.headers.get("content-type") || "";
+      const responseType = response.headers.get("content-type");
       const type =
         responseType && responseType !== "application/octet-stream"
           ? responseType
           : transcriptionFile.type;
-
-      const audioBytes = await response.arrayBuffer();
-
-      return new File([audioBytes], transcriptionFile.name, {
+      return new File([await response.arrayBuffer()], transcriptionFile.name, {
         type,
       });
-    }
-
-    const relativePath = normalize(source.replace(/^\/+/, ""));
-
-    if (!relativePath || relativePath.startsWith("..")) {
-      throw new Error("Validation error. Invalid file-storage path");
-    }
-
-    const candidates = [
-      join(process.cwd(), "public", relativePath),
-      join(process.cwd(), "apps/api/public", relativePath),
-    ];
-
-    let lastError: unknown;
-
-    for (const candidate of candidates) {
-      try {
-        const buffer = await readFile(candidate);
-
-        return new File([new Uint8Array(buffer)], transcriptionFile.name, {
-          type: transcriptionFile.type,
+    } catch (error) {
+      const { status, message } = getHttpErrorType(error);
+      if (status === 413 || (!remote && status === 400)) {
+        throw new AudioTranscriptionValidationError({
+          category: "validation",
+          message,
         });
-      } catch (error) {
-        lastError = error;
       }
+      throw error;
     }
-
-    throw new Error(
-      `Audio file could not be read from file-storage: ${
-        lastError instanceof Error ? lastError.message : String(lastError)
-      }`,
-    );
   }
 
   protected getOpenAITranscriptionFileInfo(file: IFileStorageModuleFile) {

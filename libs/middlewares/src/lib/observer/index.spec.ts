@@ -63,7 +63,7 @@ jest.mock("node:dns/promises", () => ({
 
 import { Hono } from "hono";
 import { lookup } from "node:dns/promises";
-import { Middleware } from "./index";
+import { Middleware, type IPayload } from "./index";
 import { signObserverPost } from "@sps/backend-utils";
 import {
   PRIVATE_RESPONSE_CONTEXT_KEY,
@@ -75,29 +75,32 @@ const originalFetch = globalThis.fetch;
 
 let mockFetch: jest.Mock;
 
-function createMessage(pipeUrl: string) {
+function createMessage(
+  pipe: IPayload["pipe"],
+  expiresAt: string | null = new Date(Date.now() + 60_000).toISOString(),
+) {
   return {
     id: "message-1",
+    expiresAt,
     payload: JSON.stringify({
       trigger: {
         type: "request",
         method: "PATCH",
         url: "http://api:4000/api/ecommerce/orders/order-1",
       },
-      pipe: [
-        {
-          type: "request",
-          method: "POST",
-          url: pipeUrl,
-          headers: { "X-RBAC-SECRET-KEY": "operator-secret" },
-        },
-      ],
+      pipe,
     }),
   };
 }
 
 async function runPipeline(pipeUrl: string) {
-  const message = createMessage(pipeUrl);
+  const message = createMessage([
+    {
+      method: "POST",
+      url: pipeUrl,
+      headers: { "X-Observer-Context": "order-check" },
+    },
+  ]);
 
   await new Middleware().executePipeline({
     message: message as any,
@@ -111,6 +114,23 @@ async function flushPipeline() {
   for (let tick = 0; tick < 20; tick++) {
     await new Promise((resolve) => setImmediate(resolve));
   }
+}
+
+async function triggerMessage(message: ReturnType<typeof createMessage>) {
+  mockChannelFind.mockResolvedValue([{ id: "channel-1" }]);
+  mockChannelMessageFind.mockResolvedValue([message]);
+
+  const app = new Hono();
+  app.use(new Middleware().init());
+  app.patch("/api/ecommerce/orders/:id", (c) =>
+    c.json({ data: { id: c.req.param("id") } }),
+  );
+
+  const response = await app.request("/api/ecommerce/orders/order-1", {
+    method: "PATCH",
+  });
+  await flushPipeline();
+  return response;
 }
 
 beforeEach(() => {
@@ -205,9 +225,9 @@ describe("Given: checkout stored a pipeline step on the API's own origin", () =>
    *       the message is deleted after the 2xx answer.
    */
   it("sends the step and clears the message", async () => {
-    mockChannelFind.mockResolvedValue([{ id: "channel-1" }]);
-    mockChannelMessageFind.mockResolvedValue([
-      createMessage("http://api:4000/api/rbac/subjects/subject-1/check"),
+    const url = "http://api:4000/api/rbac/subjects/subject-1/check";
+    const message = createMessage([
+      { method: "POST", url, postSignature: signObserverPost(url) },
     ]);
     mockFetch.mockResolvedValue(
       new Response(JSON.stringify({ data: { id: "subject-1" } }), {
@@ -215,25 +235,14 @@ describe("Given: checkout stored a pipeline step on the API's own origin", () =>
       }),
     );
 
-    const app = new Hono();
-    app.use(new Middleware().init());
-    app.patch("/api/ecommerce/orders/:id", (c) =>
-      c.json({ data: { id: c.req.param("id") } }),
-    );
-
-    const response = await app.request("/api/ecommerce/orders/order-1", {
-      method: "PATCH",
-    });
-    await flushPipeline();
+    const response = await triggerMessage(message);
 
     expect(response.status).toBe(200);
     expect(mockFetch).toHaveBeenCalledTimes(1);
 
-    const [url, init] = mockFetch.mock.calls[0];
+    const [target, init] = mockFetch.mock.calls[0];
 
-    expect(String(url)).toBe(
-      "http://api:4000/api/rbac/subjects/subject-1/check",
-    );
+    expect(String(target)).toBe(url);
     expect(init.method).toBe("POST");
     expect(new Headers(init.headers).get("x-rbac-secret-key")).toBe(
       "operator-secret",
@@ -242,6 +251,77 @@ describe("Given: checkout stored a pipeline step on the API's own origin", () =>
     expect(mockMessageDelete).toHaveBeenCalledWith(
       expect.objectContaining({ id: "message-1" }),
     );
+  });
+});
+
+describe("Given: a stored observer pipeline", () => {
+  it.each([
+    { headers: { "X-RBAC-SECRET-KEY": "obsolete-credential" }, position: 0 },
+    { headers: { "x-RbAc-SeCrEt-KeY": "obsolete-credential" }, position: 1 },
+    { headers: [["x-rbac-secret-key", "obsolete-credential"]], position: 1 },
+  ])(
+    "refuses a stored operator header at position $position before sending any step",
+    async ({ headers, position }) => {
+      const url = "http://api:4000/api/ecommerce/orders/order-1/check";
+      const pipe: IPayload["pipe"] = [
+        { method: "POST", url, postSignature: signObserverPost(url) },
+      ];
+      pipe.splice(position, 0, {
+        method: "POST",
+        url: "http://api:4000/api/rbac/subjects/subject-1/check",
+        headers,
+      });
+      mockFetch.mockResolvedValue(Response.json({}));
+
+      const response = await triggerMessage(createMessage(pipe));
+
+      expect(response.status).toBe(200);
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(mockMessageDelete).not.toHaveBeenCalled();
+      expect(mockLoggerError).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: "Stored operator credential in observer pipeline",
+        }),
+      );
+    },
+  );
+
+  it("leaves an expired signed registration for the normal cleanup", async () => {
+    const url = "http://api:4000/api/rbac/subjects/subject-1/check";
+    const message = createMessage(
+      [{ method: "POST", url, postSignature: signObserverPost(url) }],
+      new Date(Date.now() - 1_000).toISOString(),
+    );
+    mockFetch.mockResolvedValue(Response.json({}));
+
+    const response = await triggerMessage(message);
+
+    expect(response.status).toBe(200);
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockMessageDelete).not.toHaveBeenCalled();
+  });
+
+  it("preserves ordinary headers without adding an operator credential for a registration without expiry", async () => {
+    const message = createMessage(
+      [
+        {
+          method: "POST",
+          url: "http://api:4000/api/ecommerce/orders/order-1/check",
+          headers: { "X-Observer-Context": "order-check" },
+        },
+      ],
+      null,
+    );
+    mockFetch.mockResolvedValue(Response.json({}));
+
+    const response = await triggerMessage(message);
+
+    expect(response.status).toBe(200);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const headers = new Headers(mockFetch.mock.calls[0][1].headers);
+    expect(headers.get("X-Observer-Context")).toBe("order-check");
+    expect(headers.has("X-RBAC-SECRET-KEY")).toBe(false);
+    expect(mockMessageDelete).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -333,7 +413,10 @@ it("retains a signed observer after a partial failure and removes it once after 
   );
   const run = () =>
     new Middleware().executePipeline({
-      message: { id: "observer" } as never,
+      message: {
+        id: "observer",
+        expiresAt: new Date(Date.now() + 60_000),
+      } as never,
       pipe,
       index: 0,
       triggerResult: null,

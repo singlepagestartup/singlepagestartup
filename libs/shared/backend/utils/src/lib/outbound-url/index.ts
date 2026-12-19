@@ -27,6 +27,11 @@ export interface IOutboundUrlPolicy {
   allowedUrl?: string;
 }
 
+export interface IFetchAttachmentUrlOptions {
+  method?: "GET" | "HEAD";
+  signal?: AbortSignal;
+}
+
 export interface IFetchOutboundUrlOptions extends IOutboundUrlPolicy {
   /**
    * Largest body read, in bytes. Defaults to `OUTBOUND_URL_MAX_RESPONSE_BYTES`;
@@ -146,6 +151,45 @@ export async function assertOutboundUrl(
     addresses.find(({ family }) => family === 4) ?? addresses[0];
 
   return { url, address };
+}
+
+/** Only a local File Storage path can produce a deployment asset URL. */
+export function publicAttachmentUrl(path: string | undefined) {
+  if (
+    !path?.startsWith("/") ||
+    path !== path.trimEnd() ||
+    /[\\%?#\p{Cc}]/u.test(path) ||
+    path
+      .slice(1)
+      .split("/")
+      .some((part) => !part || part === "." || part === "..")
+  ) {
+    return;
+  }
+
+  return NEXT_PUBLIC_API_SERVICE_URL + "/public" + path;
+}
+
+/**
+ * Allow the exact public asset URL SPS generates. File Storage checks guest
+ * access. The exception does not follow redirects to other API routes.
+ */
+export function fetchAttachmentUrl(
+  value: string,
+  { method = "GET", signal }: IFetchAttachmentUrlOptions = {},
+): Promise<Response> {
+  const prefix = NEXT_PUBLIC_API_SERVICE_URL + "/public";
+  const asset = value.startsWith(prefix)
+    ? publicAttachmentUrl(value.slice(prefix.length))
+    : undefined;
+
+  return fetchOutboundUrl(
+    value,
+    { method, signal },
+    {
+      allowedUrl: asset ? new URL(asset).href : undefined,
+    },
+  );
 }
 
 /**
