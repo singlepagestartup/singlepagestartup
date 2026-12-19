@@ -182,6 +182,31 @@ For Admin V2 relation changes, apply the [relation table contract](../../contrac
   query functions that would freeze an initial result. Verify refresh after a
   mutation or realtime event, not just the first render.
 
+### SDK import names
+
+Check every changed source file, including services, Markdown, tests and tools.
+Block incorrect SDK aliases in the review scope. Identify the owner from the
+import path, including when a relation points to a different module.
+
+- Within a module, name a model SDK after the model (`productApi`). Only the
+  model's own files may keep a single unaliased `api` for that model.
+- Use the complete relation name even inside the relation itself. For example,
+  use `productsToAttributesApi` and `attributesToBillingModuleCurrenciesApi`.
+  Keep the full relation name for imported components and loaded relations too.
+- From another module or an application, prefix the name with the owning
+  module and `Module`, as in `billingModuleCurrencyApi`,
+  `fileStorageModuleFileApi` and `ecommerceModuleStoresToProductsApi`.
+- When both client and server SDKs for the same entity are imported in one
+  file, insert `Client` or `Server` before `Api` on both names.
+
+Run `git diff --name-only --diff-filter=ACMRT -z <base>...HEAD | xargs -0 node tools/agents/sdk-imports.mjs`
+against the PR base. For local work, pass all staged, unstaged and new paths
+to the same script. It reads working files, so verify they match the revision
+under review. It checks named `api` imports from model and relation SDKs.
+Inspect other imports and loaded variables manually. Run
+`npm run check:sdk-imports` to audit all tracked sources and report existing
+findings outside the change separately.
+
 ### Client and server SDK execution
 
 For changes to frontend code, shared helpers or SDKs, trace the affected

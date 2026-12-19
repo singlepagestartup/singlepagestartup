@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useState } from "react";
-import { api } from "@sps/host/models/page/sdk/client";
+import { api as hostModulePageApi } from "@sps/host/models/page/sdk/client";
 import type {
   IIndexingScan,
   IIndexingSubmission,
@@ -240,9 +240,9 @@ function ScanPanel(props: IScanPanelProps) {
 
 export function Indexing({ language }: ISettingsPageProps) {
   const text = indexingCopy[language === "ru" ? "ru" : "en"];
-  const check = api.checkIndexing();
-  const scan = api.scanIndexing();
-  const submit = api.submitIndexing();
+  const check = hostModulePageApi.checkIndexing();
+  const scan = hostModulePageApi.scanIndexing();
+  const submit = hostModulePageApi.submitIndexing();
   const [pollCount, setPollCount] = useState(0);
   const [submissionInProgress, setSubmissionInProgress] = useState(false);
   const [query, setQuery] = useState("");
@@ -548,7 +548,7 @@ interface IPageListProps extends ISettingsPageProps {
 }
 function PageList(props: IPageListProps) {
   const text = indexingCopy[props.language === "ru" ? "ru" : "en"];
-  const pages = api.indexingPages(props.query, props.offset);
+  const pages = hostModulePageApi.indexingPages(props.query, props.offset);
   if (pages.isError) return <p role="alert">{text.failed}</p>;
   if (!pages.data) return <p role="status">{text.loading}</p>;
   const { urls, total } = pages.data;

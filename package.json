@@ -74,6 +74,7 @@
     "singlepagestartup:pipeline:check": "bun tools/singlepagestartup/pipeline/check.ts",
     "singlepagestartup:pipeline:test": "bun test tools/singlepagestartup/pipeline",
     "knowledge:index": "NX_DAEMON=false NX_ISOLATE_PLUGINS=false nx run @sps/knowledge:index --",
+    "check:sdk-imports": "node tools/agents/sdk-imports.mjs",
     "check:module-dependencies": "node tools/agents/module-dependencies.mjs"
   },
   "dependencies": {

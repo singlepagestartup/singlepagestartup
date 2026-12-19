@@ -167,6 +167,7 @@ checks of the same behavior, including assertions about source code text.
 
 - Enforce TypeScript interface-first style, PascalCase components, and consistent export order.
 - Confirm frontend changes obey the Tailwind/shadcn preset rules, required variant file roles, matching registration and props union in the owning layer, and SDK-based data fetching. Specialized local `client.tsx`/`server.tsx` readers follow the same component contract.
+- [Check SDK import names](.agents/workflows/engineering/review_pr.md#sdk-import-names) in every changed source file. Use the full relation name and include the owning module for foreign imports. Run `npm run check:sdk-imports` for the repository audit.
 - [Trace SDK execution](.agents/workflows/engineering/review_pr.md#client-and-server-sdk-execution) from the user action to the actual request. Verify the browser uses the client SDK and public API origin, including calls through helpers and effects.
 - Confirm domain Widget logic and Website Builder presentation remain separate, with exact instance links and default relation renderers; specialized relations require association-specific behavior.
 - Confirm backend changes preserve the layered architecture (repository/service/controller) and never bypass shared utilities (logging, caching, RBAC, revalidation).

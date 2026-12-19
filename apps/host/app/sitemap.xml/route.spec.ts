@@ -5,7 +5,7 @@
  * Then: it receives escaped canonical URLs or a non-cacheable 503 on failure.
  */
 import { GET } from "./route";
-import { api } from "@sps/host/models/page/sdk/server";
+import { api as hostModulePageApi } from "@sps/host/models/page/sdk/server";
 
 jest.mock("@sps/host/models/page/sdk/server", () => ({
   api: { urls: jest.fn() },
@@ -21,7 +21,7 @@ jest.mock("@sps/shared-utils", () => ({
   NEXT_PUBLIC_HOST_SERVICE_URL: "https://example.test/",
 }));
 
-const urls = api.urls as jest.Mock;
+const urls = hostModulePageApi.urls as jest.Mock;
 
 beforeEach(() => {
   urls.mockReset();

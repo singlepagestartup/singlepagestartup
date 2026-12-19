@@ -4,7 +4,7 @@ import "client-only";
 
 import { useEffect } from "react";
 import type { IComponentProps } from "./interface";
-import { api } from "@sps/ecommerce/relations/orders-to-products/sdk/client";
+import { api as ordersToProductsApi } from "@sps/ecommerce/relations/orders-to-products/sdk/client";
 import { api as attributeKeyApi } from "@sps/ecommerce/models/attribute-key/sdk/client";
 import { api as productApi } from "@sps/ecommerce/models/product/sdk/client";
 import { api as attributeApi } from "@sps/ecommerce/models/attribute/sdk/client";
@@ -13,7 +13,7 @@ import { api as attributeKeysToAttributesApi } from "@sps/ecommerce/relations/at
 
 export default function Client(props: IComponentProps) {
   const { set, children } = props;
-  const { data: line } = api.findById({
+  const { data: line } = ordersToProductsApi.findById({
     id: props.data.id,
     ...props.apiProps,
   });

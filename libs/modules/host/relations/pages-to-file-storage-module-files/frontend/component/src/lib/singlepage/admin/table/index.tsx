@@ -1,8 +1,8 @@
 import {
   Provider,
-  api as clientApi,
+  api as pagesToFileStorageModuleFilesClientApi,
 } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/client";
-import { api as serverApi } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/server";
+import { api as pagesToFileStorageModuleFilesServerApi } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/server";
 import { IComponentProps } from "./interface";
 import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin/table";
 import { Component as ChildComponent } from "./Component";
@@ -18,8 +18,8 @@ export function Component(props: IComponentProps) {
       searchableFields={Object.keys(insertSchema.shape)}
       Component={ChildComponent}
       Provider={Provider}
-      clientApi={clientApi}
-      serverApi={serverApi}
+      clientApi={pagesToFileStorageModuleFilesClientApi}
+      serverApi={pagesToFileStorageModuleFilesServerApi}
       adminForm={() => (
         <AdminForm
           language={props.language}

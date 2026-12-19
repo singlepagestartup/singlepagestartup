@@ -5,18 +5,18 @@ import type { IProps as ISubjectClientProps } from "@sps/rbac/models/subject/sdk
 import type { IModel as ISubject } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as IRole } from "@sps/rbac/models/role/sdk/model";
 import type { IModel as ISubjectRole } from "@sps/rbac/relations/subjects-to-roles/sdk/model";
-import type { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
+import type { Component as RbacModuleSubject } from "@sps/rbac/models/subject/frontend/component";
 import type { IFindProps } from "@sps/shared-frontend-api";
 
 type ISubjectFixture = Pick<ISubject, "id">;
 type IRoleFixture = Pick<IRole, "id" | "slug">;
 type ISubjectRoleFixture = Pick<ISubjectRole, "subjectId" | "roleId">;
 type IAuthorizationProps = Extract<
-  Parameters<typeof Subject>[0],
+  Parameters<typeof RbacModuleSubject>[0],
   { variant: "authentication-is-authorized-wrapper-default" }
 >;
 type ISubjectReaderProps = Extract<
-  Parameters<typeof Subject>[0],
+  Parameters<typeof RbacModuleSubject>[0],
   { variant: "authentication-me-default" }
 >;
 

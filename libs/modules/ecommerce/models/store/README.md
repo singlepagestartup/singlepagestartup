@@ -37,11 +37,13 @@ The project consultant uses the store marked `primary`. If no store is marked, a
 
 ## Guest Markdown prices
 
-The Ecommerce catalog and category placements and RBAC product and service
+The Ecommerce catalog, category and product detail placements and RBAC product and service
 widgets use the Store Markdown price reader in
 `frontend/markdown/src/lib/singlepage/offer-price.ts`. For a guest document it
 selects the same open offer and first supported currency as the catalog's
-one-unit price display. It publishes only the amount, currency, subscription interval
+one-unit price display. If the offer is missing, closed or inaccessible, the
+placement shows an unavailable price. It never substitutes a Product price
+attribute. The reader publishes only the amount, currency, subscription interval
 when applicable, public store label and availability. Metered work retains
 its usage-billing label. Bank quotes, tariff formulas, account selections,
 personal discounts, and cart totals are outside this guest price projection.

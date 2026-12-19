@@ -1,8 +1,8 @@
 import type { IContentReadContext } from "@sps/shared-frontend-api";
 import { api as attributeKeyApi } from "@sps/ecommerce/models/attribute-key/sdk/server";
 import { api as attributeApi } from "@sps/ecommerce/models/attribute/sdk/server";
-import { api as keyLinkApi } from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/server";
-import { api as productLinkApi } from "@sps/ecommerce/relations/products-to-attributes/sdk/server";
+import { api as attributeKeysToAttributesApi } from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/server";
+import { api as productsToAttributesApi } from "@sps/ecommerce/relations/products-to-attributes/sdk/server";
 import { publishAttributes } from "./attributes";
 
 it("prints only typed public feature values with their displayed labels", async () => {
@@ -46,7 +46,7 @@ it("prints only typed public feature values with their displayed labels", async 
     pathname: "/ecommerce/products/fixture",
     routeRecord: () => undefined,
     find: async (read) => {
-      if (read === productLinkApi.find) {
+      if (read === productsToAttributesApi.find) {
         return attributes.map(({ id }) => ({
           id,
           variant: "default",
@@ -54,7 +54,7 @@ it("prints only typed public feature values with their displayed labels", async 
           attributeId: id,
         }));
       }
-      if (read === keyLinkApi.find) {
+      if (read === attributeKeysToAttributesApi.find) {
         return keys.map(({ id }) => ({
           id,
           variant: "default",

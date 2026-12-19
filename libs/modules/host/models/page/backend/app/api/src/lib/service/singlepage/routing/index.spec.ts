@@ -1,4 +1,4 @@
-import { api as roleApi } from "@sps/rbac/models/role/sdk/server";
+import { api as rbacModuleRoleApi } from "@sps/rbac/models/role/sdk/server";
 jest.mock("@sps/rbac/models/role/sdk/server", () => ({
   api: { publicResourceIds: jest.fn() },
 }));
@@ -242,7 +242,7 @@ it("enumerates exact public records when their collection is protected", async (
   const routing = new RoutingService(sources);
   jest.spyOn(routing, "all").mockRejectedValue({ status: 403 });
   jest
-    .mocked(roleApi.publicResourceIds)
+    .mocked(rbacModuleRoleApi.publicResourceIds)
     .mockResolvedValue(["public", "denied", "missing"]);
   const read = jest
     .spyOn(routing, "findById")
@@ -254,7 +254,7 @@ it("enumerates exact public records when their collection is protected", async (
   expect(await routing.enumerate("custom.items", "slug")).toEqual([
     { id: "public", slug: "visible" },
   ]);
-  expect(roleApi.publicResourceIds).toHaveBeenCalledWith({
+  expect(rbacModuleRoleApi.publicResourceIds).toHaveBeenCalledWith({
     params: { resource: "/api/custom/items" },
     options: expect.objectContaining({ redirect: "error" }),
   });
@@ -263,7 +263,9 @@ it("enumerates exact public records when their collection is protected", async (
 it("uses the same exact public records to resolve non-ID URL fields", async () => {
   const routing = new RoutingService(sources);
   jest.spyOn(routing, "find").mockRejectedValue({ status: 403 });
-  jest.mocked(roleApi.publicResourceIds).mockResolvedValue(["public"]);
+  jest
+    .mocked(rbacModuleRoleApi.publicResourceIds)
+    .mockResolvedValue(["public"]);
   jest
     .spyOn(routing, "findById")
     .mockResolvedValue({ id: "public", slug: "visible" });
@@ -273,7 +275,7 @@ it("uses the same exact public records to resolve non-ID URL fields", async () =
   expect(await routing.resolve("custom.items", "slug", "other")).toEqual([]);
 });
 it("requests only matching public slug IDs from the mounted source with no discovery fallback", async () => {
-  jest.mocked(roleApi.publicResourceIds).mockClear();
+  jest.mocked(rbacModuleRoleApi.publicResourceIds).mockClear();
   const publicSlugIds = jest.fn().mockResolvedValue(["public"]);
   const routing = new RoutingService(
     sources.map((source) =>
@@ -291,11 +293,11 @@ it("requests only matching public slug IDs from the mounted source with no disco
   await expect(
     new RoutingService(sources).publicContentIds("custom.items", "visible", 2),
   ).rejects.toThrow("Public slug route is unavailable");
-  expect(roleApi.publicResourceIds).not.toHaveBeenCalled();
+  expect(rbacModuleRoleApi.publicResourceIds).not.toHaveBeenCalled();
   expect(read).not.toHaveBeenCalled();
 });
 it("resolves protected slugs for HTML and SEO through matching IDs and guest detail checks", async () => {
-  jest.mocked(roleApi.publicResourceIds).mockClear();
+  jest.mocked(rbacModuleRoleApi.publicResourceIds).mockClear();
   const publicSlugIds = jest.fn().mockResolvedValue(["public", "denied"]);
   const routing = new RoutingService(
     sources.map((source) =>
@@ -321,7 +323,7 @@ it("resolves protected slugs for HTML and SEO through matching IDs and guest det
     routing.resolve("custom.items", "slug", "ambiguous"),
   ).rejects.toThrow("route candidate limit");
   expect(read).toHaveBeenCalledTimes(2);
-  expect(roleApi.publicResourceIds).not.toHaveBeenCalled();
+  expect(rbacModuleRoleApi.publicResourceIds).not.toHaveBeenCalled();
 });
 it("omits missing and denied detail URLs and propagates outages", async () => {
   const request = jest

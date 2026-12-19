@@ -748,85 +748,137 @@ it("shows a localized sold status on a publicly attached Product", async () => {
   });
 });
 
-it("publishes only a currency-qualified Product attribute price on its public detail", async () => {
-  const productId = id(71);
-  const data = publishedRows({
-    "/api/host/pages-to-widgets": [
-      relation(10, { pageId: id(1), widgetId: id(2) }),
-    ],
-    "/api/host/widgets-to-external-widgets": [
-      relation(13, {
-        widgetId: id(2),
-        externalModule: "ecommerce",
-        externalWidgetId: id(70),
+it.each(["missing", "closed", "denied", "open", "catalog-without-offer"])(
+  "never substitutes a product attribute for a Store price (%s)",
+  async (state) => {
+    const productId = id(71);
+    const catalog = state === "catalog-without-offer";
+    const data = publishedRows({
+      "/api/host/pages-to-widgets": [
+        relation(10, { pageId: id(1), widgetId: id(2) }),
+      ],
+      "/api/host/widgets-to-external-widgets": [
+        relation(13, {
+          widgetId: id(2),
+          externalModule: "ecommerce",
+          externalWidgetId: id(70),
+        }),
+      ],
+      "/api/ecommerce/widgets": [
+        row(70, {
+          variant: catalog
+            ? "product-list-default"
+            : "product-overview-default",
+        }),
+      ],
+      "/api/ecommerce/widgets-to-products": [
+        relation(750, { widgetId: id(70), productId }),
+      ],
+      "/api/ecommerce/stores": [row(72, { title: { en: "Shop" } })],
+      "/api/ecommerce/products": [
+        row(71, { title: { en: "Desk" }, slug: "desk", kind: "physical" }),
+      ],
+      "/api/ecommerce/stores-to-products":
+        state === "missing" || catalog
+          ? []
+          : [
+              relation(73, {
+                productId,
+                storeId: id(72),
+                settings: { closedForNewOrders: state === "closed" },
+              }),
+            ],
+      "/api/ecommerce/products-to-file-storage-module-files": [],
+      "/api/ecommerce/products-to-website-builder-module-widgets": [],
+      "/api/ecommerce/products-to-attributes": [
+        relation(200, { productId, attributeId: id(201) }),
+        relation(202, { productId, attributeId: id(203) }),
+        relation(204, { productId, attributeId: id(205) }),
+        relation(206, { productId, attributeId: id(207), variant: "hidden" }),
+      ],
+      "/api/ecommerce/attributes": [
+        row(201, { number: "100.00" }),
+        row(203, { number: "92000" }),
+        row(205, { formula: "secret_formula" }),
+        row(207, { number: "99000" }),
+      ],
+      "/api/ecommerce/attribute-keys-to-attributes": [
+        relation(208, { attributeId: id(201), attributeKeyId: id(211) }),
+        relation(209, { attributeId: id(203), attributeKeyId: id(211) }),
+        relation(210, { attributeId: id(205), attributeKeyId: id(212) }),
+        relation(213, { attributeId: id(207), attributeKeyId: id(211) }),
+      ],
+      "/api/ecommerce/attribute-keys": [
+        row(211, {
+          title: { en: "Price" },
+          slug: "price",
+          type: "price",
+          field: "number",
+        }),
+        row(212, {
+          title: { en: "Formula" },
+          slug: "price_formula",
+          type: "feature",
+          field: "formula",
+        }),
+      ],
+      "/api/ecommerce/attributes-to-billing-module-currencies": [
+        relation(214, {
+          attributeId: id(201),
+          billingModuleCurrencyId: id(216),
+        }),
+        relation(215, {
+          attributeId: id(207),
+          billingModuleCurrencyId: id(216),
+        }),
+      ],
+      "/api/billing/currencies": [row(216, { slug: "eur", symbol: "€" })],
+    });
+    mockSdk(
+      data,
+      {
+        "/api/ecommerce/attributes-to-billing-module-currencies": 403,
+        ...(state === "denied"
+          ? { "/api/ecommerce/stores-to-products": 403 }
+          : {}),
+      },
+      (selection, offerId) => ({
+        offerId,
+        productId,
+        storeId: id(72),
+        currencyIds: [id(216)],
+        currencyId: selection.currencyId,
+        quantity: 1,
+        charges: [
+          {
+            role: "product",
+            offerId,
+            productId,
+            storeId: id(72),
+            quantity: 1,
+            amount: "250",
+          },
+        ],
       }),
-    ],
-    "/api/ecommerce/widgets": [
-      row(70, { variant: "product-overview-default" }),
-    ],
-    "/api/ecommerce/products": [
-      row(71, { title: { en: "Desk" }, slug: "desk", kind: "physical" }),
-    ],
-    "/api/ecommerce/products-to-file-storage-module-files": [],
-    "/api/ecommerce/products-to-website-builder-module-widgets": [],
-    "/api/ecommerce/products-to-attributes": [
-      relation(200, { productId, attributeId: id(201) }),
-      relation(202, { productId, attributeId: id(203) }),
-      relation(204, { productId, attributeId: id(205) }),
-      relation(206, { productId, attributeId: id(207), variant: "hidden" }),
-    ],
-    "/api/ecommerce/attributes": [
-      row(201, { number: "100.00" }),
-      row(203, { number: "92000" }),
-      row(205, { formula: "secret_formula" }),
-      row(207, { number: "99000" }),
-    ],
-    "/api/ecommerce/attribute-keys-to-attributes": [
-      relation(208, { attributeId: id(201), attributeKeyId: id(211) }),
-      relation(209, { attributeId: id(203), attributeKeyId: id(211) }),
-      relation(210, { attributeId: id(205), attributeKeyId: id(212) }),
-      relation(213, { attributeId: id(207), attributeKeyId: id(211) }),
-    ],
-    "/api/ecommerce/attribute-keys": [
-      row(211, {
-        title: { en: "Price" },
-        slug: "price",
-        type: "price",
-        field: "number",
-      }),
-      row(212, {
-        title: { en: "Formula" },
-        slug: "price_formula",
-        type: "feature",
-        field: "formula",
-      }),
-    ],
-    "/api/ecommerce/attributes-to-billing-module-currencies": [
-      relation(214, { attributeId: id(201), billingModuleCurrencyId: id(216) }),
-      relation(215, { attributeId: id(207), billingModuleCurrencyId: id(216) }),
-    ],
-    "/api/billing/currencies": [row(216, { slug: "eur", symbol: "€" })],
-  });
-  mockSdk(data);
-  const service = reader(
-    page("default", "/products/[ecommerce.products.slug]"),
-  );
-  const initial = await service.resolve("/en/products/desk");
-  expect(initial.blocks).toContainEqual({
-    type: "paragraph",
-    text: "Price: 100 EUR",
-  });
-  expect(JSON.stringify(initial.blocks)).not.toMatch(
-    /92000|99000|secret_formula/,
-  );
-  data["/api/ecommerce/attributes"][0].number = "110.00";
-  const updated = await service.resolve("/en/products/desk");
-  expect(updated.blocks).toContainEqual({
-    type: "paragraph",
-    text: "Price: 110 EUR",
-  });
-  expect(updated.blocks).not.toEqual(initial.blocks);
-});
+    );
+    const service = catalog
+      ? reader()
+      : reader(page("default", "/products/[ecommerce.products.slug]"));
+    const url = catalog ? "/en" : "/en/products/desk";
+    const initial = await service.resolve(url);
+    if (state === "open") expect(initial.partial).toBeFalsy();
+    expect(initial.blocks).toContainEqual({
+      type: "paragraph",
+      text: state === "open" ? "Price: 250 EUR" : "Price unavailable",
+    });
+    expect(JSON.stringify(initial.blocks)).not.toMatch(
+      /100 EUR|92000|99000|secret_formula/,
+    );
+    data["/api/ecommerce/attributes"][0].number = "110.00";
+    const updated = await service.resolve(url);
+    expect(updated.blocks).toEqual(initial.blocks);
+  },
+);
 
 it("publishes the anonymous Store quote for a product card and detects price and availability changes", async () => {
   const productId = id(71);
@@ -1087,7 +1139,7 @@ it.each(["catalog", "category"] as const)(
   },
 );
 
-it("batches legacy attribute prices for every public catalog card across full source pages", async () => {
+it("batches currency-qualified attribute prices for standalone product cards in a blog article", async () => {
   const productCount = 32;
   const priceKeyId = id(1900);
   const formulaKeyId = id(1901);
@@ -1132,21 +1184,27 @@ it("batches legacy attribute prices for every public catalog card across full so
     "/api/host/widgets-to-external-widgets": [
       relation(13, {
         widgetId: id(2),
-        externalModule: "ecommerce",
+        externalModule: "blog",
         externalWidgetId: id(70),
       }),
     ],
-    "/api/ecommerce/widgets": [row(70, { variant: "product-list-default" })],
-    "/api/ecommerce/widgets-to-products": products.map((product, index) =>
-      relation(2600 + index, {
-        widgetId: id(70),
-        productId: product.id,
-        orderIndex: index,
+    "/api/blog/widgets-to-website-builder-module-widgets": [],
+    "/api/blog/widgets": [
+      row(70, {
+        variant: "article-overview-ecommerce-module-product-list-card-default",
       }),
+    ],
+    "/api/blog/articles": [row(71, { slug: "desks", title: { en: "Desks" } })],
+    "/api/blog/articles-to-ecommerce-module-products": products.map(
+      (product, index) =>
+        relation(2600 + index, {
+          articleId: id(71),
+          ecommerceModuleProductId: product.id,
+          orderIndex: index,
+        }),
     ),
     "/api/ecommerce/products": products,
     "/api/ecommerce/products-to-file-storage-module-files": [],
-    "/api/ecommerce/stores-to-products": [],
     "/api/ecommerce/products-to-attributes": links,
     "/api/ecommerce/attributes": attributes,
     "/api/ecommerce/attribute-keys-to-attributes": [
@@ -1193,7 +1251,7 @@ it("batches legacy attribute prices for every public catalog card across full so
     "/api/billing/currencies": [row(1902, { slug: "eur", symbol: "€" })],
   });
   const request = mockSdk(data);
-  const service = reader();
+  const service = reader(page("default", "/blog/[blog.articles.slug]"));
   const prices = (
     blocks: Awaited<ReturnType<typeof service.resolve>>["blocks"],
   ) =>
@@ -1201,7 +1259,7 @@ it("batches legacy attribute prices for every public catalog card across full so
       (block) => block.type === "paragraph" && block.text.startsWith("Price:"),
     );
 
-  const initial = await service.resolve("/en");
+  const initial = await service.resolve("/en/blog/desks");
   expect(initial.partial).toBeUndefined();
   expect(prices(initial.blocks)).toEqual(
     products.map((_, index) => ({
@@ -1218,7 +1276,7 @@ it("batches legacy attribute prices for every public catalog card across full so
   expect(reads("/api/billing/currencies")).toBe(1);
 
   attributes[0].number = "101";
-  const updated = await service.resolve("/en");
+  const updated = await service.resolve("/en/blog/desks");
   expect(prices(updated.blocks)[0]).toEqual({
     type: "paragraph",
     text: "Price: 101 EUR",

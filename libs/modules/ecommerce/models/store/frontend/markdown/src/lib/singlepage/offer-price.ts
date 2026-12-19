@@ -2,21 +2,20 @@ import type {
   IContentReadContext,
   IContentRecord,
 } from "@sps/shared-frontend-api";
-import { api as currencyApi } from "@sps/billing/models/currency/sdk/server";
+import { api as billingModuleCurrencyApi } from "@sps/billing/models/currency/sdk/server";
 import { subscriptionIntervalLabel } from "@sps/ecommerce/models/order/sdk/model";
 import {
   selectStoreOfferForProduct,
   type IModel as IOffer,
   type IOfferQuote,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
-import { api as offerApi } from "@sps/ecommerce/relations/stores-to-products/sdk/server";
+import { api as storesToProductsApi } from "@sps/ecommerce/relations/stores-to-products/sdk/server";
 import { content as storeContent } from "@sps/ecommerce/models/store/frontend/markdown";
 
 interface IOfferScope {
   storeId?: string;
   offerId?: string;
   allStores?: boolean;
-  fallbackToAttributePrice?: boolean;
 }
 
 const limit = 100;
@@ -59,7 +58,7 @@ async function quotePrice(context: IContentReadContext, offer: IOffer) {
         };
 
   let currencyId = "";
-  let quote = await context.read("ecommerce", offerApi.quote, {
+  let quote = await context.read("ecommerce", storesToProductsApi.quote, {
     offerId: offer.id,
     quantity: 1,
     currencyId,
@@ -72,7 +71,7 @@ async function quotePrice(context: IContentReadContext, offer: IOffer) {
   // currency or cart selections from the account or browser.
   currencyId = quote.currencyIds[0] ?? "";
   if (currencyId) {
-    quote = await context.read("ecommerce", offerApi.quote, {
+    quote = await context.read("ecommerce", storesToProductsApi.quote, {
       offerId: offer.id,
       quantity: 1,
       currencyId,
@@ -107,7 +106,7 @@ async function quotePrice(context: IContentReadContext, offer: IOffer) {
   );
   let price = labels.unavailable;
   if (currencyId && charge && /^\d+(?:\.\d+)?$/.test(charge.amount)) {
-    const currencies = await context.find(currencyApi.find, {
+    const currencies = await context.find(billingModuleCurrencyApi.find, {
       module: "billing",
       variants: ["default"],
       params: {
@@ -137,7 +136,7 @@ export async function publishOfferPrice(
   product: Readonly<IContentRecord>,
   scope: IOfferScope = {},
 ) {
-  const result = { publicPrice: [] as string[] };
+  const result = { priceLines: [] as string[] };
   if (
     product.variant !== "default" ||
     typeof product.kind !== "string" ||
@@ -146,7 +145,7 @@ export async function publishOfferPrice(
     return result;
   }
 
-  const offers = await context.find(offerApi.find, {
+  const offers = await context.find(storesToProductsApi.find, {
     module: "ecommerce",
     variants: ["default"],
     params: {
@@ -190,8 +189,7 @@ export async function publishOfferPrice(
     return offer ? [offer] : [];
   });
   if (!selected.length) {
-    if (!candidates.length && scope.fallbackToAttributePrice) return undefined;
-    result.publicPrice.push(
+    result.priceLines.push(
       context.language === "ru" ? "Цена недоступна" : "Price unavailable",
     );
     return result;
@@ -217,11 +215,11 @@ export async function publishOfferPrice(
     const policy = store && storeContent.variants[store.variant];
     if (!store || !policy || policy.visible?.(store) === false) continue;
     const blocks = await quotePrice(context, offer);
-    result.publicPrice.push(...blocks);
+    result.priceLines.push(...blocks);
     const title = store.title as Record<string, unknown> | undefined;
     const label = title?.[context.language] || title?.en || store.slug;
     if (blocks.length && typeof label === "string" && label.trim()) {
-      result.publicPrice.push(label);
+      result.priceLines.push(label);
     }
   }
   return result;
@@ -233,15 +231,5 @@ export function publishStorePrices(
 ) {
   return publishOfferPrice(context, product, {
     allStores: true,
-    fallbackToAttributePrice: true,
-  });
-}
-
-export function publishCatalogPrice(
-  context: IContentReadContext,
-  product: Readonly<IContentRecord>,
-) {
-  return publishOfferPrice(context, product, {
-    fallbackToAttributePrice: true,
   });
 }

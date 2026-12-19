@@ -5,12 +5,12 @@ import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { ImagePlus, Upload } from "lucide-react";
 import { Button, Input } from "@sps/shared-ui-shadcn";
 import { Component as FileStorageModuleFile } from "@sps/file-storage/models/file/frontend/component";
-import { api as fileStorageFileApi } from "@sps/file-storage/models/file/sdk/client";
+import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/client";
 import {
   type IModel as IFileStorageModuleFile,
   privatePublicationFileVariant,
 } from "@sps/file-storage/models/file/sdk/model";
-import { api as pageFilesApi } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/client";
+import { api as pagesToFileStorageModuleFilesApi } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/client";
 import type { IModel as IPageFile } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/model";
 import { getFilePreviewUrl } from "@sps/shared-frontend-client-utils";
 import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
@@ -41,7 +41,7 @@ function imageUrl(file?: IFileStorageModuleFile) {
 
 export function PageCover({ pageId, language }: IPageCoverProps) {
   const [choosing, setChoosing] = useState(false);
-  const links = pageFilesApi.find({
+  const links = pagesToFileStorageModuleFilesApi.find({
     params: {
       filters: {
         and: [
@@ -58,7 +58,7 @@ export function PageCover({ pageId, language }: IPageCoverProps) {
       limit: 2,
     },
   });
-  const remove = pageFilesApi.delete();
+  const remove = pagesToFileStorageModuleFilesApi.delete();
   const covers = links.data;
   const link = covers?.[0];
   const multiple = (covers?.length ?? 0) > 1;
@@ -172,7 +172,7 @@ function CurrentImage({
   fileId: string;
   language: string;
 }) {
-  const result = fileStorageFileApi.findById({ id: fileId });
+  const result = fileStorageModuleFileApi.findById({ id: fileId });
   const file = result.data?.id === fileId ? result.data : undefined;
   const src = imageUrl(file);
   return (
@@ -222,10 +222,10 @@ function ImageChoice({
   const inputId = useId();
   const form = useForm({ defaultValues: { fileId: "" } });
   const id = useWatch({ control: form.control, name: "fileId" });
-  const upload = fileStorageFileApi.create();
-  const create = pageFilesApi.create();
-  const update = pageFilesApi.update();
-  const selected = fileStorageFileApi.findById({
+  const upload = fileStorageModuleFileApi.create();
+  const create = pagesToFileStorageModuleFilesApi.create();
+  const update = pagesToFileStorageModuleFilesApi.update();
+  const selected = fileStorageModuleFileApi.findById({
     id,
     reactQueryOptions: { enabled: Boolean(id) },
   });

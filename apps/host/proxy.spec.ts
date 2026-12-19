@@ -6,7 +6,7 @@
  * Then: redirects retain the public host, port, path and query parameters.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { api as pageApi } from "@sps/host/models/page/sdk/server";
+import { api as hostModulePageApi } from "@sps/host/models/page/sdk/server";
 import { config, proxy } from "./proxy";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 
@@ -252,7 +252,7 @@ describe("public MCP discovery", () => {
 });
 
 describe("public Markdown at the HTML pathname", () => {
-  const content = jest.mocked(pageApi.content);
+  const content = jest.mocked(hostModulePageApi.content);
 
   beforeEach(() => {
     content.mockReset().mockResolvedValue({

@@ -1,6 +1,6 @@
 import { factory } from "@sps/shared-frontend-server-api";
-import { api as roleApi } from "@sps/rbac/models/role/sdk/server";
-import { api as socialProfileApi } from "@sps/social/models/profile/sdk/server";
+import { api as rbacModuleRoleApi } from "@sps/rbac/models/role/sdk/server";
+import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
 import {
   API_SERVICE_URL,
   isSeoIndexablePage,
@@ -96,7 +96,7 @@ export class Service {
     if (!UUID_VALUE_REGEX.test(id) || !this.sources.has("social.profiles")) {
       return null;
     }
-    return socialProfileApi.authorFindById({
+    return socialModuleProfileApi.authorFindById({
       id: id.toLowerCase(),
       options: guestRequestOptions,
     });
@@ -108,7 +108,7 @@ export class Service {
     const ids: string[] = [];
     const limit = 100;
     for (let after: string | undefined; ;) {
-      const authors = await socialProfileApi.authorFind({
+      const authors = await socialModuleProfileApi.authorFind({
         params: { after, limit },
         options: guestRequestOptions,
       });
@@ -288,7 +288,7 @@ export class Service {
         "Configuration error. Public resource discovery requires a service credential",
       );
     }
-    return roleApi.publicResourceIds({
+    return rbacModuleRoleApi.publicResourceIds({
       params: { resource: source.route },
       options: {
         headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY },

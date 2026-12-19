@@ -2,14 +2,14 @@
 
 import { memo, useCallback } from "react";
 import { IComponentPropsExtended } from "./interface";
-import { api } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/client";
+import { api as pagesToFileStorageModuleFilesApi } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/client";
 import { Component as AdminForm } from "../form";
 import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin-v2/table-row/Component";
 
 export const Component = memo(function Component(
   props: IComponentPropsExtended,
 ) {
-  const { mutate: deleteRecord } = api.delete();
+  const { mutate: deleteRecord } = pagesToFileStorageModuleFilesApi.delete();
   const onDelete = useCallback(() => {
     if (props.data?.id) deleteRecord({ id: props.data.id });
   }, [deleteRecord, props.data?.id]);

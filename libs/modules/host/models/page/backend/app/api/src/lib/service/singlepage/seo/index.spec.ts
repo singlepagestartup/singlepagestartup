@@ -1,10 +1,10 @@
 import { Service as PageService } from "../index";
 import { Service as SeoService } from "./index";
 import type { IModel as IMetadata } from "@sps/host/models/metadata/sdk/model";
-import { api as metadata } from "@sps/host/models/metadata/sdk/server";
-import { api as linksApi } from "@sps/host/relations/pages-to-metadata/sdk/server";
-import { api as coverLinksApi } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/server";
-import { api as fileApi } from "@sps/file-storage/models/file/sdk/server";
+import { api as metadataApi } from "@sps/host/models/metadata/sdk/server";
+import { api as pagesToMetadataApi } from "@sps/host/relations/pages-to-metadata/sdk/server";
+import { api as pagesToFileStorageModuleFilesApi } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/server";
+import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/server";
 import type { IResolvedPage } from "@sps/host/models/page/sdk/model";
 import { Service as RoutingService } from "@sps/host/models/page/backend/app/api/src/lib/service/singlepage/routing";
 import { internationalization } from "@sps/shared-configuration";
@@ -79,7 +79,7 @@ let find: jest.Mock;
 let all: jest.Mock;
 beforeEach(() => {
   jest.resetAllMocks();
-  jest.mocked(coverLinksApi.find).mockResolvedValue([]);
+  jest.mocked(pagesToFileStorageModuleFilesApi.find).mockResolvedValue([]);
   seo = new SeoService(pages);
   find = jest.fn(async () => []);
   all = jest.fn(async () => []);
@@ -105,11 +105,11 @@ beforeEach(() => {
     }),
   } as unknown as RoutingService;
   jest
-    .mocked(linksApi.find)
+    .mocked(pagesToMetadataApi.find)
     .mockResolvedValue([
       { id: "link", metadataId: "meta", variant: "default" },
     ] as any);
-  jest.mocked(metadata.find).mockResolvedValue([
+  jest.mocked(metadataApi.find).mockResolvedValue([
     metadataFixture({
       id: "meta",
       variant: "default",
@@ -166,7 +166,7 @@ it("reads SEO from the permitted slug detail once per request and rechecks publi
     owner.routing = new RoutingService([source]);
     const reader = new SeoService(owner);
     reader.routing = owner.routing;
-    jest.mocked(metadata.find).mockResolvedValue([
+    jest.mocked(metadataApi.find).mockResolvedValue([
       metadataFixture({
         title: "[custom.items.name]",
         description: "[custom.items.summary]",
@@ -239,7 +239,7 @@ it("resolves public author name, description, and avatar without raw Profile or 
   const id = "61ed455d-8cce-458f-9992-a12e1fcb449a";
   const avatarMask =
     "[social.profiles>social.profiles-to-file-storage-module-files>file-storage.files.file]";
-  jest.mocked(metadata.find).mockResolvedValue([
+  jest.mocked(metadataApi.find).mockResolvedValue([
     metadataFixture({
       id: "meta",
       title: "[social.profiles.title]",
@@ -290,7 +290,7 @@ it("resolves public author name, description, and avatar without raw Profile or 
 });
 it("links every configured locale on a concrete dynamic URL without reading the bound record for SEO", async () => {
   const encoded = "%D1%82%D0%B5%D1%81%D1%82%2Fdetail";
-  jest.mocked(metadata.find).mockResolvedValue([
+  jest.mocked(metadataApi.find).mockResolvedValue([
     metadataFixture({
       id: "meta",
       variant: "default",
@@ -316,7 +316,7 @@ it("links every configured locale on a concrete dynamic URL without reading the 
   expect(find).not.toHaveBeenCalled();
 });
 it("honors the Page variant without applying an unconfigured content requirement", async () => {
-  jest.mocked(metadata.find).mockResolvedValue([
+  jest.mocked(metadataApi.find).mockResolvedValue([
     metadataFixture({
       id: "meta",
       title: "Public chat landing",
@@ -384,8 +384,8 @@ it.each(["hidden", "draft"])("rejects %s Page", async (variant) => {
   ).rejects.toThrow("Not Found");
 });
 it("retains Page fallback if Metadata is absent", async () => {
-  jest.mocked(linksApi.find).mockResolvedValue([]);
-  jest.mocked(metadata.find).mockResolvedValue([]);
+  jest.mocked(pagesToMetadataApi.find).mockResolvedValue([]);
+  jest.mocked(metadataApi.find).mockResolvedValue([]);
   const result = await seo.generate({
     url: "/about",
     page: page({ title: "О нас", description: "О компании" }),
@@ -395,8 +395,8 @@ it("retains Page fallback if Metadata is absent", async () => {
 });
 
 it("uses the current locale's Page SEO without a template and preserves social inheritance", async () => {
-  jest.mocked(linksApi.find).mockResolvedValue([]);
-  jest.mocked(metadata.find).mockResolvedValue([]);
+  jest.mocked(pagesToMetadataApi.find).mockResolvedValue([]);
+  jest.mocked(metadataApi.find).mockResolvedValue([]);
   const result = await seo.generate({
     url: "/en/about",
     page: page({
@@ -423,7 +423,7 @@ it("uses the current locale's Page SEO without a template and preserves social i
 });
 
 it("retains selected template values except for explicitly inherited or overridden social fields", async () => {
-  jest.mocked(metadata.find).mockResolvedValue([
+  jest.mocked(metadataApi.find).mockResolvedValue([
     metadataFixture({
       title: "Search template",
       description: "Search description",
@@ -453,7 +453,7 @@ it("retains selected template values except for explicitly inherited or overridd
 });
 
 it("selects the first readable public image from ordered Page cover links for both networks", async () => {
-  jest.mocked(coverLinksApi.find).mockResolvedValue(
+  jest.mocked(pagesToFileStorageModuleFilesApi.find).mockResolvedValue(
     ["denied", "private", "document", "cover", "later"].map(
       (id, orderIndex) => ({
         id: `link-${id}`,
@@ -464,24 +464,26 @@ it("selects the first readable public image from ordered Page cover links for bo
       }),
     ) as any,
   );
-  jest.mocked(fileApi.find).mockImplementation(async (props) => {
-    const id = props?.params?.filters?.and?.[0]?.value;
-    if (id === "denied") {
-      throw Object.assign(new Error("Denied"), { status: 403 });
-    }
-    return [
-      {
-        id,
-        file: `/${id}.webp`,
-        mimeType: id === "document" ? "application/pdf" : "image/webp",
-        privateDigest: id === "private" ? "checksum" : null,
-        alt: { en: "Page cover" },
-        width: 1200,
-        height: 630,
-      },
-    ] as any;
-  });
-  jest.mocked(metadata.find).mockResolvedValue([
+  jest
+    .mocked(fileStorageModuleFileApi.find)
+    .mockImplementation(async (props) => {
+      const id = props?.params?.filters?.and?.[0]?.value;
+      if (id === "denied") {
+        throw Object.assign(new Error("Denied"), { status: 403 });
+      }
+      return [
+        {
+          id,
+          file: `/${id}.webp`,
+          mimeType: id === "document" ? "application/pdf" : "image/webp",
+          privateDigest: id === "private" ? "checksum" : null,
+          alt: { en: "Page cover" },
+          width: 1200,
+          height: 630,
+        },
+      ] as any;
+    });
+  jest.mocked(metadataApi.find).mockResolvedValue([
     metadataFixture({
       opengraphImage: "https://example.com/metadata.webp",
       twitterImage: "https://example.com/x.webp",
@@ -499,7 +501,7 @@ it("selects the first readable public image from ordered Page cover links for bo
   expect(result.structuredData[0].image).toBe(
     result.metadata.openGraph?.images?.[0].url,
   );
-  expect(coverLinksApi.find).toHaveBeenCalledWith(
+  expect(pagesToFileStorageModuleFilesApi.find).toHaveBeenCalledWith(
     expect.objectContaining({
       options: expect.objectContaining({ credentials: "omit" }),
       params: {
@@ -518,9 +520,9 @@ it("selects the first readable public image from ordered Page cover links for bo
       },
     }),
   );
-  expect(fileApi.find).toHaveBeenCalledTimes(4);
-  jest.mocked(linksApi.find).mockResolvedValue([]);
-  jest.mocked(metadata.find).mockResolvedValue([]);
+  expect(fileStorageModuleFileApi.find).toHaveBeenCalledTimes(4);
+  jest.mocked(pagesToMetadataApi.find).mockResolvedValue([]);
+  jest.mocked(metadataApi.find).mockResolvedValue([]);
   const withoutTemplate = await seo.generate({
     url: "/en/about",
     page: page(),
@@ -531,12 +533,12 @@ it("selects the first readable public image from ordered Page cover links for bo
 
 it("falls back to the existing social images when no Page cover is readable", async () => {
   jest
-    .mocked(coverLinksApi.find)
+    .mocked(pagesToFileStorageModuleFilesApi.find)
     .mockResolvedValue([
       { id: "cover-link", fileStorageModuleFileId: "missing" } as any,
     ]);
-  jest.mocked(fileApi.find).mockResolvedValue([]);
-  jest.mocked(metadata.find).mockResolvedValue([
+  jest.mocked(fileStorageModuleFileApi.find).mockResolvedValue([]);
+  jest.mocked(metadataApi.find).mockResolvedValue([
     metadataFixture({
       opengraphImage: "https://example.com/metadata.webp",
       twitterImage: "https://example.com/x.webp",
@@ -555,19 +557,19 @@ it.each([401, 403])(
   "falls back when guest access to Page cover links is denied (%s)",
   async (status) => {
     jest
-      .mocked(coverLinksApi.find)
+      .mocked(pagesToFileStorageModuleFilesApi.find)
       .mockRejectedValue(Object.assign(new Error("Denied"), { status }));
     const result = await seo.generate({ url: "/en/about", page: page() });
     expect(result.metadata.openGraph?.images?.[0].url).toBe(
       "https://example.com/cover.webp",
     );
-    expect(fileApi.find).not.toHaveBeenCalled();
+    expect(fileStorageModuleFileApi.find).not.toHaveBeenCalled();
   },
 );
 
 it("propagates an unavailable Page cover service instead of treating it as empty", async () => {
   jest
-    .mocked(coverLinksApi.find)
+    .mocked(pagesToFileStorageModuleFilesApi.find)
     .mockRejectedValue(Object.assign(new Error("Offline"), { status: 503 }));
   await expect(
     seo.generate({ url: "/en/about", page: page() }),
@@ -587,16 +589,16 @@ it("previews unsaved Page policy and gives the authenticated editor source detai
   const reader = new SeoService(owner);
   reader.routing = owner.routing;
   jest
-    .mocked(metadata.find)
+    .mocked(metadataApi.find)
     .mockResolvedValue([
       metadataFixture({ title: "Template", description: null }),
     ]);
   jest
-    .mocked(coverLinksApi.find)
+    .mocked(pagesToFileStorageModuleFilesApi.find)
     .mockResolvedValue([
       { id: "link", fileStorageModuleFileId: "cover" } as any,
     ]);
-  jest.mocked(fileApi.find).mockResolvedValue([
+  jest.mocked(fileStorageModuleFileApi.find).mockResolvedValue([
     {
       id: "cover",
       file: "/cover.webp",
@@ -687,15 +689,17 @@ it("resolves explicit Page-local masks and preserves linked Metadata precedence"
       },
     },
   });
-  jest.mocked(linksApi.find).mockResolvedValue([]);
-  jest.mocked(metadata.find).mockResolvedValue([]);
+  jest.mocked(pagesToMetadataApi.find).mockResolvedValue([]);
+  jest.mocked(metadataApi.find).mockResolvedValue([]);
   const result = await seo.generate({ page: localizedPage, url: "/ru/orders" });
   expect(result.metadata.title).toBe("Заказы");
   expect(result.metadata.description).toBe("Ваши заказы");
 
-  jest.mocked(linksApi.find).mockResolvedValue([{ metadataId: "meta" }] as any);
   jest
-    .mocked(metadata.find)
+    .mocked(pagesToMetadataApi.find)
+    .mockResolvedValue([{ metadataId: "meta" }] as any);
+  jest
+    .mocked(metadataApi.find)
     .mockResolvedValue([metadataFixture({ title: "Purchases" })]);
   const override = await seo.generate({
     page: localizedPage,
@@ -705,8 +709,8 @@ it("resolves explicit Page-local masks and preserves linked Metadata precedence"
   expect(override.metadata.description).toBe("Your orders");
 });
 it("uses primary Metadata when the Page has no meaningful text", async () => {
-  jest.mocked(linksApi.find).mockResolvedValue([]);
-  jest.mocked(metadata.find).mockResolvedValue([
+  jest.mocked(pagesToMetadataApi.find).mockResolvedValue([]);
+  jest.mocked(metadataApi.find).mockResolvedValue([
     metadataFixture({
       id: "primary",
       variant: "primary",
@@ -733,7 +737,7 @@ it.each([false, true])(
   async (withMasks) => {
     const mask =
       "[host.metadata>host.metadata-to-file-storage-module-files>file-storage.files.file]";
-    jest.mocked(metadata.find).mockResolvedValue([
+    jest.mocked(metadataApi.find).mockResolvedValue([
       metadataFixture({
         id: "meta",
         title: "Page title",
@@ -789,12 +793,12 @@ it("previews current unsaved Metadata for the selected Page without changing pub
 });
 it("does not infer visibility from Metadata, association or File presentation variants", async () => {
   jest
-    .mocked(linksApi.find)
+    .mocked(pagesToMetadataApi.find)
     .mockResolvedValue([
       { id: "link", metadataId: "meta", variant: "hidden" },
     ] as any);
   jest
-    .mocked(metadata.find)
+    .mocked(metadataApi.find)
     .mockResolvedValue([
       metadataFixture({ variant: "hidden", title: "Selected Metadata" }),
     ]);
@@ -822,7 +826,7 @@ it("does not infer visibility from Metadata, association or File presentation va
   expect(result.metadata.robots?.index).toBe(true);
 });
 it("preserves pagination and localized concrete URLs", async () => {
-  jest.mocked(metadata.find).mockResolvedValue([
+  jest.mocked(metadataApi.find).mockResolvedValue([
     metadataFixture({
       id: "meta",
       title: "Новости",
@@ -853,7 +857,7 @@ it("propagates source outages instead of caching fallback output", async () => {
 });
 it("preserves an already resolved path identical to its language", async () => {
   jest.mocked(pages.findByUrl).mockResolvedValue(page({ url: "/ru" }));
-  jest.mocked(metadata.find).mockResolvedValue([
+  jest.mocked(metadataApi.find).mockResolvedValue([
     metadataFixture({
       id: "meta",
       title: "Russian department",
@@ -869,14 +873,14 @@ it("resolves its Page through the owning service before reading related Metadata
   pages.findByUrl.mockResolvedValue(page());
   await seo.resolve("/ru/about");
   expect(pages.findByUrl.mock.calls[0][0]).toEqual({ url: "/about" });
-  expect(linksApi.find).toHaveBeenCalledWith(
+  expect(pagesToMetadataApi.find).toHaveBeenCalledWith(
     expect.objectContaining({
       params: expect.objectContaining({
         filters: { and: [{ column: "pageId", method: "eq", value: "page" }] },
       }),
     }),
   );
-  expect(metadata.find).toHaveBeenCalledWith(
+  expect(metadataApi.find).toHaveBeenCalledWith(
     expect.objectContaining({
       params: {
         filters: { and: [{ column: "id", method: "eq", value: "meta" }] },
@@ -895,7 +899,7 @@ it("uses one Page for Russian, English and default-language SEO", async () => {
     },
   });
   pages.findByUrl.mockResolvedValue(shared);
-  jest.mocked(metadata.find).mockResolvedValue([
+  jest.mocked(metadataApi.find).mockResolvedValue([
     metadataFixture({
       id: "meta",
       title: "[host.pages.metadata.seo.title]",
@@ -935,8 +939,8 @@ it("uses one Page for Russian, English and default-language SEO", async () => {
 
 it("links the home canonicals without localized Page or Metadata fields", async () => {
   pages.findByUrl.mockResolvedValue(page({ url: "/", title: "Framework" }));
-  jest.mocked(linksApi.find).mockResolvedValue([]);
-  jest.mocked(metadata.find).mockResolvedValue([]);
+  jest.mocked(pagesToMetadataApi.find).mockResolvedValue([]);
+  jest.mocked(metadataApi.find).mockResolvedValue([]);
   const russian = await seo.resolve("/ru");
   const english = await seo.resolve("/en");
   expect(english.metadata.alternates?.canonical).toMatch(/\/en$/);

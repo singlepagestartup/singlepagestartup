@@ -3,10 +3,10 @@ import {
   type IContentReadContext,
   type IContentRecord,
 } from "@sps/shared-frontend-api";
-import { api as productApi } from "@sps/ecommerce/models/product/sdk/server";
-import { api as storeApi } from "@sps/ecommerce/models/store/sdk/server";
-import { content as storeContent } from "@sps/ecommerce/models/store/frontend/markdown";
-import { api as offerApi } from "@sps/ecommerce/relations/stores-to-products/sdk/server";
+import { api as ecommerceModuleProductApi } from "@sps/ecommerce/models/product/sdk/server";
+import { api as ecommerceModuleStoreApi } from "@sps/ecommerce/models/store/sdk/server";
+import { content as ecommerceModuleStoreContent } from "@sps/ecommerce/models/store/frontend/markdown";
+import { api as ecommerceModuleStoresToProductsApi } from "@sps/ecommerce/relations/stores-to-products/sdk/server";
 import { serviceDetail, serviceList } from "./service-offers";
 
 const store = { id: "store", variant: "primary" };
@@ -37,13 +37,13 @@ function fixture({
 } = {}) {
   const find = jest.fn(
     async (read: Parameters<IContentReadContext["find"]>[0]) => {
-      if (read === storeApi.find) {
+      if (read === ecommerceModuleStoreApi.find) {
         return stores;
       }
-      if (read === offerApi.find) {
+      if (read === ecommerceModuleStoresToProductsApi.find) {
         return offers;
       }
-      if (read === productApi.find) {
+      if (read === ecommerceModuleProductApi.find) {
         return products;
       }
       throw new Error("Unexpected content SDK");
@@ -126,15 +126,22 @@ it.each(["hidden", "sold"])(
 );
 
 it("omits services when Startup disables the selected primary store", async () => {
-  const effective = defineMarkdownModel(storeContent, {
+  const effective = defineMarkdownModel(ecommerceModuleStoreContent, {
     variants: { primary: false },
   });
-  jest.replaceProperty(storeContent, "variants", effective.variants);
+  jest.replaceProperty(
+    ecommerceModuleStoreContent,
+    "variants",
+    effective.variants,
+  );
   const { context, find } = fixture({
     stores: [store, { id: "other-store", variant: "default" }],
   });
 
   await expect(serviceList(context)).resolves.toEqual([]);
   expect(find).toHaveBeenCalledTimes(1);
-  expect(find).not.toHaveBeenCalledWith(offerApi.find, expect.anything());
+  expect(find).not.toHaveBeenCalledWith(
+    ecommerceModuleStoresToProductsApi.find,
+    expect.anything(),
+  );
 });

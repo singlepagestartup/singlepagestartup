@@ -3,8 +3,8 @@ import type {
   IContentReadContext,
   IContentRecord,
 } from "@sps/shared-frontend-api";
-import { content as productContent } from "@sps/ecommerce/models/product/frontend/markdown";
-import { content as storeContent } from "@sps/ecommerce/models/store/frontend/markdown";
+import { content as ecommerceModuleProductContent } from "@sps/ecommerce/models/product/frontend/markdown";
+import { content as ecommerceModuleStoreContent } from "@sps/ecommerce/models/store/frontend/markdown";
 import { publishOfferPrice } from "@sps/ecommerce/models/store/frontend/markdown/src/lib/singlepage/offer-price";
 import {
   primaryStoreParams,
@@ -15,7 +15,7 @@ import {
   selectStoreOfferForProduct,
   type IModel as IOffer,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
-import { api as offerApi } from "@sps/ecommerce/relations/stores-to-products/sdk/server";
+import { api as ecommerceModuleStoresToProductsApi } from "@sps/ecommerce/relations/stores-to-products/sdk/server";
 
 const productSource = "ecommerce/models/product";
 const pageSize = 100;
@@ -25,12 +25,13 @@ async function serviceCatalog(
   productId?: string,
 ) {
   if (
-    !storeContent.api ||
-    (!storeContent.variants.primary && !storeContent.variants.default)
+    !ecommerceModuleStoreContent.api ||
+    (!ecommerceModuleStoreContent.variants.primary &&
+      !ecommerceModuleStoreContent.variants.default)
   ) {
     return undefined;
   }
-  const stores = await context.find(storeContent.api.find, {
+  const stores = await context.find(ecommerceModuleStoreContent.api.find, {
     module: "ecommerce",
     params: primaryStoreParams,
     variants: ["primary", "default"],
@@ -39,14 +40,15 @@ async function serviceCatalog(
   const store = selectPrimaryStore(stores);
   if (
     !store ||
-    !storeContent.variants[store.variant] ||
-    storeContent.variants[store.variant]?.visible?.(store) === false
+    !ecommerceModuleStoreContent.variants[store.variant] ||
+    ecommerceModuleStoreContent.variants[store.variant]?.visible?.(store) ===
+      false
   ) {
     return undefined;
   }
 
   // An offer qualifies a guest service lookup without becoming a graph target.
-  const offers = await context.find(offerApi.find, {
+  const offers = await context.find(ecommerceModuleStoresToProductsApi.find, {
     module: "ecommerce",
     params: {
       filters: {
@@ -85,7 +87,10 @@ async function serviceCatalog(
 export async function serviceList(
   context: IContentReadContext,
 ): Promise<IContentChildRef[]> {
-  if (!productContent.api || !productContent.variants.default?.card) {
+  if (
+    !ecommerceModuleProductContent.api ||
+    !ecommerceModuleProductContent.variants.default?.card
+  ) {
     return [];
   }
   const catalog = await serviceCatalog(context);
@@ -94,7 +99,7 @@ export async function serviceList(
   }
 
   const { ids, storeId, offers } = catalog;
-  const products = await context.find(productContent.api.find, {
+  const products = await context.find(ecommerceModuleProductContent.api.find, {
     module: "ecommerce",
     params: {
       filters: {
@@ -113,7 +118,8 @@ export async function serviceList(
         (row) =>
           row.kind === "service" &&
           row.variant === "default" &&
-          productContent.variants.default?.visible?.(row) !== false,
+          ecommerceModuleProductContent.variants.default?.visible?.(row) !==
+            false,
       )
       .map(({ id }) => id),
   );
@@ -146,7 +152,7 @@ export async function serviceDetail(
   context: IContentReadContext,
 ): Promise<IContentChildRef[]> {
   const product = context.routeRecord(productSource);
-  const variant = productContent.variants.default;
+  const variant = ecommerceModuleProductContent.variants.default;
   if (
     !variant ||
     product?.kind !== "service" ||

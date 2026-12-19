@@ -3,8 +3,8 @@ import type {
   ISeoCoverSource,
 } from "@sps/host/models/page/sdk/model";
 import type { ISeoImage } from "@sps/host/models/metadata/sdk/model";
-import { api as pagesToFilesApi } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/server";
-import { api as fileApi } from "@sps/file-storage/models/file/sdk/server";
+import { api as pagesToFileStorageModuleFilesApi } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/server";
+import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/server";
 import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
 import {
   NEXT_PUBLIC_API_SERVICE_URL,
@@ -67,7 +67,7 @@ export async function pageCover(
     credentials: "omit",
     redirect: "error",
   } as const;
-  const links = await pagesToFilesApi
+  const links = await pagesToFileStorageModuleFilesApi
     .find({
       options,
       params: {
@@ -104,7 +104,7 @@ export async function pageCover(
       // An exact ID collection read tracks the File dependency even when
       // guest scope currently hides the record. The SDK hydrates readable
       // detail records and omits denied ones from metadata-only collections.
-      const files = await fileApi.find({
+      const files = await fileStorageModuleFileApi.find({
         params: {
           filters: {
             and: [
