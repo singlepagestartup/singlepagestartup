@@ -144,6 +144,27 @@ different discovery channels, publish its tool and resource from the same
 project guide data. Review prompt text and tool descriptions that name a tool
 or show its arguments.
 
+### Generic record schemas in Inspector
+
+`model-record-*` and `relation-record-*` share one input schema per operation
+across entities. Use `module-list` to find an entity and `model-schema` or
+`relation-schema` to see its writable fields, including Startup additions.
+
+Inspector may flag two parts of `tools/list` under **Schema portability**.
+
+- For create and update, `data` is an object. Its `additionalProperties: {}`
+  allows each field to hold any JSON value. A field can hold a string, a
+  number or a nested object. Requiring every field to be an object would
+  reject valid records.
+- For find and count, a filter value can be a string, number, boolean, `null`,
+  an array of those primitives or an object. Some clients expect a single
+  type where the generated schema lists several.
+
+Check the affected client with a representative payload. For an ordinary
+record write, use `dryRun: true` to check the data against the selected
+entity's SDK schema. Updates validate only the supplied fields. A successful
+preview leaves API permissions and service behavior untested.
+
 ### Upgrade a project with an existing MCP or API customization
 
 Compare your project's overrides with the upstream changes before restarting
@@ -259,10 +280,12 @@ connecting. Keep custom auth headers empty for OAuth. Inspector should open
 
 Inspector caches OAuth clients and tokens by server URL. If an older deployment
 has already deleted its registration, clear that server's OAuth credentials in
-Inspector and register again. Inspector versions with server-side storage retain
-these credentials across browser reloads and process restarts; clearing browser
-session storage alone may not reset them. Once sign-in succeeds, this server keeps
-the registration independently of token expiry.
+Inspector and register again. For `Invalid client or redirect_uri`, also
+check that the callback URL exactly matches the registered redirect URI.
+Inspector versions with server-side storage retain credentials across browser
+reloads and process restarts. Clearing browser session storage alone may not
+reset them. Once sign-in succeeds, this server keeps the registration
+independently of token expiry.
 
 ## Generated Project Client Configs
 
