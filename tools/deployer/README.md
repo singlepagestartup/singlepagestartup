@@ -568,10 +568,10 @@ to be rotated by hand.**
 On a developer checkout whose data is disposable: stop the `apps/db` and
 `apps/redis` stacks, move aside `apps/api/.env`, `apps/db/.env`,
 `apps/redis/.env`, `apps/mcp/.env` and `apps/telegram/.env`, remove
-`apps/db/db_data` and `apps/redis/redis_data`, then run `./up.sh`,
-`npx nx run api:db:seed`. Set a reachable administrator email in `apps/api/.env`,
-configure email delivery and run `./apps/api/create_rbac_subject.sh` in a
-terminal to enter the registration code. Copy the administrator password from
+`apps/db/db_data` and `apps/redis/redis_data`, then run `./create_env.sh`.
+Set an administrator email you control and an initial password in
+`apps/api/.env`. Run `./up.sh` from the repository root and start the API. The command writes the account before the first HTTP request.
+Copy the administrator password from
 `apps/api/.env` into `.agents/.env` as
 `API_RBAC_SUBJECT_IDENTITY_PASSWORD` if browser tests are run. Keep the data
 instead by rotating value by value, as below.
@@ -1232,6 +1232,58 @@ workflow files. A run started from `main` finds no script and fails.
 Never commit a Lightsail private key, the generated `inventory.yaml`, or a real
 `.env` file. They are ignored by the repository.
 
+### First administrator in GitHub Actions
+
+Before configuring an administrator, protect the GitHub environments `production`
+and `preview`. Restrict each to its trusted deployment branch (`ansible-up`
+and `ansible-up-preview`, respectively). Enable branch protection or an
+applicable ruleset on those branches. A run with installation credentials
+refuses an unprotected branch. Use environment reviewers to restrict who
+can launch trusted installation code and images. Verify the SSH host key
+before transmitting credentials.
+
+1. Choose an address you control and save a unique password in a password
+   manager. Use single-line values and a password of at least 8 characters
+   and at most 72 UTF-8 bytes. Use different credentials for each environment.
+2. In that environment's **Secrets**, set `RBAC_SUBJECT_IDENTITY_EMAIL` and
+   `RBAC_SUBJECT_IDENTITY_PASSWORD`. Use these exact names in both environments
+   without a preview prefix. Remove any secrets with these names at repository
+   or organization scope to prevent fallback. Keep them out of deployer
+   files, application env templates and sync lists.
+3. Run the matching installation workflow before allowing user traffic. An
+   incomplete pair fails the run. With both entries absent, deployments skip
+   administrator creation. The normal release webhook never receives the pair.
+4. Sign in with the initial password for a new account or the current password
+   for an existing account. Change the initial password in account settings.
+   To stop managing this email, remove both GitHub secrets. The initial
+   password cannot be retrieved from the
+   [GitHub secrets API](https://docs.github.com/en/rest/actions/secrets#get-an-environment-secret).
+   Keep access to the mailbox for recovery.
+
+The installer mounts [two temporary Swarm secrets](https://docs.docker.com/engine/swarm/secrets/)
+in a single task. The task runs migrations, seed and the database command
+without serving HTTP. The deployer removes the task and secrets before starting
+the API from the same image digest. The API runs its normal migrations and
+seed again. Only the installation task needs the credential files. Treat the
+runner, Ansible controller, Swarm manager and installation image as trusted.
+
+If installation fails, check the task status and cleanup before retrying.
+After an interrupted run, wait for the previous task to finish and rerun the
+same workflow. It removes stale resources for that environment. Keep the
+initial password until sign-in succeeds.
+
+Each full installation with the pair configured restores administrator access
+for the selected email. This can promote an existing verified password account.
+A surviving Identity retains its current password. If its Subject link was
+deleted, the installer creates a new Subject. If the Identity itself was
+deleted, the configured password becomes active again for the newly created
+account. Previous Subjects keep their grants. Review them separately.
+
+Remove both environment secrets **before** permanently revoking the role,
+deleting the account or changing the owner's email. Review old grants and
+active sessions when changing the configured address. A later installation
+without the pair skips administrator setup.
+
 ### Secrets, Variables, and synchronization
 
 GitHub Actions allows 100 repository Secrets and 500 repository Variables.
@@ -1395,10 +1447,11 @@ Keep any working Startup overrides. For retired base variants, update the
 existing records through their owning SDKs and export the changes with the
 standard dump.
 
-From a terminal, create a staging administrator with an address you can read
-and rerun the script using the same account. Verify that both runs resolve to
-the same Subject with one administrator role link. Use a previously registered
-account when automating this step. [Creating an administrator](../../apps/api/README.md#creating-an-administrator)
+After seed and before serving traffic, run the [administrator script](../../apps/api/README.md#creating-an-administrator)
+twice without terminal input using a staging address you control. Both runs
+must resolve to the same Subject with one administrator role link. Check that
+a changed password survives and a removed role returns when the pair is
+configured. Keep the delivery checks above for public sign-up.
 
 If the rollout needs a rollback, pause new registrations and linking. Keep the
 database migration and existing Identity links in place. Roll back to an API

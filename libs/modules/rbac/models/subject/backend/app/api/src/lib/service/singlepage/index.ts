@@ -188,6 +188,11 @@ import { ChatInput } from "./social-module/chat/input";
 import type { IStorefrontResult } from "@sps/rbac/models/subject/sdk/model";
 import { MessageDelivery } from "./social-module/chat/message-delivery";
 import { Service as PermissionDefaults } from "../startup/permission-defaults";
+import { Service as FirstAdministrator } from "../startup/authentication/first-administrator";
+import type {
+  IExecuteProps as IFirstAdministratorProps,
+  IResult as IFirstAdministratorResult,
+} from "./authentication/first-administrator";
 
 export type SubjectServiceDependencies<Keys extends keyof Service = never> =
   Pick<Service, "module" | "modules" | Keys>;
@@ -768,6 +773,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     );
 
     return result;
+  }
+
+  async createFirstAdministrator(
+    props: IFirstAdministratorProps,
+  ): Promise<IFirstAdministratorResult> {
+    return new FirstAdministrator(this).execute(props);
   }
 
   async socialModuleProfileOwnershipEnsure(props: { subjectId: string }) {

@@ -219,6 +219,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return identity ?? null;
   }
 
+  /** Hold the binding through the caller's transaction without reading password material. */
+  async lockVerifiedPasswordBinding(props: { id: string; email: string }) {
+    const binding = await this.repository.lockInboundBinding(props);
+    return Boolean(
+      binding?.provider === "email_and_password" &&
+      binding.emailMatches &&
+      binding.emailVerifiedAt &&
+      binding.hasPassword &&
+      binding.hasSalt,
+    );
+  }
+
   async preparePasswordRegistration({
     password,
   }: {
@@ -235,14 +247,16 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     if (!isBcryptHash(props.passwordHash) || !isBcryptSalt(props.salt)) {
       throw new Error("Validation error. Invalid password credential data");
     }
+    const verifiedAt = new Date();
     return this.insertWithEmailEvidence(
       {
         provider: "email_and_password",
+        createdAt: verifiedAt,
         email: props.email.trim().toLowerCase(),
         password: props.passwordHash,
         salt: props.salt,
       },
-      new Date(),
+      verifiedAt,
     );
   }
 

@@ -1,9 +1,12 @@
 #!/bin/bash
+set +x
 . ./get_environment_type.sh
+. ./first_admin_credentials.sh || exit 1
 
+prepare_first_admin_credentials "${1:-}" "${2:-}" || exit 1
 get_environment_type $2
 
-./create_inventory.sh
+./create_inventory.sh || exit 1
 
 . ./get_env.sh
 if [ "$1" != "down" ]; then load_indexnow_key "$BASH_SOURCE" || exit 1; fi
@@ -151,12 +154,20 @@ fi
 
 if [ -z $SERVICE_NAME ]
 then
+    if [ -n "${RBAC_SUBJECT_IDENTITY_EMAIL:-}" ]; then
+        echo "API_SERVICE_NAME is required for first administrator installation." >&2
+        exit 1
+    fi
     echo "Skip $0"
     exit 0
 fi
 
 if [ -z $DOCKER_HUB_SERVICE_REPOSITORY ]
 then
+    if [ -n "${RBAC_SUBJECT_IDENTITY_EMAIL:-}" ]; then
+        echo "API image repository is required for first administrator installation." >&2
+        exit 1
+    fi
     echo "No docker hub repository name for service $SERVICE_NAME"
     exit 0
 fi
@@ -182,6 +193,7 @@ then
     ./domain.sh present $SERVICE_URL $SERVICE_A && \
     ./pull_docker_image.sh "$DOCKER_HUB_URL/$DOCKER_HUB_SERVICE_REPOSITORY" "$ENVIRONMENT_TYPE" && \
     ansible_with_vars ./api/create_api.yaml \
+        RBAC_SUBJECT_IDENTITY_EMAIL RBAC_SUBJECT_IDENTITY_PASSWORD SPS_FIRST_ADMIN_ENVIRONMENT SPS_FIRST_ADMIN_RUN \
         INDEXNOW_KEY INDEXNOW_ENABLED "${webmaster_settings[@]}" \
         NOTIFICATION_TELEGRAM_MESSAGES_PER_SECOND NOTIFICATION_TELEGRAM_CHAT_INTERVAL_MS NOTIFICATION_TELEGRAM_GROUP_INTERVAL_MS NOTIFICATION_SES_MESSAGES_PER_SECOND NOTIFICATION_DELIVERY_WAIT_MS \
         SERVICE_NAME PORTAINER_URL PORTAINER_USERNAME PORTAINER_PASSWORD FILE_STORAGE_FOLDER \

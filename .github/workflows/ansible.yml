@@ -13,6 +13,9 @@ permissions:
 
 jobs:
   ansible:
+    if: >-
+      (inputs.BRANCH || github.ref_name) != 'ansible-up' &&
+      (inputs.BRANCH || github.ref_name) != 'ansible-up-preview'
     timeout-minutes: 60
     name: ansible run script
     runs-on: ubuntu-latest
@@ -21,7 +24,7 @@ jobs:
     defaults:
       run:
         working-directory: ./tools/deployer
-    steps:
+    steps: &deployment_steps
       - name: Check out repository code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up MCP config generator Bun
@@ -742,11 +745,33 @@ jobs:
           chmod +x \
             "./$(echo "$BRANCH_NAME" | cut -d'-' -f2).sh"
       - name: Run service script
+        if: ${{ github.job == 'ansible' }}
         env:
           MCP_CLIENT_CONFIG_OUTPUT_DIR: ${{ runner.temp }}/mcp-client-configs
           SCRIPT_FILE_NAME: ${{ steps.set-script-file-name.outputs.SCRIPT_FILE_NAME }}
         run: |
           "./${SCRIPT_FILE_NAME}.sh"
+      - name: Install services and optionally create the first administrator
+        if: ${{ github.job == 'install' }}
+        env:
+          MCP_CLIENT_CONFIG_OUTPUT_DIR: ${{ runner.temp }}/mcp-client-configs
+          SPS_FIRST_ADMIN_ENVIRONMENT: ${{ github.ref_name == 'ansible-up-preview' && 'preview' || 'production' }}
+          SPS_FIRST_ADMIN_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
+          SPS_FIRST_ADMIN_REQUESTED: ${{ secrets.RBAC_SUBJECT_IDENTITY_EMAIL != '' || secrets.RBAC_SUBJECT_IDENTITY_PASSWORD != '' }}
+          SPS_FIRST_ADMIN_REF_PROTECTED: ${{ github.ref_protected }}
+          RBAC_SUBJECT_IDENTITY_EMAIL: ${{ github.ref_protected && secrets.RBAC_SUBJECT_IDENTITY_EMAIL || '' }}
+          RBAC_SUBJECT_IDENTITY_PASSWORD: ${{ github.ref_protected && secrets.RBAC_SUBJECT_IDENTITY_PASSWORD || '' }}
+        run: |
+          if [[ "$SPS_FIRST_ADMIN_REQUESTED" == true && "$SPS_FIRST_ADMIN_REF_PROTECTED" != true ]]; then
+            echo "First administrator credentials require branch protection on the installation branch." >&2
+            exit 1
+          fi
+          unset SPS_FIRST_ADMIN_REQUESTED SPS_FIRST_ADMIN_REF_PROTECTED
+          case "$GITHUB_REF:$BRANCH_NAME:$SPS_FIRST_ADMIN_ENVIRONMENT" in
+            refs/heads/ansible-up:ansible-up:production) ./up.sh ;;
+            refs/heads/ansible-up-preview:ansible-up-preview:preview) ./up.sh PREVIEW ;;
+            *) echo "First administrator installation requires a trusted deployment branch." >&2; exit 1 ;;
+          esac
       - name: Upload generated MCP client configs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -755,3 +780,39 @@ jobs:
           path: ${{ runner.temp }}/mcp-client-configs
           include-hidden-files: true
           if-no-files-found: ignore
+  install:
+    if: >-
+      github.ref_type == 'branch' &&
+      (github.ref == 'refs/heads/ansible-up' || github.ref == 'refs/heads/ansible-up-preview') &&
+      (inputs.BRANCH || github.ref_name) == github.ref_name &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.event.pull_request.merged == true &&
+      github.event.pull_request.base.ref == github.ref_name))
+    name: Install services
+    timeout-minutes: 120
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'ansible-up-preview' && 'preview' || 'production' }}
+    concurrency:
+      group: install-${{ github.ref_name }}
+      cancel-in-progress: false
+    env:
+      BRANCH_NAME: ${{ inputs.BRANCH || github.ref_name }}
+    defaults:
+      run:
+        working-directory: ./tools/deployer
+    steps: *deployment_steps
+  reject-untrusted-install:
+    if: >-
+      ((inputs.BRANCH || github.ref_name) == 'ansible-up' ||
+      (inputs.BRANCH || github.ref_name) == 'ansible-up-preview') &&
+      !(github.ref_type == 'branch' &&
+      (github.ref == 'refs/heads/ansible-up' || github.ref == 'refs/heads/ansible-up-preview') &&
+      (inputs.BRANCH || github.ref_name) == github.ref_name &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.event.pull_request.merged == true &&
+      github.event.pull_request.base.ref == github.ref_name)))
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "Installation requires the ansible-up or ansible-up-preview branch." >&2
+          exit 1
