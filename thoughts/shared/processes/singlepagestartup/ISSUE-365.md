@@ -3,9 +3,9 @@ issue_number: 365
 issue_title: "Завершить разделение Controller и Service на singlepage/startup и проверять структуру из #108"
 repository: singlepagestartup
 created_at: 2026-12-20T13:03:45Z
-last_updated: 2026-12-20T18:32:30Z
+last_updated: 2026-12-20T19:29:02Z
 status: active
-current_phase: implement
+current_phase: complete
 ---
 
 # Process Log: ISSUE-365 - Завершить разделение Controller и Service на singlepage/startup и проверять структуру из #108
@@ -19,9 +19,9 @@ current_phase: implement
 - Create: completed
 - Research: completed
 - Plan: completed
-- Implement: in_progress
-- Current phase: implement
-- Next step: проверить локальные изменения владельцем. Последний подтверждённый статус доски — In Dev.
+- Implement: completed
+- Current phase: complete
+- Next step: ревью владельцем и решение о слиянии в main. [PR #551](https://github.com/singlepagestartup/singlepagestartup/pull/551)
 
 ## Phase Notes
 
@@ -63,7 +63,7 @@ current_phase: implement
 
 - Drizzle и SDK. Все 137 целей repository-generate дали нулевую DDL. 48 Client, 31 Server и 170 списков вариантов сохранили свои публичные контракты. В Chromium проверены проектная опция формы и запрос хука Wallet.
 
-- Перенос downstream и итог. Проверены публичные импорты, перенос собственных методов из плоского файла в Startup и повторная генерация. Успешны проверка в Chromium и 149 тестов MCP. Репозиторные отклонения и результаты их сверки с базой приведены в [итоговом журнале](../../handoffs/singlepagestartup/ISSUE-365-progress.md). Завершающее чтение доски вернуло ограничение частоты запросов GitHub GraphQL.
+- Перенос downstream и итог. Проверены публичные импорты, перенос собственных методов из плоского файла в Startup и повторная генерация. Успешны проверка в Chromium и 149 тестов MCP. Репозиторные отклонения и результаты их сверки с базой приведены в [итоговом журнале](../../handoffs/singlepagestartup/ISSUE-365-progress.md). Перед открытием PR повторены структурная проверка и тесты каталога Admin. Отдельный запуск теста checkout воспроизвёл прежнее расхождение `held`/`released`. Штатная передача PR на ревью подтвердила новый статус `Code Review`. [Описание PR](../../prs/551_description.md) · [Запись в задаче](https://github.com/singlepagestartup/singlepagestartup/issues/365#issuecomment-7893030586)
 
 ## Incident Log
 

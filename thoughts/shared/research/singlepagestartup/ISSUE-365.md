@@ -583,3 +583,15 @@ Research complete: `thoughts/shared/research/singlepagestartup/ISSUE-365.md`
 - Выполнены статический аудит структуры и проверки code placement. Проверки Nx/Jest и HTTP runtime требуют зависимостей, которых нет в выделенном checkout. Python startup catalog test прошёл 2 из 2. Приведены существующее покрытие и условия доказательства совместимости downstream.
 
 Исследование и инвентарь опубликованы в [#365](https://github.com/singlepagestartup/singlepagestartup/issues/365#issuecomment-7891574834). Результаты реализации ведутся в [журнале](../../handoffs/singlepagestartup/ISSUE-365-progress.md).
+
+## Known Pitfalls (from implementation)
+
+### Конфигурация GitHub Project в checkout
+
+- **Phase**: Research, Plan
+- **Occurrences**: 3
+- **Symptom**: штатные команды чтения и смены статуса завершались до обращения к доске.
+- **Root Cause**: в checkout отсутствовала конфигурация GitHub Project.
+- **Fix**: по членству задачи в Project восстановлены четыре параметра маршрутизации. Затем штатный helper подтвердил статус и переходы по доске.
+- **Preventive Action**: при повторении ошибки проверить локальные параметры проекта и перечитать статус через helper до смены этапа.
+- **References**: [журнал инцидента](../../processes/singlepagestartup/ISSUE-365.md#incident-1--отсутствует-конфигурация-github-project-в-checkout).

@@ -3,12 +3,13 @@ issue_number: 365
 issue_title: "Наследование Singlepage/Startup у моделей и связей SPS"
 start_date: 2026-12-20T17:54:05Z
 plan_file: thoughts/shared/plans/singlepagestartup/ISSUE-365.md
-status: in_progress
+status: complete
+completed_date: 2026-12-20
 ---
 
 # Ход реализации #365
 
-[Согласованный план](https://github.com/singlepagestartup/singlepagestartup/issues/365#issuecomment-7891590717). Последний подтверждённый статус доски — `In Dev`. Работа ведётся в выделенном checkout на базе `bd72383cf3`.
+[Согласованный план](https://github.com/singlepagestartup/singlepagestartup/issues/365#issuecomment-7891590717). Все пять этапов переданы на ревью в main. На доске подтверждён статус `Code Review`. [PR #551](https://github.com/singlepagestartup/singlepagestartup/pull/551) · [Запись в задаче](https://github.com/singlepagestartup/singlepagestartup/issues/365#issuecomment-7893030586)
 
 ## Phase Progress
 
@@ -54,8 +55,10 @@ HTTP через настоящий bootstrap CRM Step и Knowledge Chunk/Source 
 
 ## Summary
 
-Изменения локальны. Код реализован агентами GPT‑6.2 Sol (xhigh). Принимающий агент отдельно проверил diff, исполнение в Chromium, работу с БД и сохранность файлов. Общий набор API дал 18 успешных тестов и 6 пропусков. Один тест checkout ожидает released, а получает held. На исходных Git-объектах bd72383cf3 на той же БД получен тот же результат.
+Код реализован агентами GPT‑6.2 Sol (xhigh). Принимающий агент отдельно проверил diff, исполнение в Chromium, работу с БД и сохранность файлов. Общий набор API дал 18 успешных тестов и 6 пропусков. После принудительной ошибки наблюдателя тест checkout ожидает `released`, а получает `held`. На исходной ревизии `bd72383cf3` и при отдельном запуске этого теста в ветке PR получен тот же результат. Отдельной открытой задачи об этом сбое при подготовке PR не найдено. [Тест из PR #415](https://github.com/singlepagestartup/singlepagestartup/blob/d8e79e68fe72141f7b4da4d56b1b567ba8898163/apps/api/specs/integration/commerce-checkout.integration.spec.ts#L414-L445)
 
 В проверке зависимостей остаются пять импортов, уже существовавших в Billing Transaction и RBAC Execution. Аудит имён SDK по всему репозиторию показывает 4568 замечаний при 4580 на базовой ревизии. В затронутых исходниках проверка имён прошла. В Studio общий тест ожидает 61 модель при 67 в базовом дереве. В выборочной компиляции backend сохранилась прежняя диагностика ES2022 для Array.findLast в RBAC Training. Компиляция плагина, затронутых схем и публичных типов вариантов прошла.
 
-Исследование и план опубликованы в #365. При входе в разработку штатный helper подтвердил In Dev. При заключительном чтении GitHub сообщил об исчерпании лимита GraphQL. Следующая передача на Code Review относится к этапу PR. [Журнал процесса](../../processes/singlepagestartup/ISSUE-365.md)
+Перед передачей PR сборка Telegram прошла. Полный `host:next:build` остановлен после 20 минут компиляции Webpack из-за нагрузки на память рабочей машины (около 25 ГиБ swap при 18 ГиБ RAM). Результат полной сборки Host остаётся непроверенным.
+
+Исследование начиналось на локальной ревизии `bd72383cf3`. Ветка PR основана на опубликованной main (`d8e79e68fe`), чтобы пять документов из отдельной работы по #240 остались за рамками PR. Исследование, план и ссылка на ревью опубликованы в #365. [Журнал процесса](../../processes/singlepagestartup/ISSUE-365.md)
