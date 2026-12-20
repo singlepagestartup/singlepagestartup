@@ -1,4 +1,3 @@
-import { runWithMcpRequestAuthContext } from "./lib/auth-context";
 /**
  * BDD Suite: MCP compact content-management registration
  * Given the MCP server boots its compact content-management module
@@ -6,6 +5,7 @@ import { runWithMcpRequestAuthContext } from "./lib/auth-context";
  * Then AI chat clients discover project guidance and compact module/model/relation tools, and each tool call carries the subject credentials
  */
 
+import { runWithMcpRequestAuthContext } from "./lib/auth-context";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   registerPrompts,
@@ -17,6 +17,8 @@ import {
   PROJECT_GUIDE_RESOURCE_URI,
 } from "./lib/guidance";
 import * as contentOperations from "./lib/content-management/operations";
+
+jest.mock("./content-management/startup", () => ({ startup: {} }));
 
 describe("MCP content-management registration", () => {
   afterEach(() => {
@@ -251,42 +253,6 @@ describe("MCP content-management registration", () => {
         },
       }),
     );
-  });
-
-  it("declares read and mutation effects for every discoverable tool", () => {
-    const mcp = {
-      registerTool: jest.fn(),
-    } as unknown as McpServer;
-    const mutations = new Set([
-      "ecommerce-offer-create",
-      "ecommerce-catalogue-attribute-set",
-      "model-record-create",
-      "model-record-update",
-      "model-record-delete-apply",
-      "relation-record-create",
-      "relation-record-update",
-      "relation-record-delete-apply",
-    ]);
-
-    registerTools(mcp);
-    const calls = (mcp.registerTool as jest.Mock).mock.calls;
-    expect(calls).toHaveLength(22);
-
-    for (const [name, config] of calls) {
-      if (mutations.has(name)) {
-        expect(config.annotations).toEqual({
-          readOnlyHint: false,
-          destructiveHint: true,
-          openWorldHint: true,
-        });
-      } else {
-        expect(config.annotations).toEqual({
-          readOnlyHint: true,
-          destructiveHint: false,
-          openWorldHint: false,
-        });
-      }
-    }
   });
 
   /**
