@@ -8,17 +8,18 @@ You determine what the next action is for a given issue and run the appropriate 
 
 ## Repository / Project Preflight
 
-Before listing Project items, reading issue status, or resolving progress files, follow `.agents/contracts/engineering/repository-context.md`.
+Before listing Project items, reading issue status, or resolving progress files, follow the [repository context contract](../../../contracts/engineering/repository-context.md#artifact-namespace).
 
 Use:
 
 ```bash
-source .claude/helpers/load_config.sh
+source .claude/helpers/load_config.sh || exit 1
 REPO_NAME="$TARGET_REPO_NAME"
 REPO_FULL_NAME="$TARGET_REPO_FULL_NAME"
+THOUGHTS_LAYER="$(bun --no-env-file tools/agents/thoughts/index.ts layer --repo "$TARGET_REPO_FULL_NAME")" || exit 1
 ```
 
-Project lists must be filtered to `TARGET_REPO_URL` when selecting issues automatically.
+Project lists must be filtered to `TARGET_REPO_URL` when selecting issues automatically. The local progress file belongs to the resolved layer.
 
 ## Process
 
@@ -41,8 +42,7 @@ Project lists must be filtered to `TARGET_REPO_URL` when selecting issues automa
 3. **Check local progress file** (if exists):
 
    ```bash
-   REPO_NAME=$(.claude/helpers/get_repo_name.sh)
-   PROGRESS_FILE="thoughts/shared/handoffs/$REPO_NAME/ISSUE-${ISSUE_NUMBER}-progress.md"
+   PROGRESS_FILE="$(bun --no-env-file tools/agents/thoughts/index.ts path handoffs "ISSUE-${ISSUE_NUMBER}-progress.md" --repo "$TARGET_REPO_FULL_NAME")" || exit 1
    ```
 
    Read the `status` field from YAML frontmatter if file exists.
@@ -50,7 +50,7 @@ Project lists must be filtered to `TARGET_REPO_URL` when selecting issues automa
 4. **Print a summary before dispatching**:
 
    ```
-   Issue #NUMBER: [title from gh issue view]
+   Issue #NUMBER: [title from gh issue view --repo "$REPO_FULL_NAME"]
    Current status: [CURRENT_STATUS]
    Action: [what will be run]
    ```
@@ -89,7 +89,7 @@ Issue #NUMBER is in "Research in Review" status.
 
 Action required: Review the research findings and advance the issue to "Ready for Plan" in GitHub Project.
 
-Research document: [path from issue comment if available]
+Research document: [research path in the active layer, if available]
 
 Once the issue is moved to "Ready for Plan", run: /core/next NUMBER (or /core/20-plan NUMBER)
 ```
@@ -101,7 +101,7 @@ Issue #NUMBER is in "Plan in Review" status.
 
 Action required: Review the implementation plan and advance the issue to "Ready for Dev" in GitHub Project.
 
-Plan document: [path from issue comment if available]
+Plan document: [plan path in the active layer, if available]
 
 Once the issue is moved to "Ready for Dev", run: /core/next NUMBER (or /core/30-implement NUMBER)
 ```
@@ -134,9 +134,8 @@ Once ready, update the issue status in GitHub Project to "Research Needed".
 Issue #NUMBER is complete (status: Done).
 
 Post-merge cleanup (if not done yet):
-  rm thoughts/shared/handoffs/REPO_NAME/ISSUE-{NUMBER}-progress.md
-  Follow .agents/workflows/engineering/utilities/commit.md to commit only that
-  removal with an explained downstream-impact decision.
+  Resolve the active progress file as in step 3. If it exists, follow
+  the Post-Merge Cleanup section of core/30-implement.md.
 ```
 
 ## Exit

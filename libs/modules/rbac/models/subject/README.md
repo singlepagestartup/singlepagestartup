@@ -1204,7 +1204,7 @@ the final-code trial has eleven complete pairs, with 80.52% lower Credits in
 compact. All twelve compact tasks passed; the full visual task was stopped by
 the $5 budget reservation guard. Complete that pair before enabling compact.
 The trial and activation decision are in
-[the experiment report](../../../../../thoughts/shared/research/singlepagestartup/2026-10-14-ai-chat-context-experiment.md).
+[the experiment report](../../../../../thoughts/shared/research/singlepage/2026-10-14-ai-chat-context-experiment.md).
 
 In `compact`, the last three completed user/assistant exchanges and the current
 request retain their exact text. Older history is summarized when unsummarized

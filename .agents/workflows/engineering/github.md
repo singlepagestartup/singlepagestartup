@@ -199,10 +199,12 @@ gh project item-list "$GITHUB_PROJECT_NUMBER" --owner "$GITHUB_PROJECT_CLI_OWNER
 Or via labels:
 
 ```bash
-gh issue list --label "status:research-needed" --json number,title,labels,url
+gh issue list --repo "$TARGET_REPO_FULL_NAME" --label "status:research-needed" --json number,title,labels,url
 ```
 
 ## Action-Specific Instructions
+
+For operations that use local documents, run the combined GitHub preflight in the [artifact namespace contract](../../contracts/engineering/repository-context.md#artifact-namespace).
 
 ### 1. Creating Issues from Thoughts
 
@@ -210,8 +212,8 @@ gh issue list --label "status:research-needed" --json number,title,labels,url
 
 1. **Locate and read the thoughts document:**
 
-   - If given a path, read the document directly
-   - If given a topic/keyword, search `thoughts/` using Grep
+   - If given a shared artifact path, verify it belongs to the active layer before reading it as the issue source
+   - If given a topic/keyword, search the active layer of the relevant `thoughts/shared` categories using `rg`
    - Create a TodoWrite list: Read document → Analyze → Draft issue → Get user input → Create issue
 
 2. **Analyze the document content:**
@@ -242,7 +244,7 @@ gh issue list --label "status:research-needed" --json number,title,labels,url
    [Any specific technical approach or steps outlined]
 
    ## References
-   - Source: `thoughts/[path/to/document.md]`
+   - Source: `thoughts/shared/<category>/THOUGHTS_LAYER/<document>.md`
    - Related code: [any file:line references]
 
    ---
@@ -311,7 +313,7 @@ When the user wants to add a comment to an issue:
    Files updated:
 
    - `apps/api/src/webhooks/handler.ts`
-   - `thoughts/shared/rate_limit_analysis.md`
+   - `thoughts/shared/research/THOUGHTS_LAYER/rate_limit_analysis.md`
    ```
 
 4. **Add the comment:**
@@ -334,7 +336,7 @@ gh project item-list "$GITHUB_PROJECT_NUMBER" --owner "$GITHUB_PROJECT_CLI_OWNER
   jq --arg repo "$TARGET_REPO_URL" '[.items[] | select((.repository // "") == $repo) | select(.status == "Research Needed")]'
 
 # Via labels (if using label-based status)
-gh issue list --label "status:research-needed" --json number,title,url,labels
+gh issue list --repo "$TARGET_REPO_FULL_NAME" --label "status:research-needed" --json number,title,url,labels
 ```
 
 ### 4. Updating Issue Status
@@ -352,12 +354,13 @@ Consider adding a comment explaining the status change.
 To save an issue for reference as readable Markdown:
 
 ```bash
-source .claude/helpers/load_config.sh
+source .claude/helpers/load_config.sh || exit 1
 REPO_NAME="$TARGET_REPO_NAME"
 REPO_FULL_NAME="$TARGET_REPO_FULL_NAME"
+TICKET_FILE="$(bun --no-env-file tools/agents/thoughts/index.ts path tickets "ISSUE-${ISSUE_NUMBER}.md" --repo "$TARGET_REPO_FULL_NAME")" || exit 1
 ```
 
-Then fetch the issue data and format it as Markdown before saving to `thoughts/shared/tickets/$REPO_NAME/ISSUE-NUM.md`. The Markdown format must include:
+Fetch the issue using `gh issue view "$ISSUE_NUMBER" --repo "$REPO_FULL_NAME"` and format its data as Markdown before saving to `TICKET_FILE` (the resolved layer of `thoughts/shared/tickets/`). The Markdown format must include:
 
 - Header: `# Issue #XXX: [title]`
 - Metadata: URL, status (from labels), created date

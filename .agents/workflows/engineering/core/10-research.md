@@ -8,17 +8,18 @@ You research the codebase to understand the issue context and document findings.
 
 ## Repository / Project Preflight
 
-Before any status gate, GitHub issue command, or `thoughts/shared/...` path resolution, follow `.agents/contracts/engineering/repository-context.md`.
+Follow the [repository context contract](../../../contracts/engineering/repository-context.md#artifact-namespace).
 
 Use:
 
 ```bash
-source .claude/helpers/load_config.sh
+source .claude/helpers/load_config.sh || exit 1
 REPO_NAME="$TARGET_REPO_NAME"
 REPO_FULL_NAME="$TARGET_REPO_FULL_NAME"
+THOUGHTS_LAYER="$(bun --no-env-file tools/agents/thoughts/index.ts layer --repo "$TARGET_REPO_FULL_NAME")" || exit 1
 ```
 
-Do not use bare `gh repo view` to derive `REPO_NAME`, and do not run raw `gh issue ...` commands without `--repo "$REPO_FULL_NAME"` unless a shared helper is being used.
+Use `path` for artifact I/O, substituting `THOUGHTS_LAYER` in examples.
 
 ## Knowledge Preflight
 
@@ -44,16 +45,15 @@ fi
 
 1. **Resolve issue and read ticket file**:
 
-   - Use `REPO_NAME="$TARGET_REPO_NAME"` from `.claude/helpers/load_config.sh` (or run `.claude/helpers/get_repo_name.sh`) to get REPO_NAME
-   - Check for process file at `thoughts/shared/processes/REPO_NAME/ISSUE-{NUMBER}.md`
+   - Check for process file at `thoughts/shared/processes/THOUGHTS_LAYER/ISSUE-{NUMBER}.md`
    - If it exists, read it completely before starting research
    - If it does not exist, create it using `.agents/contracts/engineering/process-artifact.md`
-   - Check if ticket file exists at `thoughts/shared/tickets/REPO_NAME/ISSUE-{NUMBER}.md`
+   - Check if ticket file exists at `thoughts/shared/tickets/THOUGHTS_LAYER/ISSUE-{NUMBER}.md`
    - If no ticket file exists, fetch and format issue from GitHub:
      ```bash
      gh issue view ISSUE_NUMBER --repo "$REPO_FULL_NAME" --json title,body,comments,labels,url,createdAt
      ```
-     Save as readable Markdown to `thoughts/shared/tickets/REPO_NAME/ISSUE-{NUMBER}.md` with:
+     Save as readable Markdown to `thoughts/shared/tickets/THOUGHTS_LAYER/ISSUE-{NUMBER}.md` with:
      - Header: `# Issue #XXX: [title]`
      - Metadata: URL, status, created date
      - Sections: Problem to solve, Key details, Implementation notes (if applicable), References, Comments
@@ -134,7 +134,7 @@ fi
      git log -1 --format="%H"   # commit hash
      git branch --show-current  # branch name
      ```
-   - Save to `thoughts/shared/research/REPO_NAME/ISSUE-{NUMBER}.md`
+   - Save to `thoughts/shared/research/THOUGHTS_LAYER/ISSUE-{NUMBER}.md`
    - Use existing research structure with YAML frontmatter:
 
    ```markdown
@@ -194,19 +194,19 @@ fi
 
    ## Related Research
 
-   [Links to other research documents in thoughts/shared/research/]
+   [Links to other research documents, with their actual paths]
 
    ## Open Questions
 
    [Any areas that need further investigation]
    ```
 
-8. **Add GitHub issue comment with research summary**:
+8. **Add GitHub issue comment with research summary and the resolved research path**:
 
    ```bash
    COMMENT_FILE="$(mktemp)"
    cat > "$COMMENT_FILE" <<'EOF'
-   Research complete: `thoughts/shared/research/REPO_NAME/ISSUE-{NUMBER}.md`
+   Research complete: `thoughts/shared/research/THOUGHTS_LAYER/ISSUE-{NUMBER}.md`
 
    Key findings:
    - [Major finding 1]
@@ -230,8 +230,8 @@ fi
 
 ## Exit
 
-- [ ] Research documented at `thoughts/shared/research/REPO_NAME/ISSUE-{NUMBER}.md`
-- [ ] Process file updated at `thoughts/shared/processes/REPO_NAME/ISSUE-{NUMBER}.md`
+- [ ] Research documented at `thoughts/shared/research/THOUGHTS_LAYER/ISSUE-{NUMBER}.md`
+- [ ] Process file updated at `thoughts/shared/processes/THOUGHTS_LAYER/ISSUE-{NUMBER}.md`
 - [ ] Issue commented with research summary and document link
 - [ ] Status updated to "Research in Review" in GitHub Project
 
@@ -242,7 +242,7 @@ fi
 
 Research topic: [research topic description]
 
-Created at: thoughts/shared/research/REPO_NAME/ISSUE-NUM.md
+Created at: thoughts/shared/research/THOUGHTS_LAYER/ISSUE-NUM.md
 Attached to the GitHub issue as a comment
 Issue moved to "Research in Review" status
 

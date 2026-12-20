@@ -45,6 +45,17 @@ For a review-only request, report findings and leave the files unchanged.
    contents before reporting a commit. Verify the remote revision before
    reporting a push.
 
+### Engineering documents
+
+For changes under `thoughts/shared/`, verify the [active layer](../../contracts/engineering/repository-context.md#artifact-namespace).
+Run `npm run check:thoughts` for the working archive, `npm run check:thoughts -- --staged`
+for a proposed commit and `npm run check:thoughts -- --base "$BASE_SHA"` for
+committed changes against the PR base. Distinguish existing archive problems
+from paths introduced in this revision. For upstream updates check the
+[pre-sync versions](../../contracts/engineering/downstream-migrations.md#engineering-documents-in-thoughtsshared)
+when a child has changed inherited records. A successful rename alone cannot
+establish who wrote the document.
+
 ### SPS checks for every affected module
 
 - Check the [migration baseline](../../contracts/engineering/backend-code-style.md#migration-baseline)

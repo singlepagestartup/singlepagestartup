@@ -8,17 +8,18 @@ You create a detailed implementation plan for a researched issue, or update an e
 
 ## Repository / Project Preflight
 
-Before any status gate, GitHub issue command, or `thoughts/shared/...` path resolution, follow `.agents/contracts/engineering/repository-context.md`.
+Follow the [repository context contract](../../../contracts/engineering/repository-context.md#artifact-namespace).
 
 Use:
 
 ```bash
-source .claude/helpers/load_config.sh
+source .claude/helpers/load_config.sh || exit 1
 REPO_NAME="$TARGET_REPO_NAME"
 REPO_FULL_NAME="$TARGET_REPO_FULL_NAME"
+THOUGHTS_LAYER="$(bun --no-env-file tools/agents/thoughts/index.ts layer --repo "$TARGET_REPO_FULL_NAME")" || exit 1
 ```
 
-Do not use bare `gh repo view` to derive `REPO_NAME`, and do not run raw `gh issue ...` commands without `--repo "$REPO_FULL_NAME"` unless a shared helper is being used.
+Use `path` for artifact I/O, substituting `THOUGHTS_LAYER` in examples.
 
 ## Knowledge Preflight
 
@@ -56,12 +57,11 @@ fi
 
 2. **Read existing ticket and research files**:
 
-   - Use `REPO_NAME="$TARGET_REPO_NAME"` from `.claude/helpers/load_config.sh` (or run `.claude/helpers/get_repo_name.sh`) to get REPO_NAME
-   - Check for process file at `thoughts/shared/processes/REPO_NAME/ISSUE-{NUMBER}.md`
+   - Check for process file at `thoughts/shared/processes/THOUGHTS_LAYER/ISSUE-{NUMBER}.md`
    - If it exists, read it completely before planning
    - If it does not exist, create it using `.agents/contracts/engineering/process-artifact.md`
-   - Read `thoughts/shared/tickets/REPO_NAME/ISSUE-{NUMBER}.md` completely
-   - Find research document from issue comments or `thoughts/shared/research/REPO_NAME/`
+   - Read `thoughts/shared/tickets/THOUGHTS_LAYER/ISSUE-{NUMBER}.md` completely
+   - Find the research document from issue comments or under `thoughts/shared/research/THOUGHTS_LAYER/`. Use a linked document as the issue research only if it belongs to the active layer and matches the issue.
    - Read research document completely if it exists
    - Read any linked documents from issue comments or description
    - **IMPORTANT**: Use Read tool WITHOUT limit/offset parameters to read entire files
@@ -76,8 +76,10 @@ fi
 3. **Check whether a plan already exists**:
 
    ```bash
-   REPO_NAME=$(.claude/helpers/get_repo_name.sh)
-   find "thoughts/shared/plans/$REPO_NAME" -name "*ISSUE-${ISSUE_NUMBER}*.md" -type f | sort -r | head -1
+   PLANS_DIR="$(bun --no-env-file tools/agents/thoughts/index.ts path plans --repo "$TARGET_REPO_FULL_NAME")" || exit 1
+   if [ -d "$PLANS_DIR" ]; then
+     find "$PLANS_DIR" -type f \( -name "*ISSUE-${ISSUE_NUMBER}.md" -o -name "*ISSUE-${ISSUE_NUMBER}-*.md" \) | sort -r | head -1
+   fi
    ```
 
    **If no plan exists** → proceed to step 4 (create new plan).
@@ -119,7 +121,7 @@ fi
    Does this phasing make sense?
    ```
 
-   e. **Write the full plan only after explicit approval** to `thoughts/shared/plans/REPO_NAME/ISSUE-{NUMBER}.md`:
+   e. **Write the full plan only after explicit approval** to `thoughts/shared/plans/THOUGHTS_LAYER/ISSUE-{NUMBER}.md`:
 
    - Require an explicit confirmation response (for example: "yes", "approved", "looks good") after step 4d.
    - If confirmation is not explicit, pause and clarify before writing.
@@ -227,8 +229,8 @@ fi
 
    ## References
 
-   - Original ticket: `thoughts/shared/tickets/REPO_NAME/ISSUE-{NUMBER}.md`
-   - Related research: `thoughts/shared/research/REPO_NAME/[relevant].md`
+   - Original ticket: `thoughts/shared/tickets/THOUGHTS_LAYER/ISSUE-{NUMBER}.md`
+   - Related research: `thoughts/shared/research/THOUGHTS_LAYER/[relevant].md`
    ```
 
    Skip to step 6 after saving.
@@ -297,12 +299,12 @@ based on GitHub discussion`, summarize the changes, and include validated
    rm -f "$COMMENT_FILE"
    ```
 
-6. **Attach plan to GitHub issue** (always — whether newly created or updated):
+6. **Attach plan to GitHub issue** (always, whether newly created or updated). Use the actual path of the saved plan:
 
    ```bash
    COMMENT_FILE="$(mktemp)"
    cat > "$COMMENT_FILE" <<'EOF'
-   Implementation plan: `thoughts/shared/plans/REPO_NAME/PLAN_FILENAME.md`
+   Implementation plan: `thoughts/shared/plans/THOUGHTS_LAYER/PLAN_FILENAME.md`
 
    [Brief summary of approach and phases]
    EOF
@@ -328,8 +330,8 @@ based on GitHub discussion`, summarize the changes, and include validated
 
 ## Exit
 
-- [ ] Implementation plan created or updated at `thoughts/shared/plans/REPO_NAME/ISSUE-{NUMBER}.md`
-- [ ] Process file updated at `thoughts/shared/processes/REPO_NAME/ISSUE-{NUMBER}.md`
+- [ ] Implementation plan created or updated at `thoughts/shared/plans/THOUGHTS_LAYER/ISSUE-{NUMBER}.md`
+- [ ] Process file updated at `thoughts/shared/processes/THOUGHTS_LAYER/ISSUE-{NUMBER}.md`
 - [ ] Sync marker updated in plan file (if plan was updated)
 - [ ] Plan referenced in GitHub issue comment
 - [ ] If existing plan was updated: commit created and reply posted in GitHub
@@ -374,7 +376,7 @@ Approach: [selected approach description]
 
 The plan has been:
 
-Created at thoughts/shared/plans/REPO_NAME/ISSUE-NUM.md
+Created at thoughts/shared/plans/THOUGHTS_LAYER/ISSUE-NUM.md
 Attached to the GitHub issue as a comment
 Issue moved to "Plan in Review" status
 

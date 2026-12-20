@@ -20,7 +20,7 @@ apps/api/specs/scenario/
 
 ## Why this structure
 
-GitHub Project workflow and `thoughts/shared/{research,plans}/...` are namespaced by project/repository context. Scenario tests must follow the same separation so issue-level suites do not mix across product lines.
+Engineering artifacts use the [active Studio layer](../../../../.agents/contracts/engineering/repository-context.md#artifact-namespace) in `thoughts/shared/{research,plans}/<layer>/`. Scenario suites keep their existing project folder convention (`singlepagestartup` or `startup`) so issue-level tests do not mix across product lines.
 
 ## Cache behavior in scenarios
 

@@ -10,14 +10,16 @@ It applies to every workflow phase (`core/00-create` through `core/30-implement`
 
 ## Lookup Order
 
+Resolve the active layer for local artifacts using the [artifact namespace](repository-context.md#artifact-namespace).
+
 Before any broad codebase search (repo-wide grep, exploratory sub-agent sweeps, reading many files "to get oriented"), check these sources in order. Stop as soon as the question is answered; verify instead of re-deriving.
 
-1. **Process log** — `thoughts/shared/processes/<repo>/ISSUE-N.md`
+1. **Process log** — `thoughts/shared/processes/<layer>/ISSUE-N.md`
    Incidents, root causes, fixes, and reusable learnings for this issue. Never re-debug a problem that is already recorded here.
-2. **Ticket** — `thoughts/shared/tickets/<repo>/ISSUE-N.md` plus GitHub issue comments
+2. **Ticket** — `thoughts/shared/tickets/<layer>/ISSUE-N.md` plus GitHub issue comments
    The requirements and any clarifications already given by the operator.
-3. **Existing research and plans** — `thoughts/shared/research/<repo>/` and `thoughts/shared/plans/<repo>/`
-   For this issue and for related issues (search by component/topic via `thoughts-locator` or filename). These contain verified `file:line` references — start from them.
+3. **Existing research and plans** — `thoughts/shared/research/<layer>/` and `thoughts/shared/plans/<layer>/`
+   For this issue and for related issues (search by component/topic via `thoughts-locator` or filename within the active layer). These contain verified `file:line` references — start from them.
 4. **Documentation order** — root `README.md` → `libs/modules/<module>/README.md` → `libs/modules/<module>/models/<model|relation>/README.md`
    The canonical way to establish a module's structure and conventions before
    targeted code inspection.
@@ -37,7 +39,7 @@ Recorded knowledge can be stale. The rule is **reuse, then verify the load-beari
 Every lookup that required real effort must make the next lookup cheaper:
 
 - Answered a question by searching the codebase? Record the answer (with `file:line`) in the artifact of the current phase — research doc, plan, or process log — whichever the next phase will read.
-- Hit a wrong assumption, tooling failure, or dead end? Record it as an incident in the process log per `.agents/contracts/engineering/process-artifact-contract.md`.
+- Hit a wrong assumption, tooling failure, or dead end? Record it as an incident in the process log per `.agents/contracts/engineering/process-artifact.md`.
 - Discovered something reusable beyond this issue (a helper quirk, a framework rule, a workflow gap)? Promote it to `## Reusable Learnings` in the process log; if it is framework-level, propose a change to the shared `.claude` / `.codex` / `AGENTS.md` files via `utilities/post_commit_retro.md`.
 
 ## Anti-Patterns

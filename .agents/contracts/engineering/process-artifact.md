@@ -17,15 +17,15 @@ Instead, it is the durable operational memory for how the work actually unfolded
 
 ## Path
 
-Use:
+Resolve `THOUGHTS_LAYER` using the [artifact namespace](repository-context.md#artifact-namespace). Use:
 
-`thoughts/shared/processes/REPO_NAME/ISSUE-{NUMBER}.md`
+`thoughts/shared/processes/THOUGHTS_LAYER/ISSUE-{NUMBER}.md`
 
 Before the GitHub issue number exists during `core/00-create`, a temporary file may be created as:
 
-`thoughts/shared/processes/REPO_NAME/ISSUE-{TEMP_IDENTIFIER}.md`
+`thoughts/shared/processes/THOUGHTS_LAYER/ISSUE-{TEMP_IDENTIFIER}.md`
 
-Rename it to `ISSUE-{NUMBER}.md` once the issue number is known.
+Rename it within the same layer to `ISSUE-{NUMBER}.md` once the issue number is known. The `repository` metadata field retains the short GitHub repository name.
 
 ## Required Structure
 
@@ -112,7 +112,7 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
    - update its phase status;
    - append a short phase summary before exit;
    - record substantive incidents discovered in that phase.
-5. `core/30-implement` still maintains the operational progress file in `thoughts/shared/handoffs/...`; implementation incidents must also be mirrored into the persistent process file.
+5. `core/30-implement` still maintains the operational progress file in `thoughts/shared/handoffs/THOUGHTS_LAYER/...`; implementation incidents must also be mirrored into the persistent process file.
 
 ## Promotion Guidance
 

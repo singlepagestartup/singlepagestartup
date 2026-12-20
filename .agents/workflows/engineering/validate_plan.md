@@ -11,6 +11,8 @@ Use this command to run one of two validation modes:
 
 If mode is not specified, default to **Pre-Implementation Audit**.
 
+Resolve the plan directory in the [active artifact layer](../../contracts/engineering/repository-context.md#artifact-namespace) before opening documents. An explicit plan path must belong to that layer for validation.
+
 ## Modes
 
 ### Mode A: Pre-Implementation Audit (blocking gate)
@@ -19,9 +21,9 @@ Goal: prove that ticket, research, and plan are consistent and executable.
 
 #### Required Inputs
 
-- Ticket: `thoughts/shared/tickets/REPO_NAME/ISSUE-{NUMBER}.md`
-- Research: `thoughts/shared/research/REPO_NAME/ISSUE-{NUMBER}.md` (or latest linked research)
-- Plan: `thoughts/shared/plans/REPO_NAME/*ISSUE-{NUMBER}*.md`
+- Ticket: `thoughts/shared/tickets/THOUGHTS_LAYER/ISSUE-{NUMBER}.md`
+- Research: `thoughts/shared/research/THOUGHTS_LAYER/ISSUE-{NUMBER}.md` (or latest linked research for this issue in the active layer)
+- Plan: `thoughts/shared/plans/THOUGHTS_LAYER/*ISSUE-{NUMBER}*.md`
 
 #### Audit Checks (all mandatory)
 
@@ -131,8 +133,8 @@ Goal: verify implementation matches approved plan and success criteria.
 
 ## Process
 
-1. Resolve issue number and repository namespace.
-2. Locate ticket/research/plan artifacts.
+1. Resolve the issue number and active artifact layer.
+2. Locate ticket, research and plan artifacts for that issue within the resolved layer.
 3. Run selected mode checks.
 4. Emit structured report with explicit PASS/FAIL.
 5. If FAIL in pre-implementation audit, stop and request clarification/update.

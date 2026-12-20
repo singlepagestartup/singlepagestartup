@@ -7,7 +7,7 @@ set -euo pipefail
 ISSUE_NUMBER=${1:-}
 ISSUE_URL=${2:-}
 
-if [ -z "$ISSUE_NUMBER" ]; then
+if ! [[ "$ISSUE_NUMBER" =~ ^[0-9]+$ ]]; then
   echo "Error: Issue number required" >&2
   echo "Usage: ./add_issue_to_project.sh <ISSUE_NUMBER> [ISSUE_URL]" >&2
   exit 1
@@ -25,17 +25,15 @@ REPO_FULL_NAME="$TARGET_REPO_FULL_NAME"
 REPO_OWNER="$TARGET_REPO_OWNER"
 REPO_NAME="$TARGET_REPO_NAME"
 
-if [ -z "$ISSUE_URL" ]; then
-  ISSUE_URL="https://github.com/$REPO_FULL_NAME/issues/$ISSUE_NUMBER"
+EXPECTED_URL="https://github.com/$REPO_FULL_NAME/issues/$ISSUE_NUMBER"
+if [ -n "$ISSUE_URL" ] && [ "${ISSUE_URL%/}" != "$EXPECTED_URL" ]; then
+  echo "Error: Expected issue URL '$EXPECTED_URL' for this Project operation." >&2
+  exit 1
 fi
+ISSUE_URL="$EXPECTED_URL"
 
-case "$ISSUE_URL" in
-  "https://github.com/$REPO_FULL_NAME/issues/"*) ;;
-  *)
-    echo "Error: Issue URL '$ISSUE_URL' does not belong to target repository '$REPO_FULL_NAME'." >&2
-    exit 1
-    ;;
-esac
+source "$SCRIPT_DIR/validate_project_context.sh"
+validate_project_artifact_context "$ISSUE_NUMBER"
 
 ITEM_ADD_ERROR_FILE="$(mktemp)"
 if gh_retry project item-add "$GITHUB_PROJECT_NUMBER" --owner "$GITHUB_PROJECT_CLI_OWNER" --url "$ISSUE_URL" >/dev/null 2>"$ITEM_ADD_ERROR_FILE"; then

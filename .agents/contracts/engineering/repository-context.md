@@ -35,22 +35,52 @@ The helper resolves repository context in this order:
 4. Ambient `GH_REPO`.
 5. `gh repo view` only as a last-resort fallback.
 
-`TARGET_REPO` is an optional but explicit override in `owner/name` form. It identifies the GitHub repository whose issues, comments, Project items, and local `thoughts/shared/<repo>/...` artifacts belong to the current workflow.
+`TARGET_REPO` is an optional override in `owner/name` form for GitHub issues, comments, PRs and Project items. Keep the actual repository name in document metadata and GitHub requests. For operations that also use a local document, [check its owner](#artifact-namespace) first.
 
 This exists because template-based and fork-based projects often have an `upstream` remote or GitHub CLI default repository that differs from the workspace `origin`. Without a correct target repository, commands can:
 
 - read a same-numbered issue from another repository;
 - update a Project item belonging to the wrong repo or wrong Project;
 - post comments to the wrong GitHub issue;
-- write tickets, research, plans, handoffs, or process logs under the wrong `thoughts/shared/<repo>/` namespace.
+- publish the contents of another project's local document.
 
 If `remote.origin.url` reliably points at the intended GitHub repository, `TARGET_REPO` can remain empty. Set `TARGET_REPO` when the checkout has ambiguous remotes, a misleading GitHub CLI default, or no normal `origin`.
 
 ## Artifact Namespace
 
-All `thoughts/shared/*/REPO_NAME/...` paths must use `TARGET_REPO_NAME` from the helper. Do not derive `REPO_NAME` with bare `gh repo view --json name -q '.name'`.
+Use `thoughts/shared/<category>/<layer>/<relative-path>` for `tickets`,
+`research`, `plans`, `processes`, `handoffs`, `retrospectives` and `prs`.
+Keep nested files and evidence in the same layer as their document. The shared
+template stays at `thoughts/shared/pr_description.md`.
 
-Never hard-code a project-specific artifact namespace such as `doctorgpt` or `singlepagestartup` in shared workflow instructions.
+Use the [Studio repository rule](../inheritance.md#layer-resolution) in automatic
+mode. The framework writes `singlepage`. Each downstream repository writes
+`startup`. Issue and PR numbers identify independent records in each repository.
+When the active record is missing, start with the applicable template or fetch
+the record from the selected repository. Never fall back to another layer,
+an old folder, or a merged `default` view. Read a different layer only as
+explicitly identified historical context.
+
+Run the path command from the project root. Local use requires no GitHub login.
+
+```bash
+bun --no-env-file tools/agents/thoughts/index.ts path prs 259_description.md
+```
+
+For an operation that also uses GitHub, load the configuration in the same
+shell and check the full target, including the owner, before using any document.
+Stop on a nonzero exit. Never substitute a short repository name for the layer.
+
+```bash
+source .claude/helpers/load_config.sh || exit 1
+THOUGHTS_LAYER=$(bun --no-env-file tools/agents/thoughts/index.ts layer --repo "$TARGET_REPO_FULL_NAME") || exit 1
+PLAN_FILE=$(bun --no-env-file tools/agents/thoughts/index.ts path plans "ISSUE-$ISSUE_NUMBER.md" --repo "$TARGET_REPO_FULL_NAME") || exit 1
+```
+
+Use the selected path throughout the operation, including cleanup and
+`--body-file`. If a recognized `origin` disagrees with the target, inspect
+the remote and configured repository before continuing. For older archives,
+follow [the upgrade instructions](downstream-migrations.md#engineering-documents-in-thoughtsshared).
 
 ## GitHub Issue Operations
 

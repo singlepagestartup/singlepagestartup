@@ -44,6 +44,10 @@ merges, rebases, cherry-picks, or pushes changes.
    without conflicts. Inspect affected frontend/backend contracts, schema and
    migration procedures, configuration, tests, and Studio sections as relevant.
    For divergent entity migration histories, follow [Divergent Drizzle migrations](#divergent-drizzle-migrations) below.
+   For older engineering archives or overridden agent commands, follow the
+   [thoughts/shared upgrade procedure](../../contracts/engineering/downstream-migrations.md#engineering-documents-in-thoughtsshared).
+   Check for project text silently moved into `singlepage/` even when Git
+   reported no conflict.
    Use the contract's Evidence catch-up procedure where applicable. Do not copy
    upstream business content over client facts. Run the checks that establish
    the resulting behavior; record precise outstanding limitations.
