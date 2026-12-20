@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { signJwt } from "@sps/backend-utils";
 import { api as blogModuleArticleApi } from "@sps/blog/models/article/sdk/server";
 import { api as ecommerceModuleProductApi } from "@sps/ecommerce/models/product/sdk/server";
+import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/server";
+import { internationalization } from "@sps/shared-configuration";
 import { api as hostModulePageApi } from "@sps/host/models/page/sdk/server";
 import { api as hostModuleMetadataApi } from "@sps/host/models/metadata/sdk/server";
 import { api as hostModulePagesToMetadataApi } from "@sps/host/relations/pages-to-metadata/sdk/server";
@@ -75,6 +77,7 @@ export async function createAdminMetadataFixture(apiOrigin: string) {
     },
   };
   const cleanupRecords = [
+    [fileStorageModuleFileApi, "slug", `${slug}-file`],
     [socialModuleSkillApi, "slug", `${slug}-skill-0`],
     [socialModuleSkillApi, "slug", `${slug}-skill-1`],
     [socialModuleProfileApi, "slug", `${slug}-profile`],
@@ -311,6 +314,26 @@ export async function createAdminMetadataFixture(apiOrigin: string) {
       genericMetadata,
       articlePath,
       pagePath,
+      defaultLanguage: internationalization.defaultLanguage.code,
+      async createSeoFile() {
+        const png = Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD1sAAAAASUVORK5CYII=",
+          "base64",
+        );
+        return fileStorageModuleFileApi.create({
+          data: {
+            slug: `${slug}-file`,
+            adminTitle: `${slug}-file`,
+            file: new File([png], `${slug}.png`, { type: "image/png" }),
+            alt: { en: "Original image text", ru: "Исходное описание" },
+          },
+          params: { publicRead: true },
+          options,
+        });
+      },
+      async readSeoFile(id: string) {
+        return fileStorageModuleFileApi.findById({ id, options });
+      },
       async roundtrip() {
         const [record] = requireRecords(
           await blogModuleArticleApi.find({

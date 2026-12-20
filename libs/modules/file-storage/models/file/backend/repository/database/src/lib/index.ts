@@ -4,19 +4,21 @@ import { Table } from "./schema";
 import { z } from "zod";
 import { undeterminedLanguageCode } from "@sps/shared-utils/localized-text";
 
-const localizedAltSchema = z.record(z.string(), z.string());
+const localizedTextSchema = z.record(z.string(), z.string());
 
 export const insertSchema = createInsertSchema(Table, {
   alt: z
     .union([
-      localizedAltSchema,
+      localizedTextSchema,
       z.string().transform((text) => ({ [undeterminedLanguageCode]: text })),
     ])
     .nullish(),
+  title: localizedTextSchema.nullish(),
   file: z.custom<File>((v) => v instanceof File).or(z.string()),
 }).omit({ privateDigest: true, legacyOriginId: true });
 export const selectSchema = createSelectSchema(Table, {
-  alt: localizedAltSchema.nullable(),
+  alt: localizedTextSchema.nullable(),
+  title: localizedTextSchema.nullable(),
 }).omit({
   privateDigest: true,
   legacyOriginId: true,

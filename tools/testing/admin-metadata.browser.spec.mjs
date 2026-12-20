@@ -128,6 +128,7 @@ async function legacyEdit(page, record, id) {
     !(await page.getByRole("button", { name: "blog", exact: true }).isVisible())
   ) {
     await page.getByRole("button", { name: "Admin", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Admin V1", exact: true }).click();
   }
   await page.getByRole("button", { name: record.module, exact: true }).click();
   await page
@@ -137,7 +138,10 @@ async function legacyEdit(page, record, id) {
   await page.getByPlaceholder("Search...").fill(id);
   await page.getByRole("button", { name: id, exact: true }).waitFor();
   await page.getByText("Page 1 • 1–1 of 1", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Edit", exact: true })
+    .and(page.locator('button[aria-haspopup="dialog"]'))
+    .click();
   const dialog = page.getByRole("dialog").last();
   await dialog.getByText(`Update ${record.model}`, { exact: true }).waitFor();
   return dialog;
@@ -388,7 +392,7 @@ test("Profile → Skills имеет Add new в обеих админках и п
       mode === "v2"
         ? profileDialog.getByRole("tabpanel", { name: "Skills", exact: true })
         : profileDialog.locator(
-            '[data-module="social"][data-model="profiles-to-skills"][data-variant="admin-table"]',
+            '[data-module="social"][data-relation="profiles-to-skills"][data-variant="admin-table"]',
           );
     await table.getByRole("button", { name: "Add new", exact: true }).click();
     const relation = page
@@ -443,3 +447,111 @@ test("Profile → Skills имеет Add new в обеих админках и п
     await closeDialog(profileDialog);
   }
 }, 300000);
+
+/**
+ * BDD Scenario: a File has localized SEO text in both admins and in its rendered image.
+ * Given: a saved PNG with existing alternative text and no public title.
+ * When: Admin V2 saves the SEO fields and legacy Admin reopens the same File.
+ * Then: the stored URL is retained, translations persist, and the actual File renderer emits alt and title.
+ */
+test("File SEO сохраняет title и alt без замены файла в обеих админках", async () => {
+  const file = await fixture.createSeoFile();
+  const record = { module: "file-storage", model: "file", title: "File" };
+  const page = await openBrowser();
+  const title = { en: "BDD public image title", ru: "Публичное название BDD" };
+  const alt = { en: "A small BDD image", ru: "Маленькое изображение BDD" };
+  const dialog = await v2Edit(page, record, file.id);
+  await assertTabs(dialog, ["Details", "SEO", "Relations"]);
+  expect(
+    await dialog.getByRole("textbox", { name: "Title (English)" }).count(),
+  ).toBe(0);
+  await dialog.getByRole("tab", { name: "SEO", exact: true }).click();
+  expect(
+    await dialog
+      .getByRole("textbox", { name: "English", exact: true })
+      .inputValue(),
+  ).toBe(file.alt.en);
+  await dialog.getByRole("textbox", { name: "Title (English)" }).fill(title.en);
+  await dialog.getByRole("textbox", { name: "Title (Russian)" }).fill(title.ru);
+  await dialog
+    .getByRole("textbox", { name: "English", exact: true })
+    .fill(alt.en);
+  await dialog
+    .getByRole("textbox", { name: "Russian", exact: true })
+    .fill(alt.ru);
+  const [saved] = await Promise.all([
+    waitForWrite(page, `/api/file-storage/files/${file.id}`, "PATCH"),
+    dialog.getByRole("button", { name: "Save Changes", exact: true }).click(),
+  ]);
+  expect(saved.ok()).toBe(true);
+  expect(await fixture.readSeoFile(file.id)).toMatchObject({
+    title,
+    alt,
+    file: file.file,
+  });
+  await v2List(page, record);
+  await page.getByPlaceholder("Search entities...").fill(file.id);
+  const row = page
+    .getByRole("article")
+    .filter({ has: page.getByText(file.id, { exact: true }) });
+  const image = row.getByAltText(alt[fixture.defaultLanguage], { exact: true });
+  await image.waitFor();
+  expect(await image.getAttribute("title")).toBe(
+    title[fixture.defaultLanguage],
+  );
+
+  await visit(page, "/ru");
+  const legacy = await legacyEdit(page, record, file.id);
+  await legacy
+    .getByRole("heading", { name: "SEO metadata", exact: true })
+    .waitFor();
+  expect(
+    await legacy.getByRole("textbox", { name: "Title (English)" }).inputValue(),
+  ).toBe(title.en);
+  expect(
+    await legacy
+      .getByRole("textbox", { name: "Russian", exact: true })
+      .inputValue(),
+  ).toBe(alt.ru);
+  const ordering = await legacy.ariaSnapshot();
+  expect(ordering.indexOf('heading "SEO metadata"')).toBeLessThan(
+    ordering.indexOf('button "widgets-to-files"'),
+  );
+  await legacy
+    .getByRole("textbox", { name: "Title (Russian)" })
+    .fill("Название из legacy");
+  const [legacySaved] = await Promise.all([
+    waitForWrite(page, `/api/file-storage/files/${file.id}`, "PATCH"),
+    legacy.getByRole("button", { name: "Update", exact: true }).click(),
+  ]);
+  expect(legacySaved.ok()).toBe(true);
+  expect(await fixture.readSeoFile(file.id)).toMatchObject({
+    title: { ...title, ru: "Название из legacy" },
+    alt,
+    file: file.file,
+  });
+
+  // Selecting a replacement remains an explicit upload and preserves SEO text.
+  const replacement = await v2Edit(page, record, file.id);
+  await replacement.locator('input[type="file"]').setInputFiles({
+    name: "replacement.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD1sAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  });
+  const [replaced] = await Promise.all([
+    waitForWrite(page, `/api/file-storage/files/${file.id}`, "PATCH"),
+    replacement
+      .getByRole("button", { name: "Save Changes", exact: true })
+      .click(),
+  ]);
+  expect(replaced.ok()).toBe(true);
+  const updated = await fixture.readSeoFile(file.id);
+  expect(updated.file).not.toBe(file.file);
+  expect(updated).toMatchObject({
+    title: { ...title, ru: "Название из legacy" },
+    alt,
+  });
+}, 420000);

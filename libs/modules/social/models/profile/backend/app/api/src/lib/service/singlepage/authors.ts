@@ -205,8 +205,26 @@ export class Service {
     }
     let avatar: IProfileAvatar | null = null;
     if (file?.mimeType?.startsWith("image/")) {
-      const { id, file: path, mimeType, extension, alt, width, height } = file;
-      avatar = { id, file: path, mimeType, extension, alt, width, height };
+      const {
+        id,
+        file: path,
+        mimeType,
+        extension,
+        alt,
+        title,
+        width,
+        height,
+      } = file;
+      avatar = {
+        id,
+        file: path,
+        mimeType,
+        extension,
+        alt,
+        title,
+        width,
+        height,
+      };
     }
     return {
       id: profile.id,

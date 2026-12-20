@@ -68,6 +68,7 @@ function fixture() {
         width: 200,
         height: 200,
         alt: {},
+        title: { en: "Public avatar title" },
         adminTitle: "private-file-label",
       })),
     },
@@ -115,7 +116,11 @@ it("publishes only supported Profiles with explicit public work and strips priva
     /subject-private|private-mcp|adminTitle|allowedMcpServerIds/,
   );
   expect(authors[0].avatar).toEqual(
-    expect.objectContaining({ id: "avatar", file: "/avatar.png" }),
+    expect.objectContaining({
+      id: "avatar",
+      file: "/avatar.png",
+      title: { en: "Public avatar title" },
+    }),
   );
   expect(Object.keys(authors[0])).toEqual([
     "id",

@@ -4,6 +4,9 @@ import type { FilePreviewKind } from "@sps/shared-frontend-client-utils";
 export interface IFilePreviewProps {
   language?: string;
   name: string;
+  displayName?: string;
+  imageAlt?: string;
+  imageTitle?: string;
   mimeType?: string | null;
   extension?: string | null;
   src?: string;

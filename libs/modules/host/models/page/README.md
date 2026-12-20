@@ -170,7 +170,8 @@ explicitly read the current language's Page SEO fields. A valid mask such as
 `[blog.articles.title]` keeps precedence over the Page fields. Pagination
 adds a page number. Hidden and draft Pages return 404.
 
-SEO metadata is available on Host Page. Dynamic Metadata templates read
+Page SEO metadata is available on Host Page. File Storage File separately owns
+localized media titles and alternative text. Dynamic Metadata templates read
 ordinary localized fields of Blog Article, Ecommerce Product and Social
 Profile. The mask resolver rejects SEO metadata paths from other models.
 
