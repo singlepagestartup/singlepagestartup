@@ -47,6 +47,8 @@ For a review-only request, report findings and leave the files unchanged.
 
 ### SPS checks for every affected module
 
+- For MCP changes, verify the published operation through a client and check that a project override still inherits other framework entries. For API changes consumed by MCP, trace the call through the owning server SDK. Select the applicable scenarios in the [MCP development contract](../../contracts/engineering/mcp.md#verify-the-client-contract).
+
 - Check the [migration baseline](../../contracts/engineering/backend-code-style.md#migration-baseline)
   across the full PR. Flag migrations that cancel each other and compatibility
   code or upgrade instructions that serve only an undeployed branch revision.

@@ -45,6 +45,7 @@ Each module contains:
 - Read named URL values through Page variant="url-segment-values" render callbacks in Host leaf compositions. Keep the complete map inside the reader callback and pass only explicit IDs or slugs directly to domain components; do not thread routeParams through Page, Widget and relation props. Keep session operations and business variant registries in their owning modules.
 - Backend only hosted in `apps/api/app.ts`.
 - For backend changes, follow the ownership, project data and control flow rules in `.agents/contracts/engineering/backend-code-style.md`.
+- For MCP operations and API changes consumed by MCP, follow the [MCP development contract](.agents/contracts/engineering/mcp.md) to choose the owning layer and verify what clients discover and execute.
 - A relation persists the IDs of its two named endpoints and facts specific to their association. Link a third participant to the relation row through a separate binary relation. Read amounts and other facts owned by an endpoint from their source.
 - Use one many-to-many relation for each pair of business entities, including relation endpoints. Use `variant` for different uses of the same pair. Keep operation-specific cardinality and retry rules in the owning service.
 - Backend route middleware must live in the module's `backend/app/middlewares/src/lib/*` folder and be exported from that middleware package; controllers should only compose route definitions, middleware instances, and handlers.

@@ -27,6 +27,8 @@ Follow `.agents/contracts/engineering/knowledge-first.md`: the approved research
 For schema or compatibility work, identify the [migration baseline](../../../contracts/engineering/backend-code-style.md#migration-baseline)
 and the supported data that each proposed upgrade step protects.
 
+For MCP or API changes that reach an MCP client, identify the owning layer, the published contract and the client behavior the plan will verify. Use the [MCP development contract](../../../contracts/engineering/mcp.md).
+
 ## Status Gate
 
 **Entry**: Issue must be in "Ready for Plan" or "Plan in Progress" status (the latter allows resuming an interrupted session or revising a plan after review feedback)
