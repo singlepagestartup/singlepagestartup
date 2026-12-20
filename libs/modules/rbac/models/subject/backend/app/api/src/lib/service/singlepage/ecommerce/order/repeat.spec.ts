@@ -23,6 +23,21 @@ function fixture() {
     { id: "line-a", orderId: source.id, productId: "product-a", quantity: 2 },
     { id: "line-b", orderId: source.id, productId: "product-b", quantity: 5 },
   ];
+  const orders = new Map([source, ...carts].map((order) => [order.id, order]));
+  const saved = {
+    orders,
+    lines: [] as Record<string, unknown>[],
+    owners: [] as Record<string, unknown>[],
+    stores: [] as Record<string, unknown>[],
+    currencies: [] as Record<string, unknown>[],
+    payments: [] as Record<string, unknown>[],
+  };
+  const append =
+    (rows: Record<string, unknown>[]) =>
+    async ({ data }: { data: Record<string, unknown> }) => {
+      rows.push(structuredClone(data));
+      return { ...data, id: String(rows.length) };
+    };
   const service = {
     ecommerceModuleOrderRetryableIds: jest.fn(
       async ({ orders }) =>
@@ -56,7 +71,7 @@ function fixture() {
               ecommerceModuleOrderId: order.id,
             }));
         }),
-        create: jest.fn().mockResolvedValue({ id: "new-owner" }),
+        create: append(saved.owners),
       },
     },
     modules: {
@@ -77,13 +92,13 @@ function fixture() {
         store: { findById: jest.fn().mockResolvedValue({ id: "store" }) },
         ordersToProducts: {
           find: jest.fn().mockResolvedValue(lines),
-          create: jest.fn().mockResolvedValue({ id: "new-line" }),
+          create: append(saved.lines),
         },
         storesToOrders: {
           find: jest
             .fn()
             .mockResolvedValue([{ orderId: source.id, storeId: "store" }]),
-          create: jest.fn().mockResolvedValue({ id: "new-store" }),
+          create: append(saved.stores),
         },
         ordersToBillingModuleCurrencies: {
           find: jest
@@ -91,24 +106,39 @@ function fixture() {
             .mockResolvedValue([
               { orderId: source.id, billingModuleCurrencyId: "currency" },
             ]),
-          create: jest.fn().mockResolvedValue({ id: "new-currency" }),
+          create: append(saved.currencies),
         },
         order: {
           find: jest.fn().mockResolvedValue(carts),
           findById: jest.fn(async ({ id }: { id: string }) => {
-            return [source, ...carts].find((order) => order.id === id);
+            return orders.get(id);
           }),
           lockForLifecycle: jest.fn(),
-          delete: jest.fn(),
-          create: jest.fn().mockResolvedValue({ id: "new-order" }),
-          update: jest.fn(),
+          delete: async ({ id }: { id: string }) => orders.delete(id),
+          create: async ({
+            data,
+          }: {
+            data: Omit<(typeof carts)[number], "id">;
+          }) => {
+            const id = orders.has("new-order") ? "extra-order" : "new-order";
+            const order = { ...data, id };
+            orders.set(id, order);
+            return order;
+          },
+          update: async ({
+            id,
+            data,
+          }: {
+            id: string;
+            data: Record<string, unknown>;
+          }) => Object.assign(orders.get(id)!, data),
           findByIdCheckoutAttributesByCurrency: jest.fn().mockResolvedValue({
             amount: 1050,
             type: "one_off",
           }),
           ordersToBillingModulePaymentIntents: {
             find: jest.fn().mockResolvedValue([]),
-            create: jest.fn(),
+            create: append(saved.payments),
             lockOffers: jest.fn(),
           },
           paymentIntent: {
@@ -126,7 +156,12 @@ function fixture() {
     withSubjectLock: jest.fn(async (_scope, operation) => operation()),
   };
   const operation = new Service({ repository, service } as any);
-  return { source, carts, lines, service, repository, operation };
+  async function expectRefusal(reason: string, request = props) {
+    const before = structuredClone({ saved, source, lines });
+    await expect(operation.execute(request)).rejects.toThrow(reason);
+    expect({ saved, source, lines }).toEqual(before);
+  }
+  return { source, carts, lines, service, operation, saved, expectRefusal };
 }
 
 it("rejects copying a closed offer into a new cart before changing the existing cart", async () => {
@@ -138,11 +173,7 @@ it("rejects copying a closed offer into a new cart before changing the existing 
   ecommerce.storesToProducts.find.mockResolvedValue([
     { id: "closed-offer", settings: { closedForNewOrders: true } },
   ]);
-  await expect(f.operation.execute(props)).rejects.toThrow(
-    "original offer is closed to new orders",
-  );
-  expect(ecommerce.order.delete).not.toHaveBeenCalled();
-  expect(ecommerce.order.create).not.toHaveBeenCalled();
+  await f.expectRefusal("original offer is closed to new orders");
 });
 
 it.each(["paying", "failed", "canceling", "canceled"])(
@@ -150,80 +181,67 @@ it.each(["paying", "failed", "canceling", "canceled"])(
   async (status) => {
     const f = fixture();
     f.source.status = status;
+    f.service.ecommerceModuleResolveOrderCurrency.mockImplementation(
+      async ({ productId, billingModuleCurrencyId }) =>
+        productId === "product-b" && billingModuleCurrencyId === "currency"
+          ? "other-currency"
+          : "currency",
+    );
+    await f.expectRefusal("Source order currency is unavailable");
+    const original = structuredClone(f.source);
+    f.service.ecommerceModuleResolveOrderCurrency.mockResolvedValue("currency");
     await expect(f.operation.execute(props)).resolves.toEqual({
       orderIds: ["new-order"],
     });
-    expect(f.repository.withSubjectLock).toHaveBeenCalledWith(
-      { subjectId: props.subjectId },
-      expect.any(Function),
-    );
-    expect(
-      f.service.modules.ecommerce.order.lockForLifecycle.mock.calls.map(
-        ([scope]) => scope.id,
-      ),
-    ).toEqual(["cart-a", "cart-z", "history"]);
-    expect(f.service.modules.ecommerce.order.delete.mock.calls).toEqual([
-      [{ id: "cart-z" }],
-      [{ id: "cart-a" }],
+    expect(Object.fromEntries(f.saved.orders)).toEqual({
+      history: original,
+      "new-order": { id: "new-order", type: "cart", status: "new" },
+    });
+    expect(f.saved.owners).toEqual([
+      { subjectId: props.subjectId, ecommerceModuleOrderId: "new-order" },
     ]);
-    expect(f.service.modules.ecommerce.order.create).toHaveBeenCalledWith({
-      data: { type: "cart", status: "new" },
-    });
-    expect(
-      f.service.modules.ecommerce.ordersToProducts.create.mock.calls,
-    ).toEqual([
-      [{ data: { orderId: "new-order", productId: "product-a", quantity: 2 } }],
-      [{ data: { orderId: "new-order", productId: "product-b", quantity: 5 } }],
-    ]);
-    expect(
-      f.service.modules.ecommerce.storesToOrders.create,
-    ).toHaveBeenCalledWith({
-      data: { orderId: "new-order", storeId: "store" },
-    });
-    expect(
-      f.service.modules.ecommerce.ordersToBillingModuleCurrencies.create,
-    ).toHaveBeenCalledWith({
-      data: { orderId: "new-order", billingModuleCurrencyId: "currency" },
-    });
-    expect(f.service.modules.ecommerce.order.update).not.toHaveBeenCalled();
-    expect(
-      f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents
-        .create,
-    ).not.toHaveBeenCalled();
-    expect(
-      f.service.ecommerceModuleResolveOrderCurrency,
-    ).toHaveBeenNthCalledWith(2, {
-      productId: "product-b",
-      billingModuleCurrencyId: "currency",
-    });
-    expect(
-      f.service.ecommerceModuleResolveOrderCurrency.mock.invocationCallOrder[1],
-    ).toBeLessThan(
-      f.service.modules.ecommerce.order.delete.mock.invocationCallOrder[0],
+    expect(f.saved.lines).toHaveLength(2);
+    expect(f.saved.lines).toEqual(
+      expect.arrayContaining([
+        { orderId: "new-order", productId: "product-a", quantity: 2 },
+        { orderId: "new-order", productId: "product-b", quantity: 5 },
+      ]),
     );
+    expect(f.saved.stores).toEqual([
+      { orderId: "new-order", storeId: "store" },
+    ]);
+    expect(f.saved.currencies).toEqual([
+      { orderId: "new-order", billingModuleCurrencyId: "currency" },
+    ]);
+    expect(f.saved.payments).toEqual([]);
   },
 );
 
-it("rejects access to another subject or source before reading the order graph", async () => {
-  const f = fixture();
-  f.service.ecommerceModuleOrderAssertAccess.mockRejectedValue(
-    new Error("Permission error"),
-  );
-  await expect(f.operation.execute(props)).rejects.toThrow("Permission error");
-  expect(f.service.modules.ecommerce.order.find).not.toHaveBeenCalled();
-  expect(
-    f.service.modules.ecommerce.ordersToProducts.find,
-  ).not.toHaveBeenCalled();
-  expect(f.service.modules.ecommerce.order.delete).not.toHaveBeenCalled();
-});
+it.each([
+  { subjectId: "another-subject", orderId: props.orderId },
+  { subjectId: props.subjectId, orderId: "another-order" },
+])(
+  "rejects access to another subject or source before reading the order graph (%j)",
+  async (request) => {
+    const f = fixture();
+    f.service.ecommerceModuleOrderAssertAccess.mockImplementation(
+      async ({ subjectId, orderId }) => {
+        if (subjectId === request.subjectId && orderId === request.orderId) {
+          throw new Error("Permission error");
+        }
+      },
+    );
+    await f.expectRefusal("Permission error", request);
+    const ecommerce = f.service.modules.ecommerce;
+    expect(ecommerce.order.find).not.toHaveBeenCalled();
+    expect(ecommerce.ordersToProducts.find).not.toHaveBeenCalled();
+  },
+);
 
 it.each(["cart", "draft"])("rejects a source with type %s", async (type) => {
   const f = fixture();
   f.source.type = type;
-  await expect(f.operation.execute(props)).rejects.toThrow(
-    "Only an unpaid history order",
-  );
-  expect(f.service.modules.ecommerce.order.delete).not.toHaveBeenCalled();
+  await f.expectRefusal("Only an unpaid history order");
 });
 
 it.each([0, -1, 1.5, quantityBounds.max + 1])(
@@ -231,66 +249,62 @@ it.each([0, -1, 1.5, quantityBounds.max + 1])(
   async (quantity) => {
     const f = fixture();
     f.lines[1].quantity = quantity;
-    await expect(f.operation.execute(props)).rejects.toThrow(
-      "Quantity must be an integer",
-    );
-    expect(f.service.modules.ecommerce.order.delete).not.toHaveBeenCalled();
-    expect(f.service.modules.ecommerce.order.create).not.toHaveBeenCalled();
+    await f.expectRefusal("Quantity must be an integer");
   },
 );
 
 it("rejects repeating a legacy line when the store has closed its only offer", async () => {
   const f = fixture();
   const ecommerce = f.service.modules.ecommerce;
-  ecommerce.storesToProducts.find.mockResolvedValue([
-    {
-      id: "closed",
-      productId: "product-a",
-      settings: { closedForNewOrders: true },
-    },
-  ]);
-  await expect(f.operation.execute(props)).rejects.toThrow(
-    "original offer is closed to new orders",
-  );
-  expect(ecommerce.storesToProducts.find).toHaveBeenCalledWith({
-    params: {
-      filters: {
-        and: [
-          {
-            column: "productId",
-            method: "inArray",
-            value: ["product-a", "product-b"],
-          },
-          { column: "storeId", method: "eq", value: "store" },
-        ],
-      },
-    },
+  const offer = {
+    id: "offer-b",
+    productId: "product-b",
+    storeId: "store",
+    variant: "default",
+    settings: { closedForNewOrders: true },
+  };
+  ecommerce.storesToProducts.find.mockResolvedValue([offer]);
+  await f.expectRefusal("original offer is closed to new orders");
+
+  offer.settings.closedForNewOrders = false;
+  await expect(f.operation.execute(props)).resolves.toEqual({
+    orderIds: ["new-order"],
   });
-  expect(ecommerce.order.delete).not.toHaveBeenCalled();
-  expect(ecommerce.order.create).not.toHaveBeenCalled();
+  expect(f.saved.lines).toContainEqual(
+    expect.objectContaining({
+      orderId: "new-order",
+      productId: "product-b",
+      quantity: 5,
+    }),
+  );
 });
 
 it("keeps the current cart when current product checkout attributes became incompatible", async () => {
   const f = fixture();
-  f.service.modules.ecommerce.order.findByIdCheckoutAttributesByCurrency.mockRejectedValue(
-    new Error("Not Found error. Order has multiple product types"),
-  );
-  await expect(f.operation.execute(props)).rejects.toThrow(
-    "multiple product types",
-  );
-  expect(
-    f.service.modules.ecommerce.order.findByIdCheckoutAttributesByCurrency,
-  ).toHaveBeenCalledWith({
-    id: "history",
-    billingModuleCurrencyId: "currency",
+  const checkoutAttributes =
+    f.service.modules.ecommerce.order.findByIdCheckoutAttributesByCurrency;
+  const findCheckoutAttributes = checkoutAttributes.getMockImplementation()!;
+  checkoutAttributes.mockImplementation(async (request) => {
+    if (
+      request.id === f.source.id &&
+      request.billingModuleCurrencyId === "currency"
+    ) {
+      throw new Error("Not Found error. Order has multiple product types");
+    }
+    return findCheckoutAttributes(request);
   });
-  expect(f.service.modules.ecommerce.order.delete).not.toHaveBeenCalled();
-  expect(f.service.modules.ecommerce.order.create).not.toHaveBeenCalled();
+  await f.expectRefusal("multiple product types");
 });
 
-it.each(["products", "product", "store", "currency", "price"])(
+it.each([
+  ["products", "Source order has no products"],
+  ["product", "Source order product is unavailable"],
+  ["store", "Source order store is unavailable"],
+  ["currency", "Source order currency is unavailable"],
+  ["price", "Price removed"],
+])(
   "validates unavailable %s before replacing the cart",
-  async (missing) => {
+  async (missing, message) => {
     const f = fixture();
     if (missing === "products") {
       f.service.modules.ecommerce.ordersToProducts.find.mockResolvedValue([]);
@@ -309,11 +323,7 @@ it.each(["products", "product", "store", "currency", "price"])(
         new Error("Validation error. Price removed"),
       );
     }
-    await expect(f.operation.execute(props)).rejects.toThrow(
-      "Validation error",
-    );
-    expect(f.service.modules.ecommerce.order.delete).not.toHaveBeenCalled();
-    expect(f.service.modules.ecommerce.order.create).not.toHaveBeenCalled();
+    await f.expectRefusal(`Validation error. ${message}`);
   },
 );
 
@@ -334,44 +344,48 @@ it.each(["store", "currency"])(
         ],
       );
     }
-    await expect(f.operation.execute(props)).rejects.toThrow(
-      `one ${association}`,
-    );
-    expect(f.service.modules.ecommerce.order.delete).not.toHaveBeenCalled();
-    expect(f.service.modules.ecommerce.order.create).not.toHaveBeenCalled();
+    await f.expectRefusal(`one ${association}`);
   },
 );
 
 it("leaves an order that became history under its lifecycle lock untouched", async () => {
   const f = fixture();
-  f.service.modules.ecommerce.order.findById.mockImplementation(
-    async ({ id }) => {
-      if (id === "cart-z") {
-        return { id, type: "history", status: "paying" };
-      }
-      return [f.source, ...f.carts].find((order) => order.id === id);
-    },
-  );
-  await f.operation.execute(props);
-  expect(f.service.modules.ecommerce.order.delete).toHaveBeenCalledTimes(1);
-  expect(f.service.modules.ecommerce.order.delete).toHaveBeenCalledWith({
-    id: "cart-a",
+  const { order } = f.service.modules.ecommerce;
+  const { orders } = f.saved;
+  order.lockForLifecycle.mockImplementation(async ({ id }) => {
+    if (id === "cart-z" && orders.has(id)) {
+      orders.set(id, { id, type: "history", status: "paying" });
+    }
+  });
+  await expect(f.operation.execute(props)).resolves.toEqual({
+    orderIds: ["new-order"],
+  });
+  expect(Object.fromEntries(orders)).toEqual({
+    history: f.source,
+    "cart-z": { id: "cart-z", type: "history", status: "paying" },
+    "new-order": { id: "new-order", type: "cart", status: "new" },
   });
 });
 
 it("preserves the complete cart even when its payment intent failed without an invoice", async () => {
   const f = fixture();
-  f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find.mockResolvedValue(
-    [{ billingModulePaymentIntentId: "failed-intent" }],
+  const { order } = f.service.modules.ecommerce;
+  const protectedCartId = f.carts[1].id;
+  order.ordersToBillingModulePaymentIntents.find.mockImplementation(
+    async ({ params }) =>
+      params.filters.and.some(
+        (filter: { column: string; value: unknown }) =>
+          filter.column === "orderId" && filter.value === protectedCartId,
+      )
+        ? [
+            {
+              orderId: protectedCartId,
+              billingModulePaymentIntentId: "failed-intent",
+            },
+          ]
+        : [],
   );
-  await expect(f.operation.execute(props)).rejects.toThrow(
-    "payment attempt and cannot be replaced",
-  );
-  expect(f.service.modules.ecommerce.order.delete).not.toHaveBeenCalled();
-  expect(f.service.modules.ecommerce.order.create).not.toHaveBeenCalled();
-  expect(
-    f.service.modules.ecommerce.order.paymentIntent.findById,
-  ).not.toHaveBeenCalled();
+  await f.expectRefusal("payment attempt and cannot be replaced");
 });
 
 it.each([
@@ -387,11 +401,7 @@ it.each([
 ])("preserves both orders for a non-retryable %s source", async (status) => {
   const f = fixture();
   f.source.status = status;
-  await expect(f.operation.execute(props)).rejects.toThrow(
-    "Only an unpaid history order",
-  );
-  expect(f.service.modules.ecommerce.order.delete).not.toHaveBeenCalled();
-  expect(f.service.modules.ecommerce.order.update).not.toHaveBeenCalled();
+  await f.expectRefusal("Only an unpaid history order");
 });
 
 it.each(["history", "cart-a"])(
@@ -418,10 +428,7 @@ it.each(["history", "cart-a"])(
         return rows;
       },
     );
-    await expect(f.operation.execute(props)).rejects.toThrow(
-      "only to the current subject",
-    );
-    expect(f.service.modules.ecommerce.order.delete).not.toHaveBeenCalled();
+    await f.expectRefusal("only to the current subject");
   },
 );
 
@@ -440,16 +447,17 @@ it("strips a retired pickup point from the new cart without changing the histori
     recurrence: "each",
     quoteVersion: "accepted-old-version",
   };
+  const originalLine = structuredClone(source);
   f.service.modules.ecommerce.ordersToProducts.find.mockResolvedValue([source]);
-  await f.operation.execute(props);
-  expect(
-    f.service.modules.ecommerce.ordersToProducts.create,
-  ).toHaveBeenCalledWith({
-    data: expect.objectContaining({
+  await expect(f.operation.execute(props)).resolves.toEqual({
+    orderIds: ["new-order"],
+  });
+  expect(f.saved.lines).toEqual([
+    expect.objectContaining({
+      orderId: "new-order",
+      productId: originalLine.productId,
       destination: { address: destination.address, region: destination.region },
     }),
-  });
-  expect(source.destination).toEqual(destination);
-  expect(source.destination.pickupPointId).toBe("other-store-point");
-  expect(f.service.modules.ecommerce.order.update).not.toHaveBeenCalled();
+  ]);
+  expect(source).toEqual(originalLine);
 });

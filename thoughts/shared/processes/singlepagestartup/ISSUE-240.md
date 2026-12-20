@@ -3,9 +3,9 @@ issue_number: 240
 issue_title: "Fix scoped test lanes: scenario specs in the unit lane, unwired shared backend specs, env-dependent MCP test, scenario runner leaks"
 repository: singlepagestartup
 created_at: 2026-09-18T00:20:00Z
-last_updated: 2026-12-19T22:31:42Z
+last_updated: 2026-12-20T14:56:24Z
 status: active
-current_phase: plan
+current_phase: implement
 ---
 
 # Process Log: ISSUE-240 - Fix scoped test lanes: scenario specs in the unit lane, unwired shared backend specs, env-dependent MCP test, scenario runner leaks
@@ -19,9 +19,9 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 - Create: completed
 - Research: completed
 - Plan: completed
-- Implement: not_started
-- Current phase: plan
-- Next step: Human review of the revised plan, then core/30-implement after approval.
+- Implement: in_progress
+- Current phase: implement
+- Next step: Review the browser outcomes and identify the distinct failures to cover through the API and lower-level tests.
 
 ## Phase Notes
 
@@ -41,20 +41,21 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 
 - Summary: The first plan would have enabled every missed suite at once. The reviewer asked for a behavioral audit of all tests before expanding the scoped command. The revision starts with the shopper's cart and order access. Startup can supply its own actions and data while the shared scenario checks the outcome. The remaining phases cover isolation, reliable shutdown, Nx selection and the single-file command.
 - Outputs: [Revised plan](../../plans/singlepagestartup/ISSUE-240.md), [behavior audit](../../research/singlepagestartup/ISSUE-240-test-audit.md), [decisions by test location](../../research/singlepagestartup/ISSUE-240-test-audit.tsv) and the [superseded first summary](https://github.com/singlepagestartup/singlepagestartup/issues/240#issuecomment-7874685937).
-- Notes: The reviewer accepted the research and requested changes to the first plan. The project moved back to Plan in Progress during revision. All 1,061 files were reviewed. Completed reports for 945 files contain 7,653 passes, 12 failures and two skips. Two type contracts and the two-stage PDF check were verified separately. One hundred files were collected without execution and 12 received source review only. The audit records missing local evidence and project-specific assumptions. No implementation was approved.
+- Notes: The reviewer accepted the research and requested changes to the first plan. The project moved back to Plan in Progress during revision. All 1,061 files were reviewed. Completed reports for 945 files contain 7,653 passes, 12 failures and two skips. Two type contracts and the two-stage PDF check were verified separately. One hundred files were collected without execution and 12 received source review only. The audit records missing local evidence and project-specific assumptions. The implementation scope is recorded below.
 - Verification: Reviewed the five issue documents against the ticket and the current test inventory. Checked metadata, local links, line references, one decision per test location and agreement with test reports. Excluded other issues' workspace documents and local diagnostics from this commit. No application or test code changed.
 
 ### Implement
 
-- Summary:
-- Outputs:
-- Notes:
+- Summary: The first increment covers browser journeys on a separate local copy of the populated development database at `10c1eb1c87`. The user requested an independent worktree for concurrent work on main.
+- Verification: Twelve Chromium scenarios passed in five separate runs, including two distinct consultant paths. A Startup override preserved the cart behavior. A controlled quantity mismatch failed at the expected assertion. A separate live order then passed from page publication through the paid PDF download and the follow-up in chat. Both contained the 15 directory names returned by GitHub. A second full run verified a fresh MCP call on the follow-up and a 5 RUB credit in the store owner’s account. The guest cart scenario passed again after sharing the login form. Both live edge scenarios passed in 340.14 seconds. They cover a GitHub outage and recovery, a wallet short by one kopeck, a delayed second confirmation and the other customer’s access to the order, chat and file.
+- Outputs: [Progress and verification](../../handoffs/singlepagestartup/ISSUE-240-progress.md).
+- Notes: The project status is In Dev. The remaining runner and selection work is pending. The owner authorizes routine tests on the designated OpenAI test credentials within their provider limits without further confirmation. Prefer a simple GPT‑6.2 Sol High text question for catalogue checks. Details are in the [verification notes](../../handoffs/singlepagestartup/ISSUE-240-progress.md#доступ-к-тестовому-openai).
 
 ## Incident Log
 
 > Record only substantive incidents: debugging sessions, wrong assumptions, tool friction, helper failures, workflow gaps, or repeated recoveries.
 
-<!-- incident-count: 9 -->
+<!-- incident-count: 18 -->
 
 ### Incident 1 — Project item was not immediately visible to the status helper
 
@@ -145,6 +146,148 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 - **Fix**: Isolated each file, verified that the other 28 exited together and stopped only the diagnostic processes.
 - **Preventive Action**: Delay connection setup until execution. Check discovery, setup failure and normal shutdown separately.
 - **References**: `issue-280/registration.scenario.spec.ts:22-24`, `issue-502/backend-publications.scenario.spec.ts:41-43`.
+
+### Incident 10 — Cold browser run had inconsistent results
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: The original suite passed one of four cases. Two actions timed out, registration returned 500 and the API also reported 503 responses.
+- **Root Cause**: Redis requests exceeded the 250 ms budget during cold compilation. The evidence does not tie every failure to Redis. An exploratory browser shared that first server.
+- **Fix**: Ran one browser command at a time with a 2 s Redis timeout and three threads each for Tokio and Rayon. Left application defaults unchanged.
+- **Preventive Action**: Measure cold and warm runs separately and keep the original failure visible.
+- **References**: `tools/testing/browser-servers.ts`, `tools/testing/authentication/session.mjs`.
+
+### Incident 11 — A downloaded PNG appeared empty
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: The download response returned zero bytes to the Playwright response reader.
+- **Root Cause**: Under this Bun and Chromium driver combination, the download and response body readers gave different results even for a known PNG.
+- **Fix**: Checked status and media type on the response. Opened the saved receipt in Chromium and compared the saved attachment byte for byte with the upload.
+- **Preventive Action**: Verify the file that the visitor actually receives.
+- **References**: `tools/testing/authentication/orders.mjs`, `tools/testing/authentication/publications.browser.spec.mjs`.
+
+### Incident 12 — Private files had two denial responses
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: The first publication test expected 404 for a guest and received 401.
+- **Root Cause**: The file endpoint distinguishes an unauthenticated visitor from another signed-in reader.
+- **Fix**: Checked the same URL with the same visitor before and after registration. Require an empty body and no download filename in both cases.
+- **Preventive Action**: Distinguish the roles and keep a positive owner download in the same journey.
+- **References**: `apps/api/specs/scenario/singlepagestartup/issue-502/backend-publications.scenario.spec.ts`, `tools/testing/authentication/publications.browser.spec.mjs`.
+
+### Incident 13 — Subscription checkout left the product page
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: The browser waited for a payment confirmation in the cart after a successful subscription checkout.
+- **Root Cause**: The demo subscription redirects to the home page. The deposit offers an order link in the cart.
+- **Fix**: Opened the order history after the redirect and checked the unique buyer comment, paid status and amount.
+- **Preventive Action**: Verify fulfilment on the buyer’s order and the actual content after cancellation.
+- **References**: `tools/testing/authentication/singlepage/steps.mjs`.
+
+### Incident 14 — An old AI Chat page lacked a project chooser
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: Visitors saw a footer and information about materials at /ru/ai-chat/projects.
+- **Root Cause**: The local page still targets the old project creation widget. The component was retired in a956bca8f7 (#442).
+- **Fix**: Kept the old page out of the acceptance criteria. Used the live navigation and the Social chat page to identify the current routes.
+- **Preventive Action**: Check the installed content and migration instructions before adopting a historical journey.
+- **References**: `tools/runtime/README.md`, `libs/modules/rbac/models/widget/frontend/component/src/lib/singlepage/variants.ts`.
+
+### Incident 15 — A subscription amount appeared before its currency
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: The reader first saw 12,5 in the price field. The initial assertion expected 12,5 V.
+- **Root Cause**: The control can be visible while the currency is still loading.
+- **Fix**: Wait for a price with a currency symbol, then compare the entire amount with the offer. Keep the currency selector and both cart totals in the comparison.
+- **Preventive Action**: Use the final visible quote as the readiness signal. A wrong or absent currency must still fail.
+- **References**: `tools/testing/authentication/singlepage/steps.mjs`.
+
+### Incident 16 — Waiting for a second media request timed out
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: The author’s file check timed out waiting for a GET after the article heading appeared.
+- **Root Cause**: An image preview can load before the download action. Waiting for another response after that point depends on the timing of the preview.
+- **Fix**: Read the download URL directly from Chromium and use the exact same URL in the other browser. Keep the file name and full byte comparison.
+- **Preventive Action**: Check a download through the saved file. Avoid requiring a particular request count for preview and download.
+- **References**: `tools/testing/authentication/publications.browser.spec.mjs`.
+
+### Incident 17 — The store consultant returned 404
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: A new visitor opened the consultant from the services catalogue and saw an error with a retry button.
+- **Root Cause**: The primary store had no consultation link and lacked work_request_reserve_usd. An unlinked legacy funnel had neither a suitable worker nor a chat stage.
+- **Fix**: Created a separate employee, a one-stage consultation and the reserve in the worktree database through the store services. The same browser action received a greeting and the service offer.
+- **Preventive Action**: Check both the store link and the work funding requirements. Configure the local store through its owner and leave unrelated funnels intact.
+- **References**: `libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/index.ts:636-658`, `libs/modules/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/quote/index.ts:91-118`.
+
+### Incident 18 — Opening the consultant could time out
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: One probe clicked the button immediately after a reload and the panel stayed closed. A second run timed out waiting for the other visitor’s conversation.
+- **Root Cause**: The probe could act before browser session initialization. The cause of the second timeout remains uncertain.
+- **Fix**: Wait for the session after reload and for the catalogue route when navigating. Finish the first visitor’s session before opening a clean browser context. Verify the offer after reload and its absence for the second visitor.
+- **Preventive Action**: Keep the initial failure visible alongside repeated results. A timeout alone does not establish a product defect.
+- **References**: `tools/testing/authentication/consultant.browser.spec.mjs`.
+
+### Incident 19 — The demo bank could quote an exchange but could not settle it
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: The owner had 500 RUB, saw a quote of 300 RUB for 3 USD and received an insufficient funds message after confirming. Neither balance changed.
+- **Root Cause**: The bank had zero USD available for settlement. The customer was able to cover the full debit.
+- **Fix**: Used the existing billing service to add 12 USD of test liquidity to the demo bank in the isolated development database. Chromium verified the exchange, the owner's remaining 150 RUB and 0.50 USD and the store's 50 RUB and 2.50 USD after both transfers.
+- **Preventive Action**: Check both sides of the exchange. Keep bank funding separate from the UI steps under test.
+- **References**: `tools/testing/store-funding/steps.mjs`, `apps/api/specs/scenario/singlepagestartup/youtube-cover/test-utils/finance.ts`.
+
+### Incident 20 — A verified repository lookup did not produce an invoice
+
+- **Phase**: Implement
+- **Symptom**: A two-stage employee reported a missing tool on entry. Once a customer asked a question, MCP read the public module directory under the sender's session. The employee reported 15 modules but did not attach a PDF or issue an invoice.
+- **Evidence**: The order remained unpaid. Follow-up requests in that order also produced chat replies. Reading public sources, producing a file and releasing it after payment are distinct actions.
+- **Change**: Separated the initial question, the order for the file and delivery into three stages. A new customer must verify the public count and source before ordering the PDF. An old order keeps its original workflow.
+- **References**: `libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/utils.ts`, `tools/testing/store-employee/scenario.mjs`.
+
+### Incident 21 — The paid file arrived before the employee acknowledged delivery
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: The buyer could download the original and the store received 5 RUB. When asked for the list in chat, the employee still described the order as preparing the file.
+- **Evidence**: The PDF and a later text reply contained the 15 directory names returned by GitHub. On entry into a new stage the employee could not call the browser tool. A fresh customer question enabled a new authenticated read.
+- **Change**: Ask the customer to choose a layout before making the file. Verify the paid download independently of the follow-up question. Record the mismatch between delivery and the reply as an open observation.
+- **References**: `tools/testing/store-service/order.mjs`, `tools/testing/store-service/repository-browser.mjs`, `libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/index.ts`.
+
+### Incident 22 — The employee acknowledged the PDF layout without delivering a draft
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: The employee reported the directory count and acknowledged the layout. No draft or invoice arrived within 150 seconds.
+- **Evidence**: The customer confirmed delivery and explicitly requested the file and invoice. Both arrived in the same order while the wallet still held 4.99 RUB. The insufficient balance warning appeared when the buyer selected the wallet.
+- **Change**: Make the buyer's request for the file explicit when choosing the layout. The test still requires an actual preview and an invoice before checking the wallet. Other phrasings remain unverified.
+- **References**: `tools/testing/store-service/order.mjs`, `tools/testing/store-service/boundaries.browser.spec.mjs`.
+
+### Incident 23 — Replacing a preview at the same price blocks the next confirmation
+
+- **Phase** Implement
+- **Observed** Chromium opened terms for the first PDF. The employee published a different preview for the same 5 RUB. The API rejected the original confirmation with HTTP 409. The customer retained 10 RUB and could not read the original. Requesting fresh terms also returned HTTP 409.
+- **Cause** Wallet checkout tried to reuse the pending confirmation for the previous file. The version check correctly rejected payment but also blocked preparation of new terms.
+- **Resolution** Publishing a replacement under the order lock cancels the pending wallet attempt and keeps the invoice and its price. Retrying the same publication leaves the current terms valid. The payment handler still checks the file version.
+- **Verification** The new integration case failed on the original service at `verifyDraftInvoice` and passed with the fix. In Chromium, the old confirmation returned HTTP 409. Fresh consent produced one 5 RUB debit and one receipt. The downloaded original carried the marker from the revised preview.
+- **References** [Order work](../../../../libs/modules/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/work/index.ts), [settlement test](../../../../libs/modules/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/bank/settlement.integration.spec.ts), [browser scenarios](../../../../tools/testing/store-service/boundaries.browser.spec.mjs).
+
+### Incident 24 — The checkout test expected a reservation to expire before a retry
+
+- **Phase** Implement
+- **Observed** The original integration test failed after a notification error. It expected a failed intent and available stock. The recovery rules in #213 preserve an unsent intent and its reservation. The unchanged test failed against the same application.
+- **Change** The integration test checks the retry with the same operation. The first attempt issues no invoice. The retry uses the original payment and reservation, issues one invoice and reduces available stock from 13 to 11. The two-server scenario covers a simultaneous attempt to create another cart.
+- **References** `apps/api/specs/integration/commerce-checkout.integration.spec.ts`, `apps/api/specs/scenario/singlepagestartup/issue-213/checkout.scenario.spec.ts`.
 
 ## Reusable Learnings
 

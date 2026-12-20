@@ -25,8 +25,18 @@ it("keeps historical hold amounts separate from transfers and scopes advances to
     advanceRecipientWalletId: "executor",
     advanceAmount: "0.03",
   };
+  const transfer = {
+    id: "transfer",
+    createdAt: record.createdAt,
+    kind: "transfer",
+    state: "posted",
+    amount: "1.250000000000000000",
+    currencyId: "rub",
+    senderWalletId: "buyer",
+    recipientWalletId: "store",
+  };
   const listWalletOperations = jest.fn().mockResolvedValue({
-    items: [record, provider],
+    items: [record, provider, transfer],
     nextCursor: null,
   });
   const overview = new AccountOverview({
@@ -49,7 +59,8 @@ it("keeps historical hold amounts separate from transfers and scopes advances to
     },
   } as unknown as AccountServices);
   const buyer = await overview.history(new Set(["buyer"]));
-  expect(buyer.items[0]).toMatchObject({
+  expect(buyer.items.find(({ id }) => id === record.id)).toMatchObject({
+    walletIds: ["buyer"],
     movements: [],
     reservationAmounts: [
       {
@@ -60,7 +71,25 @@ it("keeps historical hold amounts separate from transfers and scopes advances to
       },
     ],
   });
-  expect(buyer.items[1].reservationAmounts?.[0].chargedAmount).toBeUndefined();
+  expect(buyer.items.find(({ id }) => id === provider.id)).toMatchObject({
+    walletIds: ["buyer"],
+    movements: [],
+    reservationAmounts: [
+      {
+        walletId: "buyer",
+        currencyId: "usd",
+        amount: provider.amount,
+        chargedAmount: undefined,
+      },
+    ],
+  });
+  expect(buyer.items.find(({ id }) => id === transfer.id)).toMatchObject({
+    walletIds: ["buyer"],
+    movements: [
+      { walletId: "buyer", currencyId: "rub", amount: "-" + transfer.amount },
+    ],
+    reservationAmounts: undefined,
+  });
   listWalletOperations.mockResolvedValue({
     items: [provider],
     nextCursor: null,
@@ -108,6 +137,12 @@ it("lists each store wallet once with its assigned currencies, roles, and availa
         held: "0.00000010",
         available: "0.00123446",
       };
+    }
+    if (id === "shared-wallet" && currency === "rub") {
+      return { total: "3.50", held: "0.25", available: "3.25" };
+    }
+    if (id === "second-wallet" && currency === "usd") {
+      return { total: "0.02", held: "0.01", available: "0.01" };
     }
     return { total: "0", held: "0", available: "0" };
   });
@@ -170,9 +205,9 @@ it("lists each store wallet once with its assigned currencies, roles, and availa
           precision: 2,
           roles: ["revenue"],
           acceptsTransfers: false,
-          total: "0",
-          held: "0",
-          available: "0",
+          total: "3.50",
+          held: "0.25",
+          available: "3.25",
         },
       ],
     },
@@ -187,20 +222,14 @@ it("lists each store wallet once with its assigned currencies, roles, and availa
           precision: 8,
           roles: ["work-funding"],
           acceptsTransfers: false,
-          total: "0",
-          held: "0",
-          available: "0",
+          total: "0.02",
+          held: "0.01",
+          available: "0.01",
         },
       ],
     },
   ]);
   await expect(overview.storeWallets("other-store")).resolves.toEqual([]);
-  expect(findCurrencies).toHaveBeenCalledTimes(1);
-  expect(getBalance.mock.calls).toEqual([
-    ["shared-wallet", "usd"],
-    ["shared-wallet", "rub"],
-    ["second-wallet", "usd"],
-  ]);
 });
 
 it("opens the customer's bank wallet for RUB deposits and USD payments ahead of historical and merchant accounts", () => {

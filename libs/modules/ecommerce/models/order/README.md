@@ -275,7 +275,11 @@ items from the original checkout metadata.
 
 The Order records its buyer, store, CRM task, files and payment in `fulfillmentWork`. The cart and product page link to the order’s Social thread. The buyer can send text and files there.
 
-For a fixed-price service, the assigned Subject publishes a private draft from the stage marked `invoiceAfterResult`. The order issues one invoice at the current offer price. The draft stays visible while payment is pending. Once the payment is verified, Subject posts the original and the receipt in the same thread. Later corrections arrive there as files and use the same paid order. The decision model checks the stage instructions and the conversation before advancing.
+For a fixed-price service, the assigned Subject publishes a private draft from the stage marked `invoiceAfterResult`. The order issues one invoice at the current offer price. The draft stays visible while payment is pending.
+
+Replacing an unpaid draft keeps the invoice and its price. The buyer can preview the new file and must confirm the new wallet payment terms. Submitting the previous confirmation returns HTTP 409 and leaves the balance unchanged. Retrying the same publication preserves the current terms.
+
+Once payment is verified, the Subject posts the original and the receipt in the same thread. Later corrections arrive there as files and use the same paid order. The decision model checks the stage instructions and the conversation before advancing.
 
 For a metered service, each execution uses the current store formula. The original is available when the agent sends it. The buyer and authorized store employees can download files through the protected order endpoints.
 

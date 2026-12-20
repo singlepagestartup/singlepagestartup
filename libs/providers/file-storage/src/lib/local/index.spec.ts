@@ -7,6 +7,7 @@
  */
 
 import * as fs from "fs";
+import * as path from "path";
 import { Provider } from "./index";
 
 describe("Providers | S3 | Local", () => {
@@ -17,19 +18,28 @@ describe("Providers | S3 | Local", () => {
 
   describe("uploadFile", () => {
     it("should upload a file and return its URL", async () => {
-      const spys = [
-        jest
-          .spyOn(fs.promises, "writeFile")
-          .mockResolvedValueOnce(undefined as any),
-      ];
+      const mkdir = jest.spyOn(fs.promises, "mkdir").mockResolvedValue(undefined);
+      const writeFile = jest
+        .spyOn(fs.promises, "writeFile")
+        .mockResolvedValue(undefined);
 
-      const url = await provider.uploadFile({
-        file,
-      });
+      try {
+        const url = await provider.uploadFile({
+          file,
+          options: { fileName: "uploaded" },
+        });
 
-      expect(typeof url).toBe("string");
-      expect(fs.promises.writeFile).toHaveBeenCalledTimes(1);
-      spys.forEach((spy) => spy.mockClear());
+        expect(url).toBe("/test/uploaded.txt");
+        expect(writeFile).toHaveBeenCalledTimes(1);
+        expect(writeFile).toHaveBeenCalledWith(
+          path.join(process.cwd(), "public", url),
+          fileBuffer,
+          { flag: "wx" },
+        );
+      } finally {
+        mkdir.mockRestore();
+        writeFile.mockRestore();
+      }
     });
   });
 });

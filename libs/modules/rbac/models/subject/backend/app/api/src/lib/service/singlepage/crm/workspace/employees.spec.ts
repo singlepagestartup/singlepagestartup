@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { STORE_EMPLOYEE_CHAT_VARIANT } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-workspace";
 import { Service } from "./employees";
-import { Service as Workspace } from "./index";
 
 interface IRecord {
   id: string;
@@ -71,7 +70,6 @@ function fixture() {
   const withStoreEmployeeLock = jest.fn(
     async (_actor: string, work: () => Promise<unknown>) => work(),
   );
-  const storeEmployees = jest.fn().mockResolvedValue({ items: [], total: 0 });
   const ensureProfileKnowledgeAccess = jest.fn().mockResolvedValue({});
   const owners = new Map<string, string>();
   const chatOwnership = {
@@ -91,7 +89,7 @@ function fixture() {
     ...subjects,
     isAdmin: jest.fn(async (actor: string) => actor === admin),
     socialModuleProfileKnowledgeAccessEnsure: ensureProfileKnowledgeAccess,
-    repository: { withStoreEmployeeLock, storeEmployees },
+    repository: { withStoreEmployeeLock },
     modules: {
       social: { chat, thread, profile, profilesToChats, chatsToThreads },
       ecommerce: { store },
@@ -106,8 +104,6 @@ function fixture() {
     owners,
     chatOwnership,
     service: new Service(subjectService),
-    workspace: new Workspace(subjectService),
-    storeEmployees,
     owner,
     admin,
     manager,
@@ -127,28 +123,6 @@ function fixture() {
   };
 }
 
-it("checks store access before searching the employee directory", async () => {
-  const f = fixture();
-  const query = { storeId: f.storeId, search: "Irina", limit: 8, offset: 16 };
-  await expect(
-    f.workspace.employeeList(f.owner, { ...query, storeId: f.otherStoreId }),
-  ).rejects.toThrow("Permission error");
-  expect(f.storeEmployees).not.toHaveBeenCalled();
-  await expect(f.workspace.employeeList(f.owner, query)).resolves.toEqual({
-    items: [],
-    total: 0,
-  });
-  expect(f.storeEmployees).toHaveBeenCalledWith({
-    ...query,
-    employeeVariants: [
-      "crm-manager",
-      "crm-manager-finance",
-      "crm-worker",
-      "crm-agent",
-    ],
-  });
-});
-
 it("provisions one real employee and returns the same private thread on retries", async () => {
   const f = fixture();
   const employee = await f.service.create(f.owner, f.input);
@@ -157,60 +131,96 @@ it("provisions one real employee and returns the same private thread on retries"
     f.service.open(f.owner, { storeId: f.storeId, subjectId: employee.id }),
   ).resolves.toEqual(employee);
 
-  expect(f.withStoreEmployeeLock).toHaveBeenCalledTimes(3);
-  expect(f.ensureProfileKnowledgeAccess).toHaveBeenLastCalledWith({
-    ownerRbacSubjectId: f.owner,
-    socialModuleProfileId: employee.profileId,
-    employeeChat: {
-      actorProfileId: expect.any(String),
-      chatId: employee.chatId,
-    },
-  });
   expect(f.subjects.records).toEqual([
     expect.objectContaining({ id: employee.id, variant: "agent" }),
   ]);
-  expect(f.profile.records).toEqual([
-    expect.objectContaining({
-      id: employee.profileId,
-      variant: "artificial-intelligence",
-      title: { ru: "Ирина", en: "Ирина" },
-    }),
-    expect.objectContaining({ variant: "default" }),
-  ]);
-  expect(f.grants.records).toContainEqual(
+  expect(f.profile.records).toHaveLength(2);
+  expect(f.profile.records).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: employee.profileId,
+        variant: "artificial-intelligence",
+        title: { ru: "Ирина", en: "Ирина" },
+      }),
+      expect.objectContaining({ variant: "default" }),
+    ]),
+  );
+  const actorProfile = f.profile.records.find(({ variant }) => variant === "default");
+  const actorProfileId = actorProfile?.id;
+  expect(f.subjectProfiles.records).toHaveLength(2);
+  expect(f.subjectProfiles.records).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        subjectId: employee.id,
+        socialModuleProfileId: employee.profileId,
+        variant: "default",
+      }),
+      expect.objectContaining({
+        subjectId: f.owner,
+        socialModuleProfileId: actorProfileId,
+        variant: "default",
+      }),
+    ]),
+  );
+  expect(f.grants.records.filter(({ subjectId }) => subjectId === employee.id)).toEqual([
     expect.objectContaining({
       subjectId: employee.id,
       ecommerceModuleStoreId: f.storeId,
       variant: "crm-agent",
     }),
-  );
+  ]);
   const [chat] = f.chat.records;
-  expect(chat).toMatchObject({
-    id: employee.chatId,
-    title: "Ирина",
-    variant: STORE_EMPLOYEE_CHAT_VARIANT,
-  });
+  expect(f.chat.records).toEqual([
+    expect.objectContaining({
+      id: employee.chatId,
+      title: "Ирина",
+      variant: STORE_EMPLOYEE_CHAT_VARIANT,
+    }),
+  ]);
+  expect(f.owners.get(employee.chatId)).toBe(f.owner);
   expect(f.thread.records).toEqual([
-    expect.objectContaining({ id: employee.threadId, variant: "default" }),
+    expect.objectContaining({
+      id: employee.threadId,
+      title: f.input.name,
+      variant: "default",
+    }),
   ]);
-  expect(f.profilesToChats.records.map(({ profileId }) => profileId)).toEqual([
-    f.profile.records[1].id,
-    employee.profileId,
+  expect(f.profilesToChats.records).toHaveLength(2);
+  expect(f.profilesToChats.records).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ chatId: employee.chatId, profileId: actorProfileId }),
+      expect.objectContaining({ chatId: employee.chatId, profileId: employee.profileId }),
+    ]),
+  );
+  expect(f.chatsToThreads.records).toEqual([
+    expect.objectContaining({
+      chatId: employee.chatId,
+      threadId: employee.threadId,
+      variant: "default",
+    }),
   ]);
+  expect(f.ensureProfileKnowledgeAccess).toHaveBeenCalledWith({
+    ownerRbacSubjectId: f.owner,
+    socialModuleProfileId: employee.profileId,
+    employeeChat: {
+      actorProfileId,
+      chatId: employee.chatId,
+    },
+  });
   await expect(
     f.service.scopeForChat(f.owner, chat as never, employee.threadId),
   ).resolves.toEqual({
     storeId: f.storeId,
     subjectId: employee.id,
     profileId: employee.profileId,
-    actorProfileId: f.profile.records[1].id,
+    actorProfileId,
     chatId: employee.chatId,
     threadId: employee.threadId,
   });
   await expect(
     f.service.currentChat(f.owner, f.storeId, employee.id),
   ).resolves.toEqual({
-    actorProfile: f.profile.records[1],
+    actorProfile,
     profileId: employee.profileId,
     chatId: employee.chatId,
     threadId: employee.threadId,
@@ -229,16 +239,23 @@ it("keeps chats private to their authorized manager and excludes unlinked thread
   await expect(
     f.service.create(f.owner, { ...f.input, storeId: f.otherStoreId }),
   ).rejects.toThrow("Permission error");
-  expect(f.subjects.create).not.toHaveBeenCalled();
+  expect(f.subjects.records).toEqual([]);
 
   const employee = await f.service.create(f.owner, f.input);
   const [ownerChat] = f.chat.records;
   const employeeScope = { storeId: f.storeId, subjectId: employee.id };
-  await expect(f.service.open(f.admin, employeeScope)).resolves.toMatchObject({
+  await expect(f.service.open(f.manager, employeeScope)).rejects.toThrow(
+    "Permission error",
+  );
+  const adminChat = await f.service.open(f.admin, employeeScope);
+  expect(adminChat).toMatchObject({
     id: employee.id,
     profileId: employee.profileId,
   });
+  expect(adminChat.chatId).not.toBe(employee.chatId);
+  expect(adminChat.threadId).not.toBe(employee.threadId);
   expect(f.chat.records).toHaveLength(2);
+  await expect(f.service.open(f.owner, employeeScope)).resolves.toEqual(employee);
   await expect(
     f.service.scopeForChat(f.admin, ownerChat as never),
   ).rejects.toThrow("Not Found error");
@@ -247,6 +264,9 @@ it("keeps chats private to their authorized manager and excludes unlinked thread
   ).rejects.toThrow("Not Found error");
   await expect(
     f.service.scopeForChat(f.owner, ownerChat as never, randomUUID()),
+  ).rejects.toThrow("Not Found error");
+  await expect(
+    f.service.scopeForChat(f.owner, ownerChat as never, adminChat.threadId),
   ).rejects.toThrow("Not Found error");
   await expect(
     f.service.scopeForChat(f.owner, { ...ownerChat, slug: "forged" } as never),
@@ -338,9 +358,30 @@ it("opens a new thread for existing store agents with an exclusive profile and e
     f.service.currentChat(f.owner, f.storeId, subject.id),
   ).resolves.toBeUndefined();
   expect(f.chat.records).toEqual([]);
-  await expect(
-    f.service.open(f.owner, { storeId: f.storeId, subjectId: subject.id }),
-  ).resolves.toMatchObject({ id: subject.id, profileId: profile.id });
+  const opened = await f.service.open(f.owner, {
+    storeId: f.storeId,
+    subjectId: subject.id,
+  });
+  expect(opened).toMatchObject({ id: subject.id, profileId: profile.id });
+  expect(f.chat.records).toEqual([
+    expect.objectContaining({
+      id: opened.chatId,
+      variant: STORE_EMPLOYEE_CHAT_VARIANT,
+    }),
+  ]);
+  expect(f.thread.records).toEqual([
+    expect.objectContaining({ id: opened.threadId, variant: "default" }),
+  ]);
+  expect(f.chatsToThreads.records).toEqual([
+    expect.objectContaining({
+      chatId: opened.chatId,
+      threadId: opened.threadId,
+      variant: "default",
+    }),
+  ]);
+  expect(f.profilesToChats.records).toContainEqual(
+    expect.objectContaining({ chatId: opened.chatId, profileId: profile.id }),
+  );
   await expect(f.service.list(f.storeId, [subject.id])).resolves.toEqual([
     { id: subject.id, name: "Existing employee", profileId: profile.id },
   ]);

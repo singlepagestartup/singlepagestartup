@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Checkout and cart edits across API instances
+ * Given two processes sharing the buyer’s cart
+ * When a purchase or cart change reaches both instances
+ * Then the customer sees one purchase and one consistent cart.
+ */
 import { randomUUID } from "node:crypto";
 import { eq, inArray, like, or, sql } from "drizzle-orm";
 import qs from "qs";
@@ -258,11 +264,11 @@ it("returns one settled invoice and one order for the same free purchase across 
   expect(await orderIds(buyer.id)).toEqual(ids);
 });
 
-it("shows a changed cart on both processes and leaves it deleted after a competing update", async () => {
+it("adds a product once across two processes and keeps the cart deleted after a competing update", async () => {
   const buyer = subject!;
   const product = fixture!;
   const path = cartPath();
-  await ok(primary, {
+  const add = (host: URL) => request(host, {
     method: "POST",
     path,
     jwt: buyer.jwt,
@@ -273,6 +279,9 @@ it("shows a changed cart on both processes and leaves it deleted after a competi
       billingModule: { currency: { id: product.currencyId } },
     },
   });
+  const attempts = await Promise.all([add(primary), add(secondary)]);
+  expect(attempts.filter(({ status }) => status >= 200 && status < 300)).toHaveLength(1);
+  expect(attempts.filter(({ status }) => status === 409)).toHaveLength(1);
   const state = await getCartStateFromDb({
     subjectId: buyer.id,
     productId: product.productId,

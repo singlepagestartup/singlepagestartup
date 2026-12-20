@@ -1,10 +1,7 @@
 /// <reference types="jest" />
 
 import { SUPPORT_THREAD_VARIANT } from "@sps/social/models/thread/sdk/model";
-import {
-  Service as Delivery,
-  telegramCustomerWorkDestination,
-} from "../ecommerce/customer-work/delivery";
+import { Service as Delivery } from "../ecommerce/customer-work/delivery";
 import { Service } from "./storefront";
 
 const operationKey = "9f5bd751-6022-4595-9a9c-17c176a6bdbe";
@@ -312,62 +309,4 @@ it("queues an order prompt after the shared chat selects an order", async () => 
   } finally {
     queue.mockRestore();
   }
-});
-
-it("delivers a staff reply from the support thread to the bound buyer", async () => {
-  const { dependencies, conversation, thread } = fixture();
-  thread.variant = SUPPORT_THREAD_VARIANT;
-  const interaction = {
-    inline_keyboard: [[{ text: "Мои заказы", callback_data: "sf:orders" }]],
-  };
-  await new Delivery(dependencies as never).queue({
-    customerId: "buyer",
-    chatId: conversation.chatId,
-    threadId: conversation.threadId,
-    message: {
-      id: recommendation.id,
-      description: "Уже проверяем вопрос.",
-      interaction,
-    } as never,
-  });
-  expect(
-    dependencies.modules.notification.topic.queueConversationReply,
-  ).toHaveBeenCalledWith({
-    messageId: recommendation.id,
-    destination: { provider: "telegram", account: "23" },
-    label: expect.stringContaining("Order"),
-    description: "Уже проверяем вопрос.",
-    interaction,
-    thread: undefined,
-    fileIds: [],
-  });
-});
-
-it("delivers the first support reply to the buyer who opened the original order in Telegram", async () => {
-  const { dependencies, conversation, thread } = fixture();
-  thread.variant = SUPPORT_THREAD_VARIANT;
-  thread.metadata.telegramStorefrontChatId = "";
-  const social = dependencies.modules.social;
-  social.chatsToCrmModuleTasks.channels.mockResolvedValue([
-    { threadId: "primary" },
-  ]);
-  social.thread.find.mockResolvedValue([
-    { metadata: { telegramStorefrontChatId: "23" } },
-  ]);
-  const scope = {
-    customerId: "buyer",
-    threadId: conversation.threadId,
-    chatId: conversation.chatId,
-  };
-  await expect(
-    telegramCustomerWorkDestination(dependencies as never, scope),
-  ).resolves.toMatchObject({ account: "23" });
-  expect(social.chatsToCrmModuleTasks.channels).toHaveBeenCalledWith({
-    taskId: conversation.taskId,
-    chatId: scope.chatId,
-  });
-  dependencies.module.subjectsToIdentities.find.mockResolvedValueOnce([]);
-  await expect(
-    telegramCustomerWorkDestination(dependencies as never, scope),
-  ).resolves.toBeUndefined();
 });

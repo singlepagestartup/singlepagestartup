@@ -702,13 +702,32 @@ Start from a running installation with a registered administrator. Use the
 effects. Pair them with browser checks for rendered content and session changes.
 A passing API assertion alone does not establish that the visitor saw a widget.
 
-#### Sign-in and order access in Chromium (local development only)
+#### Sign-in, orders and publications in Chromium (local development only)
 
-Run `npm run test:browser:authentication` with the connected development
-database, Redis and SPS demo data. The [four browser scenarios](tools/testing/authentication/README.md)
-cover guest cart continuity, order privacy, duplicate email registration and
-password recovery. They share ports 3100 and 4100 with the wallet test.
-Run the two commands separately. Set `SPS_HEADED=1` to watch Chromium.
+Use the [browser scenarios and data requirements](tools/testing/authentication/README.md)
+to check the connected development database, Redis and protected lesson file.
+Run these commands separately. They use ports 3100 and 4100, as does the wallet
+test. Set `SPS_HEADED=1` to watch Chromium.
+
+- `npm run test:browser:authentication` starts with a guest deposit, an attempt to
+  register without a code, and cart continuity after verification and a fresh
+  login. It also covers password recovery, item removal, order and receipt
+  privacy, duplicate registration and chat sign-in.
+- `npm run test:browser:publications` covers subscription pricing, access to
+  private attachments and playback after cancellation of automatic renewal.
+- `npm run test:browser:consultant` compares the chat offer with the store
+  catalogue and checks conversation history for two visitors.
+  `npm run test:browser:consultant:live` sends two billable text questions through
+  the test provider, checks the price and the follow-up answer, and keeps the
+  conversation and settlement records.
+- `npm run test:browser:store-service:live` follows an administrator publishing
+  a service and funding its store, then a different buyer ordering an answer
+  for 5 RUB. The employee reads the public SPS module directory via a local
+  browser MCP tool. See [the required accounts and test data](tools/testing/authentication/README.md#условия-запуска).
+  This run uses the test provider and retains its store and financial records.
+- `npm run test:browser:store-service:edges:live` reuses a [published offer](tools/testing/authentication/README.md#граничные-случаи-при-заказе)
+  to test insufficient funds, a second payment from another tab, private file
+  access and recovery after a GitHub outage. The model calls are billable.
 
 #### Wallet deposit in Chromium (local development only)
 

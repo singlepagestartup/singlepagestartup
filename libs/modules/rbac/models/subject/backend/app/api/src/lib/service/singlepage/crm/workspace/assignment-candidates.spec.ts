@@ -153,85 +153,116 @@ function fixture() {
   };
 }
 
-it("lists the chat member and its proven legacy author without querying other store employees", async () => {
+it("lists the chat member and only legacy authors proven for the task", async () => {
   const f = fixture();
+  const memberships = f.memberships.slice();
+  const agent = expect.objectContaining({
+    id: f.agent.id,
+    profileId: f.agent.profileId,
+    kind: "ai",
+  });
   await expect(f.service.read(f.task, f.channel)).resolves.toEqual([
     expect.objectContaining({
       id: f.manager.id,
       profileId: f.manager.profileId,
       kind: "human",
     }),
-    expect.objectContaining({
-      id: f.agent.id,
-      profileId: f.agent.profileId,
-      kind: "ai",
-    }),
+    agent,
   ]);
-  expect(f.subject.repository.workspaceStaffAuthors).toHaveBeenCalledWith({
-    ...f.channel,
-    taskId: f.task.id,
-  });
-  for (const [query] of f.grants.mock.calls) {
-    expect(query.params.filters.and).toContainEqual(
-      expect.objectContaining({ column: "subjectId", method: "inArray" }),
-    );
-    expect(JSON.stringify(query)).not.toContain(f.other.id);
-  }
-  expect(f.create).not.toHaveBeenCalled();
+
+  f.authors.shift();
+  await expect(f.service.read(f.task, f.channel)).resolves.toEqual([agent]);
+  expect(f.memberships).toEqual(memberships);
 });
 
 it("admits only the unique order-store owner for a legacy chat and rejects ambiguous identities", async () => {
   const f = fixture();
+  const memberships = f.memberships.slice();
+  const manager = {
+    id: f.manager.id,
+    profileId: f.manager.profileId,
+    name: "Manager",
+    kind: "human",
+  };
+  const agent = {
+    id: f.agent.id,
+    profileId: f.agent.profileId,
+    name: "Stage agent",
+    kind: "ai",
+  };
+  const owner = {
+    id: f.owner.id,
+    profileId: f.owner.profileId,
+    name: "Owner",
+    kind: "human",
+  };
+  const read = async () =>
+    (await f.service.read(f.task, f.channel)).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+
   f.task.orderId = f.orderId;
-  const initial = await f.service.read(f.task, f.channel);
-  expect(initial.map(({ id }) => id)).toContain(f.owner.id);
-  expect(f.create).not.toHaveBeenCalled();
+  await expect(read()).resolves.toEqual([manager, owner, agent]);
   f.identities.push({
     subjectId: f.other.id,
     socialModuleProfileId: f.owner.profileId,
     variant: "default",
   });
-  expect(
-    (await f.service.read(f.task, f.channel)).map(({ id }) => id),
-  ).not.toContain(f.owner.id);
+  await expect(read()).resolves.toEqual([manager, agent]);
   f.identities.pop();
   f.owners.push({
     subjectId: f.other.id,
     variant: "owner",
     ecommerceModuleStoreId: f.storeId,
   });
-  const multipleOwners = await f.service.read(f.task, f.channel);
-  expect(multipleOwners.map(({ id }) => id)).not.toContain(f.owner.id);
-  expect(multipleOwners.map(({ id }) => id)).not.toContain(f.other.id);
+  await expect(read()).resolves.toEqual([manager, agent]);
   f.owners.pop();
   f.orders[0].storeId = randomUUID();
-  expect(
-    (await f.service.read(f.task, f.channel)).map(({ id }) => id),
-  ).not.toContain(f.owner.id);
+  await expect(read()).resolves.toEqual([manager, agent]);
+  expect(f.memberships).toEqual(memberships);
 });
 
 it("does not revive an explicitly hidden member from previous assignments", async () => {
   const f = fixture();
+  const manager = expect.objectContaining({
+    id: f.manager.id,
+    profileId: f.manager.profileId,
+    kind: "human",
+  });
+  await expect(f.service.read(f.task, f.channel)).resolves.toEqual([
+    manager,
+    expect.objectContaining({
+      id: f.agent.id,
+      profileId: f.agent.profileId,
+      kind: "ai",
+    }),
+  ]);
   Object.assign(
     f.memberships.find(({ profileId }) => profileId === f.agent.profileId)!,
     { variant: "hidden" },
   );
-  expect(
-    (await f.service.read(f.task, f.channel)).map(({ id }) => id),
-  ).not.toContain(f.agent.id);
-  expect(f.create).not.toHaveBeenCalled();
+  const memberships = f.memberships.map((membership) => ({ ...membership }));
+  await expect(f.service.read(f.task, f.channel)).resolves.toEqual([manager]);
+  expect(f.memberships).toEqual(memberships);
 });
 
 it("connects only the store owner exactly once, including an owner who already participates as buyer", async () => {
   const f = fixture();
+  const memberships = [
+    ...f.memberships,
+    { chatId: f.channel.chatId, profileId: f.owner.profileId },
+  ];
+  f.ensureActorProfile.mockRejectedValue(new Error("Profile provisioning unavailable"));
   await f.service.attachStoreOwner(f.storeId, f.channel.chatId);
-  await f.service.attachStoreOwner(f.storeId, f.channel.chatId);
-  expect(f.create).toHaveBeenCalledTimes(1);
-  expect(f.create).toHaveBeenCalledWith({
-    data: { chatId: f.channel.chatId, profileId: f.owner.profileId },
-  });
+  expect(f.memberships).toEqual(memberships);
+
   f.task.customerId = f.owner.id;
+  await f.service.attachStoreOwner(f.storeId, f.channel.chatId);
+  expect(f.memberships).toEqual(memberships);
   const candidates = await f.service.read(f.task, f.channel);
-  expect(candidates.filter(({ id }) => id === f.owner.id)).toHaveLength(1);
-  expect(f.ensureActorProfile).not.toHaveBeenCalled();
+  expect(candidates.sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+    { id: f.manager.id, profileId: f.manager.profileId, name: "Manager", kind: "human" },
+    { id: f.owner.id, profileId: f.owner.profileId, name: "Owner", kind: "human" },
+    { id: f.agent.id, profileId: f.agent.profileId, name: "Stage agent", kind: "ai" },
+  ]);
 });

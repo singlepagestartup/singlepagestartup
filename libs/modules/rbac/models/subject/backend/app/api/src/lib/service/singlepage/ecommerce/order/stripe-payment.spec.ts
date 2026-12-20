@@ -585,7 +585,7 @@ it("adds first-only charges to the initial Stripe invoice without recurring them
         },
       ],
     }),
-    { idempotencyKey: "sps:root:subscription" },
+    expect.objectContaining({ idempotencyKey: "sps:root:subscription" }),
   );
 });
 

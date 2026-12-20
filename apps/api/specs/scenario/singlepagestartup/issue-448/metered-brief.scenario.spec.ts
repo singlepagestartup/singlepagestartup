@@ -320,7 +320,18 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
         const orderWork = ecommerce.order.work;
         const walletBalance = (id: string) =>
           billing.walletsToCurrencies.total(id, usd.id);
-        const newOrder = jest.spyOn(ecommerce.order, "create");
+        const orderIds = async () =>
+          (await ecommerce.storesToOrders.find({
+            params: {
+              filters: {
+                and: [{ column: "storeId", method: "eq", value: store.id }],
+              },
+            },
+          })).map(({ orderId }) => orderId).sort();
+        const briefReplies = async () =>
+          (await work.viewForOrder(buyer.id, store.id, orderScope.orderId))
+            ?.messages.filter(({ kind, body }) => kind === "operator" && body === pdfReply);
+        const originalOrders = await orderIds();
         const purchases = () =>
           ecommerce.ordersToBillingModuleTransactions.findAllocations({
             orderId: orderScope.orderId,
@@ -489,6 +500,8 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
           expect((await failureNotices()).map((row) => row.id)).toEqual([
             notice.id,
           ]);
+          expect(await briefReplies()).toEqual([]);
+          expect(await orderIds()).toEqual(originalOrders);
           expect(
             await subject.workLedger.customerRequest(store.id, request.eventId),
           ).toBeFalsy();
@@ -525,6 +538,8 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
             (await orderWork.findByOrder(view.orderId))?.files.at(-1)
               ?.originalMimeType,
           ).toBe("application/pdf");
+          expect(await briefReplies()).toHaveLength(1);
+          expect(await orderIds()).toEqual(originalOrders);
           const executions = (await worker.findForTask(scope)).filter(
             ({ eventId }) => eventId === resumed.eventId,
           );
@@ -581,20 +596,7 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
             throw new Error(
               "Missing delivered execution after a skipped acknowledgement",
             );
-          const published = await worker.messageLinks.find({
-            params: {
-              filters: {
-                and: [
-                  {
-                    column: "executionId",
-                    method: "eq",
-                    value: completedReply.id,
-                  },
-                  { column: "variant", method: "eq", value: "output" },
-                ],
-              },
-            },
-          });
+          const published = await briefReplies();
           expect(published).toHaveLength(1);
           const read = await worker.modules.social.profilesToMessages.find({
             params: {
@@ -626,6 +628,7 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
           ).toEqual(runs.map((row) => row.id).sort());
           expect(await purchases()).toEqual(allocated);
           expect(provider.mock.calls).toHaveLength(calls);
+          expect(await briefReplies()).toEqual(published);
           reply = { id: completedReply.id, state: completedReply.state };
         }
         if (balance === "funded") expect(interrupted).toBe(true);
@@ -660,6 +663,10 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
         expect(message.metadata?.orderResultFileId).toBe(
           version.originalFileId,
         );
+        const deliveredReplies = await briefReplies();
+        expect(deliveredReplies).toEqual([
+          expect.objectContaining({ id: message.id }),
+        ]);
         const file = await fileStorage.file.privateContent.findById({
           id: version.originalFileId,
         });
@@ -745,7 +752,11 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
         expect(provider).toHaveBeenCalledTimes(calls);
         expect(await walletBalance(selectedWallet)).toBe(final);
         expect(await purchases()).toEqual(receipts);
-        expect(newOrder).not.toHaveBeenCalled();
+        expect(await orderIds()).toEqual(originalOrders);
+        expect(await briefReplies()).toEqual(deliveredReplies);
+        expect((await orderWork.findByOrder(view.orderId))?.files).toEqual(
+          completed?.files,
+        );
         expect(
           (await worker.transactionIds(reply.id)).get("customer-payment"),
         ).toBe(actionCharge!.transactionId);

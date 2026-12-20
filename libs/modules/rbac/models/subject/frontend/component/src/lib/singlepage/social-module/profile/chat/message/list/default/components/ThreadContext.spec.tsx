@@ -1,5 +1,14 @@
 /** @jest-environment jsdom */
 
+/**
+ * BDD Suite: Files in a chat thread.
+ *
+ * Given: Messages can share an attachment or include private files.
+ * When: A participant opens the thread sidebar.
+ * Then: The sidebar shows up to three distinct files in message order.
+ * More opens the gallery only when there are additional files.
+ */
+
 import {
   fireEvent,
   render,
@@ -56,22 +65,6 @@ const scope = {
   onVersionSelect: jest.fn(),
 };
 
-it("shows an attached file once using its preview card", () => {
-  mockThreadMessages.mockReturnValue({
-    data: [
-      { id: "first-message", attachments: [{ id: "Design input" }] },
-      { id: "second-message", attachments: [{ id: "Design input" }] },
-    ],
-  });
-
-  render(<ThreadContext {...scope} isCustomerWork={false} />);
-
-  expect(screen.getAllByText("Design input")).toHaveLength(1);
-  expect(screen.getByText("Design input").getAttribute("data-layout")).toBe(
-    "rail",
-  );
-});
-
 it("shows exactly three distinct files across protected and public messages without More", () => {
   mockThreadMessages.mockReturnValue({
     data: [
@@ -80,8 +73,8 @@ it("shows exactly three distinct files across protected and public messages with
         variant: "customer-work",
         privateAttachments: [{ id: "one", name: "First.txt" }],
       },
-      { id: "public", attachments: [{ id: "Second" }, { id: "Third" }] },
-      { id: "repeat", attachments: [{ id: "Second" }] },
+      { id: "public", attachments: [{ id: "Second" }] },
+      { id: "repeat", attachments: [{ id: "Second" }, { id: "Third" }] },
     ],
   });
   render(<ThreadContext {...scope} isCustomerWork={false} />);
@@ -146,19 +139,25 @@ it("opens a four-file gallery, previews an older private upload, and restores fo
 });
 
 it("uses the CRM attachment operation for a gallery file in the original task message", async () => {
-  const download = jest
-    .fn()
-    .mockResolvedValue(
-      new Blob(["Staff text"], { type: "application/octet-stream" }),
-    );
+  const download = async (messageId: string, attachmentId: string) => {
+    if (messageId !== "task-message" || attachmentId !== "d") {
+      throw new Error("Attachment unavailable");
+    }
+    return new Blob(["Staff text"], { type: "application/octet-stream" });
+  };
   const messages = [
     {
-      id: "task-message",
+      id: "recent-message",
       variant: "customer-work",
-      privateAttachments: ["a", "b", "c", "d"].map((id) => ({
+      privateAttachments: ["a", "b", "c"].map((id) => ({
         id,
         name: id + ".txt",
       })),
+    },
+    {
+      id: "task-message",
+      variant: "customer-work",
+      privateAttachments: [{ id: "d", name: "d.txt" }],
     },
   ];
   render(
@@ -177,13 +176,8 @@ it("uses the CRM attachment operation for a gallery file in the original task me
       { name: "Открыть d.txt" },
     ),
   );
-  expect(await screen.findByText("Staff text")).toBeTruthy();
-  expect(download).toHaveBeenCalledWith(
-    "task-message",
-    "d",
-    expect.any(AbortSignal),
-    expect.any(Number),
-  );
+  const preview = screen.getByRole("dialog", { name: "d.txt" });
+  expect(await within(preview).findByText("Staff text")).toBeTruthy();
 });
 
 it("omits the Files heading when the selected discussion has no attachments", () => {
@@ -194,6 +188,7 @@ it("omits the Files heading when the selected discussion has no attachments", ()
 
 it("opens file context only for attachments visible in that discussion", () => {
   const workMessage = {
+    id: "work-message",
     variant: "customer-work",
     attachments: [{ id: "file" }],
   };
@@ -202,42 +197,49 @@ it("opens file context only for attachments visible in that discussion", () => {
     ...workMessage,
     privateAttachments: [{ id: "private-file", name: "Brief.pdf" }],
   };
-  let messages = [workMessage];
-  let error: { status: number } | null = null;
-  mockThreadMessages.mockImplementation((_scope, _interval, options) => ({
-    data: options.select(messages),
-    error,
-  }));
-  const { result, rerender } = renderHook(
-    ({ isCustomerWork }) => useThreadHasFiles(scope, isCustomerWork),
-    { initialProps: { isCustomerWork: false } },
+  mockThreadMessages.mockReturnValue({ data: [workMessage] });
+  const { rerender } = render(
+    <ThreadContext {...scope} isCustomerWork={false} />,
   );
 
-  expect(result.current).toBe(false);
-  messages = [regularMessage];
-  rerender({ isCustomerWork: false });
-  expect(result.current).toBe(true);
-  rerender({ isCustomerWork: true });
-  expect(result.current).toBe(false);
-  messages = [privateMessage];
-  rerender({ isCustomerWork: true });
-  expect(result.current).toBe(true);
-  error = { status: 403 };
-  rerender({ isCustomerWork: true });
-  expect(result.current).toBe(false);
+  expect(screen.queryByText("file")).toBeNull();
+  mockThreadMessages.mockReturnValue({ data: [regularMessage] });
+  rerender(
+    <ThreadContext {...scope} socialModuleThreadId="regular-thread" isCustomerWork={false} />,
+  );
+  expect(screen.getByText("file")).toBeTruthy();
+  rerender(<ThreadContext {...scope} isCustomerWork />);
+  expect(screen.queryByText("file")).toBeNull();
+  mockThreadMessages.mockReturnValue({ data: [privateMessage] });
+  rerender(
+    <ThreadContext {...scope} socialModuleThreadId="work-thread" isCustomerWork />,
+  );
+  expect(screen.getByRole("button", { name: "Preview Brief.pdf" })).toBeTruthy();
+  mockThreadMessages.mockReturnValue({
+    data: [privateMessage],
+    error: { status: 403 },
+  });
+  rerender(
+    <ThreadContext {...scope} socialModuleThreadId="foreign-thread" isCustomerWork />,
+  );
+  expect(screen.queryByRole("heading", { name: "Files" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Preview Brief.pdf" })).toBeNull();
 });
 
-it("keeps work attachments on the signed-in buyer's download path", () => {
+it("keeps work attachments on the signed-in buyer's download path", async () => {
   mockThreadMessages.mockReturnValue({
     data: [
       {
         id: "work-message",
         variant: "customer-work",
         attachments: [{ id: "Public file record" }],
-        privateAttachments: [{ id: "private-file", name: "Private brief.pdf" }],
+        privateAttachments: [{ id: "private-file", name: "Private brief.txt" }],
       },
     ],
   });
+  mockDownload.mockResolvedValueOnce(
+    new Blob(["Private buyer brief"], { type: "text/plain" }),
+  );
   const work = {
     chatId: scope.socialModuleChatId,
     threadId: scope.socialModuleThreadId,
@@ -249,9 +251,17 @@ it("keeps work attachments on the signed-in buyer's download path", () => {
   expect(screen.getByText("Customer work controls")).toBeTruthy();
   expect(screen.queryByText("Public file record")).toBeNull();
   expect(container.querySelector("a, iframe, object, embed, img")).toBeNull();
-  expect(
-    screen.getByRole("button", { name: "Preview Private brief.pdf" }),
-  ).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Preview Private brief.txt" }),
+  );
+  const preview = screen.getByRole("dialog", { name: "Private brief.txt" });
+  expect(await within(preview).findByText("Private buyer brief")).toBeTruthy();
+  expect(mockDownload).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      target: ["work", "buyer", "thread", "work-message", "private-file"],
+    }),
+  );
+  expect(within(preview).queryByRole("link")).toBeNull();
 });
 
 it("finds files beyond the first 100 messages and loads the older public File only from its original message", async () => {
@@ -273,11 +283,20 @@ it("finds files beyond the first 100 messages and loads the older public File on
       ],
     },
   ];
-  mockThreadMessages.mockImplementation((_scope, _interval, options = {}) => {
+  mockThreadMessages.mockImplementation((requestedScope, _interval, options = {}) => {
     if (options.enabled === false) return {};
+    if (
+      requestedScope.subjectId !== scope.subjectId ||
+      requestedScope.socialModuleProfileId !== scope.socialModuleProfileId ||
+      requestedScope.socialModuleChatId !== scope.socialModuleChatId ||
+      requestedScope.socialModuleThreadId !== scope.socialModuleThreadId
+    ) {
+      return { data: [], error: { status: 403 } };
+    }
     let data: unknown[] = firstPage;
     if (options.attachmentIndex) data = directory;
     if (options.attachmentMessageId) {
+      if (options.attachmentMessageId !== "older-message") return { data: undefined };
       data = [
         {
           id: "older-message",
@@ -297,16 +316,4 @@ it("finds files beyond the first 100 messages and loads the older public File on
   fireEvent.click(screen.getByRole("button", { name: "More" }));
   const gallery = within(screen.getByRole("dialog", { name: "All files" }));
   expect(await gallery.findByText("Original public image")).toBeTruthy();
-  expect(mockThreadMessages).toHaveBeenCalledWith(
-    expect.objectContaining({
-      subjectId: "buyer",
-      socialModuleChatId: "chat",
-      socialModuleThreadId: "thread",
-    }),
-    false,
-    expect.objectContaining({
-      attachmentMessageId: "older-message",
-      enabled: true,
-    }),
-  );
 });

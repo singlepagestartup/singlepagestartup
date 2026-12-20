@@ -271,6 +271,22 @@ it("rejects a stale product-page quote before creating or checking out any order
   ).rejects.toThrow("Offer terms changed");
   expect(f.service.ecommerceModuleOrderCreate).not.toHaveBeenCalled();
   expect(f.service.ecommerceOrderCheckout).not.toHaveBeenCalled();
+
+  const result = { billingModule: { invoices: [{ id: "invoice" }] } };
+  f.service.ecommerceOrderCheckout.mockResolvedValue(result);
+  const response = await new Handler(f.service).execute(
+    f.context({ expectedQuoteVersion: "terms-1" }),
+    undefined,
+  );
+
+  expect(response).toEqual({ data: result });
+  expect(f.service.ecommerceModuleOrderCreate).toHaveBeenCalledTimes(1);
+  expect(f.service.ecommerceOrderCheckout).toHaveBeenCalledTimes(1);
+  expect(f.service.ecommerceOrderCheckout).toHaveBeenCalledWith(
+    expect.objectContaining({
+      ecommerceModule: { orders: [{ id: "created-order" }] },
+    }),
+  );
 });
 
 it.each([
@@ -305,7 +321,7 @@ it.each([
 
 it("preserves the same-offer cart duplicate guard and never checks out the existing cart as a fallback", async () => {
   const f = fixture();
-  f.service.ecommerceModuleOrderCreate.mockRejectedValue(
+  f.service.ecommerceModuleOrderCreate.mockRejectedValueOnce(
     new Error("Conflict error. Product is already in the cart"),
   );
   await expect(
@@ -316,6 +332,21 @@ it("preserves the same-offer cart duplicate guard and never checks out the exist
   ).rejects.toThrow("Product is already in the cart");
   expect(f.service.ecommerceModuleOrderCreate).toHaveBeenCalledTimes(1);
   expect(f.service.ecommerceOrderCheckout).not.toHaveBeenCalled();
+
+  const result = { billingModule: { invoices: [{ id: "invoice" }] } };
+  f.service.ecommerceOrderCheckout.mockResolvedValue(result);
+  const response = await new Handler(f.service).execute(
+    f.context({ expectedQuoteVersion: "terms-1" }),
+    undefined,
+  );
+
+  expect(response).toEqual({ data: result });
+  expect(f.service.ecommerceOrderCheckout).toHaveBeenCalledTimes(1);
+  expect(f.service.ecommerceOrderCheckout).toHaveBeenCalledWith(
+    expect.objectContaining({
+      ecommerceModule: { orders: [{ id: "created-order" }] },
+    }),
+  );
 });
 
 it("rejects a disabled provider before creating any cart graph and allows a corrected retry", async () => {
@@ -330,16 +361,29 @@ it("rejects a disabled provider before creating any cart graph and allows a corr
     ),
   ).rejects.toThrow("payment provider is unavailable");
   expect(f.service.ecommerceModuleOrderCreate).not.toHaveBeenCalled();
-  await new Handler(f.service).execute(
+  expect(f.service.ecommerceOrderCheckout).not.toHaveBeenCalled();
+
+  const result = { billingModule: { invoices: [{ id: "invoice" }] } };
+  f.service.ecommerceOrderCheckout.mockResolvedValue(result);
+  const response = await new Handler(f.service).execute(
     f.context({ provider: "stripe" }),
     undefined,
   );
+
+  expect(response).toEqual({ data: result });
   expect(f.service.ecommerceModuleOrderCreate).toHaveBeenCalledTimes(1);
+  expect(f.service.ecommerceOrderCheckout).toHaveBeenCalledTimes(1);
+  expect(f.service.ecommerceOrderCheckout).toHaveBeenCalledWith(
+    expect.objectContaining({
+      provider: "stripe",
+      ecommerceModule: { orders: [{ id: "created-order" }] },
+    }),
+  );
 });
 
 it("rejects incompatible provider/currency precision before creating any order", async () => {
   const f = fixture();
-  f.service.modules.billing.currency.findById.mockResolvedValue({
+  f.service.modules.billing.currency.findById.mockResolvedValueOnce({
     id: "rub",
     slug: "custom",
     minorUnitDigits: 8,
@@ -352,4 +396,21 @@ it("rejects incompatible provider/currency precision before creating any order",
   ).rejects.toThrow("two decimal places");
   expect(f.service.ecommerceModuleOrderCreate).not.toHaveBeenCalled();
   expect(f.service.ecommerceOrderCheckout).not.toHaveBeenCalled();
+
+  const result = { billingModule: { invoices: [{ id: "invoice" }] } };
+  f.service.ecommerceOrderCheckout.mockResolvedValue(result);
+  const response = await new Handler(f.service).execute(
+    f.context({ provider: "stripe" }),
+    undefined,
+  );
+
+  expect(response).toEqual({ data: result });
+  expect(f.service.ecommerceModuleOrderCreate).toHaveBeenCalledTimes(1);
+  expect(f.service.ecommerceOrderCheckout).toHaveBeenCalledTimes(1);
+  expect(f.service.ecommerceOrderCheckout).toHaveBeenCalledWith(
+    expect.objectContaining({
+      provider: "stripe",
+      ecommerceModule: { orders: [{ id: "created-order" }] },
+    }),
+  );
 });

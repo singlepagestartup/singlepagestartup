@@ -1,0 +1,23 @@
+import * as administration from "../administration/page.mjs";
+import { register, session } from "../authentication/session.mjs";
+import * as funding from "../store-funding/steps.mjs";
+import * as employees from "../store-employee/steps.mjs";
+import * as product from "./product.mjs";
+import * as order from "./order.mjs";
+import * as boundaries from "./boundaries.mjs";
+import * as startup from "./startup/steps.mjs";
+import { browserSteps } from "../browser-steps.mjs";
+
+export const steps = browserSteps(
+  {
+    ...administration,
+    ...funding,
+    ...employees,
+    ...product,
+    ...order,
+    ...boundaries,
+    register,
+    session,
+  },
+  startup,
+);

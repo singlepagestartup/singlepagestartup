@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { useAdminRecords } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client";
 import { Wallets } from "./Wallets";
 
@@ -61,8 +61,8 @@ beforeAll(() => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockActorId = "owner";
-  (api.walletAccounts as jest.Mock).mockReturnValue({ data: overview });
-  (api.walletCommand as jest.Mock).mockResolvedValue({ id: "new-wallet" });
+  (subjectApi.walletAccounts as jest.Mock).mockReturnValue({ data: overview });
+  (subjectApi.walletCommand as jest.Mock).mockResolvedValue({ id: "new-wallet" });
   (useAdminRecords as jest.Mock).mockReturnValue({
     status: "success",
     data: [
@@ -85,7 +85,7 @@ it("opens a wallet for the signed-in Subject using its account command", async (
   fireEvent.click(screen.getByRole("button", { name: "Open account" }));
 
   await waitFor(() =>
-    expect(api.walletCommand).toHaveBeenCalledWith({
+    expect(subjectApi.walletCommand).toHaveBeenCalledWith({
       id: "owner",
       data: {
         operation: "create",
@@ -106,26 +106,30 @@ it("opens wallet details for a different Subject without offering account comman
 
   expect(screen.getByText("Wallet details wallet")).toBeTruthy();
   expect(screen.queryByText("Account settings")).toBeNull();
-  expect(api.walletAccounts).not.toHaveBeenCalled();
-  expect(api.walletCommand).not.toHaveBeenCalled();
+  expect(subjectApi.walletAccounts).not.toHaveBeenCalled();
+  expect(subjectApi.walletCommand).not.toHaveBeenCalled();
 });
 
 it("saves allowed currencies on the selected wallet for its owner", async () => {
   render(<Wallets subjectId="owner" language="en" />);
   fireEvent.click(screen.getByRole("button", { name: "Wallet" }));
   fireEvent.click(screen.getByText("Account settings"));
+  expect(screen.getByRole("radio", { name: "USD", checked: true })).toBeTruthy();
   fireEvent.click(screen.getByRole("radio", { name: "RUB" }));
   fireEvent.click(screen.getByRole("button", { name: "Save currencies" }));
 
-  await waitFor(() =>
-    expect(api.walletCommand).toHaveBeenCalledWith({
-      id: "owner",
-      data: {
-        operation: "policy",
-        walletId: "wallet",
-        mode: "single",
-        currencyIds: ["rub"],
-      },
-    }),
-  );
+  expect(await screen.findByText("Saved.")).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "RUB", checked: true })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "USD", checked: false })).toBeTruthy();
+  expect(subjectApi.walletCommand).toHaveBeenCalledTimes(1);
+  expect(subjectApi.walletCommand).toHaveBeenCalledWith({
+    id: "owner",
+    data: {
+      operation: "policy",
+      walletId: "wallet",
+      mode: "single",
+      currencyIds: ["rub"],
+    },
+  });
+  expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
 });

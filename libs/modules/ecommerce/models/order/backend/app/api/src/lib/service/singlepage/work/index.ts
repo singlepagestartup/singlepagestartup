@@ -581,6 +581,15 @@ export class Service {
         throw new Error("Conflict error. This order has been removed");
       }
 
+      // The invoice fixes the price, but wallet consent covers only the previous file.
+      if (
+        record.state === "awaiting-payment" &&
+        record.resultInvoice &&
+        !record.paid
+      ) {
+        await this.order.walletSettlement.cancelPrepared(record.orderId);
+      }
+
       const files = this.order.modules.fileStorage.file.privateContent;
       const original = await files.writeAttachment(input.original);
       const preview = await files.writeAttachment(input.preview);

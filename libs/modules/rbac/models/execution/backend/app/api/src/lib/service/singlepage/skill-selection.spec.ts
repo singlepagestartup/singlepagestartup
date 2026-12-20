@@ -309,13 +309,31 @@ it("keeps a clear work request without a specialized skill separate from no work
     kind: "ready",
     skills: { selectedSkillIds: [] },
   });
-  await expect(noWork.service["runPending"](input)).resolves.toMatchObject({
+  const ack = jest.fn().mockResolvedValue(true);
+  const reserve = jest.fn();
+  Object.assign(noWork.service.modules.rbac.subject.customerWork, {
+    stageEntryContinuation: async () => undefined,
+    prepareReply: async () => undefined,
+    ack,
+  });
+  Object.assign(noWork.service.modules.rbac.subject, {
+    workLedger: { reserve },
+  });
+  jest.spyOn(noWork.service, "messageLinks", "get").mockReturnValue({
+    repository: { forSource: async () => [] },
+  } as never);
+  noWork.production.mockRestore();
+
+  await expect(noWork.service.dispatch(input)).resolves.toEqual({
+    id: noWork.decisionId,
     state: "delivered",
   });
   expect(noWork.deliverReply).toHaveBeenCalledWith(
     expect.objectContaining({
+      executionId: noWork.decisionId,
       text: expect.stringMatching(/когда получу задание/i),
     }),
   );
-  expect(noWork.production).not.toHaveBeenCalled();
+  expect(ack).toHaveBeenCalledWith({ eventId: input.eventId, messageId, failed: false });
+  expect(reserve).not.toHaveBeenCalled();
 });

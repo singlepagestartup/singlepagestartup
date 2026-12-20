@@ -135,36 +135,50 @@ function fixture() {
 
 it("settles through Attribute's service after removing its active hold", async () => {
   const f = fixture();
-  const create = jest.spyOn(f.service, "create");
-  const update = jest.spyOn(f.service, "update");
+  const stock = { id: "stock", number: "2" };
+  let holdsAtStockWrite: Record<string, number> | undefined;
+  f.repository.stockRowsForOffers.mockImplementation(async () => [
+    { offerId: "offer", attributeId: stock.id, number: stock.number },
+  ]);
+  f.attribute.update.mockImplementation(async ({ id, data }) => {
+    if (id !== stock.id) return null;
+    holdsAtStockWrite = await f.service.reservedQuantities({
+      offerIds: ["offer"],
+    });
+    Object.assign(stock, data);
+    return { ...stock };
+  });
   await f.service.reserveCharges({
     paymentIntentId: "intent",
     lines: [f.line],
   });
+  const held = {
+    id: "relation",
+    orderId: f.line.orderId,
+    billingModulePaymentIntentId: "intent",
+    orderLineId: f.line.orderLineId,
+    offerId: f.line.offerId,
+    reservationQuantity: f.line.quantity,
+    reservationStatus: "held",
+    purchaseSnapshot: f.line.snapshot,
+  };
+  expect(await f.service.find()).toMatchObject([held]);
+  expect(stock.number).toBe("2");
   expect(
     await f.service.reservedQuantities({ offerIds: ["offer", "other"] }),
   ).toEqual({ offer: 1, other: 0 });
-  f.attribute.update.mockImplementation(async (props) => {
-    expect(f.rows.get("relation")?.reservationStatus).toBe("consumed");
-    return props.data;
-  });
   await expect(
     f.service.settleReservations({ paymentIntentIds: ["intent"] }),
   ).resolves.toEqual({ reconciliationPaymentIntentIds: [] });
-  expect(f.repository.lockAllocation).toHaveBeenCalledWith("relation");
-  expect(f.attribute.update).toHaveBeenCalledWith({
-    id: "stock",
-    data: { number: "1" },
-  });
-  expect(create).toHaveBeenCalledWith({
-    data: expect.objectContaining({ reservationStatus: "held" }),
-  });
-  expect(update).toHaveBeenCalledWith({
-    id: "relation",
-    data: expect.objectContaining({ reservationStatus: "consumed" }),
-  });
-  await f.service.settleReservations({ paymentIntentIds: ["intent"] });
-  expect(f.attribute.update).toHaveBeenCalledTimes(1);
+  const consumed = { ...held, reservationStatus: "consumed" };
+  expect(await f.service.find()).toMatchObject([consumed]);
+  expect(holdsAtStockWrite).toEqual({ offer: 0 });
+  expect(stock.number).toBe("1");
+  await expect(
+    f.service.settleReservations({ paymentIntentIds: ["intent"] }),
+  ).resolves.toEqual({ reconciliationPaymentIntentIds: [] });
+  expect(await f.service.find()).toMatchObject([consumed]);
+  expect(stock.number).toBe("1");
   expect(await f.service.reservedQuantities({ offerIds: ["offer"] })).toEqual({
     offer: 0,
   });

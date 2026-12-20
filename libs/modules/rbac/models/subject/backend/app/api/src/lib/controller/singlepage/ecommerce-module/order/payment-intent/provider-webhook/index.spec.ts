@@ -205,7 +205,7 @@ describe("Given: the payment-intent provider webhook handler", () => {
    *
    * Given: the list names telegram-star.
    * When: the Telegram bot posts a successful payment with the operator secret.
-   * Then: the handler passes the payment to the Telegram Star service and answers 200.
+   * Then: the handler passes the payment to the Telegram Star service and returns its success acknowledgment.
    */
   it("Then: passes a Telegram Star payment with the operator secret to the service", async () => {
     const service = createService({ allowedProviders: ["telegram-star"] });
@@ -226,6 +226,7 @@ describe("Given: the payment-intent provider webhook handler", () => {
     });
 
     expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ data: { code: 0 } });
     expect(service.telegramStar).toHaveBeenCalledWith(
       expect.objectContaining({ action: "webhook", data: payment }),
     );

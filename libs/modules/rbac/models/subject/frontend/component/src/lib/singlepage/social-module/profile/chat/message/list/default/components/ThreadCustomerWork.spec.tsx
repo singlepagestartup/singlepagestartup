@@ -14,17 +14,6 @@ import { ThreadCustomerWork, ThreadOrderStage } from "./ThreadCustomerWork";
 import { OrderPaymentButtons } from "./OrderPaymentButtons";
 import { OrderResult } from "../../../../../../../ecommerce-module/order/create-default/customer-work/OrderResult";
 
-jest.mock(
-  "../../../../../../../ecommerce-module/order/checkout-default/WalletCheckout",
-  () => ({
-    WalletCheckout: (props: { orderId: string; currencyId: string }) => (
-      <div>
-        {props.orderId} / {props.currencyId}
-      </div>
-    ),
-  }),
-);
-
 const mockChatCheckout = jest.fn();
 const mockOrderWorkRead = jest.fn();
 jest.mock("next/navigation", () => ({
@@ -43,6 +32,29 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     changeCustomerWork: () => ({ mutateAsync: mockChatCheckout }),
     identityFind: () => ({}),
     ecommerceModuleOrderCheckout: () => ({ mutateAsync: jest.fn() }),
+    walletRead: () => ({
+      data: {
+        storeId: "store",
+        storeTitle: "Cover studio",
+        currencyId: "rub",
+        amount: "500",
+        wallets: [
+          { walletId: "wallet", totalDebit: "500", netCredit: "500", fees: [] },
+        ],
+      },
+    }),
+    walletAccounts: () => ({
+      data: {
+        wallets: [
+          {
+            id: "wallet",
+            title: "Buyer wallet",
+            balances: [{ currencyId: "rub", available: "1000" }],
+          },
+        ],
+        currencies: [{ id: "rub", code: "RUB" }],
+      },
+    }),
   },
 }));
 
@@ -328,7 +340,7 @@ it("links the draft to the checkout of its exact order and official offer", () =
 });
 
 it("starts conversational checkout and leaves paid documents in their own messages", () => {
-  mockChatCheckout.mockResolvedValue({});
+  mockChatCheckout.mockClear().mockResolvedValue({});
   mockOrderWorkRead.mockReturnValue({ data: awaitingPayment });
   const stage = (
     orderStep:
@@ -345,6 +357,7 @@ it("starts conversational checkout and leaves paid documents in their own messag
     />
   );
   const { rerender } = render(stage(undefined));
+  expect(mockChatCheckout).not.toHaveBeenCalled();
   expect(screen.queryByLabelText("Payment method")).toBeNull();
   rerender(stage("ecommerce-module-order-payment"));
   expect(mockChatCheckout).toHaveBeenCalledWith(
@@ -365,33 +378,39 @@ it("starts conversational checkout and leaves paid documents in their own messag
   expect(
     screen.queryByRole("button", { name: "Download original" }),
   ).toBeNull();
-  mockOrderWorkRead.mockReturnValue({
-    data: {
-      ...awaitingPayment,
-      state: "paid",
-      receipt: { id: "receipt", path: "/receipt" },
-    },
-  });
+  const paidOrder: IOrderWorkView = {
+    ...awaitingPayment,
+    state: "paid",
+    receipt: { id: "receipt", path: "/receipt" },
+  };
+  mockOrderWorkRead.mockReturnValue({ data: paidOrder });
+  rerender(stage(undefined));
   rerender(stage("ecommerce-module-order-payment"));
+  expect(mockChatCheckout).toHaveBeenCalledTimes(1);
   expect(
     screen.queryByRole("region", { name: "Pay for this order" }),
   ).toBeNull();
   expect(screen.queryByRole("button", { name: "Download receipt" })).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Download original" }),
+  ).toBeNull();
   mockOrderWorkRead.mockReturnValue({
     data: {
-      ...awaitingPayment,
+      ...paidOrder,
       state: "delivered",
       deliveryStatus: "available",
       result: { id: "original", path: "/original" },
     },
   });
   rerender(stage("order-file-delivery"));
+  expect(mockChatCheckout).toHaveBeenCalledTimes(1);
   expect(
     screen.queryByRole("button", { name: "Continue to payment" }),
   ).toBeNull();
   expect(
     screen.queryByRole("button", { name: "Download original" }),
   ).toBeNull();
+  expect(screen.queryByRole("button", { name: "Download receipt" })).toBeNull();
 });
 
 it("hides checkout when the draft was invalidated", () => {
@@ -498,9 +517,11 @@ it("offers the wallet only on the active fixed-result invoice", () => {
     />
   );
   const { rerender } = render(view("current"));
-  expect(screen.getByText("order / rub")).toBeTruthy();
+  fireEvent.click(screen.getByText("С кошелька · Cover studio"));
+  expect(screen.getByText("Заказ № order")).toBeTruthy();
+  expect(screen.getByText(/Сумма заказа.*500.*RUB/)).toBeTruthy();
   rerender(view("previous"));
-  expect(screen.queryByText("order / rub")).toBeNull();
+  expect(screen.queryByText(/С кошелька/)).toBeNull();
 });
 
 it("sends the clicked message and callback through the same chat command, and renders a provider URL as a link", async () => {

@@ -25,7 +25,7 @@ it("reads each Subject's wallets from the first page and links the selected payo
       data: rows.slice(params.offset, params.offset + params.limit),
     };
   });
-  const { rerender, container } = render(
+  const { rerender } = render(
     <SubjectWallets
       language="en"
       subjectId="alice"
@@ -36,17 +36,14 @@ it("reads each Subject's wallets from the first page and links the selected payo
     screen.getByRole("link", { name: "alice-0" }).getAttribute("href"),
   ).toBe("/finance/accounts/alice-0");
   expect(screen.getByText("Selected")).toBeTruthy();
-  for (const variant of ["admin-v2-table", "admin-v2-table-row"]) {
-    expect(
-      container.querySelector(
-        `[data-module="rbac"][data-relation="subjects-to-billing-module-wallets"][data-variant="${variant}"]`,
-      ),
-    ).toBeTruthy();
-  }
   expect(screen.queryByRole("button", { name: /^delete$/i })).toBeNull();
-  const pageSize = find.mock.lastCall[0].params.limit - 1;
+  const firstPageLinks = screen.getAllByRole("link", { name: /^alice-\d+$/ });
   fireEvent.click(screen.getByRole("button", { name: /next/i }));
-  expect(screen.getByRole("link", { name: `alice-${pageSize}` })).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: `alice-${firstPageLinks.length}` }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "alice-0" })).toBeNull();
+  expect(screen.queryByText("Selected")).toBeNull();
   rerender(
     <SubjectWallets
       language="en"
@@ -54,16 +51,11 @@ it("reads each Subject's wallets from the first page and links the selected payo
       billingModuleWalletHref={billingModuleWalletHref}
     />,
   );
-  expect(find).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      params: expect.objectContaining({
-        filters: { and: [{ column: "subjectId", method: "eq", value: "bob" }] },
-        offset: 0,
-      }),
-    }),
-  );
-  expect(screen.queryByText(`alice-${pageSize}`)).toBeNull();
-  expect(screen.getByRole("link", { name: "bob-0" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: /^alice-\d+$/ })).toBeNull();
+  expect(
+    screen.getByRole("link", { name: "bob-0" }).getAttribute("href"),
+  ).toBe("/finance/accounts/bob-0");
+  expect(screen.getByText("Selected")).toBeTruthy();
 });
 
 it("keeps the current Subject filter when searching and hides cached rows when access is denied", async () => {

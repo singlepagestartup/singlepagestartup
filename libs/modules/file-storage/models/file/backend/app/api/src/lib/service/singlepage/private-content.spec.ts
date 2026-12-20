@@ -92,35 +92,54 @@ it("serves an empty file and reports an unsatisfiable range for it", async () =>
 });
 
 it("stores detected attachment types and keeps untrusted active content opaque", async () => {
-  const values = jest
-    .fn()
-    .mockReturnValue({ returning: async () => [{ createdAt: new Date() }] });
+  let saved: Record<string, unknown> | undefined;
   const files = new PrivateContent({
-    db: { insert: () => ({ values }) },
+    db: {
+      insert: () => ({
+        values: (record: Record<string, unknown>) => ({
+          returning: async () => {
+            saved = { ...record, createdAt: new Date() };
+            return [saved];
+          },
+        }),
+      }),
+      select: () => ({ from: () => ({ where: async () => saved ? [saved] : [] }) }),
+    },
   } as unknown as Repository);
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD1sAAAAASUVORK5CYII=",
     "base64",
   );
-  const image = await files.writeMedia({
-    name: "cover.unknown",
-    bytes: png,
-    variant: "chat-attachment",
-  });
-  expect(image.mimeType).toBe("image/png");
-  expect(values).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      file: `private:${image.id}`,
-      mimeType: "image/png",
+  for (const { mimeType, ...upload } of [
+    {
+      name: "cover.unknown",
+      bytes: png,
       variant: "chat-attachment",
-    }),
-  );
-  const html = await files.writeMedia({
-    name: "example.png",
-    bytes: Buffer.from("<!doctype html><script>window.name='example'</script>"),
-    variant: "protected",
-  });
-  expect(html.mimeType).toBe("application/octet-stream");
+      mimeType: "image/png",
+    },
+    {
+      name: "example.png",
+      bytes: Buffer.from("<!doctype html><script>window.name='example'</script>"),
+      variant: "protected",
+      mimeType: "application/octet-stream",
+    },
+  ]) {
+    const file = await files.writeMedia(upload);
+    expect(file.mimeType).toBe(mimeType);
+    expect(saved).toMatchObject({
+      id: file.id,
+      file: `private:${file.id}`,
+      mimeType,
+      variant: upload.variant,
+    });
+    const response = await files.response({
+      id: file.id,
+      request: new Request("http://localhost/private"),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe(mimeType);
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(upload.bytes);
+  }
 });
 
 it("falls back to the full file for If-Range and downloads unsafe types", async () => {

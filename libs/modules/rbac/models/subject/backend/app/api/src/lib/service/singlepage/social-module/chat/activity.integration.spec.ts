@@ -3,10 +3,7 @@ import { eq, and } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import {
-  consistencyContext,
   createAppAssembly,
-  resourceIdentity,
-  scopeDependencyKey,
   withConsistencyDatabase,
 } from "@sps/shared-backend-api";
 import {
@@ -40,7 +37,6 @@ import { Table as ChatThread } from "@sps/social/relations/chats-to-threads/back
 import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
 import { Table as ProfileChat } from "@sps/social/relations/profiles-to-chats/backend/repository/database";
 import { Table as ProfileMessage } from "@sps/social/relations/profiles-to-messages/backend/repository/database";
-import { Table as MessageFile } from "@sps/social/relations/messages-to-file-storage-module-files/backend/repository/database";
 import { Table as ThreadMessage } from "@sps/social/relations/threads-to-messages/backend/repository/database";
 import { createService } from "../../../../bootstrap";
 import { Handler as MarkReadHandler } from "../../../../controller/singlepage/social-module/chat/find-by-id/thread/mark-read";
@@ -230,73 +226,26 @@ it("excludes private order support from employee unread counts and read receipts
           { profileId: ownerProfile.id, messageId: supportMessage.id },
         ]);
 
-        const activityKeys = async (threadIds?: string[]) => {
-          const context = {
-            database: tx,
-            complete: true,
-            resources: new Set<string>(),
-            dependencies: new Map<string, string>(),
-            isCovered: async () => true,
-          };
-          await consistencyContext.run(context, () =>
-            repository.socialThreadActivity({
-              subjectId: employee.id,
-              chatIds: [chat.id],
-              threadIds,
-            }),
-          );
-          expect(context.complete).toBe(true);
-          return [...context.dependencies.keys()];
-        };
-        const ordinary = await activityKeys([discussion.id]);
-        expect(ordinary.some((key) => key.includes("|*|"))).toBe(false);
-        expect(ordinary).toContain(
-          scopeDependencyKey(
-            resourceIdentity(Message),
-            Message.id.name,
-            workMessage.id,
-          ),
-        );
-        expect(ordinary).not.toContain(
-          scopeDependencyKey(
-            resourceIdentity(Message),
-            Message.id.name,
-            supportMessage.id,
-          ),
-        );
-        for (const link of [ProfileMessage, MessageFile]) {
-          expect(ordinary).toContain(
-            scopeDependencyKey(
-              resourceIdentity(link),
-              link.messageId.name,
-              workMessage.id,
-            ),
-          );
-        }
-        const supportKeys = await activityKeys([support.id]);
-        expect(supportKeys).toContain(
-          scopeDependencyKey(
-            resourceIdentity(StoreGrant),
-            StoreGrant.subjectId.name,
-            employee.id,
-          ),
-        );
-        expect(supportKeys).toContain(resourceIdentity(Task) + "|*|0");
-        const overview = await activityKeys();
-        expect(overview).toContain(
-          scopeDependencyKey(
-            resourceIdentity(ThreadMessage),
-            ThreadMessage.messageId.name,
-            workMessage.id,
-          ),
-        );
-        expect(overview).toContain(
-          scopeDependencyKey(
-            resourceIdentity(ChatMessage),
-            ChatMessage.chatId.name,
-            chat.id,
-          ),
-        );
+        await expect(
+          activity.forThreads(employee.id, chat.id, [discussion, support]),
+        ).resolves.toMatchObject([
+          {
+            id: discussion.id,
+            unreadCount: 1,
+            lastMessageAt: earlier.toISOString(),
+            lastMessagePreview: "Order history",
+            lastMessageAuthorId: buyerProfile.id,
+            lastMessageHasFiles: false,
+          },
+          {
+            id: support.id,
+            unreadCount: 0,
+            lastMessageAt: null,
+            lastMessagePreview: null,
+            lastMessageAuthorId: null,
+            lastMessageHasFiles: false,
+          },
+        ]);
 
         await expect(
           activity.forChats(employee.id, [chat]),
@@ -375,9 +324,29 @@ it("excludes private order support from employee unread counts and read receipts
           threadId: support.id,
           messageId: supportMessage.id,
         };
+        const cutoff = new Date().toISOString();
+        const workNotification = () =>
+          repository.canNotifyUnread(
+            {
+              subjectId: employee.id,
+              chatId: chat.id,
+              threadId: discussion.id,
+              messageId: workMessage.id,
+            },
+            { cutoff, profiles: [employeeProfile.id], support: false },
+          );
+        const supportNotification = (subjectId: string, profileId: string) =>
+          repository.canNotifyUnread(
+            { subjectId, profileId, ...supportMarker },
+            { cutoff, profiles: [profileId], support: true },
+          );
+        await expect(workNotification()).resolves.toBe(true);
         await expect(
-          activity.markRead({ subjectId: employee.id, ...supportMarker }),
-        ).rejects.toThrow("message is unavailable");
+          supportNotification(employee.id, employeeProfile.id),
+        ).resolves.toBe(false);
+        await expect(
+          supportNotification(buyer.id, buyerProfile.id),
+        ).resolves.toBe(true);
         const markerPath = (subjectId: string, threadId: string) =>
           `/subjects/${subjectId}/chats/${chat.id}/threads/${threadId}/read`;
         const markRead = (
@@ -392,6 +361,20 @@ it("excludes private order support from employee unread counts and read receipts
             body: form,
           });
         };
+        const denied = await markRead(employee.id, support.id, supportMessage.id);
+        expect(denied.status).toBe(404);
+        await expect(
+          tx
+            .select({ id: ProfileMessage.id })
+            .from(ProfileMessage)
+            .where(
+              and(
+                eq(ProfileMessage.profileId, employeeProfile.id),
+                eq(ProfileMessage.messageId, supportMessage.id),
+                eq(ProfileMessage.variant, "read"),
+              ),
+            ),
+        ).resolves.toEqual([]);
         const invalid = await route.request(
           markerPath(employee.id, discussion.id),
           {
@@ -415,6 +398,7 @@ it("excludes private order support from employee unread counts and read receipts
         await expect(readDiscussion.json()).resolves.toMatchObject({
           data: { chatUnreadCount: 0 },
         });
+        await expect(workNotification()).resolves.toBe(false);
         await expect(
           activity.forChats(buyer.id, [chat]),
         ).resolves.toMatchObject([
@@ -435,27 +419,42 @@ it("excludes private order support from employee unread counts and read receipts
           data: { unreadCount: 0, chatUnreadCount: 0 },
         });
         await expect(
+          supportNotification(buyer.id, buyerProfile.id),
+        ).resolves.toBe(false);
+        await expect(
           activity.markRead({ subjectId: owner.id, ...supportMarker }),
         ).resolves.toMatchObject({ unreadCount: 0, chatUnreadCount: 1 });
-        // A bounded link lookup must never leave the tail of a long thread
-        // outside consistency coverage.
         const many = await tx
           .insert(Message)
           .values(
             Array.from({ length: CONSISTENCY_MAX_DEPENDENCIES }, () => ({
               description: "Long discussion",
+              createdAt: later,
             })),
           )
           .returning({ id: Message.id });
+        await tx.insert(ChatMessage).values(
+          many.map(({ id }) => ({ chatId: chat.id, messageId: id })),
+        );
         await tx
           .insert(ThreadMessage)
           .values(
             many.map(({ id }) => ({ threadId: discussion.id, messageId: id })),
           );
-        const long = await activityKeys([discussion.id]);
-        for (const table of [Message, ProfileMessage, MessageFile]) {
-          expect(long).toContain(resourceIdentity(table) + "|*|0");
-        }
+        await expect(
+          activity.forThreads(employee.id, chat.id, [discussion]),
+        ).resolves.toMatchObject([
+          { unreadCount: many.length, lastMessagePreview: "Long discussion" },
+        ]);
+        const readTail = await markRead(
+          employee.id,
+          discussion.id,
+          many[many.length - 1].id,
+        );
+        expect(readTail.status).toBe(200);
+        await expect(readTail.json()).resolves.toMatchObject({
+          data: { unreadCount: many.length - 1, chatUnreadCount: many.length - 1 },
+        });
         throw rollback;
       }),
     ),

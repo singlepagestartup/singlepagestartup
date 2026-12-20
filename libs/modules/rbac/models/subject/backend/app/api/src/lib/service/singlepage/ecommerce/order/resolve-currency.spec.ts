@@ -74,54 +74,46 @@ function createTestContext(props?: {
   return { dependencies, service: new Service(dependencies) };
 }
 
-describe("Given: a product whose price attributes carry no billing currency", () => {
-  /**
-   * BDD Scenario: unpriced product is rejected.
-   *
-   * Given: the product has price attributes but none is linked to a currency.
-   * When: the order currency is resolved.
-   * Then: resolution is rejected with the validation error the handler turns into a 400.
-   */
-  it("When: the order currency is resolved Then: it rejects with the no-price validation error", async () => {
-    const { service } = createTestContext({ currencyLinks: [] });
+describe("Given: a product without a price in an available currency", () => {
+  it.each([
+    {
+      condition: "price attributes have no currency link",
+      context: { currencyLinks: [] },
+    },
+    {
+      condition: "the product has no price attribute",
+      context: {
+        productAttributeIds: ["attribute-interval"],
+        priceAttributeIds: [],
+      },
+    },
+    {
+      condition: "no price attribute key is configured",
+      context: { priceAttributeKeys: [] },
+    },
+    {
+      condition: "the only currency sits on a non-price attribute",
+      context: {
+        productAttributeIds: ["attribute-topup"],
+        priceAttributeIds: [],
+        currencyLinks: [
+          {
+            attributeId: "attribute-topup",
+            billingModuleCurrencyId: DEFAULT_CURRENCY_ID,
+          },
+        ],
+      },
+    },
+  ])(
+    "When: the order currency is resolved and $condition Then: it rejects with the no-price validation error",
+    async ({ context }) => {
+      const { service } = createTestContext(context);
 
-    await expect(service.execute({ productId: PRODUCT_ID })).rejects.toThrow(
-      NO_PRICE_IN_AVAILABLE_CURRENCY_ERROR,
-    );
-  });
-
-  /**
-   * BDD Scenario: product with no price attribute at all is rejected.
-   *
-   * Given: the product's attributes are all outside the price attribute key.
-   * When: the order currency is resolved.
-   * Then: resolution is rejected.
-   */
-  it("When: the product has no price attribute Then: it rejects with the no-price validation error", async () => {
-    const { service } = createTestContext({
-      productAttributeIds: ["attribute-interval"],
-      priceAttributeIds: [],
-    });
-
-    await expect(service.execute({ productId: PRODUCT_ID })).rejects.toThrow(
-      NO_PRICE_IN_AVAILABLE_CURRENCY_ERROR,
-    );
-  });
-
-  /**
-   * BDD Scenario: a missing price attribute key is rejected rather than guessed around.
-   *
-   * Given: no attribute key of type price is configured.
-   * When: the order currency is resolved.
-   * Then: resolution is rejected.
-   */
-  it("When: no price attribute key is configured Then: it rejects with the no-price validation error", async () => {
-    const { service } = createTestContext({ priceAttributeKeys: [] });
-
-    await expect(service.execute({ productId: PRODUCT_ID })).rejects.toThrow(
-      NO_PRICE_IN_AVAILABLE_CURRENCY_ERROR,
-    );
-  });
+      await expect(service.execute({ productId: PRODUCT_ID })).rejects.toThrow(
+        NO_PRICE_IN_AVAILABLE_CURRENCY_ERROR,
+      );
+    },
+  );
 });
 
 describe("Given: a product priced in one or more billing currencies", () => {
@@ -219,26 +211,5 @@ describe("Given: a product priced in one or more billing currencies", () => {
     await expect(service.execute({ productId: PRODUCT_ID })).resolves.toBe(
       OTHER_CURRENCY_ID,
     );
-  });
-
-  /**
-   * BDD Scenario: only price attributes contribute currencies.
-   *
-   * Given: a currency is linked to an attribute that is not under the price key.
-   * When: the order currency is resolved.
-   * Then: that currency is not considered and resolution is rejected.
-   */
-  it("When: the only currency sits on a non-price attribute Then: it is not treated as a price currency", async () => {
-    const { dependencies, service } = createTestContext({
-      productAttributeIds: ["attribute-topup"],
-      priceAttributeIds: [],
-    });
-
-    await expect(service.execute({ productId: PRODUCT_ID })).rejects.toThrow(
-      NO_PRICE_IN_AVAILABLE_CURRENCY_ERROR,
-    );
-    expect(
-      dependencies.attributesToBillingModuleCurrencies.find,
-    ).not.toHaveBeenCalled();
   });
 });

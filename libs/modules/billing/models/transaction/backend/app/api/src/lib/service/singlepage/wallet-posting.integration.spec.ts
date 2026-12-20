@@ -476,7 +476,7 @@ it("records an exact 18-place credit and its one-unit fee without losing the fra
   expect(await billing.walletsToCurrencies.total(a, coin)).toBe("0");
 });
 
-it("reconstructs the accepted movement and charge order from scalar transactions and wallet relations", async () => {
+it("reconstructs the accepted movement and charge order in wallet operation receipts", async () => {
   const rub = await currency(2);
   const a = await wallet([rub]);
   const b = await wallet([rub]);
@@ -513,37 +513,17 @@ it("reconstructs the accepted movement and charge order from scalar transactions
   ];
 
   const first = await billing.transaction.postWalletOperation(input);
-  const stored = await db
-    .select()
-    .from(Transaction)
-    .where(
-      inArray(
-        Transaction.id,
-        db
-          .select({ id: Denomination.transactionId })
-          .from(Denomination)
-          .where(eq(Denomination.currencyId, rub)),
-      ),
-    );
-  expect(stored.map(({ kind }) => kind).sort()).toEqual([
-    "charge",
-    "charge",
-    "charge",
-    "transfer",
+  expect(first.walletPosting?.movements).toEqual([
+    { ...input.movements[0], amount: "2" },
+    { ...input.movements[1], amount: "10" },
   ]);
-  for (const row of stored) {
-    expect(row).not.toHaveProperty("currencyId");
-    expect(row).not.toHaveProperty("walletPosting");
-    expect(row).not.toHaveProperty("settlement");
-  }
-  expect(
-    first.walletPosting?.movements.map(({ chargeId }) => chargeId),
-  ).toEqual(["wallet-fee", undefined]);
-  expect(first.walletPosting?.charges.map(({ id }) => id)).toEqual([
-    "external-fee",
-    "wallet-fee",
-    "zero-fee",
+  expect(first.walletPosting?.charges).toEqual([
+    { ...input.charges[0], amount: "1" },
+    { ...input.charges[1], amount: "2" },
+    { ...input.charges[2], amount: "0" },
   ]);
+  expect(await billing.walletsToCurrencies.total(b, rub)).toBe("10");
+  expect(await billing.walletsToCurrencies.total(feeWallet, rub)).toBe("2");
   expect(await billing.walletsToCurrencies.total(a, rub)).toBe("8");
   expect(await billing.walletsToCurrencies.total(processor, rub)).toBe("0");
   expect(

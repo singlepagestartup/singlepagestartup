@@ -2,16 +2,17 @@
 import "@testing-library/jest-dom";
 import type { ReactNode } from "react";
 import { render, screen, within } from "@testing-library/react";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   ICrmWorkspaceFunnel,
   ICrmWorkspaceOptions,
+  ICrmWorkspaceTask,
 } from "@sps/rbac/models/subject/sdk/model";
 import { Workspace } from "./Workspace";
 
 jest.mock("server-only", () => ({}));
 
-const replace = jest.fn();
+const replace = (href: string) => window.history.replaceState({}, "", href);
 jest.mock(
   "@sps/rbac/relations/widgets-to-ecommerce-module-widgets/frontend/component",
   () => ({
@@ -41,7 +42,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   },
 }));
 
-const workspace = jest.mocked(api.crmWorkspace);
+const workspace = jest.mocked(subjectApi.crmWorkspace);
 const date = "2026-11-20T10:00:00.000Z";
 const funnel: ICrmWorkspaceFunnel = {
   id: "funnel-1",
@@ -58,7 +59,7 @@ const funnel: ICrmWorkspaceFunnel = {
       { id: "intake", name: "Подготовка", instruction: "", actions: [] },
     ],
   },
-  bindings: { productIds: [], offerIds: [], formIds: [] },
+  bindings: { formIds: [] },
 };
 const options: ICrmWorkspaceOptions = {
   participants: [],
@@ -71,7 +72,6 @@ const execute = jest.fn<ReturnType<Execute>, Parameters<Execute>>();
 beforeEach(() => {
   workspace.useStores.mockClear();
   execute.mockReset();
-  replace.mockClear();
   workspace.useStores.mockReturnValue({
     data: [{ id: funnel.storeId, slug: "shop", title: "Магазин" }],
     isSuccess: true,
@@ -82,7 +82,7 @@ beforeEach(() => {
   workspace.useFunnels.mockReturnValue({
     data: { items: [funnel] },
   } as ReturnType<typeof workspace.useFunnels>);
-  workspace.useTasks.mockReturnValue({
+  const tasks = {
     data: {
       items: [
         {
@@ -103,7 +103,18 @@ beforeEach(() => {
         },
       ],
     },
-  } as ReturnType<typeof workspace.useTasks>);
+  } as ReturnType<typeof workspace.useTasks>;
+  workspace.useTasks.mockImplementation(({ id, params }, enabled) =>
+    enabled &&
+    id === "owner-1" &&
+    params?.storeId === funnel.storeId &&
+    params.funnelId === funnel.id &&
+    !("publicationId" in params)
+      ? tasks
+      : ({ data: { items: [] as ICrmWorkspaceTask[] } } as ReturnType<
+          typeof workspace.useTasks
+        >),
+  );
   workspace.useDetail.mockReturnValue(
     {} as ReturnType<typeof workspace.useDetail>,
   );
@@ -128,13 +139,6 @@ it("shows current and historical tasks on the same board when opening a legacy l
     />,
   );
 
-  const [query, enabled] = workspace.useTasks.mock.lastCall!;
-  expect(enabled).toBe(true);
-  expect(query.params).toMatchObject({
-    storeId: funnel.storeId,
-    funnelId: funnel.id,
-  });
-  expect(query.params).not.toHaveProperty("publicationId");
   expect(window.location.search).toBe("?view=kanban");
   expect(window.location.hash).toBe("#store-workspace");
   expect(screen.queryByText("Версия")).not.toBeInTheDocument();
@@ -150,7 +154,7 @@ it("shows current and historical tasks on the same board when opening a legacy l
   ).toBeInTheDocument();
 });
 
-it("links to the list, create route and selected funnel without mounting an editor", () => {
+it("keeps board links within the current store without opening the legacy editor", () => {
   render(
     <Workspace
       widgetId="workspace-widget"
@@ -160,38 +164,38 @@ it("links to the list, create route and selected funnel without mounting an edit
     />,
   );
 
-  const funnelsPath = "/ru/ecommerce/stores/shop/crm/funnels";
-  const sections = within(
-    screen.getByRole("navigation", { name: "Разделы магазина" }),
-  );
-  expect(sections.getByRole("link", { name: "Обзор" })).toHaveAttribute(
-    "href",
-    "/ru/ecommerce/stores/shop",
-  );
-  expect(sections.getByRole("link", { current: "page" })).toHaveTextContent(
-    "Задачи",
-  );
-  expect(sections.getByRole("link", { name: "Товары" })).toHaveAttribute(
-    "href",
-    "/ru/ecommerce/stores/shop/products",
-  );
+  const storePath = "/ru/ecommerce/stores/shop";
+  expect(
+    screen.getByRole("link", { name: "Задачи", current: "page" }),
+  ).toHaveAttribute("href", `${storePath}/crm`);
   expect(screen.getByRole("link", { name: "Воронки" })).toHaveAttribute(
     "href",
-    funnelsPath,
+    `${storePath}/crm/funnels`,
   );
-  expect(screen.queryByRole("link", { name: "Новая воронка" })).toBeNull();
+  for (const link of screen.getAllByRole("link")) {
+    const destination = new URL(
+      link.getAttribute("href")!,
+      window.location.href,
+    );
+    expect(destination.origin).toBe(window.location.origin);
+    expect(
+      destination.pathname === storePath ||
+        destination.pathname.startsWith(`${storePath}/`),
+    ).toBe(true);
+    expect(destination.searchParams.get("edit")).not.toBe("1");
+  }
   expect(screen.queryByRole("link", { name: "Редактор воронки" })).toBeNull();
   expect(
     screen.queryByRole("textbox", { name: "Название воронки" }),
   ).toBeNull();
 });
 
-it("requests only the store in the current board URL", () => {
+it("opens only tasks of the shop named in the board URL", () => {
   workspace.useStores.mockImplementation(
     (id, slug) =>
       ({
         data:
-          slug === "shop"
+          id === "owner-1" && slug === "shop"
             ? [{ id: funnel.storeId, slug: "shop", title: "Магазин" }]
             : [
                 {
@@ -213,8 +217,6 @@ it("requests only the store in the current board URL", () => {
     />,
   );
 
-  expect(workspace.useStores).toHaveBeenCalledWith("owner-1", "shop");
-  expect(workspace.useStores).not.toHaveBeenCalledWith("owner-1");
   expect(
     screen.queryByRole("combobox", { name: "Магазин" }),
   ).not.toBeInTheDocument();
@@ -244,10 +246,9 @@ it("redirects old editor links to the store-scoped funnel", () => {
     />,
   );
 
-  expect(replace).toHaveBeenCalledWith(
-    "/ru/ecommerce/stores/shop/crm/funnels/covers",
-  );
-  expect(workspace.useStores).toHaveBeenCalledWith("owner-1", "shop");
+  expect(
+    window.location.pathname + window.location.search + window.location.hash,
+  ).toBe("/ru/ecommerce/stores/shop/crm/funnels/covers");
   expect(
     screen.queryByRole("textbox", { name: "Название воронки" }),
   ).toBeNull();

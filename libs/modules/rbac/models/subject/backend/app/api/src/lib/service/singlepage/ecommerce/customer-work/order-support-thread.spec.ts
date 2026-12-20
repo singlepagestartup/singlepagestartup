@@ -25,6 +25,9 @@ function fixture() {
     variant: "default",
     metadata: { orderSupportTaskId: task.id },
   };
+  const threads = [work];
+  const authors: Array<{ profileId: string; messageId: string }> = [];
+  const threadMessages: Array<{ threadId: string; messageId: string }> = [];
   const placements: Array<{
     chatId: string;
     threadId: string;
@@ -38,7 +41,8 @@ function fixture() {
     return placements.length ? [support] : [];
   });
   const createThread = jest.fn(async ({ data }) => {
-    support.variant = data.variant;
+    Object.assign(support, data);
+    threads.push(support);
     return support;
   });
   const updateThread = jest.fn(async ({ id, data }) => {
@@ -47,7 +51,7 @@ function fixture() {
     return thread;
   });
   const createPlacement = jest.fn(async ({ data }) => placements.push(data));
-  const createAuthor = jest.fn();
+  const createAuthor = jest.fn(async ({ data }) => authors.push(data));
   const createWorkMessage = jest.fn(async (data) => {
     const message = { ...data, id: `message-${messages.length}` };
     messages.push(message);
@@ -126,7 +130,7 @@ function fixture() {
         profilesToMessages: { create: createAuthor },
         chatsToMessages: { create: jest.fn() },
         threadsToMessages: {
-          append: jest.fn(),
+          append: jest.fn(async ({ data }) => threadMessages.push(data)),
           find: jest.fn().mockResolvedValue([{ id: "placement" }]),
         },
       },
@@ -137,6 +141,11 @@ function fixture() {
     createPlacement,
     createAuthor,
     createWorkMessage,
+    threads,
+    placements,
+    messages,
+    authors,
+    threadMessages,
     support,
     updateThread,
     service,
@@ -149,42 +158,45 @@ it("creates the support thread and owner-authored greeting only once for a compl
   await expect(
     f.service.ensure({ ...f.task, status: "active" }),
   ).resolves.toBeUndefined();
+  expect(f.threads).toEqual([{ id: "work", variant: "default" }]);
+  expect(f.messages).toEqual([]);
+  expect(f.placements).toEqual([]);
   await expect(f.service.ensure(f.task)).resolves.toBe("support");
   await expect(f.service.ensure(f.task)).resolves.toBe("support");
-  expect(f.createThread).toHaveBeenCalledTimes(1);
-  expect(f.createThread).toHaveBeenCalledWith({
-    data: expect.objectContaining({
+  expect(f.threads).toEqual([
+    { id: "work", variant: CLOSED_THREAD_VARIANT },
+    expect.objectContaining({
+      id: "support",
       title: "Поддержка",
       variant: SUPPORT_THREAD_VARIANT,
     }),
-  });
-  expect(f.updateThread).toHaveBeenCalledTimes(1);
-  expect(f.updateThread).toHaveBeenCalledWith({
-    id: "work",
-    data: { variant: CLOSED_THREAD_VARIANT },
-  });
-  expect(f.createPlacement).toHaveBeenCalledWith({
-    data: {
+  ]);
+  expect(f.placements).toEqual([
+    {
       chatId: "chat",
       threadId: "support",
       variant: ORDER_SUPPORT_THREAD_VARIANT,
     },
-  });
-  expect(f.createWorkMessage).toHaveBeenCalledTimes(1);
-  expect(f.createWorkMessage).toHaveBeenCalledWith(
+  ]);
+  expect(f.messages).toEqual([
     expect.objectContaining({
+      id: "message-0",
       description: expect.stringContaining("Спасибо за заказ!"),
     }),
-  );
-  expect(f.createAuthor).toHaveBeenCalledWith({
-    data: { profileId: "owner-profile", messageId: "message-0" },
-  });
+  ]);
+  expect(f.authors).toEqual([
+    { profileId: "owner-profile", messageId: "message-0" },
+  ]);
+  expect(f.threadMessages).toEqual([
+    { threadId: "support", messageId: "message-0" },
+  ]);
 });
 
 it("promotes an existing support thread and keeps it private without replacing its link", async () => {
   const f = fixture();
   await f.service.ensure(f.task);
   f.support.variant = "default";
+  const greeting = { ...f.messages[0] };
 
   await expect(f.service.prepareChat("worker", "chat")).resolves.toEqual(
     new Map(),
@@ -192,12 +204,18 @@ it("promotes an existing support thread and keeps it private without replacing i
   await expect(f.service.prepareChat("buyer", "chat")).resolves.toEqual(
     new Map([["task", "support"]]),
   );
-  expect(f.updateThread).toHaveBeenLastCalledWith({
-    id: "support",
-    data: { variant: SUPPORT_THREAD_VARIANT },
-  });
-  expect(f.createPlacement).toHaveBeenCalledTimes(1);
-  expect(f.createWorkMessage).toHaveBeenCalledTimes(1);
+  expect(f.threads).toEqual([
+    { id: "work", variant: CLOSED_THREAD_VARIANT },
+    expect.objectContaining({ id: "support", variant: SUPPORT_THREAD_VARIANT }),
+  ]);
+  expect(f.placements).toEqual([
+    {
+      chatId: "chat",
+      threadId: "support",
+      variant: ORDER_SUPPORT_THREAD_VARIANT,
+    },
+  ]);
+  expect(f.messages).toEqual([greeting]);
 });
 
 it("accepts and de-duplicates buyer and owner replies with no provider metadata", async () => {
@@ -211,7 +229,8 @@ it("accepts and de-duplicates buyer and owner replies with no provider metadata"
   };
   const buyer = { ...input, customerId: "buyer", profileId: "buyer-profile" };
   const message = await f.service.send(buyer);
-  await expect(f.service.send(buyer)).resolves.toBe(message);
+  expect(message).toEqual(f.messages[1]);
+  await expect(f.service.send(buyer)).resolves.toEqual(message);
   await expect(
     f.service.matchesCustomerSource({
       customerId: "buyer",
@@ -254,7 +273,8 @@ it("accepts and de-duplicates buyer and owner replies with no provider metadata"
       text: "Ответ владельца",
     };
     const response = await f.service.send(owner);
-    await expect(f.service.send(owner)).resolves.toBe(response);
+    expect(response).toEqual(f.messages[2]);
+    await expect(f.service.send(owner)).resolves.toEqual(response);
     expect(queue).toHaveBeenCalledTimes(1);
     expect(queue).toHaveBeenCalledWith({
       customerId: "buyer",
@@ -265,8 +285,34 @@ it("accepts and de-duplicates buyer and owner replies with no provider metadata"
   } finally {
     queue.mockRestore();
   }
-  expect(f.createWorkMessage).toHaveBeenCalledTimes(3);
-  for (const [message] of f.createWorkMessage.mock.calls) {
-    expect(isSocialMessageExcludedFromOpenRouter(message.metadata)).toBe(true);
+  expect(f.messages).toEqual([
+    expect.objectContaining({ id: "message-0" }),
+    expect.objectContaining({
+      id: "message-1",
+      description: input.text,
+      sourceSystemId: expect.any(String),
+    }),
+    expect.objectContaining({
+      id: "message-2",
+      description: "Ответ владельца",
+      sourceSystemId: expect.any(String),
+    }),
+  ]);
+  expect(f.messages[1].sourceSystemId).not.toBe(f.messages[2].sourceSystemId);
+  expect(f.authors).toEqual([
+    { profileId: "owner-profile", messageId: "message-0" },
+    { profileId: "buyer-profile", messageId: "message-1" },
+    { profileId: "owner-profile", messageId: "message-2" },
+  ]);
+  expect(f.threadMessages).toEqual([
+    { threadId: "support", messageId: "message-0" },
+    { threadId: "support", messageId: "message-1" },
+    { threadId: "support", messageId: "message-2" },
+  ]);
+  for (const savedMessage of f.messages) {
+    expect(
+      "metadata" in savedMessage &&
+        isSocialMessageExcludedFromOpenRouter(savedMessage.metadata),
+    ).toBe(true);
   }
 });

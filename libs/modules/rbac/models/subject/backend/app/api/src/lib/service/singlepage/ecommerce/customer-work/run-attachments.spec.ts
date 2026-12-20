@@ -366,6 +366,7 @@ it.each([true, false])(
     const f = fixture();
     const originalFileId = randomUUID();
     const previewFileId = randomUUID();
+    const originalDigest = "e".repeat(64);
     f.postPreview(previewFileId);
     f.findWorkExecution.mockResolvedValue({
       taskId: f.task.id,
@@ -390,31 +391,46 @@ it.each([true, false])(
       paymentMode: "fixed-result",
       files: [{ originalFileId, previewFileId, originalMimeType: "image/png" }],
     });
-    f.metadataByIds.mockResolvedValue([
+    const fileMetadata = [
       {
         id: originalFileId,
         adminTitle: "result.png",
-        privateDigest: "e".repeat(64),
+        privateDigest: originalDigest,
         mimeType: "image/png",
       },
-    ]);
+      {
+        id: previewFileId,
+        adminTitle: "preview.png",
+        privateDigest: "f".repeat(64),
+        mimeType: "image/png",
+      },
+    ];
+    f.metadataByIds.mockImplementation(async (ids: string[]) =>
+      fileMetadata.filter(({ id }) => ids.includes(id)),
+    );
     const context = await f.service.contextForRun(f.input);
     expect(context.attachments.map(({ id }) => id)).toContain(
       f.legacy.attachment.id,
     );
     if (paid) {
-      expect(context.attachments.at(-1)?.id).toBe(originalFileId);
+      expect(context.attachments.at(-1)).toMatchObject({
+        id: originalFileId,
+        name: "result.png",
+        digest: originalDigest,
+        mimeType: "image/png",
+      });
       expect(
         context.messages.some(({ content }) =>
           content.includes('"size":"4096x4096","quality":"max"'),
         ),
       ).toBe(true);
-      expect(f.metadataByIds).toHaveBeenCalledWith([originalFileId]);
     } else {
       expect(context.attachments.map(({ id }) => id)).not.toContain(
         originalFileId,
       );
-      expect(f.metadataByIds).not.toHaveBeenCalled();
+      expect(context.attachments.map(({ digest }) => digest)).not.toContain(
+        originalDigest,
+      );
     }
   },
 );
@@ -433,6 +449,7 @@ it("delivers a zero-price settled reply only for its original buyer, order, mess
   };
   const execution = {
     id: "execution",
+    eventId: "event",
     taskId: task.id,
     storeId: task.storeId,
     requesterId: task.customerId,
@@ -459,21 +476,48 @@ it("delivers a zero-price settled reply only for its original buyer, order, mess
   const findInput = jest
     .fn()
     .mockResolvedValue([{ socialModuleMessageId: "message" }]);
-  const transitions = jest.fn().mockResolvedValue([
-    {
-      revision: 9,
-      actorKind: "manager",
-      detail: { previousStageId: "draft", evidence: { kind: "manual" } },
-    },
+  const transition = {
+    revision: 9,
+    actorKind: "manager",
+    detail: { previousStageId: "draft", evidence: { kind: "manual" } },
+  };
+  const transitions = jest.fn().mockResolvedValue([transition]);
+  const findMessageOwner = jest.fn().mockResolvedValue([
+    { variant: "default", subjectId: task.customerId },
   ]);
+  const createWorkMessage = jest.fn(async (data: { description: string }) => ({
+    ...data,
+    id: "message-out",
+  }));
+  const linkExecutionMessage = jest.fn();
+  const createProfileMessage = jest.fn();
+  const createChatMessage = jest.fn();
+  const appendThreadMessage = jest.fn();
+  const queueConversationReply = jest.fn();
   const service = new Service({
     findWorkExecution,
-    executionMessages: { find: findInput },
+    executionMessages: { find: findInput, link: linkExecutionMessage },
+    module: {
+      subjectsToSocialModuleProfiles: {
+        find: async ({ params }: IFind) =>
+          params.filters.and.some(({ column }) => column === "subjectId")
+            ? [{ socialModuleProfileId: "profile" }]
+            : findMessageOwner(),
+      },
+      subjectsToEcommerceModuleStores: {
+        find: async () => [{ variant: "crm-agent" }],
+      },
+      identity: { find: async () => [{ id: "identity" }] },
+      subjectsToIdentities: {
+        find: async () => [{ subjectId: task.customerId }],
+      },
+    },
     modules: {
       crm: {
         tasksToStages: {
           find: transitions,
           findById: async () => ({
+            id: execution.eventId,
             taskId: task.id,
             revision: 7,
             kind: "customer-message",
@@ -484,20 +528,40 @@ it("delivers a zero-price settled reply only for its original buyer, order, mess
       },
       ecommerce: { order: { work: { findByOrder: findOrder } } },
       social: {
-        message: { find: async () => [] },
-        chatsToMessages: { find: async () => [{ chatId: "chat" }] },
-        threadsToMessages: { find: async () => [{ threadId: "thread" }] },
+        message: {
+          find: async () => [],
+          findById: async () => ({ id: "message" }),
+          createWorkMessage,
+          bindWorkReply: jest.fn(),
+        },
+        chatsToCrmModuleTasks: {
+          channels: async () => [{ chatId: "chat", threadId: "thread" }],
+        },
+        profilesToMessages: {
+          find: async () => [{ profileId: "buyer-profile" }],
+          create: createProfileMessage,
+          markRead: jest.fn(),
+        },
+        profilesToChats: { find: async () => [{ profileId: "profile" }] },
+        profile: {
+          findById: async () => ({ id: "profile", variant: "artificial-intelligence" }),
+        },
+        chatsToMessages: {
+          find: async () => [{ chatId: "chat" }],
+          create: createChatMessage,
+        },
+        threadsToMessages: {
+          find: async () => [{ threadId: "thread" }],
+          append: appendThreadMessage,
+        },
+        chat: {
+          findById: async () => ({ id: "chat", variant: "telegram", sourceSystemId: "123" }),
+        },
+        thread: { findById: async () => ({ id: "thread" }) },
       },
+      notification: { topic: { queueConversationReply } },
     },
   } as never);
-  const publishWorkReply = jest.fn().mockResolvedValue({ id: "message-out" });
-  Object.assign(service, {
-    replyChannel: async () => ({ chatId: "chat", threadId: "thread" }),
-    requesterId: async () => task.customerId,
-    assignedAgentProfile: async () => ({ id: "profile" }),
-    storeWorker: async () => true,
-    publishWorkReply,
-  });
   const deliver = () =>
     service.deliverSettledTextAfterStageChange(task as never, execution.id);
   for (const patch of [
@@ -515,7 +579,6 @@ it("delivers a zero-price settled reply only for its original buyer, order, mess
     findWorkExecution.mockResolvedValueOnce({ ...execution, ...patch });
     await expect(deliver()).resolves.toBe(false);
   }
-  expect(findOrder).not.toHaveBeenCalled();
   findOrder.mockResolvedValueOnce({ ...order, orderId: "another-order" });
   await expect(deliver()).resolves.toBe(false);
   findInput.mockResolvedValueOnce([
@@ -524,17 +587,41 @@ it("delivers a zero-price settled reply only for its original buyer, order, mess
   await expect(deliver()).resolves.toBe(false);
   transitions.mockResolvedValueOnce([]);
   await expect(deliver()).resolves.toBe(false);
-  expect(publishWorkReply).not.toHaveBeenCalled();
+  transitions.mockResolvedValueOnce([
+    { ...transition, detail: { ...transition.detail, evidence: { kind: "automatic" } } },
+  ]);
+  await expect(deliver()).resolves.toBe(false);
+  findMessageOwner.mockResolvedValueOnce([
+    { variant: "default", subjectId: "another-buyer" },
+  ]);
+  await expect(deliver()).resolves.toBe(false);
+  expect(createWorkMessage).not.toHaveBeenCalled();
+  expect(appendThreadMessage).not.toHaveBeenCalled();
+  expect(queueConversationReply).not.toHaveBeenCalled();
   await expect(deliver()).resolves.toBe(true);
-  expect(publishWorkReply).toHaveBeenCalledWith(
+  expect(createWorkMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ description: "Approved text" }),
+  );
+  expect(createChatMessage).toHaveBeenCalledWith({
+    data: { chatId: "chat", messageId: "message-out" },
+  });
+  expect(appendThreadMessage).toHaveBeenCalledWith({
+    data: { threadId: "thread", messageId: "message-out" },
+  });
+  expect(createProfileMessage).toHaveBeenCalledWith({
+    data: { profileId: "profile", messageId: "message-out" },
+  });
+  expect(linkExecutionMessage).toHaveBeenCalledWith({
+    executionId: execution.id,
+    socialModuleMessageId: "message-out",
+    variant: "output",
+  });
+  expect(queueConversationReply).toHaveBeenCalledWith(
     expect.objectContaining({
-      text: "Approved text",
-      chatId: "chat",
-      threadId: "thread",
-      profileId: "profile",
+      messageId: "message-out",
+      description: "Approved text",
+      destination: { provider: "telegram", account: "123" },
+      fileIds: [],
     }),
-    expect.any(String),
-    execution.id,
-    task.customerId,
   );
 });

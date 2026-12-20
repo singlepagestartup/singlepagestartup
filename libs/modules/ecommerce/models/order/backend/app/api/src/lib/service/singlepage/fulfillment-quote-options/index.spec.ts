@@ -103,25 +103,28 @@ function fixture() {
   };
 }
 
-it("allows a verified renewal to omit a paid first-only delivery", async () => {
-  const { service } = fixture();
-  expect(await service.execute({ id: "cart" })).toEqual({
-    fulfilledLineIds: ["line-cart"],
-  });
-  expect(await service.execute({ id: "first" })).toEqual({
-    fulfilledLineIds: ["line-first"],
-  });
-});
-
-it("walks paid renewal history to the original first-only fulfillment", async () => {
+it.each([
+  {
+    title: "allows a verified renewal to omit a paid first-only delivery",
+    sourceOrderId: "first",
+    sourceInvoiceId: "invoice-first",
+    fulfilledLineId: "line-first",
+  },
+  {
+    title: "walks paid renewal history to the original first-only fulfillment",
+    sourceOrderId: "second",
+    sourceInvoiceId: "invoice-second",
+    fulfilledLineId: "line-second",
+  },
+])("$title", async ({ sourceOrderId, sourceInvoiceId, fulfilledLineId }) => {
   const { service, orders } = fixture();
-  orders.get("cart").subscriptionSourceOrderId = "second";
-  orders.get("cart").subscriptionSourceInvoiceId = "invoice-second";
+  orders.get("cart").subscriptionSourceOrderId = sourceOrderId;
+  orders.get("cart").subscriptionSourceInvoiceId = sourceInvoiceId;
   expect(await service.execute({ id: "cart" })).toEqual({
     fulfilledLineIds: ["line-cart"],
   });
-  expect(await service.execute({ id: "second" })).toEqual({
-    fulfilledLineIds: ["line-second"],
+  expect(await service.execute({ id: sourceOrderId })).toEqual({
+    fulfilledLineIds: [fulfilledLineId],
   });
 });
 
@@ -133,14 +136,20 @@ it("uses the posted wallet subscription to omit a paid first-only delivery", asy
     provider: "wallet",
   });
   const lines = snapshots.get("first")!.map((snapshot) => snapshot.charge);
-  paidWalletPurchase.mockResolvedValue({
+  const purchases = new Map<string, unknown>();
+  paidWalletPurchase.mockImplementation(async (orderId, invoiceId) =>
+    purchases.get(`${orderId}:${invoiceId}`),
+  );
+  expect(await service.execute({ id: "cart" })).toEqual({
+    fulfilledLineIds: [],
+  });
+  purchases.set("first:invoice-first", {
     terms: { id: "intent-invoice-first", interval: "month", lines },
   });
   expect(await service.execute({ id: "cart" })).toEqual({
     fulfilledLineIds: ["line-cart"],
   });
-  expect(paidWalletPurchase).toHaveBeenCalledWith("first", "invoice-first");
-  paidWalletPurchase.mockResolvedValue({
+  purchases.set("first:invoice-first", {
     terms: { id: "intent-invoice-first", lines },
   });
   expect(await service.execute({ id: "cart" })).toEqual({
@@ -149,13 +158,11 @@ it("uses the posted wallet subscription to omit a paid first-only delivery", asy
 });
 
 it("keeps ordinary carts on their configured fulfillment path", async () => {
-  const { service, orders, payment, lines } = fixture();
+  const { service, orders } = fixture();
   orders.set("ordinary", { id: "ordinary", type: "cart" });
   expect(await service.execute({ id: "ordinary" })).toEqual({
     fulfilledLineIds: [],
   });
-  expect(payment).not.toHaveBeenCalled();
-  expect(lines).not.toHaveBeenCalled();
 });
 
 it.each([

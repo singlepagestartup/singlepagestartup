@@ -42,7 +42,9 @@ describe("Given: subject starts checkout for a product", () => {
         id: "subject-1",
         email: "buyer@example.com",
         provider: "stripe",
-        ecommerceModule: { orders: [{ id: checkoutOrders[0].id }] },
+        ecommerceModule: {
+          orders: [{ id: checkoutOrders[0].id, lineIds: ["otp-checkout-1"] }],
+        },
       }),
     ).resolves.toEqual({
       billingModule: {
@@ -60,6 +62,12 @@ describe("Given: subject starts checkout for a product", () => {
       }),
     );
     expect(mockBillingModulePaymentIntentProvider).toHaveBeenCalledTimes(1);
+    expect(mockBillingModulePaymentIntentProvider).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "payment-intent-1",
+        data: expect.objectContaining({ provider: "stripe" }),
+      }),
+    );
   });
 
   it("rejects a stale subscription before creating a payment or reserving stock", async () => {
@@ -79,10 +87,7 @@ describe("Given: subject starts checkout for a product", () => {
     expect(checkoutOrders[0]).toMatchObject({ type: "cart", status: "new" });
     expect(mockBillingModulePaymentIntentCreate).not.toHaveBeenCalled();
     expect(mockBillingModulePaymentIntentProvider).not.toHaveBeenCalled();
-    expect(
-      service.modules.ecommerce.order.ordersToBillingModulePaymentIntents
-        .reserveCharges,
-    ).not.toHaveBeenCalled();
+    expect(mockOrdersToBillingModulePaymentIntentsCreate).not.toHaveBeenCalled();
   });
 
   it("uses the confirmed quote interval for both payment and reservation even if earlier metadata differs", async () => {
@@ -123,7 +128,7 @@ describe("Given: subject starts checkout for a product", () => {
       activeOrderProductId: "another-product",
     });
     service.modules.ecommerce.order.paymentIntent.schedulesSubscriptionPayments =
-      jest.fn().mockReturnValue(true);
+      jest.fn(({ provider }: { provider: string }) => provider === "custom-scheduled");
     (service.modules.ecommerce.product.find as jest.Mock).mockResolvedValue([
       {
         id: "product-target",
@@ -132,16 +137,20 @@ describe("Given: subject starts checkout for a product", () => {
         kind: "physical",
       },
     ]);
-    await service.execute({
-      id: "subject-1",
-      email: "buyer@example.com",
-      provider: "custom-scheduled",
-      ecommerceModule: { orders: [{ id: checkoutOrders[0].id }] },
+    await expect(
+      service.execute({
+        id: "subject-1",
+        email: "buyer@example.com",
+        provider: "custom-scheduled",
+        ecommerceModule: { orders: [{ id: checkoutOrders[0].id }] },
+      }),
+    ).resolves.toEqual({
+      billingModule: {
+        invoices: [
+          { id: "invoice-1", paymentUrl: "https://pay.test/invoice-1" },
+        ],
+      },
     });
-    expect(
-      service.modules.ecommerce.order.paymentIntent
-        .schedulesSubscriptionPayments,
-    ).toHaveBeenCalledWith({ provider: "custom-scheduled" });
     expect(mockBillingModulePaymentIntentCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ type: "subscription" }),
@@ -153,6 +162,12 @@ describe("Given: subject starts checkout for a product", () => {
       expect.objectContaining({
         provider: "custom-scheduled",
         metadata: expect.objectContaining({ providerRecurringAmount: 100 }),
+      }),
+    );
+    expect(mockBillingModulePaymentIntentProvider).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "payment-intent-1",
+        data: expect.objectContaining({ provider: "custom-scheduled" }),
       }),
     );
   });
@@ -277,9 +292,10 @@ describe("Given: subject starts checkout for a product", () => {
         },
       });
 
-      expect(
-        service.modules.ecommerce.order.findByIdCheckoutAttributes,
-      ).not.toHaveBeenCalled();
+      expect(checkoutOrders[0]).toMatchObject({
+        type: "history",
+        status: "paying",
+      });
       expect(mockBillingModulePaymentIntentProvider).toHaveBeenCalledTimes(1);
     });
   });
@@ -291,6 +307,12 @@ describe("Given: subject starts checkout for a product", () => {
           activeOrderProductId: "product-other",
           paymentIntentCreateError: new Error("stop-after-check"),
         });
+      const previousSubscription = { ...activeSubscriptionOrder };
+      mockEcommerceOrderUpdate.mockImplementation(async ({ id, data }) => {
+        if (id === activeSubscriptionOrder.id) {
+          Object.assign(activeSubscriptionOrder, data);
+        }
+      });
 
       await expect(
         service.execute({
@@ -304,9 +326,7 @@ describe("Given: subject starts checkout for a product", () => {
         }),
       ).rejects.toThrow("stop-after-check");
 
-      expect(mockEcommerceOrderUpdate).not.toHaveBeenCalledWith(
-        expect.objectContaining({ id: activeSubscriptionOrder.id }),
-      );
+      expect(activeSubscriptionOrder).toEqual(previousSubscription);
       expect(checkoutOrders[0]).toMatchObject({ type: "cart", status: "new" });
     });
   });
@@ -324,6 +344,39 @@ describe("Given: subject starts checkout for a product", () => {
         activeOrderProductId: "product-other",
         paymentIntentProviderError: new Error("provider-failure"),
       });
+      let pendingIntent: { id: string; status: string } | undefined;
+      mockBillingModulePaymentIntentCreate.mockImplementationOnce(
+        async ({ data }) => {
+          pendingIntent = {
+            ...data,
+            id: "payment-intent-1",
+            status: "requires_payment_method",
+          };
+          return pendingIntent;
+        },
+      );
+      mockBillingModulePaymentIntentUpdate.mockImplementation(async ({ data }) =>
+        Object.assign(pendingIntent!, data),
+      );
+      mockBillingModulePaymentIntentProvider.mockImplementationOnce(
+        async ({ id }) => {
+          expect(checkoutOrders[0]).toMatchObject({
+            type: "history",
+            status: "paying",
+          });
+          expect(pendingIntent).toMatchObject({
+            id,
+            status: "requires_payment_method",
+          });
+          expect(mockOrdersToBillingModulePaymentIntentsCreate).toHaveBeenCalledWith({
+            data: {
+              orderId: checkoutOrders[0].id,
+              billingModulePaymentIntentId: id,
+            },
+          });
+          throw new Error("provider-failure");
+        },
+      );
 
       await expect(
         service.execute({
@@ -337,40 +390,62 @@ describe("Given: subject starts checkout for a product", () => {
         }),
       ).rejects.toThrow("provider-failure");
 
-      expect(mockBillingModulePaymentIntentCreate).toHaveBeenCalled();
-      expect(mockBillingModulePaymentIntentProvider).toHaveBeenCalled();
-
-      const checkoutOrderUpdates = mockEcommerceOrderUpdate.mock.calls.filter(
-        (call) => call?.[0]?.id === checkoutOrders[0].id,
-      );
-
-      expect(checkoutOrderUpdates).toHaveLength(1);
       expect(checkoutOrders[0]).toMatchObject({
         type: "history",
         status: "paying",
       });
-      expect(mockBillingModulePaymentIntentUpdate).not.toHaveBeenCalled();
-
-      const payingUpdateCall =
-        mockEcommerceOrderUpdate.mock.invocationCallOrder[
-          mockEcommerceOrderUpdate.mock.calls.findIndex(
-            (call) => call?.[0]?.data?.status === "paying",
-          )
-        ];
-      const providerCall =
-        mockBillingModulePaymentIntentProvider.mock.invocationCallOrder[0];
-
-      expect(payingUpdateCall).toBeLessThan(providerCall);
+      expect(pendingIntent?.status).toBe("requires_payment_method");
     });
   });
 
   describe("When: multiple checkout orders share currency and attributes", () => {
-    it("Then: payment intents are aggregated via update instead of duplicate create", async () => {
+    it("Then: both orders share one invoice for their combined amount", async () => {
       const { service, checkoutOrders } = createTestContext({
         activeOrderProductId: "product-other",
         checkoutOrderIds: ["order-checkout-1", "order-checkout-2"],
         productType: "one_off",
       });
+      const paymentIntents = new Map<string, { id: string; amount: number }>();
+      const issuedInvoices: {
+        paymentIntentId: string;
+        invoice: { id: string; amount: number };
+      }[] = [];
+      mockBillingModulePaymentIntentCreate.mockImplementation(
+        async ({ data }) => {
+          const intent = {
+            ...data,
+            id: `payment-intent-${paymentIntents.size + 1}`,
+          };
+          paymentIntents.set(intent.id, intent);
+          return intent;
+        },
+      );
+      mockBillingModulePaymentIntentUpdate.mockImplementation(
+        async ({ id, data }) => Object.assign(paymentIntents.get(id)!, data),
+      );
+      mockBillingModulePaymentIntentProvider.mockImplementation(
+        async ({ id }) => {
+          issuedInvoices.push({
+            paymentIntentId: id,
+            invoice: {
+              id: `invoice-${issuedInvoices.length + 1}`,
+              amount: paymentIntents.get(id)!.amount,
+            },
+          });
+          return {};
+        },
+      );
+      (
+        service.modules.billing.paymentIntentsToInvoices.find as jest.Mock
+      ).mockImplementation(async () =>
+        issuedInvoices.map(({ paymentIntentId, invoice }) => ({
+          paymentIntentId,
+          invoiceId: invoice.id,
+        })),
+      );
+      (service.modules.billing.invoice.find as jest.Mock).mockImplementation(async () =>
+        issuedInvoices.map(({ invoice }) => invoice),
+      );
 
       const result = await service.execute({
         id: "subject-1",
@@ -384,19 +459,22 @@ describe("Given: subject starts checkout for a product", () => {
         },
       });
 
-      expect(result.billingModule.invoices).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            id: "invoice-1",
-          }),
-        ]),
+      expect(result.billingModule.invoices).toEqual([
+        { id: "invoice-1", amount: 200 },
+      ]);
+      const orderLinks =
+        mockOrdersToBillingModulePaymentIntentsCreate.mock.calls.map(
+          ([{ data }]) => data,
+        );
+      expect(orderLinks).toHaveLength(2);
+      expect(orderLinks).toEqual(
+        expect.arrayContaining(
+          checkoutOrders.map(({ id }) => ({
+            orderId: id,
+            billingModulePaymentIntentId: issuedInvoices[0].paymentIntentId,
+          })),
+        ),
       );
-      expect(mockBillingModulePaymentIntentCreate).toHaveBeenCalledTimes(1);
-      expect(mockBillingModulePaymentIntentUpdate).toHaveBeenCalledTimes(1);
-      expect(
-        mockOrdersToBillingModulePaymentIntentsCreate,
-      ).toHaveBeenCalledTimes(2);
-      expect(mockBillingModulePaymentIntentProvider).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -407,25 +485,42 @@ describe("Given: subject starts checkout for a product", () => {
       checkoutOrderIds: ["usd-1", "rub-1", "usd-2"],
       currencyByOrderId: { "usd-1": "usd", "rub-1": "rub", "usd-2": "usd" },
     });
-    mockBillingModulePaymentIntentCreate
-      .mockResolvedValueOnce({ id: "payment-usd", amount: 100 })
-      .mockResolvedValueOnce({ id: "payment-rub", amount: 100 });
-    mockBillingModulePaymentIntentUpdate.mockResolvedValue({
-      id: "payment-usd",
-      amount: 200,
+    const paymentIntents = new Map<string, { id: string; amount: number }>();
+    const issuedInvoices: {
+      paymentIntentId: string;
+      invoice: { id: string; amount: number; paymentUrl: string };
+    }[] = [];
+    mockBillingModulePaymentIntentCreate.mockImplementation(async ({ data }) => {
+      const intent = { ...data, id: `payment-${paymentIntents.size + 1}` };
+      paymentIntents.set(intent.id, intent);
+      return intent;
     });
+    mockBillingModulePaymentIntentUpdate.mockImplementation(
+      async ({ id, data }) => Object.assign(paymentIntents.get(id)!, data),
+    );
+    mockBillingModulePaymentIntentProvider.mockImplementation(
+      async ({ id, data }) => {
+        issuedInvoices.push({
+          paymentIntentId: id,
+          invoice: {
+            id: `invoice-${data.currencyId}`,
+            amount: paymentIntents.get(id)!.amount,
+            paymentUrl: `https://pay.test/${data.provider}/${data.currencyId}`,
+          },
+        });
+        return {};
+      },
+    );
     (
       service.modules.billing.paymentIntentsToInvoices.find as jest.Mock
-    ).mockResolvedValue([
-      { paymentIntentId: "payment-usd", invoiceId: "invoice-usd" },
-      { paymentIntentId: "payment-rub", invoiceId: "invoice-rub" },
-    ]);
-    const invoices = [
-      { id: "invoice-usd", paymentUrl: "https://pay.test/usd" },
-      { id: "invoice-rub", paymentUrl: "https://pay.test/rub" },
-    ];
-    (service.modules.billing.invoice.find as jest.Mock).mockResolvedValue(
-      invoices,
+    ).mockImplementation(async () =>
+      issuedInvoices.map(({ paymentIntentId, invoice }) => ({
+        paymentIntentId,
+        invoiceId: invoice.id,
+      })),
+    );
+    (service.modules.billing.invoice.find as jest.Mock).mockImplementation(
+      async () => issuedInvoices.map(({ invoice }) => invoice),
     );
 
     const result = await service.execute({
@@ -436,27 +531,28 @@ describe("Given: subject starts checkout for a product", () => {
       ecommerceModule: { orders: checkoutOrders.map(({ id }) => ({ id })) },
     });
 
-    expect(mockBillingModulePaymentIntentCreate).toHaveBeenCalledTimes(2);
-    expect(mockBillingModulePaymentIntentUpdate).toHaveBeenCalledTimes(1);
-    expect(mockBillingModulePaymentIntentUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: "payment-usd",
-        data: expect.objectContaining({ amount: 200 }),
-      }),
+    expect(result.billingModule.invoices).toHaveLength(2);
+    expect(result.billingModule.invoices).toEqual(
+      expect.arrayContaining([
+        { id: "invoice-usd", amount: 200, paymentUrl: "https://pay.test/stripe/usd" },
+        { id: "invoice-rub", amount: 100, paymentUrl: "https://pay.test/stripe/rub" },
+      ]),
     );
-    expect(mockBillingModulePaymentIntentProvider).toHaveBeenCalledTimes(2);
-    for (const currency of ["usd", "rub"]) {
-      expect(mockBillingModulePaymentIntentProvider).toHaveBeenCalledWith(
-        expect.objectContaining({
-          id: `payment-${currency}`,
-          data: expect.objectContaining({
-            provider: "stripe",
-            currencyId: currency,
-          }),
-        }),
-      );
-    }
-    expect(result.billingModule.invoices).toEqual(invoices);
+    const orderInvoiceLinks =
+      mockOrdersToBillingModulePaymentIntentsCreate.mock.calls.map(([{ data }]) => ({
+        orderId: data.orderId,
+        invoiceId: issuedInvoices.find(
+          ({ paymentIntentId }) => paymentIntentId === data.billingModulePaymentIntentId,
+        )?.invoice.id,
+      }));
+    expect(orderInvoiceLinks).toHaveLength(3);
+    expect(orderInvoiceLinks).toEqual(
+      expect.arrayContaining([
+        { orderId: "usd-1", invoiceId: "invoice-usd" },
+        { orderId: "usd-2", invoiceId: "invoice-usd" },
+        { orderId: "rub-1", invoiceId: "invoice-rub" },
+      ]),
+    );
   });
 
   describe("When: checkout payload contains a deleted order id", () => {
@@ -471,8 +567,21 @@ describe("Given: subject starts checkout for a product", () => {
       const { service, checkoutOrders } = createTestContext({
         activeOrderProductId: "product-other",
       });
+      const paymentIntent = { id: "payment-intent-1", amount: 0 };
+      mockBillingModulePaymentIntentCreate.mockImplementation(
+        async ({ data }) => Object.assign(paymentIntent, data),
+      );
+      mockBillingModulePaymentIntentUpdate.mockImplementation(
+        async ({ data }) => Object.assign(paymentIntent, data),
+      );
+      mockBillingModulePaymentIntentProvider.mockImplementation(async () => {
+        (service.modules.billing.invoice.find as jest.Mock).mockResolvedValue([
+          { id: "invoice-1", amount: paymentIntent.amount },
+        ]);
+        return {};
+      });
 
-      await service.execute({
+      const result = await service.execute({
         id: "subject-1",
         email: "subject@example.com",
         provider: "stripe",
@@ -482,13 +591,18 @@ describe("Given: subject starts checkout for a product", () => {
         },
       });
 
+      expect(result.billingModule.invoices).toEqual([
+        { id: "invoice-1", amount: 100 },
+      ]);
       expect(
-        service.modules.ecommerce.storesToProducts.quoteMany,
-      ).toHaveBeenCalledTimes(1);
-      expect(
-        service.modules.ecommerce.storesToProducts.quoteMany,
-      ).toHaveBeenCalledWith([
-        expect.objectContaining({ lineId: "otp-checkout-1" }),
+        mockOrdersToBillingModulePaymentIntentsCreate.mock.calls.map(
+          ([{ data }]) => data,
+        ),
+      ).toEqual([
+        {
+          orderId: checkoutOrders[0].id,
+          billingModulePaymentIntentId: paymentIntent.id,
+        },
       ]);
     });
   });
@@ -503,24 +617,46 @@ describe("Given: subject starts checkout for a product", () => {
         amount: 0,
       });
       const id = checkoutOrders[0].id;
+      const orderUrl = `http://localhost:4000/api/ecommerce/orders/${id}`;
+      const subjectCheckUrl = "http://localhost:4000/api/rbac/subjects/subject-1/check";
+      let registrationsAtCheck: typeof mockBroadcastChannelPushMessage.mock.calls = [];
+      mockEcommerceOrderCheck.mockImplementationOnce(async () => {
+        registrationsAtCheck = [...mockBroadcastChannelPushMessage.mock.calls];
+      });
+
       await service.execute({
         id: "subject-1",
         email: "subject@example.com",
         provider: "paykeeper",
         ecommerceModule: { orders: [{ id }] },
       });
-      expect(mockBroadcastChannelPushMessage).toHaveBeenCalledTimes(2);
-      expect(
-        JSON.parse(
-          mockBroadcastChannelPushMessage.mock.calls[0][0].data.payload,
-        ).trigger.method,
-      ).toBe("PATCH");
       expect(mockEcommerceOrderCheck).toHaveBeenCalledWith(
         expect.objectContaining({ id }),
       );
-      expect(
-        mockBroadcastChannelPushMessage.mock.invocationCallOrder[0],
-      ).toBeLessThan(mockEcommerceOrderCheck.mock.invocationCallOrder[0]);
+
+      const registrations = registrationsAtCheck.map(([{ data }]) => ({
+        data,
+        payload: JSON.parse(data.payload),
+      }));
+      for (const trigger of [
+        { method: "PATCH", url: orderUrl },
+        { method: "POST", url: `${orderUrl}/check` },
+      ]) {
+        const registration = registrations.find(({ payload }) =>
+          payload.trigger.method === trigger.method &&
+          payload.trigger.url === trigger.url,
+        );
+        expect(registration?.data).toMatchObject({ deduplicate: true });
+        expect(registration!.data.payload).not.toContain("test-rbac-secret");
+        const subjectPost = registration!.payload.pipe.find(
+          (step: { url: string }) => step.url === subjectCheckUrl,
+        );
+        expect(subjectPost).toMatchObject({
+          method: "POST",
+          postSignature: expect.any(String),
+        });
+        expect(validObserverPost(subjectPost.url, subjectPost.postSignature)).toBe(true);
+      }
     });
 
     it("Then: observer messages are scheduled for webhook check and RBAC subject recheck", async () => {
@@ -538,49 +674,52 @@ describe("Given: subject starts checkout for a product", () => {
         },
       });
 
-      expect(mockBroadcastChannelPushMessage).toHaveBeenCalledTimes(3);
-
-      for (const [request] of mockBroadcastChannelPushMessage.mock.calls) {
-        expect(request.data.deduplicate).toBe(true);
-        expect(request.data.payload).not.toContain("test-rbac-secret");
-        const { pipe } = JSON.parse(request.data.payload);
-        for (const step of pipe) {
-          expect(step).not.toHaveProperty("headers");
-          expect(step).not.toHaveProperty("body");
-          expect(step.method).toBe("POST");
-          expect(typeof step.postSignature).toBe("string");
-          expect(validObserverPost(step.url, step.postSignature)).toBe(true);
-        }
-      }
-
-      const firstMessagePayload = JSON.parse(
-        mockBroadcastChannelPushMessage.mock.calls[0]?.[0]?.data?.payload,
-      );
-      const secondMessagePayload = JSON.parse(
-        mockBroadcastChannelPushMessage.mock.calls[1]?.[0]?.data?.payload,
-      );
-
-      expect(firstMessagePayload.trigger.method).toBe("POST");
-      expect(firstMessagePayload.trigger.url).toContain(
-        "/api/rbac/subjects/ecommerce-module/orders/payment-intents/stripe/webhook",
-      );
-      expect(firstMessagePayload.pipe[0].url).toContain(
-        `/api/ecommerce/orders/${checkoutOrders[0].id}/check`,
+      const orderUrl = `http://localhost:4000/api/ecommerce/orders/${checkoutOrders[0].id}`;
+      const subjectCheckUrl = "http://localhost:4000/api/rbac/subjects/subject-1/check";
+      const registrations = mockBroadcastChannelPushMessage.mock.calls.map(
+        ([{ data }]) => {
+          expect(data).toMatchObject({ slug: "observer", deduplicate: true });
+          expect(data.payload).not.toContain("test-rbac-secret");
+          const { trigger, pipe } = JSON.parse(data.payload);
+          for (const step of pipe) {
+            expect(step).not.toHaveProperty("headers");
+            expect(step).not.toHaveProperty("body");
+            expect(step).toMatchObject({
+              type: "request",
+              method: "POST",
+              postSignature: expect.any(String),
+            });
+            expect(validObserverPost(step.url, step.postSignature)).toBe(true);
+            expect(validObserverPost(step.url, "")).toBe(false);
+          }
+          return {
+            trigger,
+            urls: pipe.map((step: { url: string }) => step.url),
+          };
+        },
       );
 
-      expect(secondMessagePayload.trigger.method).toBe("PATCH");
-      expect(secondMessagePayload.trigger.url).toContain(
-        `/api/ecommerce/orders/${checkoutOrders[0].id}`,
+      expect(registrations).toEqual(
+        expect.arrayContaining([
+          {
+            trigger: {
+              type: "request",
+              method: "POST",
+              url: "http://localhost:4000/api/rbac/subjects/ecommerce-module/orders/payment-intents/stripe/webhook",
+            },
+            urls: [`${orderUrl}/check`, subjectCheckUrl],
+          },
+          {
+            trigger: { type: "request", method: "PATCH", url: orderUrl },
+            urls: [subjectCheckUrl],
+          },
+          {
+            trigger: { type: "request", method: "POST", url: `${orderUrl}/check` },
+            urls: [subjectCheckUrl],
+          },
+        ]),
       );
-      expect(secondMessagePayload.pipe[0].url).toContain(
-        "/api/rbac/subjects/subject-1/check",
-      );
-
-      const hasPayingStatusUpdate = mockEcommerceOrderUpdate.mock.calls.some(
-        (call) => call?.[0]?.data?.status === "paying",
-      );
-
-      expect(hasPayingStatusUpdate).toBe(true);
+      expect(checkoutOrders[0].status).toBe("paying");
     });
   });
 });
@@ -593,6 +732,11 @@ describe("Retrying a pending subscription", () => {
         activeOrderProductId: "product-target",
         activeOrderStatus: "paying",
       });
+    mockEcommerceOrderUpdate.mockImplementation(async ({ id, data }) => {
+      if (id === activeSubscriptionOrder.id) {
+        Object.assign(activeSubscriptionOrder, data);
+      }
+    });
     await expect(
       service.execute({
         id: "subject-1",
@@ -600,7 +744,14 @@ describe("Retrying a pending subscription", () => {
         email: "owner@example.test",
         ecommerceModule: { orders: [{ id: checkoutOrders[0].id }] },
       }),
-    ).resolves.toHaveProperty("billingModule.invoices");
+    ).resolves.toEqual({
+      billingModule: {
+        invoices: [
+          { id: "invoice-1", paymentUrl: "https://pay.test/invoice-1" },
+        ],
+      },
+    });
+    expect(checkoutOrders[0]).toMatchObject({ type: "history", status: "paying" });
     expect(activeSubscriptionOrder.status).toBe("paying");
     expect(mockBillingModulePaymentIntentProvider).toHaveBeenCalledTimes(1);
   });
@@ -626,8 +777,22 @@ describe("Retrying a pending subscription", () => {
       productType: "one_off",
       paymentIntentProviderError: new Error("timeout"),
     });
+    const paymentIntent = {
+      id: "payment-intent-1",
+      status: "requires_payment_method",
+    };
+    mockBillingModulePaymentIntentCreate.mockImplementationOnce(async ({ data }) =>
+      Object.assign(paymentIntent, data),
+    );
+    mockBillingModulePaymentIntentUpdate.mockImplementation(async ({ data }) =>
+      Object.assign(paymentIntent, data),
+    );
+    (
+      service.modules.ecommerce.order.paymentIntent.findById as jest.Mock
+    ).mockResolvedValue(paymentIntent);
     mockBillingModulePaymentIntentProvider.mockImplementationOnce(async () => {
       Object.assign(checkoutOrders[0], { type: "history", status: "paid" });
+      paymentIntent.status = "succeeded";
       throw new Error("timeout");
     });
     await expect(
@@ -638,36 +803,37 @@ describe("Retrying a pending subscription", () => {
         ecommerceModule: { orders: [{ id: checkoutOrders[0].id }] },
       }),
     ).rejects.toThrow("timeout");
-    expect(checkoutOrders[0].status).toBe("paid");
-    expect(mockBillingModulePaymentIntentUpdate).not.toHaveBeenCalled();
+    expect(checkoutOrders[0]).toMatchObject({ type: "history", status: "paid" });
+    expect(paymentIntent.status).toBe("succeeded");
   });
 });
 
 it("rolls back the claimed cart when local payment preparation fails", async () => {
   jest.clearAllMocks();
-  const { service, checkoutOrders, transactionActive } = createTestContext({
+  const { service, checkoutOrders } = createTestContext({
     productType: "one_off",
-    paymentIntentCreateError: new Error("create-failed"),
   });
-  mockBillingModulePaymentIntentCreate.mockImplementationOnce(async () => {
-    expect(transactionActive()).toBe(true);
-    expect(checkoutOrders[0]).toMatchObject({
-      type: "history",
-      status: "paying",
-    });
-    throw new Error("create-failed");
-  });
-  await expect(
-    service.execute({
-      id: "subject-1",
-      provider: "stripe",
-      email: "owner@example.test",
-      ecommerceModule: { orders: checkoutOrders.map(({ id }) => ({ id })) },
-    }),
-  ).rejects.toThrow("create-failed");
+  mockBillingModulePaymentIntentCreate.mockRejectedValueOnce(
+    new Error("create-failed"),
+  );
+  const checkout = {
+    id: "subject-1",
+    provider: "stripe" as const,
+    email: "owner@example.test",
+    ecommerceModule: { orders: checkoutOrders.map(({ id }) => ({ id })) },
+  };
+  await expect(service.execute(checkout)).rejects.toThrow("create-failed");
   expect(checkoutOrders[0]).toMatchObject({ type: "cart", status: "new" });
   expect(mockBillingModulePaymentIntentProvider).not.toHaveBeenCalled();
   expect(mockBroadcastChannelPushMessage).not.toHaveBeenCalled();
+
+  await expect(service.execute(checkout)).resolves.toEqual({
+    billingModule: {
+      invoices: [{ id: "invoice-1", paymentUrl: "https://pay.test/invoice-1" }],
+    },
+  });
+  expect(checkoutOrders[0]).toMatchObject({ type: "history", status: "paying" });
+  expect(mockBillingModulePaymentIntentProvider).toHaveBeenCalledTimes(1);
 });
 
 it("requires saving a newly defaulted service before any checkout writes", async () => {
@@ -733,7 +899,7 @@ it.each([false, true])(
         offerId: "offer-target",
         quantity: 2,
         parentLineId: null,
-        destination,
+        destination: { ...destination },
         quoteVersion: "configured-v1",
       },
       {
@@ -804,7 +970,7 @@ it.each([false, true])(
       return [
         {
           ...quote,
-          destination: normalizedDestination,
+          destination: { ...normalizedDestination },
           amount: "130.00",
           version: "configured-v1",
           charges: [
@@ -834,12 +1000,19 @@ it.each([false, true])(
         },
       ];
     });
-    await service.execute({
-      id: "subject-1",
-      provider: "stripe",
-      email: "buyer@example.test",
-      ecommerceModule: { orders: [{ id: orderId }] },
+    await expect(
+      service.execute({
+        id: "subject-1",
+        provider: "stripe",
+        email: "buyer@example.test",
+        ecommerceModule: { orders: [{ id: orderId }] },
+      }),
+    ).resolves.toEqual({
+      billingModule: {
+        invoices: [{ id: "invoice-1", paymentUrl: "https://pay.test/invoice-1" }],
+      },
     });
+    expect(checkoutOrders[0]).toMatchObject({ type: "history", status: "paying" });
     expect(
       service.modules.ecommerce.storesToProducts.quoteMany,
     ).toHaveBeenCalledWith([
@@ -858,50 +1031,45 @@ it.each([false, true])(
     const reserve = service.modules.ecommerce.order
       .ordersToBillingModulePaymentIntents.reserveCharges as jest.Mock;
     expect(reserve).toHaveBeenCalledTimes(1);
-    expect(
-      reserve.mock.calls[0][0].lines.map((line: any) => ({
-        orderId: line.orderId,
-        orderLineId: line.orderLineId,
-        offerId: line.offerId,
-        quantity: line.quantity,
-      })),
-    ).toEqual([
-      { orderId, orderLineId: "primary", offerId: "offer-target", quantity: 2 },
-      {
-        orderId,
-        orderLineId: "delivery",
-        offerId: "delivery-offer",
-        quantity: 1,
+    const reservedLines = reserve.mock.calls[0][0].lines;
+    expect(reservedLines).toHaveLength(3);
+    expect(reservedLines.find((line: any) => line.orderLineId === "primary")).toMatchObject({
+      orderId,
+      offerId: "offer-target",
+      quantity: 2,
+      snapshot: { charge: { storeId: "store-1" } },
+    });
+    expect(reservedLines.find((line: any) => line.orderLineId === "delivery")).toMatchObject({
+      orderId,
+      offerId: "delivery-offer",
+      quantity: 1,
+      snapshot: {
+        charge: {
+          offerId: "delivery-offer",
+          storeId: "contractor-store",
+          providerStoreId: "contractor-store",
+        },
       },
-      {
-        orderId,
-        orderLineId: "assembly",
-        offerId: "assembly-offer",
-        quantity: 1,
+    });
+    expect(reservedLines.find((line: any) => line.orderLineId === "assembly")).toMatchObject({
+      orderId,
+      offerId: "assembly-offer",
+      quantity: 1,
+      snapshot: {
+        parentLineId: "primary",
+        charge: { recurrence: "first", role: "add-on", amount: "10.00" },
       },
-    ]);
-    for (const line of reserve.mock.calls[0][0].lines) {
+    });
+    for (const line of reservedLines) {
       expect(line.snapshot).toMatchObject({
         currencyId: "currency-1",
         orderAmount: "130.00",
         quoteVersion: "configured-v1",
-        destination: normalizedDestination,
       });
+      expect(line.snapshot.destination).toEqual(normalizedDestination);
     }
     expect(lines[0].destination).toEqual(destination);
-    expect(reserve.mock.calls[0][0].lines[0].snapshot.charge.storeId).toBe(
-      "store-1",
-    );
-    expect(reserve.mock.calls[0][0].lines[1].snapshot.charge).toMatchObject({
-      offerId: "delivery-offer",
-      storeId: "contractor-store",
-      providerStoreId: "contractor-store",
-    });
-    expect(reserve.mock.calls[0][0].lines[2].snapshot).toMatchObject({
-      parentLineId: "primary",
-      charge: { recurrence: "first", role: "add-on", amount: "10.00" },
-    });
-    expect(service.modules.ecommerce.order.find).toHaveBeenNthCalledWith(1, {
+    expect(service.modules.ecommerce.order.find).toHaveBeenCalledWith({
       params: {
         filters: {
           and: [{ column: "id", method: "inArray", value: [orderId] }],
@@ -940,23 +1108,18 @@ it("keeps the unsent currencies prepared after a multi-currency provider failure
   (
     service.modules.ecommerce.order.paymentIntent.findById as jest.Mock
   ).mockImplementation(async ({ id }) => intents.get(id));
+  mockBillingModulePaymentIntentUpdate.mockImplementation(async ({ id, data }) =>
+    Object.assign(intents.get(id)!, data),
+  );
   (
-    service.modules.ecommerce.order.paymentIntent.failUnpaidIntent as jest.Mock
-  ).mockImplementation(async (id) => {
-    intents.get(id)!.status = "failed";
+    service.modules.ecommerce.order.paymentIntent.prepareCheckoutDispatch as jest.Mock
+  ).mockImplementation(async (dispatch) => {
+    Object.assign(intents.get(dispatch.id)!, { dispatch });
   });
   (
     service.modules.ecommerce.order.ordersToBillingModulePaymentIntents
       .find as jest.Mock
-  ).mockImplementation(async (query) => {
-    const intentIds = query.params.filters.and.find(
-      (filter) => filter.column === "billingModulePaymentIntentId",
-    )?.value;
-    return links.filter(
-      (link) =>
-        !intentIds || intentIds.includes(link.billingModulePaymentIntentId),
-    );
-  });
+  ).mockImplementation(async () => links);
   const deleteLink = jest.fn().mockImplementation(async ({ id }) => {
     const deleted = links.find((link) => link.id === id);
     links = links.filter((link) => link.id !== id);
@@ -1002,11 +1165,31 @@ it("keeps the unsent currencies prepared after a multi-currency provider failure
     "requires_payment_method",
     "requires_payment_method",
   ]);
-  expect(deleteLink).not.toHaveBeenCalled();
-  expect(links.map((link) => link.orderId)).toEqual([
-    "first",
-    "second",
-    "third",
+  expect(
+    links.map(({ orderId, billingModulePaymentIntentId }) => [
+      orderId,
+      billingModulePaymentIntentId,
+    ]).sort(),
+  ).toEqual([
+    ["first", "intent-first"],
+    ["second", "intent-second"],
+    ["third", "intent-third"],
+  ]);
+  expect(intents.get("intent-third")).toMatchObject({
+    dispatch: {
+      provider: "stripe",
+      currencyId: "rub",
+      metadata: { ecommerceModule: { orders: [{ id: "third" }] } },
+    },
+  });
+  expect(
+    mockBillingModulePaymentIntentProvider.mock.calls.map(([{ id, data }]) => ({
+      id,
+      currencyId: data.currencyId,
+    })),
+  ).toEqual([
+    { id: "intent-first", currencyId: "usd" },
+    { id: "intent-second", currencyId: "eur" },
   ]);
 });
 
@@ -1016,6 +1199,7 @@ it("validates every requested order before claiming any cart", async () => {
     productType: "one_off",
     checkoutOrderIds: ["first", "empty"],
   });
+  const initialOrders = structuredClone(checkoutOrders);
   (
     service.modules.ecommerce.ordersToProducts.find as jest.Mock
   ).mockResolvedValue([
@@ -1024,6 +1208,9 @@ it("validates every requested order before claiming any cart", async () => {
       orderId: "first",
       productId: "product-target",
       quantity: 1,
+      offerId: "offer-target",
+      parentLineId: null,
+      destination: {},
     },
   ]);
   await expect(
@@ -1036,11 +1223,7 @@ it("validates every requested order before claiming any cart", async () => {
   ).rejects.toThrow("Every checkout order must have products");
   expect(mockEcommerceOrderUpdate).not.toHaveBeenCalled();
   expect(mockBillingModulePaymentIntentCreate).not.toHaveBeenCalled();
-  expect(
-    checkoutOrders.every(
-      (order) => order.type === "cart" && order.status === "new",
-    ),
-  ).toBe(true);
+  expect(checkoutOrders).toEqual(initialOrders);
 });
 
 it.each([[2], [1, 1]])(
@@ -1050,6 +1233,7 @@ it.each([[2], [1, 1]])(
     const { service, checkoutOrders } = createTestContext({
       productType: "one_off",
     });
+    const initialOrders = structuredClone(checkoutOrders);
     const [{ id: orderId }] = checkoutOrders;
     (service.modules.ecommerce.product.find as jest.Mock).mockResolvedValue([
       { id: "product-target", type: "one_off", singleUnitPerOrder: true },
@@ -1073,9 +1257,10 @@ it.each([[2], [1, 1]])(
         ecommerceModule: { orders: [{ id: orderId }] },
       }),
     ).rejects.toThrow("one unit at a time");
+    expect(mockEcommerceOrderUpdate).not.toHaveBeenCalled();
     expect(mockBillingModulePaymentIntentCreate).not.toHaveBeenCalled();
     expect(mockBillingModulePaymentIntentProvider).not.toHaveBeenCalled();
-    expect(checkoutOrders[0]).toMatchObject({ type: "cart", status: "new" });
+    expect(checkoutOrders).toEqual(initialOrders);
   },
 );
 
@@ -1086,6 +1271,7 @@ it.each([["first"], ["first", "child"], ["first", "foreign"]])(
     const { service, checkoutOrders } = createTestContext({
       productType: "one_off",
     });
+    const initialOrders = structuredClone(checkoutOrders);
     const [{ id: orderId }] = checkoutOrders;
     (
       service.modules.ecommerce.ordersToProducts.find as jest.Mock
@@ -1102,6 +1288,7 @@ it.each([["first"], ["first", "child"], ["first", "foreign"]])(
         ecommerceModule: { orders: [{ id: orderId, lineIds }] },
       }),
     ).rejects.toThrow("The selected cart items changed");
+    expect(checkoutOrders).toEqual(initialOrders);
     expect(mockEcommerceOrderUpdate).not.toHaveBeenCalled();
     expect(mockBillingModulePaymentIntentCreate).not.toHaveBeenCalled();
   },
@@ -1114,58 +1301,118 @@ it("creates a separate recurring intent for each subscription order", async () =
     checkoutOrderIds: ["first", "second"],
     productType: "subscription",
   });
-  mockBillingModulePaymentIntentCreate
-    .mockResolvedValueOnce({ id: "first-intent", amount: 100 })
-    .mockResolvedValueOnce({ id: "second-intent", amount: 100 });
-  mockBillingModulePaymentIntentProvider.mockImplementation(async () => {
-    expect(transactionActive()).toBe(false);
-    return {};
+  const paymentIntents = new Map<string, { id: string; amount: number }>();
+  const issuedInvoices: {
+    paymentIntentId: string;
+    invoice: { id: string; amount: number };
+    orderIds: string[];
+  }[] = [];
+  mockBillingModulePaymentIntentCreate.mockImplementation(async ({ data }) => {
+    const intent = { ...data, id: `intent-${paymentIntents.size + 1}` };
+    paymentIntents.set(intent.id, intent);
+    return intent;
   });
-  await service.execute({
+  mockBillingModulePaymentIntentUpdate.mockImplementation(
+    async ({ id, data }) => Object.assign(paymentIntents.get(id)!, data),
+  );
+  mockBillingModulePaymentIntentProvider.mockImplementation(
+    async ({ id, data }) => {
+      expect(transactionActive()).toBe(false);
+      issuedInvoices.push({
+        paymentIntentId: id,
+        invoice: { id: `invoice-${id}`, amount: paymentIntents.get(id)!.amount },
+        orderIds: data.metadata.ecommerceModule.orders.map(
+          (order: { id: string }) => order.id,
+        ),
+      });
+      return {};
+    },
+  );
+  (service.modules.billing.paymentIntentsToInvoices.find as jest.Mock)
+    .mockImplementation(async () =>
+      issuedInvoices.map(({ paymentIntentId, invoice }) => ({
+        paymentIntentId,
+        invoiceId: invoice.id,
+      })),
+    );
+  (service.modules.billing.invoice.find as jest.Mock).mockImplementation(
+    async () => issuedInvoices.map(({ invoice }) => invoice),
+  );
+
+  const result = await service.execute({
     id: "subject-1",
     provider: "stripe",
     email: "owner@example.test",
     ecommerceModule: { orders: checkoutOrders.map(({ id }) => ({ id })) },
   });
-  expect(mockBillingModulePaymentIntentCreate).toHaveBeenCalledTimes(2);
-  expect(mockBillingModulePaymentIntentUpdate).not.toHaveBeenCalled();
-  expect(mockOrdersToBillingModulePaymentIntentsCreate.mock.calls).toEqual([
-    [
-      {
-        data: {
-          orderId: "first",
-          billingModulePaymentIntentId: "first-intent",
-        },
-      },
-    ],
-    [
-      {
-        data: {
-          orderId: "second",
-          billingModulePaymentIntentId: "second-intent",
-        },
-      },
-    ],
-  ]);
-  expect(mockBillingModulePaymentIntentProvider).toHaveBeenCalledTimes(2);
-  expect(
-    mockBillingModulePaymentIntentProvider.mock.calls.map(([input]) =>
-      input.data.metadata.ecommerceModule.orders.map(
-        (order: { id: string }) => order.id,
-      ),
-    ),
-  ).toEqual([["first"], ["second"]]);
+  expect(result.billingModule.invoices).toHaveLength(2);
+  expect(result.billingModule.invoices).toEqual(
+    expect.arrayContaining([
+      { id: "invoice-intent-1", amount: 100 },
+      { id: "invoice-intent-2", amount: 100 },
+    ]),
+  );
+  const orderInvoiceLinks =
+    mockOrdersToBillingModulePaymentIntentsCreate.mock.calls.map(([{ data }]) => {
+      const issuedInvoice = issuedInvoices.find(
+        ({ paymentIntentId }) => paymentIntentId === data.billingModulePaymentIntentId,
+      );
+      return {
+        orderId: data.orderId,
+        invoiceId: issuedInvoice?.invoice.id,
+        providerOrderIds: issuedInvoice?.orderIds,
+      };
+    });
+  expect(orderInvoiceLinks).toHaveLength(2);
+  expect(orderInvoiceLinks).toEqual(
+    expect.arrayContaining([
+      { orderId: "first", invoiceId: expect.any(String), providerOrderIds: ["first"] },
+      { orderId: "second", invoiceId: expect.any(String), providerOrderIds: ["second"] },
+    ]),
+  );
 });
 
 it("registers timeout recovery after commit and before calling the provider", async () => {
   jest.clearAllMocks();
   const { service, checkoutOrders, transactionActive } = createTestContext({
     productType: "one_off",
-    paymentIntentProviderError: new Error("timeout"),
   });
-  mockBroadcastChannelPushMessage.mockImplementation(async () => {
+  const orderUrl = `http://localhost:4000/api/ecommerce/orders/${checkoutOrders[0].id}`;
+  const subjectCheckUrl = "http://localhost:4000/api/rbac/subjects/subject-1/check";
+  const registeredObservers: unknown[] = [];
+  mockBroadcastChannelPushMessage.mockImplementation(async ({ data }) => {
     expect(transactionActive()).toBe(false);
+    expect(checkoutOrders[0]).toMatchObject({ type: "history", status: "paying" });
+    const { trigger, pipe } = JSON.parse(data.payload);
+    registeredObservers.push({
+      trigger,
+      urls: pipe.map((step: { url: string }) => step.url),
+    });
     return { ok: true };
+  });
+  mockBillingModulePaymentIntentProvider.mockImplementationOnce(async () => {
+    expect(registeredObservers).toHaveLength(3);
+    expect(registeredObservers).toEqual(
+      expect.arrayContaining([
+        {
+          trigger: {
+            type: "request",
+            method: "POST",
+            url: "http://localhost:4000/api/rbac/subjects/ecommerce-module/orders/payment-intents/stripe/webhook",
+          },
+          urls: [`${orderUrl}/check`, subjectCheckUrl],
+        },
+        {
+          trigger: { type: "request", method: "PATCH", url: orderUrl },
+          urls: [subjectCheckUrl],
+        },
+        {
+          trigger: { type: "request", method: "POST", url: `${orderUrl}/check` },
+          urls: [subjectCheckUrl],
+        },
+      ]),
+    );
+    throw new Error("timeout");
   });
   await expect(
     service.execute({
@@ -1175,12 +1422,6 @@ it("registers timeout recovery after commit and before calling the provider", as
       ecommerceModule: { orders: checkoutOrders.map(({ id }) => ({ id })) },
     }),
   ).rejects.toThrow("timeout");
-  expect(mockBroadcastChannelPushMessage).toHaveBeenCalledTimes(3);
-  expect(
-    mockBroadcastChannelPushMessage.mock.invocationCallOrder[1],
-  ).toBeLessThan(
-    mockBillingModulePaymentIntentProvider.mock.invocationCallOrder[0],
-  );
   expect(checkoutOrders[0]).toMatchObject({
     type: "history",
     status: "paying",
@@ -1194,15 +1435,26 @@ it("keeps every unsent intent prepared when recovery observer registration fails
     checkoutOrderIds: ["first", "second"],
     currencyByOrderId: { first: "usd", second: "eur" },
   });
-  mockBillingModulePaymentIntentCreate
-    .mockResolvedValueOnce({ id: "first-intent", amount: 100 })
-    .mockResolvedValueOnce({ id: "second-intent", amount: 100 });
+  const intents = new Map(
+    ["first-intent", "second-intent"].map((id) => [
+      id,
+      { id, amount: 100, status: "requires_payment_method" },
+    ]),
+  );
+  for (const intent of intents.values()) {
+    mockBillingModulePaymentIntentCreate.mockResolvedValueOnce(intent);
+  }
   (
     service.modules.ecommerce.order.paymentIntent.findById as jest.Mock
-  ).mockImplementation(async ({ id }) => ({
-    id,
-    status: "requires_payment_method",
-  }));
+  ).mockImplementation(async ({ id }) => intents.get(id));
+  mockBillingModulePaymentIntentUpdate.mockImplementation(async ({ id, data }) =>
+    Object.assign(intents.get(id)!, data),
+  );
+  (
+    service.modules.ecommerce.order.paymentIntent.prepareCheckoutDispatch as jest.Mock
+  ).mockImplementation(async (dispatch) => {
+    Object.assign(intents.get(dispatch.id)!, { dispatch });
+  });
   mockBroadcastChannelPushMessage.mockRejectedValueOnce(
     new Error("observer-failed"),
   );
@@ -1215,7 +1467,28 @@ it("keeps every unsent intent prepared when recovery observer registration fails
     }),
   ).rejects.toThrow("observer-failed");
   expect(mockBillingModulePaymentIntentProvider).not.toHaveBeenCalled();
-  expect(mockBillingModulePaymentIntentUpdate).not.toHaveBeenCalled();
+  expect([...intents.values()]).toMatchObject([
+    {
+      id: "first-intent",
+      amount: 100,
+      status: "requires_payment_method",
+      dispatch: {
+        provider: "stripe",
+        currencyId: "usd",
+        metadata: { ecommerceModule: { orders: [{ id: "first" }] } },
+      },
+    },
+    {
+      id: "second-intent",
+      amount: 100,
+      status: "requires_payment_method",
+      dispatch: {
+        provider: "stripe",
+        currencyId: "eur",
+        metadata: { ecommerceModule: { orders: [{ id: "second" }] } },
+      },
+    },
+  ]);
   expect(checkoutOrders).toEqual([
     expect.objectContaining({ id: "first", type: "history", status: "paying" }),
     expect.objectContaining({

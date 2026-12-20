@@ -79,7 +79,23 @@ const scope = {
 };
 
 it("projects the purchased line, published product fields and total in the selected currency", async () => {
-  const { service, assertAccess } = setup();
+  const { service, ecommerce, assertAccess } = setup();
+  assertAccess.mockImplementation(async ({ subjectId, orderId }) => {
+    if (subjectId !== scope.subjectId || orderId !== scope.orderId) {
+      throw new Error("Permission error. Foreign order");
+    }
+  });
+  ecommerce.ordersToProducts.find.mockResolvedValue([
+    { ...orderLine, id: "other-offer", offerId: "other", quantity: 3 },
+    {
+      ...orderLine,
+      id: "other-order-line",
+      orderId: "other-order",
+      quantity: 4,
+    },
+    { ...orderLine, id: "child-line", parentLineId: orderLine.id, quantity: 5 },
+    orderLine,
+  ]);
 
   await expect(service.find(scope)).resolves.toEqual({
     product: {
@@ -93,10 +109,9 @@ it("projects the purchased line, published product fields and total in the selec
     offerId: "chosen",
     total: { amount: 1590, symbol: "₽", precision: 2 },
   });
-  expect(assertAccess).toHaveBeenCalledWith({
-    subjectId: "customer",
-    orderId: "order",
-  });
+  await expect(
+    service.find({ ...scope, subjectId: "other-customer" }),
+  ).resolves.toBeUndefined();
 });
 
 it("adds fractional prices exactly for a multi-line order", async () => {
@@ -114,19 +129,30 @@ it("adds fractional prices exactly for a multi-line order", async () => {
 });
 
 it("preserves the product and quantity on an older order without repricing history", async () => {
-  const { service, ecommerce, findByIdTotal } = setup();
-  ecommerce.order.findById.mockResolvedValue({ id: "order", type: "history" });
+  const { service, ecommerce } = setup();
   ecommerce.ordersToProducts.find.mockResolvedValue([
     { ...orderLine, offerId: null },
   ]);
 
-  const summary = await service.find(scope);
+  expect((await service.find(scope))?.total).toEqual({
+    amount: 1590,
+    symbol: "₽",
+    precision: 2,
+  });
+  ecommerce.order.findById.mockResolvedValue({ id: "order", type: "history" });
 
-  expect(summary?.product.slug).toBe("cover");
-  expect(summary?.quantity).toBe(2);
-  expect(summary?.offerId).toBeUndefined();
-  expect(summary?.total).toBeUndefined();
-  expect(findByIdTotal).not.toHaveBeenCalled();
+  await expect(service.find(scope)).resolves.toStrictEqual({
+    product: {
+      id: "product",
+      slug: "cover",
+      title: { ru: "Обложка" },
+      shortDescription: {},
+      type: "one_off",
+    },
+    quantity: 2,
+    offerId: undefined,
+    total: undefined,
+  });
 });
 
 it("uses the order's saved purchase price when history has a snapshot", async () => {
@@ -135,42 +161,67 @@ it("uses the order's saved purchase price when history has a snapshot", async ()
   ecommerce.ordersToBillingModulePaymentIntents.find.mockResolvedValue([
     { orderId: "order", purchaseSnapshot: { version: 1 } },
   ]);
+  findByIdTotal.mockImplementation(async ({ id }) => ({
+    availableCurrencyIds: ["rub"],
+    totals: [
+      {
+        total: id === scope.orderId ? 1290 : 1590,
+        billingModuleCurrency: {
+          id: "rub",
+          slug: "rub",
+          symbol: "₽",
+          minorUnitDigits: 2,
+        },
+      },
+    ],
+    unpriced: [],
+  }));
 
-  expect((await service.find(scope))?.total?.amount).toBe(1590);
-  expect(findByIdTotal).toHaveBeenCalledWith({ id: "order" });
+  expect((await service.find(scope))?.total).toEqual({
+    amount: 1290,
+    symbol: "₽",
+    precision: 2,
+  });
 });
 
 it.each(["cart", "history"])(
   "shows payments of the selected order in %s",
   async (type) => {
-    const { service, ecommerce, findByIdTotal, transactions, tasks } = setup();
-    ecommerce.order.work.findByOrder.mockResolvedValue({
+    const { service, ecommerce, transactions, tasks } = setup();
+    ecommerce.order.findById.mockResolvedValue({ id: scope.orderId, type });
+    ecommerce.order.work.findByOrder.mockImplementation(async (orderId) => ({
       paymentMode: "metered",
       taskId: "main",
       storeId: "store",
       customerId: "buyer",
-      orderId: "order",
+      orderId,
       workPricing: { mode: "metered", currencyId: "rub" },
-    });
-    ecommerce.order.walletSettlement.history.mockResolvedValue({
-      totals: { rub: { paid: "0.055", refunded: "0.015", expenses: "12" } },
-    });
-    await expect(service.total("order", type)).resolves.toEqual({
+    }));
+    const payments = new Map([
+      [scope.orderId, { rub: { paid: "0.055", refunded: "0.015", expenses: "12" } }],
+      ["other-order", { rub: { paid: "9", refunded: "0", expenses: "0" } }],
+    ]);
+    ecommerce.order.walletSettlement.history.mockImplementation(
+      async ({ orderId, includeExpenses }) => {
+        if (includeExpenses) {
+          throw new Error("Conflict error. Payment allocation has no receipt");
+        }
+        return { totals: payments.get(orderId) ?? {} };
+      },
+    );
+    const unavailable = new Error("Task payment data unavailable");
+    tasks.find.mockRejectedValue(unavailable);
+    transactions.forTasks.mockRejectedValue(unavailable);
+
+    expect((await service.find(scope))?.total).toEqual({
       amount: 0.055,
       exactAmount: "0.055",
       symbol: "₽",
       currencySlug: "rub",
       precision: 2,
     });
-    expect(ecommerce.order.walletSettlement.history).toHaveBeenCalledWith({
-      orderId: "order",
-      includeExpenses: false,
-    });
-    expect(tasks.find).not.toHaveBeenCalled();
-    expect(transactions.forTasks).not.toHaveBeenCalled();
-    expect(findByIdTotal).not.toHaveBeenCalled();
-    ecommerce.order.walletSettlement.history.mockResolvedValue({ totals: {} });
-    await expect(service.total("order", type)).resolves.toEqual({
+    payments.delete(scope.orderId);
+    expect((await service.find(scope))?.total).toEqual({
       amount: 0,
       exactAmount: "0",
       symbol: "₽",
@@ -182,18 +233,26 @@ it.each(["cart", "history"])(
 
 it("omits a different offer and reads no order data for an unrelated subject", async () => {
   const { service, ecommerce, assertAccess } = setup();
+  assertAccess.mockImplementation(async ({ subjectId }) => {
+    if (subjectId !== scope.subjectId) {
+      throw new Error("Permission error. Foreign order");
+    }
+  });
+  ecommerce.product.findById.mockRejectedValue(
+    new Error("Product data unavailable"),
+  );
 
   await expect(
     service.find({ ...scope, offerId: "other" }),
   ).resolves.toBeUndefined();
-  expect(ecommerce.product.findById).not.toHaveBeenCalled();
 
-  ecommerce.order.findById.mockClear();
-  assertAccess.mockRejectedValueOnce(
-    new Error("Permission error. Foreign order"),
+  ecommerce.order.findById.mockRejectedValue(new Error("Order data unavailable"));
+  ecommerce.ordersToProducts.find.mockRejectedValue(
+    new Error("Order lines unavailable"),
   );
-  await expect(service.find(scope)).resolves.toBeUndefined();
-  expect(ecommerce.order.findById).not.toHaveBeenCalled();
+  await expect(
+    service.find({ ...scope, subjectId: "other-customer" }),
+  ).resolves.toBeUndefined();
 });
 
 it("reads each accessible order in the task store with the purchased variants and quantities", async () => {
@@ -213,6 +272,9 @@ it("reads each accessible order in the task store with the purchased variants an
       find: jest.fn(async () => [
         { orderId: "order", productId: "desk", offerId: "oak", quantity: 2 },
         { orderId: "order", productId: "desk", offerId: "pine", quantity: 1 },
+        { orderId: "second", productId: "desk", offerId: "pine", quantity: 4 },
+        { orderId: "foreign", productId: "desk", offerId: "oak", quantity: 5 },
+        { orderId: "elsewhere", productId: "desk", offerId: "oak", quantity: 6 },
       ]),
     },
     product: {
@@ -237,8 +299,8 @@ it("reads each accessible order in the task store with the purchased variants an
     },
   };
   const service = new Service({
-    ecommerceModuleOrderAssertAccess: jest.fn(async ({ orderId }) => {
-      if (orderId === "foreign") {
+    ecommerceModuleOrderAssertAccess: jest.fn(async ({ subjectId, orderId }) => {
+      if (subjectId !== "buyer" || orderId === "foreign") {
         throw new Error(
           "Permission error. Order does not belong to the current subject",
         );
@@ -251,7 +313,7 @@ it("reads each accessible order in the task store with the purchased variants an
     customerId: "buyer",
     storeId: "store",
     orderId: "order",
-    orderIds: ["order", "foreign", "elsewhere"],
+    orderIds: ["order", "second", "foreign", "elsewhere"],
   };
   expect(await service.forRun(scope)).toEqual([
     {
@@ -267,6 +329,15 @@ it("reads each accessible order in the task store with the purchased variants an
         },
       ],
     },
+    {
+      orderId: "second",
+      status: "new",
+      items: [
+        { product: "Desk", variant: "pine", quantity: 4, description: "120 cm" },
+      ],
+    },
   ]);
-  expect(ecommerce.ordersToProducts.find).toHaveBeenCalledTimes(1);
+  expect(await service.forRun({ ...scope, customerId: "other-buyer" })).toEqual(
+    [],
+  );
 });

@@ -228,35 +228,27 @@ it("uses the invoice for the published draft and reuses its wallet attempt after
       inputs: { unit_price: "200", quantity: "1" },
     },
   ];
-  const terms = {
-    ...request,
-    id: "quote",
-    amount: "200",
-    storeId: "shop",
-    storeTitle: "Shop",
-    recipientWalletId: "shop-wallet",
-    assignmentId: "assignment",
-    debit: "200",
-    credit: "200",
-    charges: [],
-    offerVersion: "v1",
-    work: checkout,
-    lines,
-    expiresAt: new Date(Date.now() + 60_000).toISOString(),
-  };
-  const prepareWalletPayment = jest.fn(async () => ({ id: "attempt" }));
-  const walletCheckouts = jest
-    .fn()
-    .mockResolvedValueOnce([])
-    .mockResolvedValue([
-      { terms, status: "requires_confirmation", invoiceId: "invoice" },
-    ]);
+  let catalogPrice = "250";
+  const savedTerms: Awaited<ReturnType<WalletSettlement["prepare"]>>[] = [];
+  const payments: {
+    id: string;
+    invoiceId?: string;
+    currencyId: string;
+    amount: string;
+  }[] = [];
   const order = {
     findById: async () => ({ type: "history", status: "delivering" }),
     ordersToBillingModulePaymentIntents: {
-      walletCheckouts,
+      walletCheckouts: async () =>
+        savedTerms.map((terms) => ({
+          terms: structuredClone(terms),
+          status: "requires_confirmation",
+          invoiceId: terms.work?.invoiceId,
+        })),
       find: async () => [],
-      bindWalletCheckout: async () => {},
+      bindWalletCheckout: async (terms: (typeof savedTerms)[number]) => {
+        savedTerms.push(structuredClone(terms));
+      },
     },
     repository: {
       withLifecycleLock: (_id: string, run: () => Promise<unknown>) => run(),
@@ -267,28 +259,75 @@ it("uses the invoice for the published draft and reuses its wallet attempt after
         files: [{ id: "draft" }],
       }),
     },
+    work: {
+      invoiceCheckout: async () => ({
+        checkout,
+        purchaseQuote: { version: "v1", charges: lines },
+      }),
+      walletCheckout: async () => null,
+    },
+    fulfillmentQuoteOptions: async () => ({}),
     module: {
       ordersToProducts: {
         find: async () => [
           { id: "line", productId: "product", offerId: "offer", quantity: 1 },
         ],
+        offerSelection: () => ({ lineId: "line", offerId: "offer" }),
       },
       ordersToBillingModuleTransactions: { findAllocations: async () => [] },
+      storesToProducts: {
+        quote: async () => ({
+          storeId: "shop",
+          amount: catalogPrice,
+          version: "catalog-" + catalogPrice,
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          charges: lines.map((line) => ({
+            ...line,
+            amount: catalogPrice,
+            inputs: { ...line.inputs, unit_price: catalogPrice },
+          })),
+          issues: [],
+        }),
+      },
+      storesToBillingModuleWallets: {
+        settlement: async () => ({ id: "assignment", walletId: "shop-wallet" }),
+        current: async () => [
+          { id: "buyer-service", storeId: "bank", walletId: "wallet" },
+          { id: "shop-service", storeId: "bank", walletId: "shop-wallet" },
+        ],
+      },
+      storeService: async () => ({
+        findById: async () => ({ adminTitle: "Shop" }),
+      }),
     },
-    paymentIntent: { prepareWalletPayment },
+    modules: {
+      billing: {
+        wallet: { findById: async () => ({ allowedCurrencyIds: ["usd"] }) },
+        currency: { findById: async () => ({ id: "usd", minorUnitDigits: 2 }) },
+      },
+    },
+    paymentIntent: {
+      prepareWalletPayment: async (input: Omit<(typeof payments)[number], "id">) => {
+        const payment = { ...input, id: "attempt-" + (payments.length + 1) };
+        payments.push(payment);
+        return payment;
+      },
+    },
   };
   const settlement = new WalletSettlement(order as unknown as Order);
-  const preview = jest.spyOn(settlement, "preview").mockResolvedValue(terms);
-  expect((await settlement.prepare(request)).id).toBe("attempt");
-  expect(prepareWalletPayment).toHaveBeenCalledWith({
-    invoiceId: "invoice",
-    currencyId: "usd",
+  const first = await settlement.prepare(request);
+  expect(first).toMatchObject({
+    id: "attempt-1",
     amount: "200",
+    work: { invoiceId: "invoice", fileId: "draft" },
+    offerVersion: "v1",
+    lines,
   });
-  preview.mockRejectedValue(
-    new Error("New catalog terms should apply only to new invoices"),
-  );
-  expect((await settlement.prepare(request)).amount).toBe("200");
-  expect(preview).toHaveBeenCalledTimes(1);
-  expect(prepareWalletPayment).toHaveBeenCalledTimes(1);
+  catalogPrice = "300";
+  const retry = new WalletSettlement(order as unknown as Order);
+  expect(await retry.prepare(request)).toEqual(first);
+  expect(savedTerms).toEqual([first]);
+  expect(payments).toEqual([
+    { id: "attempt-1", invoiceId: "invoice", currencyId: "usd", amount: "200" },
+  ]);
 });

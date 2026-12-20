@@ -161,56 +161,6 @@ function fixture() {
   };
 }
 
-it("checks the store manager before listing orders and returns only the requested page", async () => {
-  const storeId = randomUUID();
-  const actorId = randomUUID();
-  const createdAt = new Date("2026-11-01T10:00:00.000Z");
-  const order = { id: randomUUID(), status: "paid", createdAt };
-  const storeOrders = jest.fn().mockResolvedValue({ items: [order], total: 4 });
-  const grants = jest.fn().mockResolvedValue([{ variant: "crm-worker" }]);
-  const workspace = new Service({
-    isAdmin: jest.fn().mockResolvedValue(false),
-    module: { subjectsToEcommerceModuleStores: { find: grants } },
-    repository: { storeOrders },
-  } as unknown as ConstructorParameters<typeof Service>[0]);
-  const page = { storeId, offset: 2, limit: 1 };
-  await expect(workspace.orders(actorId, page)).rejects.toThrow("Permission");
-  expect(storeOrders).not.toHaveBeenCalled();
-  grants.mockResolvedValue([{ variant: "crm-manager" }]);
-  await expect(workspace.orders(actorId, page)).resolves.toEqual({
-    items: [
-      {
-        id: order.id,
-        status: order.status,
-        createdAt: createdAt.toISOString(),
-      },
-    ],
-    total: 4,
-    nextOffset: 3,
-  });
-  expect(storeOrders).toHaveBeenCalledWith(page);
-});
-
-it("assigns the employee to a task without an assignee and connects its conversation", async () => {
-  const f = fixture();
-  await expect(
-    f.service.execute(f.actorId, { kind: "assign", assignment: f.assignment }),
-  ).resolves.toMatchObject({
-    kind: "assign",
-    data: {
-      id: f.task.id,
-      assigneeId: f.assignment.assigneeId,
-      assigneeKind: "ai",
-    },
-  });
-  expect(f.assign).toHaveBeenCalledWith(
-    { ...f.assignment, actorId: f.actorId, assigneeKind: "ai" },
-    "manager",
-    undefined,
-  );
-  expect(f.ensureAssignedAgentInThread).toHaveBeenCalledWith(f.assigned);
-});
-
 it("uses the same chat roster in detail and assignment and attaches only the selected profile inside the transaction", async () => {
   const f = fixture();
   const createdAt = new Date();
@@ -233,6 +183,10 @@ it("uses the same chat roster in detail and assignment and attaches only the sel
     kind: "human" as const,
     profileId: randomUUID(),
   };
+  const roster = [
+    person,
+    { ...person, id: randomUUID(), name: "Other operator", profileId: randomUUID() },
+  ];
   jest.spyOn(f.service, "taskAccess").mockResolvedValue({
     canManageTasks: true,
     canManageEmployees: false,
@@ -244,85 +198,83 @@ it("uses the same chat roster in detail and assignment and attaches only the sel
   Object.assign(f.service.subject.module, {
     subjectsToSocialModuleProfiles: { find: jest.fn().mockResolvedValue([]) },
   });
-  f.assign.mockResolvedValue({ ...f.assigned, assigneeKind: "human" });
+  const assignments: Pick<typeof f.assigned, "assigneeId" | "assigneeKind">[] = [];
+  Object.assign(f.service.subject.modules.crm.task, {
+    assign: async ({ assigneeId, assigneeKind }: (typeof assignments)[number]) => {
+      assignments.push({ assigneeId, assigneeKind });
+      return { ...f.assigned, assigneeId, assigneeKind };
+    },
+  });
+  const memberships: { chatId: string; profileId: string; inTransaction: boolean }[] = [];
+  Object.assign(f.service.subject.modules.social, {
+    profilesToChats: {
+      find: jest.fn().mockResolvedValue([]),
+      create: async ({ data }: { data: { chatId: string; profileId: string } }) => {
+        memberships.push({ ...data, inTransaction: f.inTaskTransaction() });
+      },
+    },
+  });
   const read = jest
     .spyOn(AssignmentCandidates.prototype, "read")
-    .mockResolvedValue([person]);
-  const attach = jest
-    .spyOn(AssignmentCandidates.prototype, "attach")
-    .mockImplementation(async () => {
-      expect(f.inTaskTransaction()).toBe(true);
-    });
+    .mockImplementation(async (task, scope) =>
+      task.id === f.task.id &&
+      task.storeId === f.task.storeId &&
+      scope.chatId === channel.chatId &&
+      scope.threadId === channel.threadId
+        ? roster
+        : [],
+    );
   try {
     await expect(
       f.service.detail(f.actorId, {
         storeId: f.task.storeId,
         taskId: f.task.id,
       }),
-    ).resolves.toMatchObject({ assignmentCandidates: [person] });
-    expect(attach).not.toHaveBeenCalled();
+    ).resolves.toMatchObject({ assignmentCandidates: roster });
+    expect(memberships).toEqual([]);
     await expect(
       f.service.execute(f.actorId, {
         kind: "assign",
         assignment: { ...f.assignment, assigneeId: randomUUID() },
       }),
     ).rejects.toThrow("assignee must be available for this task");
-    expect(f.assign).not.toHaveBeenCalled();
-    await f.service.execute(f.actorId, {
+    expect(assignments).toEqual([]);
+    expect(memberships).toEqual([]);
+    await expect(
+      f.service.execute(f.actorId, {
+        kind: "assign",
+        assignment: f.assignment,
+      }),
+    ).resolves.toMatchObject({
       kind: "assign",
-      assignment: f.assignment,
+      data: { id: f.task.id, assigneeId: person.id, assigneeKind: person.kind },
     });
-    expect(attach).toHaveBeenCalledTimes(1);
-    expect(attach).toHaveBeenCalledWith(channel.chatId, person.profileId);
-    expect(read.mock.calls).toEqual([
-      [f.task, channel],
-      [f.task, channel],
-      [f.task, channel],
-    ]);
+    const expectedMembership = {
+      chatId: channel.chatId,
+      profileId: person.profileId,
+      inTransaction: true,
+    };
+    expect(memberships).toEqual([expectedMembership]);
     Object.assign(f.task, { status: "closed" });
     await expect(
       f.service.detail(f.actorId, {
         storeId: f.task.storeId,
         taskId: f.task.id,
       }),
-    ).resolves.toMatchObject({ assignmentCandidates: [person] });
+    ).resolves.toMatchObject({ assignmentCandidates: roster });
     await expect(
       f.service.execute(f.actorId, {
         kind: "assign",
         assignment: f.assignment,
       }),
     ).rejects.toThrow("The task is closed");
-    expect(f.assign).toHaveBeenCalledTimes(1);
-    expect(attach).toHaveBeenCalledTimes(1);
+    expect(assignments).toEqual([
+      { assigneeId: person.id, assigneeKind: person.kind },
+    ]);
+    expect(memberships).toEqual([expectedMembership]);
   } finally {
     read.mockRestore();
-    attach.mockRestore();
   }
-});
-
-it("wakes the newly queued reply only after the assignment transaction and skips replaying an unchanged assignment", async () => {
-  const f = fixture();
-  f.task.assigneeKind = "human";
-  f.task.assigneeId = f.actorId;
-  const revised = { ...f.assigned, revision: 5 };
-  f.resumeAssignedReply.mockImplementation(async () => {
-    expect(f.inTaskTransaction()).toBe(true);
-    return revised;
-  });
-  f.wakePendingWork.mockImplementation(() => {
-    expect(f.inTaskTransaction()).toBe(false);
-  });
-  const command = { kind: "assign" as const, assignment: f.assignment };
-  await expect(f.service.execute(f.actorId, command)).resolves.toMatchObject({
-    data: { revision: revised.revision },
-  });
-  expect(f.resumeAssignedReply).toHaveBeenCalledWith(f.assigned, f.actorId);
-  expect(f.wakePendingWork).toHaveBeenCalledWith(f.task.id);
-  Object.assign(f.task, revised);
-  f.assign.mockResolvedValue(revised);
-  await f.service.execute(f.actorId, command);
-  expect(f.resumeAssignedReply).toHaveBeenCalledTimes(1);
-  expect(f.wakePendingWork).toHaveBeenCalledTimes(1);
 });
 
 it("resumes an unanswered reply after a manual CRM transition assigns another agent", async () => {
@@ -340,11 +292,22 @@ it("resumes an unanswered reply after a manual CRM transition assigns another ag
     definition: { stages: [{ id: f.task.stageId }, nextStage] },
   });
   f.transition.mockResolvedValue(moved);
-  f.assignStageEmployee.mockResolvedValue(assigned);
-  f.resumeAssignedReply.mockResolvedValue(resumed);
-  f.wakePendingWork.mockImplementation(() =>
-    expect(f.inTaskTransaction()).toBe(false),
+  f.assignStageEmployee.mockImplementation(async (task, stage) =>
+    task.id === moved.id &&
+    task.revision === moved.revision &&
+    task.stageId === nextStage.id &&
+    stage.id === nextStage.id &&
+    stage.defaultAssigneeSubjectId === assigned.assigneeId
+      ? assigned
+      : task,
   );
+  f.resumeAssignedReply.mockImplementation(async (task, actorId) =>
+    actorId === f.actorId ? { ...task, revision: resumed.revision } : undefined,
+  );
+  const workerNotifications: { taskId: string; inTransaction: boolean }[] = [];
+  f.wakePendingWork.mockImplementation((taskId: string) => {
+    workerNotifications.push({ taskId, inTransaction: f.inTaskTransaction() });
+  });
   const { storeId, taskId, expectedRevision } = f.assignment;
   const command = {
     kind: "transition" as const,
@@ -358,20 +321,25 @@ it("resumes an unanswered reply after a manual CRM transition assigns another ag
     },
   };
   await expect(f.service.execute(f.actorId, command)).resolves.toMatchObject({
-    data: { stageId: nextStage.id, revision: resumed.revision },
+    kind: "transition",
+    data: resumed,
   });
-  expect(f.assignStageEmployee).toHaveBeenCalledWith(moved, nextStage);
-  expect(f.resumeAssignedReply).toHaveBeenCalledWith(assigned, f.actorId);
-  expect(f.wakePendingWork).toHaveBeenCalledTimes(1);
+  const notification = { taskId, inTransaction: false };
+  expect(workerNotifications).toEqual([notification]);
 
   f.assignStageEmployee.mockResolvedValue(moved);
-  await f.service.execute(f.actorId, command);
-  expect(f.resumeAssignedReply).toHaveBeenCalledTimes(1);
-  expect(f.wakePendingWork).toHaveBeenCalledTimes(1);
+  await expect(f.service.execute(f.actorId, command)).resolves.toMatchObject({
+    kind: "transition",
+    data: moved,
+  });
+  expect(workerNotifications).toEqual([notification]);
 });
 
 it("continues an opted-in cover after a manual transition with the same assignee", async () => {
   const f = fixture();
+  f.task.assigneeId = f.assignment.assigneeId;
+  f.task.assigneeKind = "ai";
+  f.task.assignmentRevision = 1;
   const stage = {
     id: "image",
     output: "image",
@@ -387,7 +355,15 @@ it("continues an opted-in cover after a manual transition with the same assignee
   });
   f.transition.mockResolvedValue(moved);
   f.assignStageEmployee.mockResolvedValue(moved);
-  f.queueStageEntry.mockResolvedValue({ ...moved, revision: 5 });
+  f.queueStageEntry.mockImplementation(async (task) => ({
+    ...task,
+    revision: task.revision + 1,
+  }));
+  f.resumeAssignedReply.mockRejectedValue(new Error("Reply resumption is unavailable"));
+  const workerNotifications: { taskId: string; inTransaction: boolean }[] = [];
+  f.wakePendingWork.mockImplementation((taskId: string) => {
+    workerNotifications.push({ taskId, inTransaction: f.inTaskTransaction() });
+  });
   const { storeId, taskId, expectedRevision } = f.assignment;
   await expect(
     f.service.execute(f.actorId, {
@@ -401,10 +377,11 @@ it("continues an opted-in cover after a manual transition with the same assignee
         reason: "Brief is ready",
       },
     }),
-  ).resolves.toMatchObject({ data: { stageId: stage.id, revision: 5 } });
-  expect(f.queueStageEntry).toHaveBeenCalledWith(moved);
-  expect(f.wakePendingWork).toHaveBeenCalledTimes(1);
-  expect(f.resumeAssignedReply).not.toHaveBeenCalled();
+  ).resolves.toMatchObject({
+    kind: "transition",
+    data: { ...moved, revision: 5 },
+  });
+  expect(workerNotifications).toEqual([{ taskId, inTransaction: false }]);
 });
 
 it("lets a manager who owns a legacy test as buyer take the task, then return it to its stage agent", async () => {
@@ -433,21 +410,49 @@ it("lets a manager who owns a legacy test as buyer take the task, then return it
     assigneeId: manager.id,
     assigneeKind: "human",
     revision: 4,
+    assignmentRevision: 1,
   };
-  f.assign.mockResolvedValueOnce(taken);
+  const returned = {
+    ...taken,
+    assigneeId: agent.id,
+    assigneeKind: "ai",
+    revision: 5,
+    assignmentRevision: 2,
+  };
+  const resumed = { ...returned, revision: 6 };
+  const assignmentWrites: {
+    actorId: string;
+    actorKind: string;
+    mode: string | undefined;
+  }[] = [];
+  Object.assign(f.service.subject.modules.crm.task, {
+    assign: jest.fn(
+      async (
+        input: Pick<typeof f.task, "assigneeId" | "assigneeKind"> & { actorId: string },
+        actorKind: string,
+        mode?: string,
+      ) => {
+        assignmentWrites.push({ actorId: input.actorId, actorKind, mode });
+        const saved = f.task.revision === 3 ? taken : returned;
+        return { ...saved, assigneeId: input.assigneeId, assigneeKind: input.assigneeKind };
+      },
+    ),
+  });
+  f.resumeAssignedReply.mockImplementation(async (task) => ({ ...task, revision: resumed.revision }));
+  const workerNotifications: { taskId: string; inTransaction: boolean }[] = [];
+  f.wakePendingWork.mockImplementation((taskId: string) => {
+    workerNotifications.push({ taskId, inTransaction: f.inTaskTransaction() });
+  });
   await expect(
     f.service.execute(manager.id, {
       kind: "assign",
       assignment: { ...f.assignment, assigneeId: manager.id },
     }),
   ).resolves.toMatchObject({
-    data: { assigneeKind: "human", assigneeId: manager.id },
+    kind: "assign",
+    data: taken,
   });
-  expect(f.assign).toHaveBeenLastCalledWith(
-    expect.objectContaining({ assigneeKind: "human" }),
-    "manager",
-    undefined,
-  );
+  expect(workerNotifications).toEqual([]);
   Object.assign(f.task, taken);
 
   await expect(
@@ -460,18 +465,20 @@ it("lets a manager who owns a legacy test as buyer take the task, then return it
       },
     }),
   ).resolves.toMatchObject({
-    data: { assigneeKind: "ai", assigneeId: agent.id },
+    kind: "assign",
+    data: resumed,
   });
-  expect(f.assign).toHaveBeenLastCalledWith(
-    expect.objectContaining({ assigneeKind: "ai" }),
-    "manager",
-    "stage",
-  );
-  expect(f.ensureAssignedAgentInThread).toHaveBeenLastCalledWith(f.assigned);
+  expect(assignmentWrites).toEqual([
+    { actorId: manager.id, actorKind: "manager", mode: undefined },
+    { actorId: manager.id, actorKind: "manager", mode: "stage" },
+  ]);
+  expect(workerNotifications).toEqual([{ taskId: f.task.id, inTransaction: false }]);
+  expect(f.ensureAssignedAgentInThread).toHaveBeenLastCalledWith(returned);
 });
 
 it("offers a buyer handoff only to a real manager of the exact store", async () => {
   const storeId = randomUUID();
+  const otherStoreId = randomUUID();
   const buyer = { id: randomUUID(), variant: "default" };
   const automated = { id: randomUUID(), variant: "agent" };
   const manager = { id: randomUUID(), variant: "default" };
@@ -484,18 +491,20 @@ it("offers a buyer handoff only to a real manager of the exact store", async () 
     },
     {
       subjectId: manager.id,
-      ecommerceModuleStoreId: randomUUID(),
+      ecommerceModuleStoreId: otherStoreId,
       variant: "crm-manager",
     },
   ];
-  const findGrants = jest.fn().mockResolvedValue(grants);
   const service = new Service({
     findById: async ({ id }: { id: string }) =>
       [buyer, automated, manager].find((person) => person.id === id),
-    module: { subjectsToEcommerceModuleStores: { find: findGrants } },
+    module: { subjectsToEcommerceModuleStores: { find: async () => grants } },
   } as unknown as ConstructorParameters<typeof Service>[0]);
   await expect(service.hasHandoffManager(storeId, buyer.id)).resolves.toBe(
     false,
+  );
+  await expect(service.hasHandoffManager(otherStoreId, buyer.id)).resolves.toBe(
+    true,
   );
   grants.push({
     subjectId: manager.id,
@@ -505,15 +514,6 @@ it("offers a buyer handoff only to a real manager of the exact store", async () 
   await expect(service.hasHandoffManager(storeId, buyer.id)).resolves.toBe(
     true,
   );
-  expect(findGrants).toHaveBeenCalledWith({
-    params: {
-      filters: {
-        and: [
-          { column: "ecommerceModuleStoreId", method: "eq", value: storeId },
-        ],
-      },
-    },
-  });
 });
 
 it("includes recorded stage visits separately from a paginated history page", async () => {
@@ -524,13 +524,17 @@ it("includes recorded stage visits separately from a paginated history page", as
     canManageEmployees: false,
   });
   const { storeId, taskId } = f.assignment;
+  f.task.stageId = "result";
+  f.stageStates.mockImplementation(async (id: string) =>
+    id === taskId ? { brief: "completed", result: "current" } : {},
+  );
   await expect(
     f.service.detail(f.actorId, { storeId, taskId, limit: 1 }),
   ).resolves.toMatchObject({
     stageStates: { brief: "completed", result: "current" },
+    visitedStageIds: ["brief", "result"],
     history: { items: [], nextCursor: "2" },
   });
-  expect(f.stageStates).toHaveBeenCalledWith(taskId);
 });
 
 it("projects the task buyer’s public profile name on both CRM reads and keeps the historical label when unresolved", async () => {
@@ -541,15 +545,19 @@ it("projects the task buyer’s public profile name on both CRM reads and keeps 
     canManageEmployees: false,
   });
   const { storeId, taskId } = f.assignment;
-  f.workspaceCustomerName
-    .mockResolvedValueOnce("Марина Лапина")
-    .mockResolvedValueOnce("Марина Лапина");
+  f.workspaceCustomerName.mockImplementation(async (task: typeof f.task) =>
+    task.customerId === f.task.customerId ? "Марина Лапина" : undefined,
+  );
   await expect(f.service.tasks(f.actorId, { storeId })).resolves.toMatchObject({
     items: [{ customerName: "Марина Лапина" }],
   });
   await expect(
     f.service.detail(f.actorId, { storeId, taskId }),
   ).resolves.toMatchObject({ task: { customerName: "Марина Лапина" } });
+  f.workspaceCustomerName.mockResolvedValue(undefined);
+  await expect(f.service.tasks(f.actorId, { storeId })).resolves.toMatchObject({
+    items: [{ customerName: f.task.customerId }],
+  });
   await expect(
     f.service.detail(f.actorId, { storeId, taskId }),
   ).resolves.toMatchObject({ task: { customerName: f.task.customerId } });
@@ -598,144 +606,44 @@ it.each([
   },
 );
 
-it("finds an administrator's store by exact slug beyond the workspace list", async () => {
-  const actorId = randomUUID();
-  const hiddenStore = {
-    id: randomUUID(),
-    slug: "target-store",
-    adminTitle: "Target store",
-  };
-  const listedStores = Array.from({ length: 100 }, (_, index) => ({
-    id: randomUUID(),
-    slug: `store-${index}`,
-    adminTitle: `Store ${index}`,
-  }));
-  const findStores = jest
-    .fn()
-    .mockResolvedValueOnce(listedStores)
-    .mockResolvedValueOnce([hiddenStore]);
-  const findGrants = jest.fn().mockResolvedValue([]);
-  const storeProductCounts = jest
-    .fn()
-    .mockResolvedValue([{ storeId: listedStores[0].id, count: 5 }]);
-  const storeEmployeeCounts = jest.fn().mockResolvedValue([]);
-  const service = new Service({
-    isAdmin: jest.fn().mockResolvedValue(true),
-    repository: { storeProductCounts, storeEmployeeCounts },
-    module: { subjectsToEcommerceModuleStores: { find: findGrants } },
-    modules: { ecommerce: { store: { find: findStores } } },
-  } as unknown as ConstructorParameters<typeof Service>[0]);
-
-  const list = await service.stores(actorId);
-  expect(list).toHaveLength(100);
-  expect(list[0]).toMatchObject({
-    productCount: 5,
-    employeeCount: 0,
-    canViewStoreWallets: true,
-  });
-  expect(list[1]).toMatchObject({ productCount: 0, employeeCount: 0 });
-  expect(list.map(({ slug }) => slug)).not.toContain(hiddenStore.slug);
-  await expect(service.stores(actorId, hiddenStore.slug)).resolves.toEqual([
-    {
-      id: hiddenStore.id,
-      slug: hiddenStore.slug,
-      title: hiddenStore.adminTitle,
-      canManageTasks: true,
-      canManageCatalog: true,
-      canManageEmployees: true,
-      canManageProviderSettings: false,
-      canViewStoreWallets: true,
-      canReadCosts: true,
-    },
-  ]);
-  const storeIds = listedStores.map(({ id }) => id);
-  expect(storeProductCounts).toHaveBeenCalledTimes(1);
-  expect(storeProductCounts).toHaveBeenCalledWith(storeIds, storeIds);
-  expect(storeEmployeeCounts).toHaveBeenCalledTimes(1);
-  expect(findStores).toHaveBeenNthCalledWith(1, { params: { limit: 100 } });
-  expect(findStores).toHaveBeenNthCalledWith(2, {
-    params: {
-      limit: 1,
-      filters: {
-        and: [{ column: "slug", method: "eq", value: hiddenStore.slug }],
-      },
-    },
-  });
-});
-
-it("checks only the caller's grants for the store matched by slug", async () => {
-  const actorId = randomUUID();
-  const store = { id: randomUUID(), slug: "target-store", adminTitle: "Store" };
-  const findStores = jest.fn().mockResolvedValue([store]);
-  const findGrants = jest
-    .fn()
-    .mockResolvedValueOnce([
-      { variant: "crm-worker", ecommerceModuleStoreId: store.id },
-    ])
-    .mockResolvedValueOnce([
-      { variant: "crm-manager-finance", ecommerceModuleStoreId: store.id },
-    ])
-    .mockResolvedValueOnce([
-      { variant: "owner", ecommerceModuleStoreId: store.id },
-    ]);
-  const service = new Service({
-    isAdmin: jest.fn().mockResolvedValue(false),
-    module: { subjectsToEcommerceModuleStores: { find: findGrants } },
-    modules: { ecommerce: { store: { find: findStores } } },
-  } as unknown as ConstructorParameters<typeof Service>[0]);
-
-  await expect(service.stores(actorId, store.slug)).resolves.toEqual([]);
-  await expect(service.stores(actorId, store.slug)).resolves.toMatchObject([
-    {
-      id: store.id,
-      slug: store.slug,
-      canReadCosts: true,
-      canManageEmployees: false,
-      canManageProviderSettings: false,
-      canViewStoreWallets: false,
-    },
-  ]);
-  await expect(service.stores(actorId, store.slug)).resolves.toMatchObject([
-    {
-      id: store.id,
-      canManageProviderSettings: true,
-      canViewStoreWallets: true,
-    },
-  ]);
-  expect(findGrants).toHaveBeenCalledWith({
-    params: {
-      filters: {
-        and: [
-          { column: "subjectId", method: "eq", value: actorId },
-          { column: "ecommerceModuleStoreId", method: "eq", value: store.id },
-        ],
-      },
-    },
-  });
-
-  findStores.mockResolvedValueOnce([]);
-  await expect(service.stores(actorId, "missing-store")).resolves.toEqual([]);
-  expect(findGrants).toHaveBeenCalledTimes(3);
-});
-
 it("withholds training tasks from CRM detail and assignments", async () => {
   const f = fixture();
-  f.task.openingKey = `${STORE_EMPLOYEE_TRAINING_KEY_PREFIX}private`;
   const { storeId, taskId } = f.assignment;
+  jest.mocked(f.service.subject.isAdmin).mockResolvedValue(false);
+  Object.assign(f.service.subject.module.subjectsToEcommerceModuleStores, {
+    find: async () => [
+      {
+        subjectId: f.actorId,
+        ecommerceModuleStoreId: storeId,
+        variant: "crm-manager",
+      },
+    ],
+  });
+  Object.assign(f.service.subject.modules.crm.task, {
+    assign: async ({ assigneeId, assigneeKind }: Pick<
+      typeof f.assigned,
+      "assigneeId" | "assigneeKind"
+    >) => Object.assign(f.task, { assigneeId, assigneeKind }),
+  });
+  await expect(
+    f.service.detail(f.actorId, { storeId, taskId }),
+  ).resolves.toMatchObject({ task: { id: taskId }, canManageTasks: true });
+
+  f.task.openingKey = `${STORE_EMPLOYEE_TRAINING_KEY_PREFIX}private`;
+  const trainingTask = { ...f.task };
   await expect(
     f.service.detail(f.actorId, { storeId, taskId }),
   ).rejects.toThrow("Not Found error");
   await expect(
     f.service.execute(f.actorId, { kind: "assign", assignment: f.assignment }),
   ).rejects.toThrow("Not Found error");
-  expect(f.getFunnel).not.toHaveBeenCalled();
-  expect(f.history).not.toHaveBeenCalled();
-  expect(f.stageStates).not.toHaveBeenCalled();
-  expect(f.assign).not.toHaveBeenCalled();
+  expect(f.task).toEqual(trainingTask);
 });
 
 it("scopes every independent funnel command and returns its saved configuration", async () => {
   const f = fixture();
+  jest.mocked(f.service.options).mockRestore();
+  jest.mocked(f.service.subject.isAdmin).mockResolvedValue(false);
   const base = {
     storeId: f.task.storeId,
     funnelId: randomUUID(),
@@ -746,13 +654,26 @@ it("scopes every independent funnel command and returns its saved configuration"
   const saved = {
     ...base,
     id: base.funnelId,
-    bindings: { productIds: [], offerIds: [offer.id], formIds: [] },
+    bindings: { productIds: [], offerIds: [offer.id], ...f.originalBindings },
     definition: {
       initialStageId: "brief",
       stages: [{ id: "brief", name: "Бриф", actions: [] }],
     },
   };
-  f.editFunnel.mockResolvedValue(saved);
+  let persisted: typeof saved | undefined;
+  f.editFunnel.mockImplementation(async () => {
+    persisted = saved;
+    return persisted;
+  });
+  const grant = {
+    subjectId: f.actorId,
+    ecommerceModuleStoreId: base.storeId,
+    variant: "crm-worker",
+  };
+  const findGrants = jest.fn().mockResolvedValue([grant]);
+  Object.assign(f.service.subject.module.subjectsToEcommerceModuleStores, {
+    find: findGrants,
+  });
   f.findOffers.mockResolvedValue([offer]);
   f.findProducts.mockResolvedValue([product]);
   const commands: TCrmWorkspaceCommand[] = [
@@ -771,29 +692,33 @@ it("scopes every independent funnel command and returns its saved configuration"
     },
   ];
   for (const command of commands) {
+    await expect(f.service.execute(f.actorId, command)).rejects.toThrow(
+      "Store CRM access",
+    );
+    expect(persisted).toBeUndefined();
+  }
+  findGrants.mockResolvedValue([{ ...grant, variant: "crm-manager" }]);
+  for (const command of commands) {
     await expect(f.service.execute(f.actorId, command)).resolves.toMatchObject({
       kind: command.kind,
       data: saved,
     });
   }
-  expect(f.editFunnel).toHaveBeenCalledTimes(4);
-  // Exercise the real options access check for stage edits as well.
-  jest.mocked(f.service.options).mockRestore();
-  jest.spyOn(f.service, "taskAccess").mockResolvedValue({
-    canManageTasks: false,
-    canReadCosts: false,
-    canManageEmployees: false,
-  });
-  for (const command of commands) {
-    await expect(f.service.execute(f.actorId, command)).rejects.toThrow(
-      "Store CRM access",
-    );
-  }
-  expect(f.editFunnel).toHaveBeenCalledTimes(4);
 });
 
 it("validates the saved stage employee in the selected store", async () => {
   const f = fixture();
+  jest.mocked(f.service.options).mockRestore();
+  jest.mocked(f.service.subject.isAdmin).mockResolvedValue(false);
+  Object.assign(f.service.subject.module.subjectsToEcommerceModuleStores, {
+    find: jest.fn().mockResolvedValue([
+      {
+        subjectId: f.actorId,
+        ecommerceModuleStoreId: f.task.storeId,
+        variant: "crm-manager",
+      },
+    ]),
+  });
   const command = {
     kind: "save-funnel-stage" as const,
     funnel: {
@@ -808,17 +733,40 @@ it("validates the saved stage employee in the selected store", async () => {
       },
     },
   };
-  f.editFunnel.mockImplementation(async (_command, _actor, options) => {
+  let saved = {
+    kind: "consultation",
+    definition: {
+      initialStageId: "brief",
+      stages: [{ ...command.funnel.stage, defaultAssigneeSubjectId: f.actorId }],
+    },
+  };
+  f.editFunnel.mockImplementation(async ({ funnel }, _actor, options) => {
     const definition = {
       initialStageId: "brief",
-      stages: [command.funnel.stage],
+      stages: [funnel.stage],
     };
-    await options.validateStage(definition, { definition });
-    throw new Error("Stage validation should have rejected the assignee");
+    await options.validateStage(definition, saved);
+    saved = { ...saved, definition };
+    return saved;
   });
   await expect(f.service.execute(f.actorId, command)).rejects.toThrow(
     "assignee must be linked to this store",
   );
+  expect(saved.definition.stages[0].defaultAssigneeSubjectId).toBe(f.actorId);
+  await expect(
+    f.service.execute(f.actorId, {
+      ...command,
+      funnel: {
+        ...command.funnel,
+        stage: { ...command.funnel.stage, defaultAssigneeSubjectId: f.actorId },
+      },
+    }),
+  ).resolves.toMatchObject({
+    kind: command.kind,
+    data: {
+      definition: { stages: [{ defaultAssigneeSubjectId: f.actorId }] },
+    },
+  });
 });
 
 it("updates the funnel without changing its form bindings", async () => {
@@ -840,166 +788,14 @@ it("updates the funnel without changing its form bindings", async () => {
       kind: "save",
       funnel,
     }),
-  ).resolves.toMatchObject({ kind: "save", data: { name: funnel.name } });
-
-  expect(f.getFunnelForEdit).toHaveBeenCalledWith(
-    funnel.storeId,
-    funnel.funnelId,
-  );
-  expect(f.saveFunnel).toHaveBeenCalledWith({
-    ...funnel,
-    bindings: f.originalBindings,
-  });
-});
-
-it("resolves employee profiles only in the requested store and keeps training permission separate", async () => {
-  const storeId = randomUUID();
-  const otherStoreId = randomUUID();
-  const ownerId = randomUUID();
-  const managerId = randomUUID();
-  const humanId = randomUUID();
-  const agentId = randomUUID();
-  const assistantId = randomUUID();
-  const customerId = randomUUID();
-  const otherAgentId = randomUUID();
-  const links = [
-    { subjectId: ownerId, ecommerceModuleStoreId: storeId, variant: "owner" },
-    {
-      subjectId: managerId,
-      ecommerceModuleStoreId: storeId,
-      variant: "crm-manager",
-    },
-    {
-      subjectId: humanId,
-      ecommerceModuleStoreId: storeId,
-      variant: "crm-worker",
-    },
-    {
-      subjectId: agentId,
-      ecommerceModuleStoreId: storeId,
-      variant: "crm-agent",
-    },
-    {
-      subjectId: assistantId,
-      ecommerceModuleStoreId: storeId,
-      variant: "assistant",
-      customerSubjectId: customerId,
-    },
-    {
-      subjectId: otherAgentId,
-      ecommerceModuleStoreId: otherStoreId,
-      variant: "crm-agent",
-    },
-  ];
-  const previous = jest
-    .fn()
-    .mockResolvedValue({ items: [{ id: randomUUID() }] });
-  const profile = {
-    id: randomUUID(),
-    variant: "artificial-intelligence",
-    title: { ru: "Редактор" },
-  };
-  const service = new Service({
-    workPayment: { agentPayoutOptions: jest.fn().mockResolvedValue(undefined) },
-    isAdmin: jest.fn().mockResolvedValue(false),
-    findById: jest.fn(async ({ id }: { id: string }) => ({
-      id,
-      slug: id === humanId ? "staff-member" : id,
-      variant: [agentId, otherAgentId, assistantId].some(
-        (agent) => agent === id,
-      )
-        ? "agent"
-        : "default",
-    })),
-    module: {
-      subjectsToEcommerceModuleStores: {
-        find: jest.fn(
-          async ({
-            params,
-          }: {
-            params: {
-              filters: {
-                and: { column: keyof (typeof links)[number]; value: string }[];
-              };
-            };
-          }) =>
-            links.filter((link) =>
-              params.filters.and.every(
-                ({ column, value }) => link[column] === value,
-              ),
-            ),
-        ),
-      },
-      subjectsToSocialModuleProfiles: {
-        find: jest.fn(
-          async ({
-            params,
-          }: {
-            params: { filters: { and: { value: string }[] } };
-          }) =>
-            params.filters.and.some(
-              ({ value }) => value === agentId || value === profile.id,
-            )
-              ? [{ subjectId: agentId, socialModuleProfileId: profile.id }]
-              : [],
-        ),
-      },
-    },
-    modules: {
-      crm: { task: { list: previous } },
-      social: {
-        profile: { findById: jest.fn().mockResolvedValue(profile) },
-        chat: { find: jest.fn().mockResolvedValue([]) },
-      },
-    },
-  } as unknown as ConstructorParameters<typeof Service>[0]);
-
-  await expect(
-    service.employeeDetail(ownerId, { storeId, subjectId: agentId }),
-  ).resolves.toEqual({
-    id: agentId,
-    name: "Редактор",
-    kind: "ai",
-    canTrain: true,
-  });
-  await expect(
-    service.employeeDetail(managerId, { storeId, subjectId: agentId }),
   ).resolves.toMatchObject({
-    id: agentId,
-    canTrain: false,
+    kind: "save",
+    data: {
+      name: funnel.name,
+      definition: funnel.definition,
+      bindings: f.originalBindings,
+    },
   });
-  await expect(
-    service.employeeDetail(managerId, { storeId, subjectId: otherAgentId }),
-  ).rejects.toThrow("Not Found");
-  await expect(
-    service.employeeDetail(humanId, { storeId, subjectId: humanId }),
-  ).resolves.toEqual({
-    id: humanId,
-    name: "staff-member",
-    kind: "human",
-    canTrain: false,
-  });
-  await expect(
-    service.employeeDetail(humanId, { storeId, subjectId: agentId }),
-  ).rejects.toThrow("Permission");
-  await expect(
-    service.employeeDetail(managerId, { storeId, subjectId: assistantId }),
-  ).resolves.toEqual({
-    id: assistantId,
-    name: "Личный ассистент",
-    kind: "ai",
-    canTrain: false,
-  });
-  expect(previous).toHaveBeenCalledWith({
-    storeId,
-    assigneeId: assistantId,
-    customerId,
-    limit: 1,
-  });
-  previous.mockResolvedValueOnce({ items: [] });
-  await expect(
-    service.employeeDetail(managerId, { storeId, subjectId: assistantId }),
-  ).rejects.toThrow("Not Found");
 });
 
 function conversation(variant: "crm-manager" | "crm-worker" | "owner") {
@@ -1125,6 +921,7 @@ it("lets managers read and reply in the task chat while another employee is assi
     service,
     scope,
     actorId,
+    task,
     message,
     action,
     profile,
@@ -1150,10 +947,32 @@ it("lets managers read and reply in the task chat while another employee is assi
   await expect(
     service.thread(actorId, { ...scope, chatId: randomUUID() }),
   ).rejects.toThrow("task conversation is unavailable");
+  const reply = { text: "Reply", operationKey: randomUUID() };
+  await expect(service.send(actorId, scope, reply)).resolves.toMatchObject({
+    id: message.id,
+    authorProfileIds: [profile.id],
+  });
   await expect(
-    service.send(actorId, scope, { text: "Reply", operationKey: randomUUID() }),
-  ).resolves.toMatchObject({ id: message.id });
-  expect(customerWork.postTaskMessage).toHaveBeenCalledTimes(1);
+    service.send(actorId, { ...scope, threadId: randomUUID() }, reply),
+  ).rejects.toThrow("task conversation is unavailable");
+  await expect(
+    service.send(actorId, { ...scope, chatId: randomUUID() }, reply),
+  ).rejects.toThrow("task conversation is unavailable");
+  expect(customerWork.postTaskMessage.mock.calls).toEqual([
+    [
+      task,
+      {
+        customerId: actorId,
+        profileId: profile.id,
+        chatId: scope.chatId,
+        threadId: scope.threadId,
+        text: reply.text,
+        sourceSystemId: reply.operationKey,
+        hasAttachments: false,
+        attachments: undefined,
+      },
+    ],
+  ]);
 });
 
 it("lets a store worker reply only while the worker is the exact human assignee", async () => {
@@ -1163,6 +982,9 @@ it("lets a store worker reply only while the worker is the exact human assignee"
   await expect(service.thread(actorId, scope)).rejects.toThrow(
     "CRM task is unavailable",
   );
+  await expect(
+    service.send(actorId, scope, { ...reply, operationKey: randomUUID() }),
+  ).rejects.toThrow("CRM task is unavailable");
   task.assigneeId = actorId;
   await expect(service.thread(actorId, scope)).resolves.toMatchObject({
     canSend: true,
@@ -1181,10 +1003,19 @@ it("lets a store worker reply only while the worker is the exact human assignee"
     hasAttachments: false,
     attachments: undefined,
   });
-  task.assigneeId = randomUUID();
-  await expect(service.send(actorId, scope, reply)).rejects.toThrow(
+  task.assigneeKind = "ai";
+  await expect(service.thread(actorId, scope)).rejects.toThrow(
     "CRM task is unavailable",
   );
+  await expect(
+    service.send(actorId, scope, { ...reply, operationKey: randomUUID() }),
+  ).rejects.toThrow("CRM task is unavailable");
+  task.assigneeKind = "human";
+  task.assigneeId = randomUUID();
+  await expect(
+    service.send(actorId, scope, { ...reply, operationKey: randomUUID() }),
+  ).rejects.toThrow("CRM task is unavailable");
+  expect(customerWork.postTaskMessage).toHaveBeenCalledTimes(1);
 });
 
 it("checks attachment membership after authorizing the exact task and thread", async () => {
@@ -1192,23 +1023,33 @@ it("checks attachment membership after authorizing the exact task and thread", a
     conversation("crm-manager");
   const attachment = { messageId: message.id, attachmentId: randomUUID() };
   const request = new Request("http://localhost/attachment");
-  await expect(
-    service.attachment(actorId, scope, attachment, request),
-  ).resolves.toEqual({ name: "brief.txt" });
-  expect(customerWork.threadAttachment).toHaveBeenCalledWith({
-    threadId: scope.threadId,
-    ...attachment,
-    request,
-  });
+  const contents = "Task brief contents";
+  const files = new Map([
+    [`${scope.threadId}/${message.id}/${attachment.attachmentId}`, contents],
+  ]);
+  const readFile = jest.fn(
+    async (input: typeof attachment & { threadId: string; request: Request }) => {
+      const body = files.get(
+        `${input.threadId}/${input.messageId}/${input.attachmentId}`,
+      );
+      return body && input.request === request
+        ? new Response(body)
+        : new Response(null, { status: 404 });
+    },
+  );
+  Object.assign(customerWork, { threadAttachment: readFile });
+  const response = await service.attachment(actorId, scope, attachment, request);
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe(contents);
   social.chatsToMessages.find.mockResolvedValueOnce([]);
   await expect(
     service.attachment(actorId, scope, attachment, request),
   ).rejects.toThrow("message attachment is unavailable");
-  expect(customerWork.threadAttachment).toHaveBeenCalledTimes(1);
+  expect(readFile).toHaveBeenCalledTimes(1);
 });
 
 it("keeps completed order history available to an authorized worker without accepting replies", async () => {
-  const { service, scope, actorId, task, customerWork } =
+  const { service, scope, actorId, task, message, customerWork } =
     conversation("crm-worker");
   task.assigneeId = actorId;
   task.status = "closed";
@@ -1217,15 +1058,16 @@ it("keeps completed order history available to an authorized worker without acce
   const reply = { text: "Reply", operationKey: randomUUID() };
   await expect(service.thread(actorId, scope)).resolves.toMatchObject({
     canSend: false,
+    messages: [message],
   });
   await expect(service.send(actorId, scope, reply)).rejects.toThrow(
     "read-only",
   );
-  expect(customerWork.wakePendingWork).not.toHaveBeenCalled();
   task.assigneeId = randomUUID();
   await expect(service.send(actorId, scope, reply)).rejects.toThrow(
     "CRM task is unavailable",
   );
+  expect(customerWork.postTaskMessage).not.toHaveBeenCalled();
 });
 
 it("authorizes completed task previews and delivered originals within the exact workspace scope", async () => {
@@ -1257,8 +1099,34 @@ it("authorizes completed task previews and delivered originals within the exact 
   task.status = "closed";
   task.assigneeId = actorId;
   orderWork.findByOrder.mockResolvedValue(work);
-  const file = { id: preview, name: "result.png", mimeType: "image/png" };
-  privateFiles.findById.mockResolvedValue(file);
+  const previewFile = {
+    id: preview,
+    name: "preview.png",
+    mimeType: "image/png",
+    bytes: Uint8Array.of(1, 2, 3),
+  };
+  const resultFile = {
+    id: result,
+    name: "result.png",
+    mimeType: "image/png",
+    bytes: Uint8Array.of(4, 5, 6),
+  };
+  const files = new Map([
+    [preview, previewFile],
+    [result, resultFile],
+    [
+      receipt,
+      {
+        id: receipt,
+        name: "receipt.pdf",
+        mimeType: "application/pdf",
+        bytes: Uint8Array.of(7, 8, 9),
+      },
+    ],
+  ]);
+  privateFiles.findById.mockImplementation(async ({ id }) =>
+    files.get(id) ?? null,
+  );
 
   await expect(service.thread(actorId, scope)).resolves.toMatchObject({
     canSend: true,
@@ -1275,8 +1143,12 @@ it("authorizes completed task previews and delivered originals within the exact 
       receipt: null,
     },
   });
-  await expect(service.artifact(actorId, scope, preview)).resolves.toBe(file);
-  await expect(service.artifact(actorId, scope, result)).resolves.toBe(file);
+  await expect(service.artifact(actorId, scope, preview)).resolves.toEqual(
+    previewFile,
+  );
+  await expect(service.artifact(actorId, scope, result)).resolves.toEqual(
+    resultFile,
+  );
   const discussion = { ...scope, threadId: randomUUID() };
   social.chatsToCrmModuleTasks.forThread.mockResolvedValue({
     crmModuleTaskId: task.id,
@@ -1290,8 +1162,8 @@ it("authorizes completed task previews and delivered originals within the exact 
   expect(new URLSearchParams(previewPath?.split("?")[1]).get("threadId")).toBe(
     discussion.threadId,
   );
-  await expect(service.artifact(actorId, discussion, preview)).resolves.toBe(
-    file,
+  await expect(service.artifact(actorId, discussion, preview)).resolves.toEqual(
+    previewFile,
   );
   social.chatsToCrmModuleTasks.forThread.mockResolvedValueOnce({
     crmModuleTaskId: randomUUID(),
@@ -1321,11 +1193,6 @@ it("authorizes completed task previews and delivered originals within the exact 
   await expect(service.artifact(actorId, scope, result)).rejects.toThrow(
     "result file is unavailable",
   );
-  expect(privateFiles.findById.mock.calls).toEqual([
-    [{ id: preview }],
-    [{ id: result }],
-    [{ id: preview }],
-  ]);
   await expect(
     service.send(actorId, scope, { text: "Reply", operationKey: randomUUID() }),
   ).resolves.toHaveProperty("id");

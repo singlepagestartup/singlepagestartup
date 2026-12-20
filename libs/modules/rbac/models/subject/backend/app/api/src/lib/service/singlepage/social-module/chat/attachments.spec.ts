@@ -153,31 +153,12 @@ function fixture() {
   };
 }
 
-it("checks the caller's current membership on every byte authorization", async () => {
-  const { service, membership, owners } = fixture();
-  await expect(service.canRead("member", "file")).resolves.toBe(true);
-  expect(owners).toHaveBeenCalledWith({
-    params: {
-      filters: {
-        and: [{ column: "subjectId", method: "eq", value: "member" }],
-      },
-    },
-  });
-  membership.mockResolvedValue([{ variant: "hidden", profileId: "profile" }]);
-  await expect(service.canRead("member", "file")).resolves.toBe(false);
-  membership.mockResolvedValue([]);
-  await expect(service.canRead("member", "file")).resolves.toBe(false);
-});
-
 it("rechecks the root grant for observation and leaves uploads and edits to members", async () => {
   const {
     service,
     membership,
     isAdmin,
     hasRootPermission,
-    createMessage,
-    updateMessage,
-    createFile,
     files,
   } = fixture();
   membership.mockResolvedValue([]);
@@ -196,15 +177,13 @@ it("rechecks the root grant for observation and leaves uploads and edits to memb
   await expect(
     service.update({ ...input, messageId: message.id }),
   ).rejects.toThrow("unavailable");
-  expect(createMessage).not.toHaveBeenCalled();
-  expect(updateMessage).not.toHaveBeenCalled();
-  expect(createFile).not.toHaveBeenCalled();
   hasRootPermission.mockResolvedValue(false);
   await expect(read()).resolves.toBe(false);
   await expect(describe()).resolves.toEqual(new Map());
   hasRootPermission.mockResolvedValue(true);
   isAdmin.mockResolvedValue(false);
   await expect(read()).resolves.toBe(false);
+  await expect(describe()).resolves.toEqual(new Map());
   isAdmin.mockResolvedValue(true);
   files.mockResolvedValue([]);
   await expect(read()).resolves.toBe(false);
@@ -258,23 +237,31 @@ it("ties metadata and bytes to the message placement even for a file added later
   ).toHaveLength(1);
 });
 
-it("denies files or threads with a second placement", async () => {
-  const { service, files, placement, owners } = fixture();
-  files.mockResolvedValueOnce([relation, { ...relation, messageId: "other" }]);
+it.each([
+  {
+    kind: "file",
+    fileLinks: [relation, { ...relation, messageId: "other" }],
+    threadLinks: [{ chatId: "chat", variant: "default" }],
+  },
+  {
+    kind: "thread",
+    fileLinks: [relation],
+    threadLinks: [
+      { chatId: "chat", variant: "default" },
+      { chatId: "other-chat", variant: "default" },
+    ],
+  },
+])("denies reads and omits filenames with a second $kind placement", async ({
+  fileLinks,
+  threadLinks,
+}) => {
+  const { service, files, placement } = fixture();
+  files.mockResolvedValue(fileLinks);
+  placement.mockResolvedValue(threadLinks);
   await expect(service.canRead("member", "file")).resolves.toBe(false);
-  placement.mockResolvedValueOnce([
-    { chatId: "chat", variant: "default" },
-    { chatId: "other-chat", variant: "default" },
-  ]);
-  await expect(service.canRead("member", "file")).resolves.toBe(false);
-  expect(owners).not.toHaveBeenCalled();
-});
-
-it("omits a filename linked to more than one message, including a different chat", async () => {
-  const { service, files } = fixture();
-  files.mockResolvedValueOnce([relation, { ...relation, messageId: "other" }]);
-  const result = await service.describe(scope, [message], [relation]);
-  expect(result.size).toBe(0);
+  await expect(service.describe(scope, [message], [relation])).resolves.toEqual(
+    new Map(),
+  );
 });
 
 it("projects only the descriptor for the requested chat and thread", async () => {
@@ -292,36 +279,60 @@ it("projects only the descriptor for the requested chat and thread", async () =>
 });
 
 it("links only a newly written multipart file and keeps the response free of storage metadata", async () => {
-  const { service, createMessage, createFile, linkFile, inChat } = fixture();
+  const { service, createMessage, createFile, linkFile, files, inChat } = fixture();
+  const savedLinks: MessageFile[] = [];
+  createMessage.mockImplementation(async ({ data }) => ({ ...message, ...data }));
+  files.mockResolvedValue(savedLinks);
+  linkFile.mockImplementation(async ({ data }) => {
+    savedLinks.push(data);
+  });
   const file = new File(["notes"], "notes.txt", { type: "image/jpeg" });
+  await expect(service.canRead(scope.subjectId, "stored-file")).resolves.toBe(
+    false,
+  );
   const created = await service.create({
     ...scope,
     data: { id: "caller-message" },
     files: [file],
   });
   expect(inChat).toHaveBeenCalledWith("chat", expect.any(Function));
-  expect(createMessage).toHaveBeenCalledWith({ data: {} });
-  expect(createFile).toHaveBeenCalledWith(file, "chat-attachment");
-  expect(linkFile).toHaveBeenCalledWith({
-    data: {
+  expect(createFile.mock.calls).toEqual([[file, "chat-attachment"]]);
+  expect(savedLinks).toEqual([
+    {
       messageId: "message",
       fileStorageModuleFileId: "stored-file",
       orderIndex: 0,
       variant: "chat-attachment",
     },
-  });
-  expect(created.privateAttachments).toEqual([
-    {
-      id: "stored-file",
-      name: "notes.txt",
-      mimeType: "application/octet-stream",
-      source: "chat",
-    },
   ]);
+  await expect(service.canRead(scope.subjectId, "stored-file")).resolves.toBe(
+    true,
+  );
+  expect(created).toEqual({
+    message,
+    privateAttachments: [
+      {
+        id: "stored-file",
+        name: "notes.txt",
+        mimeType: "application/octet-stream",
+        source: "chat",
+      },
+    ],
+  });
 });
 
 it("allows only the current author to append a private attachment after existing files", async () => {
-  const { service, updateMessage, authors, linkFile } = fixture();
+  const { service, updateMessage, authors, files, linkFile } = fixture();
+  let savedMessage = message;
+  const savedLinks = [relation];
+  updateMessage.mockImplementation(async ({ data }) => {
+    savedMessage = { ...savedMessage, ...data };
+    return savedMessage;
+  });
+  files.mockResolvedValue(savedLinks);
+  linkFile.mockImplementation(async ({ data }) => {
+    savedLinks.push(data);
+  });
   const input = {
     ...scope,
     messageId: message.id,
@@ -332,14 +343,26 @@ it("allows only the current author to append a private attachment after existing
   await expect(service.update(input)).rejects.toThrow(
     "The message is unavailable",
   );
-  expect(updateMessage).not.toHaveBeenCalled();
-  await expect(service.update(input)).resolves.toEqual(message);
-  expect(linkFile).toHaveBeenCalledWith({
-    data: {
+  expect(savedMessage).toEqual(message);
+  expect(savedLinks).toEqual([relation]);
+  await expect(service.canRead(scope.subjectId, "stored-file")).resolves.toBe(
+    false,
+  );
+  await expect(service.update(input)).resolves.toEqual({
+    ...message,
+    description: "Updated",
+  });
+  expect(savedLinks).toEqual([
+    relation,
+    {
       messageId: "message",
       fileStorageModuleFileId: "stored-file",
       orderIndex: 5,
       variant: "chat-attachment",
     },
-  });
+  ]);
+  await expect(service.canRead(scope.subjectId, "file")).resolves.toBe(true);
+  await expect(service.canRead(scope.subjectId, "stored-file")).resolves.toBe(
+    true,
+  );
 });

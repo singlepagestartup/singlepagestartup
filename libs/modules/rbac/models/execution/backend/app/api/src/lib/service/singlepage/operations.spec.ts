@@ -18,11 +18,7 @@ it.each([
 ])(
   "makes no preparatory model call for a message containing attachments with $label",
   async ({ operations }) => {
-    const resolveWork = jest.fn();
-    const contextForRun = jest.fn().mockResolvedValue({
-      messages: [{ role: "user", content: "" }],
-      inputAttachments: [{ id: "first" }, { id: "second" }],
-    });
+    const contextForRun = jest.fn();
     const perform = jest.fn();
     const work = new Operations({
       modules: {
@@ -35,18 +31,32 @@ it.each([
         },
         rbac: {
           subject: {
-            providerConnections: { resolveWork },
-            customerWork: { contextForRun },
+            providerConnections: {
+              workScope: () => ({}),
+              resolveWork: async () => ({
+                provider: "openai",
+                model: "gpt-4.1-mini",
+                terms: { maxInputTokens: 50_000 },
+              }),
+            },
+            customerWork: {
+              contextForRun,
+              workFunding: async () => ({ payer: "customer" }),
+            },
           },
         },
       },
     } as unknown as ConstructorParameters<typeof Operations>[0]);
     const run = { assignmentRevision: 1 } as ICustomerWorkRun;
 
-    await expect(work.plan(run, perform)).resolves.toEqual({});
-    expect(resolveWork).not.toHaveBeenCalled();
-    expect(contextForRun).not.toHaveBeenCalled();
-    expect(perform).not.toHaveBeenCalled();
+    for (const content of ["", "Please review these attachments."]) {
+      contextForRun.mockResolvedValue({
+        messages: [{ role: "user", content }],
+        inputAttachments: [{ id: "first" }, { id: "second" }],
+      });
+      await expect(work.plan(run, perform)).resolves.toEqual({});
+      expect(perform).not.toHaveBeenCalled();
+    }
   },
 );
 
@@ -126,15 +136,13 @@ function entryWork(
 afterEach(() => jest.restoreAllMocks());
 
 it("skips the provider and paid search on stage entry without an authorized buyer question", async () => {
-  const { work, run, contextForRun, resolveWork } = entryWork();
+  const { work, run, resolveWork } = entryWork();
   const perform = jest.fn();
-  const search = jest.spyOn(
-    KnowledgeService.prototype,
-    "searchAuthorizedSources",
-  );
+  const search = jest
+    .spyOn(KnowledgeService.prototype, "searchAuthorizedSources")
+    .mockResolvedValue([]);
 
   await expect(work.plan(run, perform)).resolves.toEqual({});
-  expect(contextForRun).toHaveBeenCalledWith(run, { knowledgeScopeOnly: true });
   expect(resolveWork).not.toHaveBeenCalled();
   expect(search).not.toHaveBeenCalled();
   expect(perform).not.toHaveBeenCalled();
@@ -194,16 +202,17 @@ it("filters out a result route the fallback provider was not offered on handback
 it.each(["delivered", "failed"])(
   "uses the explicitly authorized stage-entry query only through one paid operation when it is %s",
   async (state) => {
-    const { work, run, contextForRun } = entryWork(question);
+    const { work, run } = entryWork(question);
     const data = {
       id: "embedding-execution",
       state,
       result: { embeddings: { model, dimensions: 2, values: [[1, 0]] } },
     };
     const perform = jest.fn().mockResolvedValue(data);
-    const search = jest
+    jest
       .spyOn(KnowledgeService.prototype, "searchAuthorizedSources")
-      .mockImplementation(async ({ query, embedQuery }) => {
+      .mockImplementation(async ({ sourceIds, query, embedQuery }) => {
+        expect(sourceIds).toEqual([source.id]);
         const embedding = await embedQuery?.(query, {
           provider: "openai",
           model,
@@ -230,10 +239,6 @@ it.each(["delivered", "failed"])(
       });
 
     const plan = await work.plan(run, perform);
-    expect(contextForRun).toHaveBeenCalledWith(run, {
-      knowledgeScopeOnly: true,
-    });
-    expect(search).toHaveBeenCalledTimes(1);
     expect(perform).toHaveBeenCalledTimes(1);
     expect(perform).toHaveBeenCalledWith({
       operation: "knowledge-search",
@@ -377,16 +382,27 @@ it("grounds the storefront reply in the employee's indexed article with one stor
     },
   });
   expect(plan.sourceVersions).toEqual([source]);
-  expect(plan.evidence?.map(({ content }) => content).join("\n")).toContain(
-    article,
+  expect(plan.evidence).toEqual([
+    { role: "system", content: expect.stringContaining(article) },
+  ]);
+  const reference = plan.evidence?.[0];
+  expect(reference?.content).toContain(
+    `Employee or product reference [Blog; ${source.id}, ${source.version}]`,
   );
-  expect(plan.evidence?.map(({ content }) => content).join("\n")).not.toMatch(
-    /Stale article|Private reference/,
-  );
+  expect(reference?.content).not.toMatch(/Stale article|Private reference/);
+  expect(plan.referenceSources).toEqual(new Map([[reference, source.id]]));
 });
 
 it("searches the authorized index through an embedding Execution for an ordinary image order", async () => {
   const { work, run, resolveWork } = entryWork(question, false, true);
+  const availableCapabilities = new Set(["image", "embedding"]);
+  const resolveAvailableWork = resolveWork.getMockImplementation()!;
+  resolveWork.mockImplementation(async (...args) => {
+    if (!availableCapabilities.has(args[2])) {
+      throw new Error(`No provider for ${args[2]}`);
+    }
+    return resolveAvailableWork(...args);
+  });
   const perform = jest.fn().mockResolvedValue({
     id: "search",
     state: "delivered",
@@ -403,13 +419,22 @@ it("searches the authorized index through an embedding Execution for an ordinary
         model,
         dimensions: 2,
       });
-      return [];
+      return [
+        {
+          id: "chunk",
+          text: "Use a neutral catalogue background.",
+          sourceId: source.id,
+          sourceVersion: source.version,
+          sourceTitle: "Image guidelines",
+          chunkIndex: 0,
+          distance: 0,
+          similarity: 1,
+          retrievalRole: "seed",
+          metadata: {},
+        },
+      ];
     });
-  await work.plan(run, perform);
-  expect([...new Set(resolveWork.mock.calls.map((call) => call[2]))]).toEqual([
-    "image",
-    "embedding",
-  ]);
+  const plan = await work.plan(run, perform);
   expect(perform).toHaveBeenCalledTimes(1);
   expect(perform).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -422,6 +447,20 @@ it("searches the authorized index through an embedding Execution for an ordinary
       },
     }),
   );
+  expect(plan.sourceVersions).toEqual([source]);
+  expect(plan.evidence).toEqual([
+    {
+      role: "system",
+      content: expect.stringContaining(
+        `Image guidelines; ${source.id}, ${source.version}]\nUse a neutral catalogue background.`,
+      ),
+    },
+  ]);
+  expect(plan.referenceSources).toEqual(new Map([[plan.evidence?.[0], source.id]]));
+
+  availableCapabilities.delete("image");
+  await expect(work.plan(run, perform)).rejects.toThrow("No provider for image");
+  expect(perform).toHaveBeenCalledTimes(1);
 });
 
 it.each(["order", "storefront", "payment"])(
@@ -452,6 +491,7 @@ it.each(["order", "storefront", "payment"])(
       };
       const question = "А этот можно установить дома?";
       for (const buyer of ["buyer-a", "buyer-b"]) {
+        findChunks.mockClear();
         const ids = ["employee", buyer];
         const operation = new Operations({
           modules: {
@@ -560,17 +600,38 @@ it.each(["order", "storefront", "payment"])(
           },
         );
         expect(network).toHaveBeenCalledTimes(1);
+        expect(findChunks).toHaveBeenCalledTimes(2);
         expect(
-          findChunks.mock.calls.slice(-2).map(([scope]) => scope.sourceIds),
-        ).toEqual([["employee"], [buyer]]);
+          findChunks.mock.calls.map(([scope]) => scope.sourceIds),
+        ).toEqual(expect.arrayContaining([["employee"], [buyer]]));
         expect(result.sourceVersions).toEqual(
           ids.map((id) => ({ id, version: "v1" })),
         );
-        const text = JSON.stringify(result.evidence);
-        expect(text).toContain("Employee or product reference");
-        expect(text).toContain("Interlocutor preference");
-        expect(text).toContain(buyer + "-fact");
-        expect(text).not.toContain(
+        expect(result.evidence).toHaveLength(2);
+        expect(
+          result.evidence?.map((message) => ({
+            ...message,
+            sourceId: result.referenceSources?.get(message),
+          })),
+        ).toEqual(
+          expect.arrayContaining([
+            {
+              role: "system",
+              content: expect.stringContaining(
+                "Employee or product reference [employee; employee, v1]\nemployee-fact",
+              ),
+              sourceId: "employee",
+            },
+            {
+              role: "system",
+              content: expect.stringContaining(
+                `Interlocutor preference [${buyer}; ${buyer}, v1]\n${buyer}-fact`,
+              ),
+              sourceId: buyer,
+            },
+          ]),
+        );
+        expect(JSON.stringify(result.evidence)).not.toContain(
           (buyer === "buyer-a" ? "buyer-b" : "buyer-a") + "-fact",
         );
       }

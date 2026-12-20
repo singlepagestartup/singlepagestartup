@@ -84,9 +84,19 @@ function fixture() {
         find: async ({
           params,
         }: {
-          params: { filters: { and: { column: string }[] } };
-        }) =>
-          params.filters.and[0].column === "subjectId"
+          params: { filters: { and: { column: string; value: string }[] } };
+        }) => {
+          const [filter] = params.filters.and;
+          if (filter.column === "subjectId" && filter.value === task.customerId) {
+            return [
+              {
+                subjectId: task.customerId,
+                socialModuleProfileId: "customer-profile",
+                variant: "default",
+              },
+            ];
+          }
+          return filter.column === "subjectId"
             ? [identity]
             : [
                 identity,
@@ -95,7 +105,8 @@ function fixture() {
                   socialModuleProfileId: "profile",
                   variant: "assistant",
                 },
-              ],
+              ];
+        },
       },
     },
     modules: {
@@ -105,6 +116,7 @@ function fixture() {
             task,
             stage: { output: "chat", actions: [] },
           }),
+          openingSubjectId: async () => task.customerId,
         },
         tasksToStages: {
           findById: async () => ({
@@ -147,7 +159,7 @@ function fixture() {
 }
 
 it("reauthorizes Exa on the assigned pending CRM event in the actual work tool path", async () => {
-  const { service, input, profile, open, read, callTool, messageScope, task } =
+  const { service, input, profile, open, read, callTool, grants, memberships, task } =
     fixture();
   profile.allowedMcpServerIds = ["exa"];
   open.mockResolvedValueOnce({
@@ -163,20 +175,14 @@ it("reauthorizes Exa on the assigned pending CRM event in the actual work tool p
     callTool,
     close: jest.fn(),
   });
-  const privateService = service as unknown as {
-    customerProfiles: () => Promise<Set<string>>;
-  };
-  jest
-    .spyOn(privateService, "customerProfiles")
-    .mockResolvedValue(new Set(["customer-profile"]));
   await expect(service.openMcpForRun(input)).resolves.toBeUndefined();
+  expect(open).not.toHaveBeenCalled();
+  read.mockResolvedValue(undefined);
   const publicSearch = await service.openPublicSearchForRun(input, false);
   expect(open).toHaveBeenCalledWith({ configuredServerIds: ["exa"] });
-  expect(read).not.toHaveBeenCalled();
   expect(publicSearch?.question).toBe(
     "Find the official documentation. Private key [redacted].",
   );
-  expect(messageScope).toHaveBeenCalledWith("message");
   const { session, ...publicSearchInput } = publicSearch!;
   const query = "official documentation";
   const round = {
@@ -216,6 +222,26 @@ it("reauthorizes Exa on the assigned pending CRM event in the actual work tool p
   expect(callTool).toHaveBeenCalledTimes(1);
 
   task.assigneeId = input.assigneeId;
+  grants.mockResolvedValueOnce([
+    { variant: "assistant", customerSubjectId: "other-customer" },
+  ]);
+  const storeAccessChanged = JSON.parse(await work.call(round, calls));
+  expect(storeAccessChanged.step).toMatchObject({
+    serverId: "exa",
+    status: "failed",
+    errorCode: "tool_access_changed",
+  });
+  expect(callTool).toHaveBeenCalledTimes(1);
+
+  memberships.mockResolvedValueOnce([{ profileId: "customer-profile" }]);
+  const chatAccessChanged = JSON.parse(await work.call(round, calls));
+  expect(chatAccessChanged.step).toMatchObject({
+    serverId: "exa",
+    status: "failed",
+    errorCode: "tool_access_changed",
+  });
+  expect(callTool).toHaveBeenCalledTimes(1);
+
   profile.allowedMcpServerIds = [];
   const disabled = JSON.parse(await work.call(round, calls));
   expect(disabled.step).toMatchObject({
@@ -308,10 +334,25 @@ function senderMessage(assigneeKind: "ai" | "human") {
   const save = jest
     .spyOn(McpSenderSession.prototype, "save")
     .mockResolvedValue();
-  const writeMessage = jest.fn().mockResolvedValue(message);
+  const savedMessages: (typeof message)[] = [];
+  const savedPlacements: { threadId: string; messageId: string }[] = [];
+  const savedAuthors: { profileId: string; messageId: string }[] = [];
+  const writeMessage = jest.fn(async (data: { description: string }) => {
+    const saved = { ...data, id: message.id, variant: "customer-work" };
+    savedMessages.push(saved);
+    return saved;
+  });
   const wakeMessage = jest.fn();
   const service = new Service({
     wakeMessage,
+    authenticationMe: async () => undefined,
+    module: {
+      subjectsToSocialModuleProfiles: {
+        find: async () => [
+          { variant: "default", socialModuleProfileId: "buyer-profile" },
+        ],
+      },
+    },
     repository: {
       recentConsultationMessages: async () => [],
       withSubjectLock: async (_, use) => use(),
@@ -320,6 +361,8 @@ function senderMessage(assigneeKind: "ai" | "human") {
       crm: {
         task: {
           withTask: async (_, use) => use(task),
+          get: async () => task,
+          openingSubjectId: async () => task.customerId,
           find: async () => [task],
           getFunnel: async () => ({
             kind: assigneeKind === "ai" ? "consultation" : "individual-service",
@@ -327,6 +370,7 @@ function senderMessage(assigneeKind: "ai" | "human") {
           }),
           activity,
         },
+        tasksToTasks: { find: async () => [] },
         tasksToStages: {
           find: async () => [],
           byOperation: jest
@@ -340,9 +384,25 @@ function senderMessage(assigneeKind: "ai" | "human") {
           forThread: async () => ({ crmModuleTaskId: task.id }),
           channels: async () => [{ chatId: "chat", threadId: "thread" }],
         },
-        threadsToMessages: { find: async () => [{ messageId: message.id }] },
+        profilesToMessages: {
+          create: async ({ data }: { data: (typeof savedAuthors)[number] }) => {
+            savedAuthors.push(data);
+          },
+          find: async () => savedAuthors,
+        },
+        profile: { findById: async ({ id }: { id: string }) => ({ id }) },
+        chatsToMessages: { create: async () => {} },
+        threadsToMessages: {
+          find: async () => [...savedPlacements],
+          append: async ({ data }: { data: (typeof savedPlacements)[number] }) => {
+            savedPlacements.push(data);
+          },
+        },
         message: {
-          find: async () => (writeMessage.mock.calls.length ? [message] : []),
+          find: async () => savedMessages,
+          findById: async ({ id }: { id: string }) =>
+            savedMessages.find((row) => row.id === id),
+          createWorkMessage: writeMessage,
         },
       },
     },
@@ -353,8 +413,7 @@ function senderMessage(assigneeKind: "ai" | "human") {
     startReplyAction: async () => {},
     ensureProfile: async () => "buyer-profile",
     ensureAssignedAgentInThread: async () => {},
-    writeMessage,
-    view: async () => ({ taskId: task.id }),
+    ...(assigneeKind === "ai" && { view: async () => ({ taskId: task.id }) }),
   });
   Object.defineProperty(service, "checkout", {
     value: { context: async () => undefined },
@@ -365,6 +424,8 @@ function senderMessage(assigneeKind: "ai" | "human") {
     message,
     activity,
     writeMessage,
+    savedMessages,
+    savedPlacements,
     save,
     wakeMessage,
   };
@@ -376,28 +437,74 @@ it("keeps the first consultation sender credential on a delivery retry", async (
     command,
     message,
     activity,
-    writeMessage,
+    savedMessages,
     save,
     wakeMessage,
   } = senderMessage("ai");
-  await service.execute("buyer", command, "first-access");
-  await service.execute("buyer", command, "second-access");
-  expect(save.mock.calls).toEqual([[message.id, "buyer", "first-access"]]);
+  const records = new Map<string, string>();
+  let session!: McpSenderSession;
+  try {
+    jest.isolateModules(() => {
+      jest.doMock("@sps/providers-kv", () => ({
+        Provider: class {
+          async get({ prefix, key }: { prefix: string; key: string }) {
+            return records.get(JSON.stringify([prefix, key])) ?? null;
+          }
+          async set({ prefix, key, value }: { prefix: string; key: string; value: string }) {
+            records.set(JSON.stringify([prefix, key]), value);
+            return "OK";
+          }
+        },
+      }));
+      const actual = jest.requireActual<
+        typeof import("../../social-module/profile/mcp/sender-session")
+      >("../../social-module/profile/mcp/sender-session");
+      session = new actual.McpSenderSession();
+    });
+  } finally {
+    jest.dontMock("@sps/providers-kv");
+  }
+  save.mockImplementation(session.save.bind(session));
+  const { signJwt } = jest.requireActual<typeof import("@sps/backend-utils")>(
+    "@sps/backend-utils",
+  );
+  const issue = () => signJwt(
+    { subjectId: "buyer", type: "access", lifetimeInSeconds: 60 },
+    "scope-test-jwt",
+  );
+  const firstAccess = await issue();
+  const secondAccess = await issue();
+  await service.execute("buyer", command, firstAccess);
+  expect(await session.read(message.id, "buyer")).toBe(firstAccess);
+  await service.execute("buyer", command, secondAccess);
+  expect(await session.read(message.id, "buyer")).toBe(firstAccess);
+  expect(savedMessages).toEqual([
+    expect.objectContaining({ id: message.id, description: command.text }),
+  ]);
+  expect(JSON.stringify(savedMessages)).not.toContain(firstAccess);
+  expect(JSON.stringify(savedMessages)).not.toContain(secondAccess);
   expect(wakeMessage.mock.calls).toEqual([[message.id]]);
   expect(activity).not.toHaveBeenCalled();
-  expect(JSON.stringify(writeMessage.mock.calls)).not.toContain("first-access");
 });
 
 it("saves a buyer message during human takeover when MCP session storage is unavailable", async () => {
-  const { service, command, message, activity, writeMessage, save } =
+  const { service, command, message, activity, savedMessages, savedPlacements, save } =
     senderMessage("human");
   save.mockClear().mockRejectedValue(new Error("Session storage unavailable"));
   await expect(
     service.execute("buyer", command, "buyer-access"),
-  ).resolves.toEqual({
+  ).resolves.toMatchObject({
     taskId: command.taskId,
+    threadId: "thread",
+    assignment: "manager",
+    messages: [{ id: message.id, kind: "customer", body: command.text }],
   });
-  expect(writeMessage).toHaveBeenCalledTimes(1);
+  expect(savedMessages).toEqual([
+    expect.objectContaining({ id: message.id, description: command.text }),
+  ]);
+  expect(savedPlacements).toEqual([
+    { threadId: "thread", messageId: message.id },
+  ]);
   expect(activity).not.toHaveBeenCalled();
   expect(save).not.toHaveBeenCalled();
 });

@@ -794,8 +794,14 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
           }),
         ).rejects.toThrow(/expired/);
 
-        const notify = jest.spyOn(subject, "notify");
-        try {
+        const ownerEmail = owner.id + "@example.test";
+        const ownerIdentity = await subject.module.identity.create({
+          data: { email: ownerEmail },
+        });
+        await subject.module.subjectsToIdentities.create({
+          data: { subjectId: owner.id, identityId: ownerIdentity.id },
+        });
+        {
           const submitted = await subject.crmModuleFormRequestCreate({
             subjectId: buyer.id,
             crmModuleFormId: form.id,
@@ -846,16 +852,36 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
               })
             ).threadId,
           ).toBeTruthy();
-          expect(notify).toHaveBeenCalledWith(
-            expect.objectContaining({
-              subjectId: owner.id,
-              data: expect.objectContaining({
-                eventKey: `crm:form-request:${submitted.submissionResult.requestId}`,
-              }),
+          expect(submitted.submissionResult.notificationStatus).toBe("queued");
+          expect(
+            await worker.modules.notification.notification.find({
+              params: {
+                filters: {
+                  and: [{ column: "reciever", method: "eq", value: ownerEmail }],
+                },
+              },
             }),
-          );
-        } finally {
-          notify.mockRestore();
+          ).toMatchObject([
+            {
+              status: "new",
+              data: {
+                crm: {
+                  form: {
+                    id: form.id,
+                    steps: [
+                      {
+                        id: formStep.id,
+                        inputs: [
+                          { id: formField.id, string: "I need help with a top-up." },
+                        ],
+                      },
+                    ],
+                  },
+                },
+                rbac: { subject: { id: buyer.id } },
+              },
+            },
+          ]);
         }
 
         const telegramProfile = await social.profile.create({

@@ -1,4 +1,7 @@
 import { Service } from "./total";
+import { Service as OrdersToProductsService } from "@sps/ecommerce/relations/orders-to-products/backend/app/api/src/lib/service/singlepage";
+import { Service as StoresToProductsService } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage";
+import type { IOfferAttribute, IOfferCatalog } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/catalog";
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
   RBAC_SECRET_KEY: "test-secret",
@@ -51,18 +54,69 @@ it("does not offer a partially priced currency when one line has no price", asyn
   expect(result.unpriced).toHaveLength(1);
 });
 
-it("passes verified renewal fulfillment context to the offer totals reader", async () => {
-  const lines = [{ id: "main", offerId: "offer", productId: "product" }];
-  const offerTotals = jest.fn().mockResolvedValue({
-    totals: [],
+it("excludes first-only delivery from the order total after verified fulfillment", async () => {
+  const currency = { id: "rub", slug: "rub" };
+  const price = (number: string): IOfferAttribute => ({
+    id: "price",
+    key: "price",
+    type: "price",
+    field: "number",
+    number,
+    text: undefined,
+    formula: null,
+    currencyIds: [currency.id],
+  });
+  const catalog = {
+    products: new Map([
+      ["product", { id: "product", kind: "physical", type: "subscription" }],
+      ["delivery", { id: "delivery", kind: "service", type: "one_off" }],
+    ]),
+    offers: new Map([
+      ["offer", { id: "offer", productId: "product", storeId: "store", variant: "default", settings: {} }],
+      ["delivery", { id: "delivery", productId: "delivery", storeId: "store", variant: "default", settings: {} }],
+    ]),
+    links: [{
+      sourceStoresToProductsId: "offer",
+      targetStoresToProductsId: "delivery",
+      variant: "delivery",
+      recurrence: "first",
+    }],
+    providers: [],
+    currencies: [currency],
+    offerAttributes: new Map([
+      ["offer", [price("100")]],
+      ["delivery", [price("25")]],
+    ]),
+    productAttributes: new Map<string, IOfferAttribute[]>([
+      ["product", [{ id: "interval", key: "interval", type: "interval", field: "string", number: null, text: "month", formula: null, currencyIds: [] }]],
+      ["delivery", [{ id: "price_formula", key: "price_formula", type: "feature", field: "formula", number: null, text: undefined, formula: "unit_price * quantity", currencyIds: [] }]],
+    ]),
+    storeAttributes: new Map(),
+  } as unknown as IOfferCatalog;
+  const offers = new StoresToProductsService(
+    {} as any,
+    { catalog: async () => catalog, addressSuggestionsOffer: async () => undefined },
+    { reservedQuantities: async () => ({}) },
+  );
+  const lines = new OrdersToProductsService({} as any, {} as any, offers);
+  lines.find = async () => [{
+    id: "main",
+    offerId: "offer",
+    productId: "product",
+    quantity: 1,
+    destination: { address: "Test address" },
+  }] as any;
+  const service = new Service({} as any, lines);
+  const order = { id: "renewal-cart" };
+
+  expect(await service.execute(order)).toEqual({
+    totals: [{ total: 125, billingModuleCurrency: currency }],
     availableCurrencyIds: ["rub"],
     unpriced: [],
   });
-  const service = new Service(
-    { find: jest.fn() } as any,
-    { find: async () => lines, offerTotals } as any,
-  );
-  const options = { fulfilledLineIds: ["main"] };
-  await service.execute({ id: "renewal-cart" }, options);
-  expect(offerTotals).toHaveBeenCalledWith(lines, undefined, options);
+  expect(await service.execute(order, { fulfilledLineIds: ["main"] })).toEqual({
+    totals: [{ total: 100, billingModuleCurrency: currency }],
+    availableCurrencyIds: ["rub"],
+    unpriced: [],
+  });
 });

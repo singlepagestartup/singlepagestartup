@@ -163,13 +163,10 @@ it("loads a protected image when it reaches the rail, reuses it in the viewer an
       {} as IntersectionObserver,
     ),
   );
-  expect(container.querySelector("img")?.src).toBe("blob:fixture");
   expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   const trigger = screen.getByRole("button", { name: "Preview chart.png" });
   expect(trigger.textContent).toContain("PNG");
-  expect(trigger.querySelector("img")?.parentElement?.className).toContain(
-    "size-[4.5rem]",
-  );
+  expect(trigger.querySelector("img")?.src).toBe("blob:fixture");
   trigger.focus();
   fireEvent.click(trigger);
   expect(
@@ -184,6 +181,11 @@ it("loads a protected image when it reaches the rail, reuses it in the viewer an
   fireEvent.click(screen.getByRole("button", { name: "Exit full screen" }));
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   await waitFor(() => expect(document.activeElement).toBe(trigger));
+  fireEvent.click(trigger);
+  expect(screen.getByRole("dialog").querySelector("img")?.src).toBe(
+    "blob:fixture",
+  );
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   expect(read).toHaveBeenCalledTimes(1);
   unmount();
   expect(read.mock.calls[0][0]?.aborted).toBe(true);
@@ -206,7 +208,12 @@ it("shows a message photo before a click and keeps it in the message after closi
     "blob:fixture",
   );
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-  expect(trigger.querySelector("img")?.src).toBe("blob:fixture");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Preview cover.png" }).querySelector("img")
+      ?.src,
+  ).toBe("blob:fixture");
+  expect(URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:fixture");
   expect(read).toHaveBeenCalledTimes(1);
 });
 

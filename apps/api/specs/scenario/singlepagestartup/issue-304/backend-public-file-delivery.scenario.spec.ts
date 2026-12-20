@@ -3,10 +3,10 @@
  *
  * Given: a running API storing uploads with the local file-storage provider.
  * When: an SVG carrying a script is uploaded through the file-storage create
- *       route and read back from its /public URL.
+ *       route and read back from its /public URL and File content route.
  * Then: GET and HEAD answer with the SVG type, X-Content-Type-Options: nosniff
- *       and Content-Security-Policy: sandbox, and the file stops being served
- *       once its record is deleted.
+ *       and Content-Security-Policy: sandbox, and the /public URL stops
+ *       serving the file once its record is deleted.
  */
 
 import { getApiUrl, getRequiredEnv } from "../issue-152/test-utils/env";
@@ -64,47 +64,27 @@ describe("public delivery of uploaded files", () => {
   /**
    * BDD Scenario
    * Given: an SVG with a script, uploaded through the create route.
-   * When: its /public URL is read with GET.
-   * Then: the file is served as SVG with nosniff and a sandbox policy, so a
-   *       browser that opens it as a document runs no script in the API origin.
+   * When: its /public URL or File content route is read with GET or HEAD.
+   * Then: both routes return SVG with nosniff and a sandbox policy, the content
+   *       route disables caching, and GET returns the original bytes while HEAD
+   *       returns an empty body.
    */
-  it("When: the uploaded SVG is read Then: it carries nosniff and a sandbox policy", async () => {
-    const response = await fetch(publicUrl);
-
-    expect(response.status).toBe(200);
-    expect(response.headers.get("content-type")).toBe("image/svg+xml");
-    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(response.headers.get("content-security-policy")).toContain(
-      "sandbox; default-src 'none'",
-    );
-    expect(await response.text()).toBe(svg);
-  });
-
-  /**
-   * BDD Scenario
-   * Given: the same uploaded SVG.
-   * When: its /public URL is read with HEAD.
-   * Then: the response carries the same type and delivery headers without a body.
-   */
-  it("When: the uploaded SVG is read with HEAD Then: it carries the same headers", async () => {
-    const response = await fetch(publicUrl, { method: "HEAD" });
-
-    expect(response.status).toBe(200);
-    expect(response.headers.get("content-type")).toBe("image/svg+xml");
-    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(response.headers.get("content-security-policy")).toContain(
-      "sandbox; default-src 'none'",
-    );
-  });
-
-  it.each(["GET", "HEAD"])(
-    "sandboxes the same SVG on %s through the File content route",
-    async (method) => {
+  it.each([
+    { method: "GET", route: "/public" },
+    { method: "HEAD", route: "/public" },
+    { method: "GET", route: "/api/file-storage/files/:id/content" },
+    { method: "HEAD", route: "/api/file-storage/files/:id/content" },
+  ])(
+    "When: the uploaded SVG is read with $method through $route Then: it carries the expected headers and body",
+    async ({ method, route }) => {
+      const isPublic = route === "/public";
       const response = await fetch(
-        `${getApiUrl()}/api/file-storage/files/${fileId}/content`,
+        isPublic
+          ? publicUrl
+          : `${getApiUrl()}/api/file-storage/files/${fileId}/content`,
         {
           method,
-          headers: operatorHeaders(),
+          headers: isPublic ? undefined : operatorHeaders(),
         },
       );
 
@@ -114,8 +94,12 @@ describe("public delivery of uploaded files", () => {
       expect(response.headers.get("content-security-policy")).toContain(
         "sandbox; default-src 'none'",
       );
-      expect(response.headers.get("cache-control")).toContain("no-store");
-      expect(await response.text()).toBe(method === "GET" ? svg : "");
+      if (!isPublic) {
+        expect(response.headers.get("cache-control")).toContain("no-store");
+      }
+      expect(Buffer.from(await response.arrayBuffer())).toEqual(
+        Buffer.from(method === "GET" ? svg : ""),
+      );
     },
   );
 

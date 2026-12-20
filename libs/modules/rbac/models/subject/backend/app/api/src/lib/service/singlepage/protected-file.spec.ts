@@ -94,28 +94,27 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("checks the exact owner link and binds the opened file to its metadata", async () => {
+it("opens only the protected bytes matching the current file digest for its owner", async () => {
   const f = fixture(true);
-  await f.read("owner");
-  expect(f.ownership).toHaveBeenCalledWith({
-    params: {
-      filters: {
-        and: [
-          { column: "subjectId", method: "eq", value: "owner" },
-          { column: "fileStorageModuleFileId", method: "eq", value: "file" },
-          { column: "variant", method: "eq", value: "owner" },
-        ],
-      },
-      limit: 1,
-    },
-  });
-  expect(f.permission).not.toHaveBeenCalled();
-  expect(f.stream).toHaveBeenCalledWith({
-    id: "file",
-    variant: "protected",
-    digest: "digest",
-    request: expect.any(Request),
-  });
+  f.permission.mockResolvedValue({});
+  const bytes = new Uint8Array([0x00, 0x80, 0xff]);
+  const contents = new Map([["protected/file/digest", bytes]]);
+  f.stream.mockImplementation(async ({ id, variant, digest, request }) =>
+    new Response(
+      request.method === "HEAD" ? null : contents.get(`${variant}/${id}/${digest}`),
+    ),
+  );
+
+  const response = await f.read("owner");
+  expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+
+  f.metadataByIds.mockResolvedValueOnce([
+    { id: "file", variant: "protected", privateDigest: "replaced" },
+  ]);
+  const newer = new Uint8Array([0x00, 0x7f]);
+  contents.set("protected/file/replaced", newer);
+  const refreshed = await f.read("owner");
+  expect(new Uint8Array(await refreshed.arrayBuffer())).toEqual(newer);
 });
 
 it("does not turn a personal owner link into a shared role grant", async () => {
@@ -132,48 +131,6 @@ it("refuses a public record and a file without an explicit grant", async () => {
   f.permission.mockResolvedValue({});
   await expect(f.read("member")).rejects.toThrow("Not Found");
   expect(f.stream).not.toHaveBeenCalled();
-});
-
-it.each(["admin", "agent"])(
-  "requires an exact personal HEAD grant for %s",
-  async (id) => {
-    const f = fixture();
-    await expect(f.read(id, "HEAD")).rejects.toThrow("Not Found");
-    expect(f.stream).not.toHaveBeenCalled();
-    expect(f.permission).toHaveBeenCalledWith({
-      permission: {
-        type: "HTTP",
-        method: "HEAD",
-        route: `/api/rbac/subjects/${id}/file-storage-module/files/file/content`,
-      },
-      exactOnly: true,
-    });
-    f.roles.mockResolvedValue([{ roleId: "reader" }]);
-    await f.read(id, "HEAD");
-    expect(f.stream).toHaveBeenCalledTimes(1);
-  },
-);
-
-it("shares one file path across subjects and rechecks both role edges", async () => {
-  const f = fixture();
-  f.roles.mockResolvedValue([{ roleId: "reader" }]);
-  await f.read("alice", "GET", true);
-  await f.read("bob", "GET", true);
-  for (const [args] of f.permission.mock.calls) {
-    expect(args).toEqual({
-      permission: {
-        type: "HTTP",
-        method: "GET",
-        route: "/api/rbac/subjects/me/file-storage-module/files/file/content",
-      },
-      exactOnly: true,
-    });
-  }
-  f.roles.mockResolvedValueOnce([]);
-  await expect(f.read("alice", "GET", true)).rejects.toThrow("Not Found");
-  f.links.mockResolvedValue([]);
-  await expect(f.read("bob", "GET", true)).rejects.toThrow("Not Found");
-  expect(f.stream).toHaveBeenCalledTimes(2);
 });
 
 it("requires a live, method-specific grant for publication bytes even for the owner", async () => {

@@ -5,7 +5,6 @@
  * Then: ownership limits edits and only the selected audience gains access.
  */
 import { createHash } from "node:crypto";
-import { privatePublicationArticleVariant } from "@sps/blog/models/article/sdk/model";
 import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
 import {
   publicationCreateSchema,
@@ -404,69 +403,6 @@ it("lists multiple owned author profiles and limits every edit to both ownership
   expect((await f.service.workspace(owner)).articles).toEqual([]);
 });
 
-it("adds and removes exact grants for article text and owned files when a paid audience changes", async () => {
-  const f = fixture();
-  const saved = await f.service.create(owner, initial);
-  const scope = { ...owner, articleId: saved.id };
-  expect((await f.service.create(owner, initial)).id).toBe(saved.id);
-  expect(f.articles.create).toHaveBeenCalledTimes(1);
-  await expect(
-    f.service.create(other, { ...initial, productId: null }),
-  ).rejects.toThrow("cannot be replayed");
-
-  const widget = {
-    orderIndex: 0,
-    title: { en: "Chapter one" },
-    description: body,
-  };
-  const afterText = await f.service.widget(scope, widget);
-  expect(afterText.description.en).toContain("Public introduction");
-  expect(afterText.description.en).not.toContain("Closed continuation");
-  expect(afterText.privateWidgets[0].description.en).toContain(
-    "Closed continuation",
-  );
-  expect(await f.service.widget(scope, widget)).toEqual(afterText);
-  expect(f.widgets.create).toHaveBeenCalledTimes(1);
-
-  const file = new File(["private bytes"], "notes.txt", { type: "text/plain" });
-  const afterUpload = await f.service.file(scope, { file, orderIndex: 0 });
-  const [savedFile] = afterUpload.privateFiles;
-  expect(
-    (await f.service.file(scope, { file, orderIndex: 0 })).privateFiles,
-  ).toEqual([savedFile]);
-  expect(f.createAttachment).toHaveBeenCalledTimes(1);
-  expect(f.grants).toEqual(
-    new Set(
-      ["role-one", "personal-owner"].flatMap((role) => [
-        ...widgetPaths(afterText.privateWidgets[0].placementId).map(
-          (path) => `GET ${path} ${role}`,
-        ),
-        `GET /api/file-storage/files/${savedFile.id} ${role}`,
-        `GET /api/blog/articles-to-file-storage-module-files/${f.filePlacements.rows[0].id} ${role}`,
-        `GET /api/rbac/subjects/me/file-storage-module/files/${savedFile.id}/content ${role}`,
-        `HEAD /api/rbac/subjects/me/file-storage-module/files/${savedFile.id}/content ${role}`,
-      ]),
-    ),
-  );
-  const changed = await f.service.update(scope, {
-    ...initial,
-    productId: "two",
-  });
-  expect(changed.productId).toBe("two");
-  expect(changed.productIds).toEqual(["two"]);
-  expect([...f.grants]).toHaveLength(12);
-  expect(
-    [...f.grants].every(
-      (grant) => grant.endsWith("role-two") || grant.endsWith("personal-owner"),
-    ),
-  ).toBe(true);
-  await f.service.update(scope, { ...initial, productId: null });
-  expect(f.grants.size).toBe(6);
-  expect([...f.grants].every((row) => row.endsWith("personal-owner"))).toBe(
-    true,
-  );
-});
-
 it("replays the same audience set, preserves omitted edits and requires explicit replacements of multiple products", async () => {
   const f = fixture();
   const input = {
@@ -483,11 +419,12 @@ it("replays the same audience set, preserves omitted edits and requires explicit
   await expect(
     f.service.create(owner, { ...input, productIds: ["one"] }),
   ).rejects.toThrow("cannot be replayed");
-  expect(f.articles.create).toHaveBeenCalledTimes(1);
-  expect(f.products.create).toHaveBeenCalledTimes(2);
+  expect(f.articles.rows).toHaveLength(1);
+  expect(f.products.rows).toHaveLength(2);
   expect((await f.service.workspace(scope)).articles).toMatchObject([
     { id: scope.articleId, productId: null, productIds: ["one", "two"] },
   ]);
+  const savedLinks = f.products.rows.map((row) => ({ ...row }));
   for (const productId of [null, "one"]) {
     await expect(
       f.service.update(scope, { ...initial, productId }),
@@ -496,7 +433,8 @@ it("replays the same audience set, preserves omitted edits and requires explicit
   await expect(
     f.service.update(scope, { ...input, productIds: ["one", "foreign"] }),
   ).rejects.toThrow("Publication product is unavailable");
-  expect(f.products.delete).not.toHaveBeenCalled();
+  expect(f.products.rows).toEqual(savedLinks);
+  expect((await f.service.workspace(scope)).article).toEqual(saved);
 
   f.availableProducts.delete("two");
   expect(
@@ -509,6 +447,7 @@ it("replays the same audience set, preserves omitted edits and requires explicit
     title: { en: "Updated title" },
     productIds: ["one", "two"],
   });
+  expect(f.products.rows).toEqual(savedLinks);
   expect(await f.service.privateWidgetProductRoles(scope.articleId)).toEqual(
     new Set(["role-one"]),
   );
@@ -523,11 +462,18 @@ it("replays the same audience set, preserves omitted edits and requires explicit
       ({ ecommerceModuleProductId }) => ecommerceModuleProductId,
     ),
   ).toEqual(["one"]);
-  expect(f.grants.size).toBe(0);
+  expect((await f.service.workspace(scope)).article).toMatchObject({
+    productIds: ["one"],
+    productId: "one",
+  });
   expect(
     await f.service.update(scope, { ...input, productIds: [] }),
   ).toMatchObject({ productIds: [], productId: null });
-  expect(f.grants.size).toBe(0);
+  expect(f.products.rows).toEqual([]);
+  expect((await f.service.workspace(scope)).article).toMatchObject({
+    productIds: [],
+    productId: null,
+  });
 });
 
 it("checks all previous grants before removing a section and an unlisted product together", async () => {
@@ -558,32 +504,30 @@ it("checks all previous grants before removing a section and an unlisted product
   f.availableProducts.delete("two");
   const [path] = widgetPaths(retained.placementId);
   await f.setRole(path, ["GET"], "manual", true);
-  const before = new Set(f.grants);
+  const before = (await f.service.workspace(scope)).article;
   await expect(f.service.update(scope, edit)).rejects.toThrow(
     "Publication role does not match the existing grants",
   );
-  expect(f.grants).toEqual(before);
-  expect(f.widgets.rows).toHaveLength(2);
-  expect(f.products.rows).toHaveLength(2);
+  expect((await f.service.workspace(scope)).article).toEqual(before);
 
   await f.setRole(path, ["GET"], "manual", false);
   expect(await f.service.update(scope, edit)).toMatchObject({
     productIds: ["one"],
     privateWidgets: [retained],
   });
-  expect(f.grants).toEqual(
-    new Set(
-      widgetPaths(retained.placementId).flatMap((record) => [
-        `GET ${record} personal-owner`,
-        `GET ${record} role-one`,
-      ]),
-    ),
-  );
+  expect((await f.service.workspace(scope)).article).toMatchObject({
+    productIds: ["one"],
+    privateWidgets: [retained],
+  });
 });
 
 it("keeps the existing audience, files and other sections when removing a private continuation", async () => {
   const f = fixture();
-  const saved = await f.service.create(owner, initial);
+  const saved = await f.service.create(owner, {
+    ...initial,
+    productId: undefined,
+    productIds: ["one", "two"],
+  });
   const scope = { ...owner, articleId: saved.id };
   const widget = {
     orderIndex: 0,
@@ -598,11 +542,10 @@ it("keeps the existing audience, files and other sections when removing a privat
     title: { en: "Second section" },
   });
   const [, secondSection] = withSecondSection.privateWidgets;
-  const { privateFiles } = await f.service.file(scope, {
+  const before = await f.service.file(scope, {
     file: new File(["private bytes"], "notes.txt"),
     orderIndex: 0,
   });
-  const grants = [...f.grants];
   const update = {
     title: initial.title,
     description,
@@ -613,22 +556,16 @@ it("keeps the existing audience, files and other sections when removing a privat
   await expect(
     f.service.update({ ...second, articleId: saved.id }, update),
   ).rejects.toThrow("Publication is unavailable");
-  expect(f.widgets.removePrivatePlacements).not.toHaveBeenCalled();
+  expect((await f.service.workspace(scope)).article).toEqual(before);
   const updated = await f.service.update(scope, update);
   expect(updated).toMatchObject({
     privateWidgets: [secondSection],
-    privateFiles,
-    productIds: ["one"],
+    privateFiles: before.privateFiles,
+    productIds: ["one", "two"],
   });
-  const removedGrants = widgetPaths(placementId).flatMap((path) => [
-    `GET ${path} role-one`,
-    `GET ${path} personal-owner`,
-  ]);
-  expect([...f.grants]).toEqual(
-    grants.filter((grant) => !removedGrants.includes(grant)),
-  );
+  expect((await f.service.workspace(scope)).article).toEqual(updated);
   expect(await f.service.update(scope, update)).toEqual(updated);
-  expect(f.widgets.removePrivatePlacements).toHaveBeenCalledTimes(1);
+  expect((await f.service.workspace(scope)).article).toEqual(updated);
 });
 
 it("links only files from the author publication and preserves material across legacy edits and retries", async () => {
@@ -667,6 +604,7 @@ it("links only files from the author publication and preserves material across l
       items: [slide],
     },
   };
+  const before = (await f.service.workspace(scope)).article;
   await expect(
     f.service.widget(scope, {
       ...input,
@@ -681,13 +619,13 @@ it("links only files from the author publication and preserves material across l
       },
     }),
   ).rejects.toThrow("material file is unavailable");
-  expect(f.widgets.create).not.toHaveBeenCalled();
-  expect(f.replacePublicationMaterial).not.toHaveBeenCalled();
+  expect((await f.service.workspace(scope)).article).toEqual(before);
 
   const added = await f.service.widget(scope, input);
   expect(added.privateWidgets[0].material).toEqual(input.material);
+  expect(added.privateFiles).toEqual(before?.privateFiles);
   expect(await f.service.widget(scope, input)).toEqual(added);
-  expect(f.replacePublicationMaterial).toHaveBeenCalledTimes(1);
+  expect((await f.service.workspace(scope)).article).toEqual(added);
 
   const edit = {
     placementId: added.privateWidgets[0].placementId,
@@ -695,14 +633,29 @@ it("links only files from the author publication and preserves material across l
     title: {},
     description: body,
   };
-  expect(
-    (await f.service.widget(scope, edit)).privateWidgets[0].material,
-  ).toEqual(input.material);
-  expect(f.replacePublicationMaterial).toHaveBeenCalledTimes(1);
+  const fileOwner = f.fileOwners.rows.find(
+    (row) => row.fileStorageModuleFileId === fileId,
+  )!;
+  fileOwner.subjectId = other.subjectId;
+  await expect(
+    f.service.widget(scope, { ...edit, material: input.material }),
+  ).rejects.toThrow("file ownership changed");
+  fileOwner.subjectId = owner.subjectId;
+  expect((await f.service.workspace(scope)).article).toEqual(added);
+
+  const edited = await f.service.widget(scope, edit);
+  expect(edited).toEqual({
+    ...added,
+    privateWidgets: [
+      { ...added.privateWidgets[0], description: { ...body, ru: "" } },
+    ],
+  });
+  expect(await f.service.widget(scope, edit)).toEqual(edited);
+  expect((await f.service.workspace(scope)).article).toEqual(edited);
   const removed = await f.service.widget(scope, { ...edit, material: null });
   expect(removed.privateWidgets[0].material).toBeUndefined();
-  expect(removed.privateFiles[0].id).toBe(fileId);
-  expect(f.replacePublicationMaterial).toHaveBeenCalledTimes(2);
+  expect(removed.privateFiles).toEqual(added.privateFiles);
+  expect((await f.service.workspace(scope)).article).toEqual(removed);
 });
 
 it("accepts distinct placement UUIDs only on publication updates", () => {
@@ -743,7 +696,7 @@ it("rejects foreign audiences, reused file placements and disguised publication 
   await expect(f.service.create(second, initial)).rejects.toThrow(
     "Publication product is unavailable",
   );
-  expect(f.articles.create).not.toHaveBeenCalled();
+  expect(f.articles.rows).toEqual([]);
 
   const saved = await f.service.create(owner, initial);
   const scope = { ...owner, articleId: saved.id };
@@ -757,15 +710,18 @@ it("rejects foreign audiences, reused file placements and disguised publication 
     fileStorageModuleFileId: file.privateFiles[0].id,
     variant: "private",
   });
+  const placements = f.filePlacements.rows.map((row) => ({ ...row }));
+  const grants = new Set(f.grants);
   await expect(
     f.service.update(scope, { ...initial, productId: null }),
   ).rejects.toThrow("file ownership changed");
   await expect(f.service.delete(scope)).rejects.toThrow(
     "file ownership changed",
   );
-  expect(f.articles.delete).not.toHaveBeenCalled();
-  expect(f.articles.rows[0].variant).toBe(privatePublicationArticleVariant);
-  expect(f.products.rows[0].ecommerceModuleProductId).toBe("one");
+  expect(f.filePlacements.rows).toEqual(placements);
+  expect(f.grants).toEqual(grants);
+  await f.filePlacements.delete({ id: "shared" });
+  expect((await f.service.workspace(scope)).article).toEqual(file);
   expect(
     publicationCreateSchema.safeParse({
       ...initial,

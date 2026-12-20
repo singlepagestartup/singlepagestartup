@@ -10,10 +10,15 @@
  * Then: users see safe tool progress and raw execution data is never shown.
  */
 
-import { act } from "react";
+import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import type { IChatAction } from "@sps/social/models/action/sdk/model";
 import { AiExecutionActionRow } from "./AiExecutionActionRow";
-import { areActionRowPropsEqual } from "./action-row-memo";
+import { MessageTimeline } from "./MessageTimeline";
+
+jest.mock("@sps/social/models/action/frontend/component", () => ({}));
+jest.mock("@sps/social/models/profile/frontend/component", () => ({}));
+jest.mock("@sps/rbac/models/subject/sdk/client", () => ({}));
 
 const startedAt = "2026-07-13T12:00:00.000Z";
 
@@ -286,31 +291,35 @@ describe("Given: an ai-execution action in the message timeline", () => {
     expect(container.textContent).not.toContain("Bearer");
   });
 
-  /**
-   * BDD Scenario
-   * Given: WebSocket invalidation returns fresh action objects.
-   * When: memo equality evaluates an unchanged sibling and the updated row.
-   * Then: only a changed id, language, or updatedAt crosses the row boundary.
-   */
-  it("When: action data refetches Then: updatedAt scopes row rerenders", () => {
-    const original = createAction();
-    const unchanged = createAction();
-    const updated = createAction({
-      status: "completed",
-      updatedAt: "2026-07-13T12:00:03.000Z",
-    });
+  it("shows completion in the open chat when a running tool finishes", async () => {
+    const messagesContentRef = createRef<HTMLDivElement>();
+    const renderTimeline = (action: IChatAction) =>
+      act(async () =>
+        root.render(
+          <MessageTimeline
+            language="en"
+            subjectId="subject-1"
+            threadId="thread-1"
+            messagesContentRef={messagesContentRef}
+            deletingMessageId={null}
+            items={[{ type: "action", data: action }]}
+          />,
+        ),
+      );
 
-    expect(
-      areActionRowPropsEqual(
-        { action: original, language: "ru" },
-        { action: unchanged, language: "ru" },
-      ),
-    ).toBe(true);
-    expect(
-      areActionRowPropsEqual(
-        { action: original, language: "ru" },
-        { action: updated, language: "ru" },
-      ),
-    ).toBe(false);
+    await renderTimeline(createAction());
+    const progress = "Using SinglePageStartup MCP: Count model records";
+    expect(container.textContent).toContain(progress);
+
+    await renderTimeline(
+      createAction({
+        status: "completed",
+        updatedAt: "2026-07-13T12:00:03.000Z",
+      }),
+    );
+    expect(container.textContent).not.toContain(progress);
+    expect(container.textContent).toContain("Finished tool work · 1");
+    expect(container.textContent).toContain("Call completed");
+    expect(container.textContent).not.toContain("must-not-render");
   });
 });

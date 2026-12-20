@@ -253,31 +253,58 @@ describe("Given: the payment-intent provider handler", () => {
         email: "original@example.test",
         ecommerceModule: { orders: [{ id: "private-order" }] },
       },
-      checkoutDispatchStartedAt: null,
+      checkoutDispatchStartedAt: null as Date | null,
     };
-    service.findById.mockResolvedValue(durable);
-    const claimed = { ...durable, checkoutDispatchState: "dispatching" };
-    service.claimCheckoutDispatch.mockResolvedValue(claimed);
-    service.stripe.mockResolvedValue(durable);
+    let saved = durable;
+    const paymentIntentService = new PaymentIntent({
+      withPaymentIntentLock: async (_id: string, run: () => Promise<unknown>) =>
+        run(),
+      consumeFirstByField: async (
+        _field: string,
+        id: string,
+        data: Partial<typeof durable>,
+      ) => {
+        if (id !== saved.id) return null;
+        saved = { ...saved, ...data };
+        return saved;
+      },
+    } as any);
+    service.findById.mockImplementation(async () => saved);
+    service.claimCheckoutDispatch.mockImplementation(
+      paymentIntentService.claimCheckoutDispatch.bind(paymentIntentService),
+    );
+    service.markCheckoutExposed.mockImplementation(
+      paymentIntentService.markCheckoutExposed.bind(paymentIntentService),
+    );
+    service.module.currency.findById.mockImplementation(async ({ id }) =>
+      id === durable.checkoutCurrencyId ? { id, slug: "eur" } : null,
+    );
+    service.module.paymentIntentsToInvoices.find.mockResolvedValue([]);
+    service.stripe.mockImplementation(async ({ entity }) => entity);
+
     const response = await createPayment({ service, provider: "stripe" });
     expect(response.status).toBe(201);
-    expect(service.module.currency.findById).toHaveBeenCalledWith({
-      id: "original-currency",
-    });
+    await expect(response.json()).resolves.toEqual({ data: paymentIntent });
     expect(service.stripe).toHaveBeenCalledWith(
       expect.objectContaining({
         email: "original@example.test",
-        entity: claimed,
+        currency: "eur",
+        entity: {
+          ...durable,
+          checkoutDispatchState: "dispatching",
+          checkoutDispatchStartedAt: expect.any(Date),
+        },
       }),
     );
-    expect(service.claimCheckoutDispatch).toHaveBeenCalledWith({
-      id: paymentIntent.id,
-      provider: "stripe",
+    expect(saved).toEqual({
+      ...durable,
+      checkoutDispatchState: "exposed",
+      checkoutDispatchStartedAt: expect.any(Date),
     });
-    expect(service.markCheckoutExposed).toHaveBeenCalledWith({
-      id: paymentIntent.id,
-    });
-    await expect(response.json()).resolves.toEqual({ data: paymentIntent });
+
+    const retry = await createPayment({ service, provider: "stripe" });
+    expect(retry.status).toBe(409);
+    expect(service.stripe).toHaveBeenCalledTimes(1);
   });
 
   const fetchMock = jest.fn();

@@ -66,7 +66,7 @@ it("rolls back private and employee sources, links, chat messages and chunks whe
       const notes = new PersonalSources(subject);
       const staff = new ProfileSources(subject);
       const training = new Training(subject);
-      const request = {
+      const englishRequest = {
         actorId: owner.id,
         actorProfileId: scope.actorProfileId,
         chat,
@@ -77,6 +77,23 @@ it("rolls back private and employee sources, links, chat messages and chunks whe
           new File(["example"], "terms.txt", { type: "text/plain" }),
         ],
       };
+      const trainingCases = [
+        {
+          request: englishRequest,
+          content: "the agreed delivery time.",
+          confirmation: "The note was saved and is searchable.",
+        },
+        {
+          request: {
+            ...englishRequest,
+            text: "Запомни доставка три дня.",
+            sourceSystemId: randomUUID(),
+            attachments: [],
+          },
+          content: "доставка три дня.",
+          confirmation: "Заметка сохранена и доступна для поиска.",
+        },
+      ];
       const first = {
         title: "Original title",
         content: "Original indexed content.",
@@ -159,10 +176,12 @@ it("rolls back private and employee sources, links, chat messages and chunks whe
         await expect(
           staff.knowledge.updateSource(staffEdit),
         ).rejects.toMatchObject({ status: 503 });
-        await expect(training.send(request)).rejects.toMatchObject({
-          status: 503,
-        });
-        expect(await counts()).toEqual(before);
+        for (const { request } of trainingCases) {
+          await expect(training.send(request)).rejects.toMatchObject({
+            status: 503,
+          });
+          expect(await counts()).toEqual(before);
+        }
         expect(
           await knowledge.source.findById({ id: privateSource.id }),
         ).toMatchObject({
@@ -200,17 +219,104 @@ it("rolls back private and employee sources, links, chat messages and chunks whe
       );
       const learned = await staff.create(owner.id, staffNote);
       const updatedStaff = await staff.knowledge.updateSource(staffEdit);
-      const retry = jest
-        .spyOn(globalThis, "fetch")
-        .mockImplementationOnce(async (url, init) =>
-          embeddingResponse(url, init, {
-            secret: employeeKey,
-            model: "text-embedding-3-large",
-          }),
+      const threadPlacements = () =>
+        social.threadsToMessages.find({
+          params: {
+            filters: {
+              and: [{ column: "threadId", method: "eq", value: scope.threadId }],
+            },
+          },
+        });
+      for (const { request, content, confirmation } of trainingCases) {
+        const previousPlacements = await threadPlacements();
+        const sourceCount = await knowledge.source.count();
+        const messageCount = await social.message.count();
+        const retry = jest
+          .spyOn(globalThis, "fetch")
+          .mockImplementationOnce(async (url, init) =>
+            embeddingResponse(url, init, {
+              secret: employeeKey,
+              model: "text-embedding-3-large",
+            }),
+          );
+        const message = await training
+          .send(request)
+          .finally(() => retry.mockRestore());
+        const indexedCounts = await counts();
+        const replay = jest
+          .spyOn(globalThis, "fetch")
+          .mockRejectedValue(new Error("Embeddings unavailable during replay"));
+        await expect(
+          training.send(request).finally(() => replay.mockRestore()),
+        ).resolves.toEqual(message);
+        expect(await counts()).toEqual(indexedCounts);
+        expect(await knowledge.source.count()).toBe(sourceCount + 1);
+        expect(await social.message.count()).toBe(messageCount + 2);
+
+        const placements = await threadPlacements();
+        const messages = await Promise.all(
+          placements
+            .filter(
+              ({ id }) =>
+                !previousPlacements.some((previous) => previous.id === id),
+            )
+            .map(({ messageId }) => social.message.findById({ id: messageId })),
         );
-      const message = await training
-        .send(request)
-        .finally(() => retry.mockRestore());
+        expect(messages).toHaveLength(2);
+        expect(messages).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              id: message.id,
+              description: request.text,
+            }),
+            expect.objectContaining({ description: confirmation }),
+          ]),
+        );
+
+        const origins = await social.messagesToKnowledgeModuleSources.find({
+          params: {
+            filters: {
+              and: [{ column: "messageId", method: "eq", value: message.id }],
+            },
+          },
+        });
+        expect(origins).toHaveLength(1);
+        expect(origins[0].kind).toBe("origin");
+        const sourceId = origins[0].knowledgeModuleSourceId;
+        expect(
+          await social.profilesToKnowledgeModuleSources.find({
+            params: {
+              filters: {
+                and: [
+                  {
+                    column: "knowledgeModuleSourceId",
+                    method: "eq",
+                    value: sourceId,
+                  },
+                ],
+              },
+            },
+          }),
+        ).toEqual([
+          expect.objectContaining({
+            profileId: scope.profileId,
+            variant: "default",
+          }),
+        ]);
+        const source = await knowledge.source.findById({
+          id: sourceId,
+        });
+        expect(source).toMatchObject({
+          title: content,
+          content,
+          variant: "default",
+          indexedContentHash: expect.any(String),
+        });
+        expect(source?.indexedContentHash).toBe(source?.contentHash);
+        expect(
+          await knowledge.source.module.sourcesToChunks.forSources([sourceId]),
+        ).not.toHaveLength(0);
+      }
       for (const { source } of [saved, edited, learned, updatedStaff]) {
         expect(source.indexedContentHash).toBe(source.contentHash);
       }
@@ -222,7 +328,6 @@ it("rolls back private and employee sources, links, chat messages and chunks whe
       expect((await staff.create(owner.id, staffNote)).source.id).toBe(
         learned.source.id,
       );
-      expect((await training.send(request)).id).toBe(message.id);
       expect(await counts()).toEqual(after);
       throw rollback;
     }),

@@ -191,6 +191,13 @@ it("counts the directory and overview records visible in each granted store", as
       ).resolves.toMatchObject({ total: 0, items: [] });
 
       const employeeQuery = { storeId: store.id, offset: 0, limit: 1 };
+      await expect(
+        subject.crmWorkspace.employeeList(manager.id, {
+          ...employeeQuery,
+          storeId: empty.id,
+          search: "Irina",
+        }),
+      ).rejects.toThrow("Permission error");
       const staffPage = await subject.crmWorkspace.employeeList(
         owner.id,
         employeeQuery,
@@ -406,7 +413,7 @@ it("counts the directory and overview records visible in each granted store", as
             status: index === 102 ? "new" : "paid",
           })),
         )
-        .returning({ id: Order.id });
+        .returning({ id: Order.id, status: Order.status, createdAt: Order.createdAt });
       await tx.insert(StoreOrder).values(
         orders.map(({ id }, index) => ({
           storeId: index === 101 ? empty.id : store.id,
@@ -531,6 +538,9 @@ it("counts the directory and overview records visible in each granted store", as
         limit: 1,
         search: orderPrefix.toUpperCase(),
       };
+      await expect(
+        subject.crmWorkspace.orders(wrongKind.id, { ...orderSearch, offset: 0 }),
+      ).rejects.toThrow("Permission error");
       const firstOrder = await subject.crmWorkspace.orders(manager.id, {
         ...orderSearch,
         offset: 0,
@@ -540,6 +550,13 @@ it("counts the directory and overview records visible in each granted store", as
         offset: 1,
       });
       expect(firstOrder).toMatchObject({ total: 2, nextOffset: 1 });
+      for (const row of [...firstOrder.items, ...secondOrder.items]) {
+        const original = orders.find((order) => order.id === row.id);
+        expect(row).toMatchObject({
+          status: original!.status,
+          createdAt: original!.createdAt.toISOString(),
+        });
+      }
       expect(secondOrder).toMatchObject({ total: 2, nextOffset: undefined });
       expect(
         [...firstOrder.items, ...secondOrder.items].map(({ id }) => id).sort(),

@@ -53,53 +53,120 @@ function fixture() {
 
 it("keeps fulfillment notification pending after a receipt failure and delivers it when rendering recovers", async () => {
   const { receipt, notification, queue, issue, effects, order } = fixture();
-  const deliverNotification = jest.fn();
-  queue.reserve.mockResolvedValue([notification, receipt]);
+  const delivered: { orderId: string; status: string; receiptReady: boolean }[] = [];
+  const deliverNotification = async ({ orderId, status }: { orderId: string; status: string }) => {
+    delivered.push({ orderId, status, receiptReady: issuedReceipts.some((receipt) => receipt.id === orderId) });
+  };
+  const historyKey = `receipt:${randomUUID()}`;
+  const historyFinishedAt = new Date(0);
+  const finishedAtByKey = new Map<string, Date | null>([
+    [receipt.key, null],
+    [notification.key, null],
+    [historyKey, historyFinishedAt],
+  ]);
+  // The next drain represents a retry after the previous leases expire.
+  queue.reserve.mockImplementation(async () =>
+    [notification, receipt].filter(({ key }) => finishedAtByKey.get(key) === null),
+  );
+  queue.states.mockImplementation(async (_channelId: string, keys: string[]) =>
+    keys
+      .filter((key) => finishedAtByKey.has(key))
+      .map((key) => ({ finishedAt: finishedAtByKey.get(key) })),
+  );
+  queue.acknowledge.mockImplementation(async ({ key }: typeof receipt) => {
+    finishedAtByKey.set(key, new Date());
+    return true;
+  });
+  queue.removeCompleted.mockImplementation(async () =>
+    finishedAtByKey.delete(historyKey) ? 1 : 0,
+  );
+  const issuedReceipts: (typeof order)[] = [];
+  issue.mockImplementation(async (issuedOrder: typeof order) => {
+    issuedReceipts.push(issuedOrder);
+  });
   issue.mockRejectedValueOnce(new Error("Renderer unavailable"));
 
   await effects.drain({ orderIds: [order.id], deliverNotification });
-  expect(deliverNotification).not.toHaveBeenCalled();
-  expect(queue.acknowledge).not.toHaveBeenCalled();
+  expect(issuedReceipts).toEqual([]);
+  expect(delivered).toEqual([]);
+  expect(finishedAtByKey.get(receipt.key)).toBeNull();
+  expect(finishedAtByKey.get(notification.key)).toBeNull();
 
-  queue.states.mockResolvedValue([{ finishedAt: new Date() }]);
   await effects.drain({ orderIds: [order.id], deliverNotification });
-  expect(issue).toHaveBeenLastCalledWith(order);
-  expect(deliverNotification).toHaveBeenCalledWith(
-    expect.objectContaining({ orderId: order.id, status: "delivering" }),
-  );
-  expect(queue.acknowledge.mock.calls).toEqual([[receipt], [notification]]);
-  expect(queue.removeCompleted).not.toHaveBeenCalled();
+  expect(issuedReceipts).toEqual([order]);
+  expect(delivered).toEqual([{ orderId: order.id, status: "delivering", receiptReady: true }]);
+  expect(finishedAtByKey.get(receipt.key)).toBeInstanceOf(Date);
+  expect(finishedAtByKey.get(notification.key)).toBeInstanceOf(Date);
+  expect(finishedAtByKey.get(historyKey)).toEqual(historyFinishedAt);
 });
 
 it("releases a failed HTTP receipt attempt so the next payment check can finish it", async () => {
   const { receipt, queue, issue, effects, order } = fixture();
-  const failure = new Error("Renderer unavailable");
-  queue.reserve.mockResolvedValue([receipt]);
-  issue.mockRejectedValueOnce(failure);
+  let state: "pending" | "leased" | "completed" = "pending";
+  const ownsLease = (job: typeof receipt) =>
+    state === "leased" &&
+    job.channelId === receipt.channelId &&
+    job.key === receipt.key &&
+    job.receipt === receipt.receipt;
+  queue.reserve.mockImplementation(async () => {
+    if (state !== "pending") {
+      return [];
+    }
+    state = "leased";
+    return [receipt];
+  });
+  queue.release.mockImplementation(async (job: typeof receipt) => {
+    if (!ownsLease(job)) {
+      return false;
+    }
+    state = "pending";
+    return true;
+  });
+  queue.acknowledge.mockImplementation(async (job: typeof receipt) => {
+    if (!ownsLease(job)) {
+      return false;
+    }
+    state = "completed";
+    return true;
+  });
+  const issuedReceipts: (typeof order)[] = [];
+  issue.mockImplementation(async (issuedOrder: typeof order) => {
+    issuedReceipts.push(issuedOrder);
+  });
+  issue.mockRejectedValueOnce(new Error("Renderer unavailable"));
 
   await expect(effects.recoverReceipt(order.id)).resolves.toBeUndefined();
-  expect(queue.release).toHaveBeenCalledWith(receipt);
-  expect(queue.acknowledge).not.toHaveBeenCalled();
+  expect(state).toBe("pending");
+  expect(issuedReceipts).toEqual([]);
 
   await effects.recoverReceipt(order.id);
-  expect(queue.acknowledge).toHaveBeenCalledTimes(1);
-  expect(queue.acknowledge).toHaveBeenCalledWith(receipt);
+  expect(state).toBe("completed");
+  expect(issuedReceipts).toEqual([order]);
 });
 
 it("prevents a worker that lost the order lease from queuing another recipient", async () => {
   const { notification, queue, effects, order } = fixture();
-  const enqueue = jest.fn().mockResolvedValue(undefined);
+  const queuedRecipients: string[] = [];
+  let finishedAt: Date | null = null;
   queue.reserve.mockResolvedValue([notification]);
   queue.states.mockResolvedValue([]);
-  queue.checkpoint.mockResolvedValueOnce(false);
+  queue.checkpoint.mockResolvedValueOnce(true).mockResolvedValue(false);
+  queue.acknowledge.mockImplementation(async () => {
+    finishedAt = new Date();
+    return true;
+  });
 
   await effects.drain({
     orderIds: [order.id],
     deliverNotification: async ({ enqueueOnce }) => {
-      await enqueueOnce("buyer", enqueue);
+      await enqueueOnce("seller", async () => {
+        queuedRecipients.push("seller");
+      });
+      await enqueueOnce("buyer", async () => {
+        queuedRecipients.push("buyer");
+      });
     },
   });
-  expect(queue.checkpoint).toHaveBeenCalledTimes(1);
-  expect(enqueue).not.toHaveBeenCalled();
-  expect(queue.acknowledge).not.toHaveBeenCalled();
+  expect(queuedRecipients).toEqual(["seller"]);
+  expect(finishedAt).toBeNull();
 });

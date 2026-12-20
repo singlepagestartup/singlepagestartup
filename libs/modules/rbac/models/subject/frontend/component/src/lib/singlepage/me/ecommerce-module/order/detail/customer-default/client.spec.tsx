@@ -6,7 +6,7 @@
  * Then: wallet checkout points to the exact renewal cart.
  */
 import "@testing-library/jest-dom";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Component } from "./client";
 import { variant } from "./interface";
@@ -15,6 +15,45 @@ const mockOrderList = jest.fn();
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
     ecommerceModuleOrderList: (...args: unknown[]) => mockOrderList(...args),
+    walletRead: (request: unknown) => ({
+      data: expect
+        .objectContaining({
+          id: "buyer",
+          data: expect.objectContaining({
+            operation: "checkoutOptions",
+            orderId: "next-period",
+            currencyId: "USD",
+          }),
+        })
+        .asymmetricMatch(request)
+        ? {
+            storeId: "store",
+            storeTitle: "Merchant",
+            currencyId: "USD",
+            amount: "125",
+            wallets: [
+              {
+                walletId: "wallet",
+                totalDebit: "125",
+                netCredit: "125",
+                fees: [],
+              },
+            ],
+          }
+        : undefined,
+    }),
+    walletAccounts: () => ({
+      data: {
+        wallets: [
+          {
+            id: "wallet",
+            title: "Everyday",
+            balances: [{ currencyId: "USD", available: "200" }],
+          },
+        ],
+        currencies: [{ id: "USD", code: "USD" }],
+      },
+    }),
   },
 }));
 jest.mock("client-only", () => ({}));
@@ -39,44 +78,40 @@ jest.mock("./Component", () => ({
     walletRenewalCheckout: ReactNode;
   }) => walletRenewalCheckout,
 }));
-jest.mock(
-  "../../../../../ecommerce-module/order/checkout-default/WalletCheckout",
-  () => ({
-    WalletCheckout: ({
-      orderId,
-      currencyId,
-    }: {
-      orderId: string;
-      currencyId: string;
-    }) => (
-      <p>
-        {orderId} {currencyId}
-      </p>
-    ),
-  }),
-);
+jest.mock("@sps/ui-adapter", () => ({ Select: () => null }));
 
 it("offers wallet checkout for the exact renewal cart when new terms require confirmation", () => {
-  mockOrderList
-    .mockReturnValueOnce({
-      data: [
-        {
-          id: "paid-period",
-          purchaseDetails: {
-            canCancelWalletRenewal: true,
-            nextPeriod: { orderId: "next-period", requiresConfirmation: true },
+  const renewalCartRequest = expect.objectContaining({
+    id: "buyer",
+    params: expect.objectContaining({
+      includeCartDetails: true,
+      limit: 1,
+      filters: {
+        and: expect.arrayContaining([
+          { column: "type", method: "eq", value: "cart" },
+          { column: "id", method: "eq", value: "next-period" },
+        ]),
+      },
+    }),
+  });
+  mockOrderList.mockImplementation((request) => ({
+    data: renewalCartRequest.asymmetricMatch(request)
+      ? [
+          {
+            id: "next-period",
+            cartDetails: { billingModuleCurrencyId: "USD" },
           },
-        },
-      ],
-    })
-    .mockReturnValueOnce({
-      data: [
-        {
-          id: "next-period",
-          cartDetails: { billingModuleCurrencyId: "USD" },
-        },
-      ],
-    });
+        ]
+      : [
+          {
+            id: "paid-period",
+            purchaseDetails: {
+              canCancelWalletRenewal: true,
+              nextPeriod: { orderId: "next-period", requiresConfirmation: true },
+            },
+          },
+        ],
+  }));
   render(
     <Component
       variant={variant}
@@ -86,18 +121,11 @@ it("offers wallet checkout for the exact renewal cart when new terms require con
       renderDiscussion={() => null}
     />,
   );
-  expect(mockOrderList).toHaveBeenLastCalledWith({
-    id: "buyer",
-    params: {
-      includeCartDetails: true,
-      limit: 1,
-      filters: {
-        and: [
-          { column: "type", method: "eq", value: "cart" },
-          { column: "id", method: "eq", value: "next-period" },
-        ],
-      },
-    },
-  });
-  expect(screen.getByText("next-period USD")).toBeVisible();
+  expect(screen.getByText("Confirm payment for the next period.")).toBeVisible();
+  fireEvent.click(screen.getByText("Pay from wallet · Merchant"));
+  expect(screen.getByText("Order № next-period")).toBeVisible();
+  expect(screen.getByText("Available · 200 USD")).toBeVisible();
+  expect(screen.getByText("Order total · 125 USD")).toBeVisible();
+  expect(screen.getByText("Total debit · 125 USD")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Review payment terms" })).toBeEnabled();
 });

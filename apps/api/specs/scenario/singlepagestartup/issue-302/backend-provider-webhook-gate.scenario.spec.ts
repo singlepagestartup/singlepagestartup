@@ -6,10 +6,12 @@
  * Then: the unlisted provider is refused with 400 and both rows stay unpaid; the listed provider settles the invoice and the payment intent.
  */
 
+import { attachPaymentCurrency } from "../../test-utils/payment-currency";
+import { getPostgresClient } from "@sps/shared-backend-database-config";
 import { ALLOWED_BILLING_SERVICE_PROVIDERS } from "@sps/shared-utils";
-import { api as invoiceApi } from "@sps/billing/models/invoice/sdk/server";
-import { api as paymentIntentApi } from "@sps/billing/models/payment-intent/sdk/server";
-import { api as paymentIntentsToInvoicesApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
+import { api as billingModuleInvoiceApi } from "@sps/billing/models/invoice/sdk/server";
+import { api as billingModulePaymentIntentApi } from "@sps/billing/models/payment-intent/sdk/server";
+import { api as billingModulePaymentIntentsToInvoicesApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
 import { getApiUrl, getRequiredEnv } from "../issue-154/test-utils/env";
 
 describe("Given: issue-302 provider webhook gate scenario", () => {
@@ -23,7 +25,7 @@ describe("Given: issue-302 provider webhook gate scenario", () => {
   };
 
   async function createPayment(amount = 0, provider = "dummy") {
-    const invoice = await invoiceApi.create({
+    const invoice = await billingModuleInvoiceApi.create({
       data: {
         amount,
         status: "open",
@@ -34,13 +36,13 @@ describe("Given: issue-302 provider webhook gate scenario", () => {
       },
     });
     cleanupTasks.unshift(() => {
-      return invoiceApi.delete({
+      return billingModuleInvoiceApi.delete({
         id: invoice.id,
         options: { headers: secretHeaders() },
       });
     });
 
-    const paymentIntent = await paymentIntentApi.create({
+    const paymentIntent = await billingModulePaymentIntentApi.create({
       data: {
         amount,
         status: "requires_payment_method",
@@ -51,13 +53,13 @@ describe("Given: issue-302 provider webhook gate scenario", () => {
       },
     });
     cleanupTasks.unshift(() => {
-      return paymentIntentApi.delete({
+      return billingModulePaymentIntentApi.delete({
         id: paymentIntent.id,
         options: { headers: secretHeaders() },
       });
     });
 
-    const relation = await paymentIntentsToInvoicesApi.create({
+    const relation = await billingModulePaymentIntentsToInvoicesApi.create({
       data: {
         paymentIntentId: paymentIntent.id,
         invoiceId: invoice.id,
@@ -67,13 +69,22 @@ describe("Given: issue-302 provider webhook gate scenario", () => {
       },
     });
     cleanupTasks.unshift(() => {
-      return paymentIntentsToInvoicesApi.delete({
+      return billingModulePaymentIntentsToInvoicesApi.delete({
         id: relation.id,
         options: { headers: secretHeaders() },
       });
     });
 
-    return { invoiceId: invoice.id, paymentIntentId: paymentIntent.id };
+    const payment = { invoiceId: invoice.id, paymentIntentId: paymentIntent.id };
+    cleanupTasks.unshift(
+      await attachPaymentCurrency({
+        ...payment,
+        host: getApiUrl(),
+        headers: secretHeaders(),
+        provider,
+      }),
+    );
+    return payment;
   }
 
   function postWebhook(props: {
@@ -98,11 +109,11 @@ describe("Given: issue-302 provider webhook gate scenario", () => {
     invoiceId: string;
     paymentIntentId: string;
   }) {
-    const invoice = await invoiceApi.findById({
+    const invoice = await billingModuleInvoiceApi.findById({
       id: props.invoiceId,
       options: { headers: secretHeaders() },
     });
-    const paymentIntent = await paymentIntentApi.findById({
+    const paymentIntent = await billingModulePaymentIntentApi.findById({
       id: props.paymentIntentId,
       options: { headers: secretHeaders() },
     });
@@ -112,6 +123,8 @@ describe("Given: issue-302 provider webhook gate scenario", () => {
       paymentIntent: paymentIntent?.status,
     };
   }
+
+  afterAll(async () => { await getPostgresClient().end(); });
 
   afterEach(async () => {
     while (cleanupTasks.length) {
@@ -151,58 +164,28 @@ describe("Given: issue-302 provider webhook gate scenario", () => {
     });
   });
 
-  it.each([false, true])(
-    "When: dummy receives a non-zero invoice (operator credential: %s) Then: provider admission and the operator credential control settlement",
-    async (authenticated) => {
-      const payment = await createPayment(100);
-      const allowed =
-        ALLOWED_BILLING_SERVICE_PROVIDERS.split(",").includes("dummy");
+  const enabled = ALLOWED_BILLING_SERVICE_PROVIDERS.split(",").includes("dummy");
+  it.each([
+    { provider: "dummy", amount: 100, authenticated: false, status: 403 },
+    { provider: "dummy", amount: 100, authenticated: true, status: 200 },
+    { provider: "dummy", amount: 0, authenticated: true, status: 200 },
+    { provider: "stripe", amount: 100, authenticated: true, status: 403 },
+  ])(
+    `Dummy ${enabled ? "enabled" : "disabled"} for $provider invoice of $amount with operator credentials $authenticated`,
+    async ({ provider, amount, authenticated, status }) => {
+      const payment = await createPayment(amount, provider);
+      const initial = { invoice: "open", paymentIntent: "requires_payment_method" };
+      await expect(readStatuses(payment)).resolves.toEqual(initial);
       const response = await postWebhook({
         provider: "dummy",
         invoiceId: payment.invoiceId,
         authenticated,
       });
-
-      const accepted = allowed && authenticated;
-      expect(response.status).toBe(allowed ? (authenticated ? 200 : 403) : 400);
-      await expect(readStatuses(payment)).resolves.toEqual({
-        invoice: accepted ? "paid" : "open",
-        paymentIntent: accepted ? "succeeded" : "requires_payment_method",
-      });
+      const expectedStatus = enabled ? status : 400;
+      expect(response.status).toBe(expectedStatus);
+      await expect(readStatuses(payment)).resolves.toEqual(
+        expectedStatus === 200 ? { invoice: "paid", paymentIntent: "succeeded" } : initial,
+      );
     },
   );
-
-  it("settles a free local invoice with a trusted callback when the dummy provider is enabled", async () => {
-    const payment = await createPayment();
-    const allowed =
-      ALLOWED_BILLING_SERVICE_PROVIDERS.split(",").includes("dummy");
-    const response = await postWebhook({
-      provider: "dummy",
-      invoiceId: payment.invoiceId,
-      authenticated: true,
-    });
-    expect(response.status).toBe(allowed ? 200 : 400);
-    await expect(readStatuses(payment)).resolves.toEqual({
-      invoice: allowed ? "paid" : "open",
-      paymentIntent: allowed ? "succeeded" : "requires_payment_method",
-    });
-  });
-
-  it("keeps an external invoice open when a dummy callback names it", async () => {
-    const payment = await createPayment(100, "stripe");
-    const response = await postWebhook({
-      provider: "dummy",
-      invoiceId: payment.invoiceId,
-      authenticated: true,
-    });
-    expect(response.status).toBe(
-      ALLOWED_BILLING_SERVICE_PROVIDERS.split(",").includes("dummy")
-        ? 403
-        : 400,
-    );
-    await expect(readStatuses(payment)).resolves.toEqual({
-      invoice: "open",
-      paymentIntent: "requires_payment_method",
-    });
-  });
 });

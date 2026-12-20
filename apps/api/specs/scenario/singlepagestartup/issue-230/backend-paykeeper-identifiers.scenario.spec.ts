@@ -7,6 +7,8 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { spawn, type ChildProcess } from "node:child_process";
+import { attachPaymentCurrency } from "../../test-utils/payment-currency";
+import { getPostgresClient } from "@sps/shared-backend-database-config";
 import { join } from "node:path";
 
 const seed = "scenario-paykeeper-seed";
@@ -15,6 +17,7 @@ let api: ChildProcess | undefined;
 let provider: Server;
 const confirmed = new Map<string, Record<string, unknown>>();
 const requests: string[] = [];
+const cleanupPayments: (() => Promise<void>)[] = [];
 const created: { path: string; id: string }[] = [];
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -124,6 +127,15 @@ async function fixture(providerName = "paykeeper") {
     paymentIntentId: intent.id,
     invoiceId: invoice.id,
   });
+  cleanupPayments.push(
+    await attachPaymentCurrency({
+      host: base,
+      headers: { "X-RBAC-SECRET-KEY": process.env["RBAC_SECRET_KEY"]! },
+      provider: providerName,
+      invoiceId: invoice.id,
+      paymentIntentId: intent.id,
+    }),
+  );
   confirmed.set(providerId, {
     id: providerId,
     orderid: intent.id,
@@ -210,6 +222,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   try {
+    for (const cleanup of cleanupPayments.reverse()) await cleanup();
     for (const item of created.reverse()) {
       const response = await call(item.path + "/" + item.id, "DELETE");
       if (![200, 404].includes(response.status))
@@ -229,6 +242,7 @@ afterAll(async () => {
         api!.kill("SIGTERM");
       });
     }
+    await getPostgresClient().end();
     if (provider)
       await new Promise<void>((resolve) => provider.close(() => resolve()));
   }
@@ -279,6 +293,17 @@ it("rejects forged callbacks and zero-invoice envelopes before any bank lookup o
   expect(response.text).not.toContain("OK ");
   expect(requests).toHaveLength(bankReads);
   expect(await f.state()).toEqual(before);
+
+  await call("billing/invoices/" + f.invoice.id, "PATCH", { amount: 0 });
+  await call("billing/payment-intents/" + f.intent.id, "PATCH", { amount: 0 });
+  const zeroBefore = await f.state();
+  expect(zeroBefore.invoice.amount).toBe(0);
+  expect(zeroBefore.intent.amount).toBe(0);
+  const zeroResponse = await webhook({ data: { id: f.invoice.id } });
+  expect(zeroResponse.status).toBe(400);
+  expect(zeroResponse.text).not.toContain("OK ");
+  expect(requests).toHaveLength(bankReads);
+  expect(await f.state()).toEqual(zeroBefore);
 });
 it("refuses a signed amount mismatch without marking the records paid", async () => {
   const f = await fixture();
@@ -372,6 +397,7 @@ it.each([
         Data: JSON.stringify({ invoiceId: f.invoice.id }),
         Status: "Completed",
         OperationType: "Payment",
+        TransactionId: f.providerId,
         Amount: 100,
         PaymentAmount: "100.00",
       };
@@ -389,7 +415,7 @@ it.each([
           .digest("hex"),
       };
     } else if (providerName.startsWith("payselection")) {
-      data = { OrderId: f.invoice.id, Event: "Payment", Amount: "100.00" };
+      data = { OrderId: f.invoice.id, TransactionId: f.providerId, Event: "Payment", Amount: "100.00" };
       headers["x-site-id"] =
         providerName === "payselection-int"
           ? "fixture-int-site"

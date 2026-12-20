@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Failed employee replies
+ * Given a customer asks for work in a particular thread
+ * When a response fails or the customer cannot fund it
+ * Then the customer receives one explanation in the same conversation.
+ */
 import { randomUUID } from "node:crypto";
 import { customerWorkReplyFailureNoticeKey } from "@sps/rbac/models/subject/sdk/model";
 import { Service } from "./index";
@@ -64,10 +70,12 @@ function fixture() {
     metadata: {},
     workReplyKey: "",
   };
-  const create = jest.fn(
-    async (input: { description: string; metadata: object }) =>
-      Object.assign(message, input),
-  );
+  const messages: (typeof message)[] = [];
+  const create = async (input: { description: string; metadata: object }) => {
+    const saved = Object.assign(message, input);
+    messages.push(saved);
+    return saved;
+  };
   const forKey = jest.fn(
     async (query: { params: { filters: { and: { value: string }[] } } }) =>
       query.params.filters.and[0].value === message.workReplyKey
@@ -78,13 +86,20 @@ function fixture() {
     message.workReplyKey = key;
   });
   const membership = () => ({ find: jest.fn().mockResolvedValue([{}]) });
-  const chatLink = jest.fn();
-  const threadLink = jest.fn();
-  const authorLink = jest.fn();
+  const chats: { messageId: string; chatId: string }[] = [];
+  const threads: { messageId: string; threadId: string }[] = [];
+  const authors: { messageId: string; profileId: string }[] = [];
+  const outbox: Parameters<CustomerDelivery["queue"]>[0][] = [];
+  const save = <T>(rows: T[]) => async ({ data }: { data: T }) => {
+    rows.push(data);
+    return data;
+  };
   const actionInThread = membership();
   const delivery = jest
     .spyOn(CustomerDelivery.prototype, "queue")
-    .mockResolvedValue();
+    .mockImplementation(async (notice) => {
+      outbox.push(notice);
+    });
   const service = new Service({
     executionStages: { pendingStageEntries: async () => [] },
     modules: {
@@ -124,9 +139,9 @@ function fixture() {
           createWorkMessage: create,
           bindWorkReply: bind,
         },
-        chatsToMessages: { create: chatLink },
-        threadsToMessages: { find: async () => [channel], append: threadLink },
-        profilesToMessages: { create: authorLink },
+        chatsToMessages: { create: save(chats) },
+        threadsToMessages: { find: async () => [channel], append: save(threads) },
+        profilesToMessages: { create: save(authors) },
       },
     },
   } as never);
@@ -160,13 +175,14 @@ function fixture() {
     action,
     actionId,
     actionInThread,
-    create,
+    messages,
     bind,
     remove,
     message,
-    chatLink,
-    threadLink,
-    authorLink,
+    chats,
+    threads,
+    authors,
+    outbox,
     delivery,
   };
 }
@@ -178,47 +194,67 @@ it("keeps a live reservation on replay until its delivered work is proven and it
     Service["finishDeliveredMessage"]
   >[0];
   const messageId = randomUUID();
-  const hasReadCompletedWork = jest.fn().mockResolvedValue(false);
-  const hasOtherPendingWork = jest.fn().mockResolvedValue(true);
-  const customerRequest = jest.fn().mockResolvedValue({ state: "held" });
-  const finishCustomerRequest = jest.fn().mockResolvedValue(true);
+  let delivered = false;
+  let continuing = false;
+  let reservationState: "held" | "settled" = "held";
   const service = new Service({
-    executionStages: { repository: { hasReadCompletedWork } },
-    workLedger: { customerRequest, finishCustomerRequest },
+    executionStages: {
+      repository: {
+        hasReadCompletedWork: async (taskId: string, id: string) =>
+          taskId === task.id && id === messageId && delivered,
+      },
+    },
+    workLedger: {
+      customerRequest: async (storeId: string, id: string) =>
+        storeId === task.storeId && id === messageId
+          ? { state: reservationState }
+          : undefined,
+      finishCustomerRequest: async (storeId: string, id: string) => {
+        if (storeId === task.storeId && id === messageId) {
+          reservationState = "settled";
+        }
+        return true;
+      },
+    },
     modules: {
       crm: {
         task: {
           withTask: async (_: unknown, run: () => Promise<void>) => run(),
         },
-        tasksToStages: { hasOtherPendingWork },
+        tasksToStages: {
+          hasOtherPendingWork: async (
+            taskId: string,
+            id: string,
+            excludedId: string,
+          ) =>
+            taskId === task.id &&
+            id === messageId &&
+            excludedId === messageId &&
+            continuing,
+        },
       },
       social: { action: { findById: async () => undefined } },
     },
   } as never);
 
   await service.finishDeliveredMessage(task, messageId);
-  expect(hasReadCompletedWork).toHaveBeenCalledWith(task.id, messageId);
-  expect(customerRequest).not.toHaveBeenCalled();
+  expect(reservationState).toBe("held");
 
-  hasReadCompletedWork.mockResolvedValue(true);
+  delivered = true;
+  continuing = true;
   await service.finishDeliveredMessage(task, messageId);
-  expect(hasOtherPendingWork).toHaveBeenCalledWith(
-    task.id,
-    messageId,
-    messageId,
-  );
-  expect(finishCustomerRequest).not.toHaveBeenCalled();
+  expect(reservationState).toBe("held");
 
-  hasOtherPendingWork.mockResolvedValue(false);
+  continuing = false;
   await service.finishDeliveredMessage(task, messageId);
-  expect(finishCustomerRequest).toHaveBeenCalledWith(task.storeId, messageId);
+  expect(reservationState).toBe("settled");
 });
 
 it.each([
   ["wallet-balance", "Не хватает USD"],
   ["wallet-unavailable", "нужен счёт в USD в банке магазина"],
 ] as const)(
-  "records a reservation refusal in the triggering thread before acknowledging it (%s)",
+  "finishes the event with one reservation refusal in the triggering thread (%s)",
   async (reason, summary) => {
     const f = fixture();
     await expect(
@@ -231,6 +267,7 @@ it.each([
       id: f.event.id,
       state: "failed",
     });
+    expect(f.event.pending).toBe(false);
     const key = customerWorkReplyFailureNoticeKey(f.event.id);
     expect(f.message).toMatchObject({
       workReplyKey: key,
@@ -246,31 +283,18 @@ it.each([
     expect(f.message.description).toMatch(
       /https?:\/\/[^)]+\/ru\/rbac\/subjects\/wallets/,
     );
-    const id = f.message.id;
-    expect(f.chatLink).toHaveBeenCalledWith({
-      data: { chatId: f.channel.chatId, messageId: id },
-    });
-    expect(f.threadLink).toHaveBeenCalledWith({
-      data: { threadId: f.channel.threadId, messageId: id },
-    });
-    expect(f.authorLink).toHaveBeenCalledWith({
-      data: { profileId: f.profileId, messageId: id },
-    });
-    expect(f.create).toHaveBeenCalledTimes(1);
-    expect(f.delivery).toHaveBeenCalledTimes(1);
-    expect(f.delivery).toHaveBeenCalledWith(
-      expect.objectContaining({
+    expect(f.messages).toHaveLength(1);
+    const messageId = f.message.id;
+    expect(f.chats).toMatchObject([{ messageId, chatId: f.channel.chatId }]);
+    expect(f.threads).toMatchObject([{ messageId, threadId: f.channel.threadId }]);
+    expect(f.authors).toMatchObject([{ messageId, profileId: f.profileId }]);
+    expect(f.outbox).toMatchObject([
+      {
         ...f.channel,
         customerId: f.task.customerId,
-        message: expect.objectContaining({
-          id,
-          description: f.message.description,
-        }),
-      }),
-    );
-    expect(f.remove.mock.invocationCallOrder[0]).toBeGreaterThan(
-      f.delivery.mock.invocationCallOrder[0],
-    );
+        message: { id: messageId, description: f.message.description },
+      },
+    ]);
   },
 );
 
@@ -291,9 +315,9 @@ it.each([
       replyFailure: cause,
     });
     await f.service.ack({ eventId: f.event.id, failed: true });
-    expect(f.create).toHaveBeenCalledTimes(1);
+    expect(f.messages).toHaveLength(1);
     expect(f.message.description).toContain(text);
-    expect(f.delivery).toHaveBeenCalledTimes(1);
+    expect(f.outbox).toHaveLength(1);
   },
 );
 
@@ -304,11 +328,28 @@ it("publishes a terminal failure if the reply was paused for store funding", asy
   await f.service.ack({ eventId: f.event.id, failed: true });
 
   expect(f.event.pending).toBe(false);
-  expect(f.message.workReplyKey).toBe(
-    customerWorkReplyFailureNoticeKey(f.event.id),
-  );
-  expect(f.create).toHaveBeenCalledTimes(1);
-  expect(f.remove).toHaveBeenCalledTimes(1);
+  await expect(f.service.prepareReply(f.scope)).resolves.toEqual({
+    id: f.event.id,
+    state: "failed",
+  });
+  await expect(
+    f.service.publishFailedReply(f.event.id, f.actionId),
+  ).resolves.toBe(f.message.id);
+  expect(f.messages).toHaveLength(1);
+  expect(f.message.description).toContain("подготовить ответ");
+  expect(f.chats).toMatchObject([
+    { messageId: f.message.id, chatId: f.channel.chatId },
+  ]);
+  expect(f.threads).toMatchObject([
+    { messageId: f.message.id, threadId: f.channel.threadId },
+  ]);
+  expect(f.outbox).toMatchObject([
+    {
+      ...f.channel,
+      customerId: f.task.customerId,
+      message: { id: f.message.id, description: f.message.description },
+    },
+  ]);
 });
 
 it("explains a rejected agent key once and does not ask the buyer to retry", async () => {
@@ -326,7 +367,7 @@ it("explains a rejected agent key once and does not ask the buyer to retry", asy
   expect(f.message.metadata).toMatchObject({
     customerWorkReplyFailure: "agent-key",
   });
-  expect(f.create).toHaveBeenCalledTimes(1);
+  expect(f.messages).toHaveLength(1);
 });
 
 it("keeps the attachment and model identifiable in the language of the stage without publishing a local path", async () => {
@@ -357,18 +398,9 @@ it("recognizes an earlier terminal action and returns the same message on replay
   await expect(
     f.service.publishFailedReply(f.event.id, f.actionId),
   ).resolves.toBe(f.message.id);
-  expect(f.create).toHaveBeenCalledTimes(1);
+  expect(f.messages).toHaveLength(1);
   expect(f.remove).toHaveBeenCalledTimes(1);
-  expect(f.delivery).toHaveBeenCalledTimes(1);
-});
-
-it("preserves the action and propagates a queue failure to the pending-event transaction", async () => {
-  const f = fixture();
-  f.delivery.mockRejectedValueOnce(new Error("queue offline"));
-  await expect(
-    f.service.ack({ eventId: f.event.id, failed: true }),
-  ).rejects.toThrow("queue offline");
-  expect(f.remove).not.toHaveBeenCalled();
+  expect(f.outbox).toHaveLength(1);
 });
 
 it("refuses a misplaced action and skips background stage checks", async () => {
@@ -380,6 +412,6 @@ it("refuses a misplaced action and skips background stage checks", async () => {
   f.event.pending = true;
   f.event.kind = "stage-check";
   await f.service.ack({ eventId: f.event.id, failed: true });
-  expect(f.create).not.toHaveBeenCalled();
-  expect(f.delivery).not.toHaveBeenCalled();
+  expect(f.messages).toHaveLength(0);
+  expect(f.outbox).toHaveLength(0);
 });

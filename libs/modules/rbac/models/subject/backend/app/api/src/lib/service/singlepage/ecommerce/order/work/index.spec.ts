@@ -11,18 +11,30 @@ it("reads standard receipts from the private files linked to a solely owned orde
       { fileStorageModuleFileId: "receipt" },
       { fileStorageModuleFileId: "missing" },
     ]);
-  const withLifecycleLock = jest.fn();
   const hasGrant = jest.fn().mockResolvedValue(false);
   const file = {
     id: "receipt",
-    privateDigest: "stored-digest",
-    mimeType: "image/png",
+    name: "receipt.txt",
+    digest: "stored-digest",
+    mimeType: "text/plain",
     size: 7,
+    bytes: Buffer.from("receipt"),
   };
-  const metadataByIds = jest.fn().mockResolvedValue([file]);
-  const findById = jest.fn(({ id }) =>
-    Promise.resolve(id === file.id ? file : null),
-  );
+  const foreignFile = {
+    ...file,
+    id: "foreign-receipt",
+    bytes: Buffer.from("foreign"),
+  };
+  const files = [file, foreignFile];
+  const metadataByIds = async (ids: string[]) =>
+    files.filter(({ id }) => ids.includes(id)).map(({ id, digest, mimeType, size }) => ({
+      id,
+      privateDigest: digest,
+      mimeType,
+      size,
+    }));
+  const findById = async ({ id }: { id: string }) =>
+    files.find((entry) => entry.id === id) ?? null;
   const service = new Service({
     ecommerceModuleOrderAssertAccess: jest.fn(),
     protectedContent: { hasGrant },
@@ -31,7 +43,6 @@ it("reads standard receipts from the private files linked to a solely owned orde
       ecommerce: {
         order: {
           work: { findByOrder: jest.fn().mockResolvedValue(null) },
-          repository: { withLifecycleLock },
         },
         ordersToFileStorageModuleFiles: { find: receipts },
       },
@@ -45,7 +56,6 @@ it("reads standard receipts from the private files linked to a solely owned orde
       path: "/api/rbac/subjects/buyer/ecommerce-module/orders/order/work/artifacts/receipt",
     },
   ]);
-  expect(metadataByIds).toHaveBeenCalledWith(["receipt", "missing"]);
   expect(receipts).toHaveBeenCalledWith({
     params: {
       filters: {
@@ -63,8 +73,10 @@ it("reads standard receipts from the private files linked to a solely owned orde
     service.artifact("buyer", "order", "missing", "HEAD"),
   ).rejects.toThrow("Order artifact does not exist");
 
-  findById.mockClear();
   hasGrant.mockResolvedValue(true);
+  await expect(
+    service.artifact("buyer", "order", foreignFile.id, "GET"),
+  ).rejects.toThrow("Order artifact does not exist");
   await expect(
     service.publishedReceipts("another-buyer", "order"),
   ).resolves.toEqual([]);
@@ -81,9 +93,6 @@ it("reads standard receipts from the private files linked to a solely owned orde
   await expect(
     service.artifact("buyer", "order", "receipt", "GET"),
   ).rejects.toThrow("Order artifact does not exist");
-  expect(findById).not.toHaveBeenCalled();
-  expect(hasGrant).not.toHaveBeenCalled();
-  expect(withLifecycleLock).not.toHaveBeenCalled();
 });
 
 it("links both order result files to the assignee within the order transaction", async () => {
@@ -127,9 +136,15 @@ it("links both order result files to the assignee within the order transaction",
     .mockResolvedValueOnce({ files: [], workPricing: pricing })
     .mockResolvedValue({ files: [result], workPricing: pricing });
   const publishResult = jest.fn().mockResolvedValue(result);
-  const createOwner = jest.fn(async (_input: unknown) => {
+  const owners: {
+    subjectId: string;
+    fileStorageModuleFileId: string;
+    variant: string;
+  }[] = [];
+  const createOwner = async ({ data }: { data: (typeof owners)[number] }) => {
     expect(locked).toBe(true);
-  });
+    owners.push(data);
+  };
   const service = new Service({
     ecommerceModuleOrderAssertAccess: jest.fn(),
     module: {
@@ -183,6 +198,18 @@ it("links both order result files to the assignee within the order transaction",
     ...result,
     messageFileId: "preview",
   });
+  expect(owners).toHaveLength(2);
+  expect(owners).toEqual(
+    expect.arrayContaining(
+      [result.originalFileId, result.previewFileId].map(
+        (fileStorageModuleFileId) => ({
+          subjectId: input.assigneeId,
+          fileStorageModuleFileId,
+          variant: "owner",
+        }),
+      ),
+    ),
+  );
   await expect(service.publishResultFromRun(input)).resolves.toMatchObject({
     ...result,
     messageFileId: "preview",
@@ -190,17 +217,7 @@ it("links both order result files to the assignee within the order transaction",
   expect(requestFixedResultPayment).toHaveBeenCalledWith(
     expect.objectContaining({ fileId: result.id, orderId: task.orderId }),
   );
-  expect(createOwner.mock.calls).toEqual(
-    ["original", "preview"].map((fileStorageModuleFileId) => [
-      {
-        data: {
-          subjectId: input.assigneeId,
-          fileStorageModuleFileId,
-          variant: "owner",
-        },
-      },
-    ]),
-  );
+  expect(owners).toHaveLength(2);
 });
 
 it("routes an open renewal invoice to its buyer's existing order chat", async () => {
@@ -301,6 +318,11 @@ it.each([
       mimeType: mime,
       bytes: Buffer.from("result"),
     };
+    const oldOriginal = {
+      ...original,
+      id: "old-original",
+      bytes: Buffer.from("old result"),
+    };
     const version = {
       id: "v2",
       previewFileId: preview.id,
@@ -322,26 +344,23 @@ it.each([
           ...version,
           id: "v1",
           previewFileId: "old-preview",
-          originalFileId: "old-original",
+          originalFileId: oldOriginal.id,
         },
         version,
       ],
       resultFileId: null as string | null,
       deliveredAt: null as string | null,
     };
+    let grantedMethod: "GET" | "HEAD" = "GET";
     const hasGrant = jest.fn(
-      async (_id: string, path: string, _method: string) =>
-        !path.includes("old-original"),
+      async (id: string, path: string, method: string) =>
+        id === "buyer" &&
+        path === "/api/rbac/subjects/buyer/ecommerce-module/orders/order/work/artifacts/original" &&
+        method === grantedMethod,
     );
-    const read = jest.fn(async ({ id }: { id: string }) => {
-      if (id === preview.id) {
-        return preview;
-      }
-      if (id === original.id) {
-        return original;
-      }
-      throw new Error("Unexpected artifact read");
-    });
+    const files = [preview, original, oldOriginal];
+    const read = async ({ id }: { id: string }) =>
+      files.find((file) => file.id === id) ?? null;
     const service = new Service({
       ecommerceModuleOrderAssertAccess: async () => undefined,
       protectedContent: { hasGrant },
@@ -368,25 +387,20 @@ it.each([
     } as unknown as Subject);
     await expect(
       service.artifact("buyer", "order", preview.id, "GET"),
-    ).resolves.toBe(preview);
-    read.mockClear();
+    ).resolves.toEqual(preview);
     await expect(
       service.artifact("buyer", "order", original.id, "GET"),
     ).rejects.toThrow("Order artifact does not exist");
-    expect(read).not.toHaveBeenCalled();
     work.resultFileId = original.id;
     work.deliveredAt = new Date().toISOString();
     work.state = "delivered";
     for (const method of ["GET", "HEAD"] as const) {
+      grantedMethod = method;
       await expect(
         service.artifact("buyer", "order", original.id, method),
-      ).resolves.toBe(original);
-      expect(hasGrant).toHaveBeenLastCalledWith(
-        "buyer",
-        expect.stringContaining("/order/work/artifacts/original"),
-        method,
-      );
+      ).resolves.toEqual(original);
     }
+    grantedMethod = "GET";
     const profile = jest
       .spyOn(PersonalSources.prototype, "profileForOwner")
       .mockResolvedValue("profile");
@@ -420,18 +434,17 @@ it.each([
           service.setArtifactKnowledge("buyer", "order", original.id, "POST"),
         ).rejects.toThrow("cannot be indexed");
       }
-      read.mockClear();
+      hasGrant.mockResolvedValue(true);
       await expect(
         service.artifact("other", "order", original.id, "GET"),
       ).rejects.toThrow("Order artifact does not exist");
       await expect(
-        service.artifact("buyer", "order", "old-original", "GET"),
+        service.artifact("buyer", "order", oldOriginal.id, "GET"),
       ).rejects.toThrow("Order artifact does not exist");
       hasGrant.mockResolvedValue(false);
       await expect(
         service.artifact("buyer", "order", original.id, "GET"),
       ).rejects.toThrow("Order artifact does not exist");
-      expect(read).not.toHaveBeenCalled();
     } finally {
       save.mockRestore();
       source.mockRestore();
@@ -475,6 +488,7 @@ it.each([
       id: "draft",
       originalFileId: "original",
       previewFileId: "preview",
+      releasedAt: null as string | null,
     };
     const payment = {
       ...purchase,
@@ -487,7 +501,17 @@ it.each([
       kind: "individual-service",
       paid: payment,
       state,
-      files: [{ ...file, id: "superseded-draft" }, file],
+      files: [
+        {
+          ...file,
+          id: "superseded-draft",
+          originalFileId: "old-original",
+          previewFileId: "old-preview",
+        },
+        file,
+      ],
+      resultFileId: null as string | null,
+      receiptFileId: null as string | null,
       fulfillment: [],
     };
     const task = {
@@ -501,19 +525,26 @@ it.each([
       status,
       outcome,
     };
-    const posted = new Map<string, string>();
     const postOrderNotice = jest.fn(
-      async (_: unknown, notice: { key: string; documentId: string }) => {
-        posted.set(notice.key, notice.documentId);
-      },
+      async (_: typeof task, _notice: { key: string; documentId: string }) =>
+        undefined,
     );
     const queueSystemReply = jest
       .fn()
       .mockResolvedValueOnce({ id: "decision" })
       .mockResolvedValue(undefined);
-    const releaseOrderFile = jest.fn().mockResolvedValue(file);
+    const releaseOrderFile = jest.fn(async ({ fileId }: { fileId: string }) => {
+      const released = work.files.find((entry) => entry.id === fileId);
+      if (!released) throw new Error("Unknown draft");
+      released.releasedAt = "2026-01-01T00:00:00Z";
+      work.resultFileId = released.originalFileId;
+      return released;
+    });
+    let documentsAtCompletion: string[] = [];
     const applyStageDecision = jest.fn(async () => {
-      expect(posted.get("order-result:original")).toBe("original");
+      documentsAtCompletion = postOrderNotice.mock.calls.map(
+        ([, notice]) => notice.documentId,
+      );
       task.status = "closed";
       return { applied: true, task };
     });
@@ -525,7 +556,10 @@ it.each([
               findByOrder: async () => work,
               read: async () => work,
               releaseOrderFile,
-              issueReceipt: async () => ({ ...work, receiptFileId: "receipt" }),
+              issueReceipt: async () => {
+                work.receiptFileId = "receipt";
+                return work;
+              },
             },
           },
         },
@@ -564,26 +598,60 @@ it.each([
         eventId: "customer-said-paid",
       }),
     ).rejects.toThrow("payment event");
-    expect(releaseOrderFile).not.toHaveBeenCalled();
+    expect(work.resultFileId).toBeNull();
+    expect(work.receiptFileId).toBeNull();
+    expect(postOrderNotice).not.toHaveBeenCalled();
+    expect(task.status).toBe(status);
     expect(applyStageDecision).not.toHaveBeenCalled();
-    await service.consumePayment({ orderId: "order", eventId: payment.id });
-    await service.consumePayment({ orderId: "order", eventId: payment.id });
+    const result = await service.consumePayment({
+      orderId: "order",
+      eventId: payment.id,
+    });
+    expect(result).toMatchObject({
+      orderId: purchase.orderId,
+      taskId: purchase.taskId,
+      receipt: {
+        id: "receipt",
+        path: "/api/rbac/subjects/buyer/ecommerce-module/orders/order/work/artifacts/receipt",
+      },
+      result: deliver ? { id: "original" } : null,
+      deliveryStatus: deliver ? "available" : "pending",
+    });
+    await expect(
+      service.consumePayment({ orderId: "order", eventId: payment.id }),
+    ).resolves.toEqual(result);
+    const notices = postOrderNotice.mock.calls.map(([recipient, notice]) => ({
+      taskId: recipient.id,
+      orderId: recipient.orderId,
+      customerId: recipient.customerId,
+      key: notice.key,
+      documentId: notice.documentId,
+    }));
+    const recipient = {
+      taskId: purchase.taskId,
+      orderId: purchase.orderId,
+      customerId: purchase.customerId,
+    };
+    const expectedNotices = [
+      ...(deliver
+        ? [{ ...recipient, key: "order-result:original", documentId: "original" }]
+        : []),
+      { ...recipient, key: "order-receipt:event", documentId: "receipt" },
+    ];
+    expect(notices).toEqual(expect.arrayContaining(expectedNotices));
+    for (const notice of notices) {
+      expect(expectedNotices).toContainEqual(notice);
+    }
     if (!paymentOnly) expect(applyStageDecision).not.toHaveBeenCalled();
     if (!deliver) {
-      expect([...posted]).toEqual([["order-receipt:event", "receipt"]]);
       expect(releaseOrderFile).not.toHaveBeenCalled();
       expect(queueSystemReply).not.toHaveBeenCalled();
       return;
     }
-    expect([...posted]).toEqual([
-      ["order-result:original", "original"],
-      ["order-receipt:event", "receipt"],
-    ]);
-    expect(releaseOrderFile).toHaveBeenLastCalledWith(
-      expect.objectContaining({ fileId: file.id }),
-      expect.any(Function),
-    );
+    expect(result.files[0].original).toBeUndefined();
     if (paymentOnly) {
+      expect(task.status).toBe("closed");
+      expect(documentsAtCompletion).toContain("original");
       expect(applyStageDecision).toHaveBeenCalledTimes(1);
       expect(applyStageDecision).toHaveBeenCalledWith(
         expect.objectContaining({

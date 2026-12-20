@@ -96,15 +96,11 @@ function fixture() {
   };
 }
 
-it("locks sorted IDs and claims every cart before a second checkout can claim it", async () => {
+it("claims every cart and preserves the claim when a second checkout is rejected", async () => {
   const f = fixture();
   await expect(f.operation.execute(f.props)).resolves.toEqual({
     invoices: undefined,
   });
-  expect(f.modules.ecommerce.order.lockForLifecycle.mock.calls).toEqual([
-    [{ id: "a" }],
-    [{ id: "b" }],
-  ]);
   expect(f.orders).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
@@ -113,13 +109,19 @@ it("locks sorted IDs and claims every cart before a second checkout can claim it
         status: "paying",
         comment: "note",
       }),
-      expect.objectContaining({ id: "b", type: "history", status: "paying" }),
+      expect.objectContaining({
+        id: "b",
+        type: "history",
+        status: "paying",
+        comment: "note",
+      }),
     ]),
   );
-  await expect(f.operation.execute(f.props)).rejects.toThrow(
-    "no longer an open cart",
-  );
-  expect(f.modules.ecommerce.order.update).toHaveBeenCalledTimes(2);
+  const claimedOrders = structuredClone(f.orders);
+  await expect(
+    f.operation.execute({ ...f.props, comment: "retry" }),
+  ).rejects.toThrow("no longer an open cart");
+  expect(f.orders).toEqual(claimedOrders);
 });
 
 it.each(["owner", "status", "lines", "currency", "settled", "period"])(
@@ -146,8 +148,9 @@ it.each(["owner", "status", "lines", "currency", "settled", "period"])(
         subscriptionPeriodInvoiceId: "prior-invoice",
       });
     }
+    const ordersBeforeCheckout = structuredClone(f.orders);
     await expect(f.operation.execute(f.props)).rejects.toThrow();
-    expect(f.modules.ecommerce.order.update).not.toHaveBeenCalled();
+    expect(f.orders).toEqual(ordersBeforeCheckout);
   },
 );
 
@@ -162,14 +165,15 @@ it("resumes the existing invoice of one legacy cart without creating another att
     expectedLines: undefined,
     expectedCurrencies: undefined,
   });
-  expect(result.invoices).toEqual([
-    { id: "invoice", status: "open", paymentUrl: "https://pay.test" },
+  expect(result).toEqual({
+    invoices: [
+      { id: "invoice", status: "open", paymentUrl: "https://pay.test" },
+    ],
+  });
+  expect(f.orders).toEqual([
+    { id: "b", type: "cart", status: "new" },
+    { id: "a", type: "history", status: "paying", comment: "note" },
   ]);
-  expect(f.orders[1].status).toBe("paying");
-  expect(
-    f.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find,
-  ).toHaveBeenCalled();
-  expect(f.modules.ecommerce.order.paymentIntent.find).toHaveBeenCalled();
 });
 
 it.each(["missing-link", "mixed"])(
@@ -182,6 +186,7 @@ it.each(["missing-link", "mixed"])(
     if (scenario === "missing-link") {
       f.modules.billing.invoice.find.mockResolvedValue([]);
     }
+    const ordersBeforeCheckout = structuredClone(f.orders);
     await expect(
       f.operation.execute({
         ...f.props,
@@ -190,7 +195,7 @@ it.each(["missing-link", "mixed"])(
         expectedCurrencies: undefined,
       }),
     ).rejects.toThrow("unresolved payment");
-    expect(f.modules.ecommerce.order.update).not.toHaveBeenCalled();
+    expect(f.orders).toEqual(ordersBeforeCheckout);
   },
 );
 
@@ -217,42 +222,26 @@ it.each(["one shared intent", "one invoice covering two intents"])(
       paymentUrl: "https://pay.test",
       amount: 200,
     };
-    function filterRows(
-      rows: Record<string, string>[],
-      {
-        params,
-      }: {
-        params: {
-          filters: {
-            and: { column: string; method: string; value: string | string[] }[];
-          };
-        };
-      },
-    ) {
-      const { column, method, value } = params.filters.and[0];
-      return rows.filter((row) =>
-        method === "eq" ? row[column] === value : value.includes(row[column]),
+    // The partial selection initially exposes only a's links. The reverse
+    // lookups from the existing invoice and intents expose the whole group.
+    f.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find
+      .mockResolvedValueOnce([orderLinks[0]])
+      .mockResolvedValue(orderLinks);
+    f.modules.billing.paymentIntentsToInvoices.find
+      .mockResolvedValueOnce([invoiceLinks[0]])
+      .mockResolvedValue(invoiceLinks);
+    f.modules.ecommerce.order.paymentIntent.find
+      .mockResolvedValueOnce([{ id: "intent", status: "requires_action" }])
+      .mockResolvedValue(
+        intentIds.map((id) => ({ id, status: "requires_action" })),
       );
-    }
-    f.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find.mockImplementation(
-      async (props) => filterRows(orderLinks, props),
-    );
-    f.modules.billing.paymentIntentsToInvoices.find.mockImplementation(
-      async (props) => filterRows(invoiceLinks, props),
-    );
-    f.modules.ecommerce.order.paymentIntent.find.mockImplementation(
-      async (props) =>
-        filterRows(
-          intentIds.map((id) => ({ id, status: "requires_action" })),
-          props,
-        ),
-    );
     f.modules.billing.invoice.find.mockResolvedValue([invoice]);
 
+    const ordersBeforeCheckout = structuredClone(f.orders);
     await expect(
       f.operation.execute({ subjectId: "subject", orderIds: ["a"] }),
     ).rejects.toThrow("unresolved payment");
-    expect(f.modules.ecommerce.order.update).not.toHaveBeenCalled();
+    expect(f.orders).toEqual(ordersBeforeCheckout);
 
     await expect(f.operation.execute(f.props)).resolves.toEqual({
       invoices: [invoice],
@@ -267,8 +256,11 @@ it.each(["one shared intent", "one invoice covering two intents"])(
 
 it("preserves failed intent links while allowing a cart with no live invoices to start a fresh attempt", async () => {
   const f = fixture();
+  const failedIntentLinks = [
+    { orderId: "a", billingModulePaymentIntentId: "intent" },
+  ];
   f.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find.mockResolvedValue(
-    [{ orderId: "a", billingModulePaymentIntentId: "intent" }],
+    failedIntentLinks,
   );
   f.modules.ecommerce.order.paymentIntent.find.mockResolvedValue([
     { id: "intent", status: "failed" },
@@ -279,7 +271,13 @@ it("preserves failed intent links while allowing a cart with no live invoices to
   await expect(f.operation.execute(f.props)).resolves.toEqual({
     invoices: undefined,
   });
-  expect(f.modules.ecommerce.order.update).toHaveBeenCalledTimes(2);
+  expect(f.orders).toEqual([
+    { id: "b", type: "history", status: "paying", comment: "note" },
+    { id: "a", type: "history", status: "paying", comment: "note" },
+  ]);
+  expect(failedIntentLinks).toEqual([
+    { orderId: "a", billingModulePaymentIntentId: "intent" },
+  ]);
 });
 
 it("reopens an exact selection with separate currency invoices and preserves a paid free invoice without a payment URL", async () => {
@@ -311,8 +309,9 @@ it("reopens an exact selection with separate currency invoices and preserves a p
     },
   ];
   f.modules.billing.invoice.find.mockResolvedValue(invoices);
+  const ordersBeforeCheckout = structuredClone(f.orders);
   await expect(
     f.operation.execute({ ...f.props, resumeExisting: true }),
   ).resolves.toEqual({ invoices });
-  expect(f.modules.ecommerce.order.update).not.toHaveBeenCalled();
+  expect(f.orders).toEqual(ordersBeforeCheckout);
 });

@@ -7,7 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { IStoreProduct } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as IWidget } from "@sps/rbac/models/widget/sdk/model";
 import type { ReactNode } from "react";
@@ -248,10 +248,10 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   },
 }));
 
-const workspace = jest.mocked(api.crmWorkspace);
-const catalog = jest.mocked(api.storeProducts);
+const workspace = jest.mocked(subjectApi.crmWorkspace);
+const catalog = jest.mocked(subjectApi.storeProducts);
 const saveStore = jest.fn();
-const providerConnections = jest.mocked(api.providerConnections);
+const providerConnections = jest.mocked(subjectApi.providerConnections);
 const path = "/ru/ecommerce/stores/shop";
 const props = {
   ecommerceModuleStoreSlug: "shop",
@@ -343,9 +343,9 @@ beforeEach(() => {
     data: { productCount: 2, orderCount: 0, taskCount: 37 },
   } as ReturnType<typeof workspace.useOverview>);
   saveStore.mockReset().mockResolvedValue({ id: "store-1", slug: "shop" });
-  jest.mocked(api.ecommerceModuleCatalogMutation).mockReturnValue({
+  jest.mocked(subjectApi.ecommerceModuleCatalogMutation).mockReturnValue({
     mutateAsync: saveStore,
-  } as unknown as ReturnType<typeof api.ecommerceModuleCatalogMutation>);
+  } as unknown as ReturnType<typeof subjectApi.ecommerceModuleCatalogMutation>);
   catalog.useList.mockReturnValue({
     data: { items: [managedProduct], total: 1 },
   } as unknown as ReturnType<typeof catalog.useList>);
@@ -375,8 +375,8 @@ beforeEach(() => {
     mutateAsync: jest.fn(),
   } as unknown as ReturnType<typeof workspace.useCommand>);
   jest
-    .mocked(api.ecommerceModuleOfferCreate)
-    .mockReturnValue({} as ReturnType<typeof api.ecommerceModuleOfferCreate>);
+    .mocked(subjectApi.ecommerceModuleOfferCreate)
+    .mockReturnValue({} as ReturnType<typeof subjectApi.ecommerceModuleOfferCreate>);
   providerConnections.mockReturnValue({
     data: {
       connections: [],
@@ -385,7 +385,7 @@ beforeEach(() => {
       operations: [],
       nextCursor: null,
     },
-  } as unknown as ReturnType<typeof api.providerConnections>);
+  } as unknown as ReturnType<typeof subjectApi.providerConnections>);
   window.history.replaceState({}, "", path);
 });
 
@@ -453,7 +453,7 @@ it("renders the store overview with linked totals and its own navigation", () =>
   expect(screen.queryByRole("form", { name: "Настройки магазина" })).toBeNull();
   expect(catalog.useList).not.toHaveBeenCalled();
   expect(workspace.useOptions).not.toHaveBeenCalled();
-  expect(api.ecommerceModuleOfferCreate).not.toHaveBeenCalled();
+  expect(subjectApi.ecommerceModuleOfferCreate).not.toHaveBeenCalled();
   expect(providerConnections).not.toHaveBeenCalled();
 });
 
@@ -1121,7 +1121,7 @@ it.each([true, false])(
     expect(
       screen.queryByRole("form", { name: "Настройки магазина" }),
     ).toBeNull();
-    expect(api.ecommerceModuleCatalogMutation).not.toHaveBeenCalled();
+    expect(subjectApi.ecommerceModuleCatalogMutation).not.toHaveBeenCalled();
   },
 );
 
@@ -1267,9 +1267,14 @@ it("links to employee details for readers and shows the creation link only to ma
   expect(employee).toHaveAccessibleDescription(
     "Редактор каталога anna-catalog Вариант профиля artificial-intelligence",
   );
-  expect(
-    screen.getByRole("link", { name: "Без профиля" }),
-  ).not.toHaveAccessibleDescription();
+  const employeeWithoutProfile = screen.getByRole("link", {
+    name: "Без профиля",
+  });
+  expect(employeeWithoutProfile).toHaveAttribute(
+    "href",
+    `${path}/employees/employee-2`,
+  );
+  expect(employeeWithoutProfile).not.toHaveAccessibleDescription();
   expect(screen.queryByText("ИИ-сотрудник")).not.toBeInTheDocument();
   expect(screen.queryByText("Тип")).not.toBeInTheDocument();
   expect(screen.getByText("anna-catalog")).toBeInTheDocument();
@@ -1281,9 +1286,12 @@ it("links to employee details for readers and shows the creation link only to ma
 
   useStoresData(ownerStore);
   render(<Employees variant={employeesVariant} {...props} language="en" />);
-  expect(
-    screen.getByRole("link", { name: "Anna" }),
-  ).toHaveAccessibleDescription(
+  const localizedEmployee = screen.getByRole("link", { name: "Anna" });
+  expect(localizedEmployee).toHaveAttribute(
+    "href",
+    "/en/ecommerce/stores/shop/employees/employee-1",
+  );
+  expect(localizedEmployee).toHaveAccessibleDescription(
     "Catalog editor anna-catalog Profile variant artificial-intelligence",
   );
   expect(screen.getByRole("link", { name: "Add employee" })).toHaveAttribute(
@@ -1327,29 +1335,53 @@ it("shows the key for the selected AI employee only to its authorized operator",
   workspace.useTasks.mockReturnValue({
     data: { items: [] },
   } as unknown as ReturnType<typeof workspace.useTasks>);
-  const page = (
+  const page = () => (
     <EmployeeDetail
       variant={employeeDetailVariant}
       {...props}
       rbacSubjectId="agent-2"
     />
   );
-  const { rerender } = render(page);
+  const { rerender } = render(page());
   expect(screen.getByText("Ключ не задан.")).toBeVisible();
-  expect(api.useSubjectProviderConnection).toHaveBeenLastCalledWith({
-    id: "owner",
-    storeId: "store-1",
+  const connection: NonNullable<
+    ReturnType<typeof subjectApi.useSubjectProviderConnection>["data"]
+  >["connections"][number] = {
+    id: "connection-2",
+    identityId: "identity-2",
     subjectId: "agent-2",
-  });
-  useStoresData({ ...ownerStore, canManageProviderSettings: false });
-  rerender(
-    <EmployeeDetail
-      variant={employeeDetailVariant}
-      {...props}
-      rbacSubjectId="agent-2"
-    />,
+    provider: "openai" as const,
+    models: [],
+    label: "Иван",
+    externalAccount: "ivan-account",
+    version: "1",
+    active: true,
+  };
+  jest.mocked(subjectApi.useSubjectProviderConnection).withImplementation(
+    ({ id, storeId, subjectId }) =>
+      ({
+        data: {
+          connections:
+            id === "owner" && storeId === "store-1" && subjectId === "agent-2"
+              ? [connection]
+              : [],
+        },
+      }) as ReturnType<typeof subjectApi.useSubjectProviderConnection>,
+    () => {
+      rerender(page());
+      expect(
+        screen.getByText("Ключ задан · OpenAI · Иван · ivan-account"),
+      ).toBeVisible();
+      expect(screen.getByLabelText("Новый API-ключ")).toBeVisible();
+
+      useStoresData({ ...ownerStore, canManageProviderSettings: false });
+      rerender(page());
+      expect(
+        screen.queryByRole("region", { name: "API-ключ агента" }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Новый API-ключ")).toBeNull();
+    },
   );
-  expect(screen.queryByLabelText("Новый API-ключ")).toBeNull();
 });
 
 it("creates an agent USD account, selects from multiple accounts and saves the sole eligible account", async () => {
@@ -1519,19 +1551,20 @@ it("keeps current tasks and shows the private chat only when the operator can tr
     }),
   );
 
-  workspace.useEmployee.mockReturnValue({
-    data: {
-      id: "employee-1",
-      name: "Анна",
-      kind: "ai",
-      canTrain: true,
-      training: {
-        actorProfile: { id: "manager-profile" },
-        profileId: "employee-profile",
-        chatId: "chat",
-        threadId: "training-thread",
-      },
+  const trainedEmployee = {
+    id: "employee-1",
+    name: "Анна",
+    kind: "ai" as const,
+    canTrain: true,
+    training: {
+      actorProfile: { id: "manager-profile" },
+      profileId: "employee-profile",
+      chatId: "chat",
+      threadId: "training-thread",
     },
+  };
+  workspace.useEmployee.mockReturnValue({
+    data: trainedEmployee,
   } as ReturnType<typeof workspace.useEmployee>);
   rerender(
     <EmployeeDetail
@@ -1597,6 +1630,7 @@ it("keeps current tasks and shows the private chat only when the operator can tr
     ).searchParams.has("thread"),
   ).toBe(false);
   mutateAsync
+    .mockClear()
     .mockRejectedValueOnce(new Error("Network unavailable"))
     .mockResolvedValueOnce({
       kind: "create-employee-thread",
@@ -1608,8 +1642,7 @@ it("keeps current tasks and shows the private chat only when the operator can tr
       },
     });
   await expect(onCreateThread("Палитра")).rejects.toThrow();
-  await expect(onCreateThread("Палитра")).resolves.toBe("palette");
-  const expected = {
+  expect(mutateAsync).toHaveBeenCalledWith({
     kind: "create-employee-thread",
     employee: {
       storeId: "store-1",
@@ -1617,10 +1650,26 @@ it("keeps current tasks and shows the private chat only when the operator can tr
       title: "Палитра",
       operationKey: expect.any(String),
     },
-  };
-  expect(mutateAsync).toHaveBeenNthCalledWith(2, expected);
-  expect(mutateAsync).toHaveBeenNthCalledWith(3, mutateAsync.mock.calls[1][0]);
+  });
+  const failedRequest = mutateAsync.mock.lastCall![0];
+  await expect(onCreateThread("Палитра")).resolves.toBe("palette");
+  expect(mutateAsync).toHaveBeenCalledTimes(2);
+  expect(mutateAsync).toHaveBeenLastCalledWith(failedRequest);
   expect(mockPush).not.toHaveBeenCalled();
+
+  workspace.useEmployee.mockReturnValue({
+    data: { ...trainedEmployee, canTrain: false },
+  } as ReturnType<typeof workspace.useEmployee>);
+  rerender(
+    <EmployeeDetail
+      variant={employeeDetailVariant}
+      {...props}
+      rbacSubjectId="employee-1"
+    />,
+  );
+  expect(screen.queryByRole("heading", { name: "Служебный чат" })).toBeNull();
+  expect(screen.queryByText("История служебного чата")).toBeNull();
+  expect(screen.getByRole("link", { name: /Обложка/ })).toBeVisible();
 });
 
 it("opens the management product, its editor, linked funnel and its order", () => {
@@ -1687,24 +1736,37 @@ it("opens all order files from the first row and keeps each task's chat without 
   const { rerender } = render(orderPage());
 
   const files = within(screen.getByRole("region", { name: "Файлы заказа" }));
-  expect(files.getByRole("list")).toHaveClass("grid-cols-2", "lg:grid-cols-3");
-  expect(files.getAllByRole("listitem")).toHaveLength(3);
-  expect(files.getByText("файл-2.pdf").closest("li")).toHaveClass(
-    "hidden",
-    "lg:block",
+  const fileNames = () =>
+    files
+      .getAllByRole("listitem")
+      .map((item) => within(item).getByText(/\.pdf$/).textContent);
+  expect(fileNames()).toEqual(["файл-0.pdf", "файл-1.pdf", "файл-2.pdf"]);
+  fireEvent.click(
+    files.getByRole("button", { name: "Показать ещё", expanded: false }),
   );
-  expect(files.queryByText("файл-3.pdf")).toBeNull();
-  fireEvent.click(files.getByRole("button", { name: "Показать ещё" }));
-  expect(files.getAllByRole("listitem")).toHaveLength(6);
-  expect(files.getByText("файл-2.pdf").closest("li")).not.toHaveClass("hidden");
-  expect(files.getByText("файл-5.pdf")).toBeInTheDocument();
-  fireEvent.click(files.getByRole("button", { name: "Свернуть" }));
-  expect(files.getAllByRole("listitem")).toHaveLength(3);
+  expect(fileNames()).toEqual([
+    "файл-0.pdf",
+    "файл-1.pdf",
+    "файл-2.pdf",
+    "файл-3.pdf",
+    "файл-4.pdf",
+    "файл-5.pdf",
+  ]);
+  fireEvent.click(
+    files.getByRole("button", { name: "Свернуть", expanded: true }),
+  );
+  expect(fileNames()).toEqual(["файл-0.pdf", "файл-1.pdf", "файл-2.pdf"]);
+  expect(
+    files.getByRole("button", { name: "Показать ещё", expanded: false }),
+  ).toBeVisible();
 
   const tasks = within(screen.getByRole("region", { name: "Задачи заказа" }));
   expect(tasks.getByRole("combobox", { name: "Выбрать задачу" })).toBeVisible();
-  expect(tasks.queryByRole("link", { name: "Рекламный креатив" })).toBeNull();
+  expect(
+    tasks.queryByRole("link", { name: /Рекламный креатив|Проверка креатива/ }),
+  ).toBeNull();
   expect(tasks.getByText("Чат creative-task · заказ order-1")).toBeVisible();
+  expect(tasks.queryByText("Чат review-task · заказ order-1")).toBeNull();
   window.history.replaceState(
     {},
     "",
@@ -1712,6 +1774,10 @@ it("opens all order files from the first row and keeps each task's chat without 
   );
   rerender(orderPage());
   expect(tasks.getByText("Чат review-task · заказ order-1")).toBeVisible();
+  expect(tasks.queryByText("Чат creative-task · заказ order-1")).toBeNull();
+  expect(
+    tasks.queryByRole("link", { name: /Рекламный креатив|Проверка креатива/ }),
+  ).toBeNull();
 });
 
 it("saves a localized edit against the product and store from the route", () => {

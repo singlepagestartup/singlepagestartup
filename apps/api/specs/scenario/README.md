@@ -22,6 +22,11 @@ apps/api/specs/scenario/
 
 GitHub Project workflow and `thoughts/shared/{research,plans}/...` are namespaced by project/repository context. Scenario tests must follow the same separation so issue-level suites do not mix across product lines.
 
+Matching issue numbers under `startup` and `singlepagestartup` identify two independent suites.
+Add a project-specific API case under its own namespace. To change how Chromium
+opens the cart while keeping the shared checks, use the
+[Startup browser steps](../../../../tools/testing/authentication/README.md).
+
 ## Cache behavior in scenarios
 
 - Scenario lane runs with HTTP cache middleware enabled (`MIDDLEWARE_HTTP_CACHE=true` by default in scenario runner).

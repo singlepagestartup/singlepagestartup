@@ -1,3 +1,4 @@
+import type { IOrderWorkScope } from "@sps/ecommerce/models/order/sdk/model";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import {
@@ -94,7 +95,7 @@ it.each(["paid", "late-payment", "abandoned"])(
             offerId: offer.id,
           },
         });
-        const scope = {
+        const scope: IOrderWorkScope = {
           orderId: entity.id,
           taskId: randomUUID(),
           customerId: randomUUID(),
@@ -108,24 +109,12 @@ it.each(["paid", "late-payment", "abandoned"])(
         await expect(order.work.register(input)).resolves.toMatchObject({
           workPricing: { mode: "fixed-result", price: "120" },
         });
-        expect(
-          await order.repository.fulfillmentForOrder(entity.id),
-        ).not.toHaveProperty("workPricing");
-        const [raw] = await db
-          .select({ work: Order.fulfillmentWork })
-          .from(Order)
-          .where(eq(Order.id, entity.id));
-        for (const key of [
-          "paymentMode",
-          "workPricing",
-          "workTariff",
-          "workPurchaseQuote",
-        ]) {
-          expect(raw.work).not.toHaveProperty(key);
-        }
         await commerce.attribute.update({
           id: price.id,
           data: { number: "200" },
+        });
+        await expect(order.work.read(scope)).resolves.toMatchObject({
+          workPricing: { mode: "fixed-result", price: "200" },
         });
         await expect(order.work.register(input)).resolves.toMatchObject({
           workPricing: { price: "200" },
@@ -170,12 +159,24 @@ it.each(["paid", "late-payment", "abandoned"])(
           });
         const draft = await publish("design.txt");
         expect((await publish("design.txt")).id).toBe(draft.id);
-        const grant = jest.fn(async () => {});
+        const grantedFiles = new Map<string, typeof scope>();
+        const grant = async (
+          { orderId, taskId, customerId, storeId }: typeof scope,
+          ids: string[],
+        ) => {
+          for (const id of ids) {
+            grantedFiles.set(id, { orderId, taskId, customerId, storeId });
+          }
+        };
         const reference = { ...scope, fileId: draft.id };
         await expect(
           order.work.releaseOrderFile(reference, grant),
         ).rejects.toThrow(/paid/);
-        expect(grant).not.toHaveBeenCalled();
+        const unpaid = await order.work.read(scope);
+        expect(unpaid.resultFileId).toBeNull();
+        expect(unpaid.files.map((file) => file.id)).toEqual([draft.id]);
+        expect(unpaid.files[0].releasedAt).toBeUndefined();
+        expect(grantedFiles.size).toBe(0);
         const invoiceId = await order.work.requestFixedResultPayment(reference);
         expect(await order.work.requestFixedResultPayment(reference)).toBe(
           invoiceId,
@@ -191,6 +192,9 @@ it.each(["paid", "late-payment", "abandoned"])(
         await commerce.attribute.update({
           id: price.id,
           data: { number: "300" },
+        });
+        await expect(order.work.read(scope)).resolves.toMatchObject({
+          workPricing: { mode: "fixed-result", price: "200" },
         });
         const [draftInvoice] = await db
           .select()
@@ -304,12 +308,14 @@ it.each(["paid", "late-payment", "abandoned"])(
           await expect(
             order.work.releaseOrderFile(reference, grant),
           ).rejects.toThrow(/unavailable/);
-          expect(grant).not.toHaveBeenCalled();
-          await expect(order.work.read(scope)).resolves.toMatchObject({
+          expect(grantedFiles.size).toBe(0);
+          const canceled = await order.work.read(scope);
+          expect(canceled).toMatchObject({
             state: "canceled",
             paid: { id: paid!.id },
             resultFileId: null,
           });
+          expect(canceled.files[0].releasedAt).toBeUndefined();
           expect(
             await order.repository.missingPayments(1000),
           ).not.toContainEqual({
@@ -317,13 +323,20 @@ it.each(["paid", "late-payment", "abandoned"])(
           });
         } else {
           await order.work.releaseOrderFile(reference, grant);
+          expect(grantedFiles).toEqual(new Map([[draft.originalFileId, scope]]));
+          await expect(order.work.read(scope)).resolves.toMatchObject({
+            resultFileId: draft.originalFileId,
+            files: [{ id: draft.id, releasedAt: expect.any(String) }],
+          });
           const revision = await publish("revision.txt");
           files.push(revision);
           const revised = { ...scope, fileId: revision.id };
           await order.work.releaseOrderFile(revised, grant);
-          expect(grant).toHaveBeenLastCalledWith(
-            expect.objectContaining(scope),
-            [revision.originalFileId],
+          expect(grantedFiles).toEqual(
+            new Map([
+              [draft.originalFileId, scope],
+              [revision.originalFileId, scope],
+            ]),
           );
           await expect(
             order.work.requestFixedResultPayment(revised),
@@ -333,6 +346,10 @@ it.each(["paid", "late-payment", "abandoned"])(
             state: "completed",
             paid: { id: paid!.id, price: "200" },
             resultFileId: revision.originalFileId,
+            files: [
+              { id: draft.id, releasedAt: expect.any(String) },
+              { id: revision.id, releasedAt: expect.any(String) },
+            ],
           });
         }
         for (const file of files) {

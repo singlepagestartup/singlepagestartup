@@ -174,7 +174,8 @@ it.each(["web", "telegram"] as const)(
     const channel = { chatId: randomUUID(), threadId: randomUUID() };
     const profileId = randomUUID();
     const history: { message: Message; profileId: string }[] = [];
-    const startReplyAction = jest.fn();
+    const createAction = jest.fn();
+    const recordExecutionProgress = jest.fn();
     const activity = jest.fn();
     let saved: Message | undefined;
     Object.assign(f.subject.modules.crm.task, {
@@ -194,6 +195,44 @@ it.each(["web", "telegram"] as const)(
         byOperation: jest.fn(),
         stateForTask: async () => undefined,
       },
+    });
+    Object.assign(f.subject.modules.social.message, {
+      createWorkMessage: async (props: {
+        description: string;
+        metadata: Message["metadata"];
+        interaction: Message["interaction"];
+      }) => {
+        const message = {
+          id: randomUUID(),
+          description: props.description,
+          metadata: props.metadata,
+          interaction: props.interaction,
+          variant: "customer-work",
+        } as Message;
+        f.messages.set(message.id, message);
+        return message;
+      },
+      bindWorkReply: async (id: string, workReplyKey: string) => {
+        f.messages.get(id)!.workReplyKey = workReplyKey;
+      },
+    });
+    Object.assign(f.subject.modules.social, {
+      chat: { findById: async () => undefined },
+      action: { create: createAction, recordExecutionProgress },
+      profilesToMessages: {
+        create: async ({
+          data,
+        }: {
+          data: { messageId: string; profileId: string };
+        }) => {
+          if (data.profileId === profileId) {
+            saved = f.messages.get(data.messageId)!;
+            history.push({ message: saved, profileId });
+          }
+        },
+      },
+      chatsToMessages: { create: async () => undefined },
+      threadsToMessages: { append: async () => undefined },
     });
     Object.assign(service, {
       channel: async () => channel,
@@ -226,34 +265,11 @@ it.each(["web", "telegram"] as const)(
         currencyId: randomUUID(),
       }),
       view: async () => ({ taskId: f.task.id }),
-      writeMessage: async (props: {
-        text: string;
-        requestMetadata: Message["metadata"];
-      }) => {
-        const message = {
-          id: randomUUID(),
-          description: props.text,
-          metadata: props.requestMetadata,
-          variant: "customer-work",
-        } as Message;
-        f.messages.set(message.id, message);
-        saved = message;
-        history.push({ message, profileId });
-        return message;
-      },
-      startReplyAction,
     });
-    jest
-      .spyOn(
-        service as unknown as { checkout: OrderChatCheckout },
-        "checkout",
-        "get",
-      )
-      .mockReturnValue(f.service);
     const send = async (text: string, replyToMessageId?: string) => {
       saved = undefined;
       if (channelName === "telegram") {
-        await service.postTaskMessage(f.task, {
+        return service.postTaskMessage(f.task, {
           ...channel,
           text,
           customerId: f.task.customerId,
@@ -261,15 +277,14 @@ it.each(["web", "telegram"] as const)(
           replyToMessageId,
           hasAttachments: false,
         });
-      } else {
-        await service.execute(f.task.customerId, {
-          operation: "message",
-          taskId: f.task.id,
-          storeId: f.task.storeId,
-          operationKey: randomUUID(),
-          text,
-        });
       }
+      await service.execute(f.task.customerId, {
+        operation: "message",
+        taskId: f.task.id,
+        storeId: f.task.storeId,
+        operationKey: randomUUID(),
+        text,
+      });
       return history.at(-1)!.message;
     };
     await f.run({ kind: "begin" });
@@ -277,6 +292,9 @@ it.each(["web", "telegram"] as const)(
     const invalid = await send("private-buyer@invalid");
     expect(isSocialMessageExcludedFromOpenRouter(invalid.metadata)).toBe(true);
     expect(f.work.paymentConversation!.step).toBe("email");
+    expect(
+      f.messages.get(f.work.paymentConversation!.promptId)?.description,
+    ).toContain("Проверьте адрес");
     const email = await send(
       "private-buyer@example.org",
       f.work.paymentConversation!.promptId,
@@ -288,14 +306,15 @@ it.each(["web", "telegram"] as const)(
       "Комментарий: нужен бумажный чек",
     );
     if (channelName === "telegram") {
+      const messageCount = f.messages.size;
       await expect(
         send("Комментарий: для бухгалтерии", randomUUID()),
       ).rejects.toThrow("no longer current");
+      expect(f.messages.size).toBe(messageCount);
     }
     const refusal = await send("Отмените заказ", prompt);
     expect(isSocialMessageExcludedFromOpenRouter(refusal.metadata)).toBe(false);
     expect(f.work.paymentConversation!.promptId).toBe(prompt);
-    expect(startReplyAction).not.toHaveBeenCalled();
     expect(activity).not.toHaveBeenCalled();
     const check = () =>
       service.stageCheckContext({
@@ -306,8 +325,15 @@ it.each(["web", "telegram"] as const)(
         eventId: history.at(-1)!.message.id,
         messageId: history.at(-1)!.message.id,
       });
-    expect((await check()).messages.at(-1)?.content).toContain(
+    const refusalContext = await check();
+    expect(refusalContext.messages.at(-1)?.content).toContain(
       refusal.description,
+    );
+    expect(refusalContext.decision.choices).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ value: "stay_reply" }),
+        expect.objectContaining({ value: "cancel" }),
+      ]),
     );
     const note = "Для бухгалтерии: оплата уже прошла.";
     const comment = await send(
@@ -319,14 +345,21 @@ it.each(["web", "telegram"] as const)(
       step: "ready",
       commentMessageId: comment.id,
     });
+    const ready = f.work.paymentConversation!.promptId;
+    expect(f.messages.get(ready)?.description).toContain(
+      "Перейдите к оплате заказа",
+    );
     await send("Уточните статус заказа");
+    expect(f.work.paymentConversation!.promptId).toBe(ready);
     const modelContext = JSON.stringify(await check());
     expect(modelContext).toContain("Уточните статус заказа");
     expect(modelContext).not.toContain("private-buyer@example.org");
     expect(modelContext).not.toContain("private-buyer@invalid");
     expect(modelContext).not.toContain(note);
-    expect(startReplyAction).not.toHaveBeenCalled();
-    await f.click("pay");
+    expect(createAction).not.toHaveBeenCalled();
+    expect(recordExecutionProgress).not.toHaveBeenCalled();
+    expect(f.checkout).not.toHaveBeenCalled();
+    expect(await f.click("pay")).toBe(f.invoice.paymentUrl);
     expect(f.checkout).toHaveBeenCalledWith(
       expect.objectContaining({ email: email.description, comment: note }),
     );
@@ -347,40 +380,49 @@ it.each([true, false])(
   "accepts and prices once, validates email, supports back, and sends the exact order to checkout (skip comment: %s)",
   async (skip) => {
     const f = fixture();
+    const latestMessage = () => [...f.messages.values()].at(-1)!;
     await f.run({ kind: "begin" });
     await f.run({ kind: "begin" });
     expect(f.saved).toEqual([
       "Счёт № invoice-1 на сумму 500 ₽.\nВыберите способ оплаты.",
     ]);
-    const first = f.work.paymentConversation!.promptId;
+    const first = latestMessage();
     expect(
-      f.messages
-        .get(first)
-        ?.interaction?.inline_keyboard.flat()
+      first.interaction?.inline_keyboard.flat()
         .map((b: { text: string }) => b.text),
     ).toEqual(["Stripe", "PayKeeper"]);
     await expect(f.click("method:dummy")).rejects.toThrow(
       "Unknown checkout button",
     );
     await f.click("method:paykeeper");
+    expect(f.saved.at(-1)).toBe(
+      "Способ оплаты — PayKeeper. Отправьте email для чека.",
+    );
     await f.answer("incorrect");
-    expect(f.work.paymentConversation!.step).toBe("email");
+    expect(f.saved.at(-1)).toContain("Проверьте адрес");
     await f.click("back");
-    await f.click("method:stripe", first);
-    expect(f.work.paymentConversation!.step).toBe("method");
-    await f.click("method:stripe");
+    const methods = latestMessage();
+    expect(methods.description).toBe("Выберите способ оплаты.");
+    expect(methods.interaction).toEqual(first.interaction);
+    const promptCount = f.saved.length;
+    await f.click("method:stripe", first.id);
+    expect(f.saved).toHaveLength(promptCount);
+    await f.click("method:stripe", methods.id);
     await f.answer("buyer@example.org");
+    expect(f.saved.at(-1)).toContain("Без комментария");
     if (skip) {
       await f.click("skip");
     } else {
       await f.answer("Нужен электронный чек.");
     }
     expect(f.checkout).not.toHaveBeenCalled();
-    const ready = f.work.paymentConversation!.promptId;
+    expect(f.saved.at(-1)).toContain("Перейдите к оплате заказа");
+    const ready = latestMessage().id;
+    const readyPromptCount = f.saved.length;
     f.checkout.mockRejectedValueOnce(new Error("Provider unavailable"));
-    await expect(f.click("pay")).rejects.toThrow("Provider unavailable");
-    expect(f.work.paymentConversation!.promptId).toBe(ready);
-    expect(await f.click("pay")).toBe(f.invoice.paymentUrl);
+    await expect(f.click("pay", ready)).rejects.toThrow("Provider unavailable");
+    expect(f.saved).toHaveLength(readyPromptCount);
+    expect(await f.click("pay", ready)).toBe(f.invoice.paymentUrl);
     expect(f.checkout).toHaveBeenLastCalledWith({
       id: f.task.customerId,
       provider: "stripe",
@@ -388,16 +430,16 @@ it.each([true, false])(
       comment: skip ? undefined : "Нужен электронный чек.",
       ecommerceModule: { orders: [{ id: f.task.orderId }] },
     });
-    expect(
-      f.messages.get(f.work.paymentConversation!.promptId)?.interaction
-        ?.inline_keyboard[0][0].url,
-    ).toBe(f.invoice.paymentUrl);
+    expect(latestMessage().interaction?.inline_keyboard[0][0].url).toBe(
+      f.invoice.paymentUrl,
+    );
     const ctx = await f.service.context(f.task, f.stage);
+    const linkPromptCount = f.saved.length;
     await f.service.begin(ctx!, true);
-    expect(
-      f.messages.get(f.work.paymentConversation!.promptId)?.interaction
-        ?.inline_keyboard[0][0].url,
-    ).toBe(f.invoice.paymentUrl);
+    expect(f.saved).toHaveLength(linkPromptCount + 1);
+    expect(latestMessage().interaction?.inline_keyboard[0][0].url).toBe(
+      f.invoice.paymentUrl,
+    );
     await f.click("pay", ready);
     expect(f.checkout).toHaveBeenCalledTimes(2);
   },
@@ -424,21 +466,37 @@ it("waits for the payment notification once an invoice has already settled", asy
   await f.click("method:stripe");
   await f.answer("buyer@example.org");
   await f.click("skip");
-  const button = f.work.paymentConversation!.promptId;
-  await f.click("pay", button);
-  await f.click("pay", button);
+  const button = [...f.messages.values()].at(-1)!.id;
+  const promptCount = f.saved.length;
+  expect(await f.click("pay", button)).toBeUndefined();
+  expect([...f.messages.values()].at(-1)).toMatchObject({
+    description: "Проверяем оплату заказа.",
+    interaction: { inline_keyboard: [] },
+  });
+  expect(await f.click("pay", button)).toBeUndefined();
+  expect(f.saved).toHaveLength(promptCount + 1);
+  expect(f.work.state).toBe("awaiting-payment");
+  expect(f.work.paid).toBeFalsy();
   expect(f.checkout).toHaveBeenCalledTimes(1);
-  expect(f.work.paymentConversation!.step).toBe("confirming");
 });
 
 it("requires a published result at the designated active stage", async () => {
   const f = fixture();
+  const files = f.work.files;
   f.work.files = [];
   await f.run({ kind: "begin" });
   expect(f.saved).toHaveLength(0);
+
+  f.work.files = files;
+  f.stage.invoiceAfterResult = false;
+  await f.run({ kind: "begin" });
+  expect(f.saved).toHaveLength(0);
+
+  f.stage.invoiceAfterResult = true;
   f.task.status = "closed";
   await f.run({ kind: "begin" });
-  expect(f.checkout).not.toHaveBeenCalled();
+  expect(f.saved).toHaveLength(0);
+  expect(f.work.paymentConversation).toBeUndefined();
 });
 it("does not begin checkout for a metered order", async () => {
   const f = fixture();

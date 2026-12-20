@@ -2,6 +2,7 @@
 import {
   act,
   fireEvent,
+  isInaccessible,
   render,
   screen,
   waitFor,
@@ -186,11 +187,6 @@ it("shows the API rejection after a valid form submission", async () => {
   expect((await screen.findByRole("alert")).textContent).toContain(
     "Для выбранной валюты нет цены",
   );
-});
-it("shows only the selected currency amount", () => {
-  render(<Component {...props} />);
-  expect(screen.getByText("100 ₽")).toBeTruthy();
-  expect(screen.queryByText("10 $")).toBeNull();
 });
 
 it("shows token-funded work outside the postpayment section and checkout totals", async () => {
@@ -584,6 +580,7 @@ it("clears the order comment when the acting Subject changes", () => {
 it("uses only the saved currency's server amount in the footer", () => {
   const view = render(<Component {...props} />);
   expect(screen.getByText("100 ₽")).toBeTruthy();
+  expect(screen.queryByText("10 $")).toBeNull();
   expect(screen.queryByText("300 ₽")).toBeNull();
   currencyId = "usd";
   view.rerender(<Component {...props} />);
@@ -592,11 +589,15 @@ it("uses only the saved currency's server amount in the footer", () => {
   expect(screen.queryByText("4 $")).toBeNull();
 });
 
-it("places the cart total after all rows and form fields directly before the payment action", () => {
+it("presents the cart total after all rows and form fields and before the payment action in reading order", () => {
   render(<Component {...props} />);
-  const total = screen.getByText("100 ₽").closest('[aria-live="polite"]')!;
+  const total = screen.getByText("100 ₽");
   const button = screen.getByRole("button", { name: "Перейти к оплате" });
-  expect(total.nextElementSibling).toBe(button);
+  expect(isInaccessible(total)).toBe(false);
+  expect(total.closest('[aria-live="polite"]')).not.toBeNull();
+  expect(
+    total.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
   for (const before of [
     screen.getByTestId("order-order"),
     screen.getByLabelText("Email для чека"),

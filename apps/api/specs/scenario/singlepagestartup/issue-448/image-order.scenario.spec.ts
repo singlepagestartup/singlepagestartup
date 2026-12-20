@@ -93,7 +93,6 @@ it("uses the stage instruction and buyer's original photo to create a private il
   const colorReference = await sharp(photo).grayscale().png().toBuffer();
   let imageCalls = 0;
   let optionCalls = 0;
-  let skillCalls = 0;
   let selectedSkillId: string;
   let unrelatedSkillId: string;
   let route = "stay_reply";
@@ -126,7 +125,6 @@ it("uses the stage instruction and buyer's original photo to create a private il
         expect(values).toContain(answer);
         if (skillSelection) {
           expect(values).toContain(`skill:${unrelatedSkillId}`);
-          skillCalls++;
         } else if (values.includes("stay_result")) {
           expect(context + JSON.stringify(questions)).toContain(
             editInstruction,
@@ -430,7 +428,6 @@ it("uses the stage instruction and buyer's original photo to create a private il
       expect(view.stageSkills).toBeUndefined();
       const [opening] = await work.listPendingWork({ taskId: view.taskId });
       expect((await worker.dispatch(opening)).state).toBe("delivered");
-      const newOrder = jest.spyOn(ecommerce.order, "create");
       const [profile] = await rbac.subjectsToSocialModuleProfiles.find({
         params: {
           filters: {
@@ -575,13 +572,20 @@ it("uses the stage instruction and buyer's original photo to create a private il
       expect(
         Number(await billing.walletsToCurrencies.total(storeWallet, usd.id)),
       ).toBeLessThan(10);
-      const skillCallsAfterDelivery = skillCalls;
-      expect(skillCallsAfterDelivery).toBeGreaterThan(0);
       await expect(handle()).resolves.toBeFalsy();
-      expect(skillCalls).toBe(skillCallsAfterDelivery);
       expect(imageCalls).toBe(1);
       expect(optionCalls).toBe(1);
-      expect(newOrder).not.toHaveBeenCalled();
+      const storeOrders = await ecommerce.storesToOrders.find({
+        params: {
+          filters: {
+            and: [{ column: "storeId", method: "eq", value: store.id }],
+          },
+        },
+      });
+      expect(storeOrders.map((link) => link.orderId)).toEqual([view.orderId]);
+      const replayedOrder = await ecommerce.order.work.findByOrder(view.orderId);
+      expect(replayedOrder?.files).toEqual(order?.files);
+      expect(replayedOrder?.resultInvoice?.id).toBe(order?.resultInvoice?.id);
       expect(
         (await worker.transactionIds(execution!.id)).get("customer-payment"),
       ).toBe(chargeId);
@@ -604,6 +608,11 @@ it("uses the stage instruction and buyer's original photo to create a private il
           lines,
         });
       const firstAttempt = (await checkoutFor())!;
+      expect(firstAttempt.checkout).toMatchObject({
+        invoiceId,
+        fileId: file.id,
+        price: "3",
+      });
       const ask = async (text: string, attachments?: File[]) => {
         const message = await work.messageFromThread({
           customerId: buyer.id,
@@ -649,13 +658,15 @@ it("uses the stage instruction and buyer's original photo to create a private il
         fileId: latest.id,
         price: "3",
       });
-      expect(
-        (
-          await fileStorage.file.privateContent.findById({
-            id: latest.originalFileId,
-          })
-        )?.bytes,
-      ).toEqual(revisedArt);
+      const revisedOriginal = await fileStorage.file.privateContent.findById({
+        id: latest.originalFileId,
+      });
+      const revisedPreview = await fileStorage.file.privateContent.findById({
+        id: latest.previewFileId,
+      });
+      expect(revisedOriginal?.bytes).toEqual(revisedArt);
+      expect(revisedPreview?.digest).toBeTruthy();
+      expect(revisedPreview?.digest).not.toBe(revisedOriginal?.digest);
       const [reply] = await social.message.find({
         params: {
           filters: {

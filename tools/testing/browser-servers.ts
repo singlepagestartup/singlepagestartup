@@ -59,7 +59,9 @@ async function freePort(port: number) {
   });
 }
 
-export async function startBrowserServers() {
+export async function startBrowserServers({
+  mcpUrl,
+}: { mcpUrl?: string } = {}) {
   if (
     !["localhost", "127.0.0.1"].includes(process.env.DATABASE_HOST ?? "") ||
     !process.env.RBAC_SECRET_KEY
@@ -73,6 +75,7 @@ export async function startBrowserServers() {
   const api = "http://127.0.0.1:4100";
   const env = {
     ...process.env,
+    ...(mcpUrl ? { MCP_SERVICE_URL: mcpUrl } : {}),
     NODE_ENV: "development",
     NEXT_TELEMETRY_DISABLED: "1",
     SPS_HOST_DIST_DIR: ".next/browser-tests",

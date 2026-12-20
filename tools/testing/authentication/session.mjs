@@ -7,7 +7,7 @@ const authentication = "/api/rbac/subjects/authentication/";
 
 export function credentials(run) {
   const email = "auth-" + randomUUID() + "@example.test";
-  run.emails.add(email);
+  run?.emails.add(email);
   return { email, password: randomUUID() + "Aa3!" };
 }
 
@@ -93,7 +93,7 @@ export async function register(
   page,
   servers,
   account,
-  { checkConfirmation = false, duplicate = false } = {},
+  { checkConfirmation = false, duplicate = false, onMissingCode } = {},
 ) {
   await link(page, "Войти").click();
   await link(page, "Создать аккаунт").click();
@@ -113,8 +113,22 @@ export async function register(
     (await letter.locator("body").innerText()).match(/\b\d{6}\b/g) ?? [];
   await letter.close();
   expect(codes.length).toBe(1);
-  await page.getByLabel("Код подтверждения").fill(codes[0]);
   await page.getByRole("checkbox", { name: /Я принимаю/ }).check();
+  const code = page.getByLabel("Код подтверждения");
+  if (onMissingCode) {
+    await password(page).fill(account.password);
+    await confirmation(page).fill(account.password);
+    expect(await code.inputValue()).toBe("");
+    await button(page, "Создать аккаунт").click();
+    expect(
+      await code.evaluate(
+        (field) =>
+          field.validity.valueMissing && document.activeElement === field,
+      ),
+    ).toBe(true);
+    await onMissingCode();
+  }
+  await code.fill(codes[0]);
   if (checkConfirmation)
     await checkRegistrationMismatch(page, account.password);
   else await password(page).fill(account.password);
@@ -133,10 +147,14 @@ export async function register(
   return nextSend;
 }
 
-export async function login(page, account, rejected = false) {
+export async function submitLogin(page, account, rejected = false) {
   await page.getByLabel("Электронная почта").fill(account.email);
   await password(page).fill(account.password);
   await submit(page, "Войти", "authentication", rejected ? 401 : 201);
+}
+
+export async function login(page, account, rejected = false) {
+  await submitLogin(page, account, rejected);
   if (rejected) {
     await page
       .getByRole("main")

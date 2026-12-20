@@ -19,10 +19,12 @@ it("retains the provider's exact PNG bytes and adds a visible watermark to the d
     width: 384,
     height: 512,
   });
-  const { channels } = await sharp(result.preview.bytes).stats();
-  expect(channels.every((channel) => channel.max - channel.min > 80)).toBe(
-    true,
-  );
+  const center = await sharp(result.preview.bytes)
+    .extract({ left: 96, top: 208, width: 192, height: 96 })
+    .greyscale()
+    .raw()
+    .toBuffer();
+  expect(center.filter((pixel) => pixel > 140).length).toBeGreaterThan(500);
 });
 
 it("marks each page of the PDF preview while preserving the complete original", async () => {

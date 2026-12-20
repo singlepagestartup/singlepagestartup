@@ -143,17 +143,34 @@ const mockPeerTransactions = jest.fn(() => ({
     },
   ],
 }));
-const mockTransactionWallets = jest.fn(() => ({
+interface IWalletFilter {
+  column: "walletId" | "transactionId";
+  value: string;
+}
+
+const mockTransactionWallets = ({
+  params,
+}: {
+  params?: { filters?: { and?: IWalletFilter[] } };
+}) => ({
   status: "success",
   data: [
+    {
+      id: "sender-allocation",
+      transactionId: "transaction",
+      walletId: "sender",
+      variant: "sender",
+    },
     {
       id: "wallet-allocation",
       transactionId: "transaction",
       walletId: "provider",
       variant: "provider",
     },
-  ],
-}));
+  ].filter((row) =>
+    (params?.filters?.and ?? []).every(({ column, value }) => row[column] === value),
+  ),
+});
 const mockAllocationRead = jest.fn(() => ({
   status: "success",
   data: [{ id: "order-line", orderId: "order", productId: "product" }],
@@ -248,7 +265,11 @@ jest.mock("./bindings", () => {
   const { api: storeApi } = jest.requireMock(
     "@sps/rbac/relations/subjects-to-ecommerce-module-stores/sdk/client",
   );
-  const adminModules = {};
+  interface IAdminModuleFixture {
+    modelForms: Record<string, unknown>;
+    relationBindings: Record<string, unknown>;
+  }
+  const adminModules: Record<string, IAdminModuleFixture> = {};
   for (const { module, name } of relationCatalog) {
     const owner = (adminModules[module] ??= {
       modelForms: {},
@@ -872,16 +893,8 @@ it("opens the wallet belonging to the provider role on a transaction", async () 
   });
 
   expect(await screen.findByText("wallet-allocation")).toBeTruthy();
-  expect(mockTransactionWallets).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      params: expect.objectContaining({
-        filters: {
-          and: [{ column: "walletId", method: "eq", value: "provider" }],
-        },
-      }),
-    }),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Wallet", exact: true }));
+  expect(screen.queryByText("sender-allocation")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Wallet" }));
   expect(await screen.findByText("Wallet details for provider")).toBeTruthy();
   expect(screen.queryByText("Wallet details for sender")).toBeNull();
 });

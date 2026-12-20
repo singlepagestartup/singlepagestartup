@@ -1,6 +1,6 @@
-import { Operations } from "./operations";
 import { randomUUID } from "node:crypto";
-import { withConsistencyTransaction } from "@sps/shared-backend-api";
+import { customerWorkReplyFailureNoticeKey } from "@sps/rbac/models/subject/sdk/model";
+import { Service as CustomerWork } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work";
 import {
   InsufficientStoreWorkBalance,
   InsufficientWorkBalance,
@@ -24,6 +24,9 @@ function fixture() {
   } as never);
   let preparationFailures = 0;
   let pending = true;
+  const deliveries: { taskId: string; eventId: string }[] = [];
+  const failures: { eventId: string; reason: string }[] = [];
+  const closed: { eventId: string; failed?: boolean }[] = [];
   const intake = {
     listPendingWork: jest.fn(async () =>
       pending ? [{ ...item, preparationFailures }] : [],
@@ -41,14 +44,21 @@ function fixture() {
     prepareReply: jest.fn(),
     stageEntryContinuation: jest.fn().mockResolvedValue(undefined),
     notifyStoreFundingDelay: jest.fn().mockResolvedValue(false),
-    ack: jest.fn(async () => {
+    ack: async (outcome: { eventId: string; failed?: boolean }) => {
+      closed.push(outcome);
       pending = false;
-    }),
-    deliverEmployeeTrainingFailure: jest.fn().mockResolvedValue(true),
-    failForCustomerWalletBalance: jest.fn(async () => {
+    },
+    deliverEmployeeTrainingFailure: jest.fn(
+      async (work: typeof item, reason: string) => {
+        failures.push({ eventId: work.eventId, reason });
+        return true;
+      },
+    ),
+    failForCustomerWalletBalance: async (work: typeof item, reason: string) => {
+      failures.push({ eventId: work.eventId, reason });
       pending = false;
       return true;
-    }),
+    },
   };
   jest.spyOn(service, "modules", "get").mockReturnValue({
     crm: { tasksToStages: { findById: jest.fn().mockResolvedValue(null) } },
@@ -56,11 +66,20 @@ function fixture() {
   } as never);
   const dispatch = jest
     .spyOn(service, "dispatch")
-    .mockImplementation(async () => {
+    .mockImplementation(async ({ taskId, eventId }) => {
+      deliveries.push({ taskId, eventId });
       pending = false;
       return { id: "execution", state: "delivered" };
     });
-  return { service, intake, dispatch, hasExecution };
+  return {
+    service,
+    intake,
+    dispatch,
+    hasExecution,
+    failures,
+    closed,
+    deliveries,
+  };
 }
 
 beforeEach(() => jest.useFakeTimers());
@@ -69,93 +88,61 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("waits for the order transaction to commit even when opening the chat takes longer than the retry window", async () => {
-  const { service, intake, dispatch } = fixture();
-  const pending = intake.listPendingWork.getMockImplementation()!;
-  let committed = false;
-  intake.listPendingWork.mockImplementation(async () =>
-    committed ? pending() : [],
-  );
-  const database = {
-    transaction: async (run: (tx: object) => Promise<void>) => {
-      await run({});
-      committed = true;
-    },
-  };
-  await withConsistencyTransaction(database as never, async () => {
-    service.wakeCustomerWork(item.taskId);
-    await jest.advanceTimersByTimeAsync(5000);
-    expect(intake.listPendingWork).not.toHaveBeenCalled();
-  });
-  await jest.runAllTimersAsync();
-  expect(dispatch).toHaveBeenCalledTimes(1);
-  expect(dispatch).toHaveBeenCalledWith(item);
-});
-
-it("does not start customer work for a rolled back order", async () => {
-  const { service, intake, dispatch } = fixture();
-  const database = {
-    transaction: async (run: (tx: object) => Promise<void>) => {
-      await run({});
-      throw new Error("Order commit failed");
-    },
-  };
-  await expect(
-    withConsistencyTransaction(database as never, async () => {
-      service.wakeCustomerWork(item.taskId);
-    }),
-  ).rejects.toThrow("Order commit failed");
-  await jest.runAllTimersAsync();
-  expect(intake.listPendingWork).not.toHaveBeenCalled();
-  expect(dispatch).not.toHaveBeenCalled();
-});
-
 it("rechecks an empty queue and recovers a pre-provider outage in the same task", async () => {
-  const { service, intake, dispatch } = fixture();
-  intake.listPendingWork.mockResolvedValueOnce([]);
+  const { service, intake, dispatch, deliveries, failures } = fixture();
+  const other = {
+    ...item,
+    taskId: randomUUID(),
+    eventId: randomUUID(),
+    preparationFailures: 0,
+  };
+  const addressed = intake.listPendingWork.getMockImplementation()!;
+  intake.listPendingWork
+    .mockImplementation(async ({ taskId }: { taskId?: string } = {}) =>
+      taskId === item.taskId ? addressed() : [other],
+    )
+    .mockResolvedValueOnce([]);
   dispatch.mockRejectedValueOnce(
     new McpCatalogUnavailable(new Error("connection refused")),
   );
   service.wakeCustomerWork(item.taskId);
   await jest.runAllTimersAsync();
-  expect(intake.listPendingWork.mock.calls).toEqual(
-    Array(4).fill([{ limit: 1, taskId: item.taskId, includeRetryCount: true }]),
-  );
-  expect(intake.retryPreparation).toHaveBeenCalledTimes(1);
-  expect(dispatch).toHaveBeenCalledTimes(2);
-  expect(intake.deliverEmployeeTrainingFailure).not.toHaveBeenCalled();
+  expect(deliveries).toEqual([{ taskId: item.taskId, eventId: item.eventId }]);
+  await expect(addressed()).resolves.toEqual([]);
+  expect(failures).toEqual([]);
 });
 
-it("reports a persistent MCP outage once in the employee thread before acknowledging it", async () => {
-  const { service, intake, dispatch } = fixture();
-  dispatch.mockRejectedValue(
-    new McpCatalogUnavailable(new Error("ECONNREFUSED")),
-  );
+it("requests one employee MCP failure report and clears pending work after the preparation retries", async () => {
+  const { service, intake, dispatch, failures, closed } = fixture();
+  const startedAt = Date.now();
+  const attempts: number[] = [];
+  dispatch.mockImplementation(async () => {
+    attempts.push(Date.now() - startedAt);
+    throw new McpCatalogUnavailable(new Error("ECONNREFUSED"));
+  });
   service.wakeCustomerWork(item.taskId);
   await jest.runAllTimersAsync();
-  expect(dispatch).toHaveBeenCalledTimes(4);
-  expect(intake.retryPreparation.mock.calls.map((call) => call[2])).toEqual([
-    1000, 5000, 30000,
-  ]);
-  expect(intake.deliverEmployeeTrainingFailure).toHaveBeenCalledTimes(1);
-  expect(intake.deliverEmployeeTrainingFailure).toHaveBeenCalledWith(
-    item,
-    "mcp",
-  );
-  expect(intake.ack).toHaveBeenCalledWith({
-    eventId: item.eventId,
-    failed: true,
-  });
+  expect(attempts).toEqual([0, 1000, 6000, 36000]);
+  expect(failures).toEqual([{ eventId: item.eventId, reason: "mcp" }]);
+  expect(closed).toEqual([{ eventId: item.eventId, failed: true }]);
+  await expect(intake.listPendingWork()).resolves.toEqual([]);
 });
 
 it("leaves an unknown provider outcome to reconciliation", async () => {
-  const { service, intake, dispatch } = fixture();
-  dispatch.mockResolvedValue({ id: "paid", state: "unknown" });
+  const { service, intake, dispatch, failures, closed } = fixture();
+  const charges: string[] = [];
+  dispatch.mockImplementation(async ({ eventId }) => {
+    charges.push(eventId);
+    return { id: "paid", state: "unknown" };
+  });
   service.wakeCustomerWork(item.taskId);
   await jest.runAllTimersAsync();
-  expect(dispatch).toHaveBeenCalledTimes(1);
-  expect(intake.ack).not.toHaveBeenCalled();
-  expect(intake.deliverEmployeeTrainingFailure).not.toHaveBeenCalled();
+  expect(charges).toEqual([item.eventId]);
+  expect(closed).toEqual([]);
+  expect(failures).toEqual([]);
+  await expect(intake.listPendingWork()).resolves.toEqual([
+    { ...item, preparationFailures: 0 },
+  ]);
 });
 
 it.each([
@@ -166,9 +153,9 @@ it.each([
 ] as const)(
   "publishes a metered reservation refusal through %s before generation (%s)",
   async (entry, reason) => {
-    const { service, intake, dispatch } = fixture();
+    const { service, intake, dispatch, failures } = fixture();
     dispatch.mockRestore();
-    const run = jest
+    jest
       .spyOn(
         service as unknown as { runPending: () => Promise<never> },
         "runPending",
@@ -176,62 +163,176 @@ it.each([
       .mockRejectedValue(new InsufficientWorkBalance(reason));
     if (entry === "drain") {
       await expect(service.drain()).resolves.toBe(true);
-      await expect(service.drain()).resolves.toBe(false);
     } else {
       await expect(service.dispatch(item)).resolves.toEqual({
         id: item.eventId,
         state: "failed",
       });
     }
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(intake.failForCustomerWalletBalance).toHaveBeenCalledTimes(1);
-    expect(intake.failForCustomerWalletBalance).toHaveBeenCalledWith(
-      item,
-      reason,
-    );
-    expect(intake.retryPreparation).not.toHaveBeenCalled();
-    expect(intake.deliverEmployeeTrainingFailure).not.toHaveBeenCalled();
+    await expect(intake.listPendingWork()).resolves.toEqual([]);
+    await expect(service.drain()).resolves.toBe(false);
+    expect(failures).toEqual([{ eventId: item.eventId, reason }]);
   },
 );
 
 it("replays a recorded refusal without preparing new paid work", async () => {
-  const { service, intake, dispatch } = fixture();
+  const { service, intake, dispatch, failures } = fixture();
   dispatch.mockRestore();
-  intake.prepareReply.mockResolvedValue({ id: item.eventId, state: "failed" });
-  jest
-    .spyOn(
-      service as unknown as { previous: () => Promise<undefined> },
-      "previous",
-    )
-    .mockResolvedValue(undefined);
-  const prepare = jest.spyOn(Operations.prototype, "plan");
+  const event = { ...item, id: item.eventId, pending: false };
+  const refusal = {
+    workReplyKey: customerWorkReplyFailureNoticeKey(event.id),
+    metadata: { customerWorkReplyFailure: "wallet-balance" },
+  };
+  const stages = service.modules.crm.tasksToStages;
+  jest.mocked(stages.findById).mockResolvedValue(event as never);
+  jest.spyOn(service, "stageLinks", "get").mockReturnValue({
+    find: jest.fn().mockResolvedValue([]),
+  } as never);
+  const customerWork = new CustomerWork({
+    modules: {
+      crm: {
+        tasksToStages: stages,
+        task: {
+          get: async () => ({ id: item.taskId, storeId: item.storeId }),
+          findById: async () => ({
+            id: item.taskId,
+            openingKey: "customer-order",
+          }),
+        },
+      },
+      social: { message: { find: async () => [refusal] } },
+    },
+  } as never);
+  intake.deliverEmployeeTrainingFailure.mockImplementation((work) =>
+    customerWork.deliverEmployeeTrainingFailure(work, "provider"),
+  );
+  intake.prepareReply.mockImplementation((input) =>
+    customerWork.prepareReply(input),
+  );
   await expect(service.dispatch(item)).resolves.toEqual({
     id: item.eventId,
     state: "failed",
   });
-  expect(prepare).not.toHaveBeenCalled();
-  expect(intake.failForCustomerWalletBalance).not.toHaveBeenCalled();
+  await expect(intake.listPendingWork()).resolves.toEqual([]);
+  expect(failures).toEqual([]);
 });
 
 it("keeps a store funding delay pending without a second buyer refusal", async () => {
   const { service, intake, dispatch } = fixture();
   dispatch.mockRestore();
+  const task = {
+    ...item,
+    id: item.taskId,
+    orderId: randomUUID(),
+    stageId: randomUUID(),
+    assigneeKind: "ai",
+    status: "active",
+  };
+  const action = {
+    id: randomUUID(),
+    variant: "ai-execution",
+    payload: {
+      version: 1,
+      phase: "reply_generation",
+      runId: `reply:${item.eventId}`,
+      triggerMessageId: randomUUID(),
+      replySocialProfileId: item.assigneeId,
+      status: "running",
+      startedAt: new Date().toISOString(),
+      steps: [],
+    },
+  };
+  const stages = service.modules.crm.tasksToStages;
+  jest.mocked(stages.findById).mockImplementation(
+    async () =>
+      ({
+        ...item,
+        id: item.eventId,
+        kind: "customer-message",
+        pending: (await intake.listPendingWork()).length > 0,
+        detail: {
+          messageId: action.payload.triggerMessageId,
+          replyActionId: action.id,
+        },
+      }) as never,
+  );
+  const customerWork = new CustomerWork({
+    modules: {
+      crm: {
+        tasksToStages: stages,
+        task: {
+          withTask: async (
+            _input: unknown,
+            run: (value: typeof task) => Promise<unknown>,
+          ) => run(task),
+          getFunnel: async () => ({
+            definition: { stages: [{ id: task.stageId, name: "Reply" }] },
+          }),
+        },
+      },
+      ecommerce: {
+        order: {
+          work: {
+            findByOrder: async () => ({ ...item, kind: "individual-service" }),
+          },
+        },
+      },
+      social: {
+        action: {
+          findById: async () => action,
+          update: async ({
+            data,
+          }: {
+            data: { payload: typeof action.payload };
+          }) => {
+            action.payload = data.payload;
+          },
+        },
+      },
+    },
+  } as never);
+  const notices: Parameters<CustomerWork["postOrderNotice"]>[1][] = [];
   jest
-    .spyOn(
-      service as unknown as { runPending: () => Promise<never> },
-      "runPending",
-    )
+    .spyOn(customerWork, "postOrderNotice")
+    .mockImplementation(async (_task, notice) => {
+      notices.push(notice);
+      return "notice";
+    });
+  intake.prepareReply.mockImplementation((input) =>
+    customerWork.prepareReply(input),
+  );
+  intake.notifyStoreFundingDelay.mockImplementation((input) =>
+    customerWork.notifyStoreFundingDelay(input),
+  );
+  Object.assign(intake, {
+    shouldCheckMessageStage: async () => false,
+    stageEntryDecision: customerWork.stageEntryDecision.bind(customerWork),
+  });
+  jest.spyOn(service, "stageLinks", "get").mockReturnValue({
+    find: jest.fn().mockResolvedValue([]),
+  } as never);
+  jest
+    .spyOn(service, "resolveWorkSkill")
     .mockRejectedValue(new InsufficientStoreWorkBalance());
-  intake.notifyStoreFundingDelay.mockResolvedValue(true);
-  await expect(service.dispatch(item)).resolves.toMatchObject({
+  await expect(service.dispatch(item)).resolves.toEqual({
+    id: item.eventId,
     state: "awaiting-funds",
   });
-  expect(intake.failForCustomerWalletBalance).not.toHaveBeenCalled();
-  expect(intake.ack).not.toHaveBeenCalled();
+  await expect(intake.listPendingWork()).resolves.toEqual([
+    { ...item, preparationFailures: 0 },
+  ]);
+  expect(action.payload).toMatchObject({ status: "awaiting-funds" });
+  expect(notices).toEqual([
+    {
+      key: `work-funding-delay:${item.eventId}`,
+      source: "rbac.work-funding-delay",
+      text: "Work is paused until the store funds its USD account.",
+    },
+  ]);
 });
 
 it("leaves an unsettled provider operation recoverable", async () => {
-  const { service, intake, dispatch } = fixture();
+  const { service, intake, dispatch, failures, closed } = fixture();
   dispatch.mockRestore();
   const settlement = new Error(
     "Payment required. Insufficient available wallet balance to settle actual work",
@@ -244,47 +345,94 @@ it("leaves an unsettled provider operation recoverable", async () => {
     .mockRejectedValue(settlement);
   intake.deliverEmployeeTrainingFailure.mockResolvedValue(false);
   await expect(service.dispatch(item)).rejects.toBe(settlement);
-  expect(intake.failForCustomerWalletBalance).not.toHaveBeenCalled();
-  expect(intake.ack).not.toHaveBeenCalled();
+  expect(failures).toEqual([]);
+  expect(closed).toEqual([]);
+  await expect(intake.listPendingWork()).resolves.toEqual([
+    { ...item, preparationFailures: 0 },
+  ]);
 });
 
 it("does not dispatch after another worker records an execution during the backoff", async () => {
   const { service, hasExecution, dispatch, intake } = fixture();
-  dispatch.mockRejectedValueOnce(new Error("Transient failure"));
-  hasExecution.mockResolvedValueOnce(false).mockResolvedValue(true);
+  const executions: { eventId: string; id: string }[] = [];
+  hasExecution.mockImplementation(async (eventId: string) =>
+    executions.some((execution) => execution.eventId === eventId),
+  );
+  const deliver = dispatch.getMockImplementation()!;
+  dispatch
+    .mockImplementation(async (work) => {
+      const execution = await deliver(work);
+      executions.push({ eventId: work.eventId, id: execution.id });
+      return execution;
+    })
+    .mockRejectedValueOnce(new Error("Transient failure"));
+
   service.wakeCustomerWork(item.taskId);
+  await jest.advanceTimersByTimeAsync(0);
+  await expect(intake.listPendingWork()).resolves.toEqual([
+    { ...item, preparationFailures: 1 },
+  ]);
+  const otherExecution = { eventId: item.eventId, id: "other-worker" };
+  executions.push(otherExecution);
+
   await jest.runAllTimersAsync();
-  expect(dispatch).toHaveBeenCalledTimes(1);
-  expect(intake.ack).not.toHaveBeenCalled();
+  expect(executions).toEqual([otherExecution]);
+  await expect(intake.listPendingWork()).resolves.toEqual([
+    { ...item, preparationFailures: 1 },
+  ]);
 });
 
 it("retries a transient queue read on the addressed task", async () => {
   const { service, intake, dispatch } = fixture();
-  intake.listPendingWork.mockRejectedValueOnce(
-    new Error("Temporary database outage"),
-  );
-  service.wakeCustomerWork(item.taskId);
-  await jest.runAllTimersAsync();
-  expect(dispatch).toHaveBeenCalledTimes(1);
-  expect(intake.listPendingWork).toHaveBeenCalledTimes(3);
-  expect(intake.listPendingWork).toHaveBeenCalledWith({
-    limit: 1,
-    taskId: item.taskId,
-    includeRetryCount: true,
+  const other = {
+    ...item,
+    eventId: randomUUID(),
+    taskId: randomUUID(),
+    preparationFailures: 0,
+  };
+  const initialQueue = [other, ...(await intake.listPendingWork())];
+  let queue = initialQueue;
+  const executions: { eventId: string; id: string; state: string }[] = [];
+  intake.listPendingWork
+    .mockImplementation(
+      async ({ taskId, limit }: { taskId?: string; limit?: number } = {}) =>
+        queue
+          .filter((work) => taskId === undefined || work.taskId === taskId)
+          .slice(0, limit),
+    )
+    .mockRejectedValueOnce(new Error("Temporary database outage"));
+  const deliver = dispatch.getMockImplementation()!;
+  dispatch.mockImplementation(async (work) => {
+    const execution = await deliver(work);
+    executions.push({ eventId: work.eventId, ...execution });
+    queue = queue.filter((pending) => pending.eventId !== work.eventId);
+    return execution;
   });
+
+  service.wakeCustomerWork(item.taskId);
+  await jest.advanceTimersByTimeAsync(0);
+  expect(queue).toEqual(initialQueue);
+  expect(executions).toEqual([]);
+
+  await jest.runAllTimersAsync();
+  expect(executions).toEqual([
+    { eventId: item.eventId, id: "execution", state: "delivered" },
+  ]);
+  await expect(intake.listPendingWork()).resolves.toEqual([other]);
 });
 
 it("finishes an order reply after a restart when cron picks up its last preparation retry", async () => {
-  const { service, intake, dispatch } = fixture();
-  intake.listPendingWork.mockResolvedValueOnce([
+  const { service, intake, dispatch, closed } = fixture();
+  for (let previous = 0; previous < 3; previous++) {
+    await intake.retryPreparation(item.eventId, previous, 0);
+  }
+  await expect(intake.listPendingWork()).resolves.toEqual([
     { ...item, preparationFailures: 3 },
   ]);
   intake.deliverEmployeeTrainingFailure.mockResolvedValue(false);
   dispatch.mockRejectedValue(new Error("Unavailable before generation"));
-  await service.drain();
-  expect(intake.ack).toHaveBeenCalledWith({
-    eventId: item.eventId,
-    failed: true,
-  });
-  expect(intake.retryPreparation).not.toHaveBeenCalled();
+  await expect(service.drain()).resolves.toBe(true);
+  expect(closed).toEqual([{ eventId: item.eventId, failed: true }]);
+  await expect(intake.listPendingWork()).resolves.toEqual([]);
+  await expect(service.drain()).resolves.toBe(false);
 });

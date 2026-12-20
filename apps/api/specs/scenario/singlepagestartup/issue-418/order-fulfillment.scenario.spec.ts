@@ -18,7 +18,7 @@ import {
 import { createService as createSubject } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { KV_PROVIDER, OPEN_AI_STAGE_DECISION_MODEL } from "@sps/shared-utils";
 import { createService as createWorker } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import {
   orderWorkPath,
   type IOrderWorkView,
@@ -412,7 +412,7 @@ async function physicalFixture() {
     ecommerceModule: { orders: ids.map((id) => ({ id })) },
   });
   const checkout = (ids = [orderId]) =>
-    subjectApi.ecommerceModuleOrderCheckout({
+    rbacModuleSubjectApi.ecommerceModuleOrderCheckout({
       id: buyer.id,
       options: { headers: buyer.headers },
       data: checkoutInput(ids),
@@ -709,10 +709,13 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
           expect(result.state).toBe("delivered");
           return { request, result };
         };
+        const threadMessageIds = async () =>
+          (
+            await social.threadsToMessages.find(
+              by("threadId", discussion.threadId),
+            )
+          ).map((placement) => placement.messageId).sort();
         const fileMessage = async (fileId: string) => {
-          const placements = await social.threadsToMessages.find(
-            by("threadId", discussion.threadId),
-          );
           const entries = await social.message.find({
             params: {
               filters: {
@@ -720,7 +723,7 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
                   {
                     column: "id",
                     method: "inArray",
-                    value: placements.map((p) => p.messageId),
+                    value: await threadMessageIds(),
                   },
                 ],
               },
@@ -730,6 +733,7 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
             (m) => m.metadata?.orderResultFileId === fileId,
           );
         };
+        // Exercise artifact authorization with an authenticated subject supplied by the fixture.
         const read = (actor: string, id: string, method: "GET" | "HEAD") => {
           const app = new Hono<{ Variables: { signedInSubjectId: string } }>();
           const handler = new Artifact(subjects.orderWork);
@@ -745,7 +749,9 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
         const draft = order!.files[0];
         expect(draft).toBeDefined();
         expect(await fileMessage(draft.previewFileId)).toHaveLength(1);
+        const openingMessages = await threadMessageIds();
         expect(await worker.dispatch(opening)).toEqual(opened);
+        expect(await threadMessageIds()).toEqual(openingMessages);
         await post(claim);
         expect(decisions).toContainEqual({
           paid: false,
@@ -758,6 +764,7 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
         const privateFiles = subjects.modules.fileStorage.file.privateContent;
         const fileIds = [draft.originalFileId, draft.previewFileId];
         try {
+          expect(await fileMessage(draft.originalFileId)).toHaveLength(0);
           const preview = await read(buyer.id, draft.previewFileId, "GET");
           expect(preview.status).toBe(200);
           expect((await preview.arrayBuffer()).byteLength).toBeGreaterThan(0);
@@ -767,6 +774,9 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
             ).toBe(false);
             expect(
               (await read(stranger.id, draft.previewFileId, method)).ok,
+            ).toBe(false);
+            expect(
+              (await read(stranger.id, draft.originalFileId, method)).ok,
             ).toBe(false);
           }
           expect(
@@ -815,16 +825,13 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
           const paid = await subjects.orderWork.consumePayment(event);
           expect(paid.result?.id).toBe(draft.originalFileId);
           if (paid.receipt) fileIds.push(paid.receipt.id);
+          const paidMessages = await threadMessageIds();
           expect(
             (await subjects.orderWork.consumePayment(event)).receipt?.id,
           ).toBe(paid.receipt?.id);
-          const delivered = await subjects.modules.social.message.find(
-            by("workReplyKey", `order-result:${draft.originalFileId}`),
-          );
+          expect(await threadMessageIds()).toEqual(paidMessages);
+          const delivered = await fileMessage(draft.originalFileId);
           expect(delivered).toHaveLength(1);
-          expect(delivered[0].metadata?.orderResultFileId).toBe(
-            draft.originalFileId,
-          );
           const placements =
             await subjects.modules.social.threadsToMessages.find(
               by("messageId", delivered[0].id),
@@ -840,6 +847,10 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
               (await read(stranger.id, draft.originalFileId, method)).ok,
             ).toBe(false);
           }
+          const original = Buffer.from(
+            await (await read(buyer.id, draft.originalFileId, "GET")).arrayBuffer(),
+          );
+          expect(original.toString("ascii", 0, 4)).toBe("%PDF");
           const assign = async (target: string) =>
             subjects.crmWorkspace.execute(owner.id, {
               kind: "assign",
@@ -862,8 +873,10 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
               evidence: { kind: "external-event", referenceId: payment.id },
             },
           });
+          let messagesAfterHandover: string[] | undefined;
           handoverDuringPaymentCheck = async () => {
             await assign(owner.id);
+            messagesAfterHandover = await threadMessageIds();
           };
           const noticeDecision = await worker.dispatch(noticeWork);
           expect(noticeDecision.state).toBe("delivered");
@@ -875,13 +888,7 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
               decisionAnswer: { name: "stage_progress", choice: "stay" },
             },
           });
-          expect(
-            (
-              await worker.messageLinks.find(
-                by("executionId", noticeDecision.id),
-              )
-            ).filter((row) => row.variant === "output"),
-          ).toHaveLength(0);
+          expect(await threadMessageIds()).toEqual(messagesAfterHandover);
           expect(await crm.task.get(scope)).toMatchObject({
             stageId: "draft",
             assigneeId: owner.id,
@@ -910,7 +917,9 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
           expect(recordedChecks.map(({ id }) => id)).toEqual([
             noticeDecision.id,
           ]);
+          const messagesBeforeReplay = await threadMessageIds();
           await subjects.orderWork.consumePayment(event);
+          expect(await threadMessageIds()).toEqual(messagesBeforeReplay);
           expect(
             await subjects.customerWork.listPendingWork({
               taskId: scope.taskId,
@@ -963,6 +972,14 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
           const updated = edited!.files.at(-1)!;
           expect(updated.originalFileId).not.toBe(draft.originalFileId);
           expect(await fileMessage(updated.originalFileId)).toHaveLength(1);
+          for (const method of ["GET", "HEAD"] as const) {
+            expect(
+              (await read(buyer.id, updated.originalFileId, method)).status,
+            ).toBe(200);
+            expect(
+              (await read(stranger.id, updated.originalFileId, method)).ok,
+            ).toBe(false);
+          }
           const current = Buffer.from(
             await (
               await read(buyer.id, updated.originalFileId, "GET")
@@ -974,7 +991,8 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
             ).arrayBuffer(),
           );
           expect(current.toString("ascii", 0, 4)).toBe("%PDF");
-          expect(current).not.toEqual(first);
+          expect(first).toEqual(original);
+          expect(current).not.toEqual(original);
           const approvalId = await post(approval);
           const timeline = await social.threadsToMessages.find(
             by("threadId", discussion.threadId),
@@ -1242,10 +1260,17 @@ it("withdraws an existing public receipt and publishes the verified copy only fo
   });
   await expect(readFile(pathname)).rejects.toMatchObject({ code: "ENOENT" });
   await expect(migration.migrate(source.id, true)).resolves.toEqual(published);
-  const [receipt] = await f.subjects.orderWork.publishedReceipts(
-    f.buyer.id,
-    order.id,
-  );
+  const [historyOrder] = await rbacModuleSubjectApi.ecommerceModuleOrderList({
+    id: f.buyer.id,
+    host: getApiUrl(),
+    options: { headers: f.buyer.headers },
+    params: { ...by("id", order.id).params, includeCustomerDetails: true },
+  });
+  const receipts = historyOrder?.customerDetails?.checkout?.receipts;
+  expect(receipts).toEqual([
+    { id: published.privateFileId, path: expect.any(String) },
+  ]);
+  const [receipt] = receipts!;
   const protectedResult = await request(receipt.path, {
     headers: f.buyer.headers,
   });
