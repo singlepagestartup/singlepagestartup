@@ -7,7 +7,8 @@
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { cleanPublication } from "./cleanup";
-import { register, session, visit } from "./session.mjs";
+import { register } from "./registration.mjs";
+import { session, visit } from "./session.mjs";
 import { browserVisitors } from "./visitors.mjs";
 import { steps } from "./steps.mjs";
 import { checkSubscription } from "./checkout.mjs";

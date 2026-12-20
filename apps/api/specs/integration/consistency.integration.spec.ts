@@ -5,167 +5,392 @@
  * Then responses reflect the committed leases and dependency versions.
  */
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 
 it("captures direct SQL and cascades atomically, and delivers both commit orders", () => {
+  const namespace = "consistency_capture_" + randomUUID().replaceAll("-", "");
+  // This child can be killed before its finally block. The test owns the schema.
   const script = String.raw`
 import assert from "node:assert/strict";
-import {randomUUID,createHash} from "node:crypto";
-import {getPostgresClient} from "@sps/shared-backend-database-config";
-import {ConsistencyStore} from "@sps/providers-db";
-import {reconcileCapture} from "./libs/shared/backend/database/config/src/lib/migrate/capture";
-import {scopeDependencyKey,consistencyContext,trackRepositoryRead} from "./libs/shared/backend/api/src/lib/repository/database/context";
-import {pgTable,uuid,text} from "drizzle-orm/pg-core";
-import {getDrizzle} from "@sps/shared-backend-database-config";
-import {createConsistencyRuntime,consistencyAuth} from "./libs/shared/backend/api/src/lib/mutation-effects/consistency";
-import {readFile,readdir} from "node:fs/promises";
-const pg=getPostgresClient();const store=new ConsistencyStore();
-const suffix=randomUUID().replaceAll("-","");const parent="consistency_parent_"+suffix,child="consistency_child_"+suffix;
-const childResource="public."+child,parentResource="public."+parent;
-const thread=randomUUID(),message=randomUUID();const key=scopeDependencyKey(childResource,"thread_id",thread);
-const initial=await store.status();
-try {
-  await pg.unsafe('CREATE TABLE "'+parent+'"(id uuid PRIMARY KEY)');
-  await pg.unsafe('CREATE TABLE "'+child+'"(id uuid PRIMARY KEY,thread_id uuid REFERENCES "'+parent+'"(id) ON DELETE CASCADE,body text)');
-  await pg.unsafe('SELECT sps_consistency.install_capture($1,$2,$3::jsonb)',[parentResource,"fixture.parents",JSON.stringify({id:"id"})]);
-  await pg.unsafe('SELECT sps_consistency.install_capture($1,$2,$3::jsonb)',[childResource,"fixture.messages",JSON.stringify({id:"id",threadId:"thread_id",body:"body"})]);
-  const Table=pgTable(child,{id:uuid("id"),threadId:uuid("thread_id"),body:text("body")});
-  const scope={dependencies:new Map(),resources:new Set(),complete:true,isCovered:()=>store.covered(childResource)};
-  await consistencyContext.run(scope,()=>trackRepositoryRead(Table,getDrizzle({}),{and:[{column:"threadId",method:"eq",value:thread}]}));
-  assert.equal(scope.dependencies.get(key),"0");
-  const ref=await store.register({auth:consistencyAuth(""),identity:"empty thread",dependencies:Object.fromEntries(scope.dependencies)});
-  const same=await store.register({auth:consistencyAuth(""),identity:"empty thread",dependencies:Object.fromEntries([...scope.dependencies].reverse())});
-  assert.equal(same.ref,ref.ref,"unchanged concurrent reads reuse a private capability");
-  const renewed=await store.renew([ref.ref],consistencyAuth(""));assert(renewed.renewedRefs.includes(ref.ref));
-  await pg.unsafe('INSERT INTO "'+parent+'"(id) VALUES($1)',[thread]);
-  await pg.unsafe('INSERT INTO "'+child+'"(id,thread_id,body) VALUES($1,$2,$3)',[message,thread,"initial"]);
-  assert.deepEqual(await store.changed([ref.ref],consistencyAuth("")),[ref.ref]);
-  const runtimeA=createConsistencyRuntime({store,verifyAuthorization:async()=>{}}),runtimeB=createConsistencyRuntime({store,verifyAuthorization:async()=>{}});
-  const framesA=[],framesB=[];
-  const socketA={send:message=>framesA.push(JSON.parse(message)),close:()=>{}},socketB={send:message=>framesB.push(JSON.parse(message)),close:()=>{}};
-  const fresh=await store.register({auth:consistencyAuth(""),identity:"two sessions",dependencies:await store.versions([...scope.dependencies.keys()])});
-  const subscription=JSON.stringify({type:"subscribe",refs:[fresh.ref],cursor:"0",epoch:initial.epoch});
-  await runtimeA.receive(socketA,subscription);await runtimeB.receive(socketB,subscription);
-  await pg.unsafe('UPDATE "'+child+'" SET body=$1 WHERE id=$2',["two sessions",message]);
-  for(let attempt=0;attempt<80;attempt++){await runtimeA.tick();await runtimeB.tick();if(framesA.some(frame=>frame.refs?.includes(fresh.ref))&&framesB.some(frame=>frame.refs?.includes(fresh.ref)))break;await new Promise(resolve=>setTimeout(resolve,100));}
-  assert(framesA.some(frame=>frame.refs?.includes(fresh.ref)));assert(framesB.some(frame=>frame.refs?.includes(fresh.ref)));
-  // A reconnect with an old GET baseline must reconcile even after cursor advancement.
-  const reconnected=[];await runtimeA.receive({send:message=>reconnected.push(JSON.parse(message)),close:()=>{}},JSON.stringify({type:"subscribe",refs:[fresh.ref],cursor:(await store.status()).cursor,epoch:initial.epoch}));
-  assert(reconnected.some(frame=>frame.type==="resync"&&frame.refs.includes(fresh.ref)));
-  assert.deepEqual(await store.changed([fresh.ref],"different subject"),[fresh.ref]);
-  await pg.unsafe('DELETE FROM sps_consistency.query WHERE ref=$1',[fresh.ref]);
-  const before=(await store.versions([key]))[key];
-  await assert.rejects(pg.begin(async tx=>{await tx.unsafe('UPDATE "'+child+'" SET body=$1 WHERE id=$2',["rollback",message]);throw new Error("rollback");}));
-  assert.equal((await store.versions([key]))[key],before);
-  let release;const gate=new Promise(done=>release=done);let started;const ready=new Promise(done=>started=done);
-  const lateId=randomUUID();let earlyId=randomUUID();
-  while(createHash("sha256").update(earlyId).digest()[0]%16===createHash("sha256").update(lateId).digest()[0]%16)earlyId=randomUUID();
-  const late=pg.begin(async tx=>{await tx.unsafe('INSERT INTO "'+child+'"(id,thread_id,body) VALUES($1,$2,$3)',[lateId,thread,"late"]);started();await gate;});
-  await ready;
-  // A different scope/shard must be able to commit while T1 is open.
-  const earlyThread=randomUUID();await pg.unsafe('INSERT INTO "'+parent+'"(id) VALUES($1)',[earlyThread]);
-  await pg.unsafe('INSERT INTO "'+child+'"(id,thread_id,body) VALUES($1,$2,$3)',[earlyId,earlyThread,"early"]);
-  await store.dispatch();release();await late;await store.dispatch();
-  const otherKey=scopeDependencyKey(childResource,"thread_id",earlyThread);
-  let cursor=initial.cursor;
-  const events=[];
-  for(let attempt=0;attempt<80;attempt++){
-   await store.dispatch();
-   const page=await store.events(cursor);
-   if(page.length){
-    events.push(...page);
-    cursor=page.at(-1).sequence;
-   }
-   if(events.some(event=>event.keys.includes(key))&&events.some(event=>event.keys.includes(otherKey)))break;
-   await new Promise(resolve=>setTimeout(resolve,100));
+import { randomUUID, createHash } from "node:crypto";
+import { mock } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { pgSchema, uuid, text } from "drizzle-orm/pg-core";
+import * as config from "@sps/shared-backend-database-config";
+import { reconcileCapture } from "./libs/shared/backend/database/config/src/lib/migrate/capture";
+import { CONSISTENCY_COLLECTION_SHARDS } from "@sps/shared-utils";
+import {
+  scopeDependencyKey,
+  consistencyContext,
+  trackRepositoryRead,
+} from "./libs/shared/backend/api/src/lib/repository/database/context";
+import {
+  createConsistencyRuntime,
+  consistencyAuth,
+} from "./libs/shared/backend/api/src/lib/mutation-effects/consistency";
+import { captureFunctionsSQL } from "./tools/plugins/sps-generator-plugin/src/utils/consistency-migrations";
+
+const namespace = "${namespace}";
+const client = config.getPostgresClient();
+// Keep the real dispatch and capture logic, while isolating the fixture's
+// journal and subscriptions from any pending work in the development store.
+function redirect(statement) {
+  return statement
+    .replaceAll('"sps_consistency"', '"' + namespace + '"')
+    .replaceAll("sps_consistency.", namespace + ".")
+    .replaceAll("pg_notify('sps_consistency", "pg_notify('" + namespace);
+}
+
+function scoped(connection) {
+  const sql = (strings, ...values) => {
+    const translated = strings.map(redirect);
+    translated.raw = translated;
+    return connection(translated, ...values);
+  };
+  sql.options = connection.options;
+  sql.unsafe = (statement, ...args) => connection.unsafe(redirect(statement), ...args);
+  sql.begin = (mode, callback) => {
+    const run = async (tx) => {
+      await tx.unsafe("SET LOCAL lock_timeout = '4s'");
+      return (callback ?? mode)(scoped(tx));
+    };
+    return callback ? connection.begin(mode, run) : connection.begin(run);
+  };
+  return sql;
+}
+
+const pg = scoped(client);
+const parent = namespace + ".parent";
+const child = namespace + ".child";
+const descriptor = {
+  resource: child,
+  topic: "fixture.messages",
+  columns: { id: "id", threadId: "thread_id", body: "body" },
+};
+const catalog = [{ resource: parent, topic: "fixture.parents", columns: { id: "id" } }, descriptor];
+// This process represents a two-resource application. Use the actual store,
+// coverage checks and delivery protocol against its own database namespace.
+const database = { ...config };
+mock.module("@sps/shared-backend-database-config", () => ({
+  ...database,
+  getPostgresClient: () => pg,
+  readCaptureCatalog: async () => catalog,
+}));
+const { ConsistencyStore } = await import("@sps/providers-db/consistency");
+const store = new ConsistencyStore();
+const thread = randomUUID(),
+  message = randomUUID();
+const key = scopeDependencyKey(child, "thread_id", thread);
+const resetKey = child + "|reset";
+const auth = consistencyAuth("");
+
+async function waitFor(observe, failure) {
+  const deadline = performance.now() + 5000;
+  do {
+    if (await observe()) return;
+    await delay(30);
+  } while (performance.now() < deadline);
+  assert.fail(failure);
+}
+
+async function installFixture() {
+  await client.unsafe('CREATE SCHEMA "' + namespace + '"');
+  for (const table of ["state", "resource", "generation", "query", "outbox", "delivery"]) {
+    await client.unsafe(
+      'CREATE TABLE "' + namespace + '"."' + table + '" (LIKE sps_consistency."' + table + '" INCLUDING ALL)',
+    );
   }
-  assert(events.some(event=>event.keys.includes(key)));assert(events.some(event=>event.keys.includes(otherKey)));
-  const previous=(await store.versions([key]))[key];
-  await pg.unsafe('DELETE FROM "'+parent+'" WHERE id=$1',[thread]);
-  assert(BigInt((await store.versions([key]))[key])>BigInt(previous));
-  await store.dispatch();
-  const descriptor = {resource: childResource, topic: "fixture.messages", columns: {id: "id", threadId: "thread_id", body: "body"}};
-  await reconcileCapture(pg, descriptor, "initial");
-  const resetKey = childResource + "|reset";
-  const baseline = (await store.versions([resetKey]))[resetKey];
-  const triggerOids = () => pg.unsafe(
-    "SELECT oid FROM pg_trigger WHERE tgrelid=to_regclass($1) AND NOT tgisinternal ORDER BY oid",
-    [childResource],
+  await pg.unsafe(captureFunctionsSQL());
+  const initial = await store.status();
+  const [fixture] = await client.unsafe("SELECT value FROM " + namespace + ".state WHERE id='epoch'");
+  assert.equal(initial.epoch, fixture.value, "Refusing to write outside the fixture schema");
+  await pg.unsafe("CREATE TABLE " + parent + " (id uuid PRIMARY KEY)");
+  await pg.unsafe(
+    "CREATE TABLE " +
+      child +
+      " (id uuid PRIMARY KEY, thread_id uuid REFERENCES " +
+      parent +
+      "(id) ON DELETE CASCADE, body text)",
   );
-  const beforeTriggers = await triggerOids();
+  for (const { resource, topic, columns } of catalog) {
+    await pg.unsafe("SELECT sps_consistency.install_capture($1,$2,$3::text::jsonb)", [
+      resource,
+      topic,
+      JSON.stringify(columns),
+    ]);
+  }
+  return initial;
+}
+
+async function observeFirstMessage() {
+  const Table = pgSchema(namespace).table("child", {
+    id: uuid("id"),
+    threadId: uuid("thread_id"),
+    body: text("body"),
+  });
+  const scope = {
+    dependencies: new Map(),
+    resources: new Set(),
+    complete: true,
+    isCovered: () => store.covered(child),
+  };
+  await consistencyContext.run(scope, () =>
+    trackRepositoryRead(Table, drizzle(pg), { and: [{ column: "threadId", method: "eq", value: thread }] }),
+  );
+  assert.equal(scope.dependencies.get(key), "0");
+  const emptyThread = (dependencies) =>
+    store.register({
+      auth,
+      identity: "empty thread",
+      dependencies: Object.fromEntries(dependencies),
+    });
+  const ref = await emptyThread(scope.dependencies);
+  const same = await emptyThread([...scope.dependencies].reverse());
+  assert.equal(same.ref, ref.ref, "unchanged concurrent reads reuse a private capability");
+  const renewed = await store.renew([ref.ref], auth);
+  assert(renewed.renewedRefs.includes(ref.ref));
+  await pg.unsafe("INSERT INTO " + parent + "(id) VALUES($1)", [thread]);
+  await pg.unsafe("INSERT INTO " + child + "(id,thread_id,body) VALUES($1,$2,$3)", [
+    message,
+    thread,
+    "initial",
+  ]);
+  assert.deepEqual(await store.changed([ref.ref], auth), [ref.ref]);
+  return [...scope.dependencies.keys()];
+}
+
+async function verifySubscribers(initial, keys) {
+  // Private subscriptions do not need a connection to the HTTP response cache.
+  const runtime = () =>
+    createConsistencyRuntime({
+      store,
+      verifyAuthorization: async () => {},
+      cache: { get: async () => null, set: async () => {}, delByPrefix: async () => {} },
+    });
+  const runtimeA = runtime(),
+    runtimeB = runtime();
+  const fresh = await store.register({
+    auth,
+    identity: "two sessions",
+    dependencies: await store.versions(keys),
+  });
+  async function subscribe(runtime, cursor) {
+    const frames = [];
+    const socket = { send: (message) => frames.push(JSON.parse(message)), close: () => {} };
+    await runtime.receive(
+      socket,
+      JSON.stringify({
+        type: "subscribe",
+        refs: [fresh.ref],
+        cursor,
+        epoch: initial.epoch,
+      }),
+    );
+    return frames;
+  }
+  const framesA = await subscribe(runtimeA, initial.cursor);
+  const framesB = await subscribe(runtimeB, initial.cursor);
+  await pg.unsafe("UPDATE " + child + " SET body=$1 WHERE id=$2", ["two sessions", message]);
+  await waitFor(async () => {
+    await runtimeA.tick();
+    await runtimeB.tick();
+    return [framesA, framesB].every((frames) =>
+      frames.some((frame) => frame.type === "invalidate" && frame.refs.includes(fresh.ref)),
+    );
+  }, "Both sessions must see the committed message change");
+  // A reconnect with an old GET baseline must reconcile even after cursor advancement.
+  const reconnected = await subscribe(runtimeA, (await store.status()).cursor);
+  assert(reconnected.some((frame) => frame.type === "resync" && frame.refs.includes(fresh.ref)));
+  assert.deepEqual(await store.changed([fresh.ref], "different subject"), [fresh.ref]);
+  await pg.unsafe("DELETE FROM sps_consistency.query WHERE ref=$1", [fresh.ref]);
+}
+
+async function verifyRollback() {
+  const before = (await store.versions([key]))[key];
+  const rollback = new Error("rollback");
+  await assert.rejects(
+    pg.begin(async (tx) => {
+      await tx.unsafe("UPDATE " + child + " SET body=$1 WHERE id=$2", ["rollback", message]);
+      throw rollback;
+    }),
+    (error) => error === rollback,
+  );
+  assert.equal((await store.versions([key]))[key], before);
+}
+
+async function verifyCommitOrder() {
+  const earlyThread = randomUUID();
+  const earlyKey = scopeDependencyKey(child, "thread_id", earlyThread);
+  const shard = (id) => createHash("sha256").update(id).digest()[0] % CONSISTENCY_COLLECTION_SHARDS;
+  const lateId = randomUUID();
+  const earlyId = Array.from({ length: 64 }, () => randomUUID()).find((id) => shard(id) !== shard(lateId));
+  assert(earlyId, "Concurrent writers require independent collection shards");
+
+  // Read only events after the two-session update. Otherwise that update
+  // would also satisfy the assertion for the late writer's thread.
+  const cursor = (await store.status()).cursor;
+  const insert = "INSERT INTO " + child + "(id,thread_id,body) VALUES($1,$2,$3)";
+  const earlyCursor = await pg.begin(async (late) => {
+    await late.unsafe(insert, [lateId, thread, "late"]);
+    // The second connection must commit before this transaction returns.
+    await pg.begin(async (early) => {
+      await early.unsafe("INSERT INTO " + parent + "(id) VALUES($1)", [earlyThread]);
+      await early.unsafe(insert, [earlyId, earlyThread, "early"]);
+    });
+    let sequence;
+    await waitFor(async () => {
+      await store.dispatch();
+      const page = await store.events(cursor);
+      assert(!page.some((event) => event.keys.includes(key)), "Uncommitted changes escaped");
+      sequence = page.find((event) => event.keys.includes(earlyKey))?.sequence;
+      return sequence;
+    }, "The independent writer must publish before the first transaction commits");
+    return sequence;
+  });
+  let lateCursor;
+  await waitFor(async () => {
+    await store.dispatch();
+    const page = await store.events(earlyCursor);
+    lateCursor = page.find((event) => event.keys.includes(key))?.sequence;
+    return lateCursor;
+  }, "The late commit must reach clients already past the early writer");
+  return { cursor, earlyCursor, lateCursor, earlyId, earlyKey };
+}
+
+async function verifyCascade() {
+  const previous = (await store.versions([key]))[key];
+  await pg.unsafe("DELETE FROM " + parent + " WHERE id=$1", [thread]);
+  const remaining = await pg.unsafe("SELECT id FROM " + child + " WHERE thread_id=$1", [thread]);
+  assert.equal(remaining.length, 0, "Cascading a delete must remove every message in the thread");
+  assert(BigInt((await store.versions([key]))[key]) > BigInt(previous));
+  await store.dispatch();
+}
+
+async function verifyMigrationRetry(earlyId, earlyKey) {
   await reconcileCapture(pg, descriptor, "initial");
+  const baseline = (await store.versions([resetKey]))[resetKey];
+  // Reapplying an unchanged revision must neither interrupt an active writer
+  // nor invalidate subscribers before the edit actually commits.
+  const subscriber = await store.register({
+    auth,
+    identity: "watch an edit during a migration retry",
+    dependencies: await store.versions([earlyKey, resetKey]),
+  });
+  await pg.begin(async (writer) => {
+    await writer.unsafe("UPDATE " + child + " SET body=$1 WHERE id=$2", ["in progress", earlyId]);
+    await reconcileCapture(pg, descriptor, "initial");
+    assert.deepEqual(await store.changed([subscriber.ref], auth), []);
+  });
   assert.equal((await store.versions([resetKey]))[resetKey], baseline);
-  assert.deepEqual(Array.from(await triggerOids()), Array.from(beforeTriggers));
-  await pg.unsafe('ALTER TABLE "' + child + '" ADD COLUMN client_reference uuid');
+  assert.deepEqual(await store.changed([subscriber.ref], auth), [subscriber.ref]);
+  return baseline;
+}
+
+async function verifyNewField(baseline) {
+  await pg.unsafe("ALTER TABLE " + child + " ADD COLUMN client_reference uuid");
   descriptor.columns.clientReference = "client_reference";
   await assert.rejects(store.assertCoverage([descriptor]), /Consistency migrations required/);
   await reconcileCapture(pg, descriptor, "new-field");
   await store.assertCoverage([descriptor]);
   assert.equal(BigInt((await store.versions([resetKey]))[resetKey]), BigInt(baseline) + 1n);
-  await pg.unsafe('INSERT INTO "' + child + '"(id,client_reference) VALUES ($1,$2)', [randomUUID(),message]);
-  const fieldKey = scopeDependencyKey(childResource, "client_reference", message);
+  await pg.unsafe("INSERT INTO " + child + "(id,client_reference) VALUES ($1,$2)", [randomUUID(), message]);
+  const fieldKey = scopeDependencyKey(child, "client_reference", message);
   assert.equal((await store.versions([fieldKey]))[fieldKey], "1");
-  // Exercise maintenance on isolated copies of the generated infrastructure.
-  // The live application's epoch and registry are never reset by this test.
-  const namespace="consistency_reset_"+suffix;
-  try {
-    const folder="libs/providers/db/src/lib/drizzle/migrations";
-    for(const migration of (await readdir(folder)).filter(name=>name.endsWith('.sql')&&!name.includes('consistency-capture')).sort()) {
-      const migrationSql=(await readFile(folder+'/'+migration,'utf8')).replaceAll('"sps_consistency"','"'+namespace+'"').replaceAll('sps_consistency.',namespace+'.');
-      for(const statement of migrationSql.split('--> statement-breakpoint'))if(statement.trim())await pg.unsafe(statement);
-    }
-    class FixtureStore extends ConsistencyStore {
-      assertCoverage() {
-        return super.assertCoverage([]);
-      }
-    }
-    const isolated = new FixtureStore();
-    const wrap=connection=>{
-      const tagged=(strings,...values)=>{const translated=strings.map(value=>value.replace(/sps_consistency\.(?!capture\()/g,namespace+'.'));translated.raw=translated;return connection(translated,...values);};
-      tagged.begin=callback=>connection.begin(tx=>callback(wrap(tx)));return tagged;
-    };
-    Object.defineProperty(isolated,'sql',{value:wrap(pg)});
-    await pg.unsafe('INSERT INTO "'+namespace+'".state(id,value) VALUES($1,$2)',['epoch','before']);
-    await pg.unsafe('INSERT INTO "'+namespace+'".resource(resource,topic,columns) VALUES($1,$2,$3::jsonb)',[childResource,'fixture.messages','{}']);
-    // A child project may retain a registration from before a model was renamed.
-    const retiredResource = namespace + '.retired';
-    await pg.unsafe(
-      'INSERT INTO "' + namespace + '".resource(resource,topic,columns) VALUES($1,$2,$3::jsonb)',
-      [retiredResource, 'fixture.retired', '{}'],
-    );
-    await isolated.assertCoverage();
-    await pg.unsafe('CREATE TABLE "' + namespace + '".retired(id uuid primary key)');
-    await assert.rejects(
-      isolated.assertCoverage(),
-      error => error.message.includes(retiredResource),
-    );
-    await pg.unsafe('DROP TABLE "' + namespace + '".retired');
-    await isolated.register({auth:'actor',identity:'maintenance',dependencies:{[childResource+'|reset']:'0'},tags:['fixture-tag']});
-    await assert.rejects(isolated.reset(async()=>{throw new Error('Next unavailable');}));
-    assert.equal((await isolated.status()).epoch,'before');
-    const epoch=await isolated.reset(async tags=>assert(tags.includes('fixture-tag')));
-    assert.equal((await isolated.status()).epoch,epoch);
-    assert.equal((await isolated.versions([childResource+'|reset']))[childResource+'|reset'],'1');
-    assert.equal((await isolated.diagnostics()).pending,1);
-    assert.equal((await isolated.diagnostics()).retained_refs,0);
-  }finally{await pg.unsafe('DROP SCHEMA IF EXISTS "'+namespace+'" CASCADE');}
-  console.log(JSON.stringify({captured:true,rollback:true,emptyMembership:true,cascade:true,lateCommit:true}));
+}
+
+async function verifyRetiredResource() {
+  const retiredResource = namespace + ".retired";
+  await pg.unsafe(
+    "INSERT INTO sps_consistency.resource(resource,topic,columns) VALUES($1,$2,$3::text::jsonb)",
+    [retiredResource, "fixture.retired", "{}"],
+  );
+  assert.equal(await store.assertCoverage(), catalog.length);
+  await pg.unsafe("CREATE TABLE " + retiredResource + "(id uuid primary key)");
+  await assert.rejects(store.assertCoverage(), (error) => error.message.includes(retiredResource));
+  await pg.unsafe("DROP TABLE " + retiredResource);
+}
+
+async function verifyMaintenanceReset(initial) {
+  await waitFor(async () => {
+    await store.dispatch();
+    return (await store.diagnostics()).pending === 0;
+  }, "The fixture must finish dispatch before its maintenance reset");
+  const prior = (await store.versions([resetKey]))[resetKey];
+  await store.register({
+    auth: "actor",
+    identity: "maintenance",
+    dependencies: { [resetKey]: prior },
+    tags: ["fixture-tag"],
+  });
+  const unavailable = new Error("Next unavailable");
+  await assert.rejects(
+    store.reset(async () => {
+      throw unavailable;
+    }),
+    (error) => error === unavailable,
+  );
+  assert.equal((await store.status()).epoch, initial.epoch);
+  const epoch = await store.reset(async (tags) => assert(tags.includes("fixture-tag")));
+  assert.notEqual(epoch, initial.epoch);
+  assert.equal((await store.status()).epoch, epoch);
+  assert.equal(BigInt((await store.versions([resetKey]))[resetKey]), BigInt(prior) + 1n);
+  assert.equal((await store.diagnostics()).pending, 1);
+  assert.equal((await store.diagnostics()).retained_refs, 0);
+}
+
+async function step(action, ...args) {
+  console.error("Consistency fixture: " + action.name);
+  return action(...args);
+}
+
+try {
+  const initial = await step(installFixture);
+  const keys = await step(observeFirstMessage);
+  await step(verifySubscribers, initial, keys);
+  await step(verifyRollback);
+  const { earlyId, earlyKey, ...cursors } = await step(verifyCommitOrder);
+  await step(verifyCascade);
+  const baseline = await step(verifyMigrationRetry, earlyId, earlyKey);
+  await step(verifyNewField, baseline);
+  await step(verifyRetiredResource);
+  await step(verifyMaintenanceReset, initial);
+  console.log(JSON.stringify(cursors));
 } finally {
-  await pg.unsafe('DROP TABLE IF EXISTS "'+child+'"');await pg.unsafe('DROP TABLE IF EXISTS "'+parent+'"');
-  await pg.unsafe('DELETE FROM sps_consistency.state WHERE id=$1', ['migration:' + childResource]);
-  await pg.unsafe('DELETE FROM sps_consistency.query WHERE identity=$1',["empty thread"]);
-  await pg.unsafe('DELETE FROM sps_consistency.resource WHERE resource=$1 OR resource=$2',[parentResource,childResource]);
-  await pg.end();
+  console.error("Consistency fixture: closing fixture connection");
+  await client.end({ timeout: 1 });
+  console.error("Consistency fixture: connection closed");
 }
 `;
-  expect(runPostgres(script)).toContain('"lateCommit":true');
+  try {
+    const report = runPostgres(script).trim();
+    if (!report)
+      throw new Error("Bun exited without reporting the delivery cursors");
+    const { cursor, earlyCursor, lateCursor } = JSON.parse(report);
+    expect(BigInt(earlyCursor)).toBeGreaterThan(BigInt(cursor));
+    expect(BigInt(lateCursor)).toBeGreaterThan(BigInt(earlyCursor));
+  } finally {
+    runPostgres(String.raw`
+import { getPostgresClient } from "@sps/shared-backend-database-config";
+import assert from "node:assert/strict";
+const pg = getPostgresClient();
+try {
+  await pg.unsafe('DROP SCHEMA IF EXISTS "${namespace}" CASCADE');
+  const [check] = await pg.unsafe("SELECT to_regnamespace($1) IS NULL AS removed", ["${namespace}"]);
+  assert.equal(check.removed, true);
+} finally {
+  await pg.end({ timeout: 1 });
+}
+`);
+  }
 }, 40000);
 
-it("tracks exact permission paths across insert, rename and delete", () => {
+it("invalidates only the affected permission paths and restores their versions on rollback", () => {
   const result = runPostgres(String.raw`
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { getDrizzle, getPostgresClient } from "@sps/shared-backend-database-config";
 import { ConsistencyStore } from "@sps/providers-db/consistency";
 import { Table } from "@sps/rbac/models/permission/backend/repository/database";
@@ -176,43 +401,54 @@ const store = new ConsistencyStore();
 const rollback = new Error("rollback fixture");
 const path = "/api/fixture/путь|" + randomUUID();
 const nextPath = path + "/changed";
+const unrelated = path + "/unrelated";
 const grant = {type: "HTTP", method: "GET", path};
+
+async function watch(connection, target) {
+  const state = {
+    complete: true, dependencies: new Map(), resources: new Set(),
+    isCovered: (resource) => store.covered(resource),
+  };
+  const and = Object.entries({...grant, path:target}).map(([column,value]) => ({
+    column, value, method: "eq",
+  }));
+  await consistencyContext.run(state, () => trackRepositoryRead(Table, connection, {and}));
+  assert.equal(state.complete, true, "Permission reads must be eligible for invalidation");
+  return state.dependencies;
+}
+
 try {
+  const missing = await watch(db, path);
+  const destination = await watch(db, nextPath);
   await assert.rejects(db.transaction(async (tx) => {
-    const read = async (target) => {
-      const state = {
-        complete: true, dependencies: new Map(), resources: new Set(),
-        isCovered: (resource) => store.covered(resource),
-      };
-      const and = Object.entries({...grant, path:target}).map(([column,value]) => ({
-        column, value, method: "eq",
-      }));
-      await consistencyContext.run(state, () => trackRepositoryRead(Table, tx, {and}));
-      assert.equal(state.complete, true);
-      assert.equal(state.dependencies.size, 2);
-      return state.dependencies;
-    };
-    const missing = await read(path);
     const [row] = await tx.insert(Table).values(grant).returning({id:Table.id});
-    const present = await read(path);
-    assert.notDeepEqual(present, missing);
-    await tx.insert(Table).values({...grant, path:path+"/unrelated"});
-    assert.deepEqual(await read(path), present);
-    const beforeRename = await read(nextPath);
+    const present = await watch(tx, path);
+    assert.notDeepEqual(present, missing, "A new permission must invalidate a cached denial");
+    await tx.insert(Table).values({...grant, path:unrelated});
+    assert.deepEqual(await watch(tx, path), present);
+    assert.deepEqual(await watch(tx, nextPath), destination);
+
     await tx.update(Table).set({path:nextPath}).where(eq(Table.id, row.id));
-    const moved = await read(nextPath);
-    assert.notDeepEqual(await read(path), present);
-    assert.notDeepEqual(moved, beforeRename);
+    const moved = await watch(tx, nextPath);
+    const retired = await watch(tx, path);
+    assert.notDeepEqual(retired, present, "The old path must lose its grant");
+    assert.notDeepEqual(moved, destination, "The new path must lose its cached denial");
     await tx.delete(Table).where(eq(Table.id, row.id));
-    assert.notDeepEqual(await read(nextPath), moved);
+    assert.notDeepEqual(await watch(tx, nextPath), moved);
+    assert.deepEqual(await watch(tx, path), retired);
     throw rollback;
   }), (error) => error === rollback);
-  console.log("exact scopes verified");
+
+  assert.deepEqual(await watch(db, path), missing);
+  assert.deepEqual(await watch(db, nextPath), destination);
+  const remaining = await db.select({path:Table.path}).from(Table)
+    .where(inArray(Table.path, [path, nextPath, unrelated]));
+  console.log(JSON.stringify(remaining));
 } finally {
   await getPostgresClient().end();
 }
 `);
-  expect(result).toContain("exact scopes verified");
+  expect(JSON.parse(result)).toEqual([]);
 }, 40000);
 
 function runPostgres(script: string) {
@@ -231,8 +467,18 @@ function runPostgres(script: string) {
       timeout: 30000,
     },
   );
-  if (result.status !== 0)
-    throw new Error(result.stderr || result.stdout || String(result.error));
+  if (result.error) {
+    const stage = result.stderr?.match(/^Consistency fixture: .+$/gm)?.at(-1);
+    throw new Error(
+      ["PostgreSQL test process failed", result.error.message, stage]
+        .filter(Boolean)
+        .join(" — "),
+    );
+  }
+  if (result.status !== 0) {
+    const exit = result.signal ?? "exit " + result.status;
+    throw new Error("PostgreSQL test process " + exit + ": " + result.stderr);
+  }
   return result.stdout;
 }
 
@@ -650,8 +896,8 @@ await withRenewFixture(async ({ sql, createStore, insertQuery, readLeases }) => 
   40000,
 );
 
-it("renews overlapping lease batches in one lock order while independent leases renew", () => {
-  runPostgres(
+it("renews overlapping lease batches without deadlocks while independent leases renew", () => {
+  const report = runPostgres(
     renewPostgresFixture +
       String.raw`
 await withRenewFixture(async ({ sql, createStore, insertQuery, readLeases }) => {
@@ -668,42 +914,41 @@ await withRenewFixture(async ({ sql, createStore, insertQuery, readLeases }) => 
     }
   };
 
-  function createWorker(refs, settings, scan) {
+  async function renew(store, refs) {
+    const startedAt = Date.now();
+    const result = await store.renew(refs, actor);
+    assertLeaseDeadline(result.expiresAt, startedAt);
+    assert.deepEqual(result.refs, []);
+    assert.deepEqual(result.renewedRefs, refs);
+    return result;
+  }
+
+  // Reproduce the two competing access patterns from #375. PostgreSQL may
+  // choose different plans on each installation. Observe the actual waits.
+  function createWorker(refs, settings) {
     const started = Promise.withResolvers();
-    let planChecked = false;
+    let firstTransaction = true;
     const store = createStore({
       beforeTransaction: async (tx) => {
         await tx.unsafe("SET LOCAL plan_cache_mode = force_custom_plan; " + settings);
-        if (!planChecked) {
-          const [row] = await tx.unsafe(
-            "EXPLAIN (FORMAT JSON) SELECT ref FROM sps_consistency.query " +
-            "WHERE ref = ANY($1::text[]) AND auth = $2 AND expires_at > now() ORDER BY ref FOR UPDATE",
-            [refs, actor],
-          );
-          let node = row["QUERY PLAN"][0].Plan;
-          while (node.Plans?.length === 1) {
-            node = node.Plans[0];
-          }
-          assert.equal(node["Node Type"], scan);
+        if (firstTransaction) {
+          firstTransaction = false;
           const [{ pid }] = await tx.unsafe("SELECT pg_backend_pid() AS pid");
-          planChecked = true;
           started.resolve(pid);
         }
       },
       afterRollback,
     });
-    return { renew: () => store.renew(refs, actor), started: started.promise };
+    return { renew: () => renew(store, refs), started: started.promise };
   }
 
   const sequential = createWorker(firstRefs,
     "SET LOCAL enable_seqscan = on; SET LOCAL enable_indexscan = off; " +
     "SET LOCAL enable_bitmapscan = off; SET LOCAL enable_indexonlyscan = off",
-    "Seq Scan",
   );
   const indexed = createWorker(secondRefs,
     "SET LOCAL enable_indexscan = on; SET LOCAL enable_seqscan = off; " +
     "SET LOCAL enable_bitmapscan = off; SET LOCAL enable_indexonlyscan = off",
-    "Index Scan",
   );
 
   async function blockers(pid) {
@@ -711,18 +956,16 @@ await withRenewFixture(async ({ sql, createStore, insertQuery, readLeases }) => 
     return row.pids;
   }
 
-  async function assertPair(first, second) {
+  async function verifyPair(first, second, independentDeadline) {
     try {
       const [left, right] = await Promise.all([first, second]);
-      assert.deepEqual(left.refs, []);
-      assert.deepEqual(right.refs, []);
-      assert.deepEqual(left.renewedRefs, firstRefs);
-      assert.deepEqual(right.renewedRefs, secondRefs);
       const leases = await readLeases();
-      assert.equal(leases.b1.expiresAt, left.expiresAt);
-      assert.equal(leases.b2.expiresAt, right.expiresAt);
-      for (const ref of ["a", "c"]) {
-        assert([left.expiresAt, right.expiresAt].includes(leases[ref].expiresAt));
+      assert.equal(leases.b1.expiresAt, left.expiresAt, "The first client's deadline must be saved for b1");
+      assert.equal(leases.b2.expiresAt, right.expiresAt, "The second client's deadline must be saved for b2");
+      assert([left.expiresAt, right.expiresAt].includes(leases.a.expiresAt));
+      assert.equal(leases.c.expiresAt, leases.a.expiresAt, "Both shared leases must reflect one committed batch");
+      for (const ref of ["d", "e"]) {
+        assert.equal(leases[ref].expiresAt, independentDeadline, "A competing renewal changed " + ref);
       }
     } finally {
       await Promise.allSettled([first, second]);
@@ -740,13 +983,14 @@ await withRenewFixture(async ({ sql, createStore, insertQuery, readLeases }) => 
   let first;
   let second;
   let independent;
+  let independentDeadline;
   try {
     const holderPid = await waitForSignal([locked.promise, holder], "Could not lock both fixture rows");
     first = sequential.renew();
     const firstPid = await waitForSignal([
       sequential.started,
       first.then(() => assert.fail("The first renewal finished without opening a transaction")),
-    ], "The sequential scan did not start");
+    ], "The first renewal did not start");
     await waitFor(async () => (await blockers(firstPid)).includes(holderPid),
       "The first renewal did not wait for the fixture holder");
 
@@ -754,7 +998,7 @@ await withRenewFixture(async ({ sql, createStore, insertQuery, readLeases }) => 
     const secondPid = await waitForSignal([
       indexed.started,
       second.then(() => assert.fail("The second renewal finished without opening a transaction")),
-    ], "The index scan did not start");
+    ], "The second renewal did not start");
     const secondWaitsForFirst = async () => {
       const pids = await blockers(secondPid);
       return pids.includes(firstPid) && !pids.includes(holderPid);
@@ -762,10 +1006,9 @@ await withRenewFixture(async ({ sql, createStore, insertQuery, readLeases }) => 
     await waitFor(secondWaitsForFirst, "The second renewal did not queue behind the first renewal");
 
     const independentStore = createStore({ afterRollback });
-    independent = independentStore.renew(["e", "d"], actor);
+    independent = renew(independentStore, ["e", "d"]);
     const result = await waitForSignal([independent], "Independent leases could not renew during the lock wait");
-    assert.deepEqual(result.refs, []);
-    assert.deepEqual(result.renewedRefs, ["e", "d"]);
+    independentDeadline = result.expiresAt;
     assertStoredLeases(before, await readLeases(), result);
     assert((await blockers(firstPid)).includes(holderPid));
     assert(await secondWaitsForFirst());
@@ -774,13 +1017,14 @@ await withRenewFixture(async ({ sql, createStore, insertQuery, readLeases }) => 
     await Promise.allSettled([holder, first, second, independent]);
   }
   await holder;
-  await assertPair(first, second);
+  await verifyPair(first, second, independentDeadline);
 
   for (let pair = 0; pair < 50; pair++) {
-    await assertPair(sequential.renew(), indexed.renew());
+    await verifyPair(sequential.renew(), indexed.renew(), independentDeadline);
   }
-  assert.equal(deadlocks, 0, "A retry encountered a PostgreSQL deadlock");
+  console.log(JSON.stringify({ deadlocks }));
 });
 `,
   );
+  expect(JSON.parse(report)).toEqual({ deadlocks: 0 });
 }, 40000);

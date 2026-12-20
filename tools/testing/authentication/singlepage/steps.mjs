@@ -1,5 +1,32 @@
 import { choose } from "../../browser-chromium.mjs";
 import { button, link, login, visit } from "../session.mjs";
+export {
+  requestRegistrationCode,
+  sendRegistration,
+  tryWithoutCode,
+  tryMismatchedPasswords,
+  waitForAccount,
+} from "../session.mjs";
+
+export async function readCodeRefusal(page) {
+  const alert = page
+    .getByRole("main")
+    .getByRole("alert")
+    .filter({ hasText: /Запросите новый код/ });
+  await alert.waitFor();
+  return {
+    message: await alert.innerText(),
+    canResubmit: await button(page, "Создать аккаунт").isEnabled(),
+  };
+}
+
+export async function waitForRecoveryOffer(page) {
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "Для этого адреса уже есть пароль." })
+    .waitFor();
+  await link(page, "Восстановить пароль").waitFor();
+}
 
 export function offer() {
   return { product: "Пополнение счёта в рублях", bank: "Демо-банк обложек" };

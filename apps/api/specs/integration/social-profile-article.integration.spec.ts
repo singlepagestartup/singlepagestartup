@@ -1,265 +1,363 @@
+/**
+ * BDD Suite: Articles attributed to social profiles.
+ * Given: an editor can credit two authors on an article.
+ * When: an editor adds, reorders or removes an attribution.
+ * Then: the article keeps its other authors and only authorized readers see private links.
+ */
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
+import { eq, inArray, or, sql } from "drizzle-orm";
+import { readMigrationFiles } from "drizzle-orm/migrator";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import QueryString from "qs";
-import postgres from "postgres";
-import { drizzle } from "drizzle-orm/postgres-js";
-import { migrate } from "drizzle-orm/postgres-js/migrator";
-import { eq, inArray } from "drizzle-orm";
+import { signJwt } from "@sps/backend-utils";
+import { Table as Article } from "@sps/blog/models/article/backend/repository/database";
+import { Provider as KvProvider } from "@sps/providers-kv";
+import { App as RbacApp } from "@sps/rbac/backend/app/api/src/lib/app";
+import { bootstrap as bootstrapSubject } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import {
-  Table as Profile,
-  moduleName as profileModuleName,
-  table as profileTableName,
-} from "@sps/social/models/profile/backend/repository/database";
+  createAppAssembly,
+  ExceptionFilter,
+  ParseQueryMiddleware,
+  withConsistencyDatabase,
+} from "@sps/shared-backend-api";
 import {
-  Table as Article,
-  moduleName as articleModuleName,
-  table as articleTableName,
-} from "@sps/blog/models/article/backend/repository/database";
+  getDrizzle,
+  getPostgresClient,
+  resetPostgresClient,
+} from "@sps/shared-backend-database-config";
 import {
-  Table,
-  moduleName as relationModuleName,
-  table as relationTableName,
-} from "@sps/social/relations/profiles-to-blog-module-articles/backend/repository/database";
-import { Middleware as IsAuthorizedMiddleware } from "../../../../libs/middlewares/src/lib/is-authorized";
-import { ExceptionFilter } from "@sps/shared-backend-api";
-import type { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
-import type { IModel as IProfileToArticle } from "@sps/social/relations/profiles-to-blog-module-articles/sdk/model";
-import { Repository } from "@sps/social/relations/profiles-to-blog-module-articles/backend/app/api/src/lib/repository";
+  KV_PROVIDER,
+  RBAC_JWT_SECRET,
+  RBAC_SECRET_KEY,
+} from "@sps/shared-utils";
+import { Table as Profile } from "@sps/social/models/profile/backend/repository/database";
 import { bootstrap } from "@sps/social/relations/profiles-to-blog-module-articles/backend/app/api/src/lib/bootstrap";
+import { Table as Link } from "@sps/social/relations/profiles-to-blog-module-articles/backend/repository/database";
+import {
+  type IModel as IProfileToArticle,
+  route,
+} from "@sps/social/relations/profiles-to-blog-module-articles/sdk/model";
+import { Middleware as IsAuthorizedMiddleware } from "../../../../libs/middlewares/src/lib/is-authorized";
 
-const authorize = jest.fn();
-jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
-  api: {
-    authenticationIsAuthorized: (
-      props: Parameters<typeof subjectApi.authenticationIsAuthorized>[0],
-    ) => authorize(props),
-  },
-}));
+const authorization = { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY! };
+const profileId = randomUUID();
+const otherProfileId = randomUUID();
+const articleId = randomUUID();
+const profileIds = [profileId, otherProfileId];
+const fixtureLinks = or(
+  inArray(Link.profileId, profileIds),
+  eq(Link.blogModuleArticleId, articleId),
+);
 
-// The integration suite only uses an explicitly supplied disposable database.
-const databaseUrl = process.env.SPS_RELATION_TEST_DATABASE_URL;
-const suite = databaseUrl ? describe : describe.skip;
-
-suite("profile article relation API with PostgreSQL", () => {
-  const route = "/api/social/profiles-to-blog-module-articles";
-  const headers = { Authorization: "Bearer relation-test-admin" };
-  let client: ReturnType<typeof postgres>;
-  let db: ReturnType<typeof drizzle>;
-  let app: Hono;
-  let profileId: string;
-  let otherProfileId: string;
-  let articleId: string;
-  const createdProfileIds: string[] = [];
-  const relationMigrations = resolve(
-    process.cwd(),
-    "libs/modules/social/relations/profiles-to-blog-module-articles/backend/repository/database/src/lib/migrations",
+async function assemble() {
+  const assembly = createAppAssembly();
+  const filter = new ExceptionFilter();
+  const rbac = new RbacApp(filter, assembly);
+  const creation = rbac.configureRecordAccess();
+  const { app: subjectApp, service: subject } =
+    await bootstrapSubject(assembly);
+  rbac.hono.route("/subjects", subjectApp.hono);
+  const { app: links } = await bootstrap(assembly);
+  const app = new Hono();
+  app.onError((error, context) => filter.catch(error, context));
+  app.use(
+    new IsAuthorizedMiddleware({
+      dispatchAuthorizationRequest: rbac.dispatchAuthorizationRequest,
+    }).init(),
   );
+  app.use(creation);
+  app.use(new ParseQueryMiddleware().init());
+  app.route(route, links.hono);
+  return { app, subject };
+}
 
-  const write = async (method: "POST" | "PATCH", data: unknown, id = "") => {
-    const body = new FormData();
-    body.set("data", JSON.stringify(data));
-    return app.request(`${route}${id ? `/${id}` : ""}`, {
-      method,
-      headers,
-      body,
-    });
-  };
+let api: Awaited<ReturnType<typeof assemble>>;
 
-  const createLink = async (
-    profile = profileId,
-    article = articleId,
-    orderIndex = 0,
-  ) => {
-    const response = await write("POST", {
-      profileId: profile,
-      blogModuleArticleId: article,
-      orderIndex,
-    });
-    expect(response.status).toBe(201);
-    return (await response.json()).data;
-  };
+beforeAll(async () => {
+  jest
+    .spyOn(globalThis, "fetch")
+    .mockRejectedValue(new Error("External requests are disabled"));
+  api = await assemble();
+});
 
-  beforeAll(async () => {
-    const url = new URL(databaseUrl!);
-    if (!["127.0.0.1", "localhost"].includes(url.hostname)) {
-      throw new Error(
-        "Integration database must be a disposable local PostgreSQL instance",
-      );
-    }
-    if (!url.pathname.toLowerCase().includes("test"))
-      throw new Error("Use a dedicated test database");
-    client = postgres(databaseUrl!, { max: 1, onnotice: () => {} });
-    db = drizzle(client);
-    // Start with the actual pre-existing parent schemas, then upgrade them.
-    await migrate(db, {
-      migrationsFolder: resolve(
-        process.cwd(),
-        "libs/modules/blog/models/article/backend/repository/database/src/lib/migrations",
-      ),
-      migrationsTable: `${articleModuleName}_${articleTableName}`,
-    });
-    await migrate(db, {
-      migrationsFolder: resolve(
-        process.cwd(),
-        "libs/modules/social/models/profile/backend/repository/database/src/lib/migrations",
-      ),
-      migrationsTable: `${profileModuleName}_${profileTableName}`,
-    });
-    [profileId, otherProfileId] = [randomUUID(), randomUUID()];
-    articleId = randomUUID();
-    createdProfileIds.push(profileId, otherProfileId);
-    await db
-      .insert(Profile)
-      .values([{ id: profileId }, { id: otherProfileId }]);
-    await db.insert(Article).values({ id: articleId });
-    await migrate(db, {
-      migrationsFolder: relationMigrations,
-      migrationsTable: `${relationModuleName}_${relationTableName}`,
-    });
+afterAll(async () => {
+  jest.restoreAllMocks();
+  await getPostgresClient().end();
+  await resetPostgresClient();
+  const kv = new KvProvider({ type: KV_PROVIDER }).client;
+  if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
+});
 
-    const { app: relationApp } = await bootstrap();
-    (relationApp.controller.service.repository as Repository).db = db;
-    authorize.mockImplementation(async (props) => {
-      if (props.options.headers.Authorization !== "relation-test-admin") {
-        throw new Error("Permission error. No relation permission");
-      }
-      return { ok: true };
+type Transaction = Parameters<
+  Parameters<ReturnType<typeof getDrizzle>["transaction"]>[0]
+>[0];
+
+async function rolledBack(
+  db: Pick<ReturnType<typeof getDrizzle>, "transaction">,
+  scenario: (tx: Transaction) => Promise<void>,
+) {
+  const rollback = new Error("Rollback article attribution");
+  try {
+    await db.transaction((tx) =>
+      withConsistencyDatabase(tx, async () => {
+        await scenario(tx);
+        throw rollback;
+      }),
+    );
+  } catch (error) {
+    if (error !== rollback) throw error;
+  }
+}
+
+it("preserves existing authors and articles when the attribution migration runs and is retried", async () => {
+  const schema = "article_links_" + randomUUID().replaceAll("-", "");
+  const connection = getDrizzle({});
+  try {
+    await rolledBack(connection, async (db) => {
+      await db.execute(sql`CREATE SCHEMA ${sql.identifier(schema)}`);
+      await db.execute(sql`SET LOCAL search_path TO ${sql.identifier(schema)}`);
+      const dialect = new PgDialect();
+      const session = db._.session as unknown as Parameters<
+        PgDialect["migrate"]
+      >[1];
+      const migrate = async (directory: string, migrationsTable: string) => {
+        const config = {
+          migrationsFolder: resolve(
+            process.cwd(),
+            "libs/modules",
+            directory,
+            "backend/repository/database/src/lib/migrations",
+          ),
+          migrationsSchema: schema,
+          migrationsTable,
+        };
+        // The generated foreign keys qualify their references explicitly. Keep
+        // both the migration journals and those references inside this transaction.
+        const migrations = readMigrationFiles(config).map((migration) => ({
+          ...migration,
+          sql: migration.sql.map((statement) =>
+            statement.replaceAll('"public".', '"' + schema + '".'),
+          ),
+        }));
+        await dialect.migrate(migrations, session, config);
+      };
+      const migrateLinks = () =>
+        migrate(
+          "social/relations/profiles-to-blog-module-articles",
+          "links_history",
+        );
+      await migrate("blog/models/article", "article_history");
+      await migrate("social/models/profile", "profile_history");
+      await db.insert(Profile).values({ id: profileId });
+      await db.insert(Article).values({ id: articleId });
+      await migrateLinks();
+      expect(await db.select().from(Link)).toEqual([]);
+      await db
+        .insert(Link)
+        .values({ profileId, blogModuleArticleId: articleId });
+      await migrateLinks();
+      expect(
+        await db
+          .select({ profileId: Profile.id, articleId: Article.id })
+          .from(Link)
+          .innerJoin(Profile, eq(Profile.id, Link.profileId))
+          .innerJoin(Article, eq(Article.id, Link.blogModuleArticleId)),
+      ).toEqual([{ profileId, articleId }]);
     });
-    app = new Hono();
-    const filter = new ExceptionFilter();
-    app.onError((error, context) => filter.catch(error, context));
-    app.use(new IsAuthorizedMiddleware().init());
-    app.route(route, relationApp.hono);
-  });
+  } finally {
+    const [state] = await connection.execute(
+      sql`SELECT to_regnamespace(${schema}) IS NULL AS removed`,
+    );
+    expect(state.removed).toBe(true);
+  }
+});
 
-  beforeEach(async () => {
-    await db.delete(Table).where(inArray(Table.profileId, createdProfileIds));
-    authorize.mockClear();
-  });
-
-  afterAll(async () => {
-    if (db && createdProfileIds.length)
-      await db.delete(Profile).where(inArray(Profile.id, createdProfileIds));
-    if (db && articleId)
-      await db.delete(Article).where(eq(Article.id, articleId));
-    await client?.end();
-  });
-
-  it("preserves existing profiles/articles and can reapply the migration", async () => {
-    await migrate(db, {
-      migrationsFolder: relationMigrations,
-      migrationsTable: `${relationModuleName}_${relationTableName}`,
+async function withArticle(scenario: (tx: Transaction) => Promise<void>) {
+  const db = getDrizzle({});
+  try {
+    await rolledBack(db, async (tx) => {
+      await tx.insert(Profile).values(profileIds.map((id) => ({ id })));
+      await tx.insert(Article).values({ id: articleId });
+      await scenario(tx);
     });
+  } finally {
+    expect(await db.select().from(Link).where(fixtureLinks)).toEqual([]);
     expect(
-      await db.select().from(Profile).where(eq(Profile.id, profileId)),
-    ).toHaveLength(1);
+      await db.select().from(Profile).where(inArray(Profile.id, profileIds)),
+    ).toEqual([]);
     expect(
       await db.select().from(Article).where(eq(Article.id, articleId)),
-    ).toHaveLength(1);
-    expect(await db.select().from(Table)).toHaveLength(0);
-  });
+    ).toEqual([]);
+  }
+}
 
-  it("supports CRUD, filtered reads and multiple profiles per article", async () => {
-    const link = await createLink();
-    await createLink(otherProfileId);
-    const query = QueryString.stringify({
+function write(
+  method: "POST" | "PATCH",
+  data: Partial<IProfileToArticle>,
+  id = "",
+  headers: HeadersInit = authorization,
+) {
+  const body = new FormData();
+  body.set("data", JSON.stringify(data));
+  return api.app.request(route + (id ? "/" + id : ""), {
+    method,
+    headers,
+    body,
+  });
+}
+
+async function createLink(id: string) {
+  const response = await write("POST", {
+    profileId: id,
+    blogModuleArticleId: articleId,
+  });
+  expect(response.status).toBe(201);
+  const { data }: { data: IProfileToArticle } = await response.json();
+  expect(data).toMatchObject({ profileId: id, blogModuleArticleId: articleId });
+  return data;
+}
+
+const byArticle = QueryString.stringify({
+  filters: {
+    and: [{ column: "blogModuleArticleId", method: "eq", value: articleId }],
+  },
+  orderBy: { and: [{ column: "orderIndex", method: "asc" }] },
+});
+
+async function read(path: string, headers: HeadersInit = authorization) {
+  const response = await api.app.request(route + path, { headers });
+  expect(response.status).toBe(200);
+  return (await response.json()).data;
+}
+
+it("lets an editor filter and edit one attribution without removing the other author or the article", () =>
+  withArticle(async (tx) => {
+    const first = await createLink(profileId);
+    const second = await createLink(otherProfileId);
+    const byProfile = QueryString.stringify({
       filters: {
         and: [{ column: "profileId", method: "eq", value: profileId }],
       },
-      orderBy: { and: [{ column: "orderIndex", method: "asc" }] },
-      limit: 10,
-      offset: 0,
     });
-    const response = await app.request(`${route}?${query}`, { headers });
-    expect(response.status).toBe(200);
-    const { data }: { data: IProfileToArticle[] } = await response.json();
-    expect(data.map((item) => item.id)).toEqual([link.id]);
-    const byArticle = QueryString.stringify({
-      filters: {
-        and: [
-          { column: "blogModuleArticleId", method: "eq", value: articleId },
-        ],
-      },
-    });
-    const count = await app.request(`${route}/count?${byArticle}`, { headers });
-    expect((await count.json()).data).toBe(2);
+    expect(await read("?" + byProfile)).toEqual([
+      expect.objectContaining({ id: first.id }),
+    ]);
+    expect(await read("/count?" + byArticle)).toBe(2);
     const updated = await write(
       "PATCH",
       {
         profileId,
         blogModuleArticleId: articleId,
         orderIndex: 8,
-        className: "p-4",
       },
-      link.id,
+      first.id,
     );
     expect(updated.status).toBe(200);
-    const single = await app.request(`${route}/${link.id}`, { headers });
-    expect((await single.json()).data.orderIndex).toBe(8);
-    const removed = await app.request(`${route}/${link.id}`, {
+    expect(await read("/" + first.id)).toMatchObject({
+      orderIndex: 8,
+    });
+    expect(await read("?" + byArticle)).toEqual([
+      expect.objectContaining({ id: second.id }),
+      expect.objectContaining({ id: first.id }),
+    ]);
+    const removed = await api.app.request(route + "/" + first.id, {
       method: "DELETE",
-      headers,
+      headers: authorization,
     });
     expect(removed.status).toBe(200);
+    expect(await read("?" + byArticle)).toEqual([
+      expect.objectContaining({ id: second.id }),
+    ]);
     expect(
-      await db.select().from(Profile).where(eq(Profile.id, profileId)),
+      await tx.select().from(Profile).where(eq(Profile.id, profileId)),
     ).toHaveLength(1);
     expect(
-      await db.select().from(Article).where(eq(Article.id, articleId)),
+      await tx.select().from(Article).where(eq(Article.id, articleId)),
     ).toHaveLength(1);
-  });
+  }));
 
-  it("rejects missing endpoints and unknown foreign-key references", async () => {
+it("refuses an attribution if either endpoint is missing or does not exist", () =>
+  withArticle(async (tx) => {
     expect((await write("POST", { profileId })).status).toBe(422);
-    const response = await write("POST", {
-      profileId: randomUUID(),
+    expect(
+      (await write("POST", { blogModuleArticleId: articleId })).status,
+    ).toBe(422);
+    for (const data of [
+      { profileId: randomUUID(), blogModuleArticleId: articleId },
+      { profileId, blogModuleArticleId: randomUUID() },
+    ]) {
+      // Each FK conflict aborts its PostgreSQL transaction until rollback.
+      await rolledBack(tx, async () => {
+        const response = await write("POST", data);
+        expect(response.status).toBe(409);
+      });
+    }
+    expect(await tx.select().from(Link).where(fixtureLinks)).toEqual([]);
+  }));
+
+it("removes only the affected attributions when a profile or article is deleted", () =>
+  withArticle(async (tx) => {
+    await createLink(profileId);
+    const second = await createLink(otherProfileId);
+    await tx.delete(Profile).where(eq(Profile.id, profileId));
+    expect(await read("?" + byArticle)).toEqual([
+      expect.objectContaining({ id: second.id }),
+    ]);
+    expect(
+      await tx.select().from(Article).where(eq(Article.id, articleId)),
+    ).toHaveLength(1);
+    await tx.delete(Article).where(eq(Article.id, articleId));
+    expect(await read("?" + byArticle)).toEqual([]);
+    expect(
+      await tx.select().from(Profile).where(eq(Profile.id, otherProfileId)),
+    ).toHaveLength(1);
+  }));
+
+it("denies private attributions to a non-member and lets a reader view them without editing", () =>
+  withArticle(async () => {
+    const { app, subject } = api;
+    const link = await createLink(profileId);
+    const role = await subject.module.role.create({
+      data: { slug: randomUUID(), title: randomUUID() },
+    });
+    const user = await subject.create({ data: {} });
+    const token = await signJwt(
+      { subjectId: user.id, type: "access", lifetimeInSeconds: 300 },
+      RBAC_JWT_SECRET!,
+    );
+    const headers = { Authorization: "Bearer " + token };
+    await subject.repository.issueRecordPermissions(
+      [route, route + "/" + link.id],
+      [role.id],
+    );
+    for (const path of ["?" + byArticle, "/" + link.id]) {
+      const forbidden = await app.request(route + path, { headers });
+      expect(forbidden.status).toBe(403);
+      expect(await forbidden.json()).not.toHaveProperty("data");
+    }
+    await subject.module.subjectsToRoles.create({
+      data: { subjectId: user.id, roleId: role.id },
+    });
+    expect(await read("/" + link.id, headers)).toMatchObject({
+      profileId,
       blogModuleArticleId: articleId,
     });
-    expect(response.status).toBeGreaterThanOrEqual(400);
-    expect(await db.select().from(Table)).toHaveLength(0);
-  });
-
-  it("cascades deleting either endpoint while retaining the other entity", async () => {
-    const temporaryProfileId = randomUUID();
-    createdProfileIds.push(temporaryProfileId);
-    await db.insert(Profile).values({ id: temporaryProfileId });
-    const profileLink = await createLink(temporaryProfileId);
-    await db.delete(Profile).where(eq(Profile.id, temporaryProfileId));
+    const visible = () => read("?" + byArticle, headers);
+    expect(await visible()).toEqual([expect.objectContaining({ id: link.id })]);
+    const denied = await write(
+      "POST",
+      { profileId: otherProfileId, blogModuleArticleId: articleId },
+      "",
+      headers,
+    );
+    expect(denied.status).toBe(403);
     expect(
-      await db.select().from(Table).where(eq(Table.id, profileLink.id)),
-    ).toHaveLength(0);
-    expect(
-      await db.select().from(Article).where(eq(Article.id, articleId)),
-    ).toHaveLength(1);
-
-    const temporaryArticleId = randomUUID();
-    await db.insert(Article).values({ id: temporaryArticleId });
-    const articleLink = await createLink(profileId, temporaryArticleId);
-    await db.delete(Article).where(eq(Article.id, temporaryArticleId));
-    expect(
-      await db.select().from(Table).where(eq(Table.id, articleLink.id)),
-    ).toHaveLength(0);
-    expect(
-      await db.select().from(Profile).where(eq(Profile.id, profileId)),
-    ).toHaveLength(1);
-  });
-
-  it("checks the new route through shared RBAC for both reads and mutations", async () => {
-    for (const method of ["GET", "POST", "DELETE"]) {
-      const response = await app.request(route, {
-        method,
-        headers: { Authorization: "Bearer relation-test-denied" },
-      });
-      expect(response.status).toBe(403);
-    }
-    expect(authorize).toHaveBeenCalledTimes(3);
-    expect(authorize.mock.calls[0][0].params.permission).toEqual({
-      route,
-      method: "GET",
-      type: "HTTP",
-    });
-    const allowed = await app.request(route, { headers });
-    expect(allowed.status).toBe(200);
-  });
-});
+      (await app.request(route + "/" + link.id, { method: "DELETE", headers }))
+        .status,
+    ).toBe(403);
+    expect(await read("?" + byArticle)).toEqual([
+      expect.objectContaining({ id: link.id }),
+    ]);
+  }));

@@ -722,9 +722,10 @@ to check the connected development database, Redis and protected lesson file.
 Run these commands separately. They use ports 3100 and 4100, as does the wallet
 test. Set `SPS_HEADED=1` to watch Chromium.
 
-- `npm run test:browser:authentication` starts with a guest deposit, an attempt to
-  register without a code, and cart continuity after verification and a fresh
-  login. It also covers password recovery, item removal, order and receipt
+- `npm run test:browser:authentication` starts with a guest deposit. It checks
+  that a missing or incorrect registration code leaves the guest cart intact
+  and that the same cart survives a new code, verification and a fresh login.
+  It also covers password recovery, item removal, order and receipt
   privacy, duplicate registration and chat sign-in.
 - `npm run test:browser:publications` covers subscription pricing, access to
   private attachments and playback after cancellation of automatic renewal.
@@ -813,6 +814,11 @@ Quote paths containing brackets or spaces. For example, run
 `npm run test:file -- 'apps/host/app/[language]/[[...url]]/page.spec.tsx' --listTests`.
 The VS Code task uses the same command for the active file. Use the owning
 lane for integration, API scenario, browser or standalone tool files.
+
+The scoped integration command runs one project and one test file at a time
+by default. Separate suites use the same permission tables and development
+database. Tests that need competing payments or overlapping transactions
+start those operations explicitly within a single scenario.
 
 Register a project's `jest.config.ts` or `jest.integration.config.ts` at its
 Nx project root and add the corresponding target in `project.json`. The lane

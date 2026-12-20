@@ -128,8 +128,19 @@ const paths = {
 const cleanup: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
   jest.restoreAllMocks();
+  const failures: unknown[] = [];
   for (const remove of cleanup.splice(0).reverse()) {
-    await remove();
+    try {
+      await remove();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length) {
+    throw new AggregateError(
+      failures,
+      "Failed to remove payment retry fixtures",
+    );
   }
 });
 afterAll(async () => {

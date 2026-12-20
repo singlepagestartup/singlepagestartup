@@ -15,17 +15,28 @@ import {
   login,
   mismatch,
   openRecovery,
-  register,
   session,
   submit,
   visit,
 } from "./session.mjs";
 import { addItem, checkCart, denied, pay } from "./orders.mjs";
+import { register } from "./registration.mjs";
 import { steps } from "./steps.mjs";
 import { checkoutAfterLogin } from "./checkout.mjs";
 
 const visitors = browserVisitors();
 const { arrive } = visitors;
+
+// Keep the form open in the original tab while checking this visitor's session.
+async function checkGuestCart(page, id, selected) {
+  const guest = await page.context().newPage();
+  try {
+    expect(await session(guest, false)).toBe(id);
+    await checkCart(guest, selected);
+  } finally {
+    await guest.close();
+  }
+}
 
 /**
  * BDD Scenario: корзина гостя сохраняется после регистрации.
@@ -39,18 +50,22 @@ test("cart.after-sign-in · Гость сохраняет корзину пос�
   const selected = await addItem(page);
   await page.reload({ waitUntil: "domcontentloaded" });
   await steps.closeCart(await checkCart(page, selected));
-  await register(page, visitors.servers, account, {
-    checkConfirmation: true,
-    async onMissingCode() {
-      const guest = await page.context().newPage();
-      try {
-        expect(await session(guest, false)).toBe(id);
-        await checkCart(guest, selected);
-      } finally {
-        await guest.close();
-      }
-    },
-  });
+  const { code } = await steps.requestRegistrationCode(
+    page,
+    visitors.servers,
+    account.email,
+  );
+  expect(await steps.tryWithoutCode(page, account)).toBe(true);
+  await checkGuestCart(page, id, selected);
+  const mismatchWarning = await steps.tryMismatchedPasswords(
+    page,
+    account,
+    code,
+  );
+  expect(mismatchWarning.trim()).not.toBe("");
+  const accepted = await steps.sendRegistration(page, account, code);
+  expect(accepted.status()).toBe(201);
+  await steps.waitForAccount(page);
   expect(await session(page, true)).toBe(id);
   await checkCart(page, selected);
 
@@ -65,6 +80,46 @@ test("cart.after-sign-in · Гость сохраняет корзину пос�
   expect(await session(returning.page, true)).toBe(id);
   await checkCart(returning.page, selected);
 }, 180000);
+
+/**
+ * BDD Scenario: повторная отправка кода регистрации после ошибки.
+ * Given: гость выбрал пополнение и получил письмо с кодом.
+ * When: он ошибается в одной цифре, запрашивает новое письмо и вводит новый код.
+ * Then: до подтверждения он остаётся гостем. После входа у него та же корзина.
+ */
+test("cart.retry-code · Ошибка в коде не оформляет аккаунт и не стирает корзину", async () => {
+  const account = visitors.account();
+  const { page, id } = await arrive();
+  const selected = await addItem(page, "167.45");
+  const { code } = await steps.requestRegistrationCode(
+    page,
+    visitors.servers,
+    account.email,
+  );
+  const incorrect = (code[0] === "0" ? "1" : "0") + code.slice(1);
+  const rejected = await steps.sendRegistration(page, account, incorrect);
+  expect(rejected.status()).toBe(400);
+  const refusal = await steps.readCodeRefusal(page);
+  expect(refusal.message.trim()).not.toBe("");
+  expect(refusal.canResubmit).toBe(false);
+  await checkGuestCart(page, id, selected);
+
+  const replacement = await steps.requestRegistrationCode(
+    page,
+    visitors.servers,
+    account.email,
+    { resend: true },
+  );
+  const accepted = await steps.sendRegistration(
+    page,
+    account,
+    replacement.code,
+  );
+  expect(accepted.status()).toBe(201);
+  await steps.waitForAccount(page);
+  expect(await session(page, true)).toBe(id);
+  await checkCart(page, selected);
+}, 210000);
 
 /**
  * BDD Scenario: восстановление доступа по письму.

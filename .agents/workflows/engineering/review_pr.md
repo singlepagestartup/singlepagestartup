@@ -80,6 +80,12 @@ success. Look for an independent read of effects, an actual denial of private
 data, and a regression that fails on the broken behavior. Flag source-text
 assertions, mock-only success and test data that can affect another user.
 Distinguish confirmed failures from gaps in browser, API or project verification.
+For a controlled HTTP response, check that the real reader observes a change
+or refusal and that no unexpected request can escape to a live service. For
+generated code, verify the project can still use its own extensions after
+regeneration. If a child process prints a report, check that a timeout fails
+the test even after output and that the report contains observed results.
+See the [examples by boundary](../../contracts/engineering/testing.md#choose-a-boundary-for-each-failure).
 
 ## Scope and evidence
 

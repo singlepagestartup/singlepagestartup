@@ -73,14 +73,15 @@ no backfill; links are created through the admin or SDK.
 
 ## Verification
 
-Run the Social unit and integration targets:
+Run the Social tests and the API integration suite from the repository root.
 
 ```bash
-npx nx run @sps/social:jest:test --runInBand
-npx nx run @sps/social:jest:integration --runInBand
+npx nx run @sps/social:jest:test
+npx nx run @sps/social:jest:integration
+npx nx run api:jest:integration --runTestsByPath apps/api/specs/integration/social-profile-article.integration.spec.ts
 ```
 
-Set `SPS_RELATION_TEST_DATABASE_URL` to a disposable local PostgreSQL database
-to run the relation's database integration suite. It applies the parent and
-relation migrations and writes test fixtures. The suite is skipped when the
-variable is absent.
+The [API tests](../../../../../apps/api/specs/integration/social-profile-article.integration.spec.ts)
+use the connected development database. The migration test runs in a temporary
+schema inside a transaction. The route tests create their own profiles and
+articles, roll back each scenario and check that its records are gone.

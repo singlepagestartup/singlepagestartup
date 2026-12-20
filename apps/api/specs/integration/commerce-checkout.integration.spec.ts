@@ -10,7 +10,7 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
-it("persists cart mutations and checks out a physical offer with historical product prices", () => {
+it("keeps the accepted cart prices and deducts stock once when the buyer retries checkout", () => {
   const script = String.raw`
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
@@ -63,7 +63,7 @@ let failObserver = false;
 let failedObserverRequests = 0;
 const db=getDrizzle({}),pg=getPostgresClient(),transaction=db.transaction;
 const rollback=Error("ROLLBACK_COMMERCE_FIXTURE");
-let assertionsComplete=false;
+let recoveredPayment;
 const app=new Hono(),exception=new ExceptionFilter();
 app.onError(exception.catch.bind(exception));
 app.use(new ParseQueryMiddleware().init());
@@ -465,7 +465,7 @@ try{
   ]);
   assert.equal(failedAllocations.length, 1, "Failed checkout must preserve its committed payment attempt");
   const failedAllocation = failedAllocations[0];
-  const failedIntent = await byId("billing/payment-intents", failedAllocation.billingModulePaymentIntentId);
+  const failedIntent = remember("billing/payment-intents", await byId("billing/payment-intents", failedAllocation.billingModulePaymentIntentId));
   const failedInvoiceLinks = await find("billing/payment-intents-to-invoices", [
    eq("paymentIntentId", failedAllocation.billingModulePaymentIntentId),
   ]);
@@ -485,11 +485,13 @@ try{
   assert.equal(finalAllocations.length,1);
   assert.equal(finalAllocations[0].id,failedAllocation.id);
   assert.equal(finalAllocations[0].reservationStatus,"consumed");
-  assert.equal((await byId("billing/invoices",recoveredInvoices[0].id)).status,"paid");
   assert.equal((await byId("billing/payment-intents",failedIntent.id)).status,"succeeded");
   assert.equal(providers.length,3,"Only the retry may reach the provider");
-  assert.equal(Number((await byId("ecommerce/attributes", stock.id)).number),11);
-  assertionsComplete=true;
+  const invoice = remember("billing/invoices", await byId("billing/invoices", recoveredInvoices[0].id));
+  recoveredPayment = {
+   invoiceStatus: invoice.status,
+   remainingStock: Number((await byId("ecommerce/attributes", stock.id)).number),
+  };
   throw rollback;
  }));
  throw Error("Commerce fixture unexpectedly committed");
@@ -497,11 +499,13 @@ try{
 finally{
  // This child process keeps its deny-by-default transport until exit.
  db.transaction=transaction;
- for(const [resource,id] of persisted)assert(!(await byId(resource,id)),"Commerce fixture must roll back: "+resource);
- await pg.end();
+ try {
+  for(const [resource,id] of persisted)assert(!(await byId(resource,id)),"Commerce fixture must roll back: "+resource);
+ } finally {
+  await pg.end();
+ }
 }
-assert(assertionsComplete);
-console.log(JSON.stringify({realDatabase:true,actualSdk:true,actualControllers:true,actualDummyProvider:true,cartCreateUpdateDelete:true,currentAttributes:true,selectedCurrency:true,paymentUrl:true,transactionRolledBack:true,externalPayments:0,notifications:0}));
+console.log(JSON.stringify(recoveredPayment));
 process.exit(0);
 `;
   const result = spawnSync(
@@ -542,6 +546,10 @@ process.exit(0);
         `Bun exited with ${result.signal || result.status}`,
     );
   }
-  expect(result.stdout).toContain('"actualDummyProvider":true');
-  expect(result.stdout).toContain('"transactionRolledBack":true');
+  const report = result.stdout.trim().split(/\r?\n/).at(-1);
+  if (!report) throw new Error("Missing checkout result after rollback");
+  expect(JSON.parse(report)).toEqual({
+    invoiceStatus: "paid",
+    remainingStock: 11,
+  });
 }, 100000);

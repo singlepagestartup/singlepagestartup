@@ -1,3 +1,9 @@
+/**
+ * BDD Scenario: a visitor searches a large Russian catalogue (#478).
+ * Given: 650 page paths contain the term and only the last page has it in its title.
+ * When: the search service requests candidates for the visitor's query.
+ * Then: page 650 ranks first among 12 distinct candidates.
+ */
 import { randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -5,45 +11,40 @@ import { PageSearchDocument } from "@sps/host/models/page/backend/repository/dat
 import { SearchRepository } from "@sps/host/models/page/backend/app/api/src/lib/repository/search";
 import { DATABASE_OPTIONS } from "@sps/shared-utils";
 
-const databaseTest =
-  process.env.SPS_PAGE_SEARCH_DATABASE_TEST === "1" ? it : it.skip;
+it("ranks the title match on page 650 ahead of path-only matches", async () => {
+  const client = postgres({ ...DATABASE_OPTIONS, max: 1 });
+  const db = drizzle(client);
+  const term = randomUUID().replaceAll("-", "");
+  const scanId = randomUUID();
+  const pathname = `/ru/${term}/650`;
+  const rows = Array.from({ length: 650 }, (_, index) => ({
+    pathname: `/ru/${term}/${String(index + 1).padStart(3, "0")}`,
+    language: "ru",
+    titleTerms: index === 649 ? [term] : [],
+    pathTerms: [term],
+    bodyTerms: [],
+    scanId,
+  }));
+  const rollback = new Error("Roll back Page search fixtures");
 
-databaseTest(
-  "finds a localized document beyond the former 512-document limit",
-  async () => {
-    const client = postgres({ ...DATABASE_OPTIONS, max: 1 });
-    const db = drizzle(client);
-    const term = randomUUID().replaceAll("-", "");
-    const scanId = randomUUID();
-    const pathname = `/ru/${term}/650`;
-    const rows = Array.from({ length: 650 }, (_, index) => ({
-      pathname: `/ru/${term}/${index + 1}`,
-      language: "ru",
-      titleTerms: index === 649 ? [term] : [],
-      pathTerms: [term],
-      bodyTerms: [],
-      scanId,
-    }));
-    const rollback = new Error("Roll back Page search fixtures");
-
-    try {
-      await expect(
-        db.transaction(async (tx) => {
-          await tx.insert(PageSearchDocument).values(rows);
-          const repository = new SearchRepository(tx);
-          const result = await repository.candidates([term]);
-          expect(result.candidates).toHaveLength(12);
-          expect(result.candidates[0]).toEqual({ pathname, language: "ru" });
-          throw rollback;
-        }),
-      ).rejects.toBe(rollback);
-      await expect(
-        new SearchRepository(db).candidates([term]),
-      ).resolves.toMatchObject({
-        candidates: [],
+  try {
+    await db
+      .transaction(async (tx) => {
+        await tx.insert(PageSearchDocument).values(rows);
+        const { candidates } = await new SearchRepository(tx).candidates([
+          term,
+        ]);
+        expect(candidates[0]).toEqual({ pathname, language: "ru" });
+        expect(candidates).toHaveLength(12);
+        expect(new Set(candidates.map((page) => page.pathname)).size).toBe(12);
+        throw rollback;
+      })
+      .catch((error) => {
+        if (error !== rollback) throw error;
       });
-    } finally {
-      await client.end({ timeout: 1 });
-    }
-  },
-);
+    const result = await new SearchRepository(db).candidates([term]);
+    expect(result.candidates).toEqual([]);
+  } finally {
+    await client.end({ timeout: 1 });
+  }
+});

@@ -61,7 +61,7 @@ export async function visitor(browser, servers, run) {
   return { page, id };
 }
 
-export async function submit(page, name, operation, status) {
+async function submitForm(page, name, operation) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -71,6 +71,11 @@ export async function submit(page, name, operation, status) {
     ),
     button(page, name).click(),
   ]);
+  return response;
+}
+
+export async function submit(page, name, operation, status) {
+  const response = await submitForm(page, name, operation);
   expect(response.status()).toBe(status);
   return response;
 }
@@ -80,71 +85,71 @@ export async function mismatch(page, value) {
   await confirmation(page).fill(value + "x");
 }
 
-async function checkRegistrationMismatch(page, value) {
-  await mismatch(page, value);
-  await button(page, "Создать аккаунт").click();
-  await page
-    .getByRole("main")
-    .getByText("Пароли не совпадают.", { exact: true })
-    .waitFor();
-}
-
-export async function register(
+export async function requestRegistrationCode(
   page,
   servers,
-  account,
-  { checkConfirmation = false, duplicate = false, onMissingCode } = {},
+  email,
+  { resend = false } = {},
 ) {
-  await link(page, "Войти").click();
-  await link(page, "Создать аккаунт").click();
-  await page.waitForURL(signIn + "/registration");
-  await page.getByLabel("Электронная почта").fill(account.email);
+  if (!resend) {
+    await link(page, "Войти").click();
+    await link(page, "Создать аккаунт").click();
+    await page.waitForURL(signIn + "/registration");
+    await page.getByLabel("Электронная почта").fill(email);
+  }
+  const action = resend ? "Отправить новый код" : "Отправить код подтверждения";
+  if (resend) await button(page, action).waitFor({ timeout: 90000 });
   const start = servers.messages.length;
-  const sent = await submit(
-    page,
-    "Отправить код подтверждения",
-    "registration/code",
-    202,
-  );
+  const sent = await submit(page, action, "registration/code", 202);
   const { data } = await sent.json();
   const nextSend = Date.now() + data.retryAfterSeconds * 1000;
-  const letter = await openLetter(page, servers, account.email, start);
+  const letter = await openLetter(page, servers, email, start);
   const codes =
     (await letter.locator("body").innerText()).match(/\b\d{6}\b/g) ?? [];
   await letter.close();
   expect(codes.length).toBe(1);
+  return { code: codes[0], nextSend };
+}
+
+async function fillRegistration(page, account, code) {
   await page.getByRole("checkbox", { name: /Я принимаю/ }).check();
-  const code = page.getByLabel("Код подтверждения");
-  if (onMissingCode) {
-    await password(page).fill(account.password);
-    await confirmation(page).fill(account.password);
-    expect(await code.inputValue()).toBe("");
-    await button(page, "Создать аккаунт").click();
-    expect(
-      await code.evaluate(
-        (field) =>
-          field.validity.valueMissing && document.activeElement === field,
-      ),
-    ).toBe(true);
-    await onMissingCode();
-  }
-  await code.fill(codes[0]);
-  if (checkConfirmation)
-    await checkRegistrationMismatch(page, account.password);
-  else await password(page).fill(account.password);
+  if (code !== undefined) await page.getByLabel("Код подтверждения").fill(code);
+  await password(page).fill(account.password);
   await confirmation(page).fill(account.password);
-  await submit(page, "Создать аккаунт", "registration", duplicate ? 409 : 201);
-  if (duplicate) {
-    await page
-      .getByRole("alert")
-      .filter({ hasText: "Для этого адреса уже есть пароль." })
-      .waitFor();
-    await link(page, "Восстановить пароль").waitFor();
-  } else {
-    await page.waitForURL((url) => !url.pathname.startsWith(signIn));
-    await page.getByRole("button", { name: /меню аккаунта/ }).waitFor();
-  }
-  return nextSend;
+}
+
+export async function tryWithoutCode(page, account) {
+  await fillRegistration(page, account);
+  await button(page, "Создать аккаунт").click();
+  return page
+    .getByLabel("Код подтверждения")
+    .evaluate(
+      (field) =>
+        field.value === "" &&
+        field.validity.valueMissing &&
+        document.activeElement === field,
+    );
+}
+
+export async function tryMismatchedPasswords(page, account, code) {
+  await fillRegistration(page, account, code);
+  await confirmation(page).fill(account.password + "x");
+  await button(page, "Создать аккаунт").click();
+  const warning = page
+    .getByRole("main")
+    .getByText("Пароли не совпадают.", { exact: true });
+  await warning.waitFor();
+  return warning.innerText();
+}
+
+export async function sendRegistration(page, account, code) {
+  await fillRegistration(page, account, code);
+  return submitForm(page, "Создать аккаунт", "registration");
+}
+
+export async function waitForAccount(page) {
+  await page.waitForURL((url) => !url.pathname.startsWith(signIn));
+  await page.getByRole("button", { name: /меню аккаунта/ }).waitFor();
 }
 
 export async function submitLogin(page, account, rejected = false) {
@@ -163,8 +168,7 @@ export async function login(page, account, rejected = false) {
       .waitFor();
     await button(page, "Войти").waitFor();
   } else {
-    await page.waitForURL((url) => !url.pathname.startsWith(signIn));
-    await page.getByRole("button", { name: /меню аккаунта/ }).waitFor();
+    await waitForAccount(page);
   }
 }
 

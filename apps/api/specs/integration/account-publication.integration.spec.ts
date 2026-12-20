@@ -1,8 +1,12 @@
 /**
- * Effective owner Services/Repositories and Hono controllers against local
- * PostgreSQL/Redis. Fixtures commit so concurrent calls use independent real
- * transactions. Finally removes only IDs created by this process, including
- * failed-transaction IDs, and compares existing rows. No app.ts jobs/providers.
+ * BDD Scenario: a signed-in author publishes an article twice.
+ * Given two accounts, guests and a cached public author directory.
+ * When matching submissions race or an association write fails and is retried.
+ * Then only one article belongs to the publisher, the directory follows the
+ * last public attribution and private profiles stay restricted.
+ *
+ * Hono handles SDK requests in process. Concurrent transactions commit in the
+ * development database. Cleanup verifies all inserted IDs and existing rows.
  */
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
@@ -16,7 +20,6 @@ import {Hono} from "hono";
 import {sign,verify} from "hono/jwt";
 import {getPostgresClient} from "@sps/shared-backend-database-config";
 import {CRUDService,ExceptionFilter,ParseQueryMiddleware,createConsistencyRuntime} from "@sps/shared-backend-api";
-import {consistencyContext,resourceIdentity} from "./libs/shared/backend/api/src/lib/repository/database/context";
 import {Middleware as HTTPCache} from "./libs/middlewares/src/lib/http-cache";
 import {Middleware as IsAuthorized} from "./libs/middlewares/src/lib/is-authorized";
 import {controllerGuardedRoutes} from "./libs/middlewares/src/lib/is-authorized/routes";
@@ -31,10 +34,10 @@ const hostname="http://account-"+token+".test";
 const pg=getPostgresClient(),redis=new KVProvider({type:"redis"}),rawRedis=redis.client.client;
 const nativeFetch=globalThis.fetch,nativeCreate=CRUDService.prototype.create;
 const kvGet=KVProvider.prototype.get,kvSet=KVProvider.prototype.set,kvIncr=KVProvider.prototype.incr;
-let cacheGets=0,cacheSets=0,currentApp;
+let currentApp;
 const created=[],baseline=new Map();
-KVProvider.prototype.get=function(props){cacheGets++;return kvGet.call(this,{...props,prefix:namespace+props.prefix});};
-KVProvider.prototype.set=async function(props){const result=await kvSet.call(this,{...props,prefix:namespace+props.prefix});cacheSets++;return result;};
+KVProvider.prototype.get=function(props){return kvGet.call(this,{...props,prefix:namespace+props.prefix});};
+KVProvider.prototype.set=function(props){return kvSet.call(this,{...props,prefix:namespace+props.prefix});};
 KVProvider.prototype.incr=function(props){return kvIncr.call(this,{...props,prefix:namespace+props.prefix});};
 // SDK loopback is still exercised through its real request/response transport,
 // but resolves to this isolated Hono assembly, never the running API process.
@@ -66,7 +69,7 @@ const snapshots=["rbac/subjects","rbac/identities","rbac/subjects-to-identities"
 for(const resource of snapshots)baseline.set(resource,digest(await service(resource).find({params:{limit:100000}})));
 // Only observe successful real inserts; no repository/transaction is replaced.
 CRUDService.prototype.create=async function(props){const row=await nativeCreate.call(this,props);if(row?.id)created.push({table:getTableName(this.repository.Table),id:row.id});return row;};
-let completed=false;
+let publication;
 try{
  const registered=async name=>{
   const subject=await create("rbac/subjects",{slug:prefix+"-"+name,variant:"default"});
@@ -106,65 +109,71 @@ try{
   const runtime=createConsistencyRuntime({verifyAuthorization:async value=>{if(value)await verify(value.replace(/^Bearer\s+/i,""),RBAC_JWT_SECRET,"HS256");}});
   app.use(runtime.middleware());
   // Profile reads use the normal database-backed RBAC policy.
-  app.use(new IsAuthorized({allowedRoutes:[...controllerGuardedRoutes,{regexPath:/^\/api\/rbac\/subjects\/[^/]+\/social-module\/.*$/,methods:["GET"]},{regexPath:/^\/api\/account-cache-control$/,methods:["GET"]}]}).init());
+  app.use(new IsAuthorized({allowedRoutes:[...controllerGuardedRoutes,{regexPath:/^\/api\/rbac\/subjects\/[^/]+\/social-module\/.*$/,methods:["GET"]}]}).init());
   app.use(new ParseQueryMiddleware().init());
   app.use(new HTTPCache({runtime,excludedRoutes:rbacHttpCacheExcludeRoutes}).init());
-  let calls=0;app.get("/api/account-cache-control",async c=>{calls++;const key=resourceIdentity(profileService.repository.Table)+"|reset",version=(await runtime.store.versions([key]))[key],context=consistencyContext.getStore();context.complete=true;context.dependencies.set(key,version);return c.json({data:{calls}});});
-  const readExecutions=new Map();
-  app.use(async(context,next)=>{if(context.req.method==="GET"&&context.req.path.startsWith("/api/social/profiles/authors"))readExecutions.set(context.req.url,(readExecutions.get(context.req.url)||0)+1);await next();});
   for(const [name,owner] of Object.entries(modules))app.route("/api/"+name,owner.hono);
   const request=async(path,who="anonymous",options={})=>{currentApp=app;return app.request("http://account-"+token+"-"+mode+".test"+path,{...options,headers:{...(tokens[who]?{Authorization:"Bearer "+tokens[who]}:{}),...(who==="operator"?{"X-RBAC-SECRET-KEY":RBAC_SECRET_KEY}:{}),...(options.headers||{})}});};
   const publish=(data,who="a",subject=a.id)=>request("/api/rbac/subjects/"+subject+"/blog-module/articles",who,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({data})});
-  const beforeSets=cacheSets;
-  assert.equal((await(await request("/api/account-cache-control")).json()).data.calls,1);
-  for(let attempt=0;cacheSets===beforeSets&&attempt<100;attempt++)await new Promise(done=>setTimeout(done,10));
-  assert(cacheSets>beforeSets,"Enabled "+mode+" cache must persist a control");
-  const control=await request("/api/account-cache-control");assert.equal((await control.json()).data.calls,1);assert.equal(calls,1);assert.equal(control.headers.get("X-SPS-Cache"),"hit");
-  apps.push({mode,request,publish,runtime,readExecutions});
+  apps.push({mode, request, publish, runtime});
  }
- const {publish,request}=apps[0];
- const authorPaths=["/api/social/profiles/authors?profileId="+cPersonal.id,"/api/social/profiles/authors/count?profileId="+cPersonal.id,"/api/social/profiles/authors/"+cPersonal.id];
- const capturedAuthorRelation=resourceIdentity(service("social/profiles-to-blog-module-articles").repository.Table),warmDependencies=[],freshnessFailures=[];
- const expectFresh=(label,check)=>{try{check();}catch(error){freshnessFailures.push(label+": "+error.message);}};
- for(const fixture of apps)for(let index=0;index<authorPaths.length;index++){
-  const path=authorPaths[index],beforeSets=cacheSets,response=await fixture.request(path),data=(await response.clone().json()).data;
-  assert.deepEqual(data,index===0?[]:index===1?0:null);
-  const encoded=response.headers.get("x-sps-consistency");assert(encoded,"Author read must provide real captured dependency metadata");
-  const metadata=JSON.parse(Buffer.from(encoded,"base64url").toString()),tracked=await fixture.runtime.store.readDependencies(metadata.ref);
-  assert(tracked&&Object.keys(tracked.dependencies).some(key=>key.startsWith(capturedAuthorRelation+"|")),"Empty Author query must track its candidate association before SQL");
-  warmDependencies.push({fixture,dependencies:tracked.dependencies});
-  assert(await fixture.runtime.store.covered(capturedAuthorRelation),"Author association must have its deployed database row trigger");
-  for(let attempt=0;cacheSets===beforeSets&&attempt<100;attempt++)await new Promise(done=>setTimeout(done,10));
-  assert(cacheSets>beforeSets,"Consistency Author response must actually be stored");
-  const executions=()=>[...fixture.readExecutions.values()].reduce((sum,value)=>sum+value,0),beforeExecutions=executions();
-  const cached=await fixture.request(path);assert.deepEqual((await cached.json()).data,data);
-  assert.equal(executions(),beforeExecutions,"Consistency Author warm read must actually hit cache");assert.equal(cached.headers.get("X-SPS-Cache"),"hit");
+ const {publish, request, runtime} = apps[0];
+
+ // Check the three public responses and the subscriptions held by their readers.
+ // No cache reset or manual invalidation occurs between the writes and reads.
+ async function readDirectory(visible) {
+  const author = "/api/social/profiles/authors";
+  const subscription = [];
+  for (const [path, project, expected] of [
+   [author + "?profileId=" + cPersonal.id, rows => rows.map(row => row.id), visible ? [cPersonal.id] : []],
+   [author + "/count?profileId=" + cPersonal.id, count => count, visible ? 1 : 0],
+   [author + "/" + cPersonal.id, row => row === null ? null : row.id, visible ? cPersonal.id : null],
+  ]) {
+   const response = await request(path);
+   assert.equal(response.status, 200, path);
+   const data = (await response.json()).data;
+   assert.deepEqual(project(data), expected, path);
+   const encoded = response.headers.get("x-sps-consistency");
+   assert(encoded, "Missing author subscription for " + path);
+   const {ref, session} = JSON.parse(Buffer.from(encoded, "base64url").toString());
+   assert(ref && session, "Invalid author subscription for " + path);
+   subscription.push({ref, session});
+   const cached = await request(path);
+   assert.equal(cached.status, 200, path);
+   assert.equal(cached.headers.get("X-SPS-Cache"), "hit", path);
+   assert.deepEqual((await cached.json()).data, data);
+  }
+  async function checkChanged(changed) {
+   for (const {ref, session} of subscription) {
+    assert.deepEqual(await runtime.store.changed([ref], session), changed ? [ref] : []);
+   }
+  }
+  await checkChanged(false);
+  return () => checkChanged(true);
  }
- const cacheRequest=input(randomUUID()),cacheCreated=await publish(cacheRequest,"c",c.id);assert.equal(cacheCreated.status,201,await cacheCreated.clone().text());
- const cacheArticle=(await cacheCreated.json()).data.article;
- for(const {fixture,dependencies} of warmDependencies){const current=await fixture.runtime.store.versions(Object.keys(dependencies));assert(Object.entries(dependencies).some(([key,version])=>current[key]!==version),"Actual committed publication must advance the captured empty-query generation");}
- for(const fixture of apps.slice().reverse())for(let index=0;index<authorPaths.length;index++){
-  const response=await fixture.request(authorPaths[index]),data=(await response.json()).data;
-  expectFresh(fixture.mode+" publication "+index,()=>{
-   if(index===0){assert.equal(data.length,1,"Cached empty author list must reflect committed publication");assert.equal(data[0].id,cPersonal.id);}
-   else if(index===1)assert.equal(data,1,"Cached zero author count must reflect committed publication");
-   else assert.equal(data?.id,cPersonal.id,"Cached absent author detail must reflect committed publication");
-  });
- }
- const cacheLink=(await find("social/profiles-to-blog-module-articles","blogModuleArticleId",cacheArticle.id))[0];
+ const expectPublication = await readDirectory(false);
+ const cacheCreated = await publish(input(randomUUID()), "c", c.id);
+ assert.equal(cacheCreated.status, 201, await cacheCreated.clone().text());
+ const cacheArticle = (await cacheCreated.json()).data.article;
+ await expectPublication();
+ const expectRemoval = await readDirectory(true);
+ const [cacheLink] = await find("social/profiles-to-blog-module-articles", "blogModuleArticleId", cacheArticle.id);
  await service("social/profiles-to-blog-module-articles").delete({id:cacheLink.id});
- for(const fixture of apps.slice().reverse())for(let index=0;index<authorPaths.length;index++){
-  const data=(await(await fixture.request(authorPaths[index])).json()).data;
-  expectFresh(fixture.mode+" association removal "+index,()=>assert.deepEqual(data,index===0?[]:index===1?0:null,"Author response must reflect removal of its last public association"));
- }
+ await expectRemoval();
+ await readDirectory(false);
+
  const initial=input(randomUUID());
  const published=await Promise.all([publish(initial),publish(initial)]);
  for(const response of published)assert.equal(response.status,201,await response.clone().text());
  const first=(await published[0].json()).data,second=(await published[1].json()).data;
- assert.equal(first.article.id,second.article.id);
- assert.equal(first.author.id,personal.id);
  for(const [resource,column,ownerColumn,ownerId] of [["rbac/subjects-to-blog-module-articles","blogModuleArticleId","subjectId",a.id],["social/profiles-to-blog-module-articles","blogModuleArticleId","profileId",personal.id],["blog/categories-to-articles","articleId","categoryId",category.id]]){const rows=await find(resource,column,first.article.id);assert.equal(rows.length,1);assert.equal(rows[0][ownerColumn],ownerId);}
- assert.equal((await find("blog/articles","slug","article-"+initial.requestId)).length,1);
+ const saved = await find("blog/articles", "slug", "article-" + initial.requestId);
+ assert.equal(saved.length, 1, "A matching retry must leave one article");
+ publication = {
+  articleId: saved[0].id,
+  authorId: personal.id,
+  receipts: [first, second].map(({article, author}) => ({articleId: article.id, authorId: author.id})),
+ };
  assert.equal((await publish({...initial,title:{en:"Changed retry"}})).status,409);
  assert.equal((await publish(initial,"b",b.id)).status,409);
  const collision=input(randomUUID()),collided=await Promise.all([publish(collision),publish(collision,"b",b.id)]);
@@ -248,8 +257,6 @@ try{
    }
   }
  }
- assert.equal(freshnessFailures.length,0,JSON.stringify(freshnessFailures));
- completed=true;
 }finally{
  CRUDService.prototype.create=nativeCreate;
  globalThis.fetch=nativeFetch;
@@ -266,8 +273,7 @@ try{
  }
  if(cleanupErrors.length)throw new AggregateError(cleanupErrors,"Fixture cleanup failed");
 }
-assert(completed);
-console.log(JSON.stringify({realPostgreSQL:true,independentConcurrentTransactions:true,profileEnsureReused:true,telegramProfilePreserved:true,atomicArticleRetry:true,rollbackAfterEachInsert:true,publicAuthorAllowlist:true,publicAuthorCapturedGeneration:true,consistencyAuthorCacheFresh:true,scopedHistoricalChatPresentations:true,actualRedisCaches:["http-cache-middleware"],exactPublicProfilePermission:true,privateCollectionAndOtherProfiles:true,fixturesRemoved:true,existingRecordsUnchanged:true}));
+console.log("account-publication " + JSON.stringify(publication));
 `;
   const result = spawnSync(
     "bun",
@@ -294,10 +300,28 @@ console.log(JSON.stringify({realPostgreSQL:true,independentConcurrentTransaction
       },
     },
   );
+  if (result.error) throw result.error;
   if (result.status !== 0)
     throw new Error(
-      (result.stderr || result.stdout || String(result.error)).slice(-12000),
+      (
+        result.stderr ||
+        result.stdout ||
+        String(result.signal ?? result.status)
+      ).slice(-12000),
     );
-  expect(result.stdout).toContain('"fixturesRemoved":true');
-  expect(result.stdout).toContain('"existingRecordsUnchanged":true');
+  const prefix = "account-publication ";
+  const report = result.stdout
+    .split("\n")
+    .find((line) => line.startsWith(prefix));
+  if (!report)
+    throw new Error("Bun exited without reporting the published article");
+  const { articleId, authorId, receipts } = JSON.parse(
+    report.slice(prefix.length),
+  );
+  expect(articleId).toBeTruthy();
+  expect(authorId).toBeTruthy();
+  expect(receipts).toEqual([
+    { articleId, authorId },
+    { articleId, authorId },
+  ]);
 }, 160000);

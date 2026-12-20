@@ -42,6 +42,18 @@ external provider can supply a precondition or refusal. State exactly which
 boundary was simulated. Never let a double generate the expected result for
 the operation under test.
 
+For a client SDK or component integration, keep the production SDK, provider
+and cache connected. If the test controls HTTP, install the handler before
+mounting, match the public origin and the caller's permissions, and reject
+unexpected requests. Hold a save response to test a second edit or a change
+of account. Reopen the view to check the saved value after success or refusal.
+Keep existing readers mounted when testing whether an update reaches them.
+
+For a generator, run a consumer of the generated project. Exercise a second
+generation with a project-owned change, then remove the generated feature
+and verify that an unrelated feature still works. Check a public type with a
+compiled consumer when the contract includes TypeScript support.
+
 Prefer received requests at the service boundary, returned data, persisted
 balances, files and visible actions. Avoid assertions on source text, import
 names, component state, CSS classes, mock call order or generated SQL. A
@@ -94,6 +106,12 @@ Do not reset unrelated carts, flush shared caches between observations or reuse
 a listening service merely because the port responds. Validate prerequisites
 before starting services. Bound waits and stop only processes the run owns.
 Keep credentials out of evidence.
+
+When a test launches a process, check the launch error, timeout, signal and
+exit status before accepting its output. A child can print a result and then
+hang on an open connection. Close its own database and Redis connections even
+on failure. Report values read during the scenario, such as the paid invoice
+and remaining stock. A fixed success flag cannot prove that the payment ran.
 
 When consolidating tests, map each original outcome to its surviving case.
 Preserve separate transports, principals, race conditions and failure modes.

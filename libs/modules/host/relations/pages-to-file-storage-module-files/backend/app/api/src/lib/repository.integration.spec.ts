@@ -1,7 +1,10 @@
 /**
- * Given a source dump with duplicate attachments and a new installation's endpoints
- * When the dump is seeded, edited, seeded again and exported for another replay
- * Then each placement keeps its source UUID, remapped endpoints and current grant.
+ * BDD Suite: Page covers after publication and import.
+ *
+ * Given: a Page has different file variants and two covers share a position.
+ * When: a reader lists its files, pages through covers or a publisher replays a dump.
+ * Then: the reader sees all allowed variants by default and each selected cover once.
+ * Import preserves each placement's UUID, remapped endpoints and current grant.
  */
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
@@ -9,6 +12,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   createAppAssembly,
+  queryBuilder,
+  withConsistencyDatabase,
+  type FindServiceProps,
   type ISeedResult,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
@@ -17,6 +23,10 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
+import { inArray, relations as defineRelations } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { Table as Page } from "@sps/host/models/page/backend/repository/database";
+import { Table as Cover } from "@sps/host/relations/pages-to-file-storage-module-files/backend/repository/database";
 import { configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { createService as createPermission } from "@sps/rbac/models/permission/backend/app/api/src/lib/bootstrap";
 import { createService as createPage } from "@sps/host/models/page/backend/app/api/src/lib/bootstrap";
@@ -38,13 +48,219 @@ afterAll(async () => {
   if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
 });
 
-it("replays a dump by stable link ID with remapped endpoints, even after changing the cover", async () => {
-  const directory = await fs.mkdtemp(join(tmpdir(), "sps-page-file-seed-"));
+function pageFileFixtures() {
   const assembly = createAppAssembly();
   configureSubjectRecordAccess(assembly);
-  const permissions = createPermission(assembly);
   const pages = createPage(assembly);
   const files = createFile(assembly);
+  const pageIds: string[] = [];
+  const createFixturePage = async () => {
+    const page = await pages.create({
+      data: { slug: randomUUID(), url: "/" + randomUUID() },
+    });
+    pageIds.push(page.id);
+    return page;
+  };
+  const readPages = () =>
+    pages.find({
+      params: {
+        filters: { and: [{ column: "id", method: "inArray", value: pageIds }] },
+      },
+    });
+  const createFixtureFile = () =>
+    files.create({
+      data: {
+        slug: randomUUID(),
+        file: "https://example.invalid/" + randomUUID() + ".png",
+        mimeType: "image/png",
+      },
+    });
+  const placements = createService(assembly);
+  const createPlacement = async (
+    pageId: string,
+    variant: string,
+    orderIndex: number,
+  ) => {
+    const file = await createFixtureFile();
+    return placements.create({
+      data: {
+        pageId,
+        fileStorageModuleFileId: file.id,
+        variant,
+        orderIndex,
+      },
+    });
+  };
+  return {
+    assembly,
+    readPages,
+    placements,
+    createFixturePage,
+    createFixtureFile,
+    createPlacement,
+  };
+}
+
+// An extension can name its Drizzle relation independently of Host's HTTP API.
+const schema = {
+  pages: Page,
+  covers: Cover,
+  pageRelations: defineRelations(Page, ({ many }) => ({ covers: many(Cover) })),
+  coverRelations: defineRelations(Cover, ({ one }) => ({
+    page: one(Page, { fields: [Cover.pageId], references: [Page.id] }),
+  })),
+};
+
+function pageDatabase() {
+  return drizzle(getPostgresClient(), { schema });
+}
+
+async function withRollback(
+  run: (
+    database: Pick<ReturnType<typeof pageDatabase>, "query">,
+  ) => Promise<void>,
+) {
+  const rollback = new Error("rollback page-file fixtures");
+  try {
+    await pageDatabase().transaction((tx) =>
+      withConsistencyDatabase(tx, async () => {
+        await run(tx);
+        throw rollback;
+      }),
+    );
+  } catch (error) {
+    if (error === rollback) return;
+    throw error;
+  }
+  throw new Error("Expected the page-file transaction to roll back");
+}
+
+it("lists pages by ID when the reader requests no order", async () => {
+  const { readPages, createFixturePage } = pageFileFixtures();
+  await withRollback(async () => {
+    const ids = [
+      (await createFixturePage()).id,
+      (await createFixturePage()).id,
+    ];
+    expect((await readPages()).map(({ id }) => id)).toEqual(ids.sort());
+  });
+  expect(await readPages()).toEqual([]);
+});
+
+it("lists every file variant and paginates only covers in the requested order when filtered", async () => {
+  const { placements, createFixturePage, createPlacement } = pageFileFixtures();
+  const ids: string[] = [];
+  await withRollback(async () => {
+    const page = await createFixturePage();
+    for (let i = 0; i < 3; i++) {
+      ids.push((await createPlacement(page.id, "cover", 0)).id);
+    }
+
+    // Move the middle ID last so sorting by ID alone cannot pass in either direction.
+    const [first, last, second] = [...ids].sort();
+    await placements.update({ id: last, data: { orderIndex: 9 } });
+    const regular = await createPlacement(page.id, "default", 3);
+    const hidden = await createPlacement(page.id, "hidden", 6);
+    ids.push(regular.id, hidden.id);
+
+    const byPage = { column: "pageId", method: "eq", value: page.id } as const;
+    const all = await placements.find({
+      params: { filters: { and: [byPage] } },
+    });
+    expect(all.map(({ id }) => id)).toEqual([
+      first,
+      second,
+      regular.id,
+      hidden.id,
+      last,
+    ]);
+
+    const covers = async (params: FindServiceProps["params"]) => {
+      const rows = await placements.find({
+        params: {
+          ...params,
+          filters: {
+            and: [byPage, { column: "variant", method: "eq", value: "cover" }],
+          },
+        },
+      });
+      return rows.map(({ id }) => id);
+    };
+
+    const ascending = { column: "orderIndex", method: "asc" } as const;
+    const descending = { column: "orderIndex", method: "desc" } as const;
+    const pageOfTwo = { orderBy: { and: [descending] }, limit: 2 };
+    expect(await covers({ ...pageOfTwo, offset: 0 })).toEqual([last, first]);
+    expect(await covers({ ...pageOfTwo, offset: 2 })).toEqual([second]);
+    expect(
+      await covers({
+        orderBy: { and: [ascending, { column: "id", method: "desc" }] },
+      }),
+    ).toEqual([second, first, last]);
+  });
+  expect(
+    await placements.find({
+      params: {
+        filters: { and: [{ column: "id", method: "inArray", value: ids }] },
+      },
+    }),
+  ).toEqual([]);
+});
+
+it("lets a Drizzle extension order pages and their attached covers independently", async () => {
+  const { readPages, createFixturePage, createPlacement } = pageFileFixtures();
+  await withRollback(async (database) => {
+    const page = await createFixturePage();
+    const emptyPage = await createFixturePage();
+    const first = await createPlacement(page.id, "cover", 1);
+    const last = await createPlacement(page.id, "cover", 9);
+    const ids = [page.id, emptyPage.id];
+    const read = async (
+      pageOrder: "asc" | "desc",
+      coverOrder: "asc" | "desc",
+    ) => {
+      const rows = await database.query.pages.findMany({
+        columns: { id: true },
+        where: inArray(Page.id, ids),
+        orderBy: (table, queryFunctions) =>
+          queryBuilder.orderBy<typeof Page>({
+            table,
+            queryFunctions,
+            orderBy: { column: "id", method: pageOrder },
+          }),
+        with: {
+          covers: queryBuilder.populate<typeof Cover>(
+            {
+              covers: {
+                orderBy: { column: "orderIndex", method: coverOrder },
+              },
+            },
+            "covers",
+          ),
+        },
+      });
+      return rows.map(({ id, covers }) => ({
+        id,
+        covers: covers.map((cover) => cover.id),
+      }));
+    };
+    const byId = [...ids].sort();
+    const expected = (orderedIds: string[], covers: string[]) =>
+      orderedIds.map((id) => ({ id, covers: id === page.id ? covers : [] }));
+    expect(await read("asc", "desc")).toEqual(
+      expected(byId, [last.id, first.id]),
+    );
+    expect(await read("desc", "asc")).toEqual(
+      expected(byId.reverse(), [first.id, last.id]),
+    );
+  });
+  expect(await readPages()).toEqual([]);
+});
+
+it("replays a dump by stable link ID with remapped endpoints, even after changing the cover", async () => {
+  const directory = await fs.mkdtemp(join(tmpdir(), "sps-page-file-seed-"));
+  const { assembly, createFixturePage, createFixtureFile } = pageFileFixtures();
+  const permissions = createPermission(assembly);
   const configuration = new Configuration();
   const fixtureIds = new Set<string>();
   const permissionIds = new Map<string, string>();
@@ -70,20 +286,8 @@ it("replays a dump by stable link ID with remapped endpoints, even after changin
   try {
     await expect(
       withConsistencyTransaction(getDrizzle({}), async () => {
-        const sourcePage = await pages.create({
-          data: { slug: randomUUID(), url: "/" + randomUUID() },
-        });
-        const targetPage = await pages.create({
-          data: { slug: randomUUID(), url: "/" + randomUUID() },
-        });
-        const createFixtureFile = () =>
-          files.create({
-            data: {
-              slug: randomUUID(),
-              file: "https://example.invalid/" + randomUUID() + ".png",
-              mimeType: "image/png",
-            },
-          });
+        const sourcePage = await createFixturePage();
+        const targetPage = await createFixturePage();
         const sourceFile = await createFixtureFile();
         const sourceReplacement = await createFixtureFile();
         const targetFile = await createFixtureFile();

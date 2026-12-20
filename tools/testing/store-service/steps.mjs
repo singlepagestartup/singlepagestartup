@@ -1,5 +1,6 @@
 import * as administration from "../administration/page.mjs";
-import { register, session } from "../authentication/session.mjs";
+import { register } from "../authentication/registration.mjs";
+import { session } from "../authentication/session.mjs";
 import * as funding from "../store-funding/steps.mjs";
 import * as employees from "../store-employee/steps.mjs";
 import * as product from "./product.mjs";

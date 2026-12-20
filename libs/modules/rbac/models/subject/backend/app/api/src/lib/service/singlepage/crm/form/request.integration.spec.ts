@@ -1,3 +1,10 @@
+/**
+ * BDD Scenario: a guest retries a two-step CRM form.
+ * Given: the stored form defines its required inputs and available options.
+ * When: a guest submits invalid values, then replays or changes valid submissions.
+ * Then: invalid forms create no requests. Each accepted submission keeps one
+ * request with its original notification outcome and schedules delivery once.
+ */
 import { spawnSync } from "node:child_process";
 
 it("validates the stored CRM graph, saves one Request per submission and separates notification outcomes", () => {
@@ -7,7 +14,8 @@ import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {getDrizzle,getPostgresClient} from "@sps/shared-backend-database-config";
 import {createAppAssembly,withConsistencyDatabase} from "@sps/shared-backend-api";
-import {DATABASE_OPTIONS} from "@sps/shared-utils";
+import {Provider as KvProvider} from "@sps/providers-kv";
+import {DATABASE_OPTIONS, KV_PROVIDER} from "@sps/shared-utils";
 import {configureSubjectRecordAccess} from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 
 assert(["localhost","127.0.0.1","::1"].includes(String(DATABASE_OPTIONS.host)),"Local PostgreSQL is required for rollback fixtures");
@@ -18,7 +26,8 @@ const postgres=getPostgresClient();
 const prefix="issue376-crm-"+randomUUID();
 const created=[];
 const requestIds=[];
-const calls=[];
+const outcomes=[];
+const deliveries=[];
 const rollback=Error("ROLLBACK_CRM_ACCEPTANCE_FIXTURE");
 const originalNotify=subjectService.notify;
 let delivery="sent";
@@ -32,16 +41,13 @@ const create=async(service,data)=>{
 };
 const formLinks=()=>crm.formsToRequests.find(filter("formId",form.id));
 subjectService.notify=async props=>{
- const links=await formLinks();
- const savedRows=await crm.request.find(filter("payload->>submissionId",activeSubmissionId));
- assert.equal(savedRows.length,1,"The active submission must already own one real Request");
- const saved=savedRows[0];
- assert(saved,"Request must be saved before notification transport");
- assert(links.some(link=>link.requestId===saved.id),"Saved Request must have its Form relation");
- assert.equal(props.data.notification.notification.data.crm.form.id,form.id);
- assert.equal(props.data.notification.notification.data.rbac.subject.id,subject.id);
- calls.push(props);
- assert.equal(props.data.eventKey,"crm:form-request:"+saved.id);
+ // The scheduler catches transport errors. Record every attempt and check
+ // the data outside that catch, including when the transport reports failure.
+ const attempt = { props };
+ deliveries.push(attempt);
+ attempt.linkedIds = (await formLinks()).map(link => link.requestId);
+ const savedRows = await crm.request.find(filter("payload->>submissionId",activeSubmissionId));
+ attempt.requestIds = savedRows.map(row => row.id);
  return {notificationService:{notifications:[{id:randomUUID(),status:delivery==="queued"?"new":delivery}]}};
 };
 try{
@@ -102,17 +108,16 @@ try{
    await assert.rejects(()=>execute(data),error,label);
    assert.deepEqual(await formLinks(),[],label+" must not create a Request relation");
    assert.deepEqual(await crm.request.find(filter("payload->>subjectId",subject.id)),[],label+" must not create an orphan Request");
-   assert.equal(calls.length,0,label+" must not reach notification transport");
+   assert.equal(deliveries.length,0,label+" must not reach notification transport");
   }
 
-  const statuses=[];
   for(const status of ["failed","sent","queued"]){
    delivery=status;
    const data=submission();
    activeSubmissionId=data.submissionId;
    data.steps[0].inputs[0].title={en:"FORGED LABEL"};
    data.steps[0].inputs[1].option={id:option.id,title:{en:"FORGED OPTION"}};
-   const before=calls.length;
+   const before=deliveries.length;
    const first=await execute(data);
    const receipt=first.submissionResult;
    assert.deepEqual(receipt,{saved:true,requestId:receipt.requestId,formId:form.id,notificationStatus:status,replayed:false});
@@ -133,24 +138,40 @@ try{
    assert.equal(normalized.steps[0].inputs[1].option.title.en,"Stored selected option");
    assert.equal(normalized.steps[1].inputs[0].string,"CRM integration message");
    assert(!JSON.stringify(persisted).includes("FORGED"));
-   assert.equal(calls.length-before,expectedDeliveries);
-   assert.deepEqual([...new Set(calls.slice(before).map(call=>call.subjectId))].sort(),recipientIds.sort());
-   for(const call of calls.slice(before))assert.deepEqual(JSON.parse(JSON.stringify(call.data.notification.notification.data.crm.form)),normalized);
+   const sent = deliveries.slice(before);
+   assert.equal(sent.length,expectedDeliveries);
+   for (const recipientId of recipientIds) {
+    const channelIds = sent.filter(({props}) => props.subjectId === recipientId)
+      .map(({props}) => props.data.notification.template.id);
+    assert.equal(new Set(channelIds).size, variants.length, "Each admin gets both channels");
+   }
+   for (const attempt of sent) {
+    assert.deepEqual(attempt.requestIds, [receipt.requestId], "The request must exist before delivery");
+    assert(attempt.linkedIds.includes(receipt.requestId), "The form must be linked before delivery");
+    const { data } = attempt.props;
+    assert.equal(data.eventKey, "crm:form-request:" + receipt.requestId);
+    const message = data.notification.notification.data;
+    assert.equal(message.rbac.subject.id, subject.id);
+    assert.equal(message.crm.form.id,form.id);
+    assert.deepEqual(JSON.parse(JSON.stringify(message.crm.form)), normalized);
+   }
    const replay=await execute(data);
    assert.deepEqual(replay.submissionResult,{...receipt,replayed:true});
-   assert.equal(calls.length-before,expectedDeliveries,"Replay must not retry delivery");
+   assert.equal(deliveries.length-before,expectedDeliveries,"Replay must not retry delivery");
    const changed=structuredClone(data);changed.steps[0].inputs[0].string="Changed values";
    await assert.rejects(()=>execute(changed),/already used with different values/);
-   assert.equal(calls.length-before,expectedDeliveries,"Changed replay must not retry delivery");
+   assert.equal(deliveries.length-before,expectedDeliveries,"Changed replay must not retry delivery");
    const links=await formLinks();
    assert.equal(links.filter(link=>link.requestId===receipt.requestId).length,1);
    assert.equal(links.length,requestIds.length);
    const rows=await crm.request.find(filter("payload->>subjectId",subject.id));
    assert.equal(rows.length,requestIds.length,"Each submission ID must own one real Request");
-   statuses.push(status);
+   const saved = rows.find(row => row.id === receipt.requestId);
+   assert(saved, "Changing a replay must preserve the original request");
+   assert.deepEqual(saved.payload.form, normalized);
+   outcomes.push(saved.payload.notificationStatus);
   }
   assert.equal(new Set(requestIds).size,3);
-  assert.deepEqual(statuses,["failed","sent","queued"]);
   throw rollback;
  }));
  throw Error("CRM fixture transaction unexpectedly committed");
@@ -160,9 +181,16 @@ finally{
  try{
   for(const {service,id} of created)assert(!(await service.findById({id})),"Fixture record must be rolled back: "+id);
   for(const id of requestIds)assert(!(await crm.request.findById({id})),"Request must be rolled back: "+id);
- }finally{await postgres.end();}
+ } finally {
+  try {
+   await postgres.end();
+  } finally {
+   const kv = new KvProvider({ type: KV_PROVIDER }).client;
+   if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
+  }
+ }
 }
-console.log(JSON.stringify({realDatabase:true,effectiveSubjectService:true,storedSchema:true,validationCases:6,idempotentStatuses:["failed","sent","queued"],notificationSchedulingOnlyStub:true,transactionRolledBack:true}));
+console.log(JSON.stringify(outcomes));
 `;
   const result = spawnSync(
     "bun",
@@ -187,13 +215,12 @@ console.log(JSON.stringify({realDatabase:true,effectiveSubjectService:true,store
       },
     },
   );
-  if (result.status !== 0)
-    throw new Error(result.stderr || result.stdout || String(result.error));
-  expect(result.stdout).toContain('"realDatabase":true');
-  expect(result.stdout).toContain('"effectiveSubjectService":true');
-  expect(result.stdout).toContain('"validationCases":6');
-  expect(result.stdout).toContain(
-    '"idempotentStatuses":["failed","sent","queued"]',
-  );
-  expect(result.stdout).toContain('"transactionRolledBack":true');
+  // Bun's shutdown handler can exit with status 0 after a timeout.
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    const exit = result.signal ?? "exit " + result.status;
+    throw new Error("CRM form process " + exit + ": " + result.stderr);
+  }
+  if (!result.stdout.trim()) throw new Error("No saved CRM outcomes returned");
+  expect(JSON.parse(result.stdout)).toEqual(["failed", "sent", "queued"]);
 }, 70000);

@@ -30,6 +30,10 @@ The module generator inserts its import and entry into `apps/api/app.ts`'s
 resource discovery. Keep this composition point in owned API entrypoints;
 no separate module route registration is generated.
 
+Running `module --action=create` again for a module with its own `project.json`
+checks the module order and refreshes the generated registries. It preserves
+the module's routes, custom Nx targets and Startup code.
+
 ## Server service dependencies
 
 Add a new module at its approved position in the
