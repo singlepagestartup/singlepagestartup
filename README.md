@@ -171,6 +171,8 @@ For page content edits, use `page-preview` before writing. It resolves a page by
 
 For the complete safe mutation protocol, including impact checks, same-connector enforcement, read-back, and `UNKNOWN` status handling, see `apps/mcp/USAGE.md`. For client-specific connection steps, see `apps/mcp/README.md`.
 
+Child projects register MCP additions and replacements in `apps/mcp/content-management/startup/index.ts`. For changes to an API service, SDK method or tool contract, see [Upgrade a project with an existing MCP or API customization](apps/mcp/README.md#upgrade-a-project-with-an-existing-mcp-or-api-customization).
+
 ### Running MCP Content Management
 
 The MCP server uses the same runtime API path as other SPS SDK calls. Start infrastructure and the API first so reads and writes go through `apps/api`.

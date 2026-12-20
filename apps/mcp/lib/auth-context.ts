@@ -69,34 +69,37 @@ export function installMcpFetchAuthForwarding() {
 
   const originalFetch = globalThis.fetch.bind(globalThis);
 
-  globalThis.fetch = async (input, init) => {
-    if (!isApiServiceRequest(input)) {
-      return originalFetch(input, init);
-    }
+  // Keep the native fetch properties, including Bun's preconnect method.
+  globalThis.fetch = new Proxy(globalThis.fetch, {
+    async apply(_target, _receiver, [input, init]: Parameters<typeof fetch>) {
+      if (!isApiServiceRequest(input)) {
+        return originalFetch(input, init);
+      }
 
-    // API SDK calls target their final route. Never forward credentials or a
-    // login/refresh body through a redirect, including a same-origin redirect.
-    const context = getMcpRequestAuthContext();
-    const request = input instanceof Request ? input : undefined;
-    const headers = mergeHeaders(
-      new Headers(init?.headers || request?.headers),
-      context,
-    );
-
-    if (input instanceof Request) {
-      return originalFetch(
-        new Request(input, {
-          ...init,
-          headers,
-          redirect: "error",
-        }),
+      // API SDK calls target their final route. Never forward credentials or a
+      // login/refresh body through a redirect, including a same-origin redirect.
+      const context = getMcpRequestAuthContext();
+      const request = input instanceof Request ? input : undefined;
+      const headers = mergeHeaders(
+        new Headers(init?.headers || request?.headers),
+        context,
       );
-    }
 
-    return originalFetch(input, {
-      ...init,
-      headers,
-      redirect: "error",
-    });
-  };
+      if (input instanceof Request) {
+        return originalFetch(
+          new Request(input, {
+            ...init,
+            headers,
+            redirect: "error",
+          }),
+        );
+      }
+
+      return originalFetch(input, {
+        ...init,
+        headers,
+        redirect: "error",
+      });
+    },
+  });
 }

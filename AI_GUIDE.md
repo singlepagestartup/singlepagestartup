@@ -105,6 +105,8 @@ The MCP server (`apps/mcp`) exposes tools/resources for models and relations. Us
 
 Connection details for Codex, Inspector, stdio clients, and remote HTTP deployments live in `apps/mcp/README.md`.
 
+When changing an MCP operation or the API it calls, start with the [MCP development contract](.agents/contracts/engineering/mcp.md).
+
 To run MCP locally, start infrastructure and API first:
 
 ```bash
