@@ -8,9 +8,12 @@ if [ "${1:-}" = "host" ]; then
   node ./tools/runtime/warm-host.mjs &
   npm run host:start
   exit 0
-elif [ "${1:-}" = "api" ]; then
+elif [ "${1:-}" = "api" ] || [ "${1:-}" = "first-admin" ]; then
   ./create_env.sh api deployment
   ./migrate.sh seed
+  if [ "$1" = "first-admin" ]; then
+    exec ./apps/api/create_rbac_subject.sh --swarm
+  fi
   npm run api:start
   exit 0
 elif [ "${1:-}" = "telegram" ]; then
@@ -27,5 +30,5 @@ elif [ "${1:-}" = "llm" ]; then
   exit 0
 fi
 
-echo "Usage: ./start.sh [host|api|telegram|mcp|llm]"
+echo "Usage: ./start.sh [host|api|first-admin|telegram|mcp|llm]"
 exit 1

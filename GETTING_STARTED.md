@@ -32,27 +32,36 @@ you want all three, because together they are the point.
 
 ## Install and run
 
-Node.js ^24, npm ^11, Bun ^1.2.3, Docker and Docker Compose are required.
+Use Node.js 24.15 or later in the 24.x line, npm 11 or 12, Bun 1.4.4,
+Docker and Docker Compose. From the repository root, run
 
 ```bash
 npm install
+./create_env.sh
 ```
+
+Set `RBAC_SUBJECT_IDENTITY_EMAIL` and `RBAC_SUBJECT_IDENTITY_PASSWORD`
+in `apps/api/.env`. Choose an address you control, save the password in a
+password manager and keep this file private. Then run
 
 ```bash
 ./up.sh
 ```
 
-`up.sh` creates the environment files, starts Postgres and Redis in Docker and
-runs the database migrations. Add `npx nx run api:db:seed` if you want the
-example data.
+With both fields set, this starts PostgreSQL and Redis, runs migrations
+and seed, then [creates or repairs the administrator](apps/api/README.md#creating-an-administrator).
+The command sends no email. A matching verified password account keeps its
+current password. Each run restores missing administrator access for that
+address. Clear both fields before revoking access permanently.
 
-```bash
-npm run api:dev
-```
+With both fields blank, setup stops after migrations. You can load the roles
+with `npx nx run api:db:seed` and run `./apps/api/create_rbac_subject.sh`
+after filling in both fields.
 
-```bash
-npm run host:dev
-```
+Run `npm run api:dev` and `npm run host:dev` in separate terminals. Sign in
+at `/{language}/rbac/subject/authentication/email-and-password` with the configured
+email and the current password. For a new account use the password from
+`apps/api/.env`. You can change it in account settings without email delivery.
 
 Only if you intend to use the AI workflows, run the agent setup separately:
 

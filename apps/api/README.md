@@ -150,26 +150,44 @@ response.
 
 ## Creating an administrator
 
-Run `./apps/api/create_rbac_subject.sh`. It uses the API URL, operator key,
-email and password from `apps/api/.env`. For a new administrator, set
-`RBAC_SUBJECT_IDENTITY_EMAIL` to a mailbox you can access and configure Amazon SES
-delivery. Start Host at `NEXT_PUBLIC_HOST_SERVICE_URL` with the same private
-`RBAC_SECRET_KEY` as the API so it can render the registration email. Run the
-script in a terminal and enter the six digits when prompted. The terminal
-hides the input.
+Run `./create_env.sh` from the repository root. Set both entries in the private
+`apps/api/.env` file (mode `0600`) before running `./up.sh`.
 
-For unattended runs, configure an account that has already completed
-registration. This also applies when `SCENARIO_ENSURE_SUBJECT=1` runs the
-script from a scenario without a terminal. The script signs in using the
-configured password, checks that the signed-in Subject owns the Identity,
-then adds the `admin` role. It signs in again and verifies the role after the
-assignment. Running it again with the same account reuses the Subject and its
-existing role link.
+- `RBAC_SUBJECT_IDENTITY_EMAIL` selects the administrator. Use a mailbox you
+  control. For a new Identity you attest to ownership during installation.
+- `RBAC_SUBJECT_IDENTITY_PASSWORD` supplies the initial password only when
+  creating a new Identity. Use at least 8 characters and at most 72 UTF-8 bytes.
+  Write the literal value on one line without quotes. Characters such as
+  `#`, `$` and `=` are part of the password.
 
-The script makes up to three attempts for transient connection failures.
-It retries a write only when the connection failed before it could send the
-request. If the connection drops after sending a write, check whether the
-change was applied before running the script again.
+The environment generator accepts both variables when first creating the
+file. By default both entries are blank. Existing files take precedence.
+`./up.sh` runs migrations, then seed and the administrator command for a
+configured pair. Two empty entries or the old `admin@example.com` placeholder
+skip automatic setup. An incomplete pair stops setup.
+
+On a seeded database run `./apps/api/create_rbac_subject.sh` to apply the
+configuration directly. Bun uses the database application role and server-side
+RBAC services. API, Host, SES and an operator key are unnecessary.
+
+| State for the normalized email                                                                      | Result                                                                                                                                                         |
+| --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No matching sign-in method                                                                          | `created`. A new Subject and verified password Identity use the configured credentials.                                                                        |
+| Verified password Identity and a linked Subject                                                     | `reconciled`. Keep both IDs, credential, dates and existing grants. Restore missing registration roles, `admin`, personal profile links and owner permissions. |
+| Verified password Identity without a Subject link                                                   | `reconciled`. Attach the same Identity to a new Subject with its own profile and roles. Keep the existing password.                                            |
+| Ambiguous ownership, unverified address, incomplete stored credential or a conflicting Google login | Fail without granting access. Resolve the sign-in methods or verify the address first.                                                                         |
+
+**The email controls who gets administrator access.** An existing verified
+password account at that address receives the role even if its password
+differs from the configured value. Changing the password in account settings
+survives retries. Deleting the Identity makes the configured password active
+again on the next run. Changing the address in the file provisions the newly
+selected account and leaves previous grants intact.
+
+Clear both entries before permanent revocation, deletion or a mailbox change.
+Review detached Subjects and their roles separately. The command never
+guesses their ownership or deletes them. Keep `SCENARIO_ENSURE_SUBJECT` unset
+unless the scenario should explicitly apply this configuration.
 
 ## Guidelines
 
