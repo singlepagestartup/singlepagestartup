@@ -26,6 +26,9 @@ For administration panels, follow the [Host routing and shared-component rules](
   - optional `ClientComponent.tsx`
 - Use PascalCase component functions and TypeScript interfaces for props.
 - Use SDK providers and generated frontend components for data access.
+- Follow the [rendered record contract](../contracts/engineering/frontend-components.md#record-attributes-in-the-rendered-dom). Keep `data-module`, `data-variant`, `data-id` and exactly one of `data-model` or `data-relation` on each saved record's DOM root. Preserve the association's own ID when rendering a nested model.
+- Check nested records in Edit from both the parent and the child. For example, a card exposes the cover placement and the File. Keep scalar fields in the card's form and test navigation again with Edit off.
+- Register editable forms once in Admin V2. The public editor uses those bindings and the same form state hook. Verify that a model and its placement open and save independently.
 - Use relation components with `variant="find"` and `apiProps.params.filters.and` for related entities.
 - Follow the Functional Widgets and presentation Widgets section of the frontend contract: domain Widget operations, Website Builder presentation, and default relations forwarding exact records and JSX slots.
 - For a saved page or widget change, configure its records and relations through the admin or SDK. Follow the frontend contract to export the intended data for the standard seed.
@@ -58,6 +61,7 @@ the client/server boundary.
    - Keep visual controls compact and consistent with existing shadcn/Tailwind patterns.
 
 4. **Verify**
+   - Run `npm run check:record-attributes`. Exercise the public component and inspect the rendered attributes for each record, including repeated placements and any Startup override.
    - Run focused TypeScript and lint targets for affected modules.
    - Use browser verification for route-level UI changes.
    - Check responsive behavior when the change affects layout.

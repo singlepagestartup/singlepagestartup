@@ -7,7 +7,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="crm"
       data-relation="forms-to-requests"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("w-full flex", props.data.className, props.className)}
     >
@@ -30,10 +30,10 @@ export function Component(props: IComponentPropsExtended) {
         }}
       >
         {({ data }) => {
-          return data?.map((entity, index) => {
+          return data?.map((entity) => {
             return (
               <Request
-                key={index}
+                key={entity.id}
                 isServer={props.isServer}
                 variant={entity.variant as any}
                 data={entity}

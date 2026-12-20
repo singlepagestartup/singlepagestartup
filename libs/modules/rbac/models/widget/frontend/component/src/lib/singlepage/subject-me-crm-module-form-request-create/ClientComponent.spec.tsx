@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { Component } from "./ClientComponent";
+import { Component } from "./Component";
 const mockRead = jest.fn();
 const mockSubject = jest.fn();
 jest.mock(
@@ -27,7 +27,13 @@ jest.mock(
     Component: (props: any) => {
       mockRead("crm-links", props);
       return props.children({
-        data: [{ id: "crm-link", crmModuleWidgetId: "exact-crm-widget" }],
+        data: [
+          {
+            id: "crm-link",
+            variant: "default",
+            crmModuleWidgetId: "exact-crm-widget",
+          },
+        ],
       });
     },
   }),
@@ -35,7 +41,9 @@ jest.mock(
 jest.mock("@sps/crm/relations/widgets-to-forms/frontend/component", () => ({
   Component: (props: any) => {
     mockRead("forms-links", props);
-    return props.children({ data: [{ id: "form-link", formId: "real-form" }] });
+    return props.children({
+      data: [{ id: "form-link", variant: "default", formId: "real-form" }],
+    });
   },
 }));
 jest.mock("@sps/crm/models/form/frontend/component", () => ({
@@ -62,6 +70,9 @@ it("uses exact saved WB/CRM/Form links and supplies the unchanged real form to t
     />,
   );
   expect(html).toContain('data-frame="contact-frame"');
+  expect(html).toContain('data-id="rbac-contact"');
+  expect(html).toContain('data-id="crm-link"');
+  expect(html).toContain('data-id="form-link"');
   expect(html).toContain("Actual Subject request operation");
   expect(mockRead).toHaveBeenCalledWith(
     "frames",

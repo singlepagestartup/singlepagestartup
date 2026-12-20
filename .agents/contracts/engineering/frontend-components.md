@@ -148,6 +148,58 @@ A session server reader requires a request-rendered route: reading cookies
 inside an ISR fallback can fail with `DYNAMIC_SERVER_USAGE`. Test the built
 Host as well as dev when changing this boundary.
 
+## Record attributes in the rendered DOM
+
+Give each rendered model or relation record a DOM element of its own. Use
+the existing root, including a button, link, field, card or table row. Set all
+four attributes on the same element in both Singlepage and Startup.
+
+| Attribute                           | Value                                                                                       |
+| ----------------------------------- | ------------------------------------------------------------------------------------------- |
+| `data-module`                       | Owning module slug, such as `website-builder`.                                              |
+| `data-model` **or** `data-relation` | Exactly one. Use the model slug or the full relation slug.                                  |
+| `data-id`                           | ID of the rendered record. A relation uses its own row ID.                                  |
+| `data-variant`                      | Variant selected for this render. Forward it through reused presentations and client views. |
+
+Keep the relation around its child even when both occupy the same space.
+For example, two placements of the same Button have different
+`buttons-arrays-to-buttons` IDs and the same Button ID. A `find` callback
+that renders the child directly must still preserve the placement. Prefer
+the owning relation renderer. If a separate root is necessary, preserve
+valid HTML, direct-child selectors, focus, layout and hit testing.
+
+An article card with a linked cover exposes three records. Mark the Article,
+the link to File Storage and the File with their respective IDs. Leave
+fields such as title and description on the Article. When several links
+contribute to one visible result, use `Placements` from
+`@sps/shared-frontend-components/singlepage/default/Placements` to retain
+each link ID while rendering the child once.
+
+Mark each saved row in a list. A list container, count, loading state,
+authentication action or create form has no individual record ID. Omit
+`data-id` there. Never substitute a foreign key, index, slug, generated DOM
+ID or empty string. Use the ID from the authorized data already being
+rendered. Studio uses its own fixture IDs where available. Keep presentation
+examples independent of production data.
+
+Check that adapters, slots and portals put the attributes on the actual
+element. A React prop on a provider or fragment is insufficient. Verify the
+public entrypoint with a rendered DOM test, including repeated placements and
+any alternate root. For a changed admin view, check a saved row and its form
+in both versions. Verify that creating a record exposes no saved ID.
+
+Run `npm run check:record-attributes` and the relevant rendering tests.
+The static check covers explicit JSX attributes, common saved-record roots
+and admin bindings. Inspect delegated views, dynamic spreads and the source
+of each ID in the rendered path.
+
+The [visual editor](../../../libs/shared/frontend/components/src/lib/singlepage/admin-v2/visual-editor/README.md)
+uses each module’s effective Admin V2 forms automatically. Register forms
+only in Admin V2. Preserve read-only bindings, per-record rules and Startup
+overrides. Use the shared form and `useGetAdminFormState` for saves. Verify
+that selecting either a model or its placement opens the correct form and
+updates only that record through its client SDK. The API authorizes writes.
+
 ## Public reads and changing permissions
 
 For guest rendering, use the owning server SDK without credentials. A model,
@@ -539,6 +591,8 @@ cache ordering.
 
 ## Implementation and review checks
 
+- Verify [record attributes](#record-attributes-in-the-rendered-dom) on the
+  rendered model, relation and nested rows, including Startup overrides.
 - Check the required file roles, literal variant name, owning layer registry,
   public props union and public component route. Exercise the variant through
   that entrypoint so a missing registration cannot pass as a working view.

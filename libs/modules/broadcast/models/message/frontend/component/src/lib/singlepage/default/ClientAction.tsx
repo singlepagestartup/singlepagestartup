@@ -9,7 +9,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="broadcast"
       data-model="message"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("w-full py-10 text-center flex flex-col gap-1 border")}
     >

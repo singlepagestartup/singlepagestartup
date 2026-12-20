@@ -5,7 +5,7 @@ import {
   variants,
   insertSchema,
 } from "@sps/host/relations/pages-to-layouts/sdk/model";
-import { api } from "@sps/host/relations/pages-to-layouts/sdk/client";
+import { api as pagesToLayoutsApi } from "@sps/host/relations/pages-to-layouts/sdk/client";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
@@ -16,8 +16,8 @@ import { Component as LayoutSelectInput } from "@sps/host/models/layout/frontend
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = api.update();
-  const createEntity = api.create();
+  const updateEntity = pagesToLayoutsApi.update();
+  const createEntity = pagesToLayoutsApi.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,

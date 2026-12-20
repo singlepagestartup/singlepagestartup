@@ -1,4 +1,5 @@
 import type { IComponentProps } from "./interface";
+import { Placements } from "@sps/shared-frontend-components/singlepage/default/Placements";
 import { LockKeyhole, CircleCheck } from "lucide-react";
 export function Component(props: IComponentProps) {
   const ru = props.language === "ru";
@@ -6,7 +7,6 @@ export function Component(props: IComponentProps) {
   return (
     <section
       data-module="blog"
-      data-model="article"
       data-variant="private-content-default"
       data-access={props.access}
       className="min-w-0 rounded-3xl border border-border bg-card p-6 sm:p-8"
@@ -80,40 +80,64 @@ export function Component(props: IComponentProps) {
               </button>
             ) : choices ? (
               <ul className="mt-5 grid min-w-0 gap-2">
-                {choices.map(({ id, href, title, label }) => (
+                {choices.map(({ id, href, title, label, placementIds }) => (
                   <li key={id}>
-                    <a
-                      href={href}
-                      className="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    <Placements
+                      module="blog"
+                      relation="articles-to-ecommerce-module-products"
+                      variant={props.variant}
+                      ids={placementIds ?? []}
                     >
-                      <span className="min-w-0 wrap-anywhere font-semibold">
-                        {title}
-                      </span>
-                      <span className="text-muted-foreground">
-                        {label} <span aria-hidden="true">→</span>
-                      </span>
-                    </a>
+                      <a
+                        data-module="ecommerce"
+                        data-model="product"
+                        data-id={id}
+                        data-variant={props.variant}
+                        href={href}
+                        className="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      >
+                        <span className="min-w-0 wrap-anywhere font-semibold">
+                          {title}
+                        </span>
+                        <span className="text-muted-foreground">
+                          {label} <span aria-hidden="true">→</span>
+                        </span>
+                      </a>
+                    </Placements>
                   </li>
                 ))}
               </ul>
             ) : props.actionHref ? (
-              <a
-                href={props.actionHref}
-                className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
+              <Placements
+                module="blog"
+                relation="articles-to-ecommerce-module-products"
+                variant={props.variant}
+                ids={props.actionProduct?.placementIds ?? []}
               >
-                {props.actionLabel ??
-                  (props.access === "guest"
-                    ? ru
-                      ? "Войти"
-                      : "Sign in to continue"
-                    : props.access === "expired"
+                <a
+                  {...(props.actionProduct && {
+                    "data-module": "ecommerce",
+                    "data-model": "product",
+                    "data-id": props.actionProduct.id,
+                    "data-variant": props.variant,
+                  })}
+                  href={props.actionHref}
+                  className="mt-6 inline-flex min-h-11 items-center rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground"
+                >
+                  {props.actionLabel ??
+                    (props.access === "guest"
                       ? ru
-                        ? "Продлить подписку"
-                        : "Renew subscription"
-                      : ru
-                        ? "Варианты доступа"
-                        : "View options")}
-              </a>
+                        ? "Войти"
+                        : "Sign in to continue"
+                      : props.access === "expired"
+                        ? ru
+                          ? "Продлить подписку"
+                          : "Renew subscription"
+                        : ru
+                          ? "Варианты доступа"
+                          : "View options")}
+                </a>
+              </Placements>
             ) : null}
           </div>
         </div>

@@ -7,6 +7,7 @@ export function Component(props: IComponentPropsExtended) {
       {...props}
       module="rbac"
       name="subjects-to-billing-module-payment-intents"
+      type="relation"
       label="subjects-to-billing-module-payment-intents"
       formFieldName={props.formFieldName}
       data={props.data}

@@ -32,6 +32,7 @@ export function Component({
         data-profile-id={profileId}
         data-module="social"
         data-model="profile"
+        data-id={profileId}
         data-variant={variant}
       >
         {children}

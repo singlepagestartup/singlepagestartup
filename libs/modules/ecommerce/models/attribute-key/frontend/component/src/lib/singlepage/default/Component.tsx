@@ -6,7 +6,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="ecommerce"
       data-model="attribute-key"
-      data-id={props.data?.id || ""}
+      data-id={props.data?.id}
       data-variant={props.variant}
       className={cn(
         "min-w-0 break-words text-muted-foreground",

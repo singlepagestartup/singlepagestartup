@@ -252,6 +252,10 @@ const ThreadRow = memo(function ThreadRow({
       type="button"
       aria-pressed={active}
       onClick={() => onSelect(thread.id)}
+      data-module="social"
+      data-model="thread"
+      data-id={thread.id}
+      data-variant="list-default"
       className={`w-full rounded-2xl border p-4 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground ${active ? "border-border bg-card" : "border-transparent hover:bg-card"}`}
     >
       <div className="flex items-start justify-between gap-3">

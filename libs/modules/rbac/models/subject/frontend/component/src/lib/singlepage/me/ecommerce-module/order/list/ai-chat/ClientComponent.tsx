@@ -119,6 +119,7 @@ function History(props: IComponentPropsExtended) {
       className="@container min-w-0 rounded-2xl border border-border bg-card p-5 @[640px]:p-6"
       data-module="rbac"
       data-model="subject"
+      data-id={props.data.id}
       data-variant={props.variant}
       aria-label={ru ? "Покупки" : "Purchases"}
     >

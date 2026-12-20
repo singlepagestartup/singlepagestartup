@@ -25,6 +25,7 @@ import {
 } from "../../../../../subject-me-crm-module-store-workspace/primitives";
 import { evidenceLabels } from "../../../../../subject-me-crm-module-store-workspace/view-model";
 import { TaskAssignee } from "./TaskAssignee";
+import { variant } from "./interface";
 
 interface ITaskOverviewProps {
   detail: ICrmWorkspaceTaskDetail;
@@ -147,7 +148,13 @@ function StageProgress({
     stages.find(({ id }) => id === task.stageId);
 
   return (
-    <div className="grid min-w-0 gap-1 border-t border-border/70 pt-3">
+    <div
+      data-module="crm"
+      data-model="funnel"
+      data-id={detail.funnel.id}
+      data-variant={variant}
+      className="grid min-w-0 gap-1 border-t border-border/70 pt-3"
+    >
       {stages.length > 0 && (
         <ol
           aria-label={ru ? "Этапы воронки" : "Funnel stages"}
@@ -240,7 +247,13 @@ export function TaskOverview({
   }
 
   return (
-    <article className="@container grid min-w-0 gap-4 break-words">
+    <article
+      data-module="crm"
+      data-model="task"
+      data-id={task.id}
+      data-variant={variant}
+      className="@container grid min-w-0 gap-4 break-words"
+    >
       <header
         id={`crm-task-${task.id}`}
         tabIndex={-1}
@@ -394,6 +407,10 @@ function OrderSection({
 
   return (
     <div
+      data-module="ecommerce"
+      data-model="order"
+      data-id={order.id}
+      data-variant={variant}
       id={`crm-order-${order.id}`}
       className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1"
     >

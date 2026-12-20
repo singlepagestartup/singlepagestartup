@@ -6,6 +6,7 @@
  */
 import { Component as SharedIcon } from "../../../apps/studio/modules/shared/icon";
 import { expect, test } from "bun:test";
+import { JSDOM } from "jsdom";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createElement } from "react";
@@ -19,6 +20,7 @@ import { Component as HostModuleLayout } from "../../../apps/studio/modules/host
 import { Component as HostModuleMetadata } from "../../../apps/studio/modules/host/metadata";
 import { Component as HostModulePage } from "../../../apps/studio/modules/host/page";
 import { Component as HostModuleWidget } from "../../../apps/studio/modules/host/widget";
+import widgetPreview from "../../../apps/studio/modules/host/widget/singlepage/admin-v2-table/data.json";
 
 const modules = path.resolve(import.meta.dir, "../../../apps/studio/modules");
 
@@ -298,6 +300,27 @@ test("delegated Subject forms and startup overrides preserve the selected varian
     "widget",
     "content-default",
   );
+});
+
+test("the Studio table and card identify the same fixture and leave empty states without an ID", () => {
+  const table = JSDOM.fragment(
+    renderToStaticMarkup(<HostModuleWidget variant="admin-v2-table" />),
+  );
+  const rows = table.querySelectorAll(
+    'tbody tr[data-module="host"][data-model="widget"][data-variant="admin-v2-table"]',
+  );
+  expect(Array.from(rows, (row) => row.getAttribute("data-id"))).toEqual(
+    widgetPreview.records.map((record) => record.id),
+  );
+  const card = (id: string) =>
+    JSDOM.fragment(
+      renderToStaticMarkup(
+        <HostModuleWidget variant="admin-v2-card" id={id} />,
+      ),
+    );
+  const id = widgetPreview.records[0].id;
+  expect(card(id).querySelector("article")?.getAttribute("data-id")).toBe(id);
+  expect(card("missing").querySelector("[data-id]")).toBeNull();
 });
 
 test("Host provider variants mark existing view roots and preserve embedded form layout", () => {

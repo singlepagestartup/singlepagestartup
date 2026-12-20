@@ -10,6 +10,7 @@ interface IServiceFrameProps {
   isServer: boolean;
   language: string;
   widget: IWidget;
+  variant: string;
   children?: ReactNode;
   slots?: IPresentationSlots;
 }
@@ -18,6 +19,7 @@ export function ServiceFrame({
   isServer,
   language,
   widget,
+  variant,
   children,
   slots,
 }: IServiceFrameProps) {
@@ -26,7 +28,7 @@ export function ServiceFrame({
       data-module="rbac"
       data-model="widget"
       data-id={widget.id}
-      data-variant={widget.variant}
+      data-variant={variant}
       className="w-full min-w-0"
     >
       <WidgetsToWebsiteBuilderModuleWidgetsFind

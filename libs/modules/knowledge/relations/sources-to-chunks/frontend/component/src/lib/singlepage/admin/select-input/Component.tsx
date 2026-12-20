@@ -7,6 +7,7 @@ export function Component(props: IComponentPropsExtended) {
       {...props}
       module="knowledge"
       name="sources-to-chunks"
+      type="relation"
       label="sources-to-chunks"
       data={props.data}
       form={props.form}

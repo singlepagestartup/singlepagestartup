@@ -16,7 +16,7 @@ export function Component(props: IComponentPropsExtended) {
     <Button
       data-module="ecommerce"
       data-model="category"
-      data-id={props.data?.id || ""}
+      data-id={props.data?.id}
       data-variant={props.variant}
       variant="outline"
       size="sm"

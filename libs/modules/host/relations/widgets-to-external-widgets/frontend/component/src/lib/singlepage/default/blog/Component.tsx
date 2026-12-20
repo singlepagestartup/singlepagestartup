@@ -121,13 +121,21 @@ export function Component(props: IExternalWidgetProps) {
                         links?.length ? (
                           <div className="space-y-4">
                             {links.map((link) => (
-                              <SocialModuleProfile
+                              <SocialModuleProfilesToBlogModuleArticles
                                 key={link.id}
                                 isServer={props.isServer}
-                                variant="author-card-default"
-                                profileId={link.profileId}
+                                variant="author-default"
+                                dataSource="props"
+                                data={link}
                                 language={props.language}
-                              />
+                              >
+                                <SocialModuleProfile
+                                  isServer={props.isServer}
+                                  variant="author-card-default"
+                                  profileId={link.profileId}
+                                  language={props.language}
+                                />
+                              </SocialModuleProfilesToBlogModuleArticles>
                             ))}
                           </div>
                         ) : null

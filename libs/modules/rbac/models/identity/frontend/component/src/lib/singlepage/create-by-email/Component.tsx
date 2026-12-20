@@ -35,8 +35,6 @@ export function Component(props: IComponentPropsExtended) {
 
   return (
     <div
-      data-module="rbac"
-      data-model="identity"
       data-variant={props.variant}
       className={cn("w-full flex flex-col", props.className)}
     >

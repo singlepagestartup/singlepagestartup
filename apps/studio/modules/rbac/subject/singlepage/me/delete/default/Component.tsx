@@ -134,6 +134,7 @@ export function SubjectMeDelete(props?: IComponentProps) {
       data-subject-id={subject.id}
       data-module="rbac"
       data-model="subject"
+      data-id={subject.id}
       data-variant={props?.variant ?? "me-delete"}
     >
       <div className="flex flex-wrap items-center justify-between gap-4">

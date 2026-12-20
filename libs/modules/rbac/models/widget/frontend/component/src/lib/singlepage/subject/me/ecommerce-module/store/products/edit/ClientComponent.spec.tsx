@@ -552,6 +552,26 @@ it("shows catalog links and sends the selected attribute's offer ID when saving"
   );
   expect(screen.getByText("Books")).toBeVisible();
   expect(screen.getByText("Details widget")).toBeVisible();
+  const cover = screen.getByText("Cover photo");
+  expect(
+    cover.closest('[data-module="file-storage"][data-model="file"]'),
+  ).toHaveAttribute("data-id", "file-1");
+  expect(
+    cover.closest(
+      '[data-module="ecommerce"][data-relation="products-to-file-storage-module-files"]',
+    ),
+  ).toHaveAttribute("data-id", "image-1");
+  const presentation = screen.getByText("Details widget");
+  expect(
+    presentation.closest(
+      '[data-module="website-builder"][data-model="widget"]',
+    ),
+  ).toHaveAttribute("data-id", "widget");
+  expect(
+    presentation.closest(
+      '[data-module="ecommerce"][data-relation="products-to-website-builder-module-widgets"]',
+    ),
+  ).toHaveAttribute("data-id", "widget-link");
   expect(screen.getByText("Price calculation formula")).toBeVisible();
   expect(screen.getByText("base_price")).toBeVisible();
   expect(screen.queryByText("price_formula")).toBeNull();

@@ -38,6 +38,7 @@ export const Component = memo(function Component(
       }
       data-module="rbac"
       data-model="subject"
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn(
         "flex min-h-14 w-full min-w-0 items-center gap-3 rounded-lg px-2 py-2.5 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2",
@@ -48,7 +49,13 @@ export const Component = memo(function Component(
       <div className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
         <MessageCircle className="size-4" aria-hidden="true" />
       </div>
-      <div className="min-w-0 flex-1">
+      <div
+        data-module="social"
+        data-model="chat"
+        data-id={props.socialModuleChat.id}
+        data-variant={props.variant}
+        className="min-w-0 flex-1"
+      >
         <span className="block truncate text-sm font-medium" title={chatTitle}>
           {chatTitle}
         </span>

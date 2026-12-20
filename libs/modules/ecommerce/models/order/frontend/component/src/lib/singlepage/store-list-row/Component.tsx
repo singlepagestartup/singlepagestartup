@@ -39,7 +39,14 @@ export const Component = memo(function OrderRow({
           <span className="col-start-1 grid min-w-0 gap-1 md:col-start-auto">
             {data.items?.length
               ? data.items.map((line) => (
-                  <span key={line.id} className="block">
+                  <span
+                    key={line.id}
+                    data-module="ecommerce"
+                    data-relation="orders-to-products"
+                    data-id={line.id}
+                    data-variant={variant}
+                    className="block"
+                  >
                     <Product
                       isServer={isServer}
                       variant="order-line-title"

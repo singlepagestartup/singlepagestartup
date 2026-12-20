@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api } from "@sps/social/relations/profiles-to-website-builder-module-widgets/sdk/client";
+import { api as profilesToWebsiteBuilderModuleWidgetsApi } from "@sps/social/relations/profiles-to-website-builder-module-widgets/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,8 +18,8 @@ import { Component as Profile } from "@sps/social/models/profile/frontend/compon
 import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = api.update();
-  const createEntity = api.create();
+  const updateEntity = profilesToWebsiteBuilderModuleWidgetsApi.update();
+  const createEntity = profilesToWebsiteBuilderModuleWidgetsApi.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -58,6 +58,7 @@ export function Component(props: IComponentPropsExtended) {
       onSubmit={onSubmit}
       variant={props.variant}
       name="profiles-to-website-builder-module-widgets"
+      type="relation"
       status={status}
     >
       <div className="flex flex-col gap-6">

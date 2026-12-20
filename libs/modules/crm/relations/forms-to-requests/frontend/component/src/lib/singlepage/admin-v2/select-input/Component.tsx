@@ -7,6 +7,7 @@ export function Component(props: IComponentPropsExtended) {
       {...props}
       module="crm"
       name="forms-to-requests"
+      type="relation"
       label="forms-to-requests"
       formFieldName={props.formFieldName}
       data={props.data}

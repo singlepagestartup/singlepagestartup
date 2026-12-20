@@ -66,7 +66,12 @@ it("links to the transaction and its counterparty, and suppresses cached movemen
   const balances = within(
     screen.getByRole("region", { name: "Currency balances" }),
   );
-  expect(balances.getByText("USD")).toBeTruthy();
+  expect(
+    balances
+      .getByText("USD")
+      .closest('[data-module="billing"][data-model="currency"]')
+      ?.getAttribute("data-id"),
+  ).toBe("usd");
   expect(balances.getByText("1,23456789")).toBeTruthy();
   expect(balances.getByText("2")).toBeTruthy();
   expect(balances.getByText("-0,76543211")).toBeTruthy();

@@ -55,7 +55,7 @@ export function Component(props: IComponentPropsExtended) {
       id={props.data?.id}
       onSubmit={onSubmit}
       variant={props.variant}
-      name="widget"
+      name="chat"
       status={status}
     >
       <div className="flex flex-col gap-6">

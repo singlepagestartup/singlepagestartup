@@ -12,6 +12,7 @@ export function Component(props: IComponentProps) {
     <ParentComponent
       module="<%= module_name %>"
       name="<%= relation_name %>"
+      type="relation"
       Component={ChildComponent}
       Provider={Provider}
       clientApi={clientApi}

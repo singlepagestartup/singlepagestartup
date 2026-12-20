@@ -252,6 +252,7 @@ export function ProductOverviewDefault(props?: IComponentProps) {
       data-ds-layer="singlepage"
       data-module="ecommerce"
       data-model="product"
+      data-id={resolvedPurchase.id}
       data-variant={props?.variant ?? "overview-default"}
     >
       <SectionStack>

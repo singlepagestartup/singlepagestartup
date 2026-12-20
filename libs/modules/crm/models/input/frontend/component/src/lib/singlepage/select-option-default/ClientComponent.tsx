@@ -22,7 +22,7 @@ export function Component(props: IClientComponentProps) {
             : "This field is required."
           : false
       }
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       placeholder={
         props.data.placeholder?.[props.language] ??

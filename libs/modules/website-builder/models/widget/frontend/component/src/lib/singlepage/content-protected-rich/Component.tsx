@@ -38,10 +38,12 @@ export function PublicationSection(props: IPublicationSectionProps) {
     return null;
   return (
     <section
-      data-module="website-builder"
-      data-model="widget"
-      data-id={props.id}
-      data-variant={variant}
+      {...(props.id && {
+        "data-module": "website-builder",
+        "data-model": "widget",
+        "data-id": props.id,
+        "data-variant": variant,
+      })}
       className={cn(
         "@container min-w-0 space-y-5 break-words [overflow-wrap:anywhere]",
         props.className,

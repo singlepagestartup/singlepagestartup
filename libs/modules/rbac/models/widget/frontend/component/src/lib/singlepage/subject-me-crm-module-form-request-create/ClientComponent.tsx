@@ -55,66 +55,82 @@ export function Component(props: IComponentPropsExtended) {
             >
               {({ data: links }) =>
                 links?.length === 1 ? (
-                  <CrmModuleWidgetsToForms
-                    language={props.language}
-                    isServer={false}
-                    variant="find"
-                    apiProps={{
-                      params: {
-                        filters: {
-                          and: [
-                            {
-                              column: "widgetId",
-                              method: "eq",
-                              value: links[0].crmModuleWidgetId,
-                            },
-                          ],
-                        },
-                        orderBy: {
-                          and: [{ column: "orderIndex", method: "asc" }],
-                        },
-                      },
-                    }}
+                  <div
+                    data-module="rbac"
+                    data-relation="widgets-to-crm-module-widgets"
+                    data-id={links[0].id}
+                    data-variant={links[0].variant}
+                    className="contents"
                   >
-                    {({ data: forms }) =>
-                      forms?.length
-                        ? forms.map((link) => (
-                            <CrmModuleForm
-                              language={props.language}
-                              key={link.id}
-                              isServer={false}
-                              variant="find"
-                              apiProps={{
-                                params: {
-                                  filters: {
-                                    and: [
-                                      {
-                                        column: "id",
-                                        method: "eq",
-                                        value: link.formId,
-                                      },
-                                    ],
+                    <CrmModuleWidgetsToForms
+                      language={props.language}
+                      isServer={false}
+                      variant="find"
+                      apiProps={{
+                        params: {
+                          filters: {
+                            and: [
+                              {
+                                column: "widgetId",
+                                method: "eq",
+                                value: links[0].crmModuleWidgetId,
+                              },
+                            ],
+                          },
+                          orderBy: {
+                            and: [{ column: "orderIndex", method: "asc" }],
+                          },
+                        },
+                      }}
+                    >
+                      {({ data: forms }) =>
+                        forms?.length
+                          ? forms.map((link) => (
+                              <CrmModuleForm
+                                key={link.id}
+                                language={props.language}
+                                isServer={false}
+                                variant="find"
+                                apiProps={{
+                                  params: {
+                                    filters: {
+                                      and: [
+                                        {
+                                          column: "id",
+                                          method: "eq",
+                                          value: link.formId,
+                                        },
+                                      ],
+                                    },
                                   },
-                                },
-                              }}
-                            >
-                              {({ data }) =>
-                                data?.length === 1 ? (
-                                  <Subject
-                                    isServer={false}
-                                    variant="me-crm-module-form-request-create"
-                                    crmModuleForm={data[0]}
-                                    language={props.language || "en"}
-                                  />
-                                ) : (
-                                  unavailable
-                                )
-                              }
-                            </CrmModuleForm>
-                          ))
-                        : unavailable
-                    }
-                  </CrmModuleWidgetsToForms>
+                                }}
+                              >
+                                {({ data }) =>
+                                  data?.length === 1 ? (
+                                    <div
+                                      data-module="crm"
+                                      data-relation="widgets-to-forms"
+                                      data-id={link.id}
+                                      data-variant={link.variant}
+                                      className="contents"
+                                    >
+                                      <Subject
+                                        isServer={false}
+                                        variant="me-crm-module-form-request-create"
+                                        crmModuleForm={data[0]}
+                                        language={props.language || "en"}
+                                      />
+                                    </div>
+                                  ) : (
+                                    unavailable
+                                  )
+                                }
+                              </CrmModuleForm>
+                            ))
+                          : unavailable
+                      }
+                    </CrmModuleWidgetsToForms>
+                  </div>
                 ) : (
                   unavailable
                 )

@@ -1,6 +1,6 @@
 "use client";
 
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import {
   publicationHref,
   type IPublicationProduct,
@@ -13,7 +13,7 @@ import { memo } from "react";
 import { localizedTitle, publicationText } from "../dictionary";
 import { ProfilePicker, Scope, type IPublicationScope } from "../Scope";
 import { ProductForm } from "./ProductForm";
-import type { IComponentProps } from "./interface";
+import { variant, type IComponentProps } from "./interface";
 
 interface IProductRowProps {
   language: string;
@@ -29,8 +29,17 @@ const ProductRow = memo(function ProductRow({
   const text = publicationText(language);
   const interval = product.interval && text[product.interval];
   return (
-    <li>
+    <li
+      data-module="ecommerce"
+      data-relation="stores-to-products"
+      data-id={product.offerId}
+      data-variant={variant}
+    >
       <Link
+        data-module="ecommerce"
+        data-model="product"
+        data-id={product.productId}
+        data-variant={variant}
         href={
           "/" +
           encodeURIComponent(language) +
@@ -85,7 +94,7 @@ function Products({
 }: IPublicationScope & { language: string }) {
   const socialModuleProfileId = profile.id;
   const text = publicationText(language);
-  const query = api.publicationProducts({
+  const query = subjectApi.publicationProducts({
     id: subjectId,
     socialModuleProfileId,
   });

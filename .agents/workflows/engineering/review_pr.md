@@ -154,6 +154,26 @@ explanation; distinguish planned work from implemented and tested work.
 
 ### Studio and frontend contracts
 
+Run `npm run check:record-attributes` for frontend changes. Apply the
+[record attributes contract](../../contracts/engineering/frontend-components.md#record-attributes-in-the-rendered-dom)
+to the final DOM, including shared UI, generators and Startup overrides.
+Trace `data-module`, `data-variant`, `data-id` and exactly one of `data-model`
+or `data-relation` back to the rendering variant and its loaded record.
+Check conditional roots, delegated props, portals and nested rows. Verify
+two placements of one model can be distinguished by their relation IDs.
+Report a missing wrapper, wrong owner, lost attribute or substituted ID with
+the selection or admin action it affects. Verify create and empty states
+expose no invented ID.
+
+For a linked cover, hover the image in Edit and open the picker from the
+card. Check that the branch includes the File and its placement, even under
+a stretched link. Scalar fields belong in the model form. After exiting
+Edit, verify that clicking the cover navigates as before.
+
+Check that Edit uses the effective Admin V2 registry and that adding an
+editable form requires no second registration. Verify the record ID on
+read, update and deletion, including a nested form and read-only rows.
+
 For Admin V2 relation changes, apply the [relation table contract](../../contracts/engineering/frontend-components.md#admin-v2-relation-tables). Follow each row action to its actual record or authorized command. Check mixed variants, endpoint direction, and selection scope before passing the review.
 
 - Workspace is independent of Modules in implementations, tests, fixtures,

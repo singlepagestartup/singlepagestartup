@@ -33,6 +33,7 @@ export function Component(props: IComponentProps) {
       isServer={false}
       module="social"
       name="profiles-to-skills"
+      type="relation"
       searchableFields={Object.keys(insertSchema.shape)}
       Component={ChildComponent}
       Provider={Provider}

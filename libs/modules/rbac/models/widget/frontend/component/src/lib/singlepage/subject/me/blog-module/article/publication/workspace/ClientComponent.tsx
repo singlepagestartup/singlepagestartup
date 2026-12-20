@@ -1,6 +1,6 @@
 "use client";
 
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import {
   publicationHref,
   type IPublicationSummary,
@@ -23,7 +23,7 @@ import Link from "next/link";
 import { memo, useState } from "react";
 import { localizedTitle, publicationText } from "../dictionary";
 import { ProfilePicker, Scope, type IPublicationScope } from "../Scope";
-import type { IComponentProps } from "./interface";
+import { variant, type IComponentProps } from "./interface";
 
 interface IArticleRowProps {
   article: IPublicationSummary;
@@ -50,7 +50,7 @@ const ArticleRow = memo(function ArticleRow({
     setDeleting(true);
     setError(undefined);
     try {
-      await api.deletePublication({
+      await subjectApi.deletePublication({
         id: subjectId,
         socialModuleProfileId,
         articleId: article.id,
@@ -77,7 +77,13 @@ const ArticleRow = memo(function ArticleRow({
         ? text.paid
         : text.private;
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+    <li
+      data-module="blog"
+      data-model="article"
+      data-id={article.id}
+      data-variant={variant}
+      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2"
+    >
       <Link
         href={publicationHref({
           language,

@@ -7,6 +7,7 @@ export function Component(props: IComponentPropsExtended) {
       {...props}
       module="notification"
       name="notifications-to-templates"
+      type="relation"
       label="notifications-to-templates"
       formFieldName={props.formFieldName}
       data={props.data}

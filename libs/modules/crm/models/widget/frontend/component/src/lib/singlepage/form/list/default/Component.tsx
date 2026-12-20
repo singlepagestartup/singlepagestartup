@@ -14,7 +14,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="crm"
       data-model="widget"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn(
         "w-full flex flex-col max-w-7xl mx-auto",
