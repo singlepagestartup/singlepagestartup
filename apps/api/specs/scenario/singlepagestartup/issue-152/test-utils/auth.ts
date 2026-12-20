@@ -35,9 +35,7 @@ export async function authenticateScenarioSubject(): Promise<TScenarioSubject> {
   const jwt = auth.payload?.data?.jwt;
 
   if (!jwt) {
-    throw new Error(
-      `Authentication payload does not include JWT: ${JSON.stringify(auth.payload)}`,
-    );
+    throw new Error("Authentication did not return a token");
   }
 
   const me = await expectOk<TMePayload>({
@@ -48,10 +46,8 @@ export async function authenticateScenarioSubject(): Promise<TScenarioSubject> {
 
   const subject = me.payload?.data;
 
-  if (!subject?.id) {
-    throw new Error(
-      `Authentication me payload does not include subject id: ${JSON.stringify(me.payload)}`,
-    );
+  if (!subject?.id || !subject.authenticated) {
+    throw new Error("Expected an authenticated scenario buyer");
   }
 
   return {

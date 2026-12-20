@@ -84,6 +84,7 @@ export async function startBrowserServers({
     HOST_SERVICE_URL: host,
     HOST_SERVICE_REVALIDATION_SECRET: randomUUID(),
     API_SERVICE_PORT: "4100",
+    API_SERVICE_BIND_HOST: "127.0.0.1",
     API_SERVICE_URL: api,
     NEXT_PUBLIC_API_SERVICE_URL: api,
     NEXT_PUBLIC_API_SERVICE_WS_URL: "ws://127.0.0.1:4100",

@@ -7,11 +7,13 @@
  */
 
 import QueryString from "qs";
+import { getPostgresClient } from "@sps/shared-backend-database-config";
+import { cleanScenarioRecords } from "../../test-utils/cleanup";
 import {
   getProductCountByVariantFromDb,
   getProductCountFromDb,
 } from "./test-utils/db";
-import { expectOk, requestApi } from "../issue-152/test-utils/http";
+import { expectOk } from "../issue-152/test-utils/http";
 
 type TEntityPayload = {
   data?: {
@@ -43,7 +45,7 @@ async function createProduct(data: Record<string, unknown>) {
 }
 
 async function deleteProduct(id: string) {
-  await requestApi({
+  await expectOk({
     method: "DELETE",
     path: `/api/ecommerce/products/${id}`,
     includeSecret: true,
@@ -79,8 +81,16 @@ describe("Given: issue-160 backend count scenario", () => {
   });
 
   afterAll(async () => {
-    for (const productId of productIds) {
-      await deleteProduct(productId);
+    try {
+      await cleanScenarioRecords(
+        productIds.map((id) => () => deleteProduct(id)),
+      );
+      expect(await getProductCountByVariantFromDb(variant)).toBe(0);
+      expect(await getProductCountByVariantFromDb(variant + "-control")).toBe(
+        0,
+      );
+    } finally {
+      await getPostgresClient().end();
     }
   });
 

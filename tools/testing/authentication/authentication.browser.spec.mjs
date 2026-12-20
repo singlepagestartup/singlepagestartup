@@ -22,6 +22,7 @@ import {
 } from "./session.mjs";
 import { addItem, checkCart, denied, pay } from "./orders.mjs";
 import { steps } from "./steps.mjs";
+import { checkoutAfterLogin } from "./checkout.mjs";
 
 const visitors = browserVisitors();
 const { arrive } = visitors;
@@ -55,8 +56,12 @@ test("cart.after-sign-in · Гость сохраняет корзину пос�
 
   const returning = await arrive();
   expect(returning.id).not.toBe(id);
-  await link(returning.page, "Войти").click();
-  await login(returning.page, account);
+  await checkoutAfterLogin(
+    returning.page,
+    account,
+    { product: selected.product, currency: "RUB", total: selected.rub + " ₽" },
+    steps,
+  );
   expect(await session(returning.page, true)).toBe(id);
   await checkCart(returning.page, selected);
 }, 180000);

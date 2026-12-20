@@ -1,5 +1,5 @@
 import { choose } from "../../browser-chromium.mjs";
-import { button, link, visit } from "../session.mjs";
+import { button, link, login, visit } from "../session.mjs";
 
 export function offer() {
   return { product: "Пополнение счёта в рублях", bank: "Демо-банк обложек" };
@@ -21,6 +21,12 @@ export async function addDeposit(page, { product, bank }, rub) {
   const href = await link(card, product).getAttribute("href");
   await button(card, "Добавить в корзину").click();
   return href;
+}
+
+export async function signInForCheckout(page, account) {
+  await link(page, "Войти").click();
+  await login(page, account);
+  await visit(page, "/ru/ecommerce");
 }
 
 export async function openCart(page) {

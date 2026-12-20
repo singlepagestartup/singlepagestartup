@@ -186,8 +186,10 @@ selected account and leaves previous grants intact.
 
 Clear both entries before permanent revocation, deletion or a mailbox change.
 Review detached Subjects and their roles separately. The command never
-guesses their ownership or deletes them. Keep `SCENARIO_ENSURE_SUBJECT` unset
-unless the scenario should explicitly apply this configuration.
+guesses their ownership or deletes them. The [scenario runner](specs/scenario/README.md)
+uses `SCENARIO_ENSURE_SUBJECT=1` to verify sign-in for an existing test
+account. Administrator provisioning belongs to the setup command above.
+Use dedicated disposable buyers for scenarios that modify a cart or chat.
 
 ## Guidelines
 

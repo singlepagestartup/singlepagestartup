@@ -65,10 +65,21 @@ For a review-only request, report findings and leave the files unchanged.
   on deleted records, including cascaded rows. Surviving records keep their
   own grants. Test author-managed actions separately through Subject, including
   ownership, revocation, shared material and rollback after partial failure.
-- Apply the [BDD testing convention](../../../README.md#testing-convention-bdd-required).
-  Flag source-text assertions and duplicate coverage. Name the user-visible
-  behavior to preserve before removing tests. Distinct authorization states,
-  transports, transaction boundaries and failure paths can justify similar tests.
+
+### Test behavior and inheritance
+
+Apply the [shared testing contract](../../contracts/engineering/testing.md).
+Trace each changed behavior from the actor's entry point to an observable
+outcome. For each lower-level check, identify the distinct failure it detects.
+Before accepting a merge or deletion of cases, locate the surviving assertions
+for each material refusal, identity, transport and transaction boundary.
+
+Check that Startup can change steps without changing shared expectations.
+A missing observation, failed override or empty selection must never count as
+success. Look for an independent read of effects, an actual denial of private
+data, and a regression that fails on the broken behavior. Flag source-text
+assertions, mock-only success and test data that can affect another user.
+Distinguish confirmed failures from gaps in browser, API or project verification.
 
 ## Scope and evidence
 

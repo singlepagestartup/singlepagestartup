@@ -1,0 +1,6 @@
+{
+  "requiredEnv": [
+    "RBAC_SUBJECT_IDENTITY_EMAIL",
+    "RBAC_SUBJECT_IDENTITY_PASSWORD"
+  ]
+}

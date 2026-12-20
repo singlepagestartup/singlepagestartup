@@ -7,20 +7,11 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { signJwt } from "@sps/backend-utils";
-import { App as RbacApp } from "@sps/rbac/backend/app/api/src/lib/app";
-import { createAppAssembly, ExceptionFilter } from "@sps/shared-backend-api";
-import {
-  getDrizzle,
-  getPostgresClient,
-  resetPostgresClient,
-} from "@sps/shared-backend-database-config";
-import { Provider as KvProvider } from "@sps/providers-kv";
-import { KV_PROVIDER } from "@sps/shared-utils";
+import { getDrizzle } from "@sps/shared-backend-database-config";
 import { Table as Placement } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 import { Table as Widget } from "@sps/website-builder/models/widget/backend/repository/database";
 import { Table as FileRecord } from "@sps/file-storage/models/file/backend/repository/database";
-import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
-import { api } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import {
   publicationWorkspacePath,
   publicationsPath,
@@ -32,16 +23,20 @@ import {
   authorDirectoryPath,
   route as profileRoute,
 } from "@sps/social/models/profile/sdk/model";
-import { api as profileApi } from "@sps/social/models/profile/sdk/server";
+import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
 import { getApiUrl, getRequiredEnv } from "../issue-152/test-utils/env";
-import { registerLocalAccount } from "../../test-utils/registration";
+import {
+  registerLocalAccount,
+  useScenarioSubject,
+  type TScenarioSubjectService,
+} from "../../test-utils/registration";
 
 const host = getApiUrl();
 const cleanup: Array<() => Promise<unknown>> = [];
-const assembly = createAppAssembly();
-const subject = createService(assembly);
-new RbacApp(new ExceptionFilter(), assembly).configureRecordAccess();
-const { blog, social, fileStorage } = subject.modules;
+let subject: TScenarioSubjectService;
+useScenarioSubject((service) => {
+  subject = service;
+});
 
 async function author() {
   const slug = "issue-502-" + randomUUID();
@@ -75,14 +70,14 @@ async function author() {
   await subject.module.subjectsToIdentities.create({
     data: { subjectId: user.id, identityId: identity.id },
   });
-  const profile = await social.profile.create({
+  const profile = await subject.modules.social.profile.create({
     data: {
       slug: "subject-" + user.id,
       variant: "default",
       title: { en: slug },
     },
   });
-  cleanup.push(() => social.profile.delete({ id: profile.id }));
+  cleanup.push(() => subject.modules.social.profile.delete({ id: profile.id }));
   await subject.module.subjectsToSocialModuleProfiles.create({
     data: {
       subjectId: user.id,
@@ -122,13 +117,6 @@ afterEach(async () => {
   }
   if (failures.length)
     throw new AggregateError(failures, "Publication fixture cleanup failed");
-});
-
-afterAll(async () => {
-  await getPostgresClient().end();
-  resetPostgresClient();
-  const kv = new KvProvider({ type: KV_PROVIDER }).client;
-  if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
 });
 
 it("isolates managed publication reads, edits and private bytes across accounts and cache hits", async () => {
@@ -179,7 +167,7 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     "base64",
   );
   cleanup.push(async () => {
-    const rows = await blog.article.find({
+    const rows = await subject.modules.blog.article.find({
       params: {
         filters: {
           and: [
@@ -197,7 +185,7 @@ it("isolates managed publication reads, edits and private bytes across accounts 
         .select({ id: Placement.websiteBuilderModuleWidgetId })
         .from(Placement)
         .where(eq(Placement.articleId, row.id));
-      await blog.article.delete({ id: row.id });
+      await subject.modules.blog.article.delete({ id: row.id });
       for (const link of links) detachedWidgetIds.add(link.id);
     }
     for (const id of detachedWidgetIds)
@@ -207,24 +195,27 @@ it("isolates managed publication reads, edits and private bytes across accounts 
       .from(FileRecord)
       .where(eq(FileRecord.adminTitle, name));
     for (const file of files)
-      await fileStorage.file.privateContent.delete(file);
+      await subject.modules.fileStorage.file.privateContent.delete(file);
   });
-  const workspace = await api.publicationWorkspace(creator);
+  const workspace = await rbacModuleSubjectApi.publicationWorkspace(creator);
   expect(workspace.profiles).toContainEqual(
     expect.objectContaining({ id: creator.socialModuleProfileId }),
   );
-  const products = await api.publicationProducts(creator);
+  const products = await rbacModuleSubjectApi.publicationProducts(creator);
   expect(products.products).toEqual([]);
-  const publication = await api.createPublication({ ...creator, data });
-  expect((await api.createPublication({ ...creator, data })).id).toBe(
-    publication.id,
-  );
+  const publication = await rbacModuleSubjectApi.createPublication({
+    ...creator,
+    data,
+  });
+  expect(
+    (await rbacModuleSubjectApi.createPublication({ ...creator, data })).id,
+  ).toBe(publication.id);
   expect(publication.description.ru).toContain("https://example.test/guide");
   expect(publication.description.ru).not.toContain("link underline external");
   expect(publication.description.en).toBe("");
   expect(publication.productIds).toEqual([]);
   const scope = { ...creator, articleId: publication.id };
-  const translated = await api.updatePublication({
+  const translated = await rbacModuleSubjectApi.updatePublication({
     ...scope,
     data: {
       visibility: "private",
@@ -241,10 +232,13 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     description: { ru: rich(marker).en },
     orderIndex: 0,
   };
-  const first = await api.savePublicationWidget({ ...scope, data: widget });
+  const first = await rbacModuleSubjectApi.savePublicationWidget({
+    ...scope,
+    data: widget,
+  });
   expect(first.privateWidgets).toHaveLength(1);
   const file = new File([new Uint8Array(png)], name, { type: "image/png" });
-  const uploaded = await api.uploadPublicationFile({
+  const uploaded = await rbacModuleSubjectApi.uploadPublicationFile({
     ...scope,
     data: { file, orderIndex: 0 },
   });
@@ -337,12 +331,15 @@ it("isolates managed publication reads, edits and private bytes across accounts 
   }
   // Author pages resolve independently of access to the private continuation.
   const profileId = creator.socialModuleProfileId;
-  const authorView = await profileApi.authorFindById({ host, id: profileId });
+  const authorView = await socialModuleProfileApi.authorFindById({
+    host,
+    id: profileId,
+  });
   expect(authorView?.articles.map(({ id }) => id)).toEqual([publication.id]);
   expect(JSON.stringify(authorView)).not.toContain(marker);
   expect(authorView).not.toHaveProperty("slug");
   expect(
-    await profileApi.authorFindById({
+    await socialModuleProfileApi.authorFindById({
       host,
       id: other.socialModuleProfileId,
     }),
@@ -385,11 +382,13 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     wrong,
     { ...wrong, socialModuleProfileId: creator.socialModuleProfileId },
   ]) {
-    await expect(api.publicationWorkspace(target)).rejects.toMatchObject({
+    await expect(
+      rbacModuleSubjectApi.publicationWorkspace(target),
+    ).rejects.toMatchObject({
       status: 404,
     });
     await expect(
-      api.updatePublication({
+      rbacModuleSubjectApi.updatePublication({
         ...target,
         data: {
           title: data.title,
@@ -400,7 +399,7 @@ it("isolates managed publication reads, edits and private bytes across accounts 
       }),
     ).rejects.toMatchObject({ status: 404 });
     await expect(
-      api.savePublicationWidget({
+      rbacModuleSubjectApi.savePublicationWidget({
         ...target,
         data: { ...widget, placementId: first.privateWidgets[0].placementId },
       }),
@@ -414,19 +413,22 @@ it("isolates managed publication reads, edits and private bytes across accounts 
   expect(illegal.status).toBe(422);
   const update = { title: data.title, description: data.description };
   await expect(
-    api.updatePublication({
+    rbacModuleSubjectApi.updatePublication({
       ...scope,
       data: { ...update, visibility: "public" },
     }),
   ).rejects.toMatchObject({ status: 409 });
   expect(
-    (await api.publicationWorkspace(scope)).article?.privateWidgets,
+    (await rbacModuleSubjectApi.publicationWorkspace(scope)).article
+      ?.privateWidgets,
   ).toEqual(first.privateWidgets);
   expect(
-    JSON.stringify((await api.publicationWorkspace(creator)).articles),
+    JSON.stringify(
+      (await rbacModuleSubjectApi.publicationWorkspace(creator)).articles,
+    ),
   ).not.toContain(marker);
 
-  const kept = await api.savePublicationWidget({
+  const kept = await rbacModuleSubjectApi.savePublicationWidget({
     ...scope,
     data: {
       ...widget,
@@ -450,7 +452,7 @@ it("isolates managed publication reads, edits and private bytes across accounts 
     },
   };
   for (let attempt = 0; attempt < 2; attempt++) {
-    const changed = await api.updatePublication(removal);
+    const changed = await rbacModuleSubjectApi.updatePublication(removal);
     expect(changed.privateWidgets).toEqual(kept.privateWidgets.slice(1));
     expect(changed.privateFiles).toEqual(uploaded.privateFiles);
   }
@@ -506,10 +508,10 @@ it("provisions a personal author profile on local account registration without a
               await permission.delete({ id: row.id });
           }
         }
-        for (const profile of await social.profile.find(
+        for (const profile of await subject.modules.social.profile.find(
           by("slug", "subject-" + id),
         ))
-          await social.profile.delete({ id: profile.id });
+          await subject.modules.social.profile.delete({ id: profile.id });
         await subject.delete({ id });
       }
       await identity.delete({ id: address.id });
@@ -520,12 +522,16 @@ it("provisions a personal author profile on local account registration without a
     data: { login, password: randomUUID() + "aA7!" },
   });
   const options = { headers: { Authorization: "Bearer " + jwt } };
-  const me = await api.authenticationMe({ host, options });
+  const me = await rbacModuleSubjectApi.authenticationMe({ host, options });
   if (!me?.authenticated) throw new Error("New account is not signed in");
   const id = me.id;
-  const { profiles } = await api.publicationWorkspace({ host, id, options });
+  const { profiles } = await rbacModuleSubjectApi.publicationWorkspace({
+    host,
+    id,
+    options,
+  });
   expect(profiles).toHaveLength(1);
-  const context = await api.publicationProducts({
+  const context = await rbacModuleSubjectApi.publicationProducts({
     host,
     id,
     options,
@@ -542,9 +548,9 @@ it("provisions a personal author profile on local account registration without a
 
 it("rechecks the exact record grant across guest and signed-in requests", async () => {
   const account = await author();
-  const guest = await api.authenticationInit({ host });
+  const guest = await rbacModuleSubjectApi.authenticationInit({ host });
   const guestOptions = { headers: { Authorization: "Bearer " + guest.jwt } };
-  const guestSubject = await api.authenticationMe({
+  const guestSubject = await rbacModuleSubjectApi.authenticationMe({
     host,
     options: guestOptions,
   });

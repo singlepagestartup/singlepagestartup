@@ -73,10 +73,28 @@
       ],
       "inputs": [
         "{projectRoot}/**/*",
+        "jestGlobals",
         "^default"
       ],
       "options": {
-        "command": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config {projectRoot}/jest.config.ts --passWithNoTests --maxWorkers=2",
+        "command": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config \"{projectRoot}/jest.config.ts\" --passWithNoTests --maxWorkers=2",
+        "env": {
+          "TS_NODE_COMPILER_OPTIONS": "{\"moduleResolution\":\"node16\",\"module\":\"Node16\",\"customConditions\":null}"
+        }
+      }
+    },
+    "jest:integration": {
+      "executor": "nx:run-commands",
+      "outputs": [
+        "{projectRoot}/coverage"
+      ],
+      "inputs": [
+        "{projectRoot}/**/*",
+        "jestGlobals",
+        "^default"
+      ],
+      "options": {
+        "command": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config \"{projectRoot}/jest.integration.config.ts\" --passWithNoTests --maxWorkers=2",
         "env": {
           "TS_NODE_COMPILER_OPTIONS": "{\"moduleResolution\":\"node16\",\"module\":\"Node16\",\"customConditions\":null}"
         }
@@ -84,6 +102,11 @@
     }
   },
   "namedInputs": {
+    "jestGlobals": [
+      "{workspaceRoot}/jest*.js",
+      "{workspaceRoot}/jest.setup.ts",
+      "{workspaceRoot}/tsconfig.base.json"
+    ],
     "default": [
       "{projectRoot}/**/*"
     ],

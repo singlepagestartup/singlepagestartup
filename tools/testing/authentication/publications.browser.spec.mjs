@@ -10,6 +10,7 @@ import { cleanPublication } from "./cleanup";
 import { register, session, visit } from "./session.mjs";
 import { browserVisitors } from "./visitors.mjs";
 import { steps } from "./steps.mjs";
+import { checkSubscription } from "./checkout.mjs";
 
 const visitors = browserVisitors();
 
@@ -27,15 +28,7 @@ test("subscription.cart · Читатель видит в корзине выб�
   await steps.addSubscription(page);
   const checkSelection = async () => {
     const cart = await steps.openCart(page);
-    expect(await steps.readSubscription(cart)).toEqual({
-      product: offer.product,
-      href: selected.href,
-      quantity: 1,
-      currency: selected.currency,
-      seller: offer.seller,
-      lineTotal: offer.price,
-      total: offer.price,
-    });
+    checkSubscription(await steps.readSubscription(cart), selected);
   };
   await checkSelection();
   await page.reload({ waitUntil: "domcontentloaded" });

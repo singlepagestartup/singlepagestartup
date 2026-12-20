@@ -2,6 +2,7 @@ import { expect } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { visit } from "./session.mjs";
 import { steps } from "./steps.mjs";
+import { checkOwnedOrder } from "./checkout.mjs";
 
 export async function addItem(page, rub = "178.27") {
   const offer = steps.offer();
@@ -94,7 +95,7 @@ export async function pay(page, id, email, selected) {
     entry.click(),
   ]);
   expect(response.status()).toBe(200);
-  expect((await response.json()).data.map((row) => row.id)).toEqual([order]);
+  checkOwnedOrder((await response.json()).data, order);
   await page.getByText(comment, { exact: true }).waitFor();
   const receiptUrl = await receipt(page, id, order);
   return { order, path, comment, ownerUrl: response.url(), receiptUrl };

@@ -139,6 +139,13 @@ complete the pre-release checks in the [deployer runbook](tools/deployer/README.
 Review the installed and target versions, resolve broken Nx targets, and verify
 the full API startup migration and seed on representative data.
 
+## Testing
+
+Use the [shared testing contract](.agents/contracts/engineering/testing.md)
+when designing, changing, running or reviewing tests. Start with an observable
+journey. Shared assertions stay with the scenario when Startup changes the UI.
+The Codex `tester` skill and Claude `/tester` command use this same contract.
+
 ## Code Review Rules
 
 For pull request and local diff reviews, read and apply

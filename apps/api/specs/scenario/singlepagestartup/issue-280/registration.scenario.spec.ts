@@ -5,29 +5,26 @@
  * Then: the API requires a code before it accepts a password.
  */
 import { randomUUID } from "node:crypto";
-import { createAppAssembly, ExceptionFilter } from "@sps/shared-backend-api";
-import { App } from "@sps/rbac/backend/app/api/src/lib/app";
-import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { prepareFormDataToSend } from "@sps/shared-utils";
 import {
-  getPostgresClient,
-  resetPostgresClient,
-} from "@sps/shared-backend-database-config";
-import { KV_PROVIDER, prepareFormDataToSend } from "@sps/shared-utils";
-import { Provider as KvProvider } from "@sps/providers-kv";
-import { registerLocalAccount } from "../../test-utils/registration";
+  registerLocalAccount,
+  useScenarioSubject,
+  type TScenarioSubjectService,
+} from "../../test-utils/registration";
 import { getApiUrl, getRequiredEnv } from "../issue-152/test-utils/env";
 
 const host = getApiUrl();
-const assembly = createAppAssembly();
-const subject = createService(assembly);
-new App(new ExceptionFilter(), assembly).configureRecordAccess();
-const { role, identity } = subject.module;
+let subject: TScenarioSubjectService;
+useScenarioSubject((service) => {
+  subject = service;
+});
 const by = (column: string, value: string) => ({
   params: { filters: { and: [{ column, method: "eq" as const, value }] } },
 });
 
 async function cleanup(id: string, login: string) {
+  const { role } = subject.module;
   const { permission, rolesToPermissions } = role.module;
   for (const slug of ["subject-" + id, "subject-" + id + "-profiles-owner"]) {
     for (const grant of await role.find(by("slug", slug))) {
@@ -50,17 +47,10 @@ async function cleanup(id: string, login: string) {
     await profile.delete({ id: row.id });
   }
   await subject.delete({ id });
-  for (const row of await identity.find(by("email", login))) {
-    await identity.delete({ id: row.id });
+  for (const row of await subject.module.identity.find(by("email", login))) {
+    await subject.module.identity.delete({ id: row.id });
   }
 }
-
-afterAll(async () => {
-  await getPostgresClient().end();
-  resetPostgresClient();
-  const kv = new KvProvider({ type: KV_PROVIDER }).client;
-  if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
-});
 
 beforeAll(() => {
   if (!["127.0.0.1", "localhost"].includes(new URL(host).hostname)) {
@@ -82,7 +72,9 @@ it("requires a verification code even with the operator key", async () => {
   );
 
   expect(response.status).toBe(400);
-  expect(await identity.emailIdentities({ email: login })).toHaveLength(0);
+  expect(
+    await subject.module.identity.emailIdentities({ email: login }),
+  ).toHaveLength(0);
 });
 
 it("refuses a legacy registration before promoting the verified visitor once", async () => {
@@ -116,7 +108,9 @@ it("refuses a legacy registration before promoting the verified visitor once", a
     });
     expect(invalid.status).toBe(400);
     expect(await me(jwt)).toMatchObject({ id, authenticated: false });
-    expect(await identity.find(by("email", data.login))).toHaveLength(0);
+    expect(
+      await subject.module.identity.find(by("email", data.login)),
+    ).toHaveLength(0);
     const result = await registerLocalAccount({
       host,
       data,
@@ -129,7 +123,9 @@ it("refuses a legacy registration before promoting the verified visitor once", a
         data,
       });
     expect(await me(returning.jwt)).toMatchObject({ id, authenticated: true });
-    const rows = await identity.emailIdentities({ email: data.login });
+    const rows = await subject.module.identity.emailIdentities({
+      email: data.login,
+    });
     expect(rows).toHaveLength(1);
     expect(rows[0].emailVerifiedAt).toBeInstanceOf(Date);
     expect(
@@ -185,9 +181,9 @@ it("recovers the same account on password sign-in when personal profile creation
       }),
     ).toMatchObject({ id: subjectId, authenticated: true });
     expect(await profiles()).toHaveLength(1);
-    expect(await identity.emailIdentities({ email: data.login })).toHaveLength(
-      1,
-    );
+    expect(
+      await subject.module.identity.emailIdentities({ email: data.login }),
+    ).toHaveLength(1);
   } finally {
     send.mockRestore();
     profile.mockRestore();

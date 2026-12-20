@@ -289,7 +289,25 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 - **Change** The integration test checks the retry with the same operation. The first attempt issues no invoice. The retry uses the original payment and reservation, issues one invoice and reduces available stock from 13 to 11. The two-server scenario covers a simultaneous attempt to create another cart.
 - **References** `apps/api/specs/integration/commerce-checkout.integration.spec.ts`, `apps/api/specs/scenario/singlepagestartup/issue-213/checkout.scenario.spec.ts`.
 
+### Incident 25 — An API scenario could provision an administrator
+
+- **Observed** After #549 the account setup command reconciles administrator privileges. Calling it while preparing an ordinary buyer would change the permissions under test.
+- **Change** The scenario runner now checks the existing login on its selected API. Missing settings stop the run before the first API call. A test account needs its own grants for chat actions.
+- **Evidence** A new buyer received HTTP 403 for chat creation. The #154 scenarios passed after the required permissions were scoped to that temporary buyer. Cleanup removed the grants and account.
+
+### Incident 26 — Two authorization suites loaded Agent through the middleware entry point
+
+- **Observed** Two RBAC suites composed API routes with global middleware. Importing the complete middleware package introduced a path to Agent and required the Bun adapter updated in #549.
+- **Change** The API owns [execution assignment access](../../../../apps/api/specs/singlepage/execution-transaction-access.spec.ts) and [publication access](../../../../apps/api/specs/integration/publication-access.integration.spec.ts). Both still exercise the real authorization middleware and isolate the WebSocket adapter in Jest.
+- **Evidence** The API unit suite includes the administrative read and write denials. All four publication access checks passed against the development database after the move.
+
+### Incident 27 — A project returns directly to checkout
+
+- **Observed** The second storefront directs a guest to sign-in and returns the buyer to a course checkout. There is no cart dialog at this point.
+- **Change** [Shared checkout checks](../../../../tools/testing/authentication/checkout.mjs) compare the selected title, currency and total before and after reload. The project supplies sign-in, navigation and reading steps.
+- **Evidence** The test passed twice for 990 RUB. A controlled expectation of 991 RUB failed on the total. Registration with an email code, wallet funding and receipt access have separate SPS coverage.
+
 ## Reusable Learnings
 
-- The Jest plugin in `nx.json:94-104` covers Knowledge only. Compare `nx show projects --withTarget=jest:test --json` with the npm project list and Jest discovery for each config.
-- `nx run-many --projects=<list>` silently skips projects that lack the target; count the projects in the "Running target ... for N projects" line.
+- Compare the paths selected by Nx with independent Jest discovery. A project count alone cannot show duplicate or misplaced files.
+- Keep the API's scenario and integration directories outside the unit lane. Register a project's Jest target beside its configuration. An absent target must be reported before the first test runs.

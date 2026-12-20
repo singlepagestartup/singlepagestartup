@@ -67,10 +67,13 @@ import { Table as SliderSlide } from "@sps/website-builder/relations/sliders-to-
 import { Table as WidgetSlider } from "@sps/website-builder/relations/widgets-to-sliders/backend/repository/database";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { bootstrap, createService } from "../../../../bootstrap";
+import {
+  bootstrap,
+  createService,
+} from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 
 // These HTTP routes do not need the Bun WebSocket adapter in Jest.
-jest.mock("hono/bun", () => ({}));
+jest.mock("@hono/bun", () => ({ upgradeWebSocket: jest.fn() }));
 
 afterAll(async () => {
   await getPostgresClient().end();
@@ -457,9 +460,9 @@ it("grants both audiences access to an article's body and files and revokes each
         expect(afterText.privateWidgets[0].description.en).toContain(
           "Protected text",
         );
-        expect((await publications.widget(edit, widget)).privateWidgets).toEqual(
-          afterText.privateWidgets,
-        );
+        expect(
+          (await publications.widget(edit, widget)).privateWidgets,
+        ).toEqual(afterText.privateWidgets);
         const placements = blog.articlesToWebsiteBuilderModuleWidgets;
         let [firstPlacement] = await placements.privatePlacements(first.id);
         await publications.widget({ ...author, articleId: peer.id }, widget);
@@ -527,9 +530,9 @@ it("grants both audiences access to an article's body and files and revokes each
         };
         const upload = await publications.file(edit, attachment);
         expect(upload.privateFiles).toHaveLength(1);
-        expect((await publications.file(edit, attachment)).privateFiles).toEqual(
-          upload.privateFiles,
-        );
+        expect(
+          (await publications.file(edit, attachment)).privateFiles,
+        ).toEqual(upload.privateFiles);
         const [{ id: fileId }, { id: secondFileId }] = (
           await publications.file(edit, {
             file: new File(["second file"], "second.txt"),
@@ -1449,10 +1452,18 @@ it("preserves shared material on author deletion and leaves surviving grants unt
       const materialPaths = [`${widgetRoute}/${widgetId}`, ...children];
       const ownerRole = await access.existingPersonalRoleId(author.subjectId);
       await expect(
-        authorize(subject, `${placementRoute}/${original.id}`, author.subjectId),
+        authorize(
+          subject,
+          `${placementRoute}/${original.id}`,
+          author.subjectId,
+        ),
       ).resolves.toEqual({ ok: true, public: false });
       await expect(
-        authorize(subject, `${placementRoute}/${original.id}`, reader.subjectId),
+        authorize(
+          subject,
+          `${placementRoute}/${original.id}`,
+          reader.subjectId,
+        ),
       ).rejects.toThrow("Permission error");
       const expectMaterialAccess = async (subjectId: string) => {
         for (const path of materialPaths) {
@@ -1463,10 +1474,14 @@ it("preserves shared material on author deletion and leaves surviving grants unt
             data: { id: path.slice(path.lastIndexOf("/") + 1) },
           });
           if (path === `${widgetRoute}/${widgetId}`) {
-            expect(body).toMatchObject({ data: { description: section.description } });
+            expect(body).toMatchObject({
+              data: { description: section.description },
+            });
           }
           if (path.startsWith(`${slideRoute}/`)) {
-            expect(body).toMatchObject({ data: { title: section.material.items[0].title } });
+            expect(body).toMatchObject({
+              data: { title: section.material.items[0].title },
+            });
           }
           expect((await get(path, reader.subjectId)).status).toBe(403);
         }
