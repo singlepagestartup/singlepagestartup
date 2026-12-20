@@ -1,3 +1,4 @@
+import { variant } from "./interface";
 import { Archive, ChevronRight } from "lucide-react";
 import { memo } from "react";
 import {
@@ -60,6 +61,10 @@ const TaskRow = memo(function TaskRow({
 }: TaskRowProps) {
   return (
     <tr
+      data-module="crm"
+      data-model="task"
+      data-id={task.id}
+      data-variant={variant}
       role="row"
       aria-busy={pending}
       className={`${storeList.row} ${taskColumns} relative isolate p-4 [&>td]:min-w-0`}

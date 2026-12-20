@@ -51,16 +51,19 @@ jest.mock(
             ? [
                 {
                   id: "link-3",
+                  variant: "default",
                   fileStorageModuleFileId: "file-3",
                   orderIndex: 2,
                 },
                 {
                   id: "link-1",
+                  variant: "default",
                   fileStorageModuleFileId: "file-1",
                   orderIndex: 0,
                 },
                 {
                   id: "link-2",
+                  variant: "default",
                   fileStorageModuleFileId: "file-2",
                   orderIndex: 1,
                 },
@@ -187,6 +190,21 @@ it("preserves attachment order and offers legacy SVG for download", () => {
     />,
   );
   const gallery = screen.getByRole("list", { name: "Message attachments" });
+  expect(
+    gallery
+      .closest(
+        '[data-module="social"][data-model="message"][data-variant="list-ai-chat"]',
+      )
+      ?.getAttribute("data-id"),
+  ).toBe("user-message");
+  expect(
+    Array.from(
+      gallery.querySelectorAll(
+        '[data-relation="messages-to-file-storage-module-files"]',
+      ),
+      (node) => node.getAttribute("data-id"),
+    ),
+  ).toEqual(["link-1", "link-2", "link-3"]);
   expect(
     within(gallery)
       .getAllByRole("button", { name: /^(Preview|Download) / })

@@ -9,15 +9,8 @@ import { Component as RbacExecution } from "@sps/rbac/models/execution/frontend/
 import type { IModel as Identity } from "@sps/rbac/models/identity/sdk/model";
 import { Component as RbacSubjectsToIdentities } from "@sps/rbac/relations/subjects-to-identities/frontend/component";
 import type { IAdminRelationEndpointProps } from "@sps/shared-frontend-components/singlepage/admin-v2/table/interface";
-import type { IAdminRelationBinding } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
+import type { IAdminModule } from "./interface";
 import { adminModules } from "./bindings";
-
-interface IAdminModule {
-  modelForms: Readonly<
-    Record<string, ComponentType<IAdminRelationEndpointProps> | undefined>
-  >;
-  relationBindings: Readonly<Record<string, IAdminRelationBinding | undefined>>;
-}
 
 const modules: Readonly<Record<string, IAdminModule | undefined>> =
   adminModules;

@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { memo, useCallback, useId, useState } from "react";
 import { publicationText } from "../dictionary";
+import { variant } from "./interface";
 import type { ISelectedFile } from "./Attachments";
 import { MaterialEditor } from "./MaterialEditor";
 
@@ -298,7 +299,18 @@ const SectionFields = memo(function SectionFields({
     );
   }
   return (
-    <fieldset aria-labelledby={titleId} className="grid min-w-0 gap-4">
+    <fieldset
+      data-module="blog"
+      data-relation={
+        widget.placementId
+          ? "articles-to-website-builder-module-widgets"
+          : undefined
+      }
+      data-id={widget.placementId}
+      data-variant={variant}
+      aria-labelledby={titleId}
+      className="grid min-w-0 gap-4"
+    >
       <legend id={titleId} className="sr-only">
         {label}
       </legend>

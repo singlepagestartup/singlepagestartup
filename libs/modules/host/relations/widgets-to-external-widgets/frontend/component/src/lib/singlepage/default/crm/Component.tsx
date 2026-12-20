@@ -23,11 +23,12 @@ export function Component(props: IExternalWidgetProps) {
       }}
     >
       {({ data }) => {
-        return data?.map((entity, index) => {
+        return data?.map((entity) => {
           return (
             <CrmModuleWidget
-              key={index}
+              key={entity.id}
               isServer={props.isServer}
+              dataSource="props"
               data={entity}
               language={props.language}
               variant={entity.variant as any}

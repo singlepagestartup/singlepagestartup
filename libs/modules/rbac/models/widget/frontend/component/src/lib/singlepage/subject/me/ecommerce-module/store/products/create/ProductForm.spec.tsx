@@ -154,6 +154,11 @@ it("submits the translations, currency prices, selected catalogue entries and ph
   const spine = new File(["spine"], "spine.png", { type: "image/png" });
   const input = screen.getByLabelText("Add photos");
   fireEvent.change(input, { target: { files: [photo, extra] } });
+  const draft = screen
+    .getByRole("button", { name: "Remove image · back.png" })
+    .closest("li");
+  expect(draft).not.toHaveAttribute("data-id");
+  expect(draft?.querySelector('[data-model="file"]')).toBeNull();
   fireEvent.drop(input.parentElement!, { dataTransfer: { files: [spine] } });
   fireEvent.click(
     screen.getByRole("button", { name: "Remove image · back.png" }),

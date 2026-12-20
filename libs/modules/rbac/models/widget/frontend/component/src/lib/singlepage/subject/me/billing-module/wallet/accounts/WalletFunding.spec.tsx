@@ -249,13 +249,21 @@ it.each([
       />,
     );
     const closed = screen.getByRole("button", { name: new RegExp(settled) });
+    expect(closed).toHaveAttribute("data-id", receipt.id);
+    expect(closed).toHaveAttribute("data-model", "transaction");
     expect(closed).toHaveTextContent("2 USD");
     expect(closed).not.toHaveTextContent("-2 USD");
     const open = screen.getByRole("button", { name: new RegExp(active) });
     expect(open).toHaveTextContent(`1${decimal}25 RUB`);
     expect(open).not.toHaveTextContent("9 USD");
     fireEvent.click(closed);
-    expect(screen.getByText(`${original} · 2 USD`)).toBeVisible();
+    const amount = screen.getByText(`${original} · 2 USD`);
+    expect(amount).toBeVisible();
+    expect(
+      amount.closest(
+        '[data-module="billing"][data-model="transaction"][data-variant="subject-me-wallet-accounts"]',
+      ),
+    ).toHaveAttribute("data-id", receipt.id);
     expect(screen.getByText(`${cost} · 0${decimal}03966738 USD`)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: new RegExp(released) }));
     expect(screen.queryByText(new RegExp(cost))).toBeNull();

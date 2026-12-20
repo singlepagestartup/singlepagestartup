@@ -37,6 +37,7 @@ export function Component(props: IClientComponentProps) {
       <p
         data-module="social"
         data-model="action"
+        data-id={props.data.id}
         data-variant="chat-action-row"
         className={cn(
           "px-3 py-1 text-xs text-muted-foreground",
@@ -59,7 +60,7 @@ export function Component(props: IClientComponentProps) {
     <Collapsible
       data-module="social"
       data-model="action"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant="chat-action-row"
       className={cn(
         "rounded-xl border border-dashed border-border bg-muted/50",

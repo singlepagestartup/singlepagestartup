@@ -11,7 +11,7 @@ export function Component(props: IComponentPropsExtended) {
     <ParentComponent
       {...props}
       module="notification"
-      name="notification"
+      name="topic"
       onDelete={() => {
         if (props.data?.id) {
           deleteEntity.mutate({ id: props.data.id });

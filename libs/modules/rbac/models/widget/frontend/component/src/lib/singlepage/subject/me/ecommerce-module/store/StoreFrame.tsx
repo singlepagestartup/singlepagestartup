@@ -1,6 +1,6 @@
 import { Component as EcommerceModuleStore } from "@sps/ecommerce/models/store/frontend/component";
 import type { IModel as IEcommerceModuleStore } from "@sps/ecommerce/models/store/sdk/model";
-import { Component as PresentationLink } from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component";
+import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component";
 import type { ReactNode } from "react";
 
 interface IStoreFrameProps {
@@ -31,7 +31,7 @@ export function StoreFrame({
       data-id={widgetId}
       className="w-full min-w-0"
     >
-      <PresentationLink
+      <WidgetsToWebsiteBuilderModuleWidgets
         language={language}
         isServer={isServer}
         variant="find"
@@ -45,7 +45,7 @@ export function StoreFrame({
       >
         {({ data }) =>
           data?.length === 1 ? (
-            <PresentationLink
+            <WidgetsToWebsiteBuilderModuleWidgets
               isServer={isServer}
               variant="default"
               dataSource="props"
@@ -73,7 +73,15 @@ export function StoreFrame({
               >
                 {({ data: stores }) =>
                   stores?.[0] ? (
-                    children(stores[0])
+                    <div
+                      className="contents"
+                      data-module="ecommerce"
+                      data-model="store"
+                      data-id={stores[0].id}
+                      data-variant={variant}
+                    >
+                      {children(stores[0])}
+                    </div>
                   ) : (
                     <p role="alert">
                       {ru ? "Магазин не найден." : "Store not found."}
@@ -81,7 +89,7 @@ export function StoreFrame({
                   )
                 }
               </EcommerceModuleStore>
-            </PresentationLink>
+            </WidgetsToWebsiteBuilderModuleWidgets>
           ) : (
             <p role="alert">
               {ru
@@ -90,7 +98,7 @@ export function StoreFrame({
             </p>
           )
         }
-      </PresentationLink>
+      </WidgetsToWebsiteBuilderModuleWidgets>
     </div>
   );
 }

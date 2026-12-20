@@ -1,3 +1,4 @@
+/** @jest-environment jsdom */
 import { renderToStaticMarkup } from "react-dom/server";
 import { Component } from "./Content";
 
@@ -61,7 +62,24 @@ const render = (isServer = true) =>
     <Component widgetId="rbac-widget" isServer={isServer} language="en" />,
   );
 it("reads the exact owning Ecommerce Widget and only its ordered membership, preserving Subject actions in the browser", () => {
-  expect(render()).toContain("product-b</span><span>product-a");
+  const root = document.createElement("div");
+  root.innerHTML = render();
+  const catalog = root.querySelector(
+    '[data-module="rbac"][data-relation="widgets-to-ecommerce-module-widgets"]',
+  );
+  expect(catalog?.getAttribute("data-id")).toBe("owner-link");
+  const placements = catalog!.querySelectorAll(
+    '[data-module="ecommerce"][data-relation="widgets-to-products"]',
+  );
+  expect(
+    Array.from(placements, (row) => [
+      row.getAttribute("data-id"),
+      row.textContent,
+    ]),
+  ).toEqual([
+    ["membership-b", "product-b"],
+    ["membership-a", "product-a"],
+  ]);
   expect(mockOwnerRead).toHaveBeenCalledWith(
     expect.objectContaining({
       isServer: true,

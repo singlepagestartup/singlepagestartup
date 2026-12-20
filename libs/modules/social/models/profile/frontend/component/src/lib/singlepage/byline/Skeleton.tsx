@@ -4,8 +4,6 @@ export function Skeleton(props: IBylineSkeletonProps) {
   return (
     <div
       aria-hidden="true"
-      data-module="social"
-      data-model="profile"
       data-variant="byline-loading"
       className={cn(
         "flex min-w-0 animate-pulse items-center gap-2 motion-reduce:animate-none",

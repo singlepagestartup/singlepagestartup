@@ -43,7 +43,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="ecommerce"
       data-model="attribute"
-      data-id={props.data?.id || ""}
+      data-id={props.data?.id}
       data-variant={props.variant}
       className={cn(
         "flex min-w-0 flex-wrap items-baseline gap-1 break-words",

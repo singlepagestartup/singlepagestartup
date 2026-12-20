@@ -7,7 +7,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="rbac"
       data-model="subject"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("w-full flex flex-col", props.className)}
     >
@@ -30,11 +30,11 @@ export function Component(props: IComponentPropsExtended) {
         }}
       >
         {({ data }) => {
-          return data?.map((subjectToSocialModuleProfile, index) => {
+          return data?.map((subjectToSocialModuleProfile) => {
             return (
               <SocialModuleProfile
                 language={props.language}
-                key={index}
+                key={subjectToSocialModuleProfile.id}
                 isServer={props.isServer}
                 variant="find"
                 apiProps={{
@@ -53,19 +53,25 @@ export function Component(props: IComponentPropsExtended) {
                 }}
               >
                 {({ data: socialModuleProfiles }) => {
-                  return socialModuleProfiles?.map(
-                    (socialModuleProfile, index) => {
-                      return (
+                  return socialModuleProfiles?.map((socialModuleProfile) => {
+                    return (
+                      <div
+                        key={socialModuleProfile.id}
+                        data-module="rbac"
+                        data-relation="subjects-to-social-module-profiles"
+                        data-id={subjectToSocialModuleProfile.id}
+                        data-variant={subjectToSocialModuleProfile.variant}
+                        className="contents"
+                      >
                         <SocialModuleProfile
-                          key={index}
                           isServer={props.isServer}
                           variant="overview-default"
                           data={socialModuleProfile}
                           language={props.language}
                         />
-                      );
-                    },
-                  );
+                      </div>
+                    );
+                  });
                 }}
               </SocialModuleProfile>
             );

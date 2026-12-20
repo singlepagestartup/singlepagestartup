@@ -1181,6 +1181,7 @@ function ChatOverview(props: IComponentPropsExtended) {
     <div
       data-module="rbac"
       data-model="subject"
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("w-full min-w-0", props.className)}
     >

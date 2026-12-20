@@ -11,7 +11,7 @@ export function Component(props: IComponentPropsExtended) {
   return (
     <ParentComponent
       {...props}
-      module="startup"
+      module="blog"
       name="widget"
       onDelete={() => {
         if (props.data?.id) {

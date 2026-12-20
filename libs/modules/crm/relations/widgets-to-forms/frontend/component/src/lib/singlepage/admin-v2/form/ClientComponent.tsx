@@ -5,7 +5,7 @@ import {
   variants,
   insertSchema,
 } from "@sps/crm/relations/widgets-to-forms/sdk/model";
-import { api } from "@sps/crm/relations/widgets-to-forms/sdk/client";
+import { api as widgetsToFormsApi } from "@sps/crm/relations/widgets-to-forms/sdk/client";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
@@ -16,8 +16,8 @@ import { Component as Form } from "@sps/crm/models/form/frontend/component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = api.update();
-  const createEntity = api.create();
+  const updateEntity = widgetsToFormsApi.update();
+  const createEntity = widgetsToFormsApi.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,

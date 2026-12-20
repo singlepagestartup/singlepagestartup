@@ -20,8 +20,6 @@ export function Component(props: IComponentPropsExtended) {
   return (
     <Button
       ui="shadcn"
-      data-module="rbac"
-      data-model="subject"
       data-variant={props.variant}
       onClick={() => {
         logout.mutate({});

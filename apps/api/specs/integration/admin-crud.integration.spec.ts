@@ -17,6 +17,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { signJwt } from "@sps/backend-utils";
 import { API_SERVICE_URL, FILE_STORAGE_FOLDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
 import { defaultAppAssembly } from "@sps/shared-backend-api";
+import { getPostgresClient } from "@sps/shared-backend-database-config";
 import { createService as createSubject } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { createService as createTask } from "@sps/crm/models/task/backend/app/api/src/lib/bootstrap";
 import { api as walletLinks } from "@sps/billing/relations/transactions-to-wallets/sdk/server";
@@ -177,14 +178,24 @@ try {
 
   const storage = subject.modules.fileStorage.file;
   defer(async () => {
-    const messages = subject.modules.broadcast.message;
-    const fixtureMessages = await messages.find({params:{filters:{and:[{column:"payload", method:"like", value:FILE_STORAGE_FOLDER}]}}});
-    for (const message of fixtureMessages) {
-      const payload = JSON.parse(message.payload);
-      if (payload.storage === JSON.stringify(["local", FILE_STORAGE_FOLDER, null])) {
-        await messages.delete({id:message.id});
+    const pg = getPostgresClient();
+    await pg.begin(async (tx) => {
+      const fixtureMessages = await tx.unsafe(
+        "SELECT DISTINCT m.id, m.payload FROM sps_bt_message m " +
+        "JOIN sps_bt_cs_to_ms_34z l ON l.me_id=m.id JOIN sps_bt_channel c ON c.id=l.cl_id " +
+        "WHERE m.expires_at IS NULL AND c.slug IN ('file-storage-object-cleanup','file-storage-keyed-uploads') AND m.payload LIKE $1",
+        ["%"+FILE_STORAGE_FOLDER+"%"],
+      );
+      const ids = fixtureMessages.filter((message) => {
+        const payload = JSON.parse(message.payload);
+        return payload.storage === JSON.stringify(["local", FILE_STORAGE_FOLDER, null]);
+      }).map(({id}) => id);
+      if (ids.length) {
+        await tx.unsafe("DELETE FROM sps_bt_message WHERE id=ANY($1::uuid[])",[ids]);
+        const [remaining] = await tx.unsafe("SELECT COUNT(*)::int AS count FROM sps_bt_message WHERE id=ANY($1::uuid[])",[ids]);
+        assert.equal(remaining.count,0,"Fixture upload messages remain");
       }
-    }
+    });
   });
   const upload = (text) => new File([text], "fixture.txt", {type:"text/plain"});
   const rememberFile = (file) => defer(async () => {

@@ -109,6 +109,7 @@ export function Images({
             <PhotoTile
               key={image.id}
               id={image.id}
+              fileId={image.fileId}
               language={language}
               src={image.src}
               mimeType={image.mimeType}

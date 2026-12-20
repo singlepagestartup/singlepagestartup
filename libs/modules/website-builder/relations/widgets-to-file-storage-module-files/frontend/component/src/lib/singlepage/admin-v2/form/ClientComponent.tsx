@@ -5,7 +5,7 @@ import {
   variants,
   insertSchema,
 } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/sdk/model";
-import { api } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/sdk/client";
+import { api as widgetsToFileStorageModuleFilesApi } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/sdk/client";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
@@ -16,8 +16,8 @@ import { Component as FileStorageModuleFile } from "@sps/file-storage/models/fil
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = api.update();
-  const createEntity = api.create();
+  const updateEntity = widgetsToFileStorageModuleFilesApi.update();
+  const createEntity = widgetsToFileStorageModuleFilesApi.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -57,6 +57,7 @@ export function Component(props: IComponentPropsExtended) {
       variant={props.variant}
       name="widgets-to-file-storage-module-files"
       type="relation"
+      status={status}
     >
       <div className="flex flex-col gap-6">
         <FormField

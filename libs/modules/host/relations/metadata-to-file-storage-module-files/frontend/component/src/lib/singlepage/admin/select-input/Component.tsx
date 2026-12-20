@@ -7,6 +7,7 @@ export function Component(props: IComponentPropsExtended) {
       {...props}
       module="host"
       name="metadata-to-file-storage-module-files"
+      type="relation"
       label="metadata-to-file-storage-module-files"
       data={props.data}
       form={props.form}

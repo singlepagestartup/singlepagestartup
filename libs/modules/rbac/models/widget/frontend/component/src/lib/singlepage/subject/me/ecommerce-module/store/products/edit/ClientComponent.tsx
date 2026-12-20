@@ -1,6 +1,7 @@
 "use client";
 
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { variant as widgetVariant } from "./interface";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IStoreProductDetail,
   IStoreProductOffer,
@@ -231,7 +232,9 @@ function ProductTariff(
     onPaymentDirtyChange: (dirty: boolean) => void;
   },
 ) {
-  const catalog = api.ecommerceModuleCatalogContext({ id: props.subjectId });
+  const catalog = subjectApi.ecommerceModuleCatalogContext({
+    id: props.subjectId,
+  });
   const context = hasStatus(catalog.error, 401, 403) ? undefined : catalog.data;
   const ru = props.language === "ru";
   const offer = context?.offers.find(
@@ -242,7 +245,13 @@ function ProductTariff(
   );
   const canEditWorkPayment = offer && !offer.settings.walletDeposit;
   return (
-    <div className={`${settingsFormStyles.panel} grid gap-5`}>
+    <div
+      data-module="ecommerce"
+      data-relation={props.offerId ? "stores-to-products" : undefined}
+      data-id={props.offerId}
+      data-variant={widgetVariant}
+      className={`${settingsFormStyles.panel} grid gap-5`}
+    >
       {props.priceFormula &&
         (!canEditWorkPayment ||
           (!props.metered && !offer.settings.workPaymentMode)) && (
@@ -315,7 +324,7 @@ function ProductEditForm({
   reload,
 }: IProductEditFormProps) {
   const ru = language === "ru";
-  const update = api.storeProducts.useUpdate();
+  const update = subjectApi.storeProducts.useUpdate();
   const [tab, setTab] = useState("details");
   const [tariffVisited, setTariffVisited] = useState(false);
   const [formulaDirty, setFormulaDirty] = useState(false);
@@ -592,7 +601,13 @@ function ProductEditForm({
   }
 
   return (
-    <div className="grid w-full min-w-0 gap-4">
+    <div
+      data-module="ecommerce"
+      data-model="product"
+      data-id={product.id}
+      data-variant={widgetVariant}
+      className="grid w-full min-w-0 gap-4"
+    >
       <Tabs value={tab} onValueChange={selectTab} className="min-w-0">
         <header
           className={`${settingsFormStyles.panel} grid justify-items-start gap-3`}
@@ -710,6 +725,10 @@ function ProductEditForm({
               )}
               {offer && (
                 <section
+                  data-module="ecommerce"
+                  data-relation="stores-to-products"
+                  data-id={offer.id}
+                  data-variant={widgetVariant}
                   className={`${settingsFormStyles.panel} grid gap-5`}
                   aria-labelledby="edit-offer-title"
                 >
@@ -953,7 +972,11 @@ function ProductEdit({
   language: string;
   canManageBank?: boolean;
 }) {
-  const reading = api.storeProducts.useDetail(subjectId, storeId, productId);
+  const reading = subjectApi.storeProducts.useDetail(
+    subjectId,
+    storeId,
+    productId,
+  );
   if (!reading.data || hasStatus(reading.error, 401, 403, 404)) {
     return (
       <ProductStatus

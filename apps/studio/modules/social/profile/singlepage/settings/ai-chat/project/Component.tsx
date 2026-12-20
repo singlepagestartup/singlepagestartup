@@ -14,6 +14,7 @@ export function Component({
       className="flex min-h-0 min-w-0 flex-1 flex-col"
       data-module="social"
       data-model="profile"
+      data-id={profileId}
       data-variant={variant}
       data-profile-id={profileId}
     >

@@ -47,10 +47,20 @@ export function Component(props: IComponentPropsExtended) {
   }
 
   return (
-    <div className="grid gap-4">
+    <div
+      data-module="rbac"
+      data-model="subject"
+      data-id={props.data.id}
+      data-variant={props.variant}
+      className="grid gap-4"
+    >
       {(methods.data ?? []).map((identity) => (
         <div
           key={identity.id}
+          data-module="rbac"
+          data-model="identity"
+          data-id={identity.id}
+          data-variant={props.variant}
           className="grid min-w-0 items-center gap-3 md:grid-cols-[auto_1fr_auto]"
         >
           <Badge className="w-fit" variant="outline">

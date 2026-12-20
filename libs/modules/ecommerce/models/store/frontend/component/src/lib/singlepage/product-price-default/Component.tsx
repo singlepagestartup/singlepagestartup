@@ -32,7 +32,8 @@ export function Component(props: IComponentPropsExtended) {
   return (
     <div
       data-module="ecommerce"
-      data-model="store"
+      data-relation={props.selectedOffer ? "stores-to-products" : undefined}
+      data-id={props.selectedOffer?.id}
       data-variant={props.variant}
       data-offer-id={props.selectedOffer?.id}
       data-store-id={props.selectedOffer?.storeId}
@@ -67,7 +68,15 @@ export function Component(props: IComponentPropsExtended) {
       )}
       {props.quote && !meter && props.fixedPriceNoteSlot}
       {props.readOnly && props.storeTitle ? (
-        <p className="text-xs text-muted-foreground">{props.storeTitle}</p>
+        <p
+          data-module="ecommerce"
+          data-model="store"
+          data-id={props.selectedOffer?.storeId}
+          data-variant={props.variant}
+          className="text-xs text-muted-foreground"
+        >
+          {props.storeTitle}
+        </p>
       ) : null}
     </div>
   );

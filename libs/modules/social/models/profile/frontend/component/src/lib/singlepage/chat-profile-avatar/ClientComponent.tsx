@@ -62,6 +62,10 @@ function FileAvatar(props: {
   if (!props.file || !isImageFile(props.file)) return props.fallback;
   return (
     <div
+      data-module="file-storage"
+      data-model="file"
+      data-id={props.file.id}
+      data-variant="chat-profile-avatar"
       className={cn(
         "relative h-8 w-8 shrink-0 overflow-hidden rounded-full bg-muted",
         props.className,
@@ -83,12 +87,24 @@ export function Component(props: IComponentPropsExtended) {
   const fallback = props.fallback ?? (
     <FallbackAvatar className={props.className} displayName={displayName} />
   );
-  return (
+  const avatar = (
     <FileAvatar
       file={props.file}
       displayName={displayName}
       className={props.className}
       fallback={fallback}
     />
+  );
+  if (!props.data.id || props.data.id === "unknown") return avatar;
+  return (
+    <div
+      data-module="social"
+      data-model="profile"
+      data-id={props.data.id}
+      data-variant={props.variant}
+      className="contents"
+    >
+      {avatar}
+    </div>
   );
 }

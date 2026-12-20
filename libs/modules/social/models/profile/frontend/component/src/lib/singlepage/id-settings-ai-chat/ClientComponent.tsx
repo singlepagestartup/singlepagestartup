@@ -57,6 +57,10 @@ export const Component = memo(function Component(
   }
   return (
     <form
+      data-module="social"
+      data-model="profile"
+      data-id={profile.id}
+      data-variant={props.variant}
       onChangeCapture={() => {
         setError("");
       }}

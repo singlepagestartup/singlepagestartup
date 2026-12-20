@@ -17,8 +17,8 @@ export function Component(props: IComponentPropsExtended) {
     <Button
       data-module="website-builder"
       data-model="button"
-      data-id={props.data?.id || ""}
-      data-variant={props.data.variant}
+      data-id={props.data.id}
+      data-variant={props.variant}
       className={cn(
         "min-h-10 w-fit rounded-xl px-4 text-sm font-medium",
         props.data.className,

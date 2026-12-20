@@ -43,6 +43,7 @@ it("uses a supplied scoped File result without a public lookup", () => {
     <Component {...props} file={null} fallback={<span>No avatar</span>} />,
   );
   expect(html).toContain("No avatar");
+  expect(html).toContain('data-id="profile"');
   expect(mockClientRead).not.toHaveBeenCalled();
   expect(mockServerRead).not.toHaveBeenCalled();
 });
@@ -50,7 +51,10 @@ it("uses a supplied scoped File result without a public lookup", () => {
 it.each(["", "unknown"])(
   "skips the author lookup for placeholder ID '%s'",
   (id) => {
-    renderToStaticMarkup(<Component {...props} data={{ ...props.data, id }} />);
+    const html = renderToStaticMarkup(
+      <Component {...props} data={{ ...props.data, id }} />,
+    );
+    expect(html).not.toContain("data-model=");
     expect(mockClientRead).not.toHaveBeenCalled();
     expect(mockServerRead).not.toHaveBeenCalled();
   },

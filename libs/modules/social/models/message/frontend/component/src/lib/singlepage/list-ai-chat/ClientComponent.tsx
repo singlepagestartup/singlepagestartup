@@ -66,7 +66,10 @@ const Row = memo(function Row({
   }, [assistantProfileId, onProfileOpen]);
   return (
     <article
+      data-module="social"
+      data-model="message"
       data-id={message.id}
+      data-variant="list-ai-chat"
       className={`mb-3 flex w-fit max-w-[95%] gap-3 rounded-2xl p-5 ${own ? "ml-auto rounded-br-sm bg-muted/50" : "mr-auto rounded-bl-sm bg-card"}`}
     >
       <span
@@ -151,7 +154,14 @@ const Row = memo(function Row({
                     {[...data]
                       .sort((a, b) => (a.orderIndex || 0) - (b.orderIndex || 0))
                       .map((link) => (
-                        <li key={link.id} className="w-36 shrink-0 sm:w-40">
+                        <li
+                          key={link.id}
+                          data-module="social"
+                          data-relation="messages-to-file-storage-module-files"
+                          data-id={link.id}
+                          data-variant={link.variant}
+                          className="w-36 shrink-0 sm:w-40"
+                        >
                           <Files
                             language={language}
                             isServer={false}
@@ -214,13 +224,7 @@ export function Component(props: IComponentPropsExtended) {
     count: ordered.length,
   });
   return (
-    <div
-      ref={list}
-      data-module="social"
-      data-model="message"
-      data-variant="list-ai-chat"
-      aria-live="polite"
-    >
+    <div ref={list} aria-live="polite">
       {hasNew && (
         <button
           type="button"

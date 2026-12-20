@@ -50,7 +50,7 @@ export function Component(props: IClientComponentProps) {
         type="button"
         data-module="social"
         data-model="skill"
-        data-id={props.data?.id || ""}
+        data-id={props.data.id}
         data-variant="chat-mention-option"
         className={cn(
           "flex w-full min-w-0 flex-1 items-start gap-3 text-left",
@@ -69,7 +69,7 @@ export function Component(props: IClientComponentProps) {
     <span
       data-module="social"
       data-model="skill"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant="chat-mention-option"
       className={cn("flex min-w-0 flex-1 items-start gap-3", props.className)}
     >

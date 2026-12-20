@@ -9,6 +9,7 @@ export function Component(props: IComponentPropsExtended) {
       {...props}
       module="knowledge"
       name="sources-to-chunks"
+      type="relation"
       variant={props.variant}
       adminForm={(adminFormProps) => {
         return (

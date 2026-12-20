@@ -23,6 +23,8 @@ import {
 } from "../../../../../subject-me-crm-module-store-workspace/Fields";
 import { hasStatus } from "../../../../../subject-me-crm-module-store-workspace/view-model";
 import { FunnelError } from "../StoreScope";
+import { variant as createVariant } from "../create/interface";
+import { variant as editVariant } from "../edit/interface";
 import { StageEditor, type IStageEdit } from "./StageEditor";
 import { RemoveStageDialog } from "./RemoveStageDialog";
 import { StageList } from "./StageList";
@@ -483,6 +485,10 @@ export function Editor({
 
   return (
     <section
+      data-module="crm"
+      data-model={funnel ? "funnel" : undefined}
+      data-id={funnel?.id}
+      data-variant={initial ? editVariant : createVariant}
       lang="ru"
       className="grid min-w-0 gap-4"
       aria-labelledby="crm-editor-title"

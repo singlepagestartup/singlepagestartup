@@ -2,11 +2,19 @@ import { Component as ClientComponent } from "./ClientComponent";
 import type { IComponentPropsExtended } from "./interface";
 export function Component(props: IComponentPropsExtended) {
   return (
-    <ClientComponent
-      isServer={false}
-      variant={props.variant}
-      data={props.data}
-      language={props.language}
-    />
+    <div
+      data-module="rbac"
+      data-model="widget"
+      data-id={props.data.id}
+      data-variant={props.variant}
+      className="contents"
+    >
+      <ClientComponent
+        isServer={false}
+        variant={props.variant}
+        data={props.data}
+        language={props.language}
+      />
+    </div>
   );
 }

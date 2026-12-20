@@ -10,7 +10,7 @@ export function Component(props: IComponentPropsExtended) {
   return (
     <ParentComponent
       {...props}
-      module="metric"
+      module="analytic"
       name="metric"
       onDelete={() => {
         if (props.data?.id) {

@@ -7,7 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { IStoreProduct } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as IWidget } from "@sps/rbac/models/widget/sdk/model";
 import type { ReactNode } from "react";
@@ -188,7 +188,9 @@ jest.mock(
       apiProps: object;
     }) => {
       mockFindOffers(props.apiProps);
-      return props.children({ data: [{ productId: "product-1" }] });
+      return props.children({
+        data: [{ id: "offer-public", productId: "product-1" }],
+      });
     },
   }),
 );
@@ -248,10 +250,10 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   },
 }));
 
-const workspace = jest.mocked(api.crmWorkspace);
-const catalog = jest.mocked(api.storeProducts);
+const workspace = jest.mocked(subjectApi.crmWorkspace);
+const catalog = jest.mocked(subjectApi.storeProducts);
 const saveStore = jest.fn();
-const providerConnections = jest.mocked(api.providerConnections);
+const providerConnections = jest.mocked(subjectApi.providerConnections);
 const path = "/ru/ecommerce/stores/shop";
 const props = {
   ecommerceModuleStoreSlug: "shop",
@@ -343,9 +345,9 @@ beforeEach(() => {
     data: { productCount: 2, orderCount: 0, taskCount: 37 },
   } as ReturnType<typeof workspace.useOverview>);
   saveStore.mockReset().mockResolvedValue({ id: "store-1", slug: "shop" });
-  jest.mocked(api.ecommerceModuleCatalogMutation).mockReturnValue({
+  jest.mocked(subjectApi.ecommerceModuleCatalogMutation).mockReturnValue({
     mutateAsync: saveStore,
-  } as unknown as ReturnType<typeof api.ecommerceModuleCatalogMutation>);
+  } as unknown as ReturnType<typeof subjectApi.ecommerceModuleCatalogMutation>);
   catalog.useList.mockReturnValue({
     data: { items: [managedProduct], total: 1 },
   } as unknown as ReturnType<typeof catalog.useList>);
@@ -375,8 +377,10 @@ beforeEach(() => {
     mutateAsync: jest.fn(),
   } as unknown as ReturnType<typeof workspace.useCommand>);
   jest
-    .mocked(api.ecommerceModuleOfferCreate)
-    .mockReturnValue({} as ReturnType<typeof api.ecommerceModuleOfferCreate>);
+    .mocked(subjectApi.ecommerceModuleOfferCreate)
+    .mockReturnValue(
+      {} as ReturnType<typeof subjectApi.ecommerceModuleOfferCreate>,
+    );
   providerConnections.mockReturnValue({
     data: {
       connections: [],
@@ -385,7 +389,7 @@ beforeEach(() => {
       operations: [],
       nextCursor: null,
     },
-  } as unknown as ReturnType<typeof api.providerConnections>);
+  } as unknown as ReturnType<typeof subjectApi.providerConnections>);
   window.history.replaceState({}, "", path);
 });
 
@@ -453,7 +457,7 @@ it("renders the store overview with linked totals and its own navigation", () =>
   expect(screen.queryByRole("form", { name: "Настройки магазина" })).toBeNull();
   expect(catalog.useList).not.toHaveBeenCalled();
   expect(workspace.useOptions).not.toHaveBeenCalled();
-  expect(api.ecommerceModuleOfferCreate).not.toHaveBeenCalled();
+  expect(subjectApi.ecommerceModuleOfferCreate).not.toHaveBeenCalled();
   expect(providerConnections).not.toHaveBeenCalled();
 });
 
@@ -1121,7 +1125,7 @@ it.each([true, false])(
     expect(
       screen.queryByRole("form", { name: "Настройки магазина" }),
     ).toBeNull();
-    expect(api.ecommerceModuleCatalogMutation).not.toHaveBeenCalled();
+    expect(subjectApi.ecommerceModuleCatalogMutation).not.toHaveBeenCalled();
   },
 );
 
@@ -1150,7 +1154,14 @@ it("shows the public catalog anonymously and product creation to the store manag
   const { unmount } = render(<Products variant={productsVariant} {...props} />);
 
   expect(workspace.useStores).not.toHaveBeenCalled();
-  expect(screen.getByText("Каталог товара")).toBeInTheDocument();
+  const offer = screen
+    .getByText("Каталог товара")
+    .closest('[data-relation="stores-to-products"]');
+  expect(offer).toHaveAttribute("data-id", "offer-public");
+  expect(offer?.closest('[data-model="store"]')).toHaveAttribute(
+    "data-id",
+    "store-1",
+  );
   expect(screen.getByRole("link", { name: "Товары" })).toHaveAttribute(
     "aria-current",
     "page",
@@ -1225,6 +1236,13 @@ it("localizes a product kind and shows each distinct offer price with its curren
   } as unknown as ReturnType<typeof catalog.useList>);
   render(<Products variant={productsVariant} {...props} language="en" />);
   const row = screen.getByRole("link", { name: "Обложка" });
+  expect(
+    row.closest(
+      '[data-module="ecommerce"][data-model="product"][data-variant="' +
+        productsVariant +
+        '"]',
+    ),
+  ).toHaveAttribute("data-id", "product-1");
   expect(within(row).getByText("Service")).toBeVisible();
   expect(within(row).getByText("Standard")).toBeVisible();
   expect(within(row).getAllByText("500 ₽")).toHaveLength(1);
@@ -1336,7 +1354,7 @@ it("shows the key for the selected AI employee only to its authorized operator",
   );
   const { rerender } = render(page);
   expect(screen.getByText("Ключ не задан.")).toBeVisible();
-  expect(api.useSubjectProviderConnection).toHaveBeenLastCalledWith({
+  expect(subjectApi.useSubjectProviderConnection).toHaveBeenLastCalledWith({
     id: "owner",
     storeId: "store-1",
     subjectId: "agent-2",
@@ -1639,6 +1657,15 @@ it("opens the management product, its editor, linked funnel and its order", () =
   );
   expect(screen.getByRole("heading", { name: "Обложка" })).toBeInTheDocument();
   expect(screen.getByText("Твёрдая обложка").tagName).toBe("STRONG");
+  const offer = screen
+    .getByText("COVER-01")
+    .closest('[data-relation="stores-to-products"]');
+  expect(offer).toHaveAttribute("data-id", "offer-1");
+  expect(offer).toHaveAttribute("data-variant", productDetailVariant);
+  expect(offer?.closest('[data-model="product"]')).toHaveAttribute(
+    "data-id",
+    "product-1",
+  );
   expect(screen.getByRole("link", { name: /Редактировать/ })).toHaveAttribute(
     "href",
     `${path}/products/product-1/edit`,

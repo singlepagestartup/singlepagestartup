@@ -71,7 +71,7 @@ export function Component(props: IClientComponentProps) {
     <form
       data-module="knowledge"
       data-model="source"
-      data-id={props.data?.id || ""}
+      data-id={props.data?.id}
       data-variant="chat-sidebar-detail"
       className={cn("min-w-0", props.className)}
       onSubmit={(event) => {

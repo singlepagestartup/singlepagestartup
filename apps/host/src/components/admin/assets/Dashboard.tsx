@@ -3,7 +3,19 @@
 import { lazy, Suspense, useCallback, useState } from "react";
 import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 import type { IComponentPropsExtended } from "../interface";
-import { Button as ShadcnButton } from "@sps/shared-ui-shadcn";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@sps/shared-ui-shadcn";
+import { ChevronUp, Pencil } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { AdminToolbar } from "./AdminToolbar";
+
+const VisualEditor = lazy(() =>
+  import("./VisualEditor").then(({ Component }) => ({ default: Component })),
+);
 
 const Agent = lazy(() =>
   import("@sps/agent/frontend/component").then(({ AdminComponent }) => ({
@@ -92,7 +104,15 @@ const Social = lazy(() =>
 );
 
 export function Component(props: IComponentPropsExtended) {
-  const [isOpen, setIsOpen] = useState<boolean>(false);
+  const pathname = usePathname();
+  return <Dashboard key={pathname} {...props} />;
+}
+
+function Dashboard(props: IComponentPropsExtended) {
+  const [mode, setMode] = useState<"view" | "edit" | "legacy">("view");
+  const isOpen = mode === "legacy";
+  const editing = mode === "edit";
+  const exit = useCallback(() => setMode("view"), []);
   const [widget, setWidget] = useState<string>("host");
 
   const adminHref = `/${props.language}${ADMIN_BASE_PATH}`;
@@ -110,23 +130,58 @@ export function Component(props: IComponentPropsExtended) {
     [adminHref],
   );
 
-  const storeWalletAssignmentsHref = useCallback(
-    (slug: string) =>
-      `/${props.language}/ecommerce/stores/${encodeURIComponent(slug)}/settings`,
-    [props.language],
-  );
-
   return (
     <>
-      <ShadcnButton
-        variant="primary"
-        className="w-fit fixed bottom-3 right-3 z-20"
-        onClick={() => {
-          setIsOpen(!isOpen);
-        }}
-      >
-        Admin
-      </ShadcnButton>
+      <AdminToolbar language={props.language}>
+        <button
+          type="button"
+          className="flex items-center gap-1.5 rounded-full px-3 py-2 hover:bg-muted aria-pressed:bg-editor-outline aria-pressed:text-editor-edge"
+          aria-pressed={editing}
+          onClick={() => setMode(editing ? "view" : "edit")}
+        >
+          <Pencil className="size-4" />{" "}
+          {props.language === "ru" ? "Edit" : "Edit mode"}
+        </button>
+        <span className="h-5 w-px bg-border" />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="flex items-center gap-1 rounded-full px-3 py-2 hover:bg-muted"
+            >
+              Admin <ChevronUp className="size-4" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" side="top" sideOffset={10}>
+            <DropdownMenuItem
+              onSelect={() => setMode(isOpen ? "view" : "legacy")}
+            >
+              {isOpen
+                ? props.language === "ru"
+                  ? "Закрыть Admin V1"
+                  : "Close Admin V1"
+                : "Admin V1"}
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <a href={adminHref}>Admin V2</a>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </AdminToolbar>
+      {editing && (
+        <Suspense
+          fallback={
+            <span
+              role="status"
+              className="fixed bottom-16 inset-x-0 text-center pointer-events-none"
+            >
+              Loading editor…
+            </span>
+          }
+        >
+          <VisualEditor language={props.language} onExit={exit} />
+        </Suspense>
+      )}
       {isOpen ? (
         <section data-variant="admin" className="w-full py-2 lg:py-10 bg-input">
           <div className="w-full mx-auto max-w-7xl px-2">

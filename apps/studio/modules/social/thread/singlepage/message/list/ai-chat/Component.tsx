@@ -17,6 +17,7 @@ export function Component({
       className="min-w-0"
       data-module="social"
       data-model="thread"
+      data-id={thread.id}
       data-variant={variant}
     >
       <Message

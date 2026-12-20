@@ -47,6 +47,22 @@ are retained for rollback. Website Builder copies preserve localized title,
 subtitle, description, anchor and className. Repeat application is safe; the
 command refuses stale records and writes Host bindings last.
 
+## Choosing an external widget in Admin V2
+
+The module list includes only targets that Host can render and that provide an
+`admin-v2-select-input` selector. The form uses the target module’s public
+Widget component, so Startup overrides apply. Changing the module clears
+`externalWidgetId`. Select a widget in the new module before saving.
+
+Admin V2 prevents creating a link from an unsupported module’s Relations tab.
+For existing links to that module, the form shows its name and a read-only
+widget ID. Editing the placement order or styling preserves the link. To
+replace it, choose a supported module and then a widget.
+
+The API stores `externalModule` and `externalWidgetId` as text without
+checking that the widget belongs to the module. SDK callers must supply a
+matching pair. Deleting a target can leave a dangling link.
+
 ## Fields
 
 - `id`: unique identifier (UUID).
@@ -55,9 +71,9 @@ command refuses stale records and writes Host bindings last.
 - `variant`: display variant/style.
 - `orderIndex`: ordering index for the relation.
 - `className`: custom CSS classes.
-- `widgetId`: related reference.
-- `externalModule`: related reference.
-- `externalWidgetId`: related reference.
+- `widgetId`: ID of the Host container.
+- `externalModule`: module that owns the target Widget.
+- `externalWidgetId`: ID of the target Widget in that module.
 
 ## Variants
 
@@ -70,4 +86,5 @@ command refuses stale records and writes Host bindings last.
 - `admin-select-input`: admin UI select input for linking relations.
 - `admin-table-row`: admin UI row for relation listings.
 - `admin-form`: admin UI create/edit form.
+- `admin-v2-form`: create or edit a placement in Admin V2.
 - `admin-table`: admin UI table for browsing relations.

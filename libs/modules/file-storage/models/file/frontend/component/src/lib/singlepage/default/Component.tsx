@@ -50,7 +50,7 @@ function PublicMedia(props: IComponentPropsExtended) {
     <div
       data-module="file-storage"
       data-model="file"
-      data-id={props.data?.id || ""}
+      data-id={props.data?.id}
       data-variant={props.variant}
       className={cn(
         "relative flex items-center justify-center w-full",

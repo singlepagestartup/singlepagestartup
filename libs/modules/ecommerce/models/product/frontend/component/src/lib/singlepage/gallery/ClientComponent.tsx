@@ -63,6 +63,10 @@ export function Component(props: IGalleryClientProps) {
       >
         <div
           key={current.id}
+          data-module="ecommerce"
+          data-relation="products-to-file-storage-module-files"
+          data-id={current.id}
+          data-variant="gallery"
           className="flex h-full w-full min-w-0 items-center justify-center [&>div]:h-full [&>div]:w-full"
         >
           {current.content}
@@ -102,6 +106,10 @@ export function Component(props: IGalleryClientProps) {
           {props.items.map((item, i) => (
             <button
               key={item.id}
+              data-module="ecommerce"
+              data-relation="products-to-file-storage-module-files"
+              data-id={item.id}
+              data-variant="gallery"
               type="button"
               aria-label={`${props.language === "ru" ? "Медиа" : "Media"} ${i + 1}: ${item.label}`}
               aria-pressed={current.id === item.id}
@@ -113,15 +121,23 @@ export function Component(props: IGalleryClientProps) {
                   : "border-transparent",
               )}
             >
-              {item.thumbnail ? (
-                <img
-                  src={item.thumbnail}
-                  alt=""
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <FileText size={20} />
-              )}
+              <span
+                data-module="file-storage"
+                data-model="file"
+                data-id={item.fileStorageModuleFileId}
+                data-variant="gallery"
+                className="grid size-full place-items-center"
+              >
+                {item.thumbnail ? (
+                  <img
+                    src={item.thumbnail}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <FileText size={20} />
+                )}
+              </span>
             </button>
           ))}
         </div>

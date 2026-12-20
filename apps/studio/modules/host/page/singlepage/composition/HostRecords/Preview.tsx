@@ -57,6 +57,7 @@ export function HostRecordPreview({
         data-page-id={id}
         data-module="host"
         data-model={model}
+        data-id={record.id}
         data-variant={variant}
       >
         <header className={kit.card}>
@@ -92,6 +93,7 @@ export function HostRecordPreview({
         data-ds-block="host.metadata.default"
         data-module="host"
         data-model={model}
+        data-id={record.id}
         data-variant={variant}
       >
         <h3 className="font-semibold">Metadata preview</h3>
@@ -155,6 +157,7 @@ export function HostRecordPreview({
         data-ds-block="host.layout.default"
         data-module="host"
         data-model={model}
+        data-id={record.id}
         data-variant={variant}
       >
         <h3 className="font-semibold">{hostRecordLabel(record)}</h3>
@@ -178,6 +181,7 @@ export function HostRecordPreview({
         data-widget-id={id}
         data-module="host"
         data-model={model}
+        data-id={record.id}
         data-variant={variant}
       >
         <h3 className="text-lg font-semibold">

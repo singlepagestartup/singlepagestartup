@@ -10,7 +10,7 @@ export function Component(
     <div
       data-module="host"
       data-relation="pages-to-file-storage-module-files"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("w-full flex flex-col", props.className)}
     >

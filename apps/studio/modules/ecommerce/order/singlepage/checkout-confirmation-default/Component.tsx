@@ -68,6 +68,7 @@ export function OrderCheckoutConfirmationDefault(props?: IComponentProps) {
       data-ds-layer="singlepage"
       data-module="ecommerce"
       data-model="order"
+      data-id={orderId}
       data-variant={props?.variant ?? "checkout-confirmation-default"}
     >
       <section className="flex flex-col gap-5 rounded-3xl bg-default p-6 text-default-foreground sm:flex-row sm:items-start sm:p-8">

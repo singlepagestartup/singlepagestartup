@@ -1,4 +1,5 @@
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { variant as widgetVariant } from "../interface";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IStoreProductOffer,
   IStoreProductRelations,
@@ -62,8 +63,8 @@ export function ProductRelations({
   onPendingChange,
 }: IProps) {
   const ru = language === "ru";
-  const update = api.storeProducts.useUpdate();
-  const upload = api.storeProducts.useUploadImage();
+  const update = subjectApi.storeProducts.useUpdate();
+  const upload = subjectApi.storeProducts.useUploadImage();
   const busy = useRef(false);
   const [pendingKey, setPendingKey] = useState<string>();
   const [refreshRevision, setRefreshRevision] = useState(0);
@@ -240,11 +241,21 @@ export function ProductRelations({
                 <ul className="grid min-w-0 gap-2">
                   {relations.categories.map((category) => (
                     <li
+                      data-module="ecommerce"
+                      data-relation="categories-to-products"
+                      data-id={category.id}
+                      data-variant={widgetVariant}
                       key={category.id}
                       className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2"
                       aria-busy={pendingKey === category.id}
                     >
-                      <span className="min-w-0 break-words text-sm">
+                      <span
+                        data-module="ecommerce"
+                        data-model="category"
+                        data-id={category.categoryId}
+                        data-variant={widgetVariant}
+                        className="min-w-0 break-words text-sm"
+                      >
                         {categoryLabels(category)}
                       </span>
                       {editable && (
@@ -312,10 +323,35 @@ export function ProductRelations({
                 <ul className="grid min-w-0 gap-2">
                   {relations.widgets.map((widget) => (
                     <li
+                      data-module="ecommerce"
+                      data-relation={
+                        widget.kind === "presentation"
+                          ? "products-to-website-builder-module-widgets"
+                          : "widgets-to-products"
+                      }
+                      data-id={widget.id}
+                      data-variant={widgetVariant}
                       key={widget.id}
                       className="grid min-w-0 gap-1 break-words text-sm"
                     >
-                      <span>
+                      <span
+                        data-module={
+                          widget.kind === "presentation"
+                            ? "website-builder"
+                            : "ecommerce"
+                        }
+                        data-model={
+                          widget.title !== widget.widgetId
+                            ? "widget"
+                            : undefined
+                        }
+                        data-id={
+                          widget.title !== widget.widgetId
+                            ? widget.widgetId
+                            : undefined
+                        }
+                        data-variant={widgetVariant}
+                      >
                         {widget.title &&
                         widget.title !== widget.widgetId &&
                         !UUID_VALUE_REGEX.test(widget.title)

@@ -5,8 +5,6 @@ export function Component<M extends { id: string }, V>(
 ) {
   return (
     <div
-      data-module="website-builder"
-      data-model="widget"
       data-variant={props.variant}
       className="w-full py-10 text-center flex flex-col gap-1"
     >

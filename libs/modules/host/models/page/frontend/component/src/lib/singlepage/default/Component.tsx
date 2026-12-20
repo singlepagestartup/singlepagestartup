@@ -1,16 +1,17 @@
 import { IComponentPropsExtended, ILayoutWidgetsProps } from "./interface";
+import type { IComponentPropsExtended as INoindexProps } from "../noindex/interface";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { Component as PagesToLayouts } from "@sps/host/relations/pages-to-layouts/frontend/component";
 import { Component as PagesToWidgets } from "@sps/host/relations/pages-to-widgets/frontend/component";
 import { Component as LayoutsToWidgets } from "@sps/host/relations/layouts-to-widgets/frontend/component";
 import { Component as Widget } from "@sps/host/models/widget/frontend/component";
 
-export function Component(props: IComponentPropsExtended) {
+export function Component(props: IComponentPropsExtended | INoindexProps) {
   return (
     <div
       data-module="host"
       data-model="page"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn(
         "w-full flex flex-col",
@@ -146,7 +147,7 @@ function LayoutWidgets(props: ILayoutWidgetsProps) {
           <LayoutsToWidgets
             key={link.id}
             isServer={props.isServer}
-            variant="default"
+            variant={props.slot}
             dataSource="props"
             data={link}
             language={props.language}

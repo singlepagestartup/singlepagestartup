@@ -6,7 +6,14 @@ export function Component<M extends { id: string }, V>(
   props: IComponentPropsExtended<M, V, IComponentProps<M, V>> & {},
 ) {
   return (
-    <Card className="rounded-lg border-slate-300 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-slate-400 hover:shadow-md">
+    <Card
+      data-module={props.module}
+      data-variant={props.variant}
+      {...(props.type === "relation"
+        ? { "data-relation": props.name }
+        : { "data-model": props.name })}
+      className="rounded-lg border-slate-300 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-slate-400 hover:shadow-md"
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="truncate text-lg font-semibold capitalize">

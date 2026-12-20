@@ -82,6 +82,11 @@ describe("GIVEN: admin-v2 table-row client UI component", () => {
     );
 
     expect(harness.container.textContent).toContain("Preview");
+    expect(
+      harness.container.querySelector(
+        '[data-module="ecommerce"][data-model="product"][data-variant="admin-v2-table-row"][data-id="row-1"]:not([data-relation])',
+      ),
+    ).toBeTruthy();
   });
 
   it("WHEN row type is relation THEN preview action is hidden and relation-style action layout is used", () => {
@@ -106,6 +111,11 @@ describe("GIVEN: admin-v2 table-row client UI component", () => {
     );
 
     expect(harness.container.textContent).not.toContain("Preview");
+    expect(
+      harness.container.querySelector(
+        '[data-module="ecommerce"][data-relation="products-to-attributes"][data-variant="admin-v2-table-row"][data-id="row-2"]:not([data-model])',
+      ),
+    ).toBeTruthy();
     const actionContainer = harness.container.querySelector(
       "article > div > div:last-child",
     ) as HTMLDivElement | null;

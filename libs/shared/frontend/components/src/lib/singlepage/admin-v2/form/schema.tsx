@@ -1,7 +1,7 @@
 "use client";
 
 import { useForm, useFormState, type UseFormReturn } from "react-hook-form";
-import { useId, type ReactNode } from "react";
+import { useContext, useId, type ReactNode } from "react";
 import { z } from "zod";
 import { UUID_VALUE_REGEX } from "@sps/shared-utils";
 import { Input, Textarea } from "@sps/shared-ui-shadcn";
@@ -12,6 +12,14 @@ import {
   queryClient,
   RecordCreationProvider,
 } from "@sps/shared-frontend-client-api";
+import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
+import {
+  canEditEditorRecord,
+  matchesEditorRecord,
+  EditorContext,
+  EditorProvider,
+  EditorUnavailable,
+} from "./editor";
 import { Component as Form } from "./Component";
 import { Component as Skeleton } from "./Skeleton";
 import type { IRelationSection } from "./relations";
@@ -111,6 +119,10 @@ function Editor<M extends { id: string }>({
     reactQueryOptions: { onSuccess: refresh },
   });
   const mutation = record ? update : create;
+  const { status } = useGetAdminFormState({
+    createEntity: create,
+    updateEntity: update,
+  });
 
   function submit(values: Record<string, string>) {
     const data: Record<string, unknown> = {};
@@ -163,7 +175,7 @@ function Editor<M extends { id: string }>({
       id={record?.id}
       form={form}
       onSubmit={submit}
-      status={mutation.status}
+      status={status}
       relationSections={props.relationSections}
       formSections={props.formSections}
       footerStatus={
@@ -179,7 +191,7 @@ function Editor<M extends { id: string }>({
           const field = schema.shape[key];
           const base = baseField(field);
           const choices =
-            key === "variant" && props.variants?.length
+            key === "variant" && props.variants !== undefined
               ? props.variants
               : base instanceof z.ZodEnum
                 ? base.options
@@ -251,13 +263,25 @@ function Editor<M extends { id: string }>({
 function RecordEditor<M extends { id: string }>(
   props: ISchemaFormProps<M> & { id: string },
 ) {
+  const editor = useContext(EditorContext);
   const query = props.api.findById({ id: props.id });
   if (query.isPending) return <Skeleton />;
+  if (editor) {
+    if (!canEditEditorRecord(editor, query.data, query.error)) {
+      return <EditorUnavailable language={editor.language} />;
+    }
+    return (
+      <EditorProvider<M> target={editor} useDelete={props.api.delete}>
+        <Editor key={props.id} {...props} record={query.data} />
+      </EditorProvider>
+    );
+  }
   const denied =
     query.error &&
     "status" in query.error &&
     [401, 403, 404].includes(Number(query.error.status));
-  if (!query.data || denied) return <p role="alert">Couldn’t load record.</p>;
+  if (!query.data || query.data.id !== props.id || denied)
+    return <p role="alert">Couldn’t load record.</p>;
   return (
     <>
       {query.isError && <p role="alert">Couldn’t refresh the record.</p>}
@@ -270,7 +294,17 @@ export function SchemaForm<M extends { id: string }>({
   Provider,
   ...props
 }: ISchemaFormProps<M>) {
+  const editor = useContext(EditorContext);
   const id = props.data?.id;
+  if (
+    editor &&
+    (!matchesEditorRecord(editor, id) ||
+      editor.module !== props.module ||
+      editor.name !== props.name ||
+      editor.kind !== props.type)
+  ) {
+    return <EditorUnavailable language={editor.language} />;
+  }
   if (id && !UUID_VALUE_REGEX.test(id)) return <p>Record not found.</p>;
   return (
     <Provider>
