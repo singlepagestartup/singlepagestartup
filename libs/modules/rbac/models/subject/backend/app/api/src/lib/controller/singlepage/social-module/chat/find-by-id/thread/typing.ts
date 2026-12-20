@@ -3,7 +3,7 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { Service as SubjectService } from "../../../../../../service";
-import { Service as ChatActions } from "../../../../../../service/singlepage/social-module/chat/actions";
+import { Service as ChatActions } from "../../../../../../service/startup/social-module/chat/actions";
 
 const payload = z.object({ sessionId: z.uuid(), active: z.boolean() }).strict();
 

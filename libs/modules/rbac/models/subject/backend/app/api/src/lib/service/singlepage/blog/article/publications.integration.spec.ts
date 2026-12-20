@@ -22,7 +22,7 @@ import {
   publicPublicationImageId,
   route as fileRoute,
 } from "@sps/file-storage/models/file/sdk/model";
-import { Handler as PublicationHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/blog/article/publications";
+import { Handler as PublicationHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/blog/article/publications";
 import {
   route as placementRoute,
   type IModel as IPlacement,

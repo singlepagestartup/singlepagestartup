@@ -20,7 +20,7 @@ export const providerIdentityRelationVariants = [
   "provider-connection",
   "provider-connection-history",
 ] as const;
-export const variants = ["default", "hidden"] as const;
+export { variants } from "./variants";
 export const query = {};
 export const options = {
   next: {

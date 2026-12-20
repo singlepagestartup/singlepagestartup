@@ -1,14 +1,14 @@
-import { Handler as Delivery } from "./delivery";
+import { Handler as Delivery } from "../startup/delivery";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import { DI, RESTController } from "@sps/shared-backend-api";
 import { Table } from "@sps/broadcast/models/channel/backend/repository/database";
 import { Context, Next } from "hono";
 import { Service } from "../../service";
-import { Handler as MessageCreate } from "./message/create";
-import { Handler as MessageDelete } from "./message/delete";
-import { Handler as MessageFind } from "./message/find";
-import { Handler as PushMessage } from "./push-message";
+import { Handler as MessageCreate } from "../startup/message/create";
+import { Handler as MessageDelete } from "../startup/message/delete";
+import { Handler as MessageFind } from "../startup/message/find";
+import { Handler as PushMessage } from "../startup/push-message";
 
 @injectable()
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {

@@ -1,7 +1,10 @@
 import { createModules } from "@sps/file-storage/backend/app/api/src/lib/modules";
 import "reflect-metadata";
-import { PrivateContent, type IPrivateContentRequest } from "./private-content";
-import { PublicUpload } from "./public-upload";
+import {
+  PrivateContent,
+  type IPrivateContentRequest,
+} from "../startup/private-content";
+import { PublicUpload } from "../startup/public-upload";
 import { injectFromBase, injectable } from "inversify";
 import {
   consistencyContext,

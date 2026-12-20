@@ -1,6 +1,6 @@
 import { Service as OrderLifecycleService } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/startup/lifecycle";
 import { randomUUID } from "node:crypto";
-import { Service } from "./proceed";
+import { Service } from "../../../startup/ecommerce/order/proceed";
 import { Repository as SubjectRepository } from "../../../../repository";
 import { Configuration as SubjectConfiguration } from "../../../../configuration";
 import { Repository as OrderRepository } from "@sps/ecommerce/models/order/backend/app/api/src/lib/repository";
@@ -14,7 +14,7 @@ import { Configuration as CurrencyConfiguration } from "@sps/billing/models/curr
 import { Repository as GrantsRepository } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/repository";
 import { Configuration as GrantsConfiguration } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/configuration";
 import { Service as GrantsService } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/service";
-import { Service as PeriodService } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/subscription-period";
+import { Service as PeriodService } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/startup/subscription-period";
 import {
   getPostgresClient,
   resetPostgresClient,

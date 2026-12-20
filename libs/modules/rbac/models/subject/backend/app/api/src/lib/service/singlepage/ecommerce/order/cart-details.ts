@@ -1,5 +1,5 @@
 import { orderCheckoutProviders } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
-import { DepositWallets } from "../../billing/accounts/deposits";
+import { DepositWallets } from "../../../startup/billing/accounts/deposits";
 import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
 import type { ICartDetails } from "@sps/ecommerce/models/order/sdk/model";
 import { offerUsesOrderDiscussion } from "@sps/ecommerce/relations/stores-to-products/sdk/model";

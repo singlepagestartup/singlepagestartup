@@ -1,4 +1,4 @@
-import { DepositWallets } from "../../billing/accounts/deposits";
+import { DepositWallets } from "../../../startup/billing/accounts/deposits";
 import type { SubjectServiceDependencies } from "../../index";
 import type { IEcommerceProductCheckoutInput } from "@sps/rbac/models/subject/sdk/model";
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
@@ -11,7 +11,7 @@ import {
   PurchaseAttempts,
   purchaseIdentity,
   type IPurchaseIdentity,
-} from "../order/purchase-attempt";
+} from "../../../startup/ecommerce/order/purchase-attempt";
 
 export interface IExecuteProps {
   id: string;

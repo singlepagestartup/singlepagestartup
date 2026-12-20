@@ -6,7 +6,7 @@ import { CRUDService, parseFilterGroups } from "@sps/shared-backend-api";
 import { createServices as createEcommerceServices } from "@sps/ecommerce/backend/app/api/src/lib/services";
 import { createService as createEventExecutions } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
 import { createService as createStoreGrants } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/backend/app/api/src/lib/bootstrap";
-import { createTaskEvents } from "./stages";
+import { createTaskEvents } from "../../../startup/crm/task/stages";
 import { createServices as createSocialServices } from "@sps/social/backend/app/api/src/lib/services";
 import { createServices as createCrmServices } from "@sps/crm/backend/app/api/src/lib/services";
 import { Table } from "@sps/crm/models/task/backend/repository/database";

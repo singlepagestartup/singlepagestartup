@@ -4,7 +4,7 @@ import { DI, RESTController, UpdateHandler } from "@sps/shared-backend-api";
 import { Table } from "@sps/ecommerce/models/attribute/backend/repository/database";
 import { Service } from "../../service";
 import type { Context, Next } from "hono";
-import { Handler as BillingModuleCurrencyFind } from "./billing-module-currency/find";
+import { Handler as BillingModuleCurrencyFind } from "../startup/billing-module-currency/find";
 
 @injectable()
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {

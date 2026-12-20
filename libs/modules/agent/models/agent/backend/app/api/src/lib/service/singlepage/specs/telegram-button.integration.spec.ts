@@ -22,7 +22,7 @@ import {
   TelegramMessage,
   telegramCommandSender,
   telegramReplySource,
-} from "../telegram-message";
+} from "../../startup/telegram-message";
 
 it("binds a native button to the incoming Telegram account, topic, original bot message and eligible bot Subject and consumes its Action once", async () => {
   expect(["localhost", "127.0.0.1", "::1"]).toContain(DATABASE_OPTIONS.host);

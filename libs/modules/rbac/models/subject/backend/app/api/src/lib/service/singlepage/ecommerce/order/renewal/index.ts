@@ -5,7 +5,7 @@ import type { IModel as IPaymentLink } from "@sps/ecommerce/relations/orders-to-
 import { intervalEnd } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/subscription-period/utils";
 import { moneyMinorUnits } from "@sps/backend-utils";
 import type { Service as Proceed } from "../proceed";
-import { WalletRenewal } from "./wallet";
+import { WalletRenewal } from "../../../../startup/ecommerce/order/renewal/wallet";
 
 const renewableStatuses = ["delivering", "delivered", "expired"];
 

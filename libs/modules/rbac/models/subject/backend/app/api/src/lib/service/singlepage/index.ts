@@ -2,7 +2,7 @@ import { createService as createExecutionMessages } from "@sps/rbac/relations/ex
 import { createService as createExecutionStages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
 import { createService as createExecutionTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { createService as createWorkParticipants } from "@sps/rbac/relations/subjects-to-executions/backend/app/api/src/lib/bootstrap";
-import { WorkPayment } from "./billing/work-payment";
+import { WorkPayment } from "../startup/billing/work-payment";
 import { Service as ProtectedContent } from "../startup/protected-content";
 import { Service as RecordAccess } from "../startup/record-access";
 import { Service as RecordPermissionsMigration } from "../startup/record-permissions-migration";
@@ -42,8 +42,8 @@ import { Service as SetOrderCurrency } from "../startup/ecommerce/order/set-curr
 import type { IExecuteProps as ISetOrderCurrencyProps } from "./ecommerce/order/set-currency";
 import { Service as ResolveOrderCurrency } from "../startup/ecommerce/order/resolve-currency";
 import type { IExecuteProps as IResolveOrderCurrencyProps } from "./ecommerce/order/resolve-currency";
-import { PurchaseRetention } from "./ecommerce/order/purchase-retention";
-import { PurchaseAttempts } from "./ecommerce/order/purchase-attempt";
+import { PurchaseRetention } from "../startup/ecommerce/order/purchase-retention";
+import { PurchaseAttempts } from "../startup/ecommerce/order/purchase-attempt";
 import { Service as OrderPurchaseDetails } from "../startup/ecommerce/order/purchase-details";
 import type { IExecuteProps as IOrderPurchaseDetailsProps } from "./ecommerce/order/purchase-details";
 import { Service as RetryableOrderIds } from "../startup/ecommerce/order/retryable-ids";
@@ -56,11 +56,11 @@ import { Service as EcommerceOrderAccess } from "../startup/ecommerce/order/acce
 import type { IExecuteProps as IEcommerceOrderAccessProps } from "./ecommerce/order/access";
 import { Service as CrmFormRequestCreate } from "../startup/crm/form/request";
 import type { IExecuteProps as ICrmFormRequestCreateProps } from "./crm/form/request";
-import { Service as OrderWork } from "./ecommerce/order/work";
+import { Service as OrderWork } from "../startup/ecommerce/order/work";
 import { Service as PlacedOrderSupport } from "../startup/ecommerce/order/support";
-import { Service as CrmWorkspace } from "./crm/workspace";
-import { Service as StoreCatalogDirectories } from "./ecommerce/catalog/directories";
-import { Service as StoreProducts } from "./ecommerce/product/store-management";
+import { Service as CrmWorkspace } from "../startup/crm/workspace";
+import { Service as StoreCatalogDirectories } from "../startup/ecommerce/catalog/directories";
+import { Service as StoreProducts } from "../startup/ecommerce/product/store-management";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import { CRUDService, DI } from "@sps/shared-backend-api";
@@ -178,15 +178,15 @@ import type { IExecuteProps as ISocialModuleProfileAvatarUpdateProps } from "./s
 import {
   ProviderConnections,
   type IProviderConnectionOperations,
-} from "./provider-connections";
-import { WalletAccounts } from "./billing/accounts";
-import { Service as CustomerWork } from "./ecommerce/customer-work";
-import { Service as Storefront } from "./ecommerce/customer-work/storefront";
-import { WorkLedger } from "./billing/work-ledger";
-import { TelegramButtons } from "./telegram/buttons";
-import { ChatInput } from "./social-module/chat/input";
+} from "../startup/provider-connections";
+import { WalletAccounts } from "../startup/billing/accounts";
+import { Service as CustomerWork } from "../startup/ecommerce/customer-work";
+import { Service as Storefront } from "../startup/ecommerce/customer-work/storefront";
+import { WorkLedger } from "../startup/billing/work-ledger";
+import { TelegramButtons } from "../startup/telegram/buttons";
+import { ChatInput } from "../startup/social-module/chat/input";
 import type { IStorefrontResult } from "@sps/rbac/models/subject/sdk/model";
-import { MessageDelivery } from "./social-module/chat/message-delivery";
+import { MessageDelivery } from "../startup/social-module/chat/message-delivery";
 import { Service as PermissionDefaults } from "../startup/permission-defaults";
 import { Service as FirstAdministrator } from "../startup/authentication/first-administrator";
 import type {

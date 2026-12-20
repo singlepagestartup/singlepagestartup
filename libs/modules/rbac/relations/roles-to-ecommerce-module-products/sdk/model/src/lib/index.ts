@@ -14,7 +14,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/rbac/roles-to-ecommerce-module-products";
-export const variants = ["default", "hidden", "permanent"] as const;
+export { variants } from "./variants";
 export const query = {};
 export const options = {
   next: {

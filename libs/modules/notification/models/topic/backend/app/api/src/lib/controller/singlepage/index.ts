@@ -4,7 +4,7 @@ import { DI, RESTController } from "@sps/shared-backend-api";
 import { Table } from "@sps/notification/models/topic/backend/repository/database";
 import { Service } from "../../service";
 import { Context } from "hono";
-import { Handler as SendAll } from "./send-all";
+import { Handler as SendAll } from "../startup/send-all";
 
 @injectable()
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {

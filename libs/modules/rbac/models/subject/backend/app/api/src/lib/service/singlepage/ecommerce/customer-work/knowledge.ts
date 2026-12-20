@@ -7,7 +7,7 @@ import type {
 } from "@sps/rbac/models/subject/sdk/model";
 import { orderResultKnowledgeOrigin } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import type { Service as SubjectService } from "../../index";
-import { Service as OrderSummary } from "./order-summary";
+import { Service as OrderSummary } from "../../../startup/ecommerce/customer-work/order-summary";
 import { Service as SkillSelection } from "../../../startup/ecommerce/customer-work/skill-selection";
 import type { ISkillReferenceScope } from "./skill-selection";
 import { criteria, isStorefrontConsultation } from "./utils";

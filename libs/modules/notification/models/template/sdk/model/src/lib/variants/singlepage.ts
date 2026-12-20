@@ -1,0 +1,17 @@
+export const variants = [
+  "hidden",
+  "default",
+  "content-email",
+  "content-telegram",
+  "generate-email-ecommerce-order-status-changed-default",
+  "generate-email-ecommerce-order-status-changed-admin",
+  "generate-telegram-ecommerce-order-status-changed-default",
+  "generate-telegram-ecommerce-order-status-changed-admin",
+  "reset-password",
+  "email-verification-code",
+  "singlepagestartup-email-verification-code",
+  "generate-email-agent-result-admin",
+  "generate-email-crm-form-request-created-admin",
+  "generate-telegram-crm-form-request-created-admin",
+  "generate-telegram-social-module-message-created",
+];

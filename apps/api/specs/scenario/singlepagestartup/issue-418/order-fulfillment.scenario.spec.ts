@@ -2,8 +2,8 @@ import { connectAgentProvider } from "../../test-utils/agent-provider";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { Service as FileService } from "@sps/file-storage/models/file/backend/app/api/src/lib/service/singlepage";
-import { Handler as SocialMessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
-import { Handler as Artifact } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/ecommerce-module/order/id/work";
+import { Handler as SocialMessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/create";
+import { Handler as Artifact } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/ecommerce-module/order/id/work";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq, inArray } from "drizzle-orm";
@@ -18,7 +18,7 @@ import {
 import { createService as createSubject } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { KV_PROVIDER, OPEN_AI_STAGE_DECISION_MODEL } from "@sps/shared-utils";
 import { createService as createWorker } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import {
   orderWorkPath,
   type IOrderWorkView,
@@ -412,7 +412,7 @@ async function physicalFixture() {
     ecommerceModule: { orders: ids.map((id) => ({ id })) },
   });
   const checkout = (ids = [orderId]) =>
-    subjectApi.ecommerceModuleOrderCheckout({
+    rbacModuleSubjectApi.ecommerceModuleOrderCheckout({
       id: buyer.id,
       options: { headers: buyer.headers },
       data: checkoutInput(ids),

@@ -16,7 +16,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/billing/payment-intents";
-export const variants = ["hidden", "default"];
+export { variants } from "./variants";
 export const types = ["one_off", "subscription"];
 export const intervals = ["day", "week", "four_weeks", "month", "year"];
 export const statuses = [

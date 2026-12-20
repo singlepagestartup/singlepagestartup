@@ -7,8 +7,8 @@ import {
   RequestCustomerWorkChat,
 } from "@sps/rbac/models/subject/backend/app/middlewares";
 import type { Service } from "@sps/rbac/models/subject/backend/app/api/src/lib/service";
-import { Handler as Cover } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/cover";
-import { Handler as Update } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/chat/find-by-id/update";
+import { Handler as Cover } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/cover";
+import { Handler as Update } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/chat/find-by-id/update";
 
 interface IScope {
   chatId: string;

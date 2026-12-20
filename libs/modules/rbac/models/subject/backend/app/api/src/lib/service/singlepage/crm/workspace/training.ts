@@ -15,7 +15,7 @@ import {
   type IProviderModelSelection,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/provider-connections";
 import type { Service as Subject } from "../../index";
-import { Service as ProfileSources } from "../../social-module/profile/knowledge/sources";
+import { Service as ProfileSources } from "../../../startup/social-module/profile/knowledge/sources";
 import {
   customerWorkAttachments,
   customerWorkAttachmentDigest,
@@ -28,7 +28,7 @@ import { AgentCredentialUnavailable } from "../../provider-connections";
 import type { IStoreEmployeeTrainingScope } from "./employees";
 import type { ICustomerWorkSourceVersion } from "@sps/rbac/models/subject/sdk/model";
 
-import { McpSenderSession } from "../../social-module/profile/mcp/sender-session";
+import { McpSenderSession } from "../../../startup/social-module/profile/mcp/sender-session";
 
 interface ITrainingMessage {
   senderAccessToken?: string;

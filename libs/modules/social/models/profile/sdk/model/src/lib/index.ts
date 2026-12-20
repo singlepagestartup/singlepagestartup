@@ -17,20 +17,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/social/profiles";
-export const variants = [
-  "hidden",
-  "author-card-default",
-  "author-byline-default",
-  "author-overview-default",
-
-  "agent-id-ai-chat",
-  "id-settings-ai-chat",
-
-  "thread-list-sidebar-ai-chat",
-  "default",
-  "artificial-intelligence",
-  "agent",
-];
+export { variants } from "./variants";
 export const query = {};
 export const options = {
   next: {

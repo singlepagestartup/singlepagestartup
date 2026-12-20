@@ -1,4 +1,4 @@
-import { FormNotifications } from "./notifications";
+import { FormNotifications } from "../../../startup/crm/form/notifications";
 import type { FindServiceProps } from "@sps/shared-backend-api";
 import { createHash } from "node:crypto";
 import {

@@ -14,9 +14,9 @@ import { createService as createActions } from "@sps/rbac/models/action/backend/
 import { Repository as SubjectRepository } from "../../../../repository";
 import { Configuration as SubjectConfiguration } from "../../../../configuration";
 import { configureSubjectRecordAccess } from "../../../../bootstrap";
-import { Service as Selection } from "./selection";
-import { Service as Access } from "./access";
-import { Service as MergeGuestCart } from "./merge-guest-cart";
+import { Service as Selection } from "../../../startup/ecommerce/order/selection";
+import { Service as Access } from "../../../startup/ecommerce/order/access";
+import { Service as MergeGuestCart } from "../../../startup/ecommerce/order/merge-guest-cart";
 import type { IEcommerceCartSelection } from "@sps/rbac/models/subject/sdk/model";
 
 const cleanup: (() => Promise<unknown>)[] = [];

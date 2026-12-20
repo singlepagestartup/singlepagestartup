@@ -11,7 +11,7 @@ import type {
   IBankQuote,
   IBankCharge,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
-import { BankPricing } from "./pricing";
+import { BankPricing } from "../../startup/bank/pricing";
 import type { Service as Offers } from "../index";
 
 export interface IBankConfirmCallbacks {

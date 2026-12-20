@@ -107,15 +107,15 @@ import type {
 } from "@sps/rbac/models/subject/sdk/model";
 import type { Service as SubjectService } from "../../index";
 import { AgentCredentialUnavailable } from "../../provider-connections";
-import { ProductAgent } from "./product-agent";
+import { ProductAgent } from "../../../startup/ecommerce/customer-work/product-agent";
 import { nextServiceStage } from "../../crm/task/utils";
-import { Service as AssignmentCandidates } from "../../crm/workspace/assignment-candidates";
+import { Service as AssignmentCandidates } from "../../../startup/crm/workspace/assignment-candidates";
 import {
   customerWorkInputText,
   isMemoryOnlyMessage,
   isPersonalMemoryCommand,
   Service as CustomerKnowledge,
-} from "./knowledge";
+} from "../../../startup/ecommerce/customer-work/knowledge";
 import type { IStoreEmployeeTrainingScope } from "../../crm/workspace/employees";
 import {
   EmployeeTrainingUnavailable,
@@ -123,7 +123,7 @@ import {
   refersToTrainingImage,
   employeeTrainingThreadId,
   Service as EmployeeTraining,
-} from "../../crm/workspace/training";
+} from "../../../startup/crm/workspace/training";
 import {
   customerWorkAttachments,
   customerWorkAttachmentDigest,
@@ -134,19 +134,22 @@ import {
   type IPreparedAttachment,
   employeeTrainingImageReference,
 } from "./media";
-import { OrderChatCheckout } from "./checkout";
+import { OrderChatCheckout } from "../../../startup/ecommerce/customer-work/checkout";
 import { readOrderPdfText } from "../order/work/utils";
 import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
 import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 import {
   Service as CustomerDelivery,
   telegramCustomerWorkDestination,
-} from "./delivery";
+} from "../../../startup/ecommerce/customer-work/delivery";
 import type { IPlacedChatButton } from "../../social-module/chat/input";
 import { v5 as uuidV5 } from "uuid";
-import { Service as CustomerCart, type IStoredProposal } from "./cart";
-import { Service as OrderSummary } from "./order-summary";
-import { Service as OrderSupport } from "./order-support-thread";
+import {
+  Service as CustomerCart,
+  type IStoredProposal,
+} from "../../../startup/ecommerce/customer-work/cart";
+import { Service as OrderSummary } from "../../../startup/ecommerce/customer-work/order-summary";
+import { Service as OrderSupport } from "../../../startup/ecommerce/customer-work/order-support-thread";
 import { Service as CustomerConversation } from "../../../startup/ecommerce/customer-work/conversation";
 import { Service as SkillSelection } from "../../../startup/ecommerce/customer-work/skill-selection";
 import type { ICustomerWorkSkillSelection } from "./skill-selection";
@@ -182,7 +185,7 @@ import {
   type ICustomerWorkFunding,
   type TStageDecision,
 } from "./utils";
-import { WorkMcpSession } from "../../social-module/profile/mcp/work-session";
+import { WorkMcpSession } from "../../../startup/social-module/profile/mcp/work-session";
 import {
   AI_EXECUTION_ACTION_VARIANT,
   AI_EXECUTION_ACTION_VERSION,
@@ -190,7 +193,7 @@ import {
   type IAiExecutionActionPayload,
   type IAiExecutionActionStep,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/ai-execution-action";
-import { McpSenderSession } from "../../social-module/profile/mcp/sender-session";
+import { McpSenderSession } from "../../../startup/social-module/profile/mcp/sender-session";
 
 type TOpenCustomerWork = Extract<
   TCustomerWorkCommand,

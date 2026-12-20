@@ -14,16 +14,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/ecommerce/orders-to-file-storage-module-files";
-export const variants = [
-  "default",
-  "attachment-default",
-  "result-preview",
-  "result-original",
-  "receipt-default",
-  "receipt-private",
-  "receipt-template",
-  "hidden",
-] as const;
+export { variants } from "./variants";
 export const editableOrderFileVariants = [
   "default",
   "attachment-default",

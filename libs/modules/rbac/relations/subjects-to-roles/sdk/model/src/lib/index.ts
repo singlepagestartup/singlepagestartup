@@ -14,7 +14,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/rbac/subjects-to-roles";
-export const variants = ["default", "hidden", "permanent"] as const;
+export { variants } from "./variants";
 export const query = {};
 export const options = {
   next: {

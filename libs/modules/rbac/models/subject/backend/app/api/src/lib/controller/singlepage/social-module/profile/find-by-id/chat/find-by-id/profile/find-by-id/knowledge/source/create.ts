@@ -3,7 +3,7 @@ import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 
 import { Service } from "../../../../../../../../../../../service";
-import { Service as ProfileSources } from "../../../../../../../../../../../service/singlepage/social-module/profile/knowledge/sources";
+import { Service as ProfileSources } from "../../../../../../../../../../../service/startup/social-module/profile/knowledge/sources";
 import { toOrderIndex, readSourceDraft } from "./helpers";
 
 export class Handler {

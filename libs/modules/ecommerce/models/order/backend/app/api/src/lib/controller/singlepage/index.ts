@@ -4,14 +4,14 @@ import { DI, RESTController } from "@sps/shared-backend-api";
 import { Table } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Service } from "../../service";
 import { Context } from "hono";
-import { Handler as Update } from "./update";
+import { Handler as Update } from "../startup/update";
 import { Handler as Check } from "../startup/find-by-id/check";
-import { Handler as CheckoutAttributes } from "./find-by-id/checkout-attributes";
-import { Handler as ClearOldOrders } from "./clear-old-orders";
-import { Handler as Total } from "./find-by-id/total";
-import { Handler as Quantity } from "./find-by-id/quantity";
-import { Handler as OrdersToProductsUpdate } from "./find-by-id/orders-to-products/update";
-import { Handler as Extended } from "./find-by-id/extended";
+import { Handler as CheckoutAttributes } from "../startup/find-by-id/checkout-attributes";
+import { Handler as ClearOldOrders } from "../startup/clear-old-orders";
+import { Handler as Total } from "../startup/find-by-id/total";
+import { Handler as Quantity } from "../startup/find-by-id/quantity";
+import { Handler as OrdersToProductsUpdate } from "../startup/find-by-id/orders-to-products/update";
+import { Handler as Extended } from "../startup/find-by-id/extended";
 
 @injectable()
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {

@@ -14,7 +14,7 @@ import {
   InsufficientStoreWorkBalance,
   InsufficientWorkBalance,
 } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-ledger";
-import { WorkRate } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-rate";
+import { WorkRate } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/billing/work-rate";
 import { McpCatalogUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/mcp/catalog";
 import { createHash } from "node:crypto";
 import type {
@@ -74,19 +74,19 @@ import {
   Repository,
   type IProviderOperationsForTaskScope,
 } from "../../repository";
-import { Maintenance } from "./maintenance";
-import { StageDecisions } from "./stage-decisions";
+import { Maintenance } from "../startup/maintenance";
+import { StageDecisions } from "../startup/stage-decisions";
 import {
   SkillSelection,
   verifiedWorkSkill,
   type TWorkSkillResolution,
-} from "./skill-selection";
+} from "../startup/skill-selection";
 import {
   citePublicSearchSources,
   McpWork,
   type IMcpAdvice,
   type IMcpRound,
-} from "./mcp";
+} from "../startup/mcp";
 import {
   Operations,
   embeddingIndexKey,
@@ -96,7 +96,7 @@ import {
   workStepDigest,
   type IWorkStep,
   type IWorkPlan,
-} from "./operations";
+} from "../startup/operations";
 
 const requestSchema = z
   .object({

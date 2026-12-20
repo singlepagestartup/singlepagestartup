@@ -13,7 +13,7 @@ import {
 } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/checkout.fixture";
 import { Hono } from "hono";
 import { ObserverMiddleware } from "@sps/middlewares";
-import { Handler as OrderCheckHandler } from "@sps/ecommerce/models/order/backend/app/api/src/lib/controller/singlepage/find-by-id/check";
+import { Handler as OrderCheckHandler } from "@sps/ecommerce/models/order/backend/app/api/src/lib/controller/startup/find-by-id/check";
 
 type OrderService = ConstructorParameters<typeof OrderCheckHandler>[0];
 

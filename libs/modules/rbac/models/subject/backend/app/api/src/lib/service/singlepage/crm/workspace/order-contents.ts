@@ -3,7 +3,7 @@ import {
   type IStoreOrderRow,
 } from "@sps/ecommerce/models/order/sdk/model";
 import { currencyPrecision } from "@sps/shared-utils";
-import { Service as OrderSummary } from "../../ecommerce/customer-work/order-summary";
+import { Service as OrderSummary } from "../../../startup/ecommerce/customer-work/order-summary";
 import { moneyFromMinorUnits, moneyMinorUnits } from "@sps/backend-utils";
 import type { ICrmOrderContents } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as IPaymentLink } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";

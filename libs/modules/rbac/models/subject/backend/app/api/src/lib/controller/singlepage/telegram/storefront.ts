@@ -3,7 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { getHttpErrorType } from "@sps/backend-utils";
 import type { Service } from "../../../service";
-import { Service as Storefront } from "../../../service/singlepage/telegram/storefront";
+import { Service as Storefront } from "../../../service/startup/telegram/storefront";
 
 const telegramId = z.string().regex(/^[1-9]\d{0,15}$/);
 const caller = z.object({

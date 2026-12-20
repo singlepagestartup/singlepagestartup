@@ -1,6 +1,9 @@
 import { withConsistencyTransaction } from "@sps/shared-backend-api";
 import type { SubjectServiceDependencies } from "../../index";
-import { Challenge, type ISignedMessage } from "./challenge";
+import {
+  Challenge,
+  type ISignedMessage,
+} from "../../../startup/authentication/ethereum-virtual-machine/challenge";
 import {
   RBAC_JWT_REFRESH_TOKEN_LIFETIME_IN_SECONDS,
   RBAC_JWT_SECRET,

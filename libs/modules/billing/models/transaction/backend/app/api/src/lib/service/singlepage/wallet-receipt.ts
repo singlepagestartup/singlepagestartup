@@ -10,7 +10,7 @@ import type { Service as TransactionLinks } from "@sps/billing/relations/transac
 import type { Service as Parties } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/service";
 import type { ISelectSchema as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
 import type { Repository } from "../../repository";
-import { WalletPosting } from "./wallet-posting";
+import { WalletPosting } from "../startup/wallet-posting";
 
 type Denomination = Awaited<ReturnType<Denominations["find"]>>[number];
 type TransactionLink = Awaited<ReturnType<TransactionLinks["find"]>>[number];

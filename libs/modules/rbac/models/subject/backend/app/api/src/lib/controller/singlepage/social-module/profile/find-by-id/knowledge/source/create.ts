@@ -3,7 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import { getHttpErrorType } from "@sps/backend-utils";
 import { z } from "zod";
 import { Service } from "../../../../../../../service";
-import { Service as ProfileSources } from "../../../../../../../service/singlepage/social-module/profile/knowledge/sources";
+import { Service as ProfileSources } from "../../../../../../../service/startup/social-module/profile/knowledge/sources";
 import { requireParam, resolveKnowledgeSourceScope } from "./helpers";
 
 export class Handler {

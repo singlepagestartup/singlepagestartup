@@ -15,8 +15,8 @@ import { criteria } from "@sps/rbac/models/subject/backend/app/api/src/lib/servi
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
 import { useFixtureEmbeddings } from "../../test-utils/knowledge-embeddings";
-import { Service as CustomerKnowledge } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/knowledge";
-import { Service as PersonalKnowledge } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/knowledge/personal";
+import { Service as CustomerKnowledge } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/customer-work/knowledge";
+import { Service as PersonalKnowledge } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/knowledge/personal";
 import { orderArtifactPath } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as Task } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { jsPDF } from "jspdf";

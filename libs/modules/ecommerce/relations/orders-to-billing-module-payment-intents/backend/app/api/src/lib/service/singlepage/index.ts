@@ -1,4 +1,4 @@
-import { WalletCheckoutTerms } from "./wallet-checkout-terms";
+import { WalletCheckoutTerms } from "../startup/wallet-checkout-terms";
 import { createService as createPaymentOrderLines } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-orders-to-products/backend/app/api/src/lib/bootstrap";
 import { createService as createAcceptedOffers } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-products/backend/app/api/src/lib/bootstrap";
 import { createService as createDepositWalletService } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";

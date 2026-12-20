@@ -1,8 +1,8 @@
 import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
 import { Table as StoreFunnel } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/repository/database";
 import { randomUUID } from "node:crypto";
-import { AccountOverview } from "./accounts/overview";
-import { WorkRate } from "./work-rate";
+import { AccountOverview } from "../../startup/billing/accounts/overview";
+import { WorkRate } from "../../startup/billing/work-rate";
 import { inArray, eq, and } from "drizzle-orm";
 import type { TTaskEventKind } from "@sps/crm/relations/tasks-to-stages/sdk/model";
 import { signJwt } from "@sps/backend-utils";

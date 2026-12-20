@@ -9,7 +9,7 @@ import type { Repository } from "../../../../repository";
 import type { SubjectServiceDependencies } from "../../index";
 import { randomUUID } from "node:crypto";
 import type { IModel as IPaymentLink } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
-import { PurchaseAttempts } from "./purchase-attempt";
+import { PurchaseAttempts } from "../../../startup/ecommerce/order/purchase-attempt";
 
 export interface IExecuteProps {
   subjectId: string;

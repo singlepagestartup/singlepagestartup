@@ -43,8 +43,8 @@ import { Table as ProfileMessage } from "@sps/social/relations/profiles-to-messa
 import { Table as MessageFile } from "@sps/social/relations/messages-to-file-storage-module-files/backend/repository/database";
 import { Table as ThreadMessage } from "@sps/social/relations/threads-to-messages/backend/repository/database";
 import { createService } from "../../../../bootstrap";
-import { Handler as MarkReadHandler } from "../../../../controller/singlepage/social-module/chat/find-by-id/thread/mark-read";
-import { Service } from "./activity";
+import { Handler as MarkReadHandler } from "../../../../controller/startup/social-module/chat/find-by-id/thread/mark-read";
+import { Service } from "../../../startup/social-module/chat/activity";
 
 function activitySubject() {
   return createService(createAppAssembly());

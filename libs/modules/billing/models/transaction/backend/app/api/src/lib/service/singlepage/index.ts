@@ -14,15 +14,18 @@ import type { ISelectSchema } from "@sps/billing/models/transaction/backend/repo
 import { currencyPrecision } from "@sps/shared-utils";
 import { createService as createInvoiceTransactions } from "@sps/billing/relations/invoices-to-transactions/backend/app/api/src/lib/bootstrap";
 import { createService as createInvoices } from "@sps/billing/models/invoice/backend/app/api/src/lib/bootstrap";
-import { WalletInvoices, type IWalletCheckout } from "./wallet-invoices";
+import {
+  WalletInvoices,
+  type IWalletCheckout,
+} from "../startup/wallet-invoices";
 import { createService as createCurrency } from "@sps/billing/models/currency/backend/app/api/src/lib/bootstrap";
 import {
   ProviderPayments,
   type IProviderPayment,
   type IProviderCharge,
-} from "./provider-payments";
-import { WalletPosting } from "./wallet-posting";
-import { WalletReceipt } from "./wallet-receipt";
+} from "../startup/provider-payments";
+import { WalletPosting } from "../startup/wallet-posting";
+import { WalletReceipt } from "../startup/wallet-receipt";
 import { inject, injectable } from "inversify";
 import {
   CRUDService,

@@ -23,13 +23,13 @@ import {
   type TEvidenceKind,
 } from "@sps/crm/models/funnel/sdk/model";
 import { taskEvidenceSchema } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
-import { Service as StageState } from "@sps/crm/relations/tasks-to-stages/backend/app/api/src/lib/service/singlepage";
+import { Service as StageState } from "@sps/crm/relations/tasks-to-stages/backend/app/api/src/lib/service";
 import { createService as createStageState } from "@sps/crm/relations/tasks-to-stages/backend/app/api/src/lib/bootstrap";
 import type { IAppAssembly } from "@sps/shared-backend-api";
 
-export function createTaskEvents(assembly: IAppAssembly) {
+export function createTaskEvents(assembly: IAppAssembly, Events = Service) {
   const state = createStageState(assembly);
-  const events = new Service(state.repository).withAppAssembly(assembly);
+  const events = new Events(state.repository).withAppAssembly(assembly);
   state.configureEvents(events);
   return events;
 }

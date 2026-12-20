@@ -6,7 +6,7 @@ import type {
 } from "@sps/ecommerce/models/order/sdk/model";
 import { intervalEnd } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/subscription-period/utils";
 import type { IOfferCharge } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
-import { BankPricing } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/bank/pricing";
+import { BankPricing } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/startup/bank/pricing";
 import { consistencyContext } from "@sps/shared-backend-api";
 import type { Repository } from "../../../../../repository";
 import type { SubjectServiceDependencies } from "../../../index";

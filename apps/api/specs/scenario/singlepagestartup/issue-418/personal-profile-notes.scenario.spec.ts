@@ -10,9 +10,9 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
-import { Service as PersonalSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/knowledge/personal";
-import { Service as ProfileSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/knowledge/sources";
-import { Service as Training } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/workspace/training";
+import { Service as PersonalSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/knowledge/personal";
+import { Service as ProfileSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/knowledge/sources";
+import { Service as Training } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/crm/workspace/training";
 import {
   embeddingResponse,
   useFixtureEmbeddings,

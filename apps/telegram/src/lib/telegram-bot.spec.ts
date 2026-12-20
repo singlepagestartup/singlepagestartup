@@ -137,10 +137,10 @@ import {
   route as subjectRoute,
 } from "@sps/rbac/models/subject/sdk/model";
 import { customerWorkTelegramCheckout } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/ecommerce-module/customer-work";
-import { Controller as SubjectController } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage";
-import { Service as CustomerWork } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work";
-import { ChatInput } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/chat/input";
-import { OrderChatCheckout } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/checkout";
+import { Controller as SubjectController } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller";
+import { Service as CustomerWork } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/customer-work";
+import { ChatInput } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/input";
+import { OrderChatCheckout } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/customer-work/checkout";
 import { orderCheckoutTelegramInteraction } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import type { IOrderPaymentConversation } from "@sps/ecommerce/models/order/sdk/model";
 import {

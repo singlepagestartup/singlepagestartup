@@ -19,6 +19,33 @@
   adding a global URL rule, trace the mounted middleware and test the route
   with each applicable kind of caller.
 
+## Entity inheritance
+
+- The owning model or relation exposes its effective Controller and Service from
+  `backend/app/api/src/lib/controller/index.ts` and `service/index.ts`.
+  Their Startup classes extend the corresponding Singlepage classes. The
+  bootstrap imports the public entrypoints and binds the effective classes.
+  Additional independently overridden service operations follow the same
+  Singlepage and Startup selection at their call site.
+- A base controller or service imports its dependencies from their owning
+  entrypoints. Its own public entrypoint resolves back through Startup. Put project
+  routes, overrides and injections in the owning Startup class. Preserve the
+  inherited route bindings and dependency-injection metadata.
+- Define the entity's columns and relation foreign keys in
+  `backend/repository/database/src/lib/fields/singlepage.ts`. Startup extends
+  or overrides the fields in `fields/startup.ts`, and `fields/index.ts`
+  exports the effective fields. The existing `schema.ts` builds the sole
+  physical Table. The entity's public schema and repository exports use it.
+- The owning Client and Server SDK packages export their effective Startup
+  implementations. Preserve their named methods, hooks, types and shared
+  Provider exports. For an entity with saved variants, SDK Model exports
+  the effective list from `src/lib/variants/index.ts`. A project adds its
+  keys in `variants/startup.ts`. Markdown publication follows its separate
+  registered policy.
+
+See the [generator upgrade instructions](../../../tools/plugins/sps-generator-plugin/README.md#upgrading-an-existing-project) for moving
+customized flat implementations while keeping the public imports.
+
 ## Project data and business rules
 
 - Resolve the active record from the request and its relations. Use a configured

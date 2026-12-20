@@ -12,8 +12,8 @@ import {
 import type { IModel as ICurrency } from "@sps/billing/models/currency/sdk/model";
 import { collectOrderLines, distinctDeliveries, lineDelivery } from "./utils";
 import type { IModel as IProduct } from "@sps/ecommerce/models/product/sdk/model";
-import { Service as WorkExpenses } from "../work-expenses";
-import { Service as Checkout } from "./checkout";
+import { Service as WorkExpenses } from "../../../../startup/ecommerce/order/work-expenses";
+import { Service as Checkout } from "../../../../startup/ecommerce/order/customer-details/checkout";
 import type { ISubjectCustomerOrderDetails } from "@sps/rbac/models/subject/sdk/model";
 import type { SubjectServiceDependencies } from "../../../index";
 import { inIds } from "../../customer-work/utils";

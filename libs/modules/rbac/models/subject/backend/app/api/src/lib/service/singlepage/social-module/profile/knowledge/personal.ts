@@ -1,7 +1,7 @@
 import { replaceKnowledgeUserContext } from "@sps/shared-utils";
 import type { Service as Subject } from "../../../index";
 import { criteria } from "../../../ecommerce/customer-work/utils";
-import { Service as ProfileSources } from "./sources";
+import { Service as ProfileSources } from "../../../../startup/social-module/profile/knowledge/sources";
 
 interface IOrderArtifactOrigin {
   orderId: string;

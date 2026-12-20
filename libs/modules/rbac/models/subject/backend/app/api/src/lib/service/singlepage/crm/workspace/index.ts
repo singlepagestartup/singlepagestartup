@@ -41,13 +41,13 @@ import {
 import { getStoreOffersForProduct } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { Service as Subject } from "../../index";
 import { criteria } from "../../ecommerce/customer-work/utils";
-import { Service as SocialActions } from "../../social-module/chat/actions";
-import { Service as SocialMessages } from "../../social-module/chat/messages";
-import { Service as SocialParticipants } from "../../social-module/chat/participants";
-import { Service as OrderContents } from "./order-contents";
-import { Service as Employees } from "./employees";
-import { Service as AssignmentCandidates } from "./assignment-candidates";
-import { Service as ChatSettings } from "./chat-settings";
+import { Service as SocialActions } from "../../../startup/social-module/chat/actions";
+import { Service as SocialMessages } from "../../../startup/social-module/chat/messages";
+import { Service as SocialParticipants } from "../../../startup/social-module/chat/participants";
+import { Service as OrderContents } from "../../../startup/crm/workspace/order-contents";
+import { Service as Employees } from "../../../startup/crm/workspace/employees";
+import { Service as AssignmentCandidates } from "../../../startup/crm/workspace/assignment-candidates";
+import { Service as ChatSettings } from "../../../startup/crm/workspace/chat-settings";
 
 const managerRoles = ["crm-manager", "crm-manager-finance"];
 const managerVariants = new Set(["owner", ...managerRoles]);

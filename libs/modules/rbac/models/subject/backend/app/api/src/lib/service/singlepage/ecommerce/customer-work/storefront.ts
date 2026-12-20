@@ -26,7 +26,7 @@ import type { Service as SubjectService } from "../../index";
 import {
   Service as StorefrontDialog,
   type IStorefrontDialogContext,
-} from "./storefront-dialog";
+} from "../../../startup/ecommerce/customer-work/storefront-dialog";
 import {
   catalogFixedPriceLabel,
   catalogUsagePriceLabel,
@@ -38,7 +38,7 @@ import {
 
 import type { IPlacedChatButton } from "../../social-module/chat/input";
 import { telegramCustomerWorkDestination } from "./delivery";
-import { Service as TelegramStorefront } from "../../telegram/storefront";
+import { Service as TelegramStorefront } from "../../../startup/telegram/storefront";
 
 interface IChannelOptions {
   senderAccessToken?: string;

@@ -198,13 +198,18 @@ Every model and relation exports the effective Markdown policy from
   The renderer does not create a view. An explicit `false` policy disables
   the matching key.
 
-Singlepage provides `default`, `hidden` and the saved variant keys in the
-entity's SDK model. Keep the saved keys statically resolvable from literals
-and constants. Startup starts with
-`content = { variants: {} }` and can replace a renderer independently of
-the public policy it inherits. Set a policy key to `false` to disable the
-inherited variant. Remove an override key to restore inheritance. Editing
-registered modules and keys requires no regeneration.
+Singlepage provides `default`, `hidden` and the saved variant keys in
+`sdk/model/src/lib/variants/singlepage.ts`. A legacy flat SDK Model list
+provides its saved keys to Singlepage. Keep the saved keys statically
+resolvable from literals and constants. `--publicMarkdown` opts in to
+inherited public policies for eligible Singlepage keys. Register new saved
+keys added by `sdk/model/src/lib/variants/startup.ts` in the Startup
+Markdown registry. Publishing a new Startup key requires an explicit policy
+in that layer, even when the entity was generated with `--publicMarkdown`.
+Startup starts with `content = { variants: {} }` and can replace a renderer
+independently of the public policy it inherits. Set a policy key to `false`
+to disable the inherited variant. Remove an override key to restore inheritance.
+Editing registered modules and keys requires no regeneration.
 
 Use the owning server SDK and scoped public readers. Read collections through
 the traversal's bounded guest context. Markdown policies run on the server

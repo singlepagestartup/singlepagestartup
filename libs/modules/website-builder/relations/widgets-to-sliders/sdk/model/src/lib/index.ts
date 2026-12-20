@@ -14,7 +14,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/website-builder/widgets-to-sliders";
-export const variants = ["default", "hidden"] as const;
+export { variants } from "./variants";
 export const query = {};
 export const options = {
   next: {

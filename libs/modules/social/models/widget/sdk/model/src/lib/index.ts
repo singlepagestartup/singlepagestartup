@@ -14,15 +14,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/social/widgets";
-export const variants = [
-  "hidden",
-  "author-list-default",
-  "author-overview-default",
-  "default",
-  "chat-list-default",
-  "chat-overview-default",
-  "profile-overview-default",
-];
+export { variants } from "./variants";
 export const query = {};
 export const options = {
   next: {

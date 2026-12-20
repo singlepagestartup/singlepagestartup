@@ -3,7 +3,7 @@ import { addMoney, getHttpErrorType, logger } from "@sps/backend-utils";
 import { currencyPrecision } from "@sps/shared-utils";
 import type { ICustomerWorkOrderSummary } from "@sps/rbac/models/subject/sdk/model";
 import type { Service as SubjectService } from "../../index";
-import { Service as WorkExpenses } from "../order/work-expenses";
+import { Service as WorkExpenses } from "../../../startup/ecommerce/order/work-expenses";
 import { criteria, inIds } from "./utils";
 
 interface IFindProps {

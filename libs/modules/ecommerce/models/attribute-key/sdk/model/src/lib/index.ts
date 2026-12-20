@@ -14,7 +14,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/ecommerce/attribute-keys";
-export const variants = ["hidden", "default"];
+export { variants } from "./variants";
 export const types = ["feature", "price", "interval"];
 export const fields = [
   "string",

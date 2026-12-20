@@ -63,6 +63,10 @@ export class Coder {
   }
 
   async create() {
+    if (this.tree.isFile(`${this.baseDirectory}/index.ts`)) {
+      return;
+    }
+
     await createSpsReactLibrary({
       root: this.baseDirectory,
       name: this.baseName,

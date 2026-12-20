@@ -110,7 +110,7 @@ jest.mock("@sps/file-storage/models/file/sdk/server", () => {
   };
 });
 
-import { TelegramMessageDelivery } from "../../../../../../../../service/singlepage/telegram/message-delivery";
+import { TelegramMessageDelivery } from "../../../../../../../../service/startup/telegram/message-delivery";
 import { Handler } from "./create";
 
 function createContext(

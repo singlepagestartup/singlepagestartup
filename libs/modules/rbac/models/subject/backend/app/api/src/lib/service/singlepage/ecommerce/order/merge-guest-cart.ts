@@ -7,7 +7,7 @@ import type { IModel as IOrder } from "@sps/ecommerce/models/order/sdk/model";
 import type { IModel as IOrderIntent } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import type { IModel as ILine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 import type { SubjectServiceDependencies } from "../../index";
-import { PurchaseAttempts } from "./purchase-attempt";
+import { PurchaseAttempts } from "../../../startup/ecommerce/order/purchase-attempt";
 
 interface ICart {
   id: string;

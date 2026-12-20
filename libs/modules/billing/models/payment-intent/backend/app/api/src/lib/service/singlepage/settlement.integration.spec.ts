@@ -24,10 +24,8 @@ import {
   createAppAssembly,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
-import {
-  Service as Settlement,
-  type IExecuteProps,
-} from "./paykeeper-settlement";
+import { Service as Settlement } from "../startup/paykeeper-settlement";
+import type { IExecuteProps } from "./paykeeper-settlement";
 import { providerMinorUnits } from "@sps/backend-utils";
 
 jest.mock("@sps/shared-utils", () => ({

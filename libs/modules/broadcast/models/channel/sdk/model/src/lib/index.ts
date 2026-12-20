@@ -15,7 +15,7 @@ export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const tag = "channel";
 export const route = "/api/broadcast/channels";
-export const variants = ["hidden", "default"] as const;
+export { variants } from "./variants";
 export const query = {};
 export const options = {
   next: {

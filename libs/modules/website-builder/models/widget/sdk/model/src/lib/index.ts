@@ -21,26 +21,7 @@ export const options = {
     revalidate: REVALIDATE,
   },
 } as NextRequestOptions;
-export const variants = [
-  "content-wallet-accounts",
-  "content-service-list",
-  "content-service-detail",
-  "hidden",
-  "content-collection",
-  "content-form",
-  "content-hero",
-  "content-feature-find-card",
-  "content-social-chat-default",
-  "content-ecommerce-default",
-  "content-authentication-default",
-  "content-help-default",
-  "content-ai-chat-materials-processing",
-  "footer-ai-chat",
-  "navbar-default",
-  "default",
-  "content-default",
-  "footer-default",
-] as const;
+export { variants } from "./variants";
 
 export { publicationPrivateMaterialVariant } from "@sps/shared-utils";
 

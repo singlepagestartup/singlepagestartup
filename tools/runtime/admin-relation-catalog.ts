@@ -76,6 +76,7 @@ interface IRelationsMetadata {
   endpointColumns?: Record<string, readonly [string, string]>;
   polymorphicEndpoints?: Record<string, IPolymorphicEndpoint>;
   standaloneScopedReaders?: readonly string[];
+  relationForms?: Record<string, boolean>;
 }
 
 async function readMetadata(modules: readonly string[]) {
@@ -86,6 +87,7 @@ async function readMetadata(modules: readonly string[]) {
     IRelationsMetadata["polymorphicEndpoints"]
   > = {};
   const standaloneScopedReaders = new Set<string>();
+  const relationForms = new Map<string, boolean>();
   for (const module of modules) {
     for (const file of ["metadata.ts", "startup-metadata.ts"]) {
       const path = join(repositoryRoot, relationDirectory(module), file);
@@ -93,6 +95,11 @@ async function readMetadata(modules: readonly string[]) {
       const metadata: IRelationsMetadata = await import(path);
       for (const name of metadata.standaloneScopedReaders ?? []) {
         standaloneScopedReaders.add(`${module}/${name}`);
+      }
+      for (const [name, editable] of Object.entries(
+        metadata.relationForms ?? {},
+      )) {
+        relationForms.set(`${module}/${name}`, editable);
       }
       for (const [name, fields] of Object.entries(
         metadata.associations ?? {},
@@ -117,6 +124,7 @@ async function readMetadata(modules: readonly string[]) {
     endpointColumns,
     polymorphicEndpoints,
     standaloneScopedReaders,
+    relationForms,
   };
 }
 
@@ -350,6 +358,7 @@ async function buildCatalog(
     associations,
     endpointColumns,
     polymorphicEndpoints,
+    relationForms,
   }: Awaited<ReturnType<typeof readMetadata>>,
 ) {
   const entities = new Map(repositories.map((entity) => [key(entity), entity]));
@@ -368,6 +377,11 @@ async function buildCatalog(
     ...Object.keys(polymorphicEndpoints),
   ])) {
     requiredEntity(entities, source);
+  }
+  for (const source of relationForms.keys()) {
+    if (requiredEntity(entities, source).kind !== "relation") {
+      throw new Error(`Relation form metadata requires a relation: ${source}`);
+    }
   }
 
   const catalog: IRelationEntry[] = [];
@@ -579,6 +593,7 @@ function declaresCrudRoutes(entity: IRepositoryEntity) {
   const directory = `${entity.directory}/backend/app/api/src/lib`;
   const files = [
     "controller.ts",
+    "controller/index.ts",
     "controller/singlepage/index.ts",
     "controller/startup/index.ts",
   ].filter((path) => existsSync(join(repositoryRoot, directory, path)));
@@ -670,6 +685,7 @@ async function renderBindings(
   repositories: IRepositoryEntity[],
   catalog: IRelationEntry[],
   standaloneScopedReaders: ReadonlySet<string>,
+  relationForms: ReadonlyMap<string, boolean>,
 ) {
   const imports = new Set<string>();
   const helpers = new Set<string>();
@@ -704,7 +720,10 @@ async function renderBindings(
       imports.add(
         `import { Component as ${component} } from "@sps/${componentPath}";`,
       );
-      if (await hasRelationForm(entity)) {
+      if (
+        relationForms.get(key(entity)) !== false &&
+        (await hasRelationForm(entity))
+      ) {
         helpers.add("relationForm");
         const options =
           tableOptions === "undefined" ? "" : `, ...${tableOptions}`;
@@ -793,6 +812,7 @@ export async function generateAdminRelationFiles() {
             ownedRepositories,
             ownedCatalog,
             metadata.standaloneScopedReaders,
+            metadata.relationForms,
           ),
         ],
         [`${directory}/index.ts`, renderModuleRegistry(module)],

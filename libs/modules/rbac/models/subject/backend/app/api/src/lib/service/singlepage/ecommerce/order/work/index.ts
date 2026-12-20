@@ -27,9 +27,9 @@ import {
   type IOrderWorkView,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import type { Service as Subject } from "../../../index";
-import { Service as PersonalSources } from "../../../social-module/profile/knowledge/personal";
+import { Service as PersonalSources } from "../../../../startup/social-module/profile/knowledge/personal";
 import { imageOrderResult, pdfOrderResult } from "./utils";
-import { LegacyReceipts } from "./receipts";
+import { LegacyReceipts } from "../../../../startup/ecommerce/order/work/receipts";
 
 interface IPurchase extends IOrderWorkScope {
   orderId: string;

@@ -25,8 +25,8 @@ import {
   configureSubjectRecordAccess,
 } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { criteria } from "../../ecommerce/customer-work/utils";
-import { MessageNotification } from "./message-notification";
-import { TelegramMessageDelivery } from "../../telegram/message-delivery";
+import { MessageNotification } from "../../../startup/social-module/chat/message-notification";
+import { TelegramMessageDelivery } from "../../../startup/telegram/message-delivery";
 
 it("stores one private signal with the message and resumes it only after the SDK links arrive", async () => {
   expect(["localhost", "127.0.0.1", "::1"]).toContain(DATABASE_OPTIONS.host);

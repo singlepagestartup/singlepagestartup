@@ -292,7 +292,8 @@ export class WalletPosting {
         );
       }
 
-      for (const { walletId, currencyId, net } of WalletPosting.totals(input)) {
+      const posting = this.constructor as typeof WalletPosting;
+      for (const { walletId, currencyId, net } of posting.totals(input)) {
         const delta = new Money(net);
         const { total, available } = await this.availableBalance(
           walletId,

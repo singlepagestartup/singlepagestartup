@@ -2,6 +2,7 @@ import { Service } from "./index";
 import { createAppAssembly } from "@sps/shared-backend-api";
 import { bootstrap, createService } from "../../bootstrap";
 import { Service as StartupRevocation } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/order/role-revocation";
+import { Service as RelationStartupRevocation } from "../startup/role-revocation";
 function fixture() {
   let current: { id: string; subjectId: string; roleId: string } | null = {
     id: "grant",
@@ -55,30 +56,53 @@ it("marks matching orders before deleting a grant inside the owning transaction"
     repository.deleteFirstByField.mock.invocationCallOrder[0],
   );
 });
-it("uses startup revocation before HTTP and serves the same relation after startup", async () => {
+it("uses the relation's Startup revocation before HTTP and a Subject Startup override in the same service assembly", async () => {
   const assembly = createAppAssembly();
   const scoped = createService(assembly);
   const direct = fixture();
   const http = fixture();
-  const revoke = jest
-    .spyOn(StartupRevocation.prototype, "revoke")
-    .mockResolvedValue();
+  const relationRevoke = jest
+    .spyOn(RelationStartupRevocation.prototype, "revoke")
+    .mockRejectedValue(new Error("Project relation refused revocation"));
+  const subjectRevoke = jest.fn().mockResolvedValue(undefined);
+  const priorOverride = Object.getOwnPropertyDescriptor(
+    StartupRevocation.prototype,
+    "revoke",
+  );
   try {
     scoped.repository = direct.repository as never;
-    await scoped.delete({ id: "grant" });
-    expect(revoke).toHaveBeenCalledTimes(1);
-    expect(direct.repository.deleteFirstByField).toHaveBeenCalledTimes(1);
+    await expect(scoped.delete({ id: "grant" })).rejects.toThrow(
+      "Project relation refused revocation",
+    );
+    expect(relationRevoke).toHaveBeenCalledTimes(1);
+    expect(direct.repository.deleteFirstByField).not.toHaveBeenCalled();
     expect(createService()).not.toBe(scoped);
 
+    // Install a distinct project method. A second spyOn would reuse the
+    // inherited mocked function from the relation's prototype.
+    Object.defineProperty(StartupRevocation.prototype, "revoke", {
+      configurable: true,
+      value: subjectRevoke,
+    });
     scoped.repository = http.repository as never;
     const { app } = await bootstrap(assembly);
     expect(app.controller.service).toBe(scoped);
     const response = await app.hono.request("/grant", { method: "DELETE" });
     expect(response.status).toBe(200);
-    expect(revoke).toHaveBeenCalledTimes(2);
+    expect(subjectRevoke).toHaveBeenCalledTimes(1);
+    expect(relationRevoke).toHaveBeenCalledTimes(1);
     expect(http.repository.deleteFirstByField).toHaveBeenCalledTimes(1);
   } finally {
-    revoke.mockRestore();
+    if (priorOverride) {
+      Object.defineProperty(
+        StartupRevocation.prototype,
+        "revoke",
+        priorOverride,
+      );
+    } else {
+      Reflect.deleteProperty(StartupRevocation.prototype, "revoke");
+    }
+    relationRevoke.mockRestore();
   }
 });
 it("does not delete or reassign the grant when marking revocation fails", async () => {

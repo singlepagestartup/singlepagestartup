@@ -9,6 +9,9 @@
 import { createTreeWithEmptyWorkspace } from "@nx/devkit/testing";
 import { generateFiles, Tree } from "@nx/devkit";
 import path from "node:path";
+import { runInNewContext } from "node:vm";
+import { createElement, type ComponentType } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { frontendComponentVariantGenerator } from "./generator";
 
@@ -120,6 +123,112 @@ describe("GIVEN: existing frontend component registries", () => {
     expect(tree.exists(componentPath)).toBe(false);
     expect(readTreeFile(tree, variantsPath)).not.toContain('"admin-v2-table"');
   });
+
+  it.each([
+    {
+      file: "fields/singlepage.ts",
+      relation: "widgets-to-presentations",
+      declarations: `
+        // Previously .references(() => Presentation.id) was listed first.
+        const oldExample = ".references(() => Presentation.id)";
+        export const fields = {
+          widgetId: column.references(() => Widget.id),
+          websiteBuilderModuleWidgetId: column.references(() => Presentation.id),
+        };
+      `,
+    },
+    {
+      file: "schema.ts",
+      relation: "widgets-to-presentations",
+      declarations: `
+        export const Table = pgTable("widgets_to_presentations", {
+          widgetId: column.references(() => Widget.id),
+          websiteBuilderModuleWidgetId: column.references(() => Presentation.id),
+        });
+      `,
+    },
+    {
+      file: "schema.ts",
+      relation: "widgets-to-website-builder-module-widgets",
+      declarations: `
+        export const Table = pgTable(
+          "widgets_to_presentations",
+          { widgetId: column, websiteBuilderModuleWidgetId: column },
+          (t) => [
+            pg.foreignKey({
+              columns: [t.websiteBuilderModuleWidgetId],
+              foreignColumns: [Presentation.id],
+            }),
+            pg.foreignKey({ columns: [t.widgetId], foreignColumns: [Widget.id] }),
+          ],
+        );
+      `,
+    },
+  ])(
+    "GIVEN: relation endpoints declared in $file WHEN: generating a variant THEN: it renders the intended foreign widget",
+    async ({ file, relation, declarations }) => {
+      const tree = createTreeWithEmptyWorkspace();
+      const entity = `libs/modules/rbac/relations/${relation}`;
+      const repository = `${entity}/backend/repository/database/src/lib`;
+      const component = `${entity}/frontend/component/src/lib/singlepage`;
+      tree.write(
+        `${repository}/${file}`,
+        `
+        import { Table as Presentation } from "@sps/website-builder/models/widget/backend/repository/database";
+        import { Table as Widget } from "@sps/rbac/models/widget/backend/repository/database/src/lib/schema";
+        ${declarations}
+        `,
+      );
+      if (file !== "schema.ts") {
+        tree.write(
+          `${repository}/schema.ts`,
+          'import { fields } from "./fields"; export const Table = pgTable("widgets_to_presentations", fields);',
+        );
+      }
+      tree.write(`${component}/variants.ts`, "export const variants = {};");
+      tree.write(
+        `${component}/interface.ts`,
+        "export type IComponentProps = never;",
+      );
+
+      const variant = {
+        action: "create",
+        entity: relation,
+        level: "singlepage",
+        module: "rbac",
+        name: "presentation",
+        path: "presentation",
+        template: "default",
+        type: "relation",
+      } as const;
+      await frontendComponentVariantGenerator(tree, variant);
+      expectRenderedEndpoint(
+        tree,
+        `${component}/presentation/Component.tsx`,
+        "@sps/website-builder/models/widget/frontend/component",
+        "presentation-id",
+        "presentation",
+      );
+
+      // An explicit choice of sides still takes precedence over schema inference.
+      await frontendComponentVariantGenerator(tree, {
+        ...variant,
+        name: "owner",
+        path: "owner",
+        left_module_name: "website-builder",
+        left_model_name: "widget",
+        right_module_name: "rbac",
+        right_model_name: "widget",
+      });
+      expectRenderedEndpoint(
+        tree,
+        `${component}/owner/Component.tsx`,
+        "@sps/rbac/models/widget/frontend/component",
+        "widget-id",
+        "owner",
+      );
+    },
+  );
   it.each([
     { type: "model", entity: "category" },
     { type: "relation", entity: "categories-to-products" },
@@ -193,6 +302,33 @@ describe("GIVEN: existing frontend component registries", () => {
           "extends IParentComponentProps<IModel, typeof variant> { startupLabel: string; }",
         ),
       );
+      const startupFiles = [
+        override,
+        `${source}/lib/startup/find-by-id/index.tsx`,
+        `${source}/lib/startup/find-by-id/client.tsx`,
+        `${source}/lib/startup/find-by-id/server.tsx`,
+        `${source}/lib/startup/variants.ts`,
+        `${source}/lib/startup/interface.ts`,
+      ];
+      const startupSources = startupFiles.map((file) =>
+        readTreeFile(tree, file),
+      );
+      await frontendComponentVariantGenerator(tree, {
+        ...variant,
+        action: "remove",
+        level: "singlepage",
+        name: "find-by-id",
+        path: "find-by-id",
+      });
+      await frontendComponentVariantGenerator(tree, {
+        ...variant,
+        level: "singlepage",
+        name: "find-by-id",
+        path: "find-by-id",
+      });
+      expect(startupFiles.map((file) => readTreeFile(tree, file))).toEqual(
+        startupSources,
+      );
       const base = `${source}/lib/singlepage/find-by-id`;
       expect(readTreeFile(tree, `${base}/index.tsx`)).toContain(
         '@sps/shared-frontend-components/singlepage/find-by-id"',
@@ -221,6 +357,63 @@ describe("GIVEN: existing frontend component registries", () => {
     },
   );
 });
+
+function expectRenderedEndpoint(
+  tree: Tree,
+  file: string,
+  targetImport: string,
+  targetId: string,
+  variant: string,
+) {
+  const { outputText } = ts.transpileModule(readTreeFile(tree, file), {
+    fileName: file,
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX,
+    },
+  });
+  const exports: { Component?: ComponentType<Record<string, unknown>> } = {};
+  const requireModule = (module: string) => {
+    if (module === "react/jsx-runtime") {
+      return jest.requireActual(module);
+    }
+    if (module === "@sps/shared-frontend-client-utils") {
+      return { cn: () => "" };
+    }
+    if (module === targetImport) {
+      return {
+        Component: (props: {
+          variant: string;
+          apiProps: { params: { filters: { and: unknown[] } } };
+        }) => {
+          expect(props.variant).toBe("find");
+          expect(props.apiProps.params.filters.and).toEqual([
+            { column: "id", method: "eq", value: targetId },
+          ]);
+          return createElement("span", null, targetId);
+        },
+      };
+    }
+    throw new Error(`Unexpected import in generated renderer: ${module}`);
+  };
+  runInNewContext(outputText, { exports, require: requireModule });
+  if (!exports.Component) {
+    throw new Error(`Missing component in ${file}`);
+  }
+  const html = renderToStaticMarkup(
+    createElement(exports.Component, {
+      variant,
+      language: "en",
+      isServer: true,
+      data: {
+        id: "relation-id",
+        widgetId: "widget-id",
+        websiteBuilderModuleWidgetId: "presentation-id",
+      },
+    }),
+  );
+  expect(html).toContain(`<span>${targetId}</span>`);
+}
 
 function expectGeneratedContract(tree: Tree, source: string, sdk: string) {
   const virtualRoot = path.resolve(tree.root, source);

@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { BankPricing } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/bank/pricing";
+import { BankPricing } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/startup/bank/pricing";
 import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model";
 import type {
   IBankCharge,

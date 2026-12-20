@@ -2,7 +2,7 @@ import Decimal from "decimal.js";
 import {
   ProviderCheckout,
   ProviderCheckoutRejected,
-} from "./provider-checkout";
+} from "../startup/provider-checkout";
 import { createModule } from "../module";
 import { createModules } from "@sps/billing/backend/app/api/src/lib/modules";
 import { z } from "zod";

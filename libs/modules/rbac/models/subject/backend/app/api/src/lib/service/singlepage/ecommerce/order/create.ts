@@ -1,7 +1,10 @@
 import type { Repository } from "../../../../repository";
 import type { SubjectServiceDependencies } from "../../index";
 import type { IEcommerceCartSelection } from "@sps/rbac/models/subject/sdk/model";
-import { PurchaseAttempts, type IPurchaseIdentity } from "./purchase-attempt";
+import {
+  PurchaseAttempts,
+  type IPurchaseIdentity,
+} from "../../../startup/ecommerce/order/purchase-attempt";
 
 export interface IExecuteProps {
   subjectId: string;

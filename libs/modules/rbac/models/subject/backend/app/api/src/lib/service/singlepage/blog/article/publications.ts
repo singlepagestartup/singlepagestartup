@@ -32,7 +32,7 @@ import {
   type IPublicationMaterial,
 } from "@sps/website-builder/models/widget/sdk/model";
 import type { Service as Subject } from "../../index";
-import { PublicationImages } from "./publication-images";
+import { PublicationImages } from "../../../startup/blog/article/publication-images";
 
 interface IProfileScope {
   subjectId: string;

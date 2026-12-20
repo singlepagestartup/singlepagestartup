@@ -8,7 +8,7 @@ import {
 import { Table } from "@sps/social/models/chat/backend/repository/database";
 import { Context, Next } from "hono";
 import { Service } from "../../service";
-import { Handler as MessageFind } from "./message/find";
+import { Handler as MessageFind } from "../startup/message/find";
 import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 
 @injectable()

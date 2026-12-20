@@ -6,6 +6,7 @@ import {
   editableOrderFileVariants,
   isEditableOrderFileLink,
 } from "../../libs/modules/ecommerce/relations/orders-to-file-storage-module-files/sdk/model";
+import { relationOptions as ecommerceRelationOptions } from "../../libs/modules/ecommerce/frontend/component/src/lib/admin-v2/relations/options";
 import { relationCatalog } from "../../apps/host/src/components/admin-v2/relations/catalog";
 import ts from "typescript";
 import { generateAdminRelationFiles } from "./admin-relation-catalog";
@@ -66,7 +67,7 @@ test("each pair of business entities has one registered relation", () => {
   expect(duplicates).toEqual([]);
 });
 
-test("each mounted association has one table in its owning module", async () => {
+test("each mounted association has one owner table and preserves its editing capability", async () => {
   const generated = await generateAdminRelationFiles();
   const sources = new Set(
     relationCatalog.map(({ module, name }) => `${module}/${name}`),
@@ -76,6 +77,15 @@ test("each mounted association has one table in its owning module", async () => 
       .filter(({ module, kind }) => module === "crm" && kind === "relation")
       .map(({ name }) => name),
   );
+  const inspectionOnly = new Set([
+    "blog/categories-to-website-builder-module-widgets",
+    "crm/steps-to-inputs",
+    "ecommerce/categories-to-website-builder-module-widgets",
+    "knowledge/sources-to-chunks",
+    "knowledge/sources-to-file-storage-module-files",
+  ]);
+  const writableControl = new Set(["crm/forms-to-steps"]);
+  const fallbackReader = new Set(["billing/invoices-to-transactions"]);
   for (const [file, content] of Object.entries(generated)) {
     const module = file.match(
       /^libs\/modules\/([^/]+)\/.*\/relations\/singlepage\.tsx$/,
@@ -108,6 +118,34 @@ test("each mounted association has one table in its owning module", async () => 
               /^relationTable\(/,
             );
           }
+          const id = `${module}/${name.text}`;
+          const inspection = inspectionOnly.delete(id);
+          const writable = writableControl.delete(id);
+          const fallback = fallbackReader.delete(id);
+          if (!inspection && !writable && !fallback) continue;
+          if (
+            !ts.isPropertyAssignment(property) ||
+            !ts.isCallExpression(property.initializer)
+          ) {
+            throw new Error(`Invalid relation binding for ${id}`);
+          }
+          const call = property.initializer;
+          expect(call.expression.getText(sourceFile)).toBe(
+            fallback ? "readOnlyRelationTable" : "relationTable",
+          );
+          const options = call.arguments[1];
+          const generatedForm =
+            options &&
+            ts.isObjectLiteralExpression(options) &&
+            options.properties.some(
+              (option) => option.name?.getText(sourceFile) === "renderForm",
+            );
+          expect(Boolean(generatedForm)).toBe(writable);
+          if (inspection && module === "ecommerce") {
+            expect(
+              ecommerceRelationOptions[name.text]?.renderForm,
+            ).toBeUndefined();
+          }
         }
       }
     }
@@ -115,6 +153,9 @@ test("each mounted association has one table in its owning module", async () => 
   }
   expect(sources.size).toBe(0);
   expect(crmRelations.size).toBe(0);
+  expect(inspectionOnly.size).toBe(0);
+  expect(writableControl.size).toBe(0);
+  expect(fallbackReader.size).toBe(0);
 });
 
 test("the order file editor permits ordinary attachments and preserves workflow records", () => {

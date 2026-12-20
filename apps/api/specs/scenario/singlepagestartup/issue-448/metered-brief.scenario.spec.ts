@@ -1,4 +1,4 @@
-import { Service as CustomerWork } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work";
+import { Service as CustomerWork } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/customer-work";
 import { connectAgentProvider } from "../../test-utils/agent-provider";
 import { randomUUID } from "node:crypto";
 import Decimal from "decimal.js";

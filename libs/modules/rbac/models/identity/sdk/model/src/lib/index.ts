@@ -15,7 +15,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/rbac/identities";
-export const variants = ["hidden", "default"];
+export { variants } from "./variants";
 export const providers = ["email_and_password", "telegram"];
 export const query = {};
 export const options = {

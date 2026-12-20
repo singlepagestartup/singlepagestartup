@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { IFunnelStage } from "@sps/crm/models/funnel/sdk/model";
 import type { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
-import { Service as PersonalSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/knowledge/personal";
+import { Service as PersonalSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/knowledge/personal";
 import {
   OPEN_AI_IMAGE_WORK_DEFAULT,
   OPEN_AI_STAGE_DECISION_MODEL,

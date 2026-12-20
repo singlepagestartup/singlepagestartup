@@ -30,11 +30,11 @@ import { Table as Profile } from "@sps/social/models/profile/backend/repository/
 import { Table as ProfileChat } from "@sps/social/relations/profiles-to-chats/backend/repository/database";
 import { route as membershipRoute } from "@sps/social/relations/profiles-to-chats/sdk/model";
 import { createService } from "../../../../bootstrap";
-import { Handler } from "../../../../controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/find";
-import { Service as Activity } from "./activity";
-import { Service as Attachments } from "./attachments";
-import { Service as History } from "./history";
-import { Service as Membership } from "./membership";
+import { Handler } from "../../../../controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/find";
+import { Service as Activity } from "../../../startup/social-module/chat/activity";
+import { Service as Attachments } from "../../../startup/social-module/chat/attachments";
+import { Service as History } from "../../../startup/social-module/chat/history";
+import { Service as Membership } from "../../../startup/social-module/chat/membership";
 
 afterAll(async () => {
   await getPostgresClient().end();

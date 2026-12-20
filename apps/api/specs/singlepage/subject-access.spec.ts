@@ -12,7 +12,7 @@ import { route as subjectRoute } from "@sps/rbac/models/subject/sdk/model";
 import { Configuration } from "@sps/rbac/models/subject/backend/app/api/src/lib/configuration";
 import { Service as IsAuthorized } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/is-authorized";
 import { IsAuthorizedMiddleware } from "@sps/middlewares";
-import { Controller } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage";
+import { Controller } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller";
 
 const globalAuthorization = jest.fn();
 jest.mock("@hono/bun", () => ({ upgradeWebSocket: jest.fn() }));

@@ -193,6 +193,80 @@ it("upgrades the prior Singlepage-only entrypoint and bootstraps Startup", () =>
   );
 });
 
+it("keeps non-public layered entities closed and resolves a legacy barrel without inventing saved keys", () => {
+  const tree = createTreeWithEmptyWorkspace();
+  const module = "libs/modules/example";
+  const api = "backend/app/api/src/lib";
+  const entity = `${module}/models/record`;
+  const relation = `${module}/relations/records-to-labels`;
+  const sdk = `${entity}/sdk/model/src/lib`;
+  const legacySdk = `${relation}/sdk/model/src/lib`;
+  tree.write(moduleDependencyContract, "1. `example`\n");
+  tree.write(`${module}/${api}/bootstrap.ts`, "");
+  tree.write(`${entity}/${api}/bootstrap.ts`, "");
+  tree.write(`${relation}/${api}/bootstrap.ts`, "");
+  tree.write(`${sdk}/index.ts`, 'export * from "./variants";\n');
+  tree.write(
+    `${sdk}/variants/index.ts`,
+    'export { variants } from "./startup";\n',
+  );
+  tree.write(
+    `${sdk}/variants/singlepage.ts`,
+    'const SAVED = ["default", "shared"] as const;\nexport { SAVED as variants };\n',
+  );
+  tree.write(
+    `${sdk}/variants/startup.ts`,
+    'import { variants as parent } from "./singlepage";\nconst additional = ["project-key"] as const;\nexport const variants = [...parent, ...additional] satisfies string[];\n',
+  );
+  tree.write(`${legacySdk}/index.ts`, 'export * from "./workflow";\n');
+  tree.write(`${legacySdk}/workflow.ts`, 'export const route = "/records";\n');
+  generate(tree);
+
+  const root = `${entity}/frontend/markdown/src/lib`;
+  expect(tree.isFile(`${root}/singlepage/shared/Markdown.ts`)).toBe(true);
+  expect(tree.isFile(`${root}/singlepage/project-key/Markdown.ts`)).toBe(false);
+  expect(tree.isFile(`${root}/startup/project-key/Markdown.ts`)).toBe(true);
+  expect(tree.read(`${root}/singlepage/variants.ts`, "utf8")).toContain(
+    "...nonPublicMarkdownModel",
+  );
+  expect(tree.read(`${root}/startup/variants.ts`, "utf8")).toContain(
+    "variants: {}",
+  );
+  expect(tree.read(`${root}/singlepage/shared/Markdown.ts`, "utf8")).toContain(
+    "renderMarkdownHidden as render",
+  );
+  expect(
+    tree.children(`${relation}/frontend/markdown/src/lib/singlepage`).sort(),
+  ).toEqual(["default", "hidden", "variants.ts"]);
+  const initial = tree.listChanges();
+  generate(tree);
+  expect(tree.listChanges()).toEqual(initial);
+});
+
+it("reports unreadable variant exports instead of treating them as absent", () => {
+  const tree = createTreeWithEmptyWorkspace();
+  const module = "libs/modules/example";
+  const api = "backend/app/api/src/lib";
+  const model = `${module}/models/record`;
+  const sdk = `${model}/sdk/model/src/lib/index.ts`;
+  tree.write(moduleDependencyContract, "1. `example`\n");
+  tree.write(`${module}/${api}/bootstrap.ts`, "");
+  tree.write(`${model}/${api}/bootstrap.ts`, "");
+  for (const source of [
+    'export { variants } from "./missing";\n',
+    'export * from "./missing";\n',
+    'export const variants = ["default"].concat("featured");\n',
+    'export let variants = ["default"];\n',
+    'export { variants } from "./index";\n',
+  ]) {
+    tree.write(sdk, source);
+    expect(() => generate(tree)).toThrow(
+      `${sdk} must resolve to a static array of strings`,
+    );
+    expect(tree.isFile(`${model}/frontend/markdown/index.ts`)).toBe(false);
+  }
+});
+
 it("identifies downstream policies that still need to move and preserves manually maintained files", () => {
   const tree = createTreeWithEmptyWorkspace();
   tree.write(moduleDependencyContract, "1. `example`\n");

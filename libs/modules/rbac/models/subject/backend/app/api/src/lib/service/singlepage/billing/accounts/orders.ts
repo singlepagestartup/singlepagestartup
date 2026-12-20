@@ -1,4 +1,4 @@
-import { WorkPayment } from "../work-payment";
+import { WorkPayment } from "../../../startup/billing/work-payment";
 import { isDeepStrictEqual } from "node:util";
 import type {
   IWalletCommand,

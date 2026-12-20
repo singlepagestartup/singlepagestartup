@@ -4,8 +4,8 @@ import { DI, RESTController } from "@sps/shared-backend-api";
 import { Table } from "@sps/social/models/profile/backend/repository/database";
 import { Context, Next } from "hono";
 import { Service } from "../../service";
-import { Handler as FindByIdChatFind } from "./chat/find";
-import { Handler as Authors } from "./authors";
+import { Handler as FindByIdChatFind } from "../startup/chat/find";
+import { Handler as Authors } from "../startup/authors";
 
 @injectable()
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {

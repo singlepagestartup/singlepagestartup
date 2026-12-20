@@ -8,8 +8,8 @@ import {
 } from "@sps/social/models/thread/sdk/model";
 import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
 import type { Service as Subject } from "../../index";
-import { Service as AssignmentCandidates } from "../../crm/workspace/assignment-candidates";
-import { Service as CustomerDelivery } from "./delivery";
+import { Service as AssignmentCandidates } from "../../../startup/crm/workspace/assignment-candidates";
+import { Service as CustomerDelivery } from "../../../startup/ecommerce/customer-work/delivery";
 import {
   customerWorkAttachmentDigest,
   customerWorkAttachments,

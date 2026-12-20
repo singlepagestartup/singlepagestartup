@@ -54,6 +54,74 @@ and pass that assembly to the owner and consumer bootstraps. The service factory
 resolves the effective service synchronously. The HTTP controller receives the
 same instance when its application starts.
 
+## Upgrading an existing project
+
+The entity's public imports remain the same after the layer split. For example, callers continue importing the model from `@sps/crm/models/step/sdk/model` and the controller from `@sps/crm/models/step/backend/app/api/src/lib/controller`. Projects
+that use them with the standard framework implementation can integrate the
+upstream changes and refresh the registries. A project with custom flat
+implementations or private imports needs to port those changes before it runs
+the updated application. Keep existing project-owned Startup files when
+integrating the new Singlepage implementation.
+
+Compare the project's version of each affected file to its previous SPS base.
+Use the upstream Singlepage implementation and move the project's additions
+and replacements into Startup. The paths below are relative to the owning
+`libs/modules/<module>/models/<model>` or
+`libs/modules/<module>/relations/<relation>` directory.
+
+| Previous location                                                                             | Project extension point and action                                                                                                                                                                                                                                                                                                              |
+| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backend/app/api/src/lib/controller.ts` or `backend/app/api/src/lib/controller/index.ts`      | `backend/app/api/src/lib/controller/startup/index.ts` extends the class in `controller/singlepage/index.ts`. Preserve the route handlers and constructor injections. The public `controller/index.ts` exports Startup, and bootstrap imports `./controller`. Remove the old `controller.ts` after merging its code.                             |
+| `backend/app/api/src/lib/service/singlepage/<operation>`                                      | Keep reusable operations in Singlepage. Add `backend/app/api/src/lib/service/startup/<operation>` for an independent operation override and have its owner call the effective Startup class.                                                                                                                                                    |
+| Columns and foreign keys declared directly in `backend/repository/database/src/lib/schema.ts` | Add or replace the project fields in `backend/repository/database/src/lib/fields/startup.ts`, spreading the fields from `fields/singlepage.ts`. Keep the effective `fields/index.ts` import in `schema.ts` and preserve both endpoint references of a relation.                                                                                 |
+| Flat `sdk/client/index.ts` and `sdk/server/index.ts`                                          | Port project methods into `sdk/client/src/lib/startup/index.ts` and `sdk/server/src/lib/startup/index.ts`, importing the parent methods from `../singlepage`. Re-export the effective layer through the package's public `index.ts`. Keep `"use client"` on Client entrypoints and preserve each previous named hook, type and Provider export. |
+| `sdk/model/src/lib/index.ts` declares `variants`                                              | Move the framework list to `sdk/model/src/lib/variants/singlepage.ts` and extend it in `variants/startup.ts`. Keep the public `variants` export through `variants/index.ts` and preserve its order and array type.                                                                                                                              |
+| Project Markdown or UI variants                                                               | Keep the project files under their existing `frontend/markdown/src/lib/startup/<variant>` and `frontend/component/src/lib/startup/<variant>` directories and preserve their registrations in the layer's `variants.ts`.                                                                                                                         |
+
+Moving a file into a directory changes its relative imports. For example, a
+flat Controller that imported `./service` uses `../../service` in
+`controller/singlepage/index.ts`. If an operation acquires its own directory,
+move its former file to that directory's `index.ts` without leaving the
+old same-named file. Use the same public path at existing call sites.
+
+For a named SDK hook, keep its existing public name and import the inherited
+function under another name. Billing Wallet, for example, exposes both
+`useAdminRecords` and `useAdminRecord` from the Client SDK, and
+`adminRecords` and `adminRecord` from the Server SDK:
+
+```ts
+// sdk/client/src/lib/startup/index.ts
+"use client";
+
+import { useAdminRecords as useParentAdminRecords, useAdminRecord as useParentAdminRecord } from "../singlepage";
+export { Provider } from "../singlepage";
+
+export const useAdminRecords = useParentAdminRecords;
+export const useAdminRecord = useParentAdminRecord;
+```
+
+An SDK that exports an `api` object can extend it by spreading the imported
+`parentApi` and replacing individual methods. Preserve the client or server
+factory configuration and the shared query client where used.
+
+An older generated public Markdown registry may inherit every effective SDK
+variant. Refresh it after the variant split so its default policy uses
+`variants/singlepage.ts`. A project key in the Startup SDK list needs an
+explicit Startup Markdown policy to publish it. An entity without public content has an empty
+public policy map. A Startup `false` entry disables that inherited key, and
+removing the entry restores the inherited policy.
+
+After porting, rerun the model or relation generator to refresh its registries,
+and refresh the [Markdown registries](#markdown-policies). Repeated generation
+preserves the existing package and Startup files. Check the effective
+Controller and Service wiring using `npm run check:backend-inheritance`, and
+run the generator and affected module tests. For every moved schema, run its
+`repository-generate` target and compare the migrations against the project's
+previous revision. A pure column move produces no new DDL. Keep existing
+migration history and data, including project-owned columns. Where framework
+and project histories differ, use the
+[downstream migration contract](../../../.agents/contracts/engineering/downstream-migrations.md).
+
 ## Markdown policies
 
 The Markdown entrypoint combines the Singlepage and Startup registries.
@@ -66,8 +134,13 @@ renderer by key. Reset Startup to `{ variants: {} }` to inherit Singlepage.
 Pass `--publicMarkdown` when creating an entity to generate a public policy.
 A new model projects its slug as a heading. A new relation connects the
 specified parent and child through the generated foreign keys. These policies
-inherit the default presentation for persisted public SDK variants. Edit
-`singlepage/default/index.ts` to change the field list or placement policy.
+inherit the default presentation for the public keys in the Singlepage SDK
+Model list (`sdk/model/src/lib/variants/singlepage.ts`). The public SDK Model
+entrypoint exports the effective Startup list for consumers such as Admin and
+MCP. A project can add a saved key in `variants/startup.ts`. Its Markdown
+renderer belongs in Startup and publication requires an explicit policy in
+that layer. Edit `singlepage/default/index.ts` to change the field list or
+placement policy.
 Entities created without the flag have no public reader. Their `default`
 and `hidden` renderers produce no blocks.
 
@@ -96,5 +169,11 @@ NX_PREFER_NODE_STRIP_TYPES=false npx nx g @sps/sps-generator-plugin:content-regi
 The command refreshes entity entrypoints and module manifests and reports
 any legacy backend Startup registry that still needs to move. It also
 scaffolds renderers for saved variant keys in the SDK model. The registry
-keeps public policies and guest readers under the entity's control. Use
-the same environment variable for the model and relation generators on Node 24.
+keeps public policies and guest readers under the entity's control. Legacy
+flat SDK Model lists, named re-exports, constants and static spreads are
+supported. A list that cannot be resolved statically produces an error with
+its source path. When an older generated public registry still imports the
+effective list, refreshing it after the SDK split binds its inherited default
+policy to the Singlepage list. Existing explicit policies, including disabled
+Startup keys, and hand-edited renderer files are preserved. Use the same
+environment variable for the model and relation generators on Node 24.

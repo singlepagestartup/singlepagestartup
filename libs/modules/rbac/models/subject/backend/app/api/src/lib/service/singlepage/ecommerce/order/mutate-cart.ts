@@ -3,8 +3,8 @@ import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/sha
 import { assertSingleUnitPerOrder } from "@sps/backend-utils";
 import type { Repository } from "../../../../repository";
 import type { SubjectServiceDependencies } from "../../index";
-import { Service as SelectionService } from "./selection";
-import { PurchaseAttempts } from "./purchase-attempt";
+import { Service as SelectionService } from "../../../startup/ecommerce/order/selection";
+import { PurchaseAttempts } from "../../../startup/ecommerce/order/purchase-attempt";
 
 export interface IExecuteProps {
   subjectId: string;

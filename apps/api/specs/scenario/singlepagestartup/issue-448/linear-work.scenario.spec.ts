@@ -7,7 +7,7 @@ import { Table as TaskStage } from "@sps/crm/relations/tasks-to-stages/backend/r
 import { Hono } from "hono";
 import { signJwt } from "@sps/backend-utils";
 import { RequestSignedInSubject } from "@sps/rbac/models/subject/backend/app/middlewares";
-import { Handler as WorkspaceHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/crm-module/workspace";
+import { Handler as WorkspaceHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/crm-module/workspace";
 import type {
   TCrmWorkspaceCommand,
   TCrmWorkspaceCommandResult,
@@ -28,13 +28,13 @@ import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/da
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { createService as createAgent } from "@sps/agent/models/agent/backend/app/api/src/lib/bootstrap";
-import { TelegramMessage } from "@sps/agent/models/agent/backend/app/api/src/lib/service/singlepage/telegram-message";
-import { TelegramMessageDelivery } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/telegram/message-delivery";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { TelegramMessage } from "@sps/agent/models/agent/backend/app/api/src/lib/service/startup/telegram-message";
+import { TelegramMessageDelivery } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/telegram/message-delivery";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { readOrderCheckoutButtons } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { bindTelegramCustomerWorkThread } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/delivery";
-import { Handler as MessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
-import { MessageNotification } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/chat/message-notification";
+import { Handler as MessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/create";
+import { MessageNotification } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/message-notification";
 import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
 import { workAccounts } from "../../test-utils/work-accounts";
 
@@ -267,13 +267,13 @@ it("applies the Telegram subscription guard to a Social post without an HTTP Act
   const paidWork = jest.spyOn(rbac.subject, "executeAssignedMessage");
   const createReply = jest
     .spyOn(
-      subjectApi,
+      rbacModuleSubjectApi,
       "socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate",
     )
     .mockResolvedValue(
       {} as Awaited<
         ReturnType<
-          typeof subjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate
+          typeof rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate
         >
       >,
     );
