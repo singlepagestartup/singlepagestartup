@@ -1,29 +1,18 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import {
-  registerPrompts,
-  registerResources,
-  registerTools,
-} from "./content-management";
-import { MCP_SERVER_INSTRUCTIONS } from "./lib/guidance";
+import { effectiveCatalog } from "./content-management";
 import { getMcpServerInfo } from "./lib/server-info";
 
-const registrations = {
-  resources: registerResources,
-  tools: registerTools,
-  prompts: registerPrompts,
-};
+export const mcpCapabilities = effectiveCatalog.capabilities;
 
-export const mcpCapabilities = Object.fromEntries(
-  Object.keys(registrations).map((capability) => [capability, true] as const),
-);
-
-export function createMcpServer() {
-  const mcp = new McpServer(getMcpServerInfo(), {
-    instructions: MCP_SERVER_INSTRUCTIONS,
+export function createMcpServer(catalog = effectiveCatalog) {
+  const server = new McpServer(getMcpServerInfo(), {
+    instructions: catalog.instructions,
     maxToolInputElements: 10_000,
   });
 
-  for (const register of Object.values(registrations)) register(mcp);
+  for (const definition of catalog.definitions) {
+    definition.register(server);
+  }
 
-  return mcp;
+  return server;
 }

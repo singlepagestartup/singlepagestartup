@@ -65,3 +65,11 @@ export function unknownErrorResponse(error: unknown) {
 
   return errorResponse("error", String(error));
 }
+
+export async function withContentErrorResponse<T>(action: () => T | Promise<T>) {
+  try {
+    return await action();
+  } catch (error) {
+    return unknownErrorResponse(error);
+  }
+}

@@ -57,6 +57,121 @@ resources/prompts to its model. The read-only guide tools and mutation tool
 descriptions provide the same critical context through the universally used
 MCP tool surface.
 
+## Extend MCP in a child project
+
+The framework registers its tools, resources and prompts in
+`apps/mcp/content-management/singlepage/index.ts`. Each operation has a stable
+import under `singlepage/<group>/<operation>/`. The project exports its additions
+and replacements from `apps/mcp/content-management/startup/index.ts`.
+The server composes both lists before connecting a transport. An empty Startup
+inherits the whole framework catalog. A project that replaces one tool also
+inherits tools added by later framework versions.
+
+Put each project operation in its own folder. For example, a project can
+expose a different argument for an existing read and delegate to the base
+handler. The following file is `content-management/startup/model-record-get/index.ts`:
+
+```ts
+import { z } from "zod";
+import { defineTool } from "../../registrations";
+import { modelRecordGetTool } from "../../singlepage/models/model-record-get";
+
+export const projectRecordGet = defineTool(
+  modelRecordGetTool.name,
+  {
+    ...modelRecordGetTool.config,
+    description: "Read a model record by its recordId.",
+    inputSchema: { module: z.string(), model: z.string(), recordId: z.uuid() },
+  },
+  ({ module, model, recordId }, extra) =>
+    modelRecordGetTool.handler({ module, model, id: recordId }, extra),
+);
+```
+
+In this project, clients now send `recordId` when they call `model-record-get`.
+The inherited handler still receives `id` and the caller's request context.
+To change only the description, spread the base configuration, set
+`description`, and pass the base handler unchanged.
+
+A handler that keeps session state can use `{ createHandler() { … } }` as its
+handler argument. Each server calls the factory at registration time. Passing
+that same handler object to a metadata-only replacement preserves this lifetime.
+
+A new tool can live in `content-management/startup/format-label/index.ts`:
+
+```ts
+import { z } from "zod";
+import { defineTool } from "../../registrations";
+
+export const formatLabel = defineTool(
+  "format-label",
+  {
+    description: "Trim surrounding spaces from a label.",
+    inputSchema: { label: z.string() },
+    annotations: { readOnlyHint: true },
+  },
+  ({ label }) => ({ content: [{ type: "text", text: label.trim() }] }),
+);
+```
+
+Connect both entries in `content-management/startup/index.ts`:
+
+```ts
+import type { IMcpStartup } from "../types";
+import { formatLabel } from "./format-label";
+import { projectRecordGet } from "./model-record-get";
+
+export const startup: IMcpStartup = {
+  add: [formatLabel],
+  override: [projectRecordGet],
+  instructions: ["Use format-label when the caller asks to trim a label."],
+};
+```
+
+`add` requires a new key. `override` requires an existing Singlepage key and
+keeps its position in discovery. Removing a replacement restores the current
+framework version after restart. Tools and prompts each have their own name
+space. A fixed resource keeps its name and canonical URI. A resource template
+is identified by its registration name. Names within the resource catalog and
+literal URI patterns must be unique. A collision stops server creation and
+identifies the conflicting entry.
+
+`defineResource`, `defineResourceTemplate` and `definePrompt` live alongside
+`defineTool` in `content-management/registrations.ts`. Use the SDK
+`ResourceTemplate` for parameterized URIs. Put additional server instructions
+in the Startup list in reading order. To update a guide for clients that use
+different discovery channels, publish its tool and resource from the same
+project guide data. Review prompt text and tool descriptions that name a tool
+or show its arguments.
+
+### Upgrade a project with an existing MCP or API customization
+
+Compare your project's overrides with the upstream changes before restarting
+MCP. The API and SDK paths below are relative to the owning
+`libs/modules/<module>/models/<model>/` or `libs/modules/<module>/relations/<relation>/`.
+
+| What changed | Where to adapt the project |
+| --- | --- |
+| Project tools were registered directly in `apps/mcp/actions.ts` or the former `apps/mcp/content-management.ts` | Move each project definition into `apps/mcp/content-management/startup/<operation>/index.ts`. Register it once in `startup/index.ts` using `add` or `override`. Remove the old project-specific registration calls. Both HTTP and stdio use `createMcpServer()`. |
+| A project changed global instructions, a tool description, a guide or a prompt | Move the global addition into `startup.instructions`. Put tool descriptions in the corresponding tool definition. Replace a guide's tool and resource together when their common content changes. Replace a prompt under its original name. |
+| A service changes a business rule but keeps its public request and response contract | Put the rule in the owning model or relation's `backend/app/api/src/lib/service/startup/`. Keep its controller and module bootstrap wired to the effective service. Existing MCP reads and writes through that SDK pick up the rule. Check local previews separately for operations that validate or compute a result before making an API request. |
+| An API route, SDK method, argument or response changes | Follow the entity's `backend/app/api/src/lib/controller/index.ts` export. If it exports `./startup`, put the project route change in `controller/startup/`. Update the affected types in `sdk/model` and the project method in `sdk/server/src/lib/startup/`. In the Startup MCP tool, map the published arguments to the new SDK request and map its result back to the client contract. If the MCP contract also changes, update the tool schema, description, clients and examples together. |
+| A project exposes a new business operation | Add the operation to the owning API and public server SDK. Publish a Startup tool that calls that SDK with caller-scoped options. Generic tools discover model and relation SDKs. A named custom SDK method needs an explicit tool definition to appear in `listTools`. |
+| Project tests expect project-specific tools in the framework baseline | Keep the upstream baseline pointed at empty Startup. Exercise the project catalog through a client in the project's own tests. |
+
+If the new framework catalog introduces a tool with the same name as a project
+`add`, startup reports the duplicate. Use `override` to keep the project tool
+under that name, rename the project addition to publish both tools, or remove
+the addition to adopt the framework tool.
+
+After upgrading, restart MCP and reconnect the clients. Through both stdio and
+HTTP, list tools and call one project replacement and one newly inherited
+framework tool. Check their argument schemas and returned values. Read any
+changed guide through its tool and resource, and inspect instructions on
+initialize. Check the public server card for the advertised capability
+categories. For a tool that calls a changed API, use an ordinary authorized
+caller and verify the resulting data through the public SDK.
+
 ## File Uploads
 
 Use the same compact `model-record-create` tool for files. For `file-storage.file`, MCP supports two upload forms:
@@ -162,19 +277,19 @@ Successful `tools/deployer/mcp.sh up` exports a public connection bundle under
 `.artifacts/mcp-client-configs/<client>`, or `MCP_CLIENT_CONFIG_OUTPUT_DIR` when supplied.
 It does not edit the active client configs in the checkout.
 
-For a downstream project such as `m2commerce`, configure its deployer:
+For a project named `example-project`, configure the deployer as follows.
 
 ```dotenv
-GITHUB_REPOSITORY=owner/m2commerce
-DOMAIN=m2commerce.ru
+GITHUB_REPOSITORY=owner/example-project
+DOMAIN=example.org
 MCP_SERVICE_NAME=mcp
 MCP_SERVICE_SUBDOMAIN=mcp
 MCP_CLIENT_OPENCODE_VERSION=auto
 ```
 
-With `origin` set to the downstream repository `owner/m2commerce`, the
-connector is named `m2commerce-production` and points to
-`https://mcp.m2commerce.ru/mcp`. Preview deployment uses the deployer's actual
+With `origin` set to the downstream repository `owner/example-project`, the
+connector is named `example-project-production` and points to
+`https://mcp.example.org/mcp`. Preview deployment uses the deployer's actual
 domain and a separate `<repo-name>-preview` connector. A deployment passes its
 computed HTTPS endpoint to the generator, so client configuration matches the
 service address. Name resolution uses `--repo-name` when supplied, then the
@@ -218,7 +333,7 @@ npm run mcp:clients:generate -- --client codex
 Or supply the endpoint explicitly:
 
 ```bash
-npm run mcp:clients:generate -- --client kimi --remote-url https://mcp.m2commerce.ru/mcp
+npm run mcp:clients:generate -- --client kimi --remote-url https://mcp.example.org/mcp
 ```
 
 The URL resolution order is `--remote-url`, process `MCP_SERVICE_PUBLIC_URL`,
@@ -251,8 +366,8 @@ image pulls, or MCP playbooks. It exports the bundle after deployment succeeds.
 Authenticate from the project root after generation:
 
 ```bash
-opencode mcp auth m2commerce-production
-codex mcp login m2commerce-production --scopes mcp:content
+opencode mcp auth example-project-production
+codex mcp login example-project-production --scopes mcp:content
 ```
 
 Claude Code uses `/mcp`; Cursor and VS Code use their MCP settings. Sign in with

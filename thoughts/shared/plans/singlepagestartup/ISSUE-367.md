@@ -1,10 +1,10 @@
 ---
 date: 2026-12-20T19:47:45+03:00
-last_updated: 2026-12-20T18:05:35Z
+last_updated: 2026-12-20T19:31:56Z
 issue_number: 367
 repository: singlepagestartup
 topic: "Модульная Singlepage/Startup-композиция MCP"
-status: in_review
+status: approved
 ---
 
 # План реализации #367 — модульная Singlepage/Startup-композиция MCP
@@ -117,9 +117,9 @@ status: in_review
 
 #### Automated Verification
 
-- [ ] `npx tsc --noEmit -p apps/mcp/tsconfig.json` проходит с различными схемами инструментов, prompts и resource overloads.
-- [ ] BDD композиции подтверждают новый ключ, намеренную замену, наследование, дубликат базовой/проектной регистрации, неизвестную цель override, совпадение имён в разных категориях и ошибку до вызова регистраторов.
-- [ ] `node tools/agents/code-placement.mjs` подтверждает корректное размещение файлов.
+- [x] `npx tsc --noEmit -p apps/mcp/tsconfig.json` проходит с различными схемами инструментов, prompts и resource overloads.
+- [x] BDD композиции подтверждают новый ключ, намеренную замену, наследование, дубликат базовой/проектной регистрации, неизвестную цель override, совпадение имён в разных категориях и ошибку до вызова регистраторов.
+- [x] `node tools/agents/code-placement.mjs` подтверждает корректное размещение файлов.
 
 #### Manual Verification
 
@@ -172,9 +172,9 @@ status: in_review
 
 #### Automated Verification
 
-- [ ] `npx nx run mcp:jest:test` проходит. Пустой Startup даёт полный базовый каталог 22/3/1 и прежние инструкции.
-- [ ] Базовые проверки проходят также при наличии непустого проектного Startup, поскольку работают с контролируемой пустой композицией.
-- [ ] Тесты операций проверяют прежние схемы, ответ, dryRun и передачу вызывающей identity.
+- [x] `npx nx run mcp:jest:test` проходит. Пустой Startup даёт полный базовый каталог 22/3/1 и прежние инструкции.
+- [x] Базовые проверки проходят также при наличии непустого проектного Startup, поскольку работают с контролируемой пустой композицией.
+- [x] Тесты операций проверяют прежние схемы, ответ, dryRun и передачу вызывающей identity.
 
 #### Manual Verification
 
@@ -209,9 +209,9 @@ status: in_review
 
 #### Automated Verification
 
-- [ ] `actions.spec.ts` проверяет initialize instructions, актуальные tool/resource/prompt lists, их вызовы и ограничение входных аргументов.
-- [ ] `server-card.spec.ts` сравнивает категорийную карту с фактическим initialize для пустого и непустого Startup, включая completion-capability при её использовании.
-- [ ] `npx nx run host:jest:test --args='--runTestsByPath apps/host/app/.well-known/ai-catalog.json/route.spec.ts'` выполняет сценарии Host discovery. В выводе Jest указан этот файл и число пройденных проверок.
+- [x] `actions.spec.ts` проверяет initialize instructions, актуальные tool/resource/prompt lists, их вызовы и ограничение входных аргументов.
+- [x] `server-card.spec.ts` сравнивает категорийную карту с фактическим initialize для пустого и непустого Startup, включая completion-capability при её использовании.
+- [x] `npx nx run host:jest:test --args='--runTestsByPath apps/host/app/.well-known/ai-catalog.json/route.spec.ts'` выполняет сценарии Host discovery. В выводе Jest указан этот файл и число пройденных проверок.
 
 #### Manual Verification
 
@@ -228,7 +228,7 @@ status: in_review
 
 #### 1. Проверка контракта расширения
 
-**Files**: `apps/mcp/actions.spec.ts`, `apps/mcp/content-management/registrations.spec.ts`, `apps/mcp/content-management/startup-composition.spec.ts`, нейтральные definitions/preload fixtures в `apps/mcp/content-management/fixtures/`.
+**Files**: `apps/mcp/actions.spec.ts`, `apps/mcp/content-management/registrations.spec.ts`, `apps/mcp/content-management/startup-composition.spec.ts`, нейтральные определения в `apps/mcp/content-management/fixtures/`.
 
 **Changes**:
 
@@ -241,7 +241,7 @@ status: in_review
 
 #### 2. Проверка реальных транспортов и SDK
 
-**Files**: `tools/dev/mcp-auth.test.ts`, test-only preload fixtures в `apps/mcp/content-management/fixtures/`, `apps/api/specs/integration/mcp-startup.integration.spec.ts`.
+**Files**: `tools/dev/mcp-auth.test.ts`, test-only preload в `tools/dev/mcp-auth/`, `apps/api/specs/integration/mcp-startup.integration.spec.ts`.
 
 **Changes**:
 
@@ -268,12 +268,12 @@ status: in_review
 
 #### Automated Verification
 
-- [ ] `npx nx run mcp:jest:test`
-- [ ] `npx tsc --noEmit -p apps/mcp/tsconfig.json`
-- [ ] `npx nx run mcp:eslint:lint`
-- [ ] `MCP_TEST_REDIS_PORT=<isolated-redis-port> bun test --no-env-file --timeout 30000 tools/dev/mcp-auth.test.ts` с выделенным тестовым Redis, как описано в существующем README.
-- [ ] `npx nx run api:jest:integration --args='--runTestsByPath apps/api/specs/integration/mcp-startup.integration.spec.ts'` с настроенной dev database.
-- [ ] `npm run check:sdk-imports`, `npm run check:module-dependencies`, `node tools/agents/code-placement.mjs`, `git diff --check`.
+- [x] `npx nx run mcp:jest:test`
+- [x] `npx tsc --noEmit -p apps/mcp/tsconfig.json`
+- [x] `npx nx run mcp:eslint:lint`
+- [x] `MCP_TEST_REDIS_PORT=<isolated-redis-port> bun test --no-env-file --timeout 30000 tools/dev/mcp-auth.test.ts` с выделенным тестовым Redis, как описано в существующем README.
+- [x] `npx nx run api:jest:integration --args='--runTestsByPath apps/api/specs/integration/mcp-startup.integration.spec.ts'` — пройден. Смонтированный API использует тестовый Startup Service со своим состоянием в памяти.
+- [ ] `npm run check:sdk-imports`, `npm run check:module-dependencies`, `node tools/agents/code-placement.mjs`, `git diff --check`. Два аудита всего репозитория сообщают о прежних нарушениях. В 44 изменённых исходниках нарушений именования SDK нет. Проверки размещения и diff прошли.
 
 #### Manual Verification
 
