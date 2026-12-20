@@ -24,7 +24,8 @@ export class Handler {
           title: z.string().trim().min(1),
           content: z.string().refine((value) => Boolean(value.trim())),
         });
-        const body = (await c.req.json().catch(() => null))?.data;
+        const body = (await c.req.json<{ data?: unknown }>().catch(() => null))
+          ?.data;
         let saved;
         if (c.req.method === "POST") {
           const input = note

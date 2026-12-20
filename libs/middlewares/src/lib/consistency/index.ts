@@ -1,5 +1,6 @@
 import type { Hono, Env } from "hono";
-import { createBunWebSocket } from "hono/bun";
+import type { WSEvents } from "hono/ws";
+import { upgradeWebSocket } from "@hono/bun";
 import type { ServerWebSocket } from "bun";
 import { createConsistencyRuntime } from "@sps/shared-backend-api";
 import { websocketManager, verifyJwt } from "@sps/backend-utils";
@@ -70,8 +71,11 @@ export class Middleware {
 
   registerRoutes<Environment extends Env>(app: Hono<Environment>) {
     app.post("/api/consistency/check", async (c) => {
-      const body = await c.req.json();
+      const body = await c.req.json().catch(() => null);
       if (
+        !body ||
+        typeof body !== "object" ||
+        !("refs" in body) ||
         !Array.isArray(body.refs) ||
         body.refs.length > 100 ||
         !body.refs.every(
@@ -102,10 +106,9 @@ export class Middleware {
         });
       },
     );
-    const { upgradeWebSocket } = createBunWebSocket<ServerWebSocket>();
     app.get(
       "/ws/revalidation",
-      upgradeWebSocket((c) => {
+      upgradeWebSocket((c): WSEvents<ServerWebSocket> => {
         const clientId = c.req.header("X-Client-ID") || uuidv4();
         let socket:
           { send: (message: string) => void; close: () => void } | undefined;

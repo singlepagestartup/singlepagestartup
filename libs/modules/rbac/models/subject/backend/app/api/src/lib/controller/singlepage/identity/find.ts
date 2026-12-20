@@ -2,8 +2,7 @@ import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../service";
-import QueryString from "qs";
-import { getHttpErrorType } from "@sps/backend-utils";
+import { getHttpErrorType, parseRequestQuery } from "@sps/backend-utils";
 import { applyOutputSchema } from "@sps/shared-backend-api";
 
 export class Handler {
@@ -25,8 +24,7 @@ export class Handler {
         throw new Error("Validation error. Invalid id");
       }
 
-      const params = c.req.query();
-      const parsedQuery = QueryString.parse(params);
+      const parsedQuery = parseRequestQuery(c.req.query());
 
       const subjectsToIdentities =
         await this.service.module.subjectsToIdentities.find({

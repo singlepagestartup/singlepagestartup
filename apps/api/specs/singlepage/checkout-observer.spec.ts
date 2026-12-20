@@ -22,7 +22,7 @@ const mockObserverMessageDelete = jest.fn();
 const mockObserverFetch = jest.fn();
 const mockObserverError = jest.fn();
 
-jest.mock("hono/bun", () => ({ createBunWebSocket: jest.fn() }));
+jest.mock("@hono/bun", () => ({ upgradeWebSocket: jest.fn() }));
 
 jest.mock("@sps/broadcast/models/channel/sdk/server", () => ({
   api: {

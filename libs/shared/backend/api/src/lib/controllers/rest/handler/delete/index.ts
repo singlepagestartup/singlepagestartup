@@ -15,7 +15,7 @@ export class Handler<
 > {
   constructor(@inject(DI.IService) private service: IService<SCHEMA>) {}
 
-  async execute(c: C, next: Next) {
+  async execute(c: C, next: Next): Promise<Response> {
     try {
       const uuid = c.req.param("uuid");
 

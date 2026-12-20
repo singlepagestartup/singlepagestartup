@@ -10,6 +10,6 @@
   },
   "dependencies": {
     "libsodium-wrappers": "^0.8.4",
-    "octokit": "^5.0.5"
+    "octokit": "^5.0.7"
   }
 }

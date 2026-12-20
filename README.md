@@ -554,6 +554,7 @@ If no specific pattern is matched, the error will be classified as a generic Int
 - Node.js 24.15 or later in the 24.x line, with npm 11 or 12
 - Bun 1.4.4
 - Docker and Docker Compose
+- Bash for the installation scripts
 
 ### 1. Installing Dependencies
 
@@ -570,39 +571,48 @@ them and regenerate the root lockfile with npm. Hono is pinned to the same
 version in the root, API, Host, OpenAPI and Telegram manifests; the root lockfile
 selects the version used by the running services.
 
-### 2. Creating envs and starting Required Services
+### 2. Configure the administrator
 
-Creating envs in all services and running them
+Run `./create_env.sh` to prepare local configuration files. Set both
+`RBAC_SUBJECT_IDENTITY_EMAIL` and `RBAC_SUBJECT_IDENTITY_PASSWORD` in
+`apps/api/.env`. Use a mailbox you control and save the initial password
+securely. You can also supply both variables in the process environment
+before the first run. Existing files take precedence.
+
+### 3. Start PostgreSQL and Redis and run migrations
 
 ```bash
 ./up.sh
 ```
 
-### 3. Migrating database
+With a configured pair, this command also runs `api:db:seed` and
+[ensures administrator access](apps/api/README.md#creating-an-administrator).
+With both fields empty it stops after migrations. To load initial data
+without an administrator, run `npx nx run api:db:seed` separately.
 
-```bash
-./migrate.sh
-```
+### 4. Check the configured account
 
-### 3\*. Seeding base data
+`created` means a new password Identity was created. `reconciled` means
+the existing Identity kept its current password. If you have already
+seeded the database, you can repeat just this step with
+`./apps/api/create_rbac_subject.sh`. No running API or email service is needed.
 
-If you want to run SinglePageStartup with precreated data, run seeding
+While the pair remains configured, every `./up.sh` restores missing roles and
+links. Clear both fields before permanently revoking administrator access.
+Changing the configured email can grant access to another account. Review
+old grants separately. See [server installation](tools/deployer/README.md#first-administrator-in-github-actions).
 
-```bash
-npx nx run api:db:seed
-```
+### 5. Start API and Host
 
-### 4. Running the API Project
+Run each command in its own terminal.
 
 ```bash
 npm run api:dev
-```
-
-### 5. Running the Host Project
-
-```bash
 npm run host:dev
 ```
+
+Sign in at `/{language}/rbac/subject/authentication/email-and-password`
+with the configured email and password. Replace `{language}` with your locale.
 
 ### Testing Framework agent services locally
 
@@ -694,6 +704,20 @@ that a record is private.
 Identify the cases already covered, the ones to add and any gaps that need
 a decision. This proposal does not add an approval step. Run requested
 scenarios and report the results, including any that could not run.
+
+### First administrator on a fresh installation
+
+With both administrator fields empty, run `./up.sh` and `npx nx run api:db:seed`. Run
+`npm run test:framework:first-admin` **before** creating any accounts or
+opening Host. The [BDD scenario](tools/testing/first-administrator.test.ts)
+requires the local PostgreSQL and Redis configuration in `apps/api/.env`.
+It stops if the database already contains Subjects or Identities.
+
+The test exercises rollback and runs the command concurrently before starting
+the local API. It checks the Identity, profile and administrator grant, signs
+in through the SDK and changes the password. It removes roles, profile links,
+the sign-in link and the Identity in turn, then checks the repaired records
+and actual sign-in after each run. It cleans up the synthetic accounts.
 
 ### Cross-module journeys
 

@@ -125,6 +125,7 @@ export class Service {
         await subjectsToRoles.create({ data: { subjectId, roleId: item.id } });
       }
     }
+    return available;
   }
 
   withLocks<T>(

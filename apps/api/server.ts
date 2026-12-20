@@ -1,6 +1,6 @@
 import "./env";
-import { serve, type ServerWebSocket } from "bun";
-import { createBunWebSocket } from "hono/bun";
+import { serve } from "bun";
+import { websocket } from "@hono/bun";
 import { app, consistencyMiddleware } from "./app";
 import { assertApplicationDatabaseRole } from "@sps/shared-backend-database-config";
 import { startPageSearch } from "@sps/host/models/page/backend/app/api/src/lib/bootstrap";
@@ -42,7 +42,6 @@ if (fatalSecretFindings.length > 0) {
 
 await assertApplicationDatabaseRole();
 await consistencyMiddleware.start();
-const { websocket } = createBunWebSocket<ServerWebSocket>();
 
 serve({
   fetch: app.fetch,

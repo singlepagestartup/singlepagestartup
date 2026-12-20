@@ -14,6 +14,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import os from "node:os";
@@ -38,8 +39,7 @@ interface IShellResult {
  * rather than captured through pipes, because bun 1.3.6 loses piped child
  * output for a test file that lives in a subdirectory. The environment is
  * reduced to PATH and HOME so hosted-workspace variables cannot change the
- * scripts' branches, and the administrator password is supplied so the API
- * script does not generate and print one.
+ * scripts' branches. Tests can supply their own administrator credentials.
  */
 function runShell(
   cwd: string,
@@ -56,8 +56,8 @@ function runShell(
       cwd,
       env: {
         PATH: process.env["PATH"],
+        NODE_ENV: "test",
         HOME: scratch,
-        RBAC_SUBJECT_IDENTITY_PASSWORD: "bootstrap-admin-password",
         ...env,
       },
       stdio: "ignore",
@@ -210,6 +210,44 @@ describe("a fresh bootstrap", () => {
     expect(api["DATABASE_NAME"]).toBe(database["POSTGRES_DB"]);
     expect(api["DATABASE_PORT"]).toBe(database["POSTGRES_PORT"]);
     expect(api["DATABASE_HOST"]).toBe("localhost");
+  });
+});
+
+describe("first administrator credentials in the local API environment", () => {
+  test.each(["", "literal$VALUE#key=a b!"])(
+    "keeps the password private and preserves the file across setup attempts (%#)",
+    (password) => {
+      const root = createCheckout(
+        "administrator-" + (password ? "given" : "empty"),
+      );
+      runCreateEnv(root, "db");
+      const file = path.join(root, "apps/api/.env");
+      const email = password ? "owner@example.test" : "";
+      const result = runShell(root, "cd apps/api && ./create_env.sh", {
+        RBAC_SUBJECT_IDENTITY_EMAIL: email,
+        RBAC_SUBJECT_IDENTITY_PASSWORD: password,
+      });
+      expect(result.status).toBe(0);
+      const values = readEnv(file);
+      const saved = values["RBAC_SUBJECT_IDENTITY_PASSWORD"];
+      expect(values["RBAC_SUBJECT_IDENTITY_EMAIL"]).toBe(email);
+      expect(saved).toBe(password);
+      if (password) expect(result.stdout + result.stderr).not.toContain(saved);
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+      const before = readFileSync(file, "utf8");
+      runShell(root, "cd apps/api && ./create_env.sh");
+      expect(readFileSync(file, "utf8")).toBe(before);
+    },
+  );
+
+  test("rejects a second line before creating the credentials file", () => {
+    const root = createCheckout("administrator-multiline");
+    runCreateEnv(root, "db");
+    const result = runShell(root, "cd apps/api && ./create_env.sh", {
+      RBAC_SUBJECT_IDENTITY_PASSWORD: "password\nDATABASE_NAME=other",
+    });
+    expect(result.status).not.toBe(0);
+    expect(existsSync(path.join(root, "apps/api/.env"))).toBe(false);
   });
 });
 

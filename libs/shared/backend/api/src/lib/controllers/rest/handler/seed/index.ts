@@ -18,7 +18,7 @@ export class Handler<
     this.service = service;
   }
 
-  async execute(c: C, next: Next) {
+  async execute(c: C, next: Next): Promise<Response> {
     try {
       const result = await this.service.seed();
 

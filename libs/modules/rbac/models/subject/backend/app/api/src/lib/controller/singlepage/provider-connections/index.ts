@@ -51,7 +51,7 @@ export class Handler {
         associationsOnly: c.req.query("view") === "associations",
       };
     }
-    const body = await c.req.json().catch(() => null);
+    const body = await c.req.json<{ data?: unknown }>().catch(() => null);
     const parsed = connectionCommand.safeParse(body?.data);
     if (!parsed.success || parsed.data.storeId !== storeId) {
       throw new HTTPException(400, {

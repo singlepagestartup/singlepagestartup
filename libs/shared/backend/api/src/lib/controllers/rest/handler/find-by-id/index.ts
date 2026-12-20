@@ -16,7 +16,7 @@ export class Handler<
 > {
   constructor(@inject(DI.IService) private service: IService<SCHEMA>) {}
 
-  async execute(c: C, next: Next, filters: IFilter[] = []) {
+  async execute(c: C, next: Next, filters: IFilter[] = []): Promise<Response> {
     try {
       if (
         this.service.repository?.configuration?.repository.recordRoute &&
