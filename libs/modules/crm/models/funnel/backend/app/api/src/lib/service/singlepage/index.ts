@@ -23,6 +23,7 @@ import {
   nextTimer,
 } from "@sps/crm/models/task/backend/app/api/src/lib/service/singlepage/utils";
 import { validateFunnelDefinition } from "./utils";
+import { AdministrativeRecords } from "../startup/admin-records";
 
 interface IStageRemoval {
   onMigrated?: (taskId: string, stage: IFunnelStage) => Promise<void>;
@@ -33,6 +34,10 @@ interface IStageRemoval {
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  override administrativeRecords() {
+    return new AdministrativeRecords(this).withAppAssembly(this.appAssembly);
+  }
+
   get module() {
     return this.appAssembly.getOrCreate(createModule);
   }

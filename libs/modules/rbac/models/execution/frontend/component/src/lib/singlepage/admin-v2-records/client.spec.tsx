@@ -2,7 +2,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Component as Execution } from "@sps/rbac/models/execution/frontend/component";
-import { useAdminRecords as useExecutions } from "@sps/rbac/models/execution/sdk/client";
+import {
+  api as executionApi,
+  useAdminRecords as useExecutions,
+} from "@sps/rbac/models/execution/sdk/client";
 import type { IModel } from "@sps/rbac/models/execution/sdk/model";
 import { SubjectExecutions } from "@sps/rbac/relations/subjects-to-executions/frontend/component";
 import { useAdminRecords as useSubjects } from "@sps/rbac/relations/subjects-to-executions/sdk/client";
@@ -16,21 +19,44 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mockReplace }),
 }));
 
-jest.mock("@sps/rbac/models/execution/sdk/client", () => ({
-  useAdminRecords: jest.fn(),
-  useUpdateAdminRecord: () => ({ mutate: mockUpdate, status: "idle" }),
-  useDeleteAdminRecord: () => ({ mutateAsync: mockDelete }),
-}));
+jest.mock("@sps/rbac/models/execution/sdk/client", () => {
+  const actual = jest.requireActual("@sps/rbac/models/execution/sdk/client");
+  return {
+    ...actual,
+    useAdminRecords: jest.fn(),
+    useUpdateAdminRecord: () => ({ mutate: mockUpdate, status: "idle" }),
+    useDeleteAdminRecord: () => ({ mutateAsync: mockDelete }),
+    api: {
+      ...actual.api,
+      find: jest.fn(),
+      findById: jest.fn(),
+      delete: () => ({ mutateAsync: mockDelete }),
+    },
+  };
+});
 jest.mock("@sps/rbac/relations/subjects-to-executions/sdk/client", () => ({
+  ...jest.requireActual(
+    "@sps/rbac/relations/subjects-to-executions/sdk/client",
+  ),
   useAdminRecords: jest.fn(),
 }));
 jest.mock(
   "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/client",
-  () => ({ useAdminRecords: jest.fn() }),
+  () => ({
+    ...jest.requireActual(
+      "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/client",
+    ),
+    useAdminRecords: jest.fn(),
+  }),
 );
 jest.mock(
   "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/client",
-  () => ({ useAdminRecords: jest.fn() }),
+  () => ({
+    ...jest.requireActual(
+      "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/client",
+    ),
+    useAdminRecords: jest.fn(),
+  }),
 );
 
 const execution: IModel = {
@@ -69,18 +95,22 @@ const execution: IModel = {
 
 beforeEach(() => {
   jest.resetAllMocks();
+  jest
+    .mocked(executionApi.findById)
+    .mockReturnValue({ data: execution } as ReturnType<
+      typeof executionApi.findById
+    >);
 });
 
 it("opens executions from a paginated administrative list", async () => {
-  const user = userEvent.setup();
   const data = Array.from({ length: 101 }, (_, index) => ({
     ...execution,
     id: index ? `execution-${index}` : execution.id,
   }));
   jest
-    .mocked(useExecutions)
+    .mocked(executionApi.find)
     .mockReturnValue({ status: "success", data } as ReturnType<
-      typeof useExecutions
+      typeof executionApi.find
     >);
 
   render(
@@ -103,22 +133,24 @@ it("opens executions from a paginated administrative list", async () => {
   fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
   expect(screen.getByRole("dialog")).toBeTruthy();
   expect(
-    (screen.getByLabelText("Decision input") as HTMLTextAreaElement).value,
+    (
+      screen.getByLabelText("Decision Input", {
+        exact: true,
+      }) as HTMLTextAreaElement
+    ).value,
   ).toContain("Send the brief");
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-  const request = jest.mocked(useExecutions).mock.calls[0][0];
+  const request = jest.mocked(executionApi.find).mock.calls[0][0];
   const limit = Number(request?.params?.limit);
   expect(screen.getAllByRole("article")).toHaveLength(limit - 1);
   expect(screen.getByPlaceholderText("Search entities...")).toBeTruthy();
   fireEvent.click(within(row).getByRole("button", { name: "Delete" }));
   const confirmation = screen.getByRole("alertdialog");
   expect(mockDelete).not.toHaveBeenCalled();
-  await user.click(
-    within(confirmation).getByRole("button", { name: "Delete" }),
-  );
+  fireEvent.click(within(confirmation).getByRole("button", { name: "Delete" }));
   expect(mockDelete).toHaveBeenCalledWith({ id: execution.id });
   fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-  expect(useExecutions).toHaveBeenLastCalledWith(
+  expect(executionApi.find).toHaveBeenLastCalledWith(
     expect.objectContaining({
       params: expect.objectContaining({ offset: limit - 1, limit }),
     }),
@@ -263,10 +295,10 @@ it("avoids reading an execution or its relationships for a malformed ID", () => 
 });
 
 it("hides cached admin records when a refresh is denied", () => {
-  jest.mocked(useExecutions).mockReturnValue({
+  jest.mocked(executionApi.find).mockReturnValue({
     status: "error",
     data: [execution],
-  } as ReturnType<typeof useExecutions>);
+  } as ReturnType<typeof executionApi.find>);
 
   render(
     <Execution language="ru" variant="admin-v2-records" isServer={false} />,
@@ -279,9 +311,9 @@ it("hides cached admin records when a refresh is denied", () => {
 it("opens a bookmarked execution over its list and closes to the supplied list URL", async () => {
   const user = userEvent.setup();
   jest
-    .mocked(useExecutions)
+    .mocked(executionApi.find)
     .mockReturnValue({ status: "success", data: [execution] } as ReturnType<
-      typeof useExecutions
+      typeof executionApi.find
     >);
   render(
     <Execution
@@ -293,7 +325,9 @@ it("opens a bookmarked execution over its list and closes to the supplied list U
     />,
   );
   const dialog = screen.getByRole("dialog");
-  expect(within(dialog).getByLabelText("Decision input")).toBeTruthy();
+  expect(
+    within(dialog).getByLabelText("Decision Input", { exact: true }),
+  ).toBeTruthy();
   expect(within(dialog).getByLabelText("Result")).toBeTruthy();
   expect(screen.getAllByRole("article", { hidden: true })).toHaveLength(1);
   await user.keyboard("{Escape}");

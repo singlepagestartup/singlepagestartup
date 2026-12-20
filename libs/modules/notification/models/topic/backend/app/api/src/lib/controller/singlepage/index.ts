@@ -15,43 +15,45 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
 
     this.service = service;
 
-    this.bindHttpRoutes([
-      {
-        method: "GET",
-        path: "/",
-        handler: this.find,
-      },
-      {
-        method: "GET",
-        path: "/count",
-        handler: this.count,
-      },
-      {
-        method: "GET",
-        path: "/:uuid",
-        handler: this.findById,
-      },
-      {
-        method: "POST",
-        path: "/",
-        handler: this.create,
-      },
-      {
-        method: "PATCH",
-        path: "/:uuid",
-        handler: this.update,
-      },
-      {
-        method: "DELETE",
-        path: "/:uuid",
-        handler: this.delete,
-      },
-      {
-        method: "POST",
-        path: "/send-all",
-        handler: this.sendAll,
-      },
-    ]);
+    this.bindHttpRoutes(
+      this.administrativeHttpRoutes([
+        {
+          method: "GET",
+          path: "/",
+          handler: this.find,
+        },
+        {
+          method: "GET",
+          path: "/count",
+          handler: this.count,
+        },
+        {
+          method: "GET",
+          path: "/:uuid",
+          handler: this.findById,
+        },
+        {
+          method: "POST",
+          path: "/",
+          handler: this.create,
+        },
+        {
+          method: "PATCH",
+          path: "/:uuid",
+          handler: this.update,
+        },
+        {
+          method: "DELETE",
+          path: "/:uuid",
+          handler: this.delete,
+        },
+        {
+          method: "POST",
+          path: "/send-all",
+          handler: this.sendAll,
+        },
+      ]),
+    );
   }
 
   async sendAll(c: Context, next: any): Promise<Response> {

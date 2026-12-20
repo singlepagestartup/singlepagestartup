@@ -12,7 +12,7 @@ export type IProps = {};
 
 export type IResult = {};
 
-export const api = factory<IModel>({
+const crudApi = factory<IModel>({
   route,
   host: serverHost,
   options,
@@ -22,3 +22,8 @@ export const { delete: deleteAdminRecord } = factory<IAdminRecord>({
   route: adminRecordsRoute,
   host: serverHost,
 });
+
+export const api = {
+  ...crudApi,
+  deleteAdminRecord,
+};

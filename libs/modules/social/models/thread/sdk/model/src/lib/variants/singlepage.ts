@@ -10,4 +10,6 @@ export const variants = [
   "download-ai-chat",
   "id-ai-chat",
   "default",
+  "custom",
+  "telegram",
 ];

@@ -17,6 +17,8 @@ export interface IHttpRoute {
   handler: Handler<any, string, BlankInput, HandlerResponse<any>>;
   method: "GET" | "HEAD" | "POST" | "DELETE" | "PATCH";
   middlewares?: ReturnType<typeof createMiddleware>[];
+  /** Requires a granted role even if a Permission row has no roles. */
+  administratorOnly?: boolean;
 }
 
 export interface IRoute extends IHttpRoute {}

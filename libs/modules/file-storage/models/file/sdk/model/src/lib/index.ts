@@ -14,7 +14,6 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/file-storage/files";
-export const privatePublicationFileVariant = "publication-protected";
 export {
   publicationImageDirectory,
   publicPublicationImagePath,
@@ -27,11 +26,7 @@ export const publicationImageFileLimits = {
 } as const;
 export const isLegacyOrderReceipt = ({ adminTitle }: { adminTitle?: string }) =>
   /^Ecommerce Module \| Order [\da-f-]+ \| Receipt$/i.test(adminTitle ?? "");
-export {
-  variants,
-  publicPublicationImageVariant,
-  defaultSocialModulePersonalAssistantVariant,
-} from "./variants";
+export * from "./variants";
 export const query = {};
 export const options = {
   next: {

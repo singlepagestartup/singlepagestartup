@@ -1,6 +1,7 @@
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import {
+  isAdministrativeRoute,
   isRecordCreationRoute,
   withRecordCreationScope,
 } from "@sps/shared-backend-api";
@@ -23,6 +24,12 @@ export class Middleware {
         throw new HTTPException(400, {
           message:
             "Validation error. Expected a boolean publicRead on record creation",
+        });
+      }
+      if (values[0] === "true" && isAdministrativeRoute(route, "GET")) {
+        throw new HTTPException(400, {
+          message:
+            "Validation error. Administrative records require a role to read",
         });
       }
       const create = () =>

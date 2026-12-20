@@ -14,14 +14,13 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/website-builder/widgets";
-export const protectedTextWidgetVariant = "content-protected-rich" as const;
 export const query = {};
 export const options = {
   next: {
     revalidate: REVALIDATE,
   },
 } as NextRequestOptions;
-export { variants } from "./variants";
+export * from "./variants";
 
 export { publicationPrivateMaterialVariant } from "@sps/shared-utils";
 

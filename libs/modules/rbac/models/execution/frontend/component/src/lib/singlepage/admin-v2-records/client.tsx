@@ -13,10 +13,16 @@ import { Component as TableRow } from "@sps/shared-frontend-components/singlepag
 import { RowFields } from "@sps/shared-frontend-components/singlepage/admin-v2/table-row/Fields";
 import { RecordFields } from "@sps/shared-frontend-components/singlepage/admin-v2/form/RecordFields";
 import {
+  api,
+  Provider,
   useAdminRecords,
-  useDeleteAdminRecord,
 } from "@sps/rbac/models/execution/sdk/client";
-import type { IModel } from "@sps/rbac/models/execution/sdk/model";
+import { route, type IModel } from "@sps/rbac/models/execution/sdk/model";
+import { Component as Execution } from "@sps/rbac/models/execution/frontend/component";
+import {
+  invalidateRouteQueries,
+  queryClient,
+} from "@sps/shared-frontend-client-api";
 import { Component as SubjectsToExecutions } from "@sps/rbac/relations/subjects-to-executions/frontend/component";
 import { Component as ExecutionsToCrmModuleTasksToStages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/frontend/component";
 import { Component as ExecutionsToBillingModuleTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/frontend/component";
@@ -153,21 +159,26 @@ function ExecutionList({
     () => executionColumns(language, executionHref),
     [language, executionHref],
   );
-  const { mutateAsync } = useDeleteAdminRecord();
+  const { mutateAsync } = api.delete();
   const onDelete = useCallback(
-    (id: string) => mutateAsync({ id }),
+    async (id: string) => {
+      const result = await mutateAsync({ id });
+      await invalidateRouteQueries(queryClient, route);
+      return result;
+    },
     [mutateAsync],
   );
   const editForm = useCallback(
-    ({ data }: { data?: IModel }) =>
-      data && (
-        <ExecutionDetail
-          language={language}
-          executionId={data.id}
-          subjectAdminForm={subjectAdminForm}
-          billingModuleTransactionHref={billingModuleTransactionHref}
-        />
-      ),
+    ({ data }: { data?: IModel }) => (
+      <Execution
+        variant="admin-v2-form"
+        isServer={false}
+        language={language}
+        data={data}
+        subjectAdminForm={subjectAdminForm}
+        billingModuleTransactionHref={billingModuleTransactionHref}
+      />
+    ),
     [language, subjectAdminForm, billingModuleTransactionHref],
   );
   return (
@@ -204,7 +215,8 @@ function ExecutionList({
           )}
         </Table>
       )}
-      useRecords={useAdminRecords}
+      adminForm={editForm}
+      useRecords={api.find}
       apiProps={listApiProps}
       searchableFields={[
         { column: "id", match: "uuid" },
@@ -315,7 +327,7 @@ function ExecutionDetail({
   );
 }
 
-export function Component({
+function Records({
   executionHref,
   executionId,
   executionListHref,
@@ -348,9 +360,24 @@ export function Component({
       <ExecutionList {...formProps} executionHref={executionHref} />
       {form && executionListHref && (
         <RecordSheet listHref={executionListHref} title="Edit Execution">
-          {form}
+          <Execution
+            variant="admin-v2-form"
+            isServer={false}
+            language={language}
+            data={{ id: executionId! }}
+            subjectAdminForm={subjectAdminForm}
+            billingModuleTransactionHref={billingModuleTransactionHref}
+          />
         </RecordSheet>
       )}
     </div>
+  );
+}
+
+export function Component(props: IComponentProps) {
+  return (
+    <Provider>
+      <Records {...props} />
+    </Provider>
   );
 }

@@ -12,4 +12,8 @@ export const variants = [
   "generate-template-ecommerce-product-attachment-default",
   "generate-template-social-module-message-attachment-start",
   defaultSocialModulePersonalAssistantVariant,
+  "publication-protected",
 ];
+
+export const privatePublicationFileVariant =
+  "publication-protected" satisfies (typeof variants)[number];

@@ -166,6 +166,38 @@ export class Controller<
     }
   }
 
+  /** Keep existing custom routes and grant the missing standard operations to administrators. */
+  protected administrativeHttpRoutes(
+    routes: IController<DTO>["httpRoutes"],
+    administrativeWrites?: IService<DTO>,
+    includeAdministrativeReads = false,
+  ) {
+    const defaults = administrativeWrites
+      ? [
+          ...this.httpRoutes.filter(
+            (route) => route.method === "GET" && !includeAdministrativeReads,
+          ),
+          ...new Controller(administrativeWrites).httpRoutes.filter(
+            (route) => includeAdministrativeReads || route.method !== "GET",
+          ),
+        ]
+      : this.httpRoutes;
+    const additional = defaults
+      .filter(
+        (route) =>
+          !routes.some(
+            (custom) =>
+              custom.method === route.method && custom.path === route.path,
+          ),
+      )
+      .map((route) => ({ ...route, administratorOnly: true }));
+    const merged = [...routes, ...additional];
+    return [
+      ...merged.filter((route) => route.path !== "/:uuid"),
+      ...merged.filter((route) => route.path === "/:uuid"),
+    ];
+  }
+
   protected bindTelegramRoutes(routes: IController<DTO>["telegramRoutes"]) {
     this.telegramRoutes = [];
 

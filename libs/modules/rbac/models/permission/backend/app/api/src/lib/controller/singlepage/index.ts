@@ -15,48 +15,50 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
     super(service);
     this.service = service;
 
-    this.bindHttpRoutes([
-      {
-        method: "GET",
-        path: "/find-by-route",
-        handler: this.findByRoute,
-      },
-      {
-        method: "GET",
-        path: "/resolve-by-route",
-        handler: this.resolveByRoute,
-      },
-      {
-        method: "GET",
-        path: "/",
-        handler: this.find,
-      },
-      {
-        method: "GET",
-        path: "/count",
-        handler: this.count,
-      },
-      {
-        method: "GET",
-        path: "/:uuid",
-        handler: this.findById,
-      },
-      {
-        method: "POST",
-        path: "/",
-        handler: this.create,
-      },
-      {
-        method: "PATCH",
-        path: "/:uuid",
-        handler: this.update,
-      },
-      {
-        method: "DELETE",
-        path: "/:uuid",
-        handler: this.delete,
-      },
-    ]);
+    this.bindHttpRoutes(
+      this.administrativeHttpRoutes([
+        {
+          method: "GET",
+          path: "/find-by-route",
+          handler: this.findByRoute,
+        },
+        {
+          method: "GET",
+          path: "/resolve-by-route",
+          handler: this.resolveByRoute,
+        },
+        {
+          method: "GET",
+          path: "/",
+          handler: this.find,
+        },
+        {
+          method: "GET",
+          path: "/count",
+          handler: this.count,
+        },
+        {
+          method: "GET",
+          path: "/:uuid",
+          handler: this.findById,
+        },
+        {
+          method: "POST",
+          path: "/",
+          handler: this.create,
+        },
+        {
+          method: "PATCH",
+          path: "/:uuid",
+          handler: this.update,
+        },
+        {
+          method: "DELETE",
+          path: "/:uuid",
+          handler: this.delete,
+        },
+      ]),
+    );
   }
 
   public async findByRoute(c: Context, next: any): Promise<Response> {

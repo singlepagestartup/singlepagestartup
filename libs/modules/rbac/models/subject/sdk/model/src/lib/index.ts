@@ -34,7 +34,7 @@ export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 
 export { route };
 export const orderPaymentIntentsRoute = `${route}/ecommerce-module/orders/payment-intents`;
-export { variants } from "./variants";
+export * from "./variants";
 export const query = {};
 export const options = {
   next: {

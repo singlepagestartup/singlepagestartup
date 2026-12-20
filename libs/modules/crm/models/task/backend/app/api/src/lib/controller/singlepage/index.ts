@@ -7,16 +7,28 @@ import {
   RESTController,
   type IParseQueryMiddlewareGeneric,
 } from "@sps/shared-backend-api";
-import { Table } from "@sps/crm/models/task/backend/repository/database";
+import type { IAdminRecord } from "@sps/crm/models/task/sdk/model";
 import { Service } from "../../service";
 
 @injectable()
-export class Controller extends RESTController<typeof Table.$inferSelect> {
+export class Controller extends RESTController<{
+  [K in keyof IAdminRecord]: IAdminRecord[K];
+}> {
   constructor(@inject(DI.IService) private readonly task: Service) {
     super(task);
-    this.bindHttpRoutes([
-      { method: "GET", path: "/admin-records", handler: this.findAdminRecords },
-    ]);
+    this.bindHttpRoutes(
+      this.administrativeHttpRoutes(
+        [
+          {
+            method: "GET",
+            path: "/admin-records",
+            handler: this.findAdminRecords,
+          },
+        ],
+        task.administrativeTaskRecords(),
+        true,
+      ),
+    );
   }
 
   private async findAdminRecords(

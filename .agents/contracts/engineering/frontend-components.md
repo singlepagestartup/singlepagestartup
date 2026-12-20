@@ -15,10 +15,11 @@ saved relation ID for row keys, editing, selection and removal. Search, field
 selection, pagination and totals must use the same parent filter as the rows.
 Name the tab after the related model and show the relation's variant on the row.
 
-Keep the table variant in the relation's `frontend/component` package even
-when the owning API exposes a list reader only. Bind that reader to the shared
-Admin V2 table. Host composes endpoint actions and supplies the parent filter
-through the relation's public entrypoint.
+Keep the table and form variants in the relation's `frontend/component`
+package. Bind reads and mutations to its public client SDK. A dedicated
+listing method can supply the rows while the form uses the standard create
+and update methods and the table deletes by saved ID. Host composes endpoint
+actions and supplies the parent filter through the relation's public entrypoint.
 Show models in the module overview and sidebar. Open relation tables from
 the Relations tab on their endpoint records.
 
@@ -31,7 +32,7 @@ that row's foreign key, including when a secondary role matched the parent
 filter. Mount nested forms when opened. Keep cross-module imports in the
 composition layer.
 
-For editable associations, expose Add, Edit, both endpoint actions, Delete,
+For administrators with write permission, expose Add, Edit, both endpoint actions, Delete,
 per-row selection and confirmed deletion of selected rows. Delete removes the
 selected relation by its stored ID. The owning API enforces the administrative
 DELETE permission and reports any dependencies that prevent removal. Use the
@@ -328,6 +329,14 @@ as untyped objects.
   reader in another copy of its Provider or duplicate its requests. A visual
   component must not repeat a reader query or use a constant query function
   that prevents subsequent refetch from loading current data.
+- A client-only admin relation editor can import the endpoint's effective
+  `startup/admin-v2/select-input/client.tsx` when the endpoint's full component
+  registry also imports server SDKs. That client reader inherits the Singlepage
+  reader and owns the client Provider. The Startup variant registration uses
+  the same reader for client rendering and the inherited reader for server
+  rendering. Projects customizing the picker should override the Startup
+  client reader so the change reaches both normal variant rendering and relation
+  editors.
 - Preserve the module dependency order, explicit client-boundary props, query
   subscriptions and mutation cache handling. Specialization changes which SDK
   operations run, not those contracts.

@@ -1,5 +1,1 @@
-export { variants } from "./startup";
-export {
-  profileAvatarVariant,
-  profileAvatarHistoryVariant,
-} from "./singlepage";
+export * from "./startup";

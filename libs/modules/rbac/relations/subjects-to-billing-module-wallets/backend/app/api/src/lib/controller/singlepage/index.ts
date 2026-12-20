@@ -7,8 +7,10 @@ import { Service } from "../../service";
 export class Controller extends RESTController<IModel> {
   constructor(@inject(DI.IService) service: Service) {
     super(service);
-    this.bindHttpRoutes([
-      { method: "GET", path: "/admin-records", handler: this.find },
-    ]);
+    this.bindHttpRoutes(
+      this.administrativeHttpRoutes([
+        { method: "GET", path: "/admin-records", handler: this.find },
+      ]),
+    );
   }
 }

@@ -8,3 +8,9 @@ export const variants = [
   "receipt-template",
   "hidden",
 ] as const;
+
+export const editableOrderFileVariants = [
+  "default",
+  "attachment-default",
+  "hidden",
+] as const satisfies readonly (typeof variants)[number][];

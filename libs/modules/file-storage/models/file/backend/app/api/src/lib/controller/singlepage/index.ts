@@ -16,6 +16,8 @@ import { Handler as Delete } from "../startup/delete";
 import { Handler as Update } from "../startup/update";
 import { Handler as Generate } from "../startup/generate";
 import { Handler as Metadata } from "../startup/metadata";
+import { Handler as Bulk } from "../startup/bulk";
+import { Handler as FindOrCreate } from "../startup/find-or-create";
 
 @injectable()
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
@@ -55,6 +57,27 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/",
         handler: this.create,
         middlewares: [new RequestBodyFitsUploadLimit().init()],
+      },
+      {
+        method: "POST",
+        path: "/bulk",
+        handler: (c) => new Bulk(this.service).execute(c),
+        middlewares: [new RequestBodyFitsUploadLimit().init()],
+        administratorOnly: true,
+      },
+      {
+        method: "PATCH",
+        path: "/bulk",
+        handler: (c) => new Bulk(this.service).execute(c),
+        middlewares: [new RequestBodyFitsUploadLimit().init()],
+        administratorOnly: true,
+      },
+      {
+        method: "POST",
+        path: "/find-or-create",
+        handler: (c) => new FindOrCreate(this.service).execute(c),
+        middlewares: [new RequestBodyFitsUploadLimit().init()],
+        administratorOnly: true,
       },
       {
         method: "POST",

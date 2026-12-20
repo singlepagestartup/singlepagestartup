@@ -21,6 +21,7 @@ export interface IRecordAccess {
 }
 
 const routes = new Set<string>();
+const administrativeRoutes = new Set<string>();
 const collections = new WeakMap<IRepositoryConfiguration, string>();
 const creation = new AsyncLocalStorage<{
   route: string;
@@ -56,6 +57,26 @@ export function registerRecordRoute(
     collections.set(config, route);
   }
   routes.add(route);
+}
+
+export function registerAdministrativeRoute(path: string, method: string) {
+  administrativeRoutes.add(
+    method.toUpperCase() + " " + path.replace(/\/$/, ""),
+  );
+}
+
+/** Additional standard operations on resources previously available only in admin. */
+export function isAdministrativeRoute(path: string, method: string) {
+  const clean = path.replace(/\/$/, "");
+  const verb = method.toUpperCase() === "HEAD" ? "GET" : method.toUpperCase();
+  if (administrativeRoutes.has(verb + " " + clean)) {
+    return true;
+  }
+  if (isRecordRoute(clean)) {
+    const template = clean.slice(0, clean.lastIndexOf("/")) + "/:uuid";
+    return administrativeRoutes.has(verb + " " + template);
+  }
+  return false;
 }
 
 export function recordRouteFor(config?: IRepositoryConfiguration) {

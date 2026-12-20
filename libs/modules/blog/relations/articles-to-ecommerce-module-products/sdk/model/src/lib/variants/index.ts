@@ -1,2 +1,1 @@
-export { variants } from "./startup";
-export { publicationAccessProductVariant } from "./singlepage";
+export * from "./startup";

@@ -20,4 +20,4 @@ export const options = {
     revalidate: REVALIDATE,
   },
 } as NextRequestOptions;
-export { variants } from "./variants";
+export * from "./variants";

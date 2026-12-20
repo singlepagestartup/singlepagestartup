@@ -14,53 +14,55 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
   constructor(@inject(DI.IService) service: Service) {
     super(service);
     this.service = service;
-    this.bindHttpRoutes([
-      {
-        method: "GET",
-        path: "/",
-        handler: this.find,
-      },
-      {
-        method: "GET",
-        path: "/count",
-        handler: this.count,
-      },
-      {
-        method: "GET",
-        path: "/:uuid",
-        handler: this.findById,
-      },
-      {
-        method: "POST",
-        path: "/",
-        handler: this.create,
-      },
-      {
-        method: "POST",
-        path: "/find-or-create",
-        handler: this.findOrCreate,
-      },
-      {
-        method: "PATCH",
-        path: "/:uuid",
-        handler: this.update,
-      },
-      {
-        method: "DELETE",
-        path: "/:uuid",
-        handler: this.delete,
-      },
-      {
-        method: "POST",
-        path: "/email-and-password",
-        handler: this.emailAndPassword,
-      },
-      {
-        method: "PATCH",
-        path: "/:uuid/change-password",
-        handler: this.changePassword,
-      },
-    ]);
+    this.bindHttpRoutes(
+      this.administrativeHttpRoutes([
+        {
+          method: "GET",
+          path: "/",
+          handler: this.find,
+        },
+        {
+          method: "GET",
+          path: "/count",
+          handler: this.count,
+        },
+        {
+          method: "GET",
+          path: "/:uuid",
+          handler: this.findById,
+        },
+        {
+          method: "POST",
+          path: "/",
+          handler: this.create,
+        },
+        {
+          method: "POST",
+          path: "/find-or-create",
+          handler: this.findOrCreate,
+        },
+        {
+          method: "PATCH",
+          path: "/:uuid",
+          handler: this.update,
+        },
+        {
+          method: "DELETE",
+          path: "/:uuid",
+          handler: this.delete,
+        },
+        {
+          method: "POST",
+          path: "/email-and-password",
+          handler: this.emailAndPassword,
+        },
+        {
+          method: "PATCH",
+          path: "/:uuid/change-password",
+          handler: this.changePassword,
+        },
+      ]),
+    );
   }
 
   async emailAndPassword(c: Context, next: any): Promise<Response> {

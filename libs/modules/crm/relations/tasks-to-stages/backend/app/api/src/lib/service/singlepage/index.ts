@@ -12,6 +12,7 @@ import type {
 } from "@sps/crm/relations/tasks-to-stages/sdk/model";
 import { Table } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
 import type { Repository } from "../../repository";
+import { AdministrativeRecords } from "../startup/admin-records";
 
 interface IStageStateTask {
   id: string;
@@ -30,6 +31,10 @@ interface ITaskEvents {
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<TTaskEvent> {
+  override administrativeRecords() {
+    return new AdministrativeRecords(this).withAppAssembly(this.appAssembly);
+  }
+
   private projection?: ITaskEvents;
   configureEvents(events: ITaskEvents) {
     this.projection = events;

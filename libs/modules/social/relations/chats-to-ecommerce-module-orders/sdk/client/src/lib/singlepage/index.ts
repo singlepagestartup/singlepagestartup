@@ -1,14 +1,33 @@
 "use client";
 
 import { factory, queryClient } from "@sps/shared-frontend-client-api";
-import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
 import {
   adminRecordsRoute,
   type IModel,
+  route,
+  clientHost,
+  query,
+  options,
 } from "@sps/social/relations/chats-to-ecommerce-module-orders/sdk/model";
+export { Provider, queryClient } from "@sps/shared-frontend-client-api";
+
+export type IProps = {};
+
+export type IResult = {};
 
 export const { find: useAdminRecords } = factory<IModel>({
-  host: NEXT_PUBLIC_API_SERVICE_URL,
+  host: clientHost,
   route: adminRecordsRoute,
   queryClient,
 });
+
+export const api = {
+  ...factory<IModel>({
+    queryClient,
+    route,
+    host: clientHost,
+    params: query,
+    options,
+  }),
+  findAdminRecords: useAdminRecords,
+};

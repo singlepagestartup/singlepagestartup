@@ -11,6 +11,7 @@ import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import {
   CRUDService,
+  isAdministrativeRoute,
   isAdminRecordCollection,
   isRecordRoute,
 } from "@sps/shared-backend-api";
@@ -98,7 +99,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     permissionPath?: string,
   ): Promise<boolean> {
     const path = normalizeRoutePath(route).replace(/\/$/, "");
-    if (isAdminRecordCollection(path)) {
+    if (isAdminRecordCollection(path) || isAdministrativeRoute(path, method)) {
       return true;
     }
     if (

@@ -52,6 +52,17 @@ export function useRecords(
 }
 
 export function Component(props: IComponentProps) {
+  const scope = props.relationTable?.scope;
+  const subjectId =
+    props.subjectId ??
+    (scope?.module === "rbac" && scope.name === "subject"
+      ? scope.id
+      : undefined);
+  const identityId =
+    props.identityId ??
+    (scope?.module === "rbac" && scope.name === "identity"
+      ? scope.id
+      : undefined);
   const renderCreateForm = useCallback<
     NonNullable<IComponentProps["adminForm"]>
   >(
@@ -60,11 +71,11 @@ export function Component(props: IComponentProps) {
         language={language}
         isServer={false}
         variant="admin-v2-form"
-        subjectId={props.subjectId}
-        identityId={props.identityId}
+        subjectId={subjectId}
+        identityId={identityId}
       />
     ),
-    [props.subjectId, props.identityId],
+    [subjectId, identityId],
   );
   return (
     <PaginatedTable

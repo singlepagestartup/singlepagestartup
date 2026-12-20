@@ -17,4 +17,26 @@ export const variants = [
   "default",
   "content-default",
   "footer-default",
+  "content-ai-chat-help",
+  "content-ai-chat-profile-create",
+  "content-consultant",
+  "content-cta",
+  "content-definition-grid",
+  "content-definition-grid-page",
+  "content-faq",
+  "content-feature-find-row",
+  "content-feature-split",
+  "content-feature-split-reverse",
+  "content-offer",
+  "content-page-header",
+  "content-protected-rich",
+  "content-rich",
+  "content-showcase",
+  "content-steps",
+  "landing-ai-chat",
+  "navbar-ai-chat",
+  "content-project-context",
 ] as const;
+
+export const protectedTextWidgetVariant =
+  "content-protected-rich" satisfies (typeof variants)[number];

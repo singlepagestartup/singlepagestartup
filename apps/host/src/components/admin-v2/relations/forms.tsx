@@ -3,14 +3,11 @@
 import { Suspense, type ComponentType } from "react";
 import { Component as BillingTransaction } from "@sps/billing/models/transaction/frontend/component";
 import { Component as BillingWallet } from "@sps/billing/models/wallet/frontend/component";
-import { WorkflowRelationDetail } from "@sps/crm/frontend/component/src/lib/admin/workflow/client";
-import { workflowRelations } from "@sps/crm/frontend/component/src/lib/admin/workflow/resources";
 import { Component as RbacIdentity } from "@sps/rbac/frontend/component/src/lib/admin-v2/overview/identity/admin-v2-form";
 import { LinkedFile } from "@sps/rbac/frontend/component/src/lib/admin-v2/overview/subject/admin-v2-form/LinkedFile";
 import { Component as RbacExecution } from "@sps/rbac/models/execution/frontend/component";
 import type { IModel as Identity } from "@sps/rbac/models/identity/sdk/model";
-import { Component as RbacSubjectsToBillingWallets } from "@sps/rbac/relations/subjects-to-billing-module-wallets/frontend/component";
-import { Component as RbacSubjectsToFileStorageFiles } from "@sps/rbac/relations/subjects-to-file-storage-module-files/frontend/component";
+import { Component as RbacSubjectsToIdentities } from "@sps/rbac/relations/subjects-to-identities/frontend/component";
 import type { IAdminRelationEndpointProps } from "@sps/shared-frontend-components/singlepage/admin-v2/table/interface";
 import type { IAdminRelationBinding } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
 import { adminModules } from "./bindings";
@@ -31,24 +28,6 @@ export function relationBinding(module: string, name: string) {
 
 const detailForms = new Map<string, ComponentType<IAdminRelationEndpointProps>>(
   [
-    ...workflowRelations.map(
-      (resource) =>
-        [
-          "crm/" + resource,
-          function WorkflowEndpoint({
-            id,
-            language,
-          }: IAdminRelationEndpointProps) {
-            return (
-              <WorkflowRelationDetail
-                resource={resource}
-                id={id}
-                language={language}
-              />
-            );
-          },
-        ] as const,
-    ),
     [
       "billing/transaction",
       function TransactionEndpoint({ id, language }) {
@@ -107,12 +86,61 @@ const detailForms = new Map<string, ComponentType<IAdminRelationEndpointProps>>(
       },
     ],
     ["file-storage/file", LinkedFile],
+    [
+      "rbac/subjects-to-identities",
+      function IdentityAssociationEndpoint({ id, language }) {
+        return (
+          <RbacSubjectsToIdentities
+            variant="admin-v2-table"
+            isServer={false}
+            language={language}
+            allowCreate={false}
+            apiProps={{
+              params: {
+                filters: { and: [{ column: "id", method: "eq", value: id }] },
+              },
+            }}
+          />
+        );
+      },
+    ],
   ],
 );
 
+const relationForms = new Map<
+  string,
+  ComponentType<IAdminRelationEndpointProps>
+>();
+for (const [module, bindings] of Object.entries(modules)) {
+  if (!bindings) continue;
+  for (const [name, binding] of Object.entries(bindings.relationBindings)) {
+    const renderForm = binding?.renderForm;
+    if (!renderForm || binding.editable === false) continue;
+    relationForms.set(
+      `${module}/${name}`,
+      function RelationEndpoint({ id, language }) {
+        return renderForm({
+          data: { id },
+          scope: { module, name, id, language },
+        });
+      },
+    );
+  }
+}
+
 export function endpointForm(module: string, name: string) {
+  const key = `${module}/${name}`;
+  if (
+    key === "rbac/identity" ||
+    key === "rbac/subjects-to-identities" ||
+    key === "file-storage/file"
+  ) {
+    return detailForms.get(key);
+  }
   return (
-    detailForms.get(module + "/" + name) ?? modules[module]?.modelForms[name]
+    modules[module]?.modelForms[name] ??
+    relationForms.get(key) ??
+    detailForms.get(key)
   );
 }
 
@@ -130,76 +158,7 @@ function renderEndpoint(
   ) : null;
 }
 
-function WalletSubjects({ id, language }: IAdminRelationEndpointProps) {
-  return (
-    <RbacSubjectsToBillingWallets
-      language={language}
-      isServer={false}
-      variant="find"
-      show="subject"
-      apiProps={{
-        params: {
-          filters: {
-            and: [{ column: "billingModuleWalletId", method: "eq", value: id }],
-          },
-        },
-      }}
-      leftModelAdminFormLabel="Subject"
-      leftModelAdminForm={({ data }) =>
-        data && renderEndpoint("rbac", "subject", data.subjectId, language)
-      }
-      rightModelAdminFormLabel="Wallet"
-      rightModelAdminForm={({ data }) =>
-        data &&
-        renderEndpoint(
-          "billing",
-          "wallet",
-          data.billingModuleWalletId,
-          language,
-        )
-      }
-    />
-  );
-}
-
-function FileSubjects({ id, language }: IAdminRelationEndpointProps) {
-  return (
-    <RbacSubjectsToFileStorageFiles
-      language={language}
-      isServer={false}
-      variant="find"
-      show="subject"
-      apiProps={{
-        params: {
-          filters: {
-            and: [
-              { column: "fileStorageModuleFileId", method: "eq", value: id },
-            ],
-          },
-        },
-      }}
-      leftModelAdminFormLabel="Subject"
-      leftModelAdminForm={({ data }) =>
-        data && renderEndpoint("rbac", "subject", data.subjectId, language)
-      }
-      rightModelAdminFormLabel="File"
-      rightModelAdminForm={({ data }) =>
-        data &&
-        renderEndpoint(
-          "file-storage",
-          "file",
-          data.fileStorageModuleFileId,
-          language,
-        )
-      }
-    />
-  );
-}
-
-export const reverseRelationPanels = new Map([
-  ["billing/wallet:rbac/subjects-to-billing-module-wallets", WalletSubjects],
-  [
-    "file-storage/file:rbac/subjects-to-file-storage-module-files",
-    FileSubjects,
-  ],
-]);
+export const reverseRelationPanels = new Map<
+  string,
+  ComponentType<IAdminRelationEndpointProps>
+>();

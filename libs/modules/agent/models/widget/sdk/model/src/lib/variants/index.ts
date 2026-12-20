@@ -1,1 +1,1 @@
-export { variants } from "./startup";
+export * from "./startup";

@@ -1,10 +1,19 @@
 "use client";
 
 import {
-  useAdminRecords as useParentAdminRecords,
-  useAdminRecord as useParentAdminRecord,
+  api as parentApi,
+  type IProps as IParentProps,
+  type IResult as IParentResult,
 } from "../singlepage";
-export { Provider } from "../singlepage";
+export { Provider, queryClient } from "../singlepage";
 
-export const useAdminRecords = useParentAdminRecords;
-export const useAdminRecord = useParentAdminRecord;
+export type IProps = IParentProps & {};
+
+export type IResult = IParentResult & {};
+
+export const api = {
+  ...parentApi,
+};
+
+export const useAdminRecords = api.findAdminRecords;
+export const useAdminRecord = api.findAdminRecord;

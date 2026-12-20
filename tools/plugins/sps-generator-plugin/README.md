@@ -84,25 +84,13 @@ flat Controller that imported `./service` uses `../../service` in
 move its former file to that directory's `index.ts` without leaving the
 old same-named file. Use the same public path at existing call sites.
 
-For a named SDK hook, keep its existing public name and import the inherited
-function under another name. Billing Wallet, for example, exposes both
-`useAdminRecords` and `useAdminRecord` from the Client SDK, and
-`adminRecords` and `adminRecord` from the Server SDK:
-
-```ts
-// sdk/client/src/lib/startup/index.ts
-"use client";
-
-import { useAdminRecords as useParentAdminRecords, useAdminRecord as useParentAdminRecord } from "../singlepage";
-export { Provider } from "../singlepage";
-
-export const useAdminRecords = useParentAdminRecords;
-export const useAdminRecord = useParentAdminRecord;
-```
-
-An SDK that exports an `api` object can extend it by spreading the imported
-`parentApi` and replacing individual methods. Preserve the client or server
-factory configuration and the shared query client where used.
+Start from the full factory API in both `sdk/client` and `sdk/server`. Add
+specialized readers and commands to this API. In Startup, spread the inherited
+API, override individual methods, and keep existing public aliases bound to
+their effective methods. For example, the Billing Wallet client exposes its
+admin list reader as `useAdminRecords`. Preserve the Provider, shared query
+client, route and request options for each method. Verify both the standard
+methods and a specialized method through the public package.
 
 An older generated public Markdown registry may inherit every effective SDK
 variant. Refresh it after the variant split so its default policy uses
@@ -110,6 +98,14 @@ variant. Refresh it after the variant split so its default policy uses
 explicit Startup Markdown policy to publish it. An entity without public content has an empty
 public policy map. A Startup `false` entry disables that inherited key, and
 removing the entry restores the inherited policy.
+
+Named SDK variant constants follow the same effective Startup export as the
+saved variant array. Keep their semantic values stable when reordering or
+extending the editor list. Existing records may carry a variant that is absent
+from an older list. Add framework values confirmed by schemas, domain operations
+or repository snapshots to Singlepage, and keep project values in Startup.
+Adding a saved role does not grant guest Markdown access or enable a protected
+lifecycle operation.
 
 After porting, rerun the model or relation generator to refresh its registries,
 and refresh the [Markdown registries](#markdown-policies). Repeated generation

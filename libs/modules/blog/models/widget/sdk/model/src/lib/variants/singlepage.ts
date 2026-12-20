@@ -9,4 +9,8 @@ export const variants = [
   "category-overview-default",
   "category-list-button-default",
   "category-list-default",
+  "article-find-grid",
+  "article-find-guides",
+  "article-overview-linked",
+  "article-overview-ecommerce-module-product-list-card-default",
 ] as const;

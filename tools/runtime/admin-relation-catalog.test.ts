@@ -6,7 +6,6 @@ import {
   editableOrderFileVariants,
   isEditableOrderFileLink,
 } from "../../libs/modules/ecommerce/relations/orders-to-file-storage-module-files/sdk/model";
-import { relationOptions as ecommerceRelationOptions } from "../../libs/modules/ecommerce/frontend/component/src/lib/admin-v2/relations/options";
 import { relationCatalog } from "../../apps/host/src/components/admin-v2/relations/catalog";
 import ts from "typescript";
 import { generateAdminRelationFiles } from "./admin-relation-catalog";
@@ -72,20 +71,11 @@ test("each mounted association has one owner table and preserves its editing cap
   const sources = new Set(
     relationCatalog.map(({ module, name }) => `${module}/${name}`),
   );
-  const crmRelations = new Set<string>(
+  const editableRelations = new Set<string>(
     relationCatalog
-      .filter(({ module, kind }) => module === "crm" && kind === "relation")
-      .map(({ name }) => name),
+      .filter(({ kind }) => kind === "relation")
+      .map(({ module, name }) => `${module}/${name}`),
   );
-  const inspectionOnly = new Set([
-    "blog/categories-to-website-builder-module-widgets",
-    "crm/steps-to-inputs",
-    "ecommerce/categories-to-website-builder-module-widgets",
-    "knowledge/sources-to-chunks",
-    "knowledge/sources-to-file-storage-module-files",
-  ]);
-  const writableControl = new Set(["crm/forms-to-steps"]);
-  const fallbackReader = new Set(["billing/invoices-to-transactions"]);
   for (const [file, content] of Object.entries(generated)) {
     const module = file.match(
       /^libs\/modules\/([^/]+)\/.*\/relations\/singlepage\.tsx$/,
@@ -110,19 +100,9 @@ test("each mounted association has one owner table and preserves its editing cap
             throw new Error(`Invalid binding name in ${file}`);
           }
           expect(sources.delete(`${module}/${name.text}`)).toBe(true);
-          if (module === "crm" && crmRelations.delete(name.text)) {
-            if (!ts.isPropertyAssignment(property)) {
-              throw new Error(`Invalid CRM relation binding for ${name.text}`);
-            }
-            expect(property.initializer.getText(sourceFile)).toMatch(
-              /^relationTable\(/,
-            );
-          }
           const id = `${module}/${name.text}`;
-          const inspection = inspectionOnly.delete(id);
-          const writable = writableControl.delete(id);
-          const fallback = fallbackReader.delete(id);
-          if (!inspection && !writable && !fallback) continue;
+          const writable = editableRelations.delete(id);
+          if (!writable) continue;
           if (
             !ts.isPropertyAssignment(property) ||
             !ts.isCallExpression(property.initializer)
@@ -130,9 +110,7 @@ test("each mounted association has one owner table and preserves its editing cap
             throw new Error(`Invalid relation binding for ${id}`);
           }
           const call = property.initializer;
-          expect(call.expression.getText(sourceFile)).toBe(
-            fallback ? "readOnlyRelationTable" : "relationTable",
-          );
+          expect(call.expression.getText(sourceFile)).toBe("relationTable");
           const options = call.arguments[1];
           const generatedForm =
             options &&
@@ -141,21 +119,13 @@ test("each mounted association has one owner table and preserves its editing cap
               (option) => option.name?.getText(sourceFile) === "renderForm",
             );
           expect(Boolean(generatedForm)).toBe(writable);
-          if (inspection && module === "ecommerce") {
-            expect(
-              ecommerceRelationOptions[name.text]?.renderForm,
-            ).toBeUndefined();
-          }
         }
       }
     }
     expect(content).not.toContain("import(");
   }
   expect(sources.size).toBe(0);
-  expect(crmRelations.size).toBe(0);
-  expect(inspectionOnly.size).toBe(0);
-  expect(writableControl.size).toBe(0);
-  expect(fallbackReader.size).toBe(0);
+  expect(editableRelations.size).toBe(0);
 });
 
 test("the order file editor permits ordinary attachments and preserves workflow records", () => {

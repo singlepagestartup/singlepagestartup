@@ -3,4 +3,5 @@ export const variants = [
   "default",
   "ai-execution",
   "typing",
+  "chat-button",
 ] as const;

@@ -7,6 +7,9 @@ import { render as renderGenerateTemplateEcommerceOrderReceiptDefault } from "./
 import { render as renderGenerateTemplateEcommerceProductAttachmentDefault } from "./generate-template-ecommerce-product-attachment-default";
 import { render as renderGenerateTemplateSocialModuleMessageAttachmentStart } from "./generate-template-social-module-message-attachment-start";
 import { render as renderDefaultSocialModulePersonalAssistant } from "./default-social-module-personal-assistant";
+import { render as renderPublicationInlineImage } from "./publication-inline-image";
+
+import { render as renderPublicationProtected } from "./publication-protected";
 
 export const content = {
   api,
@@ -15,6 +18,7 @@ export const content = {
     default: policyDefault,
   },
   renderers: {
+    "publication-protected": renderPublicationProtected,
     default: renderDefault,
     hidden: renderHidden,
     "generate-template-opengraph-image-default":
@@ -27,5 +31,6 @@ export const content = {
       renderGenerateTemplateSocialModuleMessageAttachmentStart,
     "default-social-module-personal-assistant":
       renderDefaultSocialModulePersonalAssistant,
+    "publication-inline-image": renderPublicationInlineImage,
   },
 } satisfies IContentModel;

@@ -183,6 +183,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
     }
   }
 
+  async deleteStageLinks(funnelId: string) {
+    await this.db.delete(FunnelStage).where(eq(FunnelStage.funnelId, funnelId));
+  }
+
   async replaceStageLinks(funnelId: string, definition: IFunnelDefinition) {
     const linked = await this.db
       .select({

@@ -30,16 +30,13 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     return row ? projectStage(row) : null;
   }
 
-  override async create(props: { data: Partial<typeof Table.$inferInsert> }) {
+  protected override insert(data: Partial<typeof Table.$inferInsert>) {
     const { id, name, ...configuration } = stageSchema.parse({
-      ...props.data.configuration,
-      id: props.data.key,
-      name: props.data.name,
+      ...data.configuration,
+      id: data.key,
+      name: data.name,
     });
-    return super.create({
-      ...props,
-      data: { ...props.data, key: id, name, configuration },
-    });
+    return super.insert({ ...data, key: id, name, configuration });
   }
 
   override async update(props: {

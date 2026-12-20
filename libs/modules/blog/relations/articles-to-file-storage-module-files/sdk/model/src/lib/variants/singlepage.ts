@@ -1,8 +1,10 @@
-export const publicationInlineImagePlacementVariant = "inline-image";
-
 export const variants = [
   "default",
   "private",
   "hidden",
-  publicationInlineImagePlacementVariant,
+  "inline-image",
+  "guide-cover",
 ] as const;
+
+export const publicationInlineImagePlacementVariant =
+  "inline-image" satisfies (typeof variants)[number];

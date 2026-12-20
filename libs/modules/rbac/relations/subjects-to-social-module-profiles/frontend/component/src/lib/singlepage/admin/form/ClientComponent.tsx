@@ -85,7 +85,13 @@ export function Component(props: IComponentPropsExtended) {
           name="variant"
           form={form}
           placeholder="Type title"
-          options={variants.map((variant) => [variant, variant])}
+          options={Array.from(
+            new Set<string>([
+              ...variants,
+              ...(props.data?.variant ? [props.data.variant] : []),
+            ]),
+            (value) => [value, value],
+          )}
         />
 
         <Subject

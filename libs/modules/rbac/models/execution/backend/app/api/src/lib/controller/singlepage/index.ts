@@ -16,40 +16,42 @@ export class Controller extends RESTController<typeof Table.$inferSelect> {
   constructor(@inject(DI.IService) private readonly work: Service) {
     super(work);
     const rbac = work.modules.rbac.subject;
-    this.bindHttpRoutes([
-      { method: "GET", path: "/admin-records", handler: this.find },
-      {
-        method: "PATCH",
-        path: "/admin-records/:id",
-        handler: this.modifyAdminRecord,
-      },
-      {
-        method: "DELETE",
-        path: "/admin-records/:id",
-        handler: this.modifyAdminRecord,
-      },
-      {
-        method: "POST",
-        path: "/cron",
-        middlewares: [new CronTick().init()],
-        handler: (context) => this.cron(context),
-      },
-      {
-        method: "POST",
-        path: "/:id/knowledge-index",
-        middlewares: [
-          new RequestSignedInSubject().init({
-            getSubjectId: (token) =>
-              rbac.isAuthorizedService.getSubjectId(token),
-            isAuthenticated: async (subjectId) =>
-              Boolean(
-                (await rbac.authenticationMe({ subjectId }))?.authenticated,
-              ),
-          }),
-        ],
-        handler: (context) => this.queueIndex(context),
-      },
-    ]);
+    this.bindHttpRoutes(
+      this.administrativeHttpRoutes([
+        { method: "GET", path: "/admin-records", handler: this.find },
+        {
+          method: "PATCH",
+          path: "/admin-records/:id",
+          handler: this.modifyAdminRecord,
+        },
+        {
+          method: "DELETE",
+          path: "/admin-records/:id",
+          handler: this.modifyAdminRecord,
+        },
+        {
+          method: "POST",
+          path: "/cron",
+          middlewares: [new CronTick().init()],
+          handler: (context) => this.cron(context),
+        },
+        {
+          method: "POST",
+          path: "/:id/knowledge-index",
+          middlewares: [
+            new RequestSignedInSubject().init({
+              getSubjectId: (token) =>
+                rbac.isAuthorizedService.getSubjectId(token),
+              isAuthenticated: async (subjectId) =>
+                Boolean(
+                  (await rbac.authenticationMe({ subjectId }))?.authenticated,
+                ),
+            }),
+          ],
+          handler: (context) => this.queueIndex(context),
+        },
+      ]),
+    );
   }
 
   private async modifyAdminRecord(context: Context) {

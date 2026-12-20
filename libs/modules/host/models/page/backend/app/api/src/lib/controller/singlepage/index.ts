@@ -31,86 +31,88 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       isAdmin: (subjectId) =>
         this.service.modules.rbac.subject.isAdmin(subjectId),
     });
-    this.bindHttpRoutes([
-      {
-        method: "POST",
-        path: "/indexing",
-        middlewares: [
-          authenticatedAdmin,
-          new RequestBodyFitsLimitMiddleware({ maxBytes: 32 * 1024 }).init(),
-        ],
-        handler: (c) => new Indexing(this.service).execute(c),
-      },
-      {
-        method: "GET",
-        path: "/seo",
-        handler: (c) => new Seo(this.service).execute(c),
-      },
-      {
-        method: "GET",
-        path: "/content",
-        handler: (c) => new Content(this.service).execute(c),
-      },
-      {
-        method: "POST",
-        path: "/seo-preview",
-        handler: (c) => new SeoPreview(this.service).execute(c),
-      },
-      {
-        method: "POST",
-        path: "/seo-preview/page",
-        middlewares: [
-          authenticatedAdmin,
-          new RequestBodyFitsLimitMiddleware({ maxBytes: 64 * 1024 }).init(),
-        ],
-        handler: (c) => new SeoPreview(this.service, true).execute(c),
-      },
-      {
-        method: "GET",
-        path: "/",
-        handler: this.find,
-      },
-      {
-        method: "GET",
-        path: "/find-by-url",
-        handler: this.findByUrl,
-      },
-      {
-        method: "GET",
-        path: "/urls",
-        handler: this.urls,
-      },
-      {
-        method: "GET",
-        path: "/url-segment-value",
-        handler: this.urlSegmentValue,
-      },
-      {
-        method: "GET",
-        path: "/count",
-        handler: this.count,
-      },
-      {
-        method: "GET",
-        path: "/:uuid",
-        handler: this.findById,
-      },
-      {
-        method: "POST",
-        path: "/",
-        handler: this.create,
-      },
-      {
-        method: "PATCH",
-        path: "/:uuid",
-        handler: this.update,
-      },
-      {
-        method: "DELETE",
-        path: "/:uuid",
-        handler: this.delete,
-      },
-    ]);
+    this.bindHttpRoutes(
+      this.administrativeHttpRoutes([
+        {
+          method: "POST",
+          path: "/indexing",
+          middlewares: [
+            authenticatedAdmin,
+            new RequestBodyFitsLimitMiddleware({ maxBytes: 32 * 1024 }).init(),
+          ],
+          handler: (c) => new Indexing(this.service).execute(c),
+        },
+        {
+          method: "GET",
+          path: "/seo",
+          handler: (c) => new Seo(this.service).execute(c),
+        },
+        {
+          method: "GET",
+          path: "/content",
+          handler: (c) => new Content(this.service).execute(c),
+        },
+        {
+          method: "POST",
+          path: "/seo-preview",
+          handler: (c) => new SeoPreview(this.service).execute(c),
+        },
+        {
+          method: "POST",
+          path: "/seo-preview/page",
+          middlewares: [
+            authenticatedAdmin,
+            new RequestBodyFitsLimitMiddleware({ maxBytes: 64 * 1024 }).init(),
+          ],
+          handler: (c) => new SeoPreview(this.service, true).execute(c),
+        },
+        {
+          method: "GET",
+          path: "/",
+          handler: this.find,
+        },
+        {
+          method: "GET",
+          path: "/find-by-url",
+          handler: this.findByUrl,
+        },
+        {
+          method: "GET",
+          path: "/urls",
+          handler: this.urls,
+        },
+        {
+          method: "GET",
+          path: "/url-segment-value",
+          handler: this.urlSegmentValue,
+        },
+        {
+          method: "GET",
+          path: "/count",
+          handler: this.count,
+        },
+        {
+          method: "GET",
+          path: "/:uuid",
+          handler: this.findById,
+        },
+        {
+          method: "POST",
+          path: "/",
+          handler: this.create,
+        },
+        {
+          method: "PATCH",
+          path: "/:uuid",
+          handler: this.update,
+        },
+        {
+          method: "DELETE",
+          path: "/:uuid",
+          handler: this.delete,
+        },
+      ]),
+    );
   }
 
   configureRouting(sources: IRouteSource[]) {

@@ -12,6 +12,7 @@ import { render as renderIdSettingsAiChat } from "./id-settings-ai-chat";
 import { render as renderThreadListSidebarAiChat } from "./thread-list-sidebar-ai-chat";
 import { render as renderArtificialIntelligence } from "./artificial-intelligence";
 import { render as renderAgent } from "./agent";
+import { render as renderTelegram } from "./telegram";
 
 export const content = {
   api: authorApi,
@@ -45,5 +46,6 @@ export const content = {
     "thread-list-sidebar-ai-chat": renderThreadListSidebarAiChat,
     "artificial-intelligence": renderArtificialIntelligence,
     agent: renderAgent,
+    telegram: renderTelegram,
   },
 } satisfies IContentModel;

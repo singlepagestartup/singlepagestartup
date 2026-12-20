@@ -1,1 +1,1 @@
-export const variants = ["hidden", "list-ai-chat", "default"];
+export const variants = ["hidden", "list-ai-chat", "default", "customer-work"];

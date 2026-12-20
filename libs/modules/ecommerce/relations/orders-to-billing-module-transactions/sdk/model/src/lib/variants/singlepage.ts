@@ -8,4 +8,5 @@ export const variants = [
   "hidden",
   bankQuoteConfirmationVariant,
   ...allocationVariants,
+  "work-funding",
 ] as const;

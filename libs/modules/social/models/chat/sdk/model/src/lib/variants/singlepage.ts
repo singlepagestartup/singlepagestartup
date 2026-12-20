@@ -4,4 +4,7 @@ export const variants = [
   "default",
   "telegram",
   "knowledge",
+  "ai-chat",
+  "customer-work",
+  "store-employee",
 ];

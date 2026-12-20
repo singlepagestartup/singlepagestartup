@@ -8,8 +8,10 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
   constructor(@inject(DI.IService) service: import("../../service").Service) {
     super(service);
     // Subject operations own allocation changes.
-    this.bindHttpRoutes([
-      { method: "GET", path: "/admin-records", handler: this.find },
-    ]);
+    this.bindHttpRoutes(
+      this.administrativeHttpRoutes([
+        { method: "GET", path: "/admin-records", handler: this.find },
+      ]),
+    );
   }
 }

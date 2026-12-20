@@ -22,6 +22,3 @@ export const endpointColumns = {
     "crmModuleTaskStageId",
   ],
 } as const;
-
-// Both endpoint forms compose the authorized provider-association actions.
-export const standaloneScopedReaders = ["subjects-to-identities"] as const;

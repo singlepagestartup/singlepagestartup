@@ -33,133 +33,135 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
 
     const agentRun = new AgentRun(service).init();
 
-    this.bindHttpRoutes([
-      {
-        method: "GET",
-        path: "/",
-        handler: this.find,
-      },
-      {
-        method: "POST",
-        path: "/cron",
-        middlewares: [new CronTick().init()],
-        handler: this.cron,
-      },
-      {
-        method: "GET",
-        path: "/count",
-        handler: this.count,
-      },
-      {
-        method: "GET",
-        path: "/:uuid",
-        handler: this.findById,
-      },
-      {
-        method: "POST",
-        path: "/",
-        handler: this.create,
-      },
-      {
-        method: "POST",
-        path: "/dummy",
-        middlewares: [agentRun],
-        handler: this.dummy,
-      },
-      {
-        method: "POST",
-        path: "/ecommerce-module-orders-check",
-        middlewares: [agentRun],
-        handler: this.ecommerceModuleOrdersCheck,
-      },
-      {
-        method: "PATCH",
-        path: "/:uuid",
-        handler: this.update,
-      },
-      {
-        method: "DELETE",
-        path: "/:uuid",
-        handler: this.delete,
-      },
-      {
-        method: "POST",
-        path: "/host-module-page-cache",
-        middlewares: [new RequestOperatorSecret().init(), agentRun],
-        handler: this.hostModulePageCache,
-      },
-      {
-        method: "POST",
-        path: "/host-module-page-indexnow",
-        middlewares: [new RequestOperatorSecret().init(), agentRun],
-        handler: this.hostModulePageIndexNow,
-      },
-      {
-        method: "POST",
-        path: "/telegram-bot",
-        middlewares: [agentRun],
-        handler: this.telegramBot,
-      },
-      {
-        method: "GET",
-        path: "/telegram/commands",
-        handler: this.telegramCommands,
-      },
-      {
-        method: "POST",
-        path: "/billing-module-payment-intents-check",
-        middlewares: [agentRun],
-        handler: this.billingModulePaymentIntentsCheck,
-      },
-      {
-        method: "POST",
-        path: "/notification-module-topics-send-all",
-        middlewares: [agentRun],
-        handler: this.notificationModuleTopicsSendAll,
-      },
-      {
-        method: "POST",
-        path: "/broadcast-module-messages-delete-expired",
-        middlewares: [agentRun],
-        handler: this.broadcastModuleMessageDeleteExpired,
-      },
-      {
-        method: "POST",
-        path: "/ecommerce-module-orders-delete-canceled",
-        middlewares: [agentRun],
-        handler: this.ecommerceModuleOrdersDeleteCanceled,
-      },
-      {
-        method: "POST",
-        path: "/billing-module-payment-intents-delete-failed",
-        middlewares: [agentRun],
-        handler: this.billingModulePaymentIntentsDeleteFailed,
-      },
-      {
-        method: "POST",
-        path: "/billing-module-invoices-delete-failed",
-        middlewares: [agentRun],
-        handler: this.billingModuleInvoicesDeleteFailed,
-      },
-      {
-        method: "POST",
-        path: "/rbac-module-subjects-delete-anonymous",
-        middlewares: [agentRun],
-        handler: this.rbacModuleSubjectDeleteAnonymous,
-      },
-      {
-        method: "POST",
-        path: "/rbac-module-subjects-check",
-        middlewares: [agentRun],
-        handler: this.rbacModuleSubjectCheck,
-      },
-      {
-        method: "POST",
-        path: "/rbac-module-executions-check",
-        middlewares: [agentRun],
-        handler: this.rbacModuleExecutionCheck,
-      },
-    ]);
+    this.bindHttpRoutes(
+      this.administrativeHttpRoutes([
+        {
+          method: "GET",
+          path: "/",
+          handler: this.find,
+        },
+        {
+          method: "POST",
+          path: "/cron",
+          middlewares: [new CronTick().init()],
+          handler: this.cron,
+        },
+        {
+          method: "GET",
+          path: "/count",
+          handler: this.count,
+        },
+        {
+          method: "GET",
+          path: "/:uuid",
+          handler: this.findById,
+        },
+        {
+          method: "POST",
+          path: "/",
+          handler: this.create,
+        },
+        {
+          method: "POST",
+          path: "/dummy",
+          middlewares: [agentRun],
+          handler: this.dummy,
+        },
+        {
+          method: "POST",
+          path: "/ecommerce-module-orders-check",
+          middlewares: [agentRun],
+          handler: this.ecommerceModuleOrdersCheck,
+        },
+        {
+          method: "PATCH",
+          path: "/:uuid",
+          handler: this.update,
+        },
+        {
+          method: "DELETE",
+          path: "/:uuid",
+          handler: this.delete,
+        },
+        {
+          method: "POST",
+          path: "/host-module-page-cache",
+          middlewares: [new RequestOperatorSecret().init(), agentRun],
+          handler: this.hostModulePageCache,
+        },
+        {
+          method: "POST",
+          path: "/host-module-page-indexnow",
+          middlewares: [new RequestOperatorSecret().init(), agentRun],
+          handler: this.hostModulePageIndexNow,
+        },
+        {
+          method: "POST",
+          path: "/telegram-bot",
+          middlewares: [agentRun],
+          handler: this.telegramBot,
+        },
+        {
+          method: "GET",
+          path: "/telegram/commands",
+          handler: this.telegramCommands,
+        },
+        {
+          method: "POST",
+          path: "/billing-module-payment-intents-check",
+          middlewares: [agentRun],
+          handler: this.billingModulePaymentIntentsCheck,
+        },
+        {
+          method: "POST",
+          path: "/notification-module-topics-send-all",
+          middlewares: [agentRun],
+          handler: this.notificationModuleTopicsSendAll,
+        },
+        {
+          method: "POST",
+          path: "/broadcast-module-messages-delete-expired",
+          middlewares: [agentRun],
+          handler: this.broadcastModuleMessageDeleteExpired,
+        },
+        {
+          method: "POST",
+          path: "/ecommerce-module-orders-delete-canceled",
+          middlewares: [agentRun],
+          handler: this.ecommerceModuleOrdersDeleteCanceled,
+        },
+        {
+          method: "POST",
+          path: "/billing-module-payment-intents-delete-failed",
+          middlewares: [agentRun],
+          handler: this.billingModulePaymentIntentsDeleteFailed,
+        },
+        {
+          method: "POST",
+          path: "/billing-module-invoices-delete-failed",
+          middlewares: [agentRun],
+          handler: this.billingModuleInvoicesDeleteFailed,
+        },
+        {
+          method: "POST",
+          path: "/rbac-module-subjects-delete-anonymous",
+          middlewares: [agentRun],
+          handler: this.rbacModuleSubjectDeleteAnonymous,
+        },
+        {
+          method: "POST",
+          path: "/rbac-module-subjects-check",
+          middlewares: [agentRun],
+          handler: this.rbacModuleSubjectCheck,
+        },
+        {
+          method: "POST",
+          path: "/rbac-module-executions-check",
+          middlewares: [agentRun],
+          handler: this.rbacModuleExecutionCheck,
+        },
+      ]),
+    );
   }
 
   async dummy(c: Context, next: any): Promise<Response> {

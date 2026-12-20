@@ -1,2 +1,1 @@
-export { variants } from "./startup";
-export { publicationInlineImagePlacementVariant } from "./singlepage";
+export * from "./startup";

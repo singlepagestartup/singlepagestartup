@@ -16,11 +16,7 @@ export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/rbac/subjects-to-identities";
 export const adminRecordsRoute = `${route}/admin-records`;
-export const providerIdentityRelationVariants = [
-  "provider-connection",
-  "provider-connection-history",
-] as const;
-export { variants } from "./variants";
+export * from "./variants";
 export const query = {};
 export const options = {
   next: {

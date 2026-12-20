@@ -4,4 +4,5 @@ export const variants = [
   "form-ai-chat",
   "id-ai-chat",
   "default",
+  "customer-memory",
 ];

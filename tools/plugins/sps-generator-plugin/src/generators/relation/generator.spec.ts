@@ -87,6 +87,9 @@ it("generates distinct cross-module Widget fields without changing the lower own
   );
   const component = `${base}/frontend/component/src/lib/singlepage`;
   const variants = tree.read(`${component}/variants.ts`)!.toString();
+  expect(
+    tree.read(`${component}/admin-v2/select-input/client.tsx`, "utf8"),
+  ).toContain('"use client"');
   expect(variants).toContain("hidden: Hidden");
   expect(variants).toContain(
     'from "@sps/shared-frontend-components/singlepage/hidden"',
@@ -127,7 +130,7 @@ it("generates distinct cross-module Widget fields without changing the lower own
 
   const sdk = `${base}/sdk/model/src/lib`;
   const legacy = read(tree, `${sdk}/index.ts`).replace(
-    'export { variants } from "./variants";',
+    'export * from "./variants";',
     'export const variants = ["default", "hidden", "project-card"] as const;',
   );
   tree.write(`${sdk}/index.ts`, legacy);
@@ -309,6 +312,9 @@ it("preserves public imports and typed project extensions across the legacy upgr
       "libs/modules/owner/relations/widgets-to-catalog-module-widgets",
     ];
     const neutral = tree.listChanges();
+    // A project may have kept only its client SDK. Regenerate the missing
+    // server binding while retaining the existing client SDK.
+    for (const entity of entities) tree.delete(`${entity}/sdk/server`);
     await modelGenerator(tree, modelOptions);
     await relationGenerator(tree, relationOptions);
     expect(tree.listChanges()).toEqual(neutral);
@@ -325,6 +331,8 @@ it("preserves public imports and typed project extensions across the legacy upgr
     tree.write(
       entry,
       `
+      import { factory as clientFactory } from "@sps/shared-frontend-client-api";
+      import { factory as serverFactory } from "@sps/shared-frontend-server-api";
       import { api as widgetClientApi, Provider, queryClient } from "@sps/owner/models/widget/sdk/client";
       import { api as widgetServerApi } from "@sps/owner/models/widget/sdk/server";
       import { variants as widgetVariants, type IModel as Widget, type IInsertSchema as WidgetInsert } from "@sps/owner/models/widget/sdk/model";
@@ -359,6 +367,10 @@ it("preserves public imports and typed project extensions across the legacy upgr
       type WidgetClientResult = Assert<Equal<ReturnType<typeof widgetClientApi.findById>["data"], Widget | undefined>>;
       type RelationServerResult = Assert<Equal<Awaited<ReturnType<typeof widgetsToCatalogModuleWidgetsServerApi.findById>>, WidgetsToCatalogModuleWidgets | undefined>>;
       type RelationClientResult = Assert<Equal<ReturnType<typeof widgetsToCatalogModuleWidgetsClientApi.findById>["data"], WidgetsToCatalogModuleWidgets | undefined>>;
+      const widgetClientCrud: ReturnType<typeof clientFactory<Widget>> = widgetClientApi;
+      const widgetServerCrud: ReturnType<typeof serverFactory<Widget>> = widgetServerApi;
+      const relationClientCrud: ReturnType<typeof clientFactory<WidgetsToCatalogModuleWidgets>> = widgetsToCatalogModuleWidgetsClientApi;
+      const relationServerCrud: ReturnType<typeof serverFactory<WidgetsToCatalogModuleWidgets>> = widgetsToCatalogModuleWidgetsServerApi;
       type ProjectLabel = { value: number; source: "startup" };
       type WidgetClientMethod = Assert<Equal<ReturnType<typeof widgetClientApi.projectLabel>, ProjectLabel>>;
       type WidgetServerMethod = Assert<Equal<ReturnType<typeof widgetServerApi.projectLabel>, ProjectLabel>>;
@@ -573,7 +585,7 @@ function legacyLayout(tree: Tree, entity: string) {
     `${sdkModel}/variants`,
     sdkIndex,
     read(tree, sdkIndex).replace(
-      'export { variants } from "./variants";',
+      'export * from "./variants";',
       'export const variants = ["default", "hidden", "project-card"] as const;',
     ),
   );

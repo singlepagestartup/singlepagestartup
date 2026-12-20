@@ -37,11 +37,13 @@
   exports the effective fields. The existing `schema.ts` builds the sole
   physical Table. The entity's public schema and repository exports use it.
 - The owning Client and Server SDK packages export their effective Startup
-  implementations. Preserve their named methods, hooks, types and shared
-  Provider exports. For an entity with saved variants, SDK Model exports
-  the effective list from `src/lib/variants/index.ts`. A project adds its
-  keys in `variants/startup.ts`. Markdown publication follows its separate
-  registered policy.
+  implementations. Build the public `api` from the standard CRUD factory for
+  that runtime, then add domain methods. Keep named hooks, types and Provider
+  available at the same public import. SDK Model exports its effective
+  `variants` through `src/lib/variants/index.ts`. Declare saved keys in the
+  Singlepage list and extend it in `variants/startup.ts`. A named compatibility
+  export must keep its meaning when a project reorders the list. Markdown
+  publication requires a registered policy.
 
 See the [generator upgrade instructions](../../../tools/plugins/sps-generator-plugin/README.md#upgrading-an-existing-project) for moving
 customized flat implementations while keeping the public imports.
@@ -122,12 +124,14 @@ only in the connected development database does not establish a deployed version
   Keep foreign keys to the actual endpoints.
 - Give each independently stored domain model or relation an owning API and SDK.
   Register its effective table and route with Consistency. Follow a returned ID
-  through the SDK to a record of that same kind. A read-only resource can expose
-  reads while its owning service controls writes. For operator-managed data,
-  wire the resource into the admin and verify that an authorized operator can
-  reach it, change a setting and read back the result. For historical records,
-  verify the read path. Apply this rule to domain records with their own identity
-  and lifecycle, including those declared inside another entity's schema.
+  through the SDK to a record of that same kind. Mount standard CRUD alongside
+  scoped readers and domain commands. Admin V2 uses the owning API and the
+  operator's permissions to create, read, update and delete records, including
+  historical associations. Enforce authorization and field constraints on the
+  server. Preserve the permissions on existing business operations. Verify
+  an authorized edit by reading the saved record, and verify denial for a
+  caller without write permission. Apply this to independently stored records,
+  including those declared inside another entity's schema.
 - Keep one writable owner for each fact. Read values through existing relations
   when their IDs determine the answer. A relation stores facts specific to that
   association. Before storing a quantity or amount, show which independently

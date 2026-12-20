@@ -14,7 +14,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/social/profiles-to-chats";
-export { variants, INVITED_CHAT_MEMBER_VARIANT } from "./variants";
+export * from "./variants";
 export const query = {};
 export const options = {
   next: {

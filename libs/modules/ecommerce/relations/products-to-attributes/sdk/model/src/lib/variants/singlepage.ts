@@ -1,4 +1,1 @@
-export const variants = [
-  "default",
-  "hidden",
-] as const;
+export const variants = ["default", "hidden", "wallet-topup-rate"] as const;

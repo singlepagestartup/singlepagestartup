@@ -14,4 +14,7 @@ export const variants = [
   "generate-email-crm-form-request-created-admin",
   "generate-telegram-crm-form-request-created-admin",
   "generate-telegram-social-module-message-created",
+  "agent-result",
+  "generate-telegram-social-message",
+  "generate-telegram-social-module-telegram-bot-welcome-message-with-buttons",
 ];

@@ -6,11 +6,11 @@ import { Table } from "@sps/billing/relations/transactions-to-transactions/backe
 @injectable()
 @injectFromBase()
 export class Controller extends RESTController<typeof Table.$inferSelect> {
-  override httpRoutes = [
+  override httpRoutes = this.administrativeHttpRoutes([
     {
       method: "GET" as const,
       path: "/admin-records",
       handler: this.find.bind(this),
     },
-  ];
+  ]);
 }

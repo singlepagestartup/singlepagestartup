@@ -1,0 +1,90 @@
+/** @jest-environment jsdom */
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { queryClient } from "@sps/shared-frontend-client-api";
+import { Component as Transaction } from "@sps/billing/models/transaction/frontend/component";
+
+jest.mock("@sps/shared-utils", () => ({
+  ...jest.requireActual("@sps/shared-utils"),
+  API_SERVICE_URL: "https://internal.sps.test",
+  NEXT_PUBLIC_API_SERVICE_URL: "https://public.sps.test",
+}));
+
+const route = "/api/billing/transactions";
+const id = "00000000-0000-4000-8000-000000000001";
+const record = {
+  id,
+  purpose: "Detached transaction",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  amount: "10",
+  advanceAmount: "0",
+  kind: "payment",
+  operationType: null,
+  state: "posted",
+};
+
+afterEach(() => {
+  cleanup();
+  queryClient.clear();
+  jest.restoreAllMocks();
+});
+
+it("corrects a detached transaction even when the receipt projection is unavailable", async () => {
+  const fetch = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (request, options) => {
+      const path = new URL(String(request)).pathname;
+      if (path.startsWith(`${route}/admin-records`))
+        return new Response(JSON.stringify({ error: "Incomplete receipt" }), {
+          status: 422,
+          headers: { "Content-Type": "application/json" },
+        });
+      const data =
+        path === route
+          ? [record]
+          : path === `${route}/${id}`
+            ? {
+                ...record,
+                ...(options?.method === "PATCH"
+                  ? JSON.parse((options.body as FormData).get("data") as string)
+                  : {}),
+              }
+            : [];
+      return new Response(JSON.stringify({ data }), {
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+  render(
+    <Transaction variant="admin-v2-table" isServer={false} language="en" />,
+  );
+  await screen.findByText(record.purpose);
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  await screen.findByDisplayValue(record.purpose);
+  fireEvent.change(screen.getByLabelText("Purpose", { exact: true }), {
+    target: { value: "Corrected transaction" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+  await waitFor(() =>
+    expect(
+      fetch.mock.calls.some(([, options]) => options?.method === "PATCH"),
+    ).toBe(true),
+  );
+  const [request, options] = fetch.mock.calls.find(
+    ([, options]) => options?.method === "PATCH",
+  )!;
+  expect(new URL(String(request)).pathname).toBe(`${route}/${id}`);
+  expect(JSON.parse((options?.body as FormData).get("data") as string)).toEqual(
+    { purpose: "Corrected transaction" },
+  );
+  expect(
+    fetch.mock.calls.some(([request]) =>
+      new URL(String(request)).pathname.startsWith(`${route}/admin-records`),
+    ),
+  ).toBe(false);
+});

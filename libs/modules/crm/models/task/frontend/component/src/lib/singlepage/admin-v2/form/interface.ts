@@ -4,7 +4,7 @@ export const variant = "admin-v2-form" as const;
 
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
-  data: { id: string };
+  data?: { id: string };
 }
 
 export interface IComponentPropsExtended extends IComponentProps {}

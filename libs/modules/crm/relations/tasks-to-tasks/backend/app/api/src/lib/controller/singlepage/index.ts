@@ -6,11 +6,11 @@ import { Table } from "@sps/crm/relations/tasks-to-tasks/backend/repository/data
 @injectable()
 @injectFromBase()
 export class Controller extends RESTController<typeof Table.$inferSelect> {
-  override httpRoutes = [
+  override httpRoutes = this.administrativeHttpRoutes([
     {
       method: "GET" as const,
       path: "/admin-records",
       handler: this.find.bind(this),
     },
-  ];
+  ]);
 }

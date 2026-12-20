@@ -30,7 +30,7 @@ Ecommerce allocates each payout and the customer payment to the order. A fixed-p
 
 Open **Billing → Transaction** to inspect posted movements and reservations. Select a transaction ID to see its amount, currency, state and participating wallets. Each wallet link opens its balances and operation history.
 
-The client and server SDKs read the list through `GET /api/billing/transactions/admin-records`. The operator or a role with permission for that route can read it. Wallet roles in the detail view use the separate [transaction–wallet relation](../../relations/transactions-to-wallets/README.md).
+The client and server SDKs read the receipt projection through `GET /api/billing/transactions/admin-records`. The standard CRUD routes operate on the stored transaction fields and support administrative corrections, including records that still require their related currency or wallet links. Each administrative operation requires the applicable RBAC grant or operator credential. Wallet roles in the receipt view use the separate [transaction–wallet relation](../../relations/transactions-to-wallets/README.md). The posting services coordinate balances, allocations and receipts. Editing the stored records directly does not replay those posting operations.
 
 ## Installation
 

@@ -103,6 +103,12 @@ describe("GIVEN: an SPS module tree exists", () => {
     expect(variants).toContain('"admin-v2-table-row"');
     expect(variants).toContain('"admin-v2-table"');
     expect(variants).toContain('"admin-v2-select-input"');
+    expect(
+      readTreeFile(
+        tree,
+        "libs/modules/ecommerce/models/codex-probe/frontend/component/src/lib/singlepage/admin-v2/select-input/client.tsx",
+      ),
+    ).toContain('"@sps/ecommerce/models/codex-probe/sdk/client"');
     expect(variants).toContain('"admin-v2-form"');
     expect(variants).toContain('"admin-v2-card"');
     expect(variants).toContain('"admin-v2-sidebar-item"');
@@ -211,7 +217,7 @@ describe("GIVEN: an SPS module tree exists", () => {
     // An older downstream model still exports its list from the SDK Model index.
     const sdk = `${root}/sdk/model/src/lib`;
     const legacy = readTreeFile(tree, `${sdk}/index.ts`).replace(
-      'export { variants } from "./variants";',
+      'export * from "./variants";',
       'export const variants = ["default", "hidden", "project-card"] as const;',
     );
     tree.write(`${sdk}/index.ts`, legacy);

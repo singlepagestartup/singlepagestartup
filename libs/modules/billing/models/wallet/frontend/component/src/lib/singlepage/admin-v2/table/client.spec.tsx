@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 
 import { api as currencyApi } from "@sps/billing/models/currency/sdk/client";
-import { useAdminRecords } from "@sps/billing/models/wallet/sdk/client";
+import { api } from "@sps/billing/models/wallet/sdk/client";
 import { render, screen } from "@testing-library/react";
 import { Component } from "@sps/billing/models/wallet/frontend/component";
 
@@ -11,6 +11,7 @@ jest.mock("@sps/billing/models/currency/sdk/client", () => ({
 
 jest.mock("@sps/billing/models/wallet/sdk/client", () => ({
   useAdminRecords: jest.fn(),
+  api: { find: jest.fn(), delete: () => ({ mutateAsync: jest.fn() }) },
   Provider: ({ children }: { children: React.ReactNode }) => children,
 }));
 
@@ -23,11 +24,11 @@ it("reads allowed currency labels on the current page and hides cached wallet re
     currencyMode: "multi" as const,
     allowedCurrencyIds: ["rub-id", "usd-id"],
   };
-  jest.mocked(useAdminRecords).mockReturnValue({
+  jest.mocked(api.find).mockReturnValue({
     status: "success",
     isSuccess: true,
     data: [wallet],
-  } as ReturnType<typeof useAdminRecords>);
+  } as ReturnType<typeof api.find>);
   const currencies = [
     { id: "usd-id", slug: "usd" },
     { id: "rub-id", slug: "rub" },
@@ -67,11 +68,11 @@ it("reads allowed currency labels on the current page and hides cached wallet re
   expect(screen.queryByText("RUB, USD")).toBeNull();
   expect(screen.getByText("rub-id, usd-id")).toBeTruthy();
 
-  jest.mocked(useAdminRecords).mockReturnValue({
+  jest.mocked(api.find).mockReturnValue({
     status: "error",
     isSuccess: false,
     data: [wallet],
-  } as ReturnType<typeof useAdminRecords>);
+  } as ReturnType<typeof api.find>);
   rerender(table());
   expect(screen.getByRole("alert")).toBeTruthy();
   expect(screen.queryByText("rub-id, usd-id")).toBeNull();

@@ -1511,32 +1511,34 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       ["DELETE " + chatPath + "/profiles/:socialModuleProfileId", "members"],
     ]);
     this.bindHttpRoutes(
-      routes.map((route) => {
-        if (!route.path.includes(":socialModuleChatId")) {
-          return route;
-        }
-        const read = route.method === "GET" || route.method === "HEAD";
-        const postMessage =
-          route.method === "POST" && route.path.endsWith("/messages");
-        const markThreadRead =
-          route.method === "POST" && route.path === threadReadPath;
-        const updateOwnFavorites =
-          route.method === "PATCH" && route.path === modelFavoritesPath;
-        return {
-          ...route,
-          middlewares: [
-            ...(route.middlewares ?? []),
-            customerChat.init(
-              !read &&
-                !postMessage &&
-                !markThreadRead &&
-                !updateOwnFavorites &&
-                route.path !== typingPath,
-              chatSettingsOperations.get(route.method + " " + route.path),
-            ),
-          ],
-        };
-      }),
+      this.administrativeHttpRoutes(
+        routes.map((route) => {
+          if (!route.path.includes(":socialModuleChatId")) {
+            return route;
+          }
+          const read = route.method === "GET" || route.method === "HEAD";
+          const postMessage =
+            route.method === "POST" && route.path.endsWith("/messages");
+          const markThreadRead =
+            route.method === "POST" && route.path === threadReadPath;
+          const updateOwnFavorites =
+            route.method === "PATCH" && route.path === modelFavoritesPath;
+          return {
+            ...route,
+            middlewares: [
+              ...(route.middlewares ?? []),
+              customerChat.init(
+                !read &&
+                  !postMessage &&
+                  !markThreadRead &&
+                  !updateOwnFavorites &&
+                  route.path !== typingPath,
+                chatSettingsOperations.get(route.method + " " + route.path),
+              ),
+            ],
+          };
+        }),
+      ),
     );
   }
 

@@ -4,6 +4,7 @@ import { IComponentPropsExtended, variant, IModel } from "./interface";
 import {
   adminRecordsRoute,
   variants,
+  providerIdentityRelationVariants,
   insertSchema,
 } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import {
@@ -105,7 +106,14 @@ export function Component(props: IComponentPropsExtended) {
           name="variant"
           form={form}
           placeholder="Select variant"
-          options={variants.map((variant) => [variant, variant])}
+          options={variants
+            .filter(
+              (value) =>
+                !providerIdentityRelationVariants.some(
+                  (protectedVariant) => protectedVariant === value,
+                ) || value === props.data?.variant,
+            )
+            .map((value) => [value, value])}
         />
 
         {!props.data?.id && props.subjectId ? (

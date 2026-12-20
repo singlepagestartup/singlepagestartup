@@ -1,0 +1,292 @@
+/**
+ * Given a stored administrator and a posted Billing operation.
+ * When the administrator edits its records through the standard HTTP interface.
+ * Then reads reflect the corrections and anonymous or unprivileged callers cannot perform them.
+ */
+import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { rmSync } from "node:fs";
+import { resolve } from "node:path";
+
+it("serves administrative CRUD, scoped reads and the existing receipt endpoints", () => {
+  const script = String.raw`
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readdir } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
+import { signJwt } from "@sps/backend-utils";
+import { API_SERVICE_URL, FILE_STORAGE_FOLDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
+import { defaultAppAssembly } from "@sps/shared-backend-api";
+import { createService as createSubject } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { createService as createTask } from "@sps/crm/models/task/backend/app/api/src/lib/bootstrap";
+import { api as walletLinks } from "@sps/billing/relations/transactions-to-wallets/sdk/server";
+import { api as stages } from "@sps/crm/models/stage/sdk/server";
+import { api as funnels } from "@sps/crm/models/funnel/sdk/server";
+import { api as funnelStages } from "@sps/crm/relations/funnels-to-stages/sdk/server";
+import { api as tasks } from "@sps/crm/models/task/sdk/server";
+import { api as steps } from "@sps/crm/models/step/sdk/server";
+import { api as sources } from "@sps/knowledge/models/source/sdk/server";
+import { api as chunks } from "@sps/knowledge/models/chunk/sdk/server";
+import { api as files } from "@sps/file-storage/models/file/sdk/server";
+import { app } from "./apps/api/app";
+
+const subject = createSubject(defaultAppAssembly);
+const rbac = subject.module;
+const billing = subject.modules.billing;
+const crm = subject.modules.crm;
+const knowledge = subject.modules.knowledge;
+const taskRecords = createTask(defaultAppAssembly).administrativeTaskRecords();
+const marker = process.env.SPS_ADMIN_CRUD_FIXTURE;
+const filter = (column, value) => ({ filters: { and: [{ column, method: "eq", value }] } });
+const cleanup = [];
+const defer = (action) => cleanup.push(action);
+const record = async (service, data) => {
+  const row = await service.create({ data });
+  defer(async () => { if (await service.findById({id: row.id})) await service.delete({id: row.id}); });
+  return row;
+};
+const token = (subjectId) => signJwt({ subjectId, type: "access", lifetimeInSeconds: 300 }, RBAC_JWT_SECRET);
+const assertStatus = async (response, expected) => {
+  assert.equal(response.status, expected, await response.clone().text());
+  return (await response.json()).data;
+};
+const body = (data) => {
+  const form = new FormData();
+  form.set("data", JSON.stringify(data));
+  return form;
+};
+const originalFetch = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+  const request = new Request(input, init);
+  if (new URL(request.url).origin === API_SERVICE_URL) return app.request(request);
+  return originalFetch(input, init);
+};
+
+try {
+  const [adminRole] = await rbac.role.find({ params: filter("slug", "admin") });
+  assert(adminRole, "The connected development database must contain its seeded administrator role");
+  const administrator = await record(subject, {slug: marker + "-admin"});
+  const identity = await record(rbac.identity, { email: marker + "@example.test" });
+  await record(rbac.subjectsToIdentities, { subjectId: administrator.id, identityId: identity.id });
+  await record(rbac.subjectsToRoles, { subjectId: administrator.id, roleId: adminRole.id });
+  const visitor = await record(subject, {slug: marker + "-visitor"});
+  const adminJwt = await token(administrator.id);
+  const userJwt = await token(visitor.id);
+  const options = { headers: { Authorization: "Bearer " + adminJwt } };
+  const guestOptions = { headers: { Authorization: "Bearer " + userJwt } };
+  const request = (path, method, data, headers = options.headers) => app.request(path, {
+    method, headers, ...(data !== undefined ? { body: body(data) } : {}),
+  });
+
+  const currency = await record(billing.currency, { slug: marker + "-currency", title: marker, symbol: "T", minorUnitDigits: 2 });
+  const wallet = await record(billing.wallet, {variant: marker});
+  const correctedWallet = await record(billing.wallet, {variant: marker});
+  await billing.wallet.updateCurrencyPolicy(wallet.id, "single", [currency.id]);
+  await billing.wallet.updateCurrencyPolicy(correctedWallet.id, "single", [currency.id]);
+  const receipt = await billing.transaction.creditExternal({
+    walletId: wallet.id, currencyId: currency.id, amount: "5.00", operationKey: marker, purpose: "test-deposit",
+  });
+  assert.equal(receipt.state, "posted");
+  defer(async () => {
+    await billing.transaction.administrativeRecords().delete({ id: receipt.id });
+    for (const balance of await billing.walletsToCurrencies.find({ params: filter("walletId", wallet.id) })) {
+      await billing.walletsToCurrencies.delete({ id: balance.id });
+    }
+  });
+  const path = "/api/billing/transactions-to-wallets";
+  const [original] = await walletLinks.find({ params: filter("transactionId", receipt.id), options });
+  assert.equal(original.walletId, wallet.id);
+  const detail = path + "/" + original.id;
+  const legacy = await assertStatus(await request(path + "/admin-records?filters[and][0][column]=transactionId&filters[and][0][method]=eq&filters[and][0][value]=" + receipt.id, "GET"), 200);
+  assert(legacy.some((row) => row.id === original.id));
+  await subject.repository.issueRecordPermissions([detail]);
+  defer(() => subject.repository.removeRecordPermissions([detail]));
+  await assertStatus(await request(detail, "GET"), 200);
+  assert.equal((await request(detail, "GET", undefined, {})).status, 403);
+  assert.equal((await request(detail, "PATCH", { walletId: correctedWallet.id }, guestOptions.headers)).status, 403);
+  assert.equal((await request(path, "POST", { transactionId: receipt.id, walletId: correctedWallet.id }, {})).status, 403);
+  assert.equal((await request(path + "?publicRead=true", "POST", { transactionId:receipt.id, walletId:correctedWallet.id })).status,400);
+
+  const created = await walletLinks.create({ data: { transactionId: receipt.id, walletId: correctedWallet.id, variant: "admin-test" }, params:{publicRead:false}, options });
+  defer(async () => {
+    if (await billing.transactionsToWallets.findById({id: created.id})) await billing.transactionsToWallets.delete({id: created.id});
+  });
+  const rows = await walletLinks.find({ params: filter("transactionId", receipt.id), options });
+  assert.equal(rows.length, 2);
+  assert.equal(await walletLinks.count({ params: filter("transactionId", receipt.id), options }), 2);
+  assert.equal((await walletLinks.update({ id: original.id, data: { walletId: correctedWallet.id }, options })).walletId, correctedWallet.id);
+  assert.equal((await walletLinks.findById({ id: original.id, options })).walletId, correctedWallet.id);
+  await walletLinks.update({ id: original.id, data: { walletId: wallet.id }, options });
+  await walletLinks.delete({ id: created.id, options });
+  assert.equal((await request(path + "/" + created.id, "GET")).status, 404);
+  assert.equal((await walletLinks.findById({ id: original.id, options })).walletId, wallet.id);
+  const walletDetail = await assertStatus(await request("/api/billing/wallets/admin-records/" + wallet.id, "GET"), 200);
+  assert.equal(walletDetail.wallet.id, wallet.id);
+  assert(walletDetail.operations.some((operation) => operation.id === receipt.id));
+
+  const stage = await stages.create({ data: { key: marker + "-draft", name: "Draft", configuration: { actions: [] } }, options });
+  defer(async () => { if (await crm.stage.findById({id: stage.id})) await crm.stage.delete({ id: stage.id }); });
+  assert.equal((await stages.findById({ id: stage.id, options })).name, "Draft");
+  await stages.bulkUpdate({data:[{id: stage.id, data: {name: "Reviewed"}}], options});
+  assert.equal((await stages.findById({ id: stage.id, options })).name, "Reviewed");
+  await stages.delete({ id: stage.id, options });
+  assert.equal((await request("/api/crm/stages/" + stage.id, "GET")).status, 404);
+
+  const funnel = await funnels.create({ data: {
+    name: marker + "-funnel", kind: "consultation", bindings: { formIds: [] },
+    definition: { initialStageId: marker + "-first", stages: [{ id: marker + "-first", name: "First", actions: [] }] },
+  }, options });
+  const [firstLink] = await funnelStages.find({ params: filter("funnelId", funnel.id), options });
+  assert(firstLink, "The configured stage must have its own association");
+  defer(async () => { if (await crm.stage.findById({id: firstLink.stageId})) await crm.stage.delete({ id: firstLink.stageId }); });
+  defer(async () => { if (await crm.funnel.findById({id: funnel.id})) await funnels.delete({id: funnel.id, options}); });
+  assert.equal((await funnels.findById({id: funnel.id, options})).definition.stages[0].id, marker + "-first");
+  const secondStage = await stages.create({ data: { key: marker + "-second", name: "Second", configuration: { actions: [] } }, options });
+  defer(async () => { if (await crm.stage.findById({id: secondStage.id})) await crm.stage.delete({ id: secondStage.id }); });
+  const association = await funnelStages.create({ data: { funnelId: funnel.id, stageId: secondStage.id, position: 1 }, options });
+  defer(async () => { if (await crm.funnelsToStages.findById({id: association.id})) await crm.funnelsToStages.delete({id: association.id}); });
+  assert.equal((await funnels.findById({id: funnel.id, options})).definition.stages.length, 2);
+  await funnelStages.update({ id: association.id, data: { position: 2 }, options });
+  assert.equal((await funnelStages.findById({ id: association.id, options })).position, 2);
+  await funnelStages.delete({id: association.id, options});
+  assert.equal((await funnels.findById({id: funnel.id, options})).definition.stages.length, 1);
+  await funnels.update({ id: funnel.id, data: { name: marker + "-corrected" }, options });
+  assert.equal((await funnels.findById({id: funnel.id, options})).name, marker + "-corrected");
+  await funnels.delete({ id: funnel.id, options });
+
+  const task = await tasks.create({data:{openingKey:marker, openingDigest:randomUUID(), status:"closed", stageId:"fixture"}, options});
+  defer(async () => { if (await taskRecords.findById({id: task.id})) await taskRecords.delete({id:task.id}); });
+  assert.equal((await tasks.findById({id: task.id, options})).funnelId, null);
+  await tasks.update({id: task.id, data:{stageId:"corrected"}, options});
+  assert.equal((await tasks.findById({id: task.id, options})).stageId,"corrected");
+  await tasks.delete({id:task.id, options});
+
+  const [step] = await steps.bulkCreate({data:[{data:{slug: marker + "-step", adminTitle:"Admin batch"}}], options});
+  defer(async () => { if (await crm.step.findById({id: step.id})) await crm.step.delete({id: step.id}); });
+  assert.equal((await steps.findById({id:step.id, options})).adminTitle,"Admin batch");
+  const source = await sources.create({ data: { title: "Admin source", slug: marker + "-source", content: "initial" }, options });
+  defer(async () => { if (await knowledge.source.findById({id: source.id})) await knowledge.source.delete({id: source.id}); });
+  const updated = await sources.update({ id: source.id, data: { content: "corrected" }, options });
+  assert.notEqual(updated.contentHash, source.contentHash);
+  assert.equal((await sources.findById({ id: source.id, options })).content, "corrected");
+  const chunk = await chunks.create({data:{slug:marker + "-chunk", text:"Fixture", chunkIndex:0, contentHash:"fixture", embedding:Array(768).fill(0.01)}, options});
+  defer(async () => { if (await knowledge.chunk.findById({id:chunk.id})) await knowledge.chunk.delete({id:chunk.id}); });
+  await chunks.update({id:chunk.id, data:{text:"Updated fixture"}, options});
+  assert.equal((await chunks.findById({id:chunk.id, options})).text, "Updated fixture");
+  await chunks.delete({id:chunk.id, options});
+
+  const storage = subject.modules.fileStorage.file;
+  defer(async () => {
+    const messages = subject.modules.broadcast.message;
+    const fixtureMessages = await messages.find({params:{filters:{and:[{column:"payload", method:"like", value:FILE_STORAGE_FOLDER}]}}});
+    for (const message of fixtureMessages) {
+      const payload = JSON.parse(message.payload);
+      if (payload.storage === JSON.stringify(["local", FILE_STORAGE_FOLDER, null])) {
+        await messages.delete({id:message.id});
+      }
+    }
+  });
+  const upload = (text) => new File([text], "fixture.txt", {type:"text/plain"});
+  const rememberFile = (file) => defer(async () => {
+    if (await storage.findById({id:file.id})) await storage.delete({id:file.id});
+  });
+  const fileSlug = marker + "-file";
+  const [file, repeated] = await Promise.all([
+    files.findOrCreate({data:{ slug:fileSlug, file:upload("first bytes") }, options}),
+    files.findOrCreate({data:{ slug:fileSlug, file:upload("first bytes") }, options}),
+  ]);
+  rememberFile(file);
+  assert.equal(repeated.id,file.id);
+  assert.equal((await files.findOrCreate({data:{slug:file.slug}, options})).id, file.id);
+  const saved = await files.bulkCreate({data:[
+    {data:{slug:marker + "-batch-one", file:upload("batch one")}},
+    {data:{slug:marker + "-batch-two", file:upload("batch two")}},
+  ], options});
+  saved.forEach(rememberFile);
+  assert.equal(saved.length,2);
+  await files.bulkUpdate({data:[
+    {id:saved[0].id,data:{adminTitle:"Batch title"}},
+    {id:saved[1].id,data:{file:upload("replaced bytes")}},
+  ], options});
+  assert.equal((await files.findById({id:saved[0].id, options})).adminTitle,"Batch title");
+  const replaced = await files.findById({id:saved[1].id, options});
+  assert.equal(String(await storage.readBytes(replaced)),"replaced bytes");
+  const failedSlug = marker + "-failed";
+  await assert.rejects(files.bulkCreate({data:[
+    {data:{slug:failedSlug, file:upload("rolled back batch record")}},
+    {data:{slug:saved[0].slug, file:upload("duplicate slug")}},
+  ], options}));
+  assert.equal((await storage.find({params: filter("slug", failedSlug)})).length, 0);
+  assert.equal((await files.findById({id:saved[0].id, options})).adminTitle,"Batch title");
+  const activeLocations = (await storage.find({params:{filters:{and:[{column:"file", method:"like", value:FILE_STORAGE_FOLDER}]}}})).map(({file}) => file.split("/").at(-1)).sort();
+  for (let attempt=0; attempt<100; attempt++) {
+    const stored = (await readdir("public/"+FILE_STORAGE_FOLDER)).sort();
+    if (JSON.stringify(stored) === JSON.stringify(activeLocations)) break;
+    await delay(50);
+  }
+  assert.deepEqual((await readdir("public/"+FILE_STORAGE_FOLDER)).sort(),activeLocations,"Failed bulk upload left bytes behind");
+  await assert.rejects(files.bulkUpdate({data:[
+    {id:saved[0].id,data:{adminTitle:"Recoverable update"}},
+    {id:randomUUID(),data:{adminTitle:"Missing record"}},
+  ],options}), (error) => String(error.message).includes(saved[0].id));
+  assert.equal((await files.findById({id:saved[0].id, options})).adminTitle,"Recoverable update");
+  await files.delete({id:file.id, options});
+  const recreated = await files.findOrCreate({data:{slug:fileSlug,file:upload("new bytes")},options});
+  rememberFile(recreated);
+  assert.notEqual(recreated.id,file.id);
+  assert.equal(String(await storage.readBytes(recreated)),"new bytes");
+} finally {
+  const failures = [];
+  for (const action of cleanup.reverse()) {
+    try { await action(); } catch (error) { failures.push(error); }
+  }
+  if (failures.length) throw new AggregateError(failures, "Admin fixture cleanup failed");
+}
+process.exit(0);
+`;
+  const storageFolder = "admin-crud-fixture-" + randomUUID();
+  const workspace = resolve(__dirname, "../../../..");
+  const result = spawnSync(
+    "bun",
+    [
+      "--env-file=apps/api/.env",
+      "--tsconfig-override",
+      "tsconfig.base.json",
+      "--eval",
+      script,
+    ],
+    {
+      cwd: workspace,
+      encoding: "utf8",
+      timeout: 300000,
+      env: {
+        ...process.env,
+        API_SERVICE_URL: "http://admin-crud.integration.test",
+        RBAC_RATE_LIMIT_ENABLED: "false",
+        FILE_STORAGE_PROVIDER: "local",
+        FILE_STORAGE_FOLDER: storageFolder,
+        SPS_ADMIN_CRUD_FIXTURE: storageFolder,
+        BUG_SERVICE_TELEGRAM_BOT_TOKEN: "",
+        BUG_SERVICE_TELEGRAM_CHAT_ID: "",
+      },
+    },
+  );
+  rmSync(resolve(workspace, "public", storageFolder), {
+    recursive: true,
+    force: true,
+  });
+  if (result.error) {
+    throw new Error(
+      storageFolder +
+        " " +
+        result.error.message +
+        "\n" +
+        (result.stderr ?? "") +
+        "\n" +
+        (result.stdout ?? ""),
+    );
+  }
+  if (result.status !== 0) {
+    throw new Error(result.stderr || result.stdout || String(result.signal));
+  }
+}, 305000);

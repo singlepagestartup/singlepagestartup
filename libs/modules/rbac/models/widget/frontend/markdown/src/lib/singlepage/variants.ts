@@ -86,6 +86,13 @@ import { render as renderSubjectMeEcommerceModuleStoreProductCreate } from "./su
 import { render as renderSubjectMeEcommerceModuleStoreProductDetail } from "./subject-me-ecommerce-module-store-product-detail";
 import { render as renderSubjectMeEcommerceModuleStoreProductEdit } from "./subject-me-ecommerce-module-store-product-edit";
 import { render as renderSubjectMeEcommerceModuleStoreProducts } from "./subject-me-ecommerce-module-store-products";
+import { render as renderAiChatLanding } from "./ai-chat-landing";
+import { render as renderSubjectMeCrmModuleFormSupportAiChat } from "./subject-me-crm-module-form-support-ai-chat";
+import { render as renderSubjectMeSocialModuleProfileCreateAiChat } from "./subject-me-social-module-profile-create-ai-chat";
+import { render as renderSubjectMeSocialModuleProfileIdChatIdThreadCreateAiChat } from "./subject-me-social-module-profile-id-chat-id-thread-create-ai-chat";
+import { render as renderSubjectMeSocialModuleProfileIdChatIdThreadIdAiChat } from "./subject-me-social-module-profile-id-chat-id-thread-id-ai-chat";
+import { render as renderSubjectMeSocialModuleProfileIdSettingsAiChat } from "./subject-me-social-module-profile-id-settings-ai-chat";
+import { render as renderSubjectOverviewEcommerceModuleProductListCardDefault } from "./subject-overview-ecommerce-module-product-list-card-default";
 
 export const content = {
   api,
@@ -220,5 +227,18 @@ export const content = {
       renderSubjectMeEcommerceModuleStoreProductEdit,
     "subject-me-ecommerce-module-store-products":
       renderSubjectMeEcommerceModuleStoreProducts,
+    "ai-chat-landing": renderAiChatLanding,
+    "subject-me-crm-module-form-support-ai-chat":
+      renderSubjectMeCrmModuleFormSupportAiChat,
+    "subject-me-social-module-profile-create-ai-chat":
+      renderSubjectMeSocialModuleProfileCreateAiChat,
+    "subject-me-social-module-profile-id-chat-id-thread-create-ai-chat":
+      renderSubjectMeSocialModuleProfileIdChatIdThreadCreateAiChat,
+    "subject-me-social-module-profile-id-chat-id-thread-id-ai-chat":
+      renderSubjectMeSocialModuleProfileIdChatIdThreadIdAiChat,
+    "subject-me-social-module-profile-id-settings-ai-chat":
+      renderSubjectMeSocialModuleProfileIdSettingsAiChat,
+    "subject-overview-ecommerce-module-product-list-card-default":
+      renderSubjectOverviewEcommerceModuleProductListCardDefault,
   },
 } satisfies IContentModel;

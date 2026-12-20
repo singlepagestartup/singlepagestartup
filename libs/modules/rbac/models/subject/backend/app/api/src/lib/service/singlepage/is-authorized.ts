@@ -9,6 +9,7 @@ import {
 import { operatorOnlyRoutes } from "@sps/rbac/models/permission/backend/app/api/src/lib/service/singlepage/sensitive-routes";
 import {
   consistencyContext,
+  isAdministrativeRoute,
   isRecordRoute,
   isRecordCollection,
   resourceIdentity,
@@ -233,7 +234,8 @@ export class Service {
     }
 
     const record = isRecordRoute(path);
-    const fresh = record || isRecordCollection(path);
+    const administrative = isAdministrativeRoute(path, props.permission.method);
+    const fresh = administrative || record || isRecordCollection(path);
     const recordRead =
       record &&
       props.permission.type === "HTTP" &&
@@ -243,7 +245,10 @@ export class Service {
     const authorization = props.authorization.value;
 
     if (authorization) {
-      subjectId = await this.getSubjectId(authorization, subjectRead);
+      subjectId = await this.getSubjectId(
+        authorization,
+        administrative || subjectRead,
+      );
       // Guest sessions can read their own Subject before they have any Role.
       if (
         subjectRead &&
@@ -390,12 +395,16 @@ export class Service {
       // Registered GETs resolve only a concrete UUID grant. Legacy role-less
       // permissions still need the operation policy on lists and custom routes.
       if (
-        recordRead ||
-        !(await this.services.permission.isSensitiveRoute(
-          requested.route,
+        !isAdministrativeRoute(
+          normalizeRoutePath(requested.route),
           requested.method,
-          permission.path,
-        ))
+        ) &&
+        (recordRead ||
+          !(await this.services.permission.isSensitiveRoute(
+            requested.route,
+            requested.method,
+            permission.path,
+          )))
       ) {
         return { ok: true, public: true };
       }

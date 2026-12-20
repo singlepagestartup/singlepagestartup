@@ -10,19 +10,12 @@ import {
   NextRequestOptions,
   REVALIDATE,
 } from "@sps/shared-utils";
-import {
-  profileAvatarVariant,
-  profileAvatarHistoryVariant,
-} from "./variants";
+import { profileAvatarVariant, profileAvatarHistoryVariant } from "./variants";
 
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/social/profiles-to-file-storage-module-files";
-export {
-  variants,
-  profileAvatarVariant,
-  profileAvatarHistoryVariant,
-} from "./variants";
+export * from "./variants";
 
 export function selectProfileAvatarRelation<T extends { variant?: string }>(
   links: T[],

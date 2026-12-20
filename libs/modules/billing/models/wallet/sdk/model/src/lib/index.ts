@@ -18,7 +18,7 @@ export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/billing/wallets";
 export const adminRecordsRoute = `${route}/admin-records`;
-export { variants } from "./variants";
+export * from "./variants";
 export const query = {};
 export const options = {
   next: {

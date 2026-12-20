@@ -16,16 +16,15 @@ interface IWorkflowTableProps {
 
 export function WorkflowTable({ language, resource }: IWorkflowTableProps) {
   const Model = workflowModelComponents[resource];
-  const detailsForm = useCallback(
-    ({ data, language }: ISpsComponentBase & { data?: { id: string } }) =>
-      data && (
-        <Model
-          variant="admin-v2-form"
-          language={language}
-          isServer={false}
-          data={{ id: data.id }}
-        />
-      ),
+  const adminForm = useCallback(
+    ({ data, language }: ISpsComponentBase & { data?: { id: string } }) => (
+      <Model
+        variant="admin-v2-form"
+        language={language}
+        isServer={false}
+        data={data ? { id: data.id } : undefined}
+      />
+    ),
     [Model],
   );
 
@@ -38,7 +37,7 @@ export function WorkflowTable({ language, resource }: IWorkflowTableProps) {
         variant="admin-v2-table"
         language={language}
         isServer={false}
-        detailsForm={detailsForm}
+        adminForm={adminForm}
       />
     </div>
   );

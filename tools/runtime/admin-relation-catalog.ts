@@ -613,6 +613,13 @@ function declaresCrudRoutes(entity: IRepositoryEntity) {
             ? node.arguments[0]
             : undefined;
       if (routes) {
+        if (
+          ts.isCallExpression(routes) &&
+          routes.expression.getText() === "this.administrativeHttpRoutes"
+        ) {
+          crud = true;
+          return;
+        }
         if (!ts.isArrayLiteralExpression(routes)) {
           crud = false;
           return;
@@ -711,19 +718,21 @@ async function renderBindings(
 
     if (!catalog.some((source) => source.name === entity.name)) continue;
     const tableOptions = hasOptions ? `relationOptions[${name}]` : "undefined";
-    if (
-      !standaloneScopedReaders.has(key(entity)) &&
-      hasFrontendVariant(entity, "admin-v2-table")
-    ) {
+    const scopedReader = standaloneScopedReaders.has(key(entity));
+    if (!scopedReader && hasFrontendVariant(entity, "admin-v2-table")) {
       helpers.add("relationTable");
       const componentPath = `${module}/${entity.kind}s/${entity.name}/frontend/component`;
       imports.add(
         `import { Component as ${component} } from "@sps/${componentPath}";`,
       );
-      if (
-        relationForms.get(key(entity)) !== false &&
-        (await hasRelationForm(entity))
-      ) {
+      const editable =
+        entity.kind === "relation" && relationForms.get(key(entity)) !== false;
+      if (editable) {
+        if (!(await hasRelationForm(entity))) {
+          throw new Error(
+            `Missing editable relation form or CRUD routes for ${key(entity)}`,
+          );
+        }
         helpers.add("relationForm");
         const options =
           tableOptions === "undefined" ? "" : `, ...${tableOptions}`;
@@ -735,6 +744,10 @@ async function renderBindings(
         tables.push(`  ${name}: relationTable(${component}${options}),`);
       }
       continue;
+    }
+
+    if (entity.kind === "relation" && !scopedReader) {
+      throw new Error(`Missing owning admin table for ${key(entity)}`);
     }
 
     helpers.add("readOnlyRelationTable");

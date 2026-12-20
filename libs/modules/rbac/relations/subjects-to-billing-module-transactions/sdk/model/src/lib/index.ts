@@ -1,3 +1,10 @@
+import {
+  API_SERVICE_URL,
+  NEXT_PUBLIC_API_SERVICE_URL,
+  type NextRequestOptions,
+  REVALIDATE,
+} from "@sps/shared-utils";
+
 import type { z } from "zod";
 import type { ITransactionDetails as Transaction } from "@sps/billing/models/transaction/sdk/model";
 import type {
@@ -14,7 +21,16 @@ export {
   selectSchema,
 } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database";
 
+export const serverHost = API_SERVICE_URL;
+export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
+export const query = {};
+export const options = {
+  next: {
+    revalidate: REVALIDATE,
+  },
+} as NextRequestOptions;
 export const route = "/api/rbac/subjects-to-billing-module-transactions";
+export * from "./variants";
 export type IModel = z.infer<typeof adminRecordSchema>;
 
 export type IWorkReceipt = Omit<Transaction, "operationKey" | "settlement"> & {

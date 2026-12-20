@@ -7,8 +7,10 @@ import { Table } from "@sps/ecommerce/relations/stores-to-billing-module-wallets
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
   constructor(@inject(DI.IService) service: import("../../service").Service) {
     super(service);
-    this.bindHttpRoutes([
-      { method: "GET", path: "/admin-records", handler: this.find },
-    ]);
+    this.bindHttpRoutes(
+      this.administrativeHttpRoutes([
+        { method: "GET", path: "/admin-records", handler: this.find },
+      ]),
+    );
   }
 }

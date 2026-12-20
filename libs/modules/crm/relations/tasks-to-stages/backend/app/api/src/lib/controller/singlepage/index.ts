@@ -1,16 +1,27 @@
 import "reflect-metadata";
-import { injectFromBase, injectable } from "inversify";
-import { RESTController } from "@sps/shared-backend-api";
-import { Table } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
+import { inject, injectable } from "inversify";
+import { DI, RESTController } from "@sps/shared-backend-api";
+import type { IModel } from "@sps/crm/relations/tasks-to-stages/sdk/model";
+
+import { Service } from "../../service";
 
 @injectable()
-@injectFromBase()
-export class Controller extends RESTController<typeof Table.$inferSelect> {
-  override httpRoutes = [
-    {
-      method: "GET" as const,
-      path: "/admin-records",
-      handler: this.find.bind(this),
-    },
-  ];
+export class Controller extends RESTController<
+  IModel & Record<string, unknown>
+> {
+  constructor(@inject(DI.IService) service: Service) {
+    super(service);
+    this.bindHttpRoutes(
+      this.administrativeHttpRoutes(
+        [
+          {
+            method: "GET" as const,
+            path: "/admin-records",
+            handler: this.find.bind(this),
+          },
+        ],
+        service.administrativeRecords(),
+      ),
+    );
+  }
 }

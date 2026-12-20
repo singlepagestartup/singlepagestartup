@@ -1,1 +1,1 @@
-export const variants = ["hidden", "default"];
+export const variants = ["hidden", "default", "personal"];

@@ -12,7 +12,14 @@ import {
   type IKnowledgeIndexInput,
   type IKnowledgeIndexResult,
   type IModel,
+  route,
+  serverHost,
+  query,
 } from "@sps/rbac/models/execution/sdk/model";
+
+export type IProps = {};
+
+export type IResult = {};
 
 interface IRequestOptions {
   host?: string;
@@ -64,6 +71,12 @@ const adminRecords = factory<IModel>({
 });
 
 export const api = {
+  ...factory<IModel>({
+    route,
+    host: serverHost,
+    params: query,
+    options: { cache: "no-store" },
+  }),
   findAdminRecords: adminRecords.find,
   updateAdminRecord: adminRecords.update,
   deleteAdminRecord: adminRecords.delete,

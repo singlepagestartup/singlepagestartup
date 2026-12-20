@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
   variants,
+  protectedTextWidgetVariant,
   insertSchema,
 } from "@sps/website-builder/models/widget/sdk/model";
 import { api } from "@sps/website-builder/models/widget/sdk/client";
@@ -18,7 +19,9 @@ import { randomWordsGenerator } from "@sps/shared-utils";
 import { useMemo } from "react";
 
 export function Component(props: IComponentPropsExtended) {
-  const variantOptions = new Set<string>(variants);
+  const variantOptions = new Set<string>(
+    variants.filter((value) => value !== protectedTextWidgetVariant),
+  );
   if (props.data?.variant) {
     variantOptions.add(props.data.variant);
   }
@@ -207,6 +210,7 @@ export function Component(props: IComponentPropsExtended) {
           name="variant"
           form={form}
           placeholder="Select variant"
+          disabled={props.data?.variant === protectedTextWidgetVariant}
           options={Array.from(variantOptions, (value) => [value, value])}
         />
       </div>
