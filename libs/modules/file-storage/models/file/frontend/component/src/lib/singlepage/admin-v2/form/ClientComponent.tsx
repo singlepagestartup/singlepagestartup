@@ -11,13 +11,11 @@ import {
   insertSchema,
 } from "@sps/file-storage/models/file/sdk/model";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
-import {
-  NEXT_PUBLIC_API_SERVICE_URL,
-  randomWordsGenerator,
-} from "@sps/shared-utils";
+import { randomWordsGenerator } from "@sps/shared-utils";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 import { useMemo } from "react";
-import { AlternativeTextField } from "./AlternativeTextField";
+import { SeoFields } from "./SeoFields";
+import { FileSelectionField } from "./FileSelectionField";
 
 export function Component(props: IComponentPropsExtended) {
   const updateEntity = api.update();
@@ -27,12 +25,6 @@ export function Component(props: IComponentPropsExtended) {
     updateEntity,
     createEntity,
   });
-
-  const file = props.data?.file
-    ? props.data?.file.includes("https")
-      ? props.data.file
-      : `${NEXT_PUBLIC_API_SERVICE_URL}/public${props.data?.file}`
-    : undefined;
 
   const form = useForm<z.input<typeof insertSchema>>({
     resolver: zodResolver(insertSchema, undefined, { raw: true }),
@@ -45,8 +37,9 @@ export function Component(props: IComponentPropsExtended) {
       variant: props.data?.variant || "default",
       className: props.data?.className || "",
       containerClassName: props.data?.containerClassName || "",
-      file: file || "",
+      file: "",
       alt: props.data?.alt ?? null,
+      title: props.data?.title ?? null,
       slug:
         props.data?.slug ||
         randomWordsGenerator({
@@ -57,7 +50,11 @@ export function Component(props: IComponentPropsExtended) {
 
   async function onSubmit(data: z.input<typeof insertSchema>) {
     if (props.data?.id) {
-      updateEntity.mutate({ id: props.data?.id, data });
+      const { file, ...metadata } = data;
+      updateEntity.mutate({
+        id: props.data.id,
+        data: file instanceof File ? data : metadata,
+      });
       return;
     }
 
@@ -94,6 +91,13 @@ export function Component(props: IComponentPropsExtended) {
       onSubmit={onSubmit}
       variant={props.variant}
       name="file"
+      formSections={[
+        {
+          id: "seo",
+          title: "SEO",
+          content: <SeoFields control={form.control} />,
+        },
+      ]}
       relationSections={relationSections.map((section) => ({
         id: section.id,
         title: section.title,
@@ -131,14 +135,10 @@ export function Component(props: IComponentPropsExtended) {
           placeholder="Select variant"
           options={variants.map((variant) => [variant, variant])}
         />
-        <AlternativeTextField control={form.control} />
-        <FormField
-          ui="shadcn"
-          type="file"
-          label="File"
-          name="file"
+        <FileSelectionField
+          data={props.data}
+          language={props.language}
           form={form}
-          placeholder="Select file"
         />
         <FormField
           ui="shadcn"

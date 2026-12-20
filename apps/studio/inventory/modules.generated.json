@@ -943,8 +943,7 @@
             "apps/studio/modules/blog/article/singlepage/overview-default/Component.stories.tsx",
             "apps/studio/modules/blog/article/singlepage/private-content-default/Component.stories.tsx",
             "apps/studio/modules/blog/article/singlepage/related-default/Component.stories.tsx",
-            "apps/studio/modules/blog/article/singlepage/row/Component.stories.tsx",
-            "apps/studio/modules/blog/article/singlepage/seo-editor/Component.stories.tsx"
+            "apps/studio/modules/blog/article/singlepage/row/Component.stories.tsx"
           ]
         },
         {
@@ -2717,7 +2716,6 @@
             "apps/studio/modules/ecommerce/product/singlepage/overview-default/Component.stories.tsx",
             "apps/studio/modules/ecommerce/product/singlepage/overview-purchase/Component.stories.tsx",
             "apps/studio/modules/ecommerce/product/singlepage/pinned/Component.stories.tsx",
-            "apps/studio/modules/ecommerce/product/singlepage/seo-editor/Component.stories.tsx",
             "apps/studio/modules/ecommerce/product/singlepage/tier/Component.stories.tsx"
           ]
         },
@@ -6426,7 +6424,6 @@
             "apps/studio/modules/social/profile/singlepage/scope/ai-chat/project/Component.stories.tsx",
             "apps/studio/modules/social/profile/singlepage/select/ai-chat/project/Component.stories.tsx",
             "apps/studio/modules/social/profile/singlepage/select/item/ai-chat/project/Component.stories.tsx",
-            "apps/studio/modules/social/profile/singlepage/seo-editor/Component.stories.tsx",
             "apps/studio/modules/social/profile/singlepage/settings/ai-chat/project/Component.stories.tsx",
             "apps/studio/modules/social/profile/singlepage/sidebar/ai-chat/project/Component.stories.tsx"
           ]

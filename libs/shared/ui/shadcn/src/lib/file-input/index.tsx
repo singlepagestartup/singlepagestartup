@@ -97,7 +97,7 @@ const FileInput = React.forwardRef<HTMLInputElement, FileInputProps>(
     }
 
     useEffect(() => {
-      if (typeof props.value === "string") {
+      if (typeof props.value === "string" && props.value) {
         fetch(props.value)
           .then((response) => response.blob())
           .then((blob) => {

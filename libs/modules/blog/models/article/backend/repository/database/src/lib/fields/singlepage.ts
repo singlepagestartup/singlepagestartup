@@ -1,10 +1,10 @@
 import * as pgCore from "drizzle-orm/pg-core";
-import { type IEntityMetadata, randomWordsGenerator } from "@sps/shared-utils";
+import { randomWordsGenerator } from "@sps/shared-utils";
 
 export const fields = {
   metadata: pgCore
     .jsonb("metadata")
-    .$type<IEntityMetadata>()
+    .$type<Record<string, unknown>>()
     .notNull()
     .default({}),
   id: pgCore.uuid("id").primaryKey().defaultRandom(),

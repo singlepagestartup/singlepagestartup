@@ -2,7 +2,10 @@ import Image from "next/image";
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
-import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
+import {
+  getLocalizedAlternativeText,
+  getLocalizedText,
+} from "@sps/shared-utils/localized-text";
 import { FileText } from "lucide-react";
 import { Component as ClientComponent } from "./ClientComponent";
 
@@ -40,7 +43,9 @@ function PublicMedia(props: IComponentPropsExtended) {
   );
   const mediaType = isAudioOnlyWebm ? "audio/webm" : mimeType || undefined;
   const alt = getLocalizedAlternativeText(props.data.alt, props.language);
+  const seoTitle = getLocalizedText(props.data.title, props.language, "");
   const title =
+    seoTitle ||
     props.data.adminTitle ||
     alt ||
     props.data.file.split("/").filter(Boolean).pop() ||
@@ -62,6 +67,7 @@ function PublicMedia(props: IComponentPropsExtended) {
         <Image
           src={src}
           alt={alt ?? ""}
+          title={alt === "" ? undefined : seoTitle || undefined}
           fill={props.data.containerClassName?.includes("aspect-")}
           width={
             !props.data.containerClassName?.includes("aspect-")
@@ -86,6 +92,7 @@ function PublicMedia(props: IComponentPropsExtended) {
 
       {isVideo ? (
         <video
+          title={seoTitle || undefined}
           width={!hasDimensions ? undefined : props.data.width || undefined}
           height={!hasDimensions ? undefined : props.data.height || undefined}
           className={cn(
@@ -109,7 +116,12 @@ function PublicMedia(props: IComponentPropsExtended) {
           <div className="mb-2 truncate text-xs font-medium text-slate-600">
             {title}
           </div>
-          <audio className="h-10 w-full" controls preload="metadata">
+          <audio
+            title={seoTitle || undefined}
+            className="h-10 w-full"
+            controls
+            preload="metadata"
+          >
             <source src={src} type={mediaType} />
           </audio>
         </div>
@@ -123,6 +135,7 @@ function PublicMedia(props: IComponentPropsExtended) {
             props.className,
           )}
           href={src}
+          title={seoTitle || undefined}
           rel="noreferrer"
           target="_blank"
         >

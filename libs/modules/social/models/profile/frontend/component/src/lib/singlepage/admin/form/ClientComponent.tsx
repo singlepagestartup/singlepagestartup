@@ -166,6 +166,7 @@ export function Component(props: IComponentPropsExtended) {
           storedIdentifiers={props.data?.allowedMcpServerIds}
         />
 
+        <MetadataField form={form} />
         {props.profilesToBlogModuleArticles?.({
           language: props.language,
           data: props.data,
@@ -227,7 +228,6 @@ export function Component(props: IComponentPropsExtended) {
               isServer: props.isServer,
             })
           : null}
-        <MetadataField form={form} />
       </div>
     </ParentAdminForm>
   );

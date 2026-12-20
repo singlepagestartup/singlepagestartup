@@ -142,6 +142,22 @@ connecting. Keep custom auth headers empty for OAuth. Inspector should open
 `/oauth/authorize`, store the MCP access token, and attach
 `Authorization: Bearer ...` automatically on the next connection attempt.
 
+For an integrated local check, run Host, API, MCP HTTP and Inspector as
+separate processes. If the API uses a non-default port, set `API_SERVICE_URL`
+in the MCP process to that running API origin. Keep the MCP bind address,
+public resource URL and Inspector connection URL consistent when changing the
+MCP port. Use the connected development database and the configured OAuth
+store. Record each process and its listening port. When stopping the local
+stack, stop the processes launched for that check and verify that their ports
+are no longer listening.
+
+Check that `/mcp` returns 401 for a missing or invalid bearer. Read the OAuth
+discovery documents and verify that the resource and authorization URLs point
+to the running MCP instance. In Inspector, complete OAuth without custom auth
+headers, list tools and issue a read-only model record count or find request
+against the development API. Confirm the result succeeds after the login.
+A static RBAC fallback check verifies a separate authentication path.
+
 Inspector caches OAuth clients and tokens by server URL. If an older deployment
 has already deleted its registration, clear that server's OAuth credentials in
 Inspector and register again. Inspector versions with server-side storage retain
