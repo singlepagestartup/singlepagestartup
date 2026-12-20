@@ -3,7 +3,7 @@ issue_number: 365
 issue_title: "Завершить разделение Controller и Service на singlepage/startup и проверять структуру из #108"
 repository: singlepagestartup
 created_at: 2026-12-20T13:03:45Z
-last_updated: 2026-12-20T19:29:02Z
+last_updated: 2026-12-20T22:23:30Z
 status: active
 current_phase: complete
 ---
@@ -65,7 +65,7 @@ current_phase: complete
 
 - Перенос downstream и итог. Проверены публичные импорты, перенос собственных методов из плоского файла в Startup и повторная генерация. Успешны проверка в Chromium и 149 тестов MCP. Репозиторные отклонения и результаты их сверки с базой приведены в [итоговом журнале](../../handoffs/singlepagestartup/ISSUE-365-progress.md). Перед открытием PR повторены структурная проверка и тесты каталога Admin. Отдельный запуск теста checkout воспроизвёл прежнее расхождение `held`/`released`. Штатная передача PR на ревью подтвердила новый статус `Code Review`. [Описание PR](../../prs/551_description.md) · [Запись в задаче](https://github.com/singlepagestartup/singlepagestartup/issues/365#issuecomment-7893030586)
 
-- После комментариев к PR #551 оператор подтвердил полный CRUD для администратора, включая исправление проведённых связей Billing. Задача вернулась в разработку. Добавлены проверки фактических HTTP-маршрутов, публичных методов SDK и изменения записи из Admin V2. [Результаты повторной проверки](../../handoffs/singlepagestartup/ISSUE-365-progress.md#исправления-после-ревью-pr-551)
+- После комментариев к PR #551 оператор подтвердил полный CRUD для администратора, включая исправление проведённых связей Billing. Задача вернулась в разработку. Добавлены проверки фактических HTTP-маршрутов, публичных методов SDK и изменения записи из Admin V2. [Результаты повторной проверки](../../handoffs/singlepagestartup/ISSUE-365-progress.md#исправления-после-ревью-pr-551) После объединения с main (`7948db7c97`) штатная команда повторно подтвердила `Code Review`.
 
 ## Incident Log
 
