@@ -87,14 +87,14 @@ export function Component(props: IComponentPropsExtended) {
         />
         <Message
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="messageId"
           form={form}
         />
         <KnowledgeModuleSource
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="knowledgeModuleSourceId"
           form={form}

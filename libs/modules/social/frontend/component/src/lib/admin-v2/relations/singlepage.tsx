@@ -36,7 +36,7 @@ import { Component as ThreadsToMessages } from "@sps/social/relations/threads-to
 import { Component as WidgetForm } from "@sps/social/frontend/component/src/lib/admin-v2/overview/widget/admin-v2-form";
 import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/social/relations/widgets-to-website-builder-module-widgets/frontend/component";
 import {
-  api as ChatsToFileStorageModuleFilesApi,
+  api as chatsToFileStorageModuleFilesApi,
   Provider as ChatsToFileStorageModuleFilesProvider,
 } from "@sps/social/relations/chats-to-file-storage-module-files/sdk/client";
 import { useAdminRecords as useActionsToCrmModuleTasksToStagesRecords } from "@sps/social/relations/actions-to-crm-module-tasks-to-stages/sdk/client";
@@ -75,7 +75,7 @@ export const relationBindings = {
     useChatsToEcommerceModuleOrdersRecords,
   ),
   "chats-to-file-storage-module-files": readOnlyRelationTable(
-    ChatsToFileStorageModuleFilesApi.find,
+    chatsToFileStorageModuleFilesApi.find,
     undefined,
     ChatsToFileStorageModuleFilesProvider,
   ),

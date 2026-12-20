@@ -1,4 +1,7 @@
-import { api, privateMediaTarget } from "@sps/rbac/models/subject/sdk/server";
+import {
+  api as rbacModuleSubjectApi,
+  privateMediaTarget,
+} from "@sps/rbac/models/subject/sdk/server";
 import type { NextRequest } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +45,7 @@ async function relay(
   if (!jwt) return new Response(null, { status: 401, headers });
 
   try {
-    const upstream = await api.privateMediaResponse({
+    const upstream = await rbacModuleSubjectApi.privateMediaResponse({
       target: target.data,
       accessToken: jwt,
       method,

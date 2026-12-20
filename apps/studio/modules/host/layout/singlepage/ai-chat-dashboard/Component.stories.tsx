@@ -29,7 +29,7 @@ function Component() {
         />
       )}
     >
-      <main className="mx-auto max-w-6xl p-5">Page content slot</main>
+      <div className="mx-auto max-w-6xl p-5">Page content slot</div>
     </Layout>
   );
 }

@@ -1,6 +1,7 @@
 import type {
   TTaskEventKind,
   ITaskEventDetail as IStageDetail,
+  IModel as IStageEvent,
 } from "@sps/crm/relations/tasks-to-stages/sdk/model";
 export type {
   TTaskEventKind,
@@ -97,7 +98,6 @@ export interface ITaskEventReferenceStore {
   attachReplyAction?(eventId: string, actionId: string): Promise<void>;
 }
 
-import type { IModel as IStageEvent } from "@sps/crm/relations/tasks-to-stages/sdk/model";
 export interface IModel extends IStageEvent {
   detail: ITaskEventDetail;
 }

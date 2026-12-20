@@ -64,25 +64,47 @@ function AccountsRoute(props: IAccountsRouteProps) {
   return (
     <Accounts
       key={JSON.stringify([props.subjectId, walletId, funding])}
-      {...props}
+      subjectId={props.subjectId}
+      widgetId={props.widgetId}
+      language={props.language}
       initialWalletId={walletId}
       funding={funding}
     />
   );
 }
 
-function Accounts({
+interface IAccountsProps extends IAccountsRouteProps {
+  initialWalletId: string;
+  funding?: IWalletFundingRequest;
+}
+
+function Accounts(props: IAccountsProps) {
+  const reading = subjectApi.walletAccounts({ id: props.subjectId });
+  return (
+    <AccountsView
+      subjectId={props.subjectId}
+      widgetId={props.widgetId}
+      language={props.language}
+      initialWalletId={props.initialWalletId}
+      funding={props.funding}
+      reading={reading}
+    />
+  );
+}
+
+interface IAccountsViewProps extends IAccountsProps {
+  reading: ReturnType<typeof subjectApi.walletAccounts>;
+}
+
+function AccountsView({
   subjectId,
   widgetId,
   language,
   initialWalletId,
   funding,
-}: IAccountsRouteProps & {
-  initialWalletId: string;
-  funding?: IWalletFundingRequest;
-}) {
-  const reading = subjectApi.walletAccounts({ id: subjectId }),
-    data = reading.data;
+  reading,
+}: IAccountsViewProps) {
+  const data = reading.data;
   const [selected, setSelected] = useState(initialWalletId),
     [selectedCurrency, setCurrency] = useState(""),
     [detail, setDetail] = useState(funding ? "fund-store" : "");

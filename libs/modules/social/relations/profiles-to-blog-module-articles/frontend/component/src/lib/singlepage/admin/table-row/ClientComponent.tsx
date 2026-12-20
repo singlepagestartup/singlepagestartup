@@ -22,7 +22,7 @@ export const Component = memo(function Component(
         data={data}
       />
     ),
-    [],
+    [props.language],
   );
   const onDelete = useCallback(() => {
     if (deletingId) {

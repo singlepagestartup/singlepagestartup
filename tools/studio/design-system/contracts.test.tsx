@@ -375,10 +375,15 @@ const unknown: IComponentProps = { variant: "unknown" };
 
 test("projection generation separates view and literal props contracts", () => {
   for (const variant of ["admin-v2-table", "admin-v2-card", "list"] as const) {
-    expect(projectionComponent(variant)).not.toContain(
-      "export interface IComponentProps",
-    );
-    expect(projectionComponent(variant)).toContain('from "./interface"');
+    const component = projectionComponent(variant, {
+      module: "billing",
+      entity: "transaction",
+    });
+    expect(component).not.toContain("export interface IComponentProps");
+    expect(component).toContain('from "./interface"');
+    expect(component).toContain('data-module="billing"');
+    expect(component).toContain('data-model="transaction"');
+    expect(component).not.toMatch(/data-(module|model)=\{fixture\.schema\./);
     expect(projectionInterface(variant)).toContain(
       `export const variant = "${variant}"`,
     );

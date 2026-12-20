@@ -12,6 +12,7 @@ import { IComponentProps as IAdminV2CardComponentProps } from "./admin-v2/card/i
 import { IComponentProps as IAdminV2SidebarItemComponentProps } from "./admin-v2/sidebar-item/interface";
 import { IComponentProps as IDefaultComponentProps } from "./default/interface";
 import { IComponentProps as ICreateByEmailComponentProps } from "./create-by-email/interface";
+import { IComponentProps as ISettingsItemDefaultComponentProps } from "./settings-item-default/interface";
 import { IComponentProps as IFormFieldDefaultComponentProps } from "./form-field-default/interface";
 
 export type IComponentProps =
@@ -28,6 +29,7 @@ export type IComponentProps =
   | IAdminV2CardComponentProps
   | IAdminV2SidebarItemComponentProps
   | IDefaultComponentProps
+  | ISettingsItemDefaultComponentProps
   | ICreateByEmailComponentProps
   | IFormFieldDefaultComponentProps
   | never;

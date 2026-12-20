@@ -12,13 +12,12 @@ import { AccountPreview } from "../../../../../host/page/AccountPreview";
 import { aiChatServiceHrefs } from "../../../../../host/layout/singlepage/ai-chat-landing/routes";
 
 const studio = path.resolve(import.meta.dir, "../../../../../..");
-const pages = path.join(studio, "modules/host/page/singlepage");
 
 describe("Website Builder navbar composition", () => {
   test("header Layout owns its frame without composing the adjacent Layout", () => {
     const html = renderToStaticMarkup(
       <HostModuleLayout variant="ai-chat-dashboard" page="help">
-        <main>Page content</main>
+        <div>Page content</div>
       </HostModuleLayout>,
     );
     expect(html).toContain('data-ds-block="host.layout.ai-chat-dashboard"');
@@ -240,7 +239,7 @@ describe("Website Builder navbar composition", () => {
             <a href={aiChatServiceHrefs.login}>Subject sign in</a>
           )}
         >
-          <main>Account access page</main>
+          <div>Account access page</div>
         </HostModuleLayout>,
       );
       const header = html.match(/<header\b[\s\S]*?<\/header>/)?.[0] ?? "";
@@ -272,25 +271,17 @@ describe("Website Builder navbar composition", () => {
         html.match(/data-ds-block="website-builder.widget.footer-ai-chat"/g)
           ?.length,
       ).toBe(1);
-      const variant = html.match(
-        /data-module="host" data-model="page" data-variant="([^"]+)"/,
-      )?.[1];
-      expect(variant).toBeDefined();
-      const source = readFileSync(
-        path.join(pages, variant!, "Component.tsx"),
-        "utf8",
+      expect(html.match(/<main\b/g)).toHaveLength(1);
+      expect(
+        html.match(/data-ds-block="host.layout.ai-chat-dashboard"/g),
+      ).toHaveLength(1);
+      const content = html.match(/<main\b[\s\S]*?<\/main>/)?.[0] ?? "";
+      expect(content).not.toContain(
+        'data-ds-block="website-builder.widget.navbar-ai-chat"',
       );
-      expect(source).toContain("layout/index");
-      expect(source).toContain('variant="ai-chat-dashboard"');
-      expect(source).not.toContain(
-        "website-builder/widget/singlepage/navbar/ai-chat",
+      expect(content).not.toContain(
+        'data-ds-block="website-builder.widget.footer-ai-chat"',
       );
-      {
-        expect(source).toContain("subjectAccount=");
-        expect(source).toContain('variant="me-account"');
-        expect(source).toContain("showTokens");
-        expect(source).toContain("rbac/subject/index");
-      }
     }
   });
 });

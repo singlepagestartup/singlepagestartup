@@ -89,7 +89,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Slide
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="slideId"
           form={form}
@@ -97,7 +97,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <ButtonsArray
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="buttonsArrayId"
           form={form}

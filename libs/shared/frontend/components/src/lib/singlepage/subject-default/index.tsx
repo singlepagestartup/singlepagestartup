@@ -1,3 +1,4 @@
+import { readerViewProps } from "../reader/view-props";
 import { ReactNode, Suspense } from "react";
 import { IComponentProps, IComponentPropsExtended } from "./interface";
 import {
@@ -37,16 +38,8 @@ export function Component<
   },
 ) {
   if (props.dataSource === "props") {
-    const {
-      Component: ChildComponent,
-      Provider: _Provider,
-      clientApi: _clientApi,
-      serverApi: _serverApi,
-      api: _api,
-      Skeleton: _Skeleton,
-      ...viewProps
-    } = props;
-    return <ChildComponent {...viewProps} data={props.data} />;
+    const { Component: ChildComponent } = props;
+    return <ChildComponent {...readerViewProps(props)} data={props.data} />;
   }
 
   const Comp: any = props.isServer ? Server : Client;

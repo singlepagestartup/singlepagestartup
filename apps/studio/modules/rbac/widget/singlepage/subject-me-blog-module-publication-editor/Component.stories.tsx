@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, fireEvent, userEvent, within } from "storybook/test";
 import { Component as Widget } from "../..";
 import type { ComponentProps } from "react";
-import { variant } from "./interface";
+import type { variant } from "./interface";
 
 const meta = {
   id: "modules-rbac-models-widget-singlepage-subject-me-blog-module-publication-editor",
@@ -10,7 +10,7 @@ const meta = {
     "Modules/RBAC/Widget/Singlepage/subject-me-blog-module-publication-editor",
   component: Widget,
   parameters: { layout: "fullscreen" },
-  args: { variant },
+  args: { variant: "subject-me-blog-module-publication-editor" },
 } satisfies Meta<
   Extract<ComponentProps<typeof Widget>, { variant: typeof variant }>
 >;

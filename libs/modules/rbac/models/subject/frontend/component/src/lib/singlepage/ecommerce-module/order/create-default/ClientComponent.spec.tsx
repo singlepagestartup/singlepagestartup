@@ -243,7 +243,7 @@ jest.mock("../list/checkout-default/DeliveryAddress", () => ({
     </div>
   ),
 }));
-import { Component } from "./ClientComponent";
+import Component from "./client";
 import { OfferPrice, OfferPriceProvider } from "./OfferPrice";
 
 it("opens a new thread for the exact offer while the saved cart hides configuration", async () => {

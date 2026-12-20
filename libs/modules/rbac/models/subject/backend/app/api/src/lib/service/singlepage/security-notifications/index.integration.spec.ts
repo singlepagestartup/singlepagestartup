@@ -26,9 +26,9 @@ import { Service as NotificationService } from "@sps/notification/models/notific
 import { Service as TemplateService } from "@sps/notification/models/template/backend/app/api/src/lib/service/singlepage";
 import { Repository as TemplateRepository } from "@sps/notification/models/template/backend/app/api/src/lib/repository";
 import { Configuration as TemplateConfiguration } from "@sps/notification/models/template/backend/app/api/src/lib/configuration";
-import { api as templateApi } from "@sps/notification/models/template/sdk/server";
-import { api as topicsToNotificationsApi } from "@sps/notification/relations/topics-to-notifications/sdk/server";
-import { api as notificationsToTemplatesApi } from "@sps/notification/relations/notifications-to-templates/sdk/server";
+import { api as notificationModuleTemplateApi } from "@sps/notification/models/template/sdk/server";
+import { api as notificationModuleTopicsToNotificationsApi } from "@sps/notification/relations/topics-to-notifications/sdk/server";
+import { api as notificationModuleNotificationsToTemplatesApi } from "@sps/notification/relations/notifications-to-templates/sdk/server";
 import { securityNotificationTemplateSlugs } from "@sps/shared-utils";
 import { Middleware } from "@sps/rbac/models/subject/backend/app/middlewares/src/lib/request-password-attempts";
 import { Service } from ".";
@@ -140,16 +140,18 @@ describe("Security summaries and password limits with real storage", () => {
         }
         return "<html><body>" + body.template.content + "</body></html>";
       });
-    jest.spyOn(templateApi, "render").mockImplementation(async (props) => {
-      const type = props.id === emailTemplateId ? "email" : "telegram";
-      return templateService.render({
-        id: props.id,
-        type,
-        payload: props.data,
-      });
-    });
     jest
-      .spyOn(topicsToNotificationsApi, "find")
+      .spyOn(notificationModuleTemplateApi, "render")
+      .mockImplementation(async (props) => {
+        const type = props.id === emailTemplateId ? "email" : "telegram";
+        return templateService.render({
+          id: props.id,
+          type,
+          payload: props.data,
+        });
+      });
+    jest
+      .spyOn(notificationModuleTopicsToNotificationsApi, "find")
       .mockImplementation(async (props: any) => {
         const id = props.params.filters.and.find(
           (filter: any) => filter.column === "notificationId",
@@ -159,14 +161,14 @@ describe("Security summaries and password limits with real storage", () => {
         return rows as any;
       });
     jest
-      .spyOn(topicsToNotificationsApi, "create")
+      .spyOn(notificationModuleTopicsToNotificationsApi, "create")
       .mockImplementation(async (props: any) => {
         const [row] =
           await sql`insert into sps_nn_ts_to_ns_v8d(nn_id, tc_id) values(${props.data.notificationId}, ${props.data.topicId}) returning id`;
         return row as any;
       });
     jest
-      .spyOn(notificationsToTemplatesApi, "find")
+      .spyOn(notificationModuleNotificationsToTemplatesApi, "find")
       .mockImplementation(async (props: any) => {
         const id = props.params.filters.and.find(
           (filter: any) => filter.column === "notificationId",
@@ -179,7 +181,7 @@ describe("Security summaries and password limits with real storage", () => {
         return rows as any;
       });
     jest
-      .spyOn(notificationsToTemplatesApi, "create")
+      .spyOn(notificationModuleNotificationsToTemplatesApi, "create")
       .mockImplementation(async (props: any) => {
         const [row] =
           await sql`insert into sps_nn_ns_to_ts_g3c(nn_id, te_id) values(${props.data.notificationId}, ${props.data.templateId}) returning id`;

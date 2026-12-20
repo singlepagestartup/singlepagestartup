@@ -29,6 +29,7 @@ export interface CatalogField {
   kind: string;
   nullable: boolean;
   dimensions?: number;
+  numericMode?: "string";
   jsonShape?: "array";
   default?: unknown;
   target?: { module: string; entity: string };
@@ -76,6 +77,7 @@ export function readSchemaFields(
   active.add(file);
   const source = tree(file);
   const imports = new Map<string, string>();
+  const columnNamespaces = new Set<string>();
   for (const node of source.statements) {
     if (
       !ts.isImportDeclaration(node) ||
@@ -83,6 +85,12 @@ export function readSchemaFields(
     )
       continue;
     const bindings = node.importClause?.namedBindings;
+    if (
+      bindings &&
+      ts.isNamespaceImport(bindings) &&
+      node.moduleSpecifier.text === "drizzle-orm/pg-core"
+    )
+      columnNamespaces.add(bindings.name.text);
     if (bindings && ts.isNamedImports(bindings))
       for (const item of bindings.elements)
         imports.set(item.name.text, node.moduleSpecifier.text);
@@ -137,7 +145,7 @@ export function readSchemaFields(
     const column = calls.find(
       (call) =>
         (ts.isPropertyAccessExpression(call.expression) &&
-          call.expression.expression.getText(source) === "pgCore") ||
+          columnNamespaces.has(call.expression.expression.getText(source))) ||
         (ts.isIdentifier(call.expression) &&
           imports
             .get(call.expression.text)
@@ -175,6 +183,11 @@ export function readSchemaFields(
       field.dimensions = (
         literal(column.arguments[1]) as { dimensions: number }
       ).dimensions;
+    if (["numeric", "decimal"].includes(kind)) {
+      const options = literal(column.arguments[1]) as
+        { mode?: string } | undefined;
+      if (options?.mode !== "number") field.numericMode = "string";
+    }
     if (value !== undefined) field.default = value;
     const reference = method("references")
       ?.arguments[0]?.getText(source)
@@ -231,6 +244,7 @@ export function fixtureRecord(
       else if (field.key === "slug") value = `${entity}-example-${index}`;
       else if (field.default !== undefined) value = field.default;
       else if (field.nullable) value = null;
+      else if (field.numericMode === "string") value = String(index);
       else if (
         [
           "integer",
@@ -599,21 +613,23 @@ export function scaffoldEntity(root: string, entity: ModuleEntityRecord) {
           ? field.jsonShape === "array"
             ? "JsonValue[]"
             : "JsonValue"
-          : [
-                "integer",
-                "smallint",
-                "bigint",
-                "serial",
-                "bigserial",
-                "real",
-                "doublePrecision",
-                "numeric",
-                "decimal",
-              ].includes(kind)
-            ? "number"
-            : kind === "boolean"
-              ? "boolean"
-              : "string";
+          : field.numericMode === "string"
+            ? "string"
+            : [
+                  "integer",
+                  "smallint",
+                  "bigint",
+                  "serial",
+                  "bigserial",
+                  "real",
+                  "doublePrecision",
+                  "numeric",
+                  "decimal",
+                ].includes(kind)
+              ? "number"
+              : kind === "boolean"
+                ? "boolean"
+                : "string";
     return `${field.kind.endsWith("[]") ? `Array<${type}>` : type}${field.nullable ? " | null" : ""}`;
   };
   const recordFields = fields
@@ -674,6 +690,7 @@ export function scaffoldEntity(root: string, entity: ModuleEntityRecord) {
       );
     const code = projectionComponent(
       variant as "admin-v2-table" | "admin-v2-card" | "list",
+      entity,
     );
     write(path.join(folder, "Component.tsx"), code, true);
     write(

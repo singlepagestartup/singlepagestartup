@@ -1,8 +1,8 @@
 import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import type { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
-import { api } from "@sps/billing/models/payment-intent/sdk/server";
+import { api as billingModulePaymentIntentApi } from "@sps/billing/models/payment-intent/sdk/server";
 import { logger, providerMinorUnits } from "@sps/backend-utils";
-import { api as paymentIntentsToCurrenciesApi } from "@sps/billing/relations/payment-intents-to-currencies/sdk/server";
+import { api as billingModulePaymentIntentsToCurrenciesApi } from "@sps/billing/relations/payment-intents-to-currencies/sdk/server";
 
 interface IDispatchData {
   currencyId?: string;
@@ -81,7 +81,7 @@ export class Service {
     });
 
     if (!durableDispatch) {
-      await paymentIntentsToCurrenciesApi.create({
+      await billingModulePaymentIntentsToCurrenciesApi.create({
         data: {
           paymentIntentId: entity.id,
           currencyId: currency.id,
@@ -100,7 +100,7 @@ export class Service {
       (["0xprocessing", "paykeeper", "telegram-star"].includes(provider) ||
         provider.includes("payselection"));
     if (normalizeSubscription && !durableDispatch) {
-      await api.update({
+      await billingModulePaymentIntentApi.update({
         id: entity.id,
         data: { type: "one_off" },
         options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },

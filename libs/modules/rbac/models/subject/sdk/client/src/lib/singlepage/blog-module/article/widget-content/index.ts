@@ -1,11 +1,11 @@
 "use client";
 
-import { api as articleFilesApi } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/client";
-import { api as fileApi } from "@sps/file-storage/models/file/sdk/client";
-import { api as placementApi } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/client";
+import { api as blogModuleArticlesToFileStorageModuleFilesApi } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/client";
+import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/client";
+import { api as blogModuleArticlesToWebsiteBuilderModuleWidgetsApi } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/client";
 import * as Placement from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import * as Widget from "@sps/website-builder/models/widget/sdk/model";
-import { api as widgetApi } from "@sps/website-builder/models/widget/sdk/client";
+import { api as websiteBuilderModuleWidgetApi } from "@sps/website-builder/models/widget/sdk/client";
 import { articleAccessTopics } from "@sps/rbac/models/subject/sdk/model";
 import {
   scopedReadStatus,
@@ -27,20 +27,23 @@ export function blogArticleWidgetContent({
   const context = { principalId: subjectId, topics: articleAccessTopics };
   const placements = useScopedLinks(
     context,
-    placementApi,
+    blogModuleArticlesToWebsiteBuilderModuleWidgetsApi,
     "articleId",
     [articleId],
     renderedIds,
   );
-  const filePlacements = useScopedLinks(context, articleFilesApi, "articleId", [
-    articleId,
-  ]);
+  const filePlacements = useScopedLinks(
+    context,
+    blogModuleArticlesToFileStorageModuleFilesApi,
+    "articleId",
+    [articleId],
+  );
   const attachments = filePlacements.links.filter(
     (row) => row.variant === "private",
   );
   const metadata = useScopedRecords(
     context,
-    fileApi,
+    fileStorageModuleFileApi,
     attachments.map(({ fileStorageModuleFileId }) => fileStorageModuleFileId),
   );
   const sections = placements.links.filter(
@@ -50,12 +53,12 @@ export function blogArticleWidgetContent({
   );
   const widgets = useScopedRecords(
     context,
-    widgetApi,
+    websiteBuilderModuleWidgetApi,
     sections.map(
       ({ websiteBuilderModuleWidgetId }) => websiteBuilderModuleWidgetId,
     ),
   );
-  const materials = widgetApi.publicationMaterials(
+  const materials = websiteBuilderModuleWidgetApi.publicationMaterials(
     context,
     [...widgets.records.values()]
       .filter((record) => record.variant === Widget.protectedTextWidgetVariant)

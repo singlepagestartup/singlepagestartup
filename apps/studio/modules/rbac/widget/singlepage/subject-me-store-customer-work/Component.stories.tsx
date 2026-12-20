@@ -411,6 +411,13 @@ const meta = {
   title: "Modules/RBAC/Widget/Singlepage/subject-me-store-customer-work",
   component: Preview,
   parameters: { layout: "fullscreen" },
+  decorators: [
+    (Story) => (
+      <main>
+        <Story />
+      </main>
+    ),
+  ],
   args: { scenario: "service" },
 } satisfies Meta<typeof Preview>;
 export default meta;

@@ -19,8 +19,8 @@ import {
   resolveDefaultRedirectPath,
   resolveRedirectTarget,
 } from "./utils";
-import { api as rbacActionApi } from "@sps/rbac/models/action/sdk/server";
-import { api as rbacSubjectsToActionsApi } from "@sps/rbac/relations/subjects-to-actions/sdk/server";
+import { api as actionApi } from "@sps/rbac/models/action/sdk/server";
+import { api as subjectsToActionsApi } from "@sps/rbac/relations/subjects-to-actions/sdk/server";
 type TOAuthFlow = "signin" | "link";
 
 type TOAuthStatePayload = {
@@ -86,7 +86,7 @@ export class Service {
       return this.errorResult("invalid_oauth_callback", defaultRedirectPath);
     }
 
-    const oauthStateAction = await rbacActionApi
+    const oauthStateAction = await actionApi
       .findById({
         id: props.state,
         options: {
@@ -201,7 +201,7 @@ export class Service {
       };
     }
 
-    const exchangeAction = await rbacActionApi.create({
+    const exchangeAction = await actionApi.create({
       data: {
         expiresAt: new Date(
           Date.now() + RBAC_OAUTH_EXCHANGE_LIFETIME_IN_SECONDS * 1000,
@@ -222,7 +222,7 @@ export class Service {
       },
     });
 
-    await rbacSubjectsToActionsApi.create({
+    await subjectsToActionsApi.create({
       data: {
         subjectId: targetSubjectId,
         actionId: exchangeAction.id,

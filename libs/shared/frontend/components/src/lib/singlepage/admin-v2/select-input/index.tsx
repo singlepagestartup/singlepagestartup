@@ -6,7 +6,6 @@ import {
   factory as clientFactory,
 } from "@sps/shared-frontend-client-api";
 import { ErrorBoundary } from "@sps/ui-adapter";
-import { Component as Server } from "./server";
 import { Component as Client } from "./client";
 import { Component as Skeleton } from "./Skeleton";
 
@@ -21,15 +20,16 @@ export function Component<M extends { id?: string }, V>(
     serverApi: ReturnType<typeof serverFactory<M>>;
   },
 ) {
-  const Comp: any = props.isServer ? Server : Client;
-  const api = props.isServer ? props.serverApi : props.clientApi;
+  if (props.isServer) {
+    return null;
+  }
   const Provider = props.Provider;
 
   return (
     <ErrorBoundary>
       <Suspense fallback={props.Skeleton ?? <Skeleton />}>
         <Provider>
-          <Comp {...props} api={api} />
+          <Client {...props} api={props.clientApi} />
         </Provider>
       </Suspense>
     </ErrorBoundary>

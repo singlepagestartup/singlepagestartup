@@ -7,9 +7,9 @@
  */
 
 import { ALLOWED_BILLING_SERVICE_PROVIDERS } from "@sps/shared-utils";
-import { api as invoiceApi } from "@sps/billing/models/invoice/sdk/server";
-import { api as paymentIntentApi } from "@sps/billing/models/payment-intent/sdk/server";
-import { api as paymentIntentsToInvoicesApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
+import { api as billingModuleInvoiceApi } from "@sps/billing/models/invoice/sdk/server";
+import { api as billingModulePaymentIntentApi } from "@sps/billing/models/payment-intent/sdk/server";
+import { api as billingModulePaymentIntentsToInvoicesApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
 import { getApiUrl, getRequiredEnv } from "../issue-154/test-utils/env";
 
 describe("Given: issue-302 provider webhook gate scenario", () => {
@@ -23,7 +23,7 @@ describe("Given: issue-302 provider webhook gate scenario", () => {
   };
 
   async function createPayment(amount = 0, provider = "dummy") {
-    const invoice = await invoiceApi.create({
+    const invoice = await billingModuleInvoiceApi.create({
       data: {
         amount,
         status: "open",
@@ -34,13 +34,13 @@ describe("Given: issue-302 provider webhook gate scenario", () => {
       },
     });
     cleanupTasks.unshift(() => {
-      return invoiceApi.delete({
+      return billingModuleInvoiceApi.delete({
         id: invoice.id,
         options: { headers: secretHeaders() },
       });
     });
 
-    const paymentIntent = await paymentIntentApi.create({
+    const paymentIntent = await billingModulePaymentIntentApi.create({
       data: {
         amount,
         status: "requires_payment_method",
@@ -51,13 +51,13 @@ describe("Given: issue-302 provider webhook gate scenario", () => {
       },
     });
     cleanupTasks.unshift(() => {
-      return paymentIntentApi.delete({
+      return billingModulePaymentIntentApi.delete({
         id: paymentIntent.id,
         options: { headers: secretHeaders() },
       });
     });
 
-    const relation = await paymentIntentsToInvoicesApi.create({
+    const relation = await billingModulePaymentIntentsToInvoicesApi.create({
       data: {
         paymentIntentId: paymentIntent.id,
         invoiceId: invoice.id,
@@ -67,7 +67,7 @@ describe("Given: issue-302 provider webhook gate scenario", () => {
       },
     });
     cleanupTasks.unshift(() => {
-      return paymentIntentsToInvoicesApi.delete({
+      return billingModulePaymentIntentsToInvoicesApi.delete({
         id: relation.id,
         options: { headers: secretHeaders() },
       });
@@ -98,11 +98,11 @@ describe("Given: issue-302 provider webhook gate scenario", () => {
     invoiceId: string;
     paymentIntentId: string;
   }) {
-    const invoice = await invoiceApi.findById({
+    const invoice = await billingModuleInvoiceApi.findById({
       id: props.invoiceId,
       options: { headers: secretHeaders() },
     });
-    const paymentIntent = await paymentIntentApi.findById({
+    const paymentIntent = await billingModulePaymentIntentApi.findById({
       id: props.paymentIntentId,
       options: { headers: secretHeaders() },
     });

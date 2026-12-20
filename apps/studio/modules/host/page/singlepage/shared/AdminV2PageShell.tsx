@@ -17,13 +17,13 @@ export function AdminV2PageShell({
   children,
 }: AdminV2PageShellProps) {
   return (
-    <main className="min-h-screen bg-muted text-foreground antialiased">
+    <div className="min-h-screen bg-muted text-foreground antialiased">
       <div className="grid min-h-screen grid-rows-[auto_1fr] lg:grid-cols-[280px_1fr] lg:grid-rows-1">
         <WebsiteBuilderModuleWidget
           variant="admin-v2-navigation"
           activePath={activePath}
         />
-        <section className="min-w-0 p-4 sm:p-6 lg:p-8">
+        <main className="min-w-0 p-4 sm:p-6 lg:p-8">
           <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="text-sm font-medium tracking-normal text-muted-foreground">
@@ -41,8 +41,8 @@ export function AdminV2PageShell({
             </div>
           </header>
           <div className="grid gap-5">{children}</div>
-        </section>
+        </main>
       </div>
-    </main>
+    </div>
   );
 }

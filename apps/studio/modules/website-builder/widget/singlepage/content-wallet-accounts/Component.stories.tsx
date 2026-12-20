@@ -13,6 +13,13 @@ const meta = {
     offers: "Нет предложений",
   },
   parameters: { layout: "fullscreen" },
+  decorators: [
+    (Story) => (
+      <main>
+        <Story />
+      </main>
+    ),
+  ],
 } satisfies Meta<
   Extract<ComponentProps<typeof Widget>, { variant: "content-wallet-accounts" }>
 >;

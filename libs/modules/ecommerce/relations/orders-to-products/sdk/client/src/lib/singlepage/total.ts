@@ -1,6 +1,6 @@
 "use client";
 
-import { STALE_TIME } from "@sps/shared-utils";
+import { useEffect } from "react";
 import { useQuery, UseQueryOptions } from "@tanstack/react-query";
 import {
   route,
@@ -15,7 +15,11 @@ import {
   type IResult as IParentResult,
 } from "@sps/ecommerce/relations/orders-to-products/sdk/server";
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
-import { queryClient, subscription } from "@sps/shared-frontend-client-api";
+import {
+  queryClient,
+  subscription,
+  consistencyQueryKey,
+} from "@sps/shared-frontend-client-api";
 
 export type IProps = IParentProps["ITotalProps"] & {
   reactQueryOptions?: Partial<UseQueryOptions<any>>;
@@ -24,10 +28,33 @@ export type IProps = IParentProps["ITotalProps"] & {
 export type IResult = IParentResult["ITotalResult"];
 
 export function action(props: IProps) {
-  subscription(`${route}/${props.id}/total`, queryClient);
+  const path = `${route}/${props.id}/total`;
+  useEffect(() => subscription(path, queryClient), [path]);
+  const { meta, ...queryOptions } = props.reactQueryOptions ?? {};
 
   return useQuery<IResult>({
-    queryKey: [`${route}/${props.id}/total`],
+    queryKey: consistencyQueryKey(path, props.params, clientHost),
+    meta: {
+      ...meta,
+      topics: [
+        ...new Set([
+          ...(Array.isArray(meta?.topics) ? meta.topics : []),
+          "ecommerce.orders",
+          "ecommerce.orders-to-products",
+          "ecommerce.products",
+          "ecommerce.products-to-attributes",
+          "ecommerce.attribute-keys",
+          "ecommerce.attribute-keys-to-attributes",
+          "ecommerce.attributes",
+          "ecommerce.attributes-to-billing-module-currencies",
+          "billing.currencies",
+          "ecommerce.stores-to-products",
+          "ecommerce.stores-to-products-to-attributes",
+          "ecommerce.orders-to-products-to-stores-to-products",
+          "ecommerce.orders-to-products-to-orders-to-products",
+        ]),
+      ],
+    },
     queryFn: async () => {
       try {
         const result = await api.total({
@@ -58,7 +85,9 @@ export function action(props: IProps) {
 
       return data;
     },
-    staleTime: STALE_TIME,
-    ...(props ? props.reactQueryOptions : {}),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    ...queryOptions,
   });
 }

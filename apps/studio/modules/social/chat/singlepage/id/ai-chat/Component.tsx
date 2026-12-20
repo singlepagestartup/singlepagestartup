@@ -1,4 +1,3 @@
-"use client";
 import type { IComponentProps, IChatIdProps } from "./interface";
 export type { IChatIdProps } from "./interface";
 

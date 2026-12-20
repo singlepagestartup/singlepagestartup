@@ -1,6 +1,6 @@
 "use client";
 
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IStoreCatalogDirectoryItem,
   TStoreCatalogDirectoryKind,
@@ -85,7 +85,7 @@ function PickerOptions({
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
   const limit = 10;
-  const page = api.storeCatalogDirectories.useList({
+  const page = subjectApi.storeCatalogDirectories.useList({
     id: subjectId,
     storeId,
     kind,

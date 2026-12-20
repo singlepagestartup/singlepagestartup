@@ -1,5 +1,5 @@
 import { Service } from "../index";
-import { api as notifications } from "@sps/notification/models/notification/sdk/server";
+import { api as notificationModuleNotificationApi } from "@sps/notification/models/notification/sdk/server";
 
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
@@ -64,7 +64,7 @@ it("updates the original topic receipt from current Social content and preserves
   const f = fixture();
   await f.update();
   expect(f.findReceipt).toHaveBeenCalledWith({ id: "social" });
-  expect(notifications.update).toHaveBeenCalledWith(
+  expect(notificationModuleNotificationApi.update).toHaveBeenCalledWith(
     expect.objectContaining({
       id: "social",
       data: {
@@ -82,7 +82,7 @@ it("updates the original topic receipt from current Social content and preserves
     }),
   );
   await f.remove();
-  expect(notifications.delete).toHaveBeenCalledWith(
+  expect(notificationModuleNotificationApi.delete).toHaveBeenCalledWith(
     expect.objectContaining({ id: "social" }),
   );
   expect(f.old).not.toHaveBeenCalled();
@@ -99,6 +99,6 @@ it("does not copy an edit from another thread or change a work receipt or a diff
     await f.update();
     await f.remove();
   }
-  expect(notifications.update).not.toHaveBeenCalled();
-  expect(notifications.delete).not.toHaveBeenCalled();
+  expect(notificationModuleNotificationApi.update).not.toHaveBeenCalled();
+  expect(notificationModuleNotificationApi.delete).not.toHaveBeenCalled();
 });

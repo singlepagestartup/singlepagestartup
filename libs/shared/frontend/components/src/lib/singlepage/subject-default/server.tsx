@@ -3,6 +3,7 @@
 import "server-only";
 
 import { IComponentProps, IComponentPropsExtended } from "./interface";
+import { readerViewProps } from "../reader/view-props";
 import { factory } from "@sps/shared-frontend-server-api";
 
 export async function Component<
@@ -32,13 +33,7 @@ export async function Component<
     return <></>;
   }
 
-  const passProps: any = { ...props, data };
-  delete passProps.Component;
-  delete passProps.Skeleton;
-  delete passProps.api;
-  delete passProps.Provider;
-  delete passProps.clientApi;
-  delete passProps.serverApi;
+  const viewProps = readerViewProps(props);
 
-  return <Child {...passProps} data={data} />;
+  return <Child {...viewProps} data={data} />;
 }

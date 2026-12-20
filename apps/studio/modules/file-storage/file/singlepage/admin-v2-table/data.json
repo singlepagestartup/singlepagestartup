@@ -81,7 +81,8 @@
         "key": "alt",
         "label": "Alt",
         "kind": "jsonb",
-        "nullable": true
+        "nullable": true,
+        "default": {}
       },
       {
         "key": "size",

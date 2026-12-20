@@ -10,9 +10,9 @@ import {
   privateContentArticleVariant,
   privatePublicationArticleVariant,
 } from "@sps/blog/models/article/sdk/model";
-import { api as placementsApi } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/server";
+import { api as blogModuleArticlesToWebsiteBuilderModuleWidgetsApi } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/server";
 import { Component as BlogModulePlacement } from "@sps/blog/relations/articles-to-website-builder-module-widgets/frontend/component";
-import { api as websiteBuilderWidgetApi } from "@sps/website-builder/models/widget/sdk/server";
+import { api as websiteBuilderModuleWidgetApi } from "@sps/website-builder/models/widget/sdk/server";
 import { protectedTextWidgetVariant } from "@sps/website-builder/models/widget/sdk/model";
 import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
 import Client from "./client";
@@ -22,7 +22,11 @@ const options = { credentials: "omit" } as const;
 
 async function section(id: string, articleId: string, language: string) {
   if (!UUID_VALUE_REGEX.test(id)) throw new Error("Invalid placement ID");
-  const link = await placementsApi.findById({ id, options });
+  const link =
+    await blogModuleArticlesToWebsiteBuilderModuleWidgetsApi.findById({
+      id,
+      options,
+    });
   if (
     link?.id !== id ||
     link.articleId !== articleId ||
@@ -31,7 +35,7 @@ async function section(id: string, articleId: string, language: string) {
     return null;
   if (link.variant !== "default") return undefined;
   if (!UUID_VALUE_REGEX.test(link.websiteBuilderModuleWidgetId)) return null;
-  const widget = await websiteBuilderWidgetApi.findById({
+  const widget = await websiteBuilderModuleWidgetApi.findById({
     id: link.websiteBuilderModuleWidgetId,
     options,
   });
@@ -71,7 +75,7 @@ export default async function Server(props: IComponentProps) {
     variant === privatePublicationArticleVariant ||
     variant === privateContentArticleVariant;
   try {
-    const keys = await placementsApi.find({
+    const keys = await blogModuleArticlesToWebsiteBuilderModuleWidgetsApi.find({
       options,
       metadataOnly: true,
       params: {

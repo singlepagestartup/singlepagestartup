@@ -63,7 +63,7 @@ test("website and AI Chat settings share current-user profile, methods and data 
     expect(html).toContain("Добавить способ входа");
     expect(html).toContain("Посмотрите покупки и чеки.");
     expect(html).toContain("Удалить аккаунт и данные проектов");
-    expect(html).toContain("Если изменения не сохраняются");
+    expect(html).toContain("Если изменение не сохраняется");
     expect(html).not.toContain('name="current-password"');
     expect(html).not.toContain("Change avatar");
     expect(html.includes("Купить токены")).toBe(showTokens);

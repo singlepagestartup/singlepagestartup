@@ -71,7 +71,7 @@ export default function SocialGuide({ copy, resolveLink }: ISocialGuideProps) {
   };
   return (
     <SiteShell active="modules" resolveLink={resolveLink} lang="ru" acquisition>
-      <main id="social-guide">
+      <div id="social-guide">
         <section className="bg-white" aria-labelledby="social-title">
           <div className={section}>
             <PreviewLink
@@ -432,7 +432,7 @@ export default function SocialGuide({ copy, resolveLink }: ISocialGuideProps) {
             </div>
           </div>
         </section>
-      </main>
+      </div>
     </SiteShell>
   );
 }

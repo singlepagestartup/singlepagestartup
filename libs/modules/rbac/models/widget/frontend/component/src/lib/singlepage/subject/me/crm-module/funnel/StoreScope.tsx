@@ -1,7 +1,7 @@
 "use client";
 
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { ICrmWorkspaceStore } from "@sps/rbac/models/subject/sdk/model";
 import type { ReactNode } from "react";
 import { secondaryClass } from "../../../../subject-me-crm-module-store-workspace/primitives";
@@ -58,7 +58,7 @@ function StoreForSubject({
   language,
   children,
 }: IStoreForSubjectProps) {
-  const stores = api.crmWorkspace.useStores(
+  const stores = subjectApi.crmWorkspace.useStores(
     subjectId,
     ecommerceModuleStoreSlug,
   );

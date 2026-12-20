@@ -90,7 +90,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Store
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="storeId"
           form={form}
@@ -98,7 +98,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Order
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="orderId"
           form={form}
@@ -109,7 +109,7 @@ export function Component(props: IComponentPropsExtended) {
               language: props.language,
               data: props.data,
 
-              isServer: props.isServer,
+              isServer: false,
             })
           : null}
       </div>

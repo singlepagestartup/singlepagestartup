@@ -36,7 +36,13 @@ export function AccountPreview({
   onNavigate = () => {},
 }: IAccountPreviewProps) {
   const variant = routes[initialHref as keyof typeof routes];
-  if (!variant) return <main role="status">Страница недоступна.</main>;
+  if (!variant) {
+    return (
+      <main>
+        <p role="status">Страница недоступна.</p>
+      </main>
+    );
+  }
 
   function followLink(event: MouseEvent<HTMLDivElement>) {
     const anchor = (event.target as Element).closest("a");

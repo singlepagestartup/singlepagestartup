@@ -5,7 +5,7 @@ import {
   RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS,
   RBAC_SECRET_KEY,
 } from "@sps/shared-utils";
-import { api as rbacActionApi } from "@sps/rbac/models/action/sdk/server";
+import { api as actionApi } from "@sps/rbac/models/action/sdk/server";
 import { api as rbacSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { signJwt } from "@sps/backend-utils";
 import { consumeOauthAction, hasLiveActionExpiry } from "./utils";
@@ -48,7 +48,7 @@ export class Service {
       throw new Error("Validation error. OAuth exchange code is required");
     }
 
-    const oauthExchangeAction = await rbacActionApi
+    const oauthExchangeAction = await actionApi
       .findById({
         id: props.code,
         options: {

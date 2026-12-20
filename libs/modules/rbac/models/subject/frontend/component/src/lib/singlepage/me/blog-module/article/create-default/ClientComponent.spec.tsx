@@ -37,7 +37,7 @@ jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
   articleCreateSchema: { parse: (value: unknown) => value },
 }));
 
-import { Component } from "./ClientComponent";
+import { Component } from "./Component";
 
 beforeAll(() =>
   Object.defineProperty(crypto, "randomUUID", {

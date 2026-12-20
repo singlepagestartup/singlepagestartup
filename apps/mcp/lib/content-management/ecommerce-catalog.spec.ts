@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import {
   createEcommerceOffer,
   setEcommerceCatalogueAttribute,
@@ -7,7 +7,7 @@ import {
 
 afterEach(() => jest.restoreAllMocks());
 test("offer dry run validates the complete graph without a write", async () => {
-  const action = jest.spyOn(subjectApi, "ecommerceModuleOfferCreate");
+  const action = jest.spyOn(rbacModuleSubjectApi, "ecommerceModuleOfferCreate");
   const result = await createEcommerceOffer(
     {
       subjectId: randomUUID(),
@@ -31,7 +31,7 @@ test("offer apply delegates to the same Subject operation with caller credential
   const now = new Date();
   const common = { createdAt: now, updatedAt: now, variant: "default" };
   const action = jest
-    .spyOn(subjectApi, "ecommerceModuleOfferCreate")
+    .spyOn(rbacModuleSubjectApi, "ecommerceModuleOfferCreate")
     .mockResolvedValue({
       product: {
         ...common,

@@ -1,10 +1,5 @@
 export type JsonValue =
-  | null
-  | string
-  | number
-  | boolean
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  null | string | number | boolean | JsonValue[] | { [key: string]: JsonValue };
 
 export interface IRecord {
   id: string;
@@ -20,6 +15,7 @@ export interface IRecord {
   contentHash: string;
   indexedContentHash: string | null;
   lastIndexedAt: string | null;
+  indexAttempts: JsonValue | null;
 }
 
 export const variant = "admin-v2-table";

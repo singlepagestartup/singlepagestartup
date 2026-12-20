@@ -10,3 +10,8 @@ Apply the Admin V2 relation tables section in
 Trace the Host or module overview composition, the owning SDK and the
 shared row before changing a relation. Use the browser checks in that
 section to verify the result.
+
+## Final editorial pass
+
+For human-facing results, load the project `unslop` skill and apply
+`.agents/contracts/editorial-pass.md` after the technical checks.

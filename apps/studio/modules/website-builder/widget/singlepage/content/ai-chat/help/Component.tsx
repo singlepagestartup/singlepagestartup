@@ -24,7 +24,7 @@ export function Component({
     ));
   }
   return (
-    <main
+    <section
       className="@container mx-auto w-full max-w-6xl px-5 py-7 @[640px]:px-8 @[640px]:py-10"
       data-module="website-builder"
       data-model="widget"
@@ -64,6 +64,6 @@ export function Component({
           </div>
         </aside>
       </div>
-    </main>
+    </section>
   );
 }

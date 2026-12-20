@@ -1,41 +1,18 @@
-"use client";
+import type { IComponentPropsExtended } from "./interface";
+import { Component as ClientComponent } from "./ClientComponent";
 
-import { memo, useCallback } from "react";
-import { IComponentPropsExtended } from "./interface";
-import { api } from "@sps/rbac/relations/widgets-to-crm-module-widgets/sdk/client";
-import { Component as AdminForm } from "../form";
-import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin/table-row/Component";
-
-export const Component = memo(function Component(
-  props: IComponentPropsExtended,
-) {
-  const { mutate: deleteRecord } = api.delete();
-  const onDelete = useCallback(() => {
-    if (props.data?.id) deleteRecord({ id: props.data.id });
-  }, [deleteRecord, props.data?.id]);
-
+export function Component(props: IComponentPropsExtended) {
   return (
-    <ParentComponent
-      {...props}
-      type="relation"
-      adminForm={() => {
-        return (
-          <AdminForm
-            language={props.language}
-            isServer={false}
-            variant="admin-form"
-            data={props.data}
-          />
-        );
-      }}
-      onDelete={onDelete}
-    >
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 p-4 pt-6">
-        <div className="flex flex-col gap-0.5 overflow-hidden">
-          <p className="text-xs text-muted-foreground">Variant</p>
-          <p className="truncate">{props.data.variant}</p>
-        </div>
-      </div>
-    </ParentComponent>
+    <ClientComponent
+      variant={props.variant}
+      data={props.data}
+      className={props.className}
+      adminForm={props.adminForm}
+      type={props.type}
+      module={props.module}
+      name={props.name}
+      language={props.language}
+      isServer={props.isServer}
+    />
   );
-});
+}

@@ -10,7 +10,6 @@ export function Component(props: IComponentPropsExtended) {
       data={props.data}
       subjectId={props.subjectId}
       ecommerceModuleStoreId={props.ecommerceModuleStoreId}
-      apiProps={props.apiProps}
       className={props.className}
     />
   );

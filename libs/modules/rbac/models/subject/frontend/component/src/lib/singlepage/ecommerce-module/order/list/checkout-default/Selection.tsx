@@ -13,8 +13,8 @@ import { Select } from "@sps/ui-adapter";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
 import { api } from "@sps/rbac/models/subject/sdk/client";
-import { api as offerApi } from "@sps/ecommerce/relations/stores-to-products/sdk/client";
-import { api as currencyApi } from "@sps/billing/models/currency/sdk/client";
+import { api as ecommerceModuleStoresToProductsApi } from "@sps/ecommerce/relations/stores-to-products/sdk/client";
+import { api as billingModuleCurrencyApi } from "@sps/billing/models/currency/sdk/client";
 import {
   route,
   type IEcommerceCartSelection,
@@ -196,7 +196,7 @@ export function Selection(props: ISelectionProps) {
         Number(count) <= quantity,
     );
   const discoverySignature = JSON.stringify(discoverySelection);
-  const publicDiscovery = offerApi.quote({
+  const publicDiscovery = ecommerceModuleStoresToProductsApi.quote({
     data: discoverySelection,
     reactQueryOptions: {
       enabled: discoveryEnabled && !renewal,
@@ -274,7 +274,7 @@ export function Selection(props: ISelectionProps) {
   );
   const currencyIds =
     available?.currencyIds ?? props.details.availableCurrencyIds ?? [];
-  const currencies = currencyApi.find({
+  const currencies = billingModuleCurrencyApi.find({
     params: {
       filters: {
         and: [{ column: "id", method: "inArray", value: currencyIds }],

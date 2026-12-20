@@ -1,1 +1,1 @@
-export { AnalyticsLink, type AnalyticsLinkProps } from "./Component";
+export { AnalyticsLink, type AnalyticsLinkProps } from "./AnalyticsLink";

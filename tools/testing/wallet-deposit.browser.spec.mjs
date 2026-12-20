@@ -20,6 +20,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { choose, launchBrowser, newContext } from "./browser-chromium.mjs";
 import { createDepositFixture } from "./wallet-deposit-fixture";
 import { startBrowserServers } from "./browser-servers";
+import { expectPageLandmark } from "./authentication/session.mjs";
 
 async function balance(page) {
   const line = page
@@ -174,6 +175,22 @@ test("Dummy зачисляет точную сумму и отправляет �
       product,
       host,
     });
+    const adminContext = await newContext(browser, { host, api });
+    try {
+      await adminContext.addCookies([
+        { name: "rbac.subject.jwt", value: fixture.adminJwt, url: host },
+      ]);
+      const adminPage = await adminContext.newPage();
+      const response = await adminPage.goto("/ru/admin/ecommerce/order", {
+        waitUntil: "domcontentloaded",
+        timeout: 120000,
+      });
+      expect(response.ok()).toBe(true);
+      await expectPageLandmark(adminPage);
+      expect(await adminPage.getByRole("main").count()).toBe(1);
+    } finally {
+      await adminContext.close();
+    }
   } catch (error) {
     if (page && process.env.SPS_BROWSER_OUTPUT)
       await Bun.write(

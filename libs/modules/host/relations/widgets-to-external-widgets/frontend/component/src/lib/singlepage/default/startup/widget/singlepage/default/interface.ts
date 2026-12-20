@@ -1,9 +1,10 @@
-import { ISpsComponentBase } from "@sps/ui-adapter";
-import { IModel } from "@sps/startup/models/widget/sdk/model";
+import type { ISpsComponentBase } from "@sps/ui-adapter";
+import type { IModel } from "@sps/startup/models/widget/sdk/model";
 
-export type IComponentProps = ISpsComponentBase & {
-  language: string;
+export const variant = "default" as const;
+
+export interface IComponentProps extends ISpsComponentBase {
   url: string;
-  variant: string;
+  variant: typeof variant;
   data: IModel;
-};
+}

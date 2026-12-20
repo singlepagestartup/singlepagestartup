@@ -6,7 +6,7 @@ import {
   TELEGRAM_SERVICE_BOT_TOKEN,
 } from "@sps/shared-utils";
 import { IModel as IRbacSubject } from "@sps/rbac/models/subject/sdk/model";
-import { api as rbacModuleIdentityApi } from "@sps/rbac/models/identity/sdk/server";
+import { api as identityApi } from "@sps/rbac/models/identity/sdk/server";
 import { api } from "@sps/rbac/models/subject/sdk/server";
 import { IModel as ISocialModuleProfile } from "@sps/social/models/profile/sdk/model";
 import { IModel as ISocialModuleChat } from "@sps/social/models/chat/sdk/model";
@@ -1056,7 +1056,7 @@ export class Service {
         });
       }
     } else {
-      const identity = await rbacModuleIdentityApi.create({
+      const identity = await identityApi.create({
         data: {
           account: fromId,
           provider: "telegram",

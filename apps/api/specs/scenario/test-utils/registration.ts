@@ -1,7 +1,7 @@
 import { createAppAssembly, ExceptionFilter } from "@sps/shared-backend-api";
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { App } from "@sps/rbac/backend/app/api/src/lib/app";
-import { api } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 
 interface IRegistration {
   host: string;
@@ -42,13 +42,15 @@ export async function registerLocalAccount({
     });
   try {
     if (!code) throw new Error("Registration email was not delivered");
-    return await api.authenticationEmailAndPasswordRegistration({
-      host,
-      options: guest
-        ? { headers: { Authorization: "Bearer " + guest.jwt } }
-        : undefined,
-      data: { ...data, code, challengeId },
-    });
+    return await rbacModuleSubjectApi.authenticationEmailAndPasswordRegistration(
+      {
+        host,
+        options: guest
+          ? { headers: { Authorization: "Bearer " + guest.jwt } }
+          : undefined,
+        data: { ...data, code, challengeId },
+      },
+    );
   } finally {
     await subject.module.action.delete({ id: challengeId });
   }

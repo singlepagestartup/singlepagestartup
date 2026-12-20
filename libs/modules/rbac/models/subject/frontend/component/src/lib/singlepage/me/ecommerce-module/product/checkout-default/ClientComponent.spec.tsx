@@ -191,7 +191,7 @@ jest.mock("@sps/billing/models/currency/sdk/client", () => ({
 import { Component } from "./ClientComponent";
 import { Component as Checkout } from "./Component";
 import { Component as PublicCheckout } from "./index";
-import { Component as CreateCart } from "../../../../ecommerce-module/order/create-default/ClientComponent";
+import { Component as CreateCart } from "../../../../ecommerce-module/order/create-default/Component";
 const props = {
   isServer: false,
   variant: "me-ecommerce-module-product-checkout-default" as const,

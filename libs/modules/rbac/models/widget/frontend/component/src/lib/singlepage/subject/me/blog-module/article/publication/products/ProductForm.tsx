@@ -1,6 +1,6 @@
 "use client";
 
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import {
   publicationProductCreateSchema,
   type IPublicationProductCreateInput,
@@ -110,7 +110,7 @@ export function ProductForm(props: IProductFormProps) {
     setError(undefined);
     setCreated(false);
     try {
-      await api.createPublicationProduct({
+      await subjectApi.createPublicationProduct({
         id: subjectId,
         socialModuleProfileId,
         data: validated.data,

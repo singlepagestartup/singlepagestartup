@@ -13,7 +13,7 @@ import { Service } from ".";
 
 import { Provider } from "@sps/providers-kv";
 import { api as templateApi } from "@sps/notification/models/template/sdk/server";
-import { api as relationsApi } from "@sps/notification/relations/notifications-to-templates/sdk/server";
+import { api as notificationsToTemplatesApi } from "@sps/notification/relations/notifications-to-templates/sdk/server";
 
 const mockTelegramFetch = jest.fn();
 const mockBotId = `${process.pid}90001`;
@@ -156,7 +156,7 @@ describe("Notification delivery on Broadcast", () => {
       title: "Test",
     } as any;
     jest
-      .spyOn(relationsApi, "find")
+      .spyOn(notificationsToTemplatesApi, "find")
       .mockResolvedValue([{ templateId: template.id }] as any);
     jest.spyOn(templateApi, "find").mockResolvedValue([template]);
     const rendered = JSON.stringify({
@@ -269,7 +269,7 @@ describe("Notification delivery on Broadcast", () => {
         title: "Test",
       } as any;
       jest
-        .spyOn(relationsApi, "find")
+        .spyOn(notificationsToTemplatesApi, "find")
         .mockResolvedValue([{ templateId: template.id }] as any);
       jest.spyOn(templateApi, "find").mockResolvedValue([template]);
       jest.spyOn(templateApi, "render").mockResolvedValue(

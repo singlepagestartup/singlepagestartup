@@ -12,6 +12,7 @@ import { Component as AdminV2Card } from "./admin-v2/card";
 import { Component as AdminV2SidebarItem } from "./admin-v2/sidebar-item";
 import { Component as Default } from "./default";
 import { Component as CreateByEmail } from "./create-by-email";
+import { Component as SettingsItemDefault } from "./settings-item-default";
 import { Component as FormFieldDefault } from "./form-field-default";
 
 export const variants = {
@@ -28,6 +29,7 @@ export const variants = {
   "admin-v2-card": AdminV2Card,
   "admin-v2-sidebar-item": AdminV2SidebarItem,
   default: Default,
+  "settings-item-default": SettingsItemDefault,
   "create-by-email": CreateByEmail,
   "form-field-default": FormFieldDefault,
 };

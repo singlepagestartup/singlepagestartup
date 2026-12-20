@@ -21,17 +21,39 @@ interface ICustomerDetailProps {
   language: string;
 }
 
-function CustomerDetail({
+function CustomerDetailReader({
   subjectId,
   customerId,
   store,
   language,
 }: ICustomerDetailProps) {
-  const ru = language === "ru";
   const reading = subjectApi.crmWorkspace.useCustomer({
     id: subjectId,
     params: { storeId: store.id, customerId },
   });
+  return (
+    <CustomerDetailView
+      subjectId={subjectId}
+      customerId={customerId}
+      store={store}
+      language={language}
+      reading={reading}
+    />
+  );
+}
+
+interface ICustomerDetailViewProps extends ICustomerDetailProps {
+  reading: ReturnType<typeof subjectApi.crmWorkspace.useCustomer>;
+}
+
+function CustomerDetailView({
+  subjectId,
+  customerId,
+  store,
+  language,
+  reading,
+}: ICustomerDetailViewProps) {
+  const ru = language === "ru";
   if (hasStatus(reading.error, 401, 403, 404))
     return (
       <p role="alert">
@@ -116,7 +138,7 @@ export function ClientComponent({
     >
       {(session) =>
         session.access?.store.canManageTasks ? (
-          <CustomerDetail
+          <CustomerDetailReader
             store={session.access.store}
             customerId={rbacSubjectId}
             subjectId={session.access.subjectId}

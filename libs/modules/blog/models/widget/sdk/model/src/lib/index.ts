@@ -23,8 +23,10 @@ export const variants = [
   "article-overview-with-private-content-default",
   "article-overview-ecommerce-module-product-list-default",
   "category-overview-default",
-  "category-list-button-default",
   "category-list-default",
+  "article-find-grid",
+  "article-find-guides",
+  "article-overview-linked",
 ] as const;
 export const query = {};
 export const options = {

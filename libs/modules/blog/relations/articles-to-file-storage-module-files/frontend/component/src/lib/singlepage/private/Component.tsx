@@ -1,7 +1,7 @@
 import { cn } from "@sps/shared-frontend-client-utils";
-import type { IComponentProps } from "./interface";
+import type { IComponentPropsExtended } from "./interface";
 
-export function Component(props: IComponentProps) {
+export function Component(props: IComponentPropsExtended) {
   return (
     <div
       data-module="blog"

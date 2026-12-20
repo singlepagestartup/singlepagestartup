@@ -3,7 +3,7 @@ jest.mock("@sps/shared-utils", () => ({ RBAC_SECRET_KEY: "test-secret" }));
 jest.mock("@sps/social/models/profile/sdk/server", () => ({
   api: { update: jest.fn() },
 }));
-import { api } from "@sps/social/models/profile/sdk/server";
+import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
 import { Handler } from "./update";
 
 function context(data: unknown) {
@@ -24,7 +24,7 @@ describe("Given the owner middleware has authorized a Profile", () => {
         id: "another-profile",
       }),
     );
-    expect(api.update).toHaveBeenCalledWith(
+    expect(socialModuleProfileApi.update).toHaveBeenCalledWith(
       expect.objectContaining({
         id: "owned-profile",
         data: { title: { en: "Admin" }, slug: "admin" },
@@ -37,13 +37,13 @@ describe("Given the owner middleware has authorized a Profile", () => {
       await expect(new Handler().execute(context({ title }))).rejects.toThrow(
         "Invalid Profile text",
       );
-      expect(api.update).not.toHaveBeenCalled();
+      expect(socialModuleProfileApi.update).not.toHaveBeenCalled();
     },
   );
   it("When a slug contains a path separator Then nothing is written", async () => {
     await expect(
       new Handler().execute(context({ slug: "admin/other" })),
     ).rejects.toThrow("Invalid Profile slug");
-    expect(api.update).not.toHaveBeenCalled();
+    expect(socialModuleProfileApi.update).not.toHaveBeenCalled();
   });
 });

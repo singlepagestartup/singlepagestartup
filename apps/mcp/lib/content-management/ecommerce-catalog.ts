@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import {
   catalogCreateOfferSchema,
   catalogSetAttributeSchema,
@@ -33,7 +33,7 @@ export async function createEcommerceOffer(
       dryRun: true,
     };
   }
-  const result = await subjectApi.ecommerceModuleOfferCreate({
+  const result = await rbacModuleSubjectApi.ecommerceModuleOfferCreate({
     id: parsed.subjectId,
     data: parsed.data,
     options: { headers: authHeaders },
@@ -54,7 +54,7 @@ export async function setEcommerceCatalogueAttribute(
       dryRun: true,
     };
   }
-  const result = await subjectApi.ecommerceModuleCatalogAttributeSet({
+  const result = await rbacModuleSubjectApi.ecommerceModuleCatalogAttributeSet({
     id: parsed.subjectId,
     data: parsed.data,
     options: { headers: authHeaders },

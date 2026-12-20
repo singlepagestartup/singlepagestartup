@@ -14,6 +14,7 @@ import type {
 import { storeEmployeeHref } from "../subject/me/ecommerce-module/store/paths";
 import { StoreHeader } from "../subject/me/ecommerce-module/store/StoreHeader";
 import { Kanban } from "./Kanban";
+import { useWorkspaceStore } from "./useWorkspaceStore";
 import { MoveDialog } from "./MoveDialog";
 import { TaskTable } from "./TaskTable";
 import { TaskFilters, type IFilters } from "./TaskFilters";
@@ -111,14 +112,8 @@ export function Workspace({
     return () => clearTimeout(timer);
   }, [filters.search]);
 
-  const stores = subjectApi.crmWorkspace.useStores(subjectId, storeSlug);
-  const selectedStore = stores.data?.find((store) => store.slug === storeSlug);
-  const storeId = selectedStore?.id ?? "";
-  const options = subjectApi.crmWorkspace.useOptions(subjectId, storeId);
-  const funnels = subjectApi.crmWorkspace.useFunnels({
-    id: subjectId,
-    params: { storeId, limit: 100 },
-  });
+  const { stores, selectedStore, storeId, options, funnels } =
+    useWorkspaceStore(subjectId, storeSlug);
   const selectedFunnel =
     funnels.data?.items.find((funnel) => funnel.id === filters.funnel) ??
     funnels.data?.items[0];

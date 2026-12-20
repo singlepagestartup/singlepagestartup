@@ -6,9 +6,9 @@
  * Then: default-thread bootstrap, thread routing, and thread-link normalization are consistent and rerunnable.
  */
 
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
-import { api as subjectsToSocialModuleProfilesApi } from "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/server";
+import { api as rbacModuleSubjectsToSocialModuleProfilesApi } from "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/server";
 import type { IModel as ISocialModuleChat } from "@sps/social/models/chat/sdk/model";
 import { IModel as ISocialModuleThread } from "@sps/social/models/thread/sdk/model";
 import { loadScenarioEnv, getApiUrl, getRequiredEnv } from "./test-utils/env";
@@ -86,17 +86,18 @@ describe("Given: issue-154 social chat thread scenario", () => {
   };
 
   const listSubjectProfileChats = async () => {
-    const chats = await subjectApi.socialModuleProfileFindByIdChatFind({
-      host,
-      id: subjectId,
-      socialModuleProfileId,
-      params: {
-        cb: Date.now().toString(),
-      },
-      options: {
-        headers: authHeaders(),
-      },
-    });
+    const chats =
+      await rbacModuleSubjectApi.socialModuleProfileFindByIdChatFind({
+        host,
+        id: subjectId,
+        socialModuleProfileId,
+        params: {
+          cb: Date.now().toString(),
+        },
+        options: {
+          headers: authHeaders(),
+        },
+      });
 
     return chats || [];
   };
@@ -106,21 +107,23 @@ describe("Given: issue-154 social chat thread scenario", () => {
 
     for (const chat of chats) {
       try {
-        await subjectApi.socialModuleProfileFindByIdChatFindByIdDelete({
-          host,
-          id: subjectId,
-          socialModuleProfileId,
-          socialModuleChatId: chat.id,
-          options: {
-            headers: authHeaders(),
+        await rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdDelete(
+          {
+            host,
+            id: subjectId,
+            socialModuleProfileId,
+            socialModuleChatId: chat.id,
+            options: {
+              headers: authHeaders(),
+            },
           },
-        });
+        );
       } catch {}
     }
   };
 
   const createSubjectProfileChat = async () => {
-    const chatPayload = await subjectApi.socialModuleChatCreate({
+    const chatPayload = await rbacModuleSubjectApi.socialModuleChatCreate({
       host,
       id: subjectId,
       data: {},
@@ -136,17 +139,18 @@ describe("Given: issue-154 social chat thread scenario", () => {
   };
 
   const listChatThreads = async (socialModuleChatId: string) => {
-    const threads = await subjectApi.socialModuleChatFindByIdThreadFind({
-      host,
-      id: subjectId,
-      socialModuleChatId,
-      params: {
-        cb: Date.now().toString(),
-      },
-      options: {
-        headers: authHeaders(),
-      },
-    });
+    const threads =
+      await rbacModuleSubjectApi.socialModuleChatFindByIdThreadFind({
+        host,
+        id: subjectId,
+        socialModuleChatId,
+        params: {
+          cb: Date.now().toString(),
+        },
+        options: {
+          headers: authHeaders(),
+        },
+      });
 
     return threads || [];
   };
@@ -155,18 +159,19 @@ describe("Given: issue-154 social chat thread scenario", () => {
     socialModuleChatId: string;
     title?: string;
   }) => {
-    const thread = await subjectApi.socialModuleChatFindByIdThreadCreate({
-      host,
-      id: subjectId,
-      socialModuleChatId: props.socialModuleChatId,
-      data: {
-        title:
-          props.title || `issue-154-custom-thread-${Date.now().toString(36)}`,
-      },
-      options: {
-        headers: authHeaders(),
-      },
-    });
+    const thread =
+      await rbacModuleSubjectApi.socialModuleChatFindByIdThreadCreate({
+        host,
+        id: subjectId,
+        socialModuleChatId: props.socialModuleChatId,
+        data: {
+          title:
+            props.title || `issue-154-custom-thread-${Date.now().toString(36)}`,
+        },
+        options: {
+          headers: authHeaders(),
+        },
+      });
 
     if (!thread?.id) {
       throw new Error(
@@ -184,7 +189,7 @@ describe("Given: issue-154 social chat thread scenario", () => {
     sourceSystemId?: string;
   }) => {
     const message =
-      await subjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate(
+      await rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate(
         {
           host,
           id: subjectId,
@@ -219,7 +224,7 @@ describe("Given: issue-154 social chat thread scenario", () => {
     socialModuleThreadId: string;
   }) => {
     const messages =
-      await subjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageFind(
+      await rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageFind(
         {
           host,
           id: subjectId,
@@ -246,13 +251,14 @@ describe("Given: issue-154 social chat thread scenario", () => {
     const email = getRequiredEnv("RBAC_SUBJECT_IDENTITY_EMAIL");
     const password = getRequiredEnv("RBAC_SUBJECT_IDENTITY_PASSWORD");
 
-    const auth = await subjectApi.authenticationEmailAndPasswordAuthentication({
-      host,
-      data: {
-        login: email,
-        password,
-      },
-    });
+    const auth =
+      await rbacModuleSubjectApi.authenticationEmailAndPasswordAuthentication({
+        host,
+        data: {
+          login: email,
+          password,
+        },
+      });
 
     if (!auth?.jwt) {
       throw new Error(
@@ -262,7 +268,7 @@ describe("Given: issue-154 social chat thread scenario", () => {
 
     jwt = auth.jwt;
 
-    const me = await subjectApi.authenticationMe({
+    const me = await rbacModuleSubjectApi.authenticationMe({
       host,
       options: {
         headers: authHeaders(),
@@ -277,23 +283,24 @@ describe("Given: issue-154 social chat thread scenario", () => {
 
     subjectId = me.id;
 
-    const subjectToProfiles = await subjectsToSocialModuleProfilesApi.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "subjectId",
-              method: "eq",
-              value: subjectId,
-            },
-          ],
+    const subjectToProfiles =
+      await rbacModuleSubjectsToSocialModuleProfilesApi.find({
+        params: {
+          filters: {
+            and: [
+              {
+                column: "subjectId",
+                method: "eq",
+                value: subjectId,
+              },
+            ],
+          },
+          limit: 1,
         },
-        limit: 1,
-      },
-      options: {
-        headers: secretHeaders(),
-      },
-    });
+        options: {
+          headers: secretHeaders(),
+        },
+      });
 
     const existingSocialModuleProfileId =
       subjectToProfiles?.[0]?.socialModuleProfileId;
@@ -314,7 +321,7 @@ describe("Given: issue-154 social chat thread scenario", () => {
       throw new Error("Could not create social profile for scenario subject");
     }
 
-    await subjectsToSocialModuleProfilesApi.create({
+    await rbacModuleSubjectsToSocialModuleProfilesApi.create({
       data: {
         subjectId,
         socialModuleProfileId: socialModuleProfile.id,
@@ -424,7 +431,7 @@ describe("Given: issue-154 social chat thread scenario", () => {
 
     let invalidCreateStatus = 200;
     try {
-      await subjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate(
+      await rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate(
         {
           host,
           id: subjectId,

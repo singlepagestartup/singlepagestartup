@@ -1,13 +1,11 @@
-"use client";
-
 import { Component as SharedIcon } from "../../../../shared/icon";
 import { ConnectionSettings } from "./ConnectionSettings";
-import { SpendOverview } from "./SpendOverview";
+import { SpendOverview as ClientComponent } from "./ClientComponent";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {
   return (
-    <main
+    <section
       data-ds-block="rbac.widget.subject-me-store-provider-settings"
       data-ds-layer="singlepage"
       data-module="rbac"
@@ -90,8 +88,18 @@ export function Component(props: IComponentProps) {
               ))}
             </section>
             <div className="mt-5 grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
-              <ConnectionSettings {...props} />
-              <SpendOverview {...props} />
+              <ConnectionSettings
+                subjects={props.subjects}
+                connections={props.connections}
+              />
+              <ClientComponent
+                budget={props.budget}
+                executions={props.executions}
+                assistant={props.assistant}
+                onSaveLimit={props.onSaveLimit}
+                onReserve={props.onReserve}
+                onReconcile={props.onReconcile}
+              />
             </div>
             <div aria-live="polite" aria-atomic="true" className="sr-only">
               {props.feedback}
@@ -99,6 +107,6 @@ export function Component(props: IComponentProps) {
           </div>
         </>
       )}
-    </main>
+    </section>
   );
 }

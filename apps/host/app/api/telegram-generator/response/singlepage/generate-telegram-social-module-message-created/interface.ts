@@ -1,4 +1,5 @@
-export const variant = "generate-telegram-social-message" as const;
+export const variant =
+  "generate-telegram-social-module-message-created" as const;
 import { IModel as ISocialModuleMessage } from "@sps/social/models/message/sdk/model";
 import { IModel as ISocialModuleThread } from "@sps/social/models/thread/sdk/model";
 import { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/sdk/model";

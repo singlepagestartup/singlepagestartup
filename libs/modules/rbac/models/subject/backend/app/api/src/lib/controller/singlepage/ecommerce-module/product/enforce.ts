@@ -3,8 +3,8 @@ import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../service";
 import { IModel as IEcommerceAttribute } from "@sps/ecommerce/models/attribute/sdk/model";
-import { api as billingPaymentIntentApi } from "@sps/billing/models/payment-intent/sdk/server";
-import { api as ecommerceOrderApi } from "@sps/ecommerce/models/order/sdk/server";
+import { api as billingModulePaymentIntentApi } from "@sps/billing/models/payment-intent/sdk/server";
+import { api as ecommerceModuleOrderApi } from "@sps/ecommerce/models/order/sdk/server";
 import { getHttpErrorType, logger } from "@sps/backend-utils";
 
 export class Handler {
@@ -348,7 +348,7 @@ export class Handler {
 
         if (finishAt < new Date().getTime()) {
           if (order.status === "canceled") {
-            await ecommerceOrderApi.update({
+            await ecommerceModuleOrderApi.update({
               id: order.id,
               data: {
                 status: "delivered",
@@ -364,7 +364,7 @@ export class Handler {
 
           const providesWithSubscriptions = ["stripe", "payselection"];
 
-          await billingPaymentIntentApi.update({
+          await billingModulePaymentIntentApi.update({
             id: paymentIntentId,
             data: {
               ...paymentIntent,

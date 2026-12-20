@@ -30,37 +30,98 @@ export function Component(props: IComponentProps) {
     }
 
     const commonProps = {
-      isServer: false,
       variant: "admin-v2-form" as const,
       data: { id: data.externalWidgetId } as any,
     };
 
     switch (data.externalModule) {
       case "analytic":
-        return <AnalyticWidget language={props.language} {...commonProps} />;
+        return (
+          <AnalyticWidget
+            language={props.language}
+            {...commonProps}
+            isServer={false}
+          />
+        );
       case "billing":
-        return <BillingWidget language={props.language} {...commonProps} />;
+        return (
+          <BillingWidget
+            language={props.language}
+            {...commonProps}
+            isServer={false}
+          />
+        );
       case "blog":
-        return <BlogWidget language={props.language} {...commonProps} />;
+        return (
+          <BlogWidget
+            language={props.language}
+            {...commonProps}
+            isServer={false}
+          />
+        );
       case "crm":
-        return <CrmWidget language={props.language} {...commonProps} />;
+        return (
+          <CrmWidget
+            language={props.language}
+            {...commonProps}
+            isServer={false}
+          />
+        );
       case "ecommerce":
-        return <EcommerceWidget language={props.language} {...commonProps} />;
+        return (
+          <EcommerceWidget
+            language={props.language}
+            {...commonProps}
+            isServer={false}
+          />
+        );
       case "file-storage":
-        return <FileStorageWidget language={props.language} {...commonProps} />;
+        return (
+          <FileStorageWidget
+            language={props.language}
+            {...commonProps}
+            isServer={false}
+          />
+        );
       case "notification":
         return (
-          <NotificationWidget language={props.language} {...commonProps} />
+          <NotificationWidget
+            language={props.language}
+            {...commonProps}
+            isServer={false}
+          />
         );
       case "rbac":
-        return <RbacWidget language={props.language} {...commonProps} />;
+        return (
+          <RbacWidget
+            language={props.language}
+            {...commonProps}
+            isServer={false}
+          />
+        );
       case "social":
-        return <SocialWidget language={props.language} {...commonProps} />;
+        return (
+          <SocialWidget
+            language={props.language}
+            {...commonProps}
+            isServer={false}
+          />
+        );
       case "startup":
-        return <StartupWidget language={props.language} {...commonProps} />;
+        return (
+          <StartupWidget
+            language={props.language}
+            {...commonProps}
+            isServer={false}
+          />
+        );
       case "website-builder":
         return (
-          <WebsiteBuilderWidget language={props.language} {...commonProps} />
+          <WebsiteBuilderWidget
+            language={props.language}
+            {...commonProps}
+            isServer={false}
+          />
         );
       default:
         return null;

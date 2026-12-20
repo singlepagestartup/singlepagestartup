@@ -11,7 +11,7 @@ jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
   },
 }));
 
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { Service } from "../index";
 import {
   TelegramMessage,
@@ -266,8 +266,10 @@ describe("Telegram message operations for one eligible Subject", () => {
   it("resumes a thread creation whose reply failed without creating a second topic", async () => {
     const f = fixture("/thread_new Test");
     const threads: { slug: string; title: string }[] = [];
-    const list = subjectApi.socialModuleChatFindByIdThreadFind as jest.Mock;
-    const create = subjectApi.socialModuleChatFindByIdThreadCreate as jest.Mock;
+    const list =
+      rbacModuleSubjectApi.socialModuleChatFindByIdThreadFind as jest.Mock;
+    const create =
+      rbacModuleSubjectApi.socialModuleChatFindByIdThreadCreate as jest.Mock;
     list.mockImplementation(async () => threads);
     create.mockImplementation(async ({ data }) => {
       threads.push(data);

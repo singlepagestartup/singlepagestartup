@@ -1,0 +1,184 @@
+{
+  "schema": {
+    "module": "billing",
+    "entity": "transaction",
+    "entityType": "model",
+    "fields": [
+      {
+        "key": "id",
+        "label": "Id",
+        "kind": "uuid",
+        "nullable": false
+      },
+      {
+        "key": "createdAt",
+        "label": "Created At",
+        "kind": "timestamp",
+        "nullable": false
+      },
+      {
+        "key": "updatedAt",
+        "label": "Updated At",
+        "kind": "timestamp",
+        "nullable": false
+      },
+      {
+        "key": "operationType",
+        "label": "Operation Type",
+        "kind": "text",
+        "nullable": true
+      },
+      {
+        "key": "operationKey",
+        "label": "Operation Key",
+        "kind": "text",
+        "nullable": true
+      },
+      {
+        "key": "purpose",
+        "label": "Purpose",
+        "kind": "text",
+        "nullable": false
+      },
+      {
+        "key": "kind",
+        "label": "Kind",
+        "kind": "text",
+        "nullable": false
+      },
+      {
+        "key": "state",
+        "label": "State",
+        "kind": "text",
+        "nullable": false
+      },
+      {
+        "key": "amount",
+        "label": "Amount",
+        "kind": "numeric",
+        "nullable": false,
+        "numericMode": "string"
+      },
+      {
+        "key": "advanceAmount",
+        "label": "Advance Amount",
+        "kind": "numeric",
+        "nullable": false,
+        "numericMode": "string",
+        "default": "0"
+      },
+      {
+        "key": "workAmount",
+        "label": "Work Amount",
+        "kind": "numeric",
+        "nullable": true,
+        "numericMode": "string"
+      },
+      {
+        "key": "providerAmount",
+        "label": "Provider Amount",
+        "kind": "numeric",
+        "nullable": true,
+        "numericMode": "string"
+      },
+      {
+        "key": "chargeLabel",
+        "label": "Charge Label",
+        "kind": "text",
+        "nullable": true
+      },
+      {
+        "key": "provider",
+        "label": "Provider",
+        "kind": "text",
+        "nullable": true
+      },
+      {
+        "key": "providerInvoicePaymentId",
+        "label": "Provider Invoice Payment Id",
+        "kind": "text",
+        "nullable": true
+      },
+      {
+        "key": "providerChargeId",
+        "label": "Provider Charge Id",
+        "kind": "text",
+        "nullable": true
+      },
+      {
+        "key": "providerBalanceTransactionId",
+        "label": "Provider Balance Transaction Id",
+        "kind": "text",
+        "nullable": true
+      },
+      {
+        "key": "providerConfirmation",
+        "label": "Provider Confirmation",
+        "kind": "text",
+        "nullable": true
+      }
+    ]
+  },
+  "records": [
+    {
+      "id": "a1d3c141-1bb2-4c6f-ae13-596ce7751a9b",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "operationType": null,
+      "operationKey": null,
+      "purpose": "Purpose example 1",
+      "kind": "Kind example 1",
+      "state": "State example 1",
+      "amount": "1",
+      "advanceAmount": "0",
+      "workAmount": null,
+      "providerAmount": null,
+      "chargeLabel": null,
+      "provider": null,
+      "providerInvoicePaymentId": null,
+      "providerChargeId": null,
+      "providerBalanceTransactionId": null,
+      "providerConfirmation": null
+    },
+    {
+      "id": "92e973b4-6eac-4ad3-af44-15488714c7ef",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "operationType": null,
+      "operationKey": null,
+      "purpose": "Purpose example 2",
+      "kind": "Kind example 2",
+      "state": "State example 2",
+      "amount": "2",
+      "advanceAmount": "0",
+      "workAmount": null,
+      "providerAmount": null,
+      "chargeLabel": null,
+      "provider": null,
+      "providerInvoicePaymentId": null,
+      "providerChargeId": null,
+      "providerBalanceTransactionId": null,
+      "providerConfirmation": null
+    },
+    {
+      "id": "27169004-62f4-4a7f-aa6a-a01fd3cc98cb",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "operationType": null,
+      "operationKey": null,
+      "purpose": "Purpose example 3",
+      "kind": "Kind example 3",
+      "state": "State example 3",
+      "amount": "3",
+      "advanceAmount": "0",
+      "workAmount": null,
+      "providerAmount": null,
+      "chargeLabel": null,
+      "provider": null,
+      "providerInvoicePaymentId": null,
+      "providerChargeId": null,
+      "providerBalanceTransactionId": null,
+      "providerConfirmation": null
+    }
+  ]
+}

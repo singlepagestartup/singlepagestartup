@@ -1,15 +1,7 @@
-import type { ISpsComponentBase } from "@sps/ui-adapter";
+import type { IStandaloneTableProps as IAdminV2TableProps } from "../admin-v2/table/interface";
 
 export const variant = "find" as const;
 
-export interface IComponentProps extends ISpsComponentBase {
+export interface IComponentProps extends Omit<IAdminV2TableProps, "variant"> {
   variant: typeof variant;
-  isServer: false;
-  apiProps: {
-    params: {
-      filters: {
-        and: [{ column: "executionId"; method: "eq"; value: string }];
-      };
-    };
-  };
 }

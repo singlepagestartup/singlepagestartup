@@ -91,7 +91,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Skill
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="skillId"
           form={form}
@@ -99,7 +99,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <KnowledgeModuleSource
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="knowledgeModuleSourceId"
           form={form}

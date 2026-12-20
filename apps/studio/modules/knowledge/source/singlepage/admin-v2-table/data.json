@@ -84,6 +84,12 @@
         "label": "Last Indexed At",
         "kind": "timestamp",
         "nullable": true
+      },
+      {
+        "key": "indexAttempts",
+        "label": "Index Attempts",
+        "kind": "jsonb",
+        "nullable": true
       }
     ]
   },
@@ -101,7 +107,8 @@
       "description": null,
       "contentHash": "",
       "indexedContentHash": null,
-      "lastIndexedAt": null
+      "lastIndexedAt": null,
+      "indexAttempts": {}
     },
     {
       "id": "5265d427-b593-4193-a164-9e7fcb84836b",
@@ -116,7 +123,8 @@
       "description": null,
       "contentHash": "",
       "indexedContentHash": null,
-      "lastIndexedAt": null
+      "lastIndexedAt": null,
+      "indexAttempts": {}
     },
     {
       "id": "5d225017-9edf-4212-ac56-6b8c6c197460",
@@ -131,7 +139,8 @@
       "description": null,
       "contentHash": "",
       "indexedContentHash": null,
-      "lastIndexedAt": null
+      "lastIndexedAt": null,
+      "indexAttempts": {}
     }
   ]
 }

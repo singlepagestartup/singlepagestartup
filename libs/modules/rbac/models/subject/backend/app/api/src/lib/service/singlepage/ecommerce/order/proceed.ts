@@ -10,7 +10,7 @@ import { IModel as ISubjectsToRoles } from "@sps/rbac/relations/subjects-to-role
 import type { IOrderNotificationEffect } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/payment-effects";
 import type { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
 import {
-  api as orderApi,
+  api as ecommerceModuleOrderApi,
   type IResult as IEcommerceOrderResult,
 } from "@sps/ecommerce/models/order/sdk/server";
 import { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/sdk/model";
@@ -807,7 +807,7 @@ export class Service {
     for (const orderId of new Set(
       allocations.map((allocation) => allocation.orderId),
     )) {
-      await orderApi.check({
+      await ecommerceModuleOrderApi.check({
         id: orderId,
         data: {},
         options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY! } },

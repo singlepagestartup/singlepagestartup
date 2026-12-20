@@ -1,44 +1,29 @@
-"use client";
-
-import { IComponentPropsExtended } from "./interface";
-import { api } from "@sps/website-builder/models/feature/sdk/client";
-import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin-v2/table-row/Component";
-import { internationalization } from "@sps/shared-configuration";
+import type { IComponentPropsExtended } from "./interface";
+import { Component as ClientComponent } from "./ClientComponent";
 
 export function Component(props: IComponentPropsExtended) {
-  const deleteEntity = api.delete();
-
   return (
-    <ParentComponent
-      {...props}
-      module="website-builder"
-      name="feature"
-      onDelete={() => {
-        if (props.data?.id) {
-          deleteEntity.mutate({ id: props.data.id });
-        }
-      }}
-    >
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-        <div className="flex flex-col gap-0.5 overflow-hidden">
-          <p className="text-xs text-muted-foreground">ID</p>
-          <p className="truncate font-mono text-xs">{props.data.id}</p>
-        </div>
-        <div className="flex flex-col gap-0.5 overflow-hidden">
-          <p className="text-xs text-muted-foreground">Admin title</p>
-          <p className="truncate">{props.data.adminTitle}</p>
-        </div>
-        <div className="flex flex-col gap-0.5 overflow-hidden">
-          <p className="text-xs text-muted-foreground">Title</p>
-          <p className="truncate">
-            {props.data.title?.[internationalization.defaultLanguage.code]}
-          </p>
-        </div>
-        <div className="flex flex-col gap-0.5 overflow-hidden">
-          <p className="text-xs text-muted-foreground">Variant</p>
-          <p className="truncate">{props.data.variant}</p>
-        </div>
-      </div>
-    </ParentComponent>
+    <ClientComponent
+      isServer={props.isServer}
+      variant={props.variant}
+      data={props.data}
+      className={props.className}
+      readOnly={props.readOnly}
+      deleteLabel={props.deleteLabel}
+      getDeleteErrorMessage={props.getDeleteErrorMessage}
+      selectionDisabled={props.selectionDisabled}
+      preview={props.preview}
+      adminForm={props.adminForm}
+      detailsForm={props.detailsForm}
+      relatedAdminForm={props.relatedAdminForm}
+      leftModelAdminForm={props.leftModelAdminForm}
+      rightModelAdminForm={props.rightModelAdminForm}
+      leftModelAdminFormLabel={props.leftModelAdminFormLabel}
+      rightModelAdminFormLabel={props.rightModelAdminFormLabel}
+      type={props.type}
+      module={props.module}
+      name={props.name}
+      language={props.language}
+    />
   );
 }

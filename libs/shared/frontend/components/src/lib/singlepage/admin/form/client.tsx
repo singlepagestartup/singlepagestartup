@@ -2,6 +2,8 @@
 
 import "client-only";
 
+import { readerViewProps } from "../../reader/view-props";
+
 import {
   factory,
   RecordCreationProvider,
@@ -36,7 +38,7 @@ export function Component<
 
     return (
       <RecordCreationProvider>
-        <Child {...props} isServer={false} data={data} />
+        <Child {...readerViewProps(props)} isServer={false} data={data} />
       </RecordCreationProvider>
     );
   }
@@ -48,7 +50,7 @@ export function Component<
       route={route}
       defaultPublicRead={props.defaultPublicRead}
     >
-      <Child {...props} isServer={false} data={undefined} />
+      <Child {...readerViewProps(props)} isServer={false} data={undefined} />
     </RecordCreationProvider>
   );
 }

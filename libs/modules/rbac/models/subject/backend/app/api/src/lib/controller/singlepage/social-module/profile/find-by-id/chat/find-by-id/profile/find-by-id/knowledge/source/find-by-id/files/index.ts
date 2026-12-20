@@ -7,7 +7,7 @@ import {
 } from "@sps/backend-utils";
 import type { Service as Subject } from "../../../../../../../../../../../../../service";
 import { Service as ProfileSources } from "../../../../../../../../../../../../../service/singlepage/social-module/profile/knowledge/sources";
-import { api as fileStorageFileApi } from "@sps/file-storage/models/file/sdk/server";
+import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/server";
 import {
   RBAC_SECRET_KEY,
   assertSupportedAiChatAttachments,
@@ -93,7 +93,7 @@ export class Handler {
         throw new Error("Validation error. Select files to attach.");
       try {
         for (const file of uploads) {
-          const saved = await fileStorageFileApi.create({
+          const saved = await fileStorageModuleFileApi.create({
             data: {
               adminTitle: file.name,
               alt: { [undeterminedLanguageCode]: file.name },
@@ -137,7 +137,7 @@ export class Handler {
       } catch (error) {
         for (const id of uploadedIds) {
           try {
-            await fileStorageFileApi.delete({
+            await fileStorageModuleFileApi.delete({
               id,
               options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY! } },
             });

@@ -2,6 +2,8 @@
 
 import "client-only";
 
+import { readerViewProps } from "../../reader/view-props";
+
 import { factory } from "@sps/shared-frontend-client-api";
 import { IComponentPropsExtended, IComponentProps } from "./interface";
 import { Component as Skeleton } from "./Skeleton";
@@ -36,5 +38,7 @@ export function Component<
     return typedProps.Skeleton ?? <Skeleton />;
   }
 
-  return <Child {...typedProps} isServer={false} data={data} />;
+  return (
+    <Child {...readerViewProps(typedProps)} isServer={false} data={data} />
+  );
 }

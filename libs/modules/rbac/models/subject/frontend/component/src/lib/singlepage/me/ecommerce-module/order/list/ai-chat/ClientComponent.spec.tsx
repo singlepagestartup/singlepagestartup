@@ -77,7 +77,7 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
 }));
 jest.mock("@sps/ui-adapter", () => ({ Icon: () => null }));
 
-import { Component } from "./ClientComponent";
+import Component from "./client";
 
 const props = {
   variant: "me-ecommerce-module-order-list-ai-chat" as const,

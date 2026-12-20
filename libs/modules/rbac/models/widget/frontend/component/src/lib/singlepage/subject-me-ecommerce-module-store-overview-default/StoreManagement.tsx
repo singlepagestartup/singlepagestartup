@@ -1,6 +1,6 @@
 "use client";
 
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { ArrowUpRight, Kanban, Package, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -54,17 +54,38 @@ interface IStoreCountsProps {
   language: string;
 }
 
-function StoreCounts({
+function StoreCountsReader({
   subjectId,
   storeId,
   storeSlug,
   language,
 }: IStoreCountsProps) {
-  const ru = language === "ru";
-  const overview = api.crmWorkspace.useOverview({
+  const overview = subjectApi.crmWorkspace.useOverview({
     id: subjectId,
     params: { storeId },
   });
+  return (
+    <StoreCountsView
+      storeSlug={storeSlug}
+      language={language}
+      overview={overview}
+    />
+  );
+}
+
+interface IStoreCountsViewProps extends Pick<
+  IStoreCountsProps,
+  "storeSlug" | "language"
+> {
+  overview: ReturnType<typeof subjectApi.crmWorkspace.useOverview>;
+}
+
+function StoreCountsView({
+  storeSlug,
+  language,
+  overview,
+}: IStoreCountsViewProps) {
+  const ru = language === "ru";
   if (overview.isError) {
     const denied = hasStatus(overview.error, 401, 403);
     return (
@@ -182,7 +203,7 @@ export function StoreManagement({
     >
       {({ access }) =>
         access && (
-          <StoreCounts
+          <StoreCountsReader
             subjectId={access.subjectId}
             storeId={ecommerceModuleStore.id}
             storeSlug={storeSlug}

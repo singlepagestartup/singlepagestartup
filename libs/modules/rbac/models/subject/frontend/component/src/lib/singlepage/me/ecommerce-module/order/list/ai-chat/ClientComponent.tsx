@@ -6,24 +6,12 @@ import { Icon } from "@sps/ui-adapter";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Component as Row } from "./Row";
 import type {
-  IComponentPropsExtended,
+  IClientComponentProps,
   IOrderRowProps,
   IRepeatConfirmation,
 } from "./interface";
 
-export function Component(props: IComponentPropsExtended) {
-  return (
-    <History
-      key={props.data.id}
-      data={props.data}
-      variant={props.variant}
-      isServer={false}
-      language={props.language}
-    />
-  );
-}
-
-function History(props: IComponentPropsExtended) {
+export function Component(props: IClientComponentProps) {
   const language = props.language || internationalization.defaultLanguage.code;
   const ru = language === "ru";
   const [confirmation, setConfirmation] = useState<IRepeatConfirmation | null>(
@@ -42,15 +30,7 @@ function History(props: IComponentPropsExtended) {
     };
   }, []);
   const repeat = subjectApi.ecommerceModuleOrderRepeat({});
-  const orders = subjectApi.ecommerceModuleOrderList({
-    id: props.data.id,
-    params: {
-      includePurchaseDetails: true,
-      filters: {
-        and: [{ column: "type", method: "eq", value: "history" }],
-      },
-    },
-  });
+  const orders = props.orders;
   const onRepeat = useCallback((order: IOrderRowProps["order"]) => {
     if (
       inFlight.current ||

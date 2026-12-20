@@ -8,24 +8,23 @@ import {
   readOrderPaymentNotice,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { createService as createRequests } from "@sps/crm/relations/requests-to-tasks-to-stages/backend/app/api/src/lib/bootstrap";
-import type {
-  ITaskEventDetail,
-  ITaskEventReferenceInput,
-  ITaskEventReferenceDetail,
-  ITaskEventReferenceStore,
-} from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
 
 import { injectFromBase, injectable } from "inversify";
-import type { FindServiceProps } from "@sps/shared-backend-api";
+import type { FindServiceProps, IAppAssembly } from "@sps/shared-backend-api";
 import { Table } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
 import {
   type IPageInput,
   type TEvidenceKind,
 } from "@sps/crm/models/funnel/sdk/model";
-import { taskEvidenceSchema } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
+import {
+  taskEvidenceSchema,
+  type ITaskEventDetail,
+  type ITaskEventReferenceInput,
+  type ITaskEventReferenceDetail,
+  type ITaskEventReferenceStore,
+} from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
 import { Service as StageState } from "@sps/crm/relations/tasks-to-stages/backend/app/api/src/lib/service/singlepage";
 import { createService as createStageState } from "@sps/crm/relations/tasks-to-stages/backend/app/api/src/lib/bootstrap";
-import type { IAppAssembly } from "@sps/shared-backend-api";
 
 export function createTaskEvents(assembly: IAppAssembly) {
   const state = createStageState(assembly);

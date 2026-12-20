@@ -43,6 +43,8 @@ export function PreviewLink({
 
 interface ISiteShellProps {
   children: ReactNode;
+  mainId?: string;
+  skipLink?: ReactNode;
   content?: ICodeFrameworkWebsiteContent;
   resolveLink?: IFrameworkPageViewProps["resolveLink"];
   active?: "framework" | "services" | "modules" | "blog" | "tokens";
@@ -52,6 +54,8 @@ interface ISiteShellProps {
 
 export function SiteShell({
   children,
+  mainId,
+  skipLink,
   resolveLink,
   active,
   acquisition = false,
@@ -196,7 +200,14 @@ export function SiteShell({
           ) : null}
         </div>
       </header>
-      {children}
+      {skipLink}
+      <main
+        id={mainId}
+        tabIndex={skipLink ? -1 : undefined}
+        className={skipLink ? "outline-none" : undefined}
+      >
+        {children}
+      </main>
       <footer className="border-t border-[hsl(var(--border))] bg-[hsl(var(--card))]">
         <div className="mx-auto grid max-w-7xl gap-8 px-5 py-10 @xl:grid-cols-2 @3xl:grid-cols-[1.5fr_1fr_1fr_1fr] @3xl:px-8">
           <div>

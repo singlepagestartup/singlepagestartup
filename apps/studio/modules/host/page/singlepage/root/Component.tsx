@@ -29,7 +29,7 @@ export function HomeDefault({ variant = "root" }: IComponentProps = {}) {
   return (
     <div data-module="host" data-model="page" data-variant={variant}>
       <Layout variant="website" footer="default">
-        <main className="min-w-0" data-ds-page="host.page.root">
+        <div className="min-w-0" data-ds-page="host.page.root">
           <SectionStack>
             <WebsiteBuilderModuleWidget variant="content-hero" />
             <WebsiteBuilderModuleWidget variant="content-feature-find-default" />
@@ -50,7 +50,7 @@ export function HomeDefault({ variant = "root" }: IComponentProps = {}) {
               }
             />
           </SectionStack>
-        </main>
+        </div>
       </Layout>
     </div>
   );

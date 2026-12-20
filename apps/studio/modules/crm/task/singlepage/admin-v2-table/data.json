@@ -1,0 +1,181 @@
+{
+  "schema": {
+    "module": "crm",
+    "entity": "task",
+    "entityType": "model",
+    "fields": [
+      {
+        "key": "id",
+        "label": "Id",
+        "kind": "uuid",
+        "nullable": false
+      },
+      {
+        "key": "createdAt",
+        "label": "Created At",
+        "kind": "timestamp",
+        "nullable": false
+      },
+      {
+        "key": "updatedAt",
+        "label": "Updated At",
+        "kind": "timestamp",
+        "nullable": false
+      },
+      {
+        "key": "stageId",
+        "label": "Stage Id",
+        "kind": "text",
+        "nullable": false
+      },
+      {
+        "key": "status",
+        "label": "Status",
+        "kind": "text",
+        "nullable": false
+      },
+      {
+        "key": "expectedEvent",
+        "label": "Expected Event",
+        "kind": "text",
+        "nullable": true
+      },
+      {
+        "key": "outcome",
+        "label": "Outcome",
+        "kind": "text",
+        "nullable": true
+      },
+      {
+        "key": "revision",
+        "label": "Revision",
+        "kind": "integer",
+        "nullable": false,
+        "default": 1
+      },
+      {
+        "key": "assigneeKind",
+        "label": "Assignee Kind",
+        "kind": "text",
+        "nullable": true
+      },
+      {
+        "key": "assignmentRevision",
+        "label": "Assignment Revision",
+        "kind": "integer",
+        "nullable": false,
+        "default": 0
+      },
+      {
+        "key": "assignmentExpiresAt",
+        "label": "Assignment Expires At",
+        "kind": "timestamp",
+        "nullable": true
+      },
+      {
+        "key": "waitingRevision",
+        "label": "Waiting Revision",
+        "kind": "integer",
+        "nullable": true
+      },
+      {
+        "key": "waitingSince",
+        "label": "Waiting Since",
+        "kind": "timestamp",
+        "nullable": true
+      },
+      {
+        "key": "deadlineAt",
+        "label": "Deadline At",
+        "kind": "timestamp",
+        "nullable": true
+      },
+      {
+        "key": "nextActionAt",
+        "label": "Next Action At",
+        "kind": "timestamp",
+        "nullable": true
+      },
+      {
+        "key": "timer",
+        "label": "Timer",
+        "kind": "jsonb",
+        "nullable": true
+      },
+      {
+        "key": "openingKey",
+        "label": "Opening Key",
+        "kind": "text",
+        "nullable": false
+      },
+      {
+        "key": "openingDigest",
+        "label": "Opening Digest",
+        "kind": "text",
+        "nullable": false
+      }
+    ]
+  },
+  "records": [
+    {
+      "id": "f9e97a29-1466-41c3-ab32-05db263cddc6",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "stageId": "Stage Id example 1",
+      "status": "Status example 1",
+      "expectedEvent": null,
+      "outcome": null,
+      "revision": 1,
+      "assigneeKind": null,
+      "assignmentRevision": 0,
+      "assignmentExpiresAt": null,
+      "waitingRevision": null,
+      "waitingSince": null,
+      "deadlineAt": null,
+      "nextActionAt": null,
+      "timer": {},
+      "openingKey": "Opening Key example 1",
+      "openingDigest": "Opening Digest example 1"
+    },
+    {
+      "id": "b4fa8856-fefc-4245-a651-14d3dcb0778d",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "stageId": "Stage Id example 2",
+      "status": "Status example 2",
+      "expectedEvent": null,
+      "outcome": null,
+      "revision": 1,
+      "assigneeKind": null,
+      "assignmentRevision": 0,
+      "assignmentExpiresAt": null,
+      "waitingRevision": null,
+      "waitingSince": null,
+      "deadlineAt": null,
+      "nextActionAt": null,
+      "timer": {},
+      "openingKey": "Opening Key example 2",
+      "openingDigest": "Opening Digest example 2"
+    },
+    {
+      "id": "ed6c19ea-8f15-4325-a19e-26f9fb0ef858",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "stageId": "Stage Id example 3",
+      "status": "Status example 3",
+      "expectedEvent": null,
+      "outcome": null,
+      "revision": 1,
+      "assigneeKind": null,
+      "assignmentRevision": 0,
+      "assignmentExpiresAt": null,
+      "waitingRevision": null,
+      "waitingSince": null,
+      "deadlineAt": null,
+      "nextActionAt": null,
+      "timer": {},
+      "openingKey": "Opening Key example 3",
+      "openingDigest": "Opening Digest example 3"
+    }
+  ]
+}

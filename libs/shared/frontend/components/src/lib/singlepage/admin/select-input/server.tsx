@@ -3,7 +3,6 @@ import "server-only";
 
 import { IComponentProps, IComponentPropsExtended } from "./interface";
 import { factory } from "@sps/shared-frontend-server-api";
-import { Component as ChildComponent } from "./Component";
 
 export async function Component<
   M extends { id?: string },
@@ -16,6 +15,6 @@ export async function Component<
     >;
   },
   CP extends IComponentProps<M, V>,
->(props: CP & A) {
-  return <ChildComponent {...(props as any)} />;
+>(_props: CP & A) {
+  return null;
 }

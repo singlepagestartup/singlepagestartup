@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IAccountOffer,
   IAccountPayment,
@@ -186,7 +186,7 @@ function WalletTransfer({
     try {
       if (canConfirm && quote) {
         setSent(true);
-        const result = await api.walletCommand({
+        const result = await subjectApi.walletCommand({
           id: subjectId,
           data: {
             operation: "confirm",
@@ -197,7 +197,7 @@ function WalletTransfer({
         });
         onConfirmed(quote, result);
       } else {
-        const result = await api.walletCommand({
+        const result = await subjectApi.walletCommand({
           id: subjectId,
           data: {
             operation: "quote",

@@ -23,7 +23,7 @@ import {
 } from "@sps/social/relations/profiles-to-blog-module-articles/backend/repository/database";
 import { Middleware as IsAuthorizedMiddleware } from "../../../../libs/middlewares/src/lib/is-authorized";
 import { ExceptionFilter } from "@sps/shared-backend-api";
-import type { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import type { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import type { IModel as IProfileToArticle } from "@sps/social/relations/profiles-to-blog-module-articles/sdk/model";
 import { Repository } from "@sps/social/relations/profiles-to-blog-module-articles/backend/app/api/src/lib/repository";
 import { bootstrap } from "@sps/social/relations/profiles-to-blog-module-articles/backend/app/api/src/lib/bootstrap";
@@ -32,7 +32,9 @@ const authorize = jest.fn();
 jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
   api: {
     authenticationIsAuthorized: (
-      props: Parameters<typeof subjectApi.authenticationIsAuthorized>[0],
+      props: Parameters<
+        typeof rbacModuleSubjectApi.authenticationIsAuthorized
+      >[0],
     ) => authorize(props),
   },
 }));

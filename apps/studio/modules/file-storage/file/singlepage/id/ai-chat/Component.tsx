@@ -1,4 +1,3 @@
-"use client";
 import type { IComponentProps, IFilePreviewProps } from "./interface";
 export type { IFilePreviewProps } from "./interface";
 

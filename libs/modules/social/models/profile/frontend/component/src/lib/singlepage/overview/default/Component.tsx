@@ -56,10 +56,10 @@ export function Component(props: IComponentPropsExtended) {
           }}
         >
           {({ data }) => {
-            return data?.map((profileToWebsiteBuilderModuleWidget, index) => {
+            return data?.map((profileToWebsiteBuilderModuleWidget) => {
               return (
                 <ProfilesToWebsiteBuilderModuleWidgets
-                  key={index}
+                  key={profileToWebsiteBuilderModuleWidget.id}
                   isServer={props.isServer}
                   variant={profileToWebsiteBuilderModuleWidget.variant as any}
                   data={profileToWebsiteBuilderModuleWidget}

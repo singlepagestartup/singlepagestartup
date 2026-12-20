@@ -4,7 +4,7 @@ import { Component as EcommerceModuleOrder } from "@sps/ecommerce/models/order/f
 import { OrderColumns } from "@sps/ecommerce/models/order/frontend/component/src/lib/singlepage/store-list-row/Columns";
 import { Component as StoreManagementTable } from "@sps/shared-frontend-components/singlepage/store-management-table";
 import type { IStoreTableParams } from "@sps/shared-frontend-components/singlepage/store-management-table/interface";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { IStoreOrderRow } from "@sps/ecommerce/models/order/sdk/model";
 import { storeOrderHref } from "../paths";
 import { hasStatus } from "../../../../../subject-me-crm-module-store-workspace/view-model";
@@ -28,7 +28,7 @@ export function OrderList({
 }) {
   const ru = language === "ru";
   function useOrdersPage({ offset, limit, search }: IStoreTableParams) {
-    const result = api.crmWorkspace.useOrders({
+    const result = subjectApi.crmWorkspace.useOrders({
       id: subjectId,
       params: {
         storeId,

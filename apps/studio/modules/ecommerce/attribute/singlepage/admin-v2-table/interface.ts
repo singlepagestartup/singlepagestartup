@@ -7,7 +7,7 @@ export interface IRecord {
   updatedAt: string;
   variant: string;
   bankPrice: JsonValue | null;
-  number: number | null;
+  number: string | null;
   boolean: boolean | null;
   date: string | null;
   datetime: string | null;

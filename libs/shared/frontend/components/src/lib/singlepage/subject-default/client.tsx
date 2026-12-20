@@ -2,6 +2,7 @@
 
 import "client-only";
 
+import { readerViewProps } from "../reader/view-props";
 import { factory } from "@sps/shared-frontend-client-api";
 import { IComponentProps, IComponentPropsExtended } from "./interface";
 import { ReactNode, useEffect } from "react";
@@ -31,13 +32,7 @@ export function Component<
     },
   });
 
-  const passProps: any = { ...props, data };
-  delete passProps.Component;
-  delete passProps.Skeleton;
-  delete passProps.api;
-  delete passProps.Provider;
-  delete passProps.clientApi;
-  delete passProps.serverApi;
+  const viewProps = readerViewProps(props);
 
   const [jwtCookies, , , updateCookies] = useCookies(["rbac.subject.jwt"]);
 
@@ -72,7 +67,7 @@ export function Component<
   if (token.decodedToken?.subject?.id === props.data.id) {
     return (
       <Child
-        {...passProps}
+        {...viewProps}
         isServer={false}
         data={token.decodedToken.subject}
       />
@@ -80,7 +75,7 @@ export function Component<
   }
 
   if (data) {
-    return <Child {...passProps} isServer={false} data={data} />;
+    return <Child {...viewProps} isServer={false} data={data} />;
   }
 
   return <></>;

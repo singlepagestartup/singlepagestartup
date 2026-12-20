@@ -18,7 +18,7 @@ export function SocialProfileFindByIdOverviewAuthor({
   return (
     <div data-module="host" data-model="page" data-variant={variant}>
       <Layout variant="website" activeHref="/blog" footer="compact">
-        <main
+        <div
           className="mx-auto grid w-full min-w-0 max-w-7xl gap-8 px-4 py-8 sm:px-6 lg:px-8"
           data-ds-page="host.page.social-module-profile-slug-author"
         >
@@ -56,7 +56,7 @@ export function SocialProfileFindByIdOverviewAuthor({
               target="_top"
             />
           </div>
-        </main>
+        </div>
       </Layout>
     </div>
   );

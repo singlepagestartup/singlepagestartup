@@ -38,7 +38,7 @@ function fixture(t, files) {
   return root;
 }
 
-test("accepts canonical model and relation names inside their owning module", (t) => {
+test("accepts canonical names for another entity and local SDK bindings for the exact owner", (t) => {
   const files = {
     "libs/modules/ecommerce/models/product/frontend/view.tsx": `
       import { api as attributeKeyApi } from '@sps/${attributeKey}/sdk/server';
@@ -50,19 +50,30 @@ test("accepts canonical model and relation names inside their owning module", (t
     [`libs/modules/${productAttributes}/frontend/view.tsx`]: `
       import { api as productsToAttributesApi } from '@sps/${productAttributes}/sdk/server';
     `,
+    [`libs/modules/${productAttributes}/frontend/default/index.tsx`]: `
+      import { api as clientApi } from '@sps/${productAttributes}/sdk/client';
+      import { api as serverApi } from '@sps/${productAttributes}/sdk/server';
+    `,
+    [`libs/modules/${productAttributes}/backend/service.ts`]: `
+      import { api } from '@sps/${productAttributes}/sdk/server';
+    `,
+    [`libs/modules/${attributeKey}/frontend/default/index.tsx`]: `
+      import { api as clientApi } from '@sps/${attributeKey}/sdk/client';
+      import { api as serverApi } from '@sps/${attributeKey}/sdk/server';
+    `,
   };
   const result = checkSdkImports(fixture(t, files), Object.keys(files));
-  assert.deepEqual(result, { files: 3, violations: [] });
+  assert.deepEqual(result, { files: 6, violations: [] });
 });
 
-test("reports ambiguous same-module names at the import binding's line", (t) => {
+test("reports ambiguous cross-entity names at the import binding's line", (t) => {
   const file = `libs/modules/${productAttributes}/frontend/view.spec.tsx`;
   const files = {
     [file]: [
-      `import { api as keyApi } from '@sps/${attributeKey}/sdk/server';`,
       `import {`,
-      `  api as serverApi,`,
-      `} from '@sps/${productAttributes}/sdk/server';`,
+      `  api as keyApi,`,
+      `} from '@sps/${attributeKey}/sdk/server';`,
+      `import { api as serverApi } from '@sps/${productAttributes}/sdk/server';`,
     ].join("\n"),
     [`libs/modules/${productAttributes}/frontend/other.tsx`]: `
       import { api } from '@sps/${productAttributes}/sdk/client';
@@ -76,21 +87,45 @@ test("reports ambiguous same-module names at the import binding's line", (t) => 
   };
   const { violations } = checkSdkImports(fixture(t, files), Object.keys(files));
 
-  assert.deepEqual(violations[1], {
+  assert.deepEqual(violations[0], {
     file,
-    line: 3,
-    specifier: `@sps/${productAttributes}/sdk/server`,
-    actual: "serverApi",
-    expected: "productsToAttributesApi",
+    line: 2,
+    specifier: `@sps/${attributeKey}/sdk/server`,
+    actual: "keyApi",
+    expected: "attributeKeyApi",
   });
   assert.deepEqual(
     violations.map(({ actual, expected }) => [actual, expected]),
     [
       ["keyApi", "attributeKeyApi"],
-      ["serverApi", "productsToAttributesApi"],
-      ["api", "productsToAttributesApi"],
       ["productLinkApi", "productsToAttributesApi"],
-      ["serverApi", "attributeKeyApi"],
+    ],
+  );
+});
+
+test("matches the entity kind as well as its module and slug", (t) => {
+  const sameNamedRelation = `ecommerce/relations/attribute-key`;
+  const files = {
+    [`libs/modules/${sameNamedRelation}/sdk/client/index.ts`]:
+      "export const api = {};",
+    [`libs/modules/${attributeKey}/frontend/view.tsx`]: `
+      import { api as clientApi } from '@sps/${sameNamedRelation}/sdk/client';
+      import { api as serverApi } from '@sps/${attributeKey}/sdk/server';
+    `,
+    [`libs/modules/${sameNamedRelation}/backend/service.ts`]: `
+      import { api } from '@sps/${attributeKey}/sdk/server';
+    `,
+    "libs/modules/ecommerce/frontend/view.tsx": `
+      import { api as clientApi } from '@sps/${attributeKey}/sdk/client';
+    `,
+  };
+  const { violations } = checkSdkImports(fixture(t, files), Object.keys(files));
+  assert.deepEqual(
+    violations.map(({ actual, expected }) => [actual, expected]),
+    [
+      ["clientApi", "attributeKeyApi"],
+      ["api", "attributeKeyApi"],
+      ["clientApi", "attributeKeyApi"],
     ],
   );
 });
@@ -147,7 +182,6 @@ test("qualifies paired client and server imports of the same endpoint by runtime
       ["currencyApi", "billingModuleCurrencyClientApi"],
       ["currencyServerApi", "billingModuleCurrencyServerApi"],
       ["billingModuleCurrencyClientApi", "billingModuleCurrencyApi"],
-      ["api", "attributeKeyClientApi"],
     ],
   );
 });

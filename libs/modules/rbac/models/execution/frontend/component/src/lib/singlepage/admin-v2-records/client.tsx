@@ -265,7 +265,7 @@ function ExecutionDetail({
     },
   } satisfies Extract<
     Parameters<typeof ExecutionsToCrmModuleTasksToStages>[0],
-    { variant: "find" }
+    { variant: "admin-v2-table"; apiProps: unknown }
   >["apiProps"];
 
   return (
@@ -275,7 +275,7 @@ function ExecutionDetail({
       subjects={
         <SubjectsToExecutions
           language={language}
-          variant="find"
+          variant="admin-v2-table"
           isServer={false}
           show="subject"
           leftModelAdminFormLabel="Subject"
@@ -297,7 +297,7 @@ function ExecutionDetail({
       crmModuleTaskStages={
         <ExecutionsToCrmModuleTasksToStages
           language={language}
-          variant="find"
+          variant="admin-v2-table"
           isServer={false}
           apiProps={relationApiProps}
         />
@@ -306,7 +306,7 @@ function ExecutionDetail({
         <ExecutionsToBillingModuleTransactions
           language={language}
           billingModuleTransactionHref={billingModuleTransactionHref}
-          variant="find"
+          variant="admin-v2-table"
           isServer={false}
           apiProps={relationApiProps}
         />

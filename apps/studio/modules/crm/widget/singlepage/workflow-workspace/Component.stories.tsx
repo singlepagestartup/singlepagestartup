@@ -7,6 +7,13 @@ const meta = {
   title: "Modules/CRM/Widget/Singlepage/workflow-workspace",
   component: Widget,
   parameters: { layout: "fullscreen" },
+  decorators: [
+    (Story) => (
+      <main>
+        <Story />
+      </main>
+    ),
+  ],
   args: {
     variant: "workflow-workspace",
     fixture: demoWorkflows,

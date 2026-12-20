@@ -3,7 +3,10 @@
 import { useCallback, useId, useState } from "react";
 import { LockKeyhole } from "lucide-react";
 import { ArticleOverview } from "@sps/blog/models/article/frontend/component";
-import { api, privateMediaPath } from "@sps/rbac/models/subject/sdk/client";
+import {
+  api as subjectApi,
+  privateMediaPath,
+} from "@sps/rbac/models/subject/sdk/client";
 import type { IPublicationFile } from "@sps/rbac/models/subject/sdk/model";
 import { PublicationSection } from "@sps/website-builder/models/widget/frontend/component";
 import { publicationMaterialFileIds } from "@sps/website-builder/models/widget/sdk/model";
@@ -41,7 +44,11 @@ export function DraftFile({
   const stored = saved.find((entry) => entry.id === id);
   const download = useCallback(
     (signal?: AbortSignal, maxBytes?: number) =>
-      api.privateMediaDownload({ target: ["files", id], signal, maxBytes }),
+      subjectApi.privateMediaDownload({
+        target: ["files", id],
+        signal,
+        maxBytes,
+      }),
     [id],
   );
   const name = local?.name || stored?.name;

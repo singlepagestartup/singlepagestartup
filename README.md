@@ -335,6 +335,8 @@ keep `@injectFromBase()` when the subclass inherits its injected constructor.
   - `index.tsx` — template wiring and reader composition
   - `Component.tsx` — UI implementation
   - Optional `ClientComponent.tsx` for client-side logic
+- Local helpers and assets may implement variant-specific visual elements, interactions and presentation calculations. Compose existing models and relations through their public variants and owning SDKs. Data-only readers do not require a separate view.
+- A standard Host Layout owns the Page `main`; its global navigation and footer are outside it. Widgets use elements appropriate to their content. Administrators configuring multiple Layouts own the resulting landmarks. Standalone error and Admin V2 documents own their main.
 - Shared readers own ordinary data loading. When additional or specialized SDK requests cannot be expressed through that reader, the variant may add local `client.tsx` and `server.tsx` in the same folder. Keep the typed interface, view files and one owner for Provider/loading; implement the supported runtime paths.
 - Register the variant under its exact name in the owning layer's `variants.ts` and include its props in that layer's `interface.ts` union. The public entrypoint uses the effective registry with `startup` overrides applied after `singlepage`.
 - The complete implementation and review rules are in [the frontend component contract](.agents/contracts/engineering/frontend-components.md).

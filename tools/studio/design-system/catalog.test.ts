@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -35,10 +36,38 @@ afterEach(() => {
 
 test("every native model has a public entry, both layers and local stories; Telegram is excluded", async () => {
   const inventory = await collectModuleInventory();
+  const nativeModules = path.join(root, "libs/modules");
+  const nativeEntries = readdirSync(nativeModules, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && entry.name !== "telegram")
+    .flatMap(({ name: module }) => {
+      const models = path.join(nativeModules, module, "models");
+      if (!existsSync(models)) return [];
+      return readdirSync(models, { withFileTypes: true })
+        .filter(
+          (entity) =>
+            entity.isDirectory() &&
+            existsSync(
+              path.join(
+                models,
+                entity.name,
+                "frontend/component/src/lib/variants.ts",
+              ),
+            ),
+        )
+        .map((entity) => `${module}/${entity.name}`);
+    })
+    .sort();
   expect(inventory.modules.some((module) => module.name === "telegram")).toBe(
     false,
   );
-  expect(inventory.totals.entities).toBe(61);
+  expect(inventory.totals.entities).toBe(nativeEntries.length);
+  expect(
+    inventory.modules
+      .flatMap(({ entities }) =>
+        entities.map((entity) => `${entity.module}/${entity.entity}`),
+      )
+      .sort(),
+  ).toEqual(nativeEntries);
   for (const module of inventory.modules)
     for (const entity of module.entities) {
       expect(entity.entityType).toBe("model");
@@ -119,7 +148,7 @@ test("schema reading includes inherited fields, defaults, nullability and vector
   temporary.push(directory);
   writeFileSync(
     path.join(directory, "singlepage.ts"),
-    'import * as pgCore from "drizzle-orm/pg-core"; export const fields = { id: pgCore.uuid("id").primaryKey(), title: pgCore.text("title"), orderIndex: pgCore.integer("order_index").notNull().default(0) };',
+    'import * as pg from "drizzle-orm/pg-core"; export const fields = { id: pg.uuid("id").primaryKey(), title: pg.text("title"), orderIndex: pg.integer("order_index").notNull().default(0), amount: pg.numeric("amount").notNull(), advance: pg.numeric("advance").notNull().default("0"), count: pg.numeric("count", {mode: "number"}).notNull() };',
   );
   writeFileSync(
     path.join(directory, "startup.ts"),
@@ -130,16 +159,25 @@ test("schema reading includes inherited fields, defaults, nullability and vector
     "id",
     "title",
     "orderIndex",
+    "amount",
+    "advance",
+    "count",
     "embedding",
   ]);
   expect(fields.find((field) => field.key === "title")).toMatchObject({
     nullable: false,
     default: "owned",
   });
+  expect(fields.find((field) => field.key === "amount")).toMatchObject({
+    numericMode: "string",
+  });
   expect(fixtureRecord("example", "model", fields, 1)).toEqual({
     id: fixtureId("example", "model"),
     title: "model example 1",
     orderIndex: 0,
+    amount: "1",
+    advance: "0",
+    count: 1,
     embedding: [0, 0, 0],
   });
 });

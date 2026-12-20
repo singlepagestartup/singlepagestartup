@@ -1,5 +1,5 @@
 import type { IPageContentBlock } from "@sps/host/models/page/sdk/model";
-import { api as pageApi } from "@sps/host/models/page/sdk/server";
+import { api as hostModulePageApi } from "@sps/host/models/page/sdk/server";
 import { isPublicMarkdownImageSource } from "@sps/shared-frontend-api";
 import {
   AGENT_SEARCH_DOCUMENTATION,
@@ -93,7 +93,7 @@ export async function markdownPage(
     new Response(method === "HEAD" ? null : body, { status, headers });
 
   try {
-    const content = await pageApi.content({ url: pathname });
+    const content = await hostModulePageApi.content({ url: pathname });
     if (content?.language === language) {
       const origin = NEXT_PUBLIC_HOST_SERVICE_URL;
       const canonical = getSeoCanonicalUrl({

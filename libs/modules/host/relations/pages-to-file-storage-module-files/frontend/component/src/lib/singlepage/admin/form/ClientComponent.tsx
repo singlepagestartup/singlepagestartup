@@ -89,7 +89,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Page
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="pageId"
           form={form}
@@ -97,7 +97,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <FileStorageModuleFile
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="fileStorageModuleFileId"
           form={form}

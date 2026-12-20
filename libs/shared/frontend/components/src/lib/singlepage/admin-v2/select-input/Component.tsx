@@ -1,37 +1,59 @@
-import { ReactNode } from "react";
-import { IComponentPropsExtended, IComponentProps } from "./interface";
-import { factory } from "@sps/shared-frontend-client-api";
+import type { ISelectReaderProps, ISelectRenderProps } from "./interface";
 import { Component as ClientComponent } from "./ClientComponent";
-
-type TSelectRenderProps<M extends { id?: string }, V> = IComponentPropsExtended<
-  M,
-  V,
-  IComponentProps<M, V>
-> & {
-  label?: string;
-  module: string;
-  name: string;
-  type?: "model" | "relation";
-  renderFunction?: (entity: M) => any;
-};
-
-type TSelectContainerProps<M extends { id?: string }, V> = IComponentProps<
-  M,
-  V
-> & {
-  api: ReturnType<typeof factory<M>>;
-  Skeleton?: ReactNode;
-  Component: React.ComponentType<
-    IComponentPropsExtended<M, V, IComponentProps<M, V>>
-  >;
-};
+import { Component as ClientReader } from "./client";
 
 export function Component<M extends { id?: string }, V>(
-  props: TSelectContainerProps<M, V> | TSelectRenderProps<M, V>,
+  props: ISelectReaderProps<M, V> | ISelectRenderProps<M, V>,
 ) {
   if (props.isServer) {
     return null;
   }
 
-  return <ClientComponent {...props} />;
+  if ("api" in props && "Component" in props) {
+    return (
+      <ClientReader
+        language={props.language}
+        isServer={false}
+        variant={props.variant}
+        api={props.api}
+        Component={props.Component}
+        Skeleton={props.Skeleton}
+        apiProps={props.apiProps}
+        className={props.className}
+        formFieldName={props.formFieldName}
+        form={props.form}
+        renderField={props.renderField}
+        limit={props.limit}
+        searchField={props.searchField}
+        searchById={props.searchById}
+        searchDebounceMs={props.searchDebounceMs}
+        module={props.module}
+        name={props.name}
+        type={props.type}
+        label={props.label}
+        renderFunction={props.renderFunction}
+      />
+    );
+  }
+
+  return (
+    <ClientComponent
+      language={props.language}
+      isServer={false}
+      variant={props.variant}
+      className={props.className}
+      formFieldName={props.formFieldName}
+      form={props.form}
+      renderField={props.renderField}
+      data={props.data}
+      searchValue={props.searchValue}
+      onSearchValueChange={props.onSearchValueChange}
+      isSearching={props.isSearching}
+      module={props.module}
+      name={props.name}
+      type={props.type}
+      label={props.label}
+      renderFunction={props.renderFunction}
+    />
+  );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { settingsFormStyles } from "@sps/shared-ui-shadcn";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 
@@ -22,7 +22,7 @@ export function EmployeeForm({
 }: IEmployeeFormProps) {
   const ru = language === "ru";
   const router = useRouter();
-  const create = api.crmWorkspace.useCommand(subjectId);
+  const create = subjectApi.crmWorkspace.useCommand(subjectId);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const operation = useRef<{ name: string; key: string } | null>(null);

@@ -12,7 +12,7 @@ export function Component(props: IComponentPropsExtended) {
   const description = data.description?.[language] || data.description?.en;
 
   return (
-    <main
+    <section
       data-module="website-builder"
       data-model="widget"
       data-variant={props.variant}
@@ -114,6 +114,6 @@ export function Component(props: IComponentPropsExtended) {
           </section>
         </aside>
       </div>
-    </main>
+    </section>
   );
 }

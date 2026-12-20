@@ -30,11 +30,11 @@ export function Component(props: IComponentPropsExtended) {
         }}
       >
         {({ data }) => {
-          return data?.map((entity, index) => {
+          return data?.map((entity) => {
             return (
               <WidgetsToFiles
                 language={props.language}
-                key={index}
+                key={entity.id}
                 isServer={props.isServer}
                 data={entity}
                 variant={entity.variant as any}

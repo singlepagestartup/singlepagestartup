@@ -11,8 +11,8 @@ import {
   RBAC_OAUTH_STATE_LIFETIME_IN_SECONDS,
   RBAC_SECRET_KEY,
 } from "@sps/shared-utils";
-import { api as rbacActionApi } from "@sps/rbac/models/action/sdk/server";
-import { api as rbacSubjectsToActionsApi } from "@sps/rbac/relations/subjects-to-actions/sdk/server";
+import { api as actionApi } from "@sps/rbac/models/action/sdk/server";
+import { api as subjectsToActionsApi } from "@sps/rbac/relations/subjects-to-actions/sdk/server";
 import { verifyJwt } from "@sps/backend-utils";
 import { isRbacSubjectTokenRevoked } from "@sps/rbac/models/subject/sdk/model";
 import { getHostRedirectOrigins, resolveRedirectTarget } from "./utils";
@@ -105,7 +105,7 @@ export class Service {
       }
     }
 
-    const oauthStateAction = await rbacActionApi.create({
+    const oauthStateAction = await actionApi.create({
       data: {
         expiresAt: new Date(
           Date.now() + RBAC_OAUTH_STATE_LIFETIME_IN_SECONDS * 1000,
@@ -132,7 +132,7 @@ export class Service {
     });
 
     if (sourceSubjectId) {
-      await rbacSubjectsToActionsApi.create({
+      await subjectsToActionsApi.create({
         data: {
           subjectId: sourceSubjectId,
           actionId: oauthStateAction.id,

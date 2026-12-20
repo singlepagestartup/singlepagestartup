@@ -1,9 +1,9 @@
 "use client";
-import { api as socialProfileApi } from "@sps/social/models/profile/sdk/client";
+import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/client";
 import { Component as ChildComponent } from "./Component";
 import type { IComponentProps } from "./interface";
 export default function Client(props: IComponentProps) {
-  const authors = socialProfileApi.authorFind({
+  const authors = socialModuleProfileApi.authorFind({
     params: { ecommerceModuleProductId: props.ecommerceModuleProductId },
     reactQueryOptions: { enabled: !!props.ecommerceModuleProductId },
   });

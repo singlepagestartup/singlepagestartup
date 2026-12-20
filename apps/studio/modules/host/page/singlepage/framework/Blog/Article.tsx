@@ -42,7 +42,7 @@ export default function BlogArticle({
 
   return (
     <SiteShell resolveLink={resolveLink} active="blog">
-      <main className="mx-auto grid w-full max-w-7xl gap-10 px-4 py-8 @3xl:gap-14 @3xl:px-8 @3xl:py-12">
+      <div className="mx-auto grid w-full max-w-7xl gap-10 px-4 py-8 @3xl:gap-14 @3xl:px-8 @3xl:py-12">
         <header className="max-w-4xl">
           <nav
             aria-label="Навигационная цепочка"
@@ -191,7 +191,7 @@ export default function BlogArticle({
         )}
         {article && discussion}
         <BlogPreparation resolveLink={resolveLink} />
-      </main>
+      </div>
     </SiteShell>
   );
 }

@@ -222,7 +222,24 @@ describe.each([
         url: "/admin/host/page",
         language: "ru",
         className: undefined,
+        billingHref: "/ru/admin/billing",
+        executionListHref: "/ru/admin/rbac/execution",
+        executionHref: expect.any(Function),
+        transactionHref: expect.any(Function),
+        walletHref: expect.any(Function),
+        storeWalletAssignmentsHref: expect.any(Function),
       });
+      const content = mockAdminContent.mock.calls.at(-1)![0];
+      expect(content.walletHref("a/b")).toBe("/ru/admin/billing/wallet/a%2Fb");
+      expect(content.transactionHref("a/b")).toBe(
+        "/ru/admin/billing/transaction/a%2Fb",
+      );
+      expect(content.executionHref("a/b")).toBe(
+        "/ru/admin/rbac/execution/a%2Fb",
+      );
+      expect(content.storeWalletAssignmentsHref("some/store")).toBe(
+        "/ru/ecommerce/stores/some%2Fstore/settings",
+      );
     }
 
     mockRoleReader.mockClear();

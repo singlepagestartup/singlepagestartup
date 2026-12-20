@@ -1,22 +1,157 @@
 "use client";
+
 import "client-only";
 
-import { factory } from "@sps/shared-frontend-client-api";
-import { IComponentProps, IComponentPropsExtended } from "./interface";
-import { ReactNode } from "react";
-import { Component as ChildComponent } from "./Component";
+import { useEffect, useMemo, useState } from "react";
+import { useWatch } from "react-hook-form";
+import type { ISelectReaderProps } from "./interface";
+import { Component as Skeleton } from "./Skeleton";
+import { readerViewProps } from "../../reader/view-props";
 
-export function Component<
-  M extends { id?: string },
-  V,
-  A extends {
-    api: ReturnType<typeof factory<M>>;
-    Skeleton?: ReactNode;
-    Component: React.ComponentType<
-      IComponentPropsExtended<M, V, IComponentProps<M, V>>
-    >;
-  },
-  CP extends IComponentProps<M, V>,
->(props: CP & A) {
-  return <ChildComponent {...props} />;
+export function Component<M extends { id?: string }, V>(
+  props: ISelectReaderProps<M, V>,
+) {
+  const { Component: Child, api } = props;
+  const childProps = readerViewProps(props);
+  const [searchValue, setSearchValue] = useState("");
+  const [debouncedSearchValue, setDebouncedSearchValue] = useState("");
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const selectedValue = useWatch({
+    control: props.form.control,
+    name: props.formFieldName,
+  });
+
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      setDebouncedSearchValue(searchValue);
+    }, props.searchDebounceMs ?? 300);
+
+    return () => clearTimeout(timeout);
+  }, [searchValue, props.searchDebounceMs]);
+
+  const baseParams = props.apiProps?.params ?? {};
+  const normalizedSearch = debouncedSearchValue.trim();
+  const searchField =
+    props.searchField ||
+    (typeof props.renderField === "string" ? props.renderField : "id");
+  const parsedLimit = Number(baseParams?.limit);
+  const limit = Number.isFinite(parsedLimit)
+    ? parsedLimit
+    : (props.limit ?? 100);
+
+  const buildParams = (field?: string) => {
+    const filters =
+      baseParams?.filters &&
+      typeof baseParams.filters === "object" &&
+      Array.isArray((baseParams.filters as { and?: unknown[] }).and)
+        ? ([...(baseParams.filters as { and: unknown[] }).and] as Array<{
+            column: string;
+            method: string;
+            value: unknown;
+          }>)
+        : [];
+
+    if (normalizedSearch && field) {
+      filters.push({
+        column: field,
+        method: "ilike",
+        value: normalizedSearch,
+      });
+    }
+
+    return {
+      ...baseParams,
+      offset: 0,
+      limit,
+      ...(filters.length ? { filters: { and: filters } } : {}),
+    };
+  };
+
+  const searchByIdEnabled =
+    props.searchById !== false &&
+    Boolean(normalizedSearch) &&
+    searchField !== "id";
+  const shouldPreferIdSearch =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      normalizedSearch,
+    );
+
+  const { data, isLoading, isFetching } = api.find({
+    ...childProps.apiProps,
+    params: buildParams(shouldPreferIdSearch ? "id" : searchField),
+    reactQueryOptions: {
+      placeholderData: (previousData: M[] | undefined) => previousData,
+    },
+  });
+
+  const idSearchQuery = api.find({
+    ...childProps.apiProps,
+    params: buildParams("id"),
+    reactQueryOptions: {
+      enabled: searchByIdEnabled && !shouldPreferIdSearch,
+    },
+  });
+
+  const selectedId =
+    typeof selectedValue === "string" && selectedValue.length
+      ? selectedValue
+      : "";
+  const selectedEntityQuery = api.findById({
+    id: (selectedId || "__select-input-empty-id__") as any,
+    reactQueryOptions: {
+      enabled: Boolean(selectedId),
+    },
+  });
+
+  useEffect(() => {
+    if (!isLoading) {
+      setHasLoadedOnce(true);
+    }
+  }, [isLoading]);
+
+  const mergedData = useMemo(() => {
+    const entities = new Map<string, M>();
+
+    (data || []).forEach((entity) => {
+      if (entity?.id) {
+        entities.set(entity.id, entity);
+      }
+    });
+
+    if (searchByIdEnabled && !shouldPreferIdSearch) {
+      (idSearchQuery.data || []).forEach((entity) => {
+        if (entity?.id) {
+          entities.set(entity.id, entity);
+        }
+      });
+    }
+
+    const selectedEntity = selectedEntityQuery.data;
+    if (selectedEntity?.id) {
+      entities.set(selectedEntity.id, selectedEntity);
+    }
+
+    return Array.from(entities.values());
+  }, [
+    data,
+    idSearchQuery.data,
+    searchByIdEnabled,
+    shouldPreferIdSearch,
+    selectedEntityQuery.data,
+  ]);
+
+  if (!hasLoadedOnce && isLoading && !data) {
+    return props.Skeleton ?? <Skeleton />;
+  }
+
+  return (
+    <Child
+      {...childProps}
+      isServer={false}
+      data={mergedData}
+      searchValue={searchValue}
+      onSearchValueChange={setSearchValue}
+      isSearching={isFetching || idSearchQuery.isFetching}
+    />
+  );
 }

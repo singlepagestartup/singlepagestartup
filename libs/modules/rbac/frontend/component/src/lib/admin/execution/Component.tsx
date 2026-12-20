@@ -1,18 +1,13 @@
-"use client";
-
-import { Component as Execution } from "@sps/rbac/models/execution/frontend/component";
 import type { IComponentProps } from "../interface";
+import { Component as ClientComponent } from "./ClientComponent";
 
-export function Component({
-  language,
-  executionHref,
-}: Pick<IComponentProps, "language" | "executionHref">) {
+export function Component(
+  props: Pick<IComponentProps, "language" | "executionHref">,
+) {
   return (
-    <Execution
-      language={language}
-      isServer={false}
-      variant="admin-v2-records"
-      executionHref={executionHref}
+    <ClientComponent
+      language={props.language}
+      executionHref={props.executionHref}
     />
   );
 }

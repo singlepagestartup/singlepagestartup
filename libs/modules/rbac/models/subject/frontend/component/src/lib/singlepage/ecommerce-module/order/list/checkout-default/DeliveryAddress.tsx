@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Input } from "@sps/shared-ui-shadcn";
-import { api as offerApi } from "@sps/ecommerce/relations/stores-to-products/sdk/client";
+import { api as ecommerceModuleStoresToProductsApi } from "@sps/ecommerce/relations/stores-to-products/sdk/client";
 import type { IDeliveryAddressProps } from "./interface";
 
 export function DeliveryAddress(props: IDeliveryAddressProps) {
@@ -24,7 +24,7 @@ export function DeliveryAddress(props: IDeliveryAddressProps) {
   }, [text, editing]);
 
   const enabled = editing && query.length >= 3 && query === text;
-  const suggestions = offerApi.addressSuggestions({
+  const suggestions = ecommerceModuleStoresToProductsApi.addressSuggestions({
     data: { offerId: props.offerId, query, language: props.language },
     reactQueryOptions: { enabled },
   });

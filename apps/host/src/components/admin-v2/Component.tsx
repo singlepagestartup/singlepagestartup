@@ -59,19 +59,24 @@ import {
   AdminV2SidebarModuleItem as WebsiteBuilderAdminV2SidebarModuleItem,
 } from "@sps/website-builder/frontend/component";
 import { SettingsPageComponent } from "./settings-page";
-import { IComponentProps } from "./interface";
+import { IComponentPropsExtended } from "./interface";
 import { Button } from "@sps/shared-ui-shadcn";
 import { Component as PanelComponent } from "@sps/shared-frontend-components/singlepage/admin-v2/panel/Component";
 import { CircleHelp, UserRound } from "lucide-react";
 import Link from "next/link";
-import { useCallback } from "react";
-import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 
-export function Component(props: IComponentProps) {
+export function Component(props: IComponentPropsExtended) {
   const adminPath = getAdminRoutePath(props.url);
   const [, adminModule, adminModel, resourceId, extraSegment] =
     adminPath.split("/");
-  const billingHref = `/${props.language}${ADMIN_BASE_PATH}/billing`;
+  const {
+    billingHref,
+    executionListHref,
+    walletHref,
+    transactionHref,
+    executionHref,
+    storeWalletAssignmentsHref,
+  } = props;
   const billingModelHrefs: IBillingAdminModelHrefs = {
     "payment-intent": `${billingHref}/payment-intent`,
     invoice: `${billingHref}/invoice`,
@@ -84,24 +89,6 @@ export function Component(props: IComponentProps) {
     adminModel && Object.hasOwn(billingModelHrefs, adminModel)
       ? (adminModel as IBillingAdminModel)
       : undefined;
-  const walletHref = useCallback(
-    (id: string) => `${billingHref}/wallet/${encodeURIComponent(id)}`,
-    [billingHref],
-  );
-  const transactionHref = useCallback(
-    (id: string) => `${billingHref}/transaction/${encodeURIComponent(id)}`,
-    [billingHref],
-  );
-  const executionListHref = `/${props.language}${ADMIN_BASE_PATH}/rbac/execution`;
-  const executionHref = useCallback(
-    (id: string) => `${executionListHref}/${encodeURIComponent(id)}`,
-    [executionListHref],
-  );
-  const storeWalletAssignmentsHref = useCallback(
-    (slug: string) =>
-      `/${props.language}/ecommerce/stores/${encodeURIComponent(slug)}/settings`,
-    [props.language],
-  );
   const isBilling = adminModule === "billing";
   const isExecution = adminModule === "rbac" && adminModel === "execution";
 

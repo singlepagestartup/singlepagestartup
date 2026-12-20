@@ -220,7 +220,276 @@ describe("GIVEN: existing frontend component registries", () => {
       );
     },
   );
+
+  it.each([
+    { type: "model", entity: "category" },
+    { type: "relation", entity: "categories-to-products" },
+  ] as const)(
+    "GIVEN a generated $type row WHEN it is rendered THEN the reader and interactive view retain their own props",
+    async ({ type, entity }) => {
+      const tree = createTreeWithEmptyWorkspace();
+      if (type === "relation") seedRelationComponent(tree);
+      const entityDirectory = type === "model" ? "models" : "relations";
+      const componentRoot = `libs/modules/ecommerce/${entityDirectory}/${entity}/frontend/component`;
+      const source = `${componentRoot}/src/lib`;
+      const templates = path.join(
+        __dirname,
+        "../../coder/root/libs/modules/[module]",
+        entityDirectory,
+        type === "model" ? "[model]" : "[relation]",
+        "frontend/component/files",
+      );
+      generateFiles(tree, templates, componentRoot, { template: "" });
+
+      const options = {
+        action: "create",
+        entity,
+        type,
+        module: "ecommerce",
+      } as const;
+      for (const [level, name, template, variantPath] of [
+        ["singlepage", "admin-table-row", "admin-table-row", "admin/table-row"],
+        [
+          "singlepage",
+          "admin-v2-table-row",
+          "admin-v2-table-row",
+          "admin-v2/table-row",
+        ],
+        [
+          "startup",
+          "admin-v2-table-row",
+          "admin-v2-table-row",
+          "admin-v2/table-row",
+        ],
+        ["startup", "custom-row", "admin-table-row", "custom-row"],
+      ] as const) {
+        await frontendComponentVariantGenerator(tree, {
+          ...options,
+          level,
+          name,
+          template,
+          path: variantPath,
+        });
+      }
+
+      const mutate = jest.fn();
+      const mutateAsync = jest.fn().mockResolvedValue(undefined);
+      const clientApi = { delete: jest.fn(() => ({ mutate, mutateAsync })) };
+      const serverApi = {};
+      const Provider = jest.fn();
+      const Reader = jest.fn();
+      const ParentRow = jest.fn();
+      const AdminForm = jest.fn();
+      const hidden = jest.fn(() => null);
+      const sdk = `@sps/ecommerce/${entityDirectory}/${entity}/sdk`;
+      const load = generatedModuleLoader(tree, {
+        [`${sdk}/client`]: { api: clientApi, Provider },
+        [`${sdk}/server`]: { api: serverApi },
+        [`@sps/ecommerce/${entityDirectory}/${entity}/frontend/component`]: {
+          Component: AdminForm,
+        },
+        "@sps/shared-frontend-components/singlepage/hidden": {
+          Component: hidden,
+        },
+        "@sps/shared-frontend-components/singlepage/admin/table-row": {
+          Component: Reader,
+        },
+        "@sps/shared-frontend-components/singlepage/admin-v2/table-row": {
+          Component: Reader,
+        },
+        "@sps/shared-frontend-components/singlepage/admin/table-row/Component":
+          { Component: ParentRow },
+        "@sps/shared-frontend-components/singlepage/admin-v2/table-row/Component":
+          { Component: ParentRow },
+      });
+      const { Component: PublicComponent } = load(`${source}/index.tsx`);
+      const data = { id: "record", variant: "default" };
+      const adminForm = jest.fn();
+      const preview = jest.fn();
+      const readOnly = true;
+      const common = {
+        language: "ru",
+        isServer: false,
+        module: "ecommerce",
+        name: entity,
+        data,
+        adminForm,
+      };
+      const legacy = PublicComponent({ ...common, variant: "custom-row" });
+      expect(legacy.type).toBe(
+        load(`${source}/startup/custom-row/index.tsx`).Component,
+      );
+      expect(load(`${source}/startup/custom-row/interface.ts`).variant).toBe(
+        "custom-row",
+      );
+      const legacyReader = legacy.type(legacy.props);
+      expect(legacyReader.props).toMatchObject({
+        Provider,
+        clientApi,
+        serverApi,
+      });
+      const legacyView = legacyReader.props.Component({
+        ...legacyReader.props,
+        api: clientApi,
+      });
+      expect(legacyView.props).toMatchObject(common);
+      expect(legacyView.props).not.toHaveProperty("clientApi");
+      expect(legacyView.props).not.toHaveProperty("api");
+      const legacyRow = legacyView.type(legacyView.props);
+      expect(legacyRow.props.adminForm).toBe(adminForm);
+      legacyRow.props.onDelete();
+      expect(mutate).toHaveBeenCalledWith({ id: data.id });
+
+      const modern = PublicComponent({
+        ...common,
+        variant: "admin-v2-table-row",
+        readOnly,
+        preview,
+      });
+      expect(modern.type).toBe(
+        load(`${source}/startup/admin-v2/table-row/index.tsx`).Component,
+      );
+      const modernReader = modern.type(modern.props);
+      expect(modernReader.props).toMatchObject({
+        Provider,
+        clientApi,
+        serverApi,
+      });
+      const modernView = modernReader.props.Component({
+        ...modernReader.props,
+        api: clientApi,
+      });
+      expect(modernView.props).toMatchObject({ ...common, readOnly, preview });
+      expect(modernView.props).not.toHaveProperty("Provider");
+      expect(modernView.props).not.toHaveProperty("serverApi");
+      const modernRow = modernView.type(modernView.props);
+      expect(modernRow.props).toMatchObject({
+        type,
+        readOnly,
+        preview,
+        adminForm,
+      });
+      await modernRow.props.onDelete();
+      expect(mutateAsync).toHaveBeenCalledWith({ id: data.id });
+      const fallbackForm = modernView
+        .type({ ...modernView.props, adminForm: undefined })
+        .props.adminForm();
+      expect(fallbackForm).toMatchObject({
+        type: AdminForm,
+        props: {
+          variant: "admin-v2-form",
+          language: "ru",
+          data,
+          isServer: false,
+        },
+      });
+
+      expect(PublicComponent({ ...common, variant: "hidden" }).type).toBe(
+        hidden,
+      );
+      for (const variant of ["constructor", "toString", "not-registered"]) {
+        expect(
+          PublicComponent({ ...common, variant }).props.children,
+        ).toBeUndefined();
+        expect(PublicComponent({ ...common, variant }).type).toBe(
+          generatedFragment,
+        );
+      }
+    },
+  );
+
+  it.each(["models/[model]", "relations/[relation]"])(
+    "GIVEN a parent admin table template for %s THEN form callbacks are created in the client view",
+    (entityDirectory) => {
+      const tree = createTreeWithEmptyWorkspace();
+      const componentPath = "@sps/generated/frontend/component";
+      const target = "generated/admin";
+      generateFiles(
+        tree,
+        path.join(
+          __dirname,
+          "../../coder/root/libs/modules/[module]",
+          entityDirectory,
+          "frontend/component/templates/parent-admin-table",
+        ),
+        target,
+        { template: "", model_frontend_component_import_path: componentPath },
+      );
+      const Model = jest.fn();
+      const load = generatedModuleLoader(tree, {
+        [componentPath]: { Component: Model },
+      });
+      const parent = load(`${target}/Component.tsx`).Component({
+        language: "ru",
+      });
+      expect(parent.props).toEqual({ language: "ru" });
+      const table = parent.type(parent.props);
+      expect(table).toMatchObject({
+        type: Model,
+        props: { variant: "admin-table", isServer: false },
+      });
+      const data = { id: "row" };
+      expect(table.props.adminForm({ data, language: "en" })).toMatchObject({
+        type: Model,
+        props: { variant: "admin-form", data, language: "en", isServer: false },
+      });
+    },
+  );
 });
+
+const generatedFragment = Symbol("generated fragment");
+
+/** Execute generated modules against an isolated, deterministic JSX and SDK runtime. */
+function generatedModuleLoader(tree: Tree, mocks: Record<string, unknown>) {
+  const cache = new Map<string, Record<string, any>>();
+  const jsx = (type: unknown, props: Record<string, unknown>) => ({
+    type,
+    props,
+  });
+  const dependencies: Record<string, unknown> = {
+    "react/jsx-runtime": { Fragment: generatedFragment, jsx, jsxs: jsx },
+    react: {
+      memo: (component: unknown) => component,
+      useCallback: (callback: unknown) => callback,
+    },
+    ...mocks,
+  };
+
+  function load(file: string) {
+    const cached = cache.get(file);
+    if (cached) return cached;
+    const output = ts.transpileModule(readTreeFile(tree, file), {
+      compilerOptions: {
+        jsx: ts.JsxEmit.ReactJSX,
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+      fileName: file,
+    }).outputText;
+    const exports: Record<string, any> = {};
+    cache.set(file, exports);
+
+    function requireModule(specifier: string) {
+      if (Object.hasOwn(dependencies, specifier))
+        return dependencies[specifier];
+      const resolved = path.posix.join(path.posix.dirname(file), specifier);
+      const candidate = [
+        `${resolved}.tsx`,
+        `${resolved}.ts`,
+        `${resolved}/index.tsx`,
+        `${resolved}/index.ts`,
+      ].find((entry) => tree.exists(entry));
+      if (!candidate)
+        throw new Error(`Unknown generated dependency: ${file} → ${specifier}`);
+      return load(candidate);
+    }
+
+    new Function("require", "exports", output)(requireModule, exports);
+    return exports;
+  }
+
+  return load;
+}
 
 function expectGeneratedContract(tree: Tree, source: string, sdk: string) {
   const virtualRoot = path.resolve(tree.root, source);
@@ -285,6 +554,7 @@ function expectGeneratedContract(tree: Tree, source: string, sdk: string) {
     noEmit: true,
     skipLibCheck: true,
     types: [],
+    target: ts.ScriptTarget.ES2022,
     jsx: ts.JsxEmit.Preserve,
     paths: {
       "@sps/shared-frontend-components/singlepage/find-by-id/interface": [

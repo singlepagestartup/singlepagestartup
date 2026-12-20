@@ -16,7 +16,7 @@ export function Component({
   const account = slots?.walletAccounts;
   const ru = language === "ru";
   return (
-    <main
+    <section
       data-module="website-builder"
       data-model="widget"
       data-id={data.id}
@@ -83,6 +83,6 @@ export function Component({
         )}
         {children}
       </div>
-    </main>
+    </section>
   );
 }

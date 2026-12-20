@@ -3,7 +3,7 @@ date: 2026-12-20T17:55:22Z
 issue_number: 481
 repository: singlepagestartup
 topic: "Согласовать основную область страницы и структуру frontend-компонентов SPS"
-status: in_review
+status: approved
 ---
 
 # План реализации ISSUE-481. Семантика Page и структура frontend-компонентов
@@ -29,15 +29,15 @@ status: in_review
 
 ### Состав и обязанности файлов варианта
 
-| Файл | Целевая ответственность |
-| --- | --- |
-| `interface.ts` | Литерал варианта, публичные inputs, тип загруженных данных, явно типизированные запросы и результаты. |
-| `index.tsx` или export-only `index.ts` | Подключение соответствующего shared template или выбор локального reader. SDK и Provider остаются в предусмотренном шаблоном контексте. |
-| `client.tsx` | Специализированное SDK-чтение в браузере, когда shared `default`, `find` или другой reader не выражает нужную операцию. |
-| `server.tsx` | Соответствующее типизированное серверное чтение для варианта, поддерживающего server runtime. У client-only и server-only операций поддерживаемый runtime явно задан. |
-| `Component.tsx` | Серверно-совместимое представление с загруженными данными, смысловыми HTML-элементами и готовыми JSX-слотами. Явно передаёт `ClientComponent` публичные UI-свойства. |
-| `ClientComponent.tsx` | `use client`, hooks, состояние, обработчики, браузерные операции и мутации. В созданных здесь SPS model/relation JSX используется `isServer={false}`. |
-| `Skeleton.tsx`, `Error.tsx` | Собственные состояния, когда общий шаблон недостаточен. Единый владелец Suspense, ошибки и Provider. |
+| Файл                                     | Целевая ответственность                                                                                                                                                                    |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `interface.ts`                           | Литерал варианта, публичные inputs, тип загруженных данных, явно типизированные запросы и результаты.                                                                                      |
+| `index.tsx` или export-only `index.ts`   | Подключение соответствующего shared template или выбор локального reader. SDK и Provider остаются в предусмотренном шаблоном контексте.                                                    |
+| `client.tsx`                             | Специализированное SDK-чтение в браузере, когда shared `default`, `find` или другой reader не выражает нужную операцию.                                                                    |
+| `server.tsx`                             | Соответствующее типизированное серверное чтение для варианта, поддерживающего server runtime. У client-only и server-only операций поддерживаемый runtime явно задан.                      |
+| `Component.tsx`                          | Серверно-совместимое представление с загруженными данными, смысловыми HTML-элементами и готовыми JSX-слотами. Явно передаёт `ClientComponent` публичные UI-свойства.                       |
+| `ClientComponent.tsx`                    | `use client`, hooks, состояние, обработчики, браузерные операции и мутации. В созданных здесь SPS model/relation JSX используется `isServer={false}`.                                      |
+| `Skeleton.tsx`, `Error.tsx`              | Собственные состояния, когда общий шаблон недостаточен. Единый владелец Suspense, ошибки и Provider.                                                                                       |
 | Дополнительные локальные файлы и ресурсы | Специфичные варианту вспомогательные визуальные компоненты, контролы, локальные расчёты и assets. Размещение и группировка соответствуют существующему виду файлов по `code-placement.md`. |
 
 Обычная последовательность — публичный вариант → index → shared reader или локальная пара readers → загруженные типизированные props → Component → ClientComponent при интерактивности. `dataSource="props"` передаёт уже полученную запись через стандартный вход без второго запроса и Provider. Специализация зависит от операции SDK. Для `hidden`, `find`, `find-by-id` с callback, чистых adapters и документированных standalone reader достаточно файлов, необходимых их собственному поведению. Добавление пустого визуального файла не создаёт архитектурной пользы.
@@ -75,9 +75,9 @@ status: in_review
 
 ### Success Criteria
 
-- [ ] Контракт однозначно задаёт владельца каждого файла/данных, допустимые локальные части и исключения композиции.
-- [ ] Baseline воспроизводим с указанными командами и версиями, а все прежние ошибки за пределами frontend scope идентифицированы.
-- [ ] Список audit findings используется как инвентарь работ, без изменения его исходного содержания.
+- [x] Контракт однозначно задаёт владельца каждого файла/данных, допустимые локальные части и исключения композиции.
+- [x] Baseline воспроизводим с указанными командами и версиями, а все прежние ошибки за пределами frontend scope идентифицированы.
+- [x] Список audit findings используется как инвентарь работ, без изменения его исходного содержания.
 
 ## Phase 2. Studio перед production
 
@@ -95,7 +95,7 @@ status: in_review
 ### Success Criteria
 
 - [ ] `npm run studio:validate`, `npm run studio:storybook:build` и соответствующие `bun test` для актуальных Studio model/layout/page variants проходят. Использовать `tools/studio/design-system/contracts.test.tsx`, `model-entries.test.ts`, `isolation.test.ts`, `apps/studio/modules/host/layout/singlepage/website/Component.test.tsx`, `framework/Component.test.tsx`.
-- [ ] В Storybook проверены главная, Framework, account settings, auth, wallets, общий чат и административная композиция. До перехода к production подтверждён один основной landmark у целевой полной страницы, сохранены отображение, состояния и действия. Продуктовые экраны AI Chat исключены.
+- [x] В Storybook проверены главная, Framework, account settings, auth, wallets, общий чат и административная композиция. До перехода к production подтверждён один основной landmark у целевой полной страницы, сохранены отображение, состояния и действия. Продуктовые экраны AI Chat исключены.
 
 ## Phase 3. Shared readers, генератор и воспроизводимый аудит
 
@@ -108,9 +108,9 @@ status: in_review
 
 ### Success Criteria
 
-- [ ] `npm run test:unit:shared` и `npx nx run @sps/sps-generator-plugin:jest:test` проходят. Проверки generation variants используют model + relation, Singlepage + Startup, override с изменёнными props и отдельным behavior, hidden и новые keys. Добавить необходимые regression scenarios к существующему `generator.spec.ts` и shared `default/index.spec.tsx`, `find-by-id/index.spec.tsx`.
-- [ ] `node --test tools/agents/frontend-components.test.mjs tools/agents/sdk-imports.test.mjs tools/agents/module-dependencies.test.mjs tools/agents/code-placement.test.mjs` проходит. Новый checker различает валидные специализированные readers, публичные callbacks, локальные helpers и подтверждённые нарушения. После изменения генератора новый сгенерированный вариант удовлетворяет строгим правилам.
-- [ ] В отчёте зафиксированы оставшиеся baseline-отклонения существующих production variants. После Phase 5–6 frontend gate должен пройти без подтверждённых нарушений.
+- [x] `npm run test:unit:shared` и `npx nx run @sps/sps-generator-plugin:jest:test` проходят. Проверки generation variants используют model + relation, Singlepage + Startup, override с изменёнными props и отдельным behavior, hidden и новые keys. Добавить необходимые regression scenarios к существующему `generator.spec.ts` и shared `default/index.spec.tsx`, `find-by-id/index.spec.tsx`.
+- [x] `node --test tools/agents/frontend-components.test.mjs tools/agents/sdk-imports.test.mjs tools/agents/module-dependencies.test.mjs tools/agents/code-placement.test.mjs` проходит. Новый checker различает валидные специализированные readers, публичные callbacks, локальные helpers и подтверждённые нарушения. После изменения генератора новый сгенерированный вариант удовлетворяет строгим правилам.
+- [x] В отчёте зафиксированы оставшиеся baseline-отклонения существующих production variants. После Phase 5–6 frontend gate должен пройти без подтверждённых нарушений.
 
 ## Phase 4. Основная область Host Page и Widgets
 
@@ -123,8 +123,8 @@ status: in_review
 
 ### Success Criteria
 
-- [ ] Продолжение BDD `libs/modules/host/models/page/frontend/component/src/lib/singlepage/default/Component.spec.tsx:136–252` проверяет основной Layout с реальными слотами, hidden/no visible layouts, standalone и зарегистрированный Startup neutral Layout. Для default + neutral topbar, который игнорирует Page children, отображаются оба Layout, основное содержимое один раз и один `main`. При намеренной конфигурации двух default Layout сохраняются оба, без исключения и дедупликации. Сохранить проверку порядка и skeleton.
-- [ ] При обычной Page с одним default Layout в итоговом DOM один видимый `main`, четыре прикладных представления используют sections, общая nav/footer находятся снаружи, доступность ссылок и порядок фокуса сохраняются. Проверена локализованная fallback 404 и обычная `/404`, вход и настройки после смены сессии.
+- [x] Продолжение BDD `libs/modules/host/models/page/frontend/component/src/lib/singlepage/default/Component.spec.tsx:136–252` проверяет основной Layout с реальными слотами, hidden/no visible layouts, standalone и зарегистрированный Startup neutral Layout. Для default + neutral topbar, который игнорирует Page children, отображаются оба Layout, основное содержимое один раз и один `main`. При намеренной конфигурации двух default Layout сохраняются оба, без исключения и дедупликации. Сохранить проверку порядка и skeleton.
+- [x] При обычной Page с одним default Layout в итоговом DOM один видимый `main`, четыре прикладных представления используют sections, общая nav/footer находятся снаружи, доступность ссылок и порядок фокуса сохраняются. Проверена локализованная fallback 404 и обычная `/404`, вход и настройки после смены сессии.
 
 ## Phase 5. Массовая нормализация действующих вариантов и SDK imports
 
@@ -138,9 +138,9 @@ status: in_review
 
 ### Success Criteria
 
-- [ ] Все 614 прямых структурных отклонений устранены, либо конкретный случай переоценён на основании проверенного актуального контракта; baseline-позиция получает ссылку на результат. Дополнительные module-level/Studio file-role случаи закрыты в своей области.
-- [ ] `npm run check:sdk-imports` по уточнённому контракту проверяет frontend, backend, приложения и инструменты, включая тесты. Межсущностные отклонения устранены, собственные aliases стандартных readers сохранены.
-- [ ] Для каждой группы прошли соответствующие model/module Jest tests, lint/types, а в тестах административных форм и таблиц сохраняются реальные create/update/delete, row memo, access, cache patching и scope выборки. Проверить результат на обеих сторонах relation, pending state отдельной строки и формах с draft state.
+- [x] Все 614 прямых структурных отклонений устранены, либо конкретный случай переоценён на основании проверенного актуального контракта; baseline-позиция получает ссылку на результат. Дополнительные module-level/Studio file-role случаи закрыты в своей области.
+- [x] `npm run check:sdk-imports` по уточнённому контракту проверяет frontend, backend, приложения и инструменты, включая тесты. Межсущностные отклонения устранены, собственные aliases стандартных readers сохранены.
+- [x] Для каждой группы прошли соответствующие model/module Jest tests, lint/types, а в тестах административных форм и таблиц сохраняются реальные create/update/delete, row memo, access, cache patching и scope выборки. Проверить результат на обеих сторонах relation, pending state отдельной строки и формах с draft state.
 
 ## Phase 6. Специализированные readers, реестры и конкретные дефекты
 
@@ -156,10 +156,10 @@ status: in_review
 
 ### Success Criteria
 
-- [ ] Специализированные readers имеют обоснованные операции и typed results, общие readers не дублируют запросы/Provider. Все ручные кандидаты в аудите закрыты проверенным решением или установленным допустимым контрактом.
-- [ ] Dispatcher безопасно возвращает пустой результат для незарегистрированного и унаследованного ключа, существующий startup override и hidden сохраняют поведение.
-- [ ] Social Widget SDK verification наблюдает правильный API-модуль в обоих runtime. `OrdersToProducts/amount` получает тот же итог от `total` на client/server; одной валюте соответствует ожидаемое scalar значение, отсутствующей цене и нескольким валютам — типизированное состояние, нет константы и сложения разных валют. Реальный клиентский сценарий проверяет обновление после изменения quantity и principal. Дополнить `libs/modules/ecommerce/relations/orders-to-products/frontend/component/src/lib/singlepage/amount/index.spec.tsx` через public entrypoint; использовать SDK-fetch behavior, а не мок вызова reader.
-- [ ] Все действительные persisted/selectable ключи имеют согласованное представление, ошибки неизвестного renderer объяснены конкретным сохранённым retired или compatible override. Стандартные dump/seed проходят для адресно изменённых записей на подключённой development DB. Проверки типов и frontend structure/SDK gates проходят в целевой области.
+- [x] Специализированные readers имеют обоснованные операции и typed results, общие readers не дублируют запросы/Provider. Все ручные кандидаты в аудите закрыты проверенным решением или установленным допустимым контрактом.
+- [x] Dispatcher безопасно возвращает пустой результат для незарегистрированного и унаследованного ключа, существующий startup override и hidden сохраняют поведение.
+- [x] Social Widget SDK verification наблюдает правильный API-модуль в обоих runtime. `OrdersToProducts/amount` получает тот же итог от `total` на client/server; одной валюте соответствует ожидаемое scalar значение, отсутствующей цене и нескольким валютам — типизированное состояние, нет константы и сложения разных валют. Реальный клиентский сценарий проверяет обновление после изменения quantity и principal. Дополнить `libs/modules/ecommerce/relations/orders-to-products/frontend/component/src/lib/singlepage/amount/index.spec.tsx` через public entrypoint; использовать SDK-fetch behavior, а не мок вызова reader.
+- [x] Все действительные persisted/selectable ключи имеют согласованное представление, ошибки неизвестного renderer объяснены конкретным сохранённым retired или compatible override. Стандартные dump/seed проходят для адресно изменённых записей на подключённой development DB. Проверки типов и frontend structure/SDK gates проходят в целевой области.
 
 ## Phase 7. Сквозная верификация, Startup, downstream и Code Review
 
@@ -172,9 +172,22 @@ status: in_review
 ### Success Criteria
 
 - [ ] `npm run studio:validate`, `npm run studio:storybook:build`, `npm run test:unit:shared`, `npm run test:unit:scoped`, генераторный Jest target, `npx tsc -p apps/host/tsconfig.json --noEmit`, `npx tsc -p apps/api/tsconfig.json --noEmit`, `npm run host:build` проходят на итоговой ревизии. Если конкретная data/SDK change требует DB integration, выполнить `npm run test:integration:scoped` и соответствующие BDD test scenarios. Набор команд выбирается по реально изменённым файлам; полный frontend scope требует итогового Host build.
-- [ ] `npm run check:frontend-components` (новая команда), `node --test tools/agents/frontend-components.test.mjs tools/agents/sdk-imports.test.mjs tools/agents/module-dependencies.test.mjs tools/agents/code-placement.test.mjs`, frontend SDK aliases gate, `node tools/agents/code-placement.mjs`, `npm run lint`, `npm run check:module-dependencies`, `npm run check:sdk-imports`, `git diff --check` выполнены. Frontend структурные нарушения и межсущностные отклонения имён SDK устранены на всём проверяемом дереве. Результаты глобальных команд сопоставлены с пятью прежними backend dependency findings; при сохранении прежней ошибки явно указать, какие проверки из-за неё не завершились. Новых нарушений за пределами scope нет. Ни одна failing или skipped проверка не объявляется passing.
-- [ ] Браузерные BDD и Lighthouse выполнены на собственном локальном Host с актуальными данными. Для обычных страниц — один видимый main/role=main, без вложенных main и глобального nav/footer внутри; переходы, responsive layout, клиентские действия, авторизация и кэш работают. Для намеренной конфигурации нескольких Layout сохраняется согласованное поведение. Результаты затрагиваемых переходов в Studio сверены.
-- [ ] Для всех подтверждённых frontend findings есть исправленный результат, конкретная обоснованная допустимая конструкция или зафиксированная отдельная область product retirement. Подтверждённое нарушение актуального frontend не остаётся как permanent baseline waiver. Итоговый Code Review полного diff выполнен, доказательства сохранены для согласования результата и дальнейшей PR стадии.
+- [x] `npm run check:frontend-components` (новая команда), `node --test tools/agents/frontend-components.test.mjs tools/agents/sdk-imports.test.mjs tools/agents/module-dependencies.test.mjs tools/agents/code-placement.test.mjs`, frontend SDK aliases gate, `node tools/agents/code-placement.mjs`, `npm run lint`, `npm run check:module-dependencies`, `npm run check:sdk-imports`, `git diff --check` выполнены. Frontend структурные нарушения и межсущностные отклонения имён SDK устранены на всём проверяемом дереве. Результаты глобальных команд сопоставлены с пятью прежними backend dependency findings; при сохранении прежней ошибки явно указать, какие проверки из-за неё не завершились. Новых нарушений за пределами scope нет. Ни одна failing или skipped проверка не объявляется passing.
+- [x] Браузерные BDD и Lighthouse выполнены на собственном локальном Host с актуальными данными. Для обычных страниц — один видимый main/role=main, без вложенных main и глобального nav/footer внутри; переходы, responsive layout, клиентские действия, авторизация и кэш работают. Для намеренной конфигурации нескольких Layout сохраняется согласованное поведение. Результаты затрагиваемых переходов в Studio сверены.
+- [x] Для всех подтверждённых frontend findings есть исправленный результат, конкретная обоснованная допустимая конструкция или зафиксированная отдельная область product retirement. Подтверждённое нарушение актуального frontend не остаётся как permanent baseline waiver. Итоговый Code Review полного diff выполнен, доказательства сохранены для согласования результата и дальнейшей PR стадии.
+
+### Результаты проверок реализации
+
+- Storybook build, 14 браузерных Studio stories, 160 design system и 380 presentation тестов успешны. `studio:validate` останавливается на 11 ранее существовавших дублированных правилах, совпадающих с исходной ревизией.
+- Scoped unit — 5 347 успешных тестов, шесть случаев подтверждены последующими целевыми прогонами. Shared — 302 теста, generator — 300 на обоих прогонах, включая повтор после исправления row keys; 58 table tests прошли. Проверяющие tools — 29 успешных тестов.
+- Scoped integration — 414 successful, 18 failed, 6 skipped. 17 failed cases успешно повторены последовательно. Один прежний сбой commerce-checkout (`held` вместо `released`) подтверждён на исходном коде. Остатки точной временной fixture после timeout очищены с readback.
+- Chromium — 5 сценариев authentication/landmarks, 1 wallet deposit и 1 отдельный admin order table. Проверка таблицы наблюдает точный ID в metadata-only collection, detail с owning orderId и видимые строки. Один `main` на обычных страницах, намеренные ноль и два Layout сохранены. Lighthouse RU и EN — 100/100 по accessibility с `main`, 98/100 при временной замене только этого тега на исходный `div`; audit `landmark-one-main` соответственно 1 и 0. Оба изолированных гостя очищены.
+- `check:frontend-components` — 12 603 источника, 2 590 зарегистрированных variant directories, ноль findings/trace; `check:sdk-imports` — 25 658 источников, ноль violations. ESLint workspace — 0 errors, 7 warnings; `npm run lint` завершается на пяти прежних backend dependency findings. Проверка code placement успешна. Итоговые Host и API typechecks прошли. Штатный `npm run host:build` завершился успешно за 5m28s, включая webpack, TypeScript и 8 статических страниц.
+
+- После сборки исходной ревизии в `origin/main` вошёл #196 (`7948db7c97`, PR #553). Коммиты #481 перенесены на новую базу без пяти несвязанных документов из локального main. Разрешены 85 пересечений, объединены метаданные редактируемых записей, административные readers и разделённые ClientComponent. Проверены все конфликтные изменения и автоматически объединённые пересечения. Общие аудиты: frontend — 12 617 источников, 2 590 вариантов, 0 нарушений и кандидатов на трассировку; record attributes — 7 254 файла, 1 239 размеченных элементов, 1 734 admin bindings, 0 нарушений; SDK — 25 686 источников, 0 нарушений. Проверка размещения, 35 engineering tool tests, typecheck Host/API/Studio, 44 Host tests, 26 shared editor tests, 89 RBAC tests, 8 generator tests и 102 Studio/Framework tests прошли.
+- Повтор DB-backed сценария #196 с собственным API остановлен проверкой Consistency на `public.sps_f_s_file`. Read-only диагностика подключённой БД `sps-lite-7` показала дополнительное зарегистрированное поле `title` у модели File из параллельной работы, отсутствующее в схеме текущего `origin/main`. API на порту 4000 работает, но стандартный scenario helper отказался от его использования, поскольку `/api/http-cache/clear` возвращает 404. Регистрация, общая БД и чужие процессы оставлены без изменений. Это ограничивает повтор DB-backed проверок после rebase. Успешные браузерные результаты исходной реализации зафиксированы отдельно.
+
+- После переноса на актуальный `origin/main` повторные Host production build (3m39s, Webpack 86s, TypeScript 2.1min, 8/8 static pages), Storybook production build (17s) и ESLint на 231 пересекающемся исходнике завершились успешно. Отдельная браузерная проверка собранного Host на 3100 с доступным dev API на 4000 прошла (24 assertions): RU mobile и EN desktop имеют ровно один `main`, `data-sps-page`, фактический ID Layout совпадает с записью owning SDK, отсутствуют вложенные main, 404 имеет собственный landmark. Новых тестовых Subject по наблюдаемым ответам сессии не создано. Все семь браузерных сценариев #481 ранее прошли с парой Host/API исходной реализации. Повтор DB-backed сценария #196 с собственным API остаётся заблокирован расхождением локальной регистрации File.
 
 ## Testing Strategy
 
@@ -187,15 +200,15 @@ status: in_review
 
 ### Browser BDD / integration scenarios
 
-| Given / When | Then и доказательство |
-| --- | --- |
-| Гость открывает главную `/ru`, затем `/en`; пользуется Tab и мобильной навигацией, переходит по разделу | DOM после streaming/hydration содержит один visible main, заголовок и виджеты внутри. Общие nav/footer снаружи. Дерево доступности отображает один main, tab/focus и skip-link (если используется) ведут к содержимому. Проверить мобильный и desktop. |
+| Given / When                                                                                                                                                                  | Then и доказательство                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Гость открывает главную `/ru`, затем `/en`; пользуется Tab и мобильной навигацией, переходит по разделу                                                                       | DOM после streaming/hydration содержит один visible main, заголовок и виджеты внутри. Общие nav/footer снаружи. Дерево доступности отображает один main, tab/focus и skip-link (если используется) ведут к содержимому. Проверить мобильный и desktop.                                                                                                                                                                                                |
 | Гость открывает действующую общую справку или временную Page с `content-help-default`, форму входа, регистрации, восстановления, вводит неверные данные, затем действительные | Видимая секция внутри одного main, ошибки и focus сохраняются, правильные API origins, нет server-only ошибки. Использовать существующий `tools/testing/authentication/session.mjs:83–89,136–146` и `npm run test:browser:authentication` (guest cart, privacy, duplicate email, password recovery). Если рабочей общей справки нет, создать временную standard Page с действующим `content-help-default` через owning SDK и очистить её после теста. |
-| Аутентифицированный Subject открывает `/rbac/subjects/settings` и `/rbac/subjects/wallets`, переключает раздел, выполняет доступное действие, выходит и возвращается | Один main, отсутствие `main` в Widget, внутренние заголовки/навигация остаются доступными. SDK reading, loading, refetch, mutations работают для текущего principal. Другой Subject/гость не видит protected content. `bash tools/testing/wallet-deposit.sh` выполняется отдельно от auth сценария на shared ports. |
-| Администратор открывает `/admin`, управляет моделью и связями, проверяет записи в обоих endpoint tabs | Основная область самостоятельной Admin V2 композиции, сохранённые menu/sidebar, селектор открывает правильный id, выбор и bulk действие scope по строкам, загрузка/ошибка правильно отображаются. Читаются только доступные записи и отвечают correct SDK origins. |
-| Гость открывает тестовую Page с одним default Layout + hidden relation/target; с default и нейтральным Startup topbar; затем вариант двух default layouts | Для корректных конфигураций один main и прежний порядок слотов. Hidden/inaccessible content отсутствует. Оба видимых Layout при специальной конфигурации рендерятся по сохранённым связям. Два default layout остаются доступными без автоматического изменения конфигурации; нарушение one-main для этого исключения следует из выбора администратора. |
-| Page имеет ноль доступных Layout, пользователь открывает недоступную запись, затем неизвестный URL | Сохранена текущая Page relation/access композиция без искусственного доступа к Widget. Локализованный fallback 404 при отсутствии сохранённой `/404` имеет собственный main и корректный язык. Обе глобальные страницы ошибок проверены через самостоятельный документ. |
-| Настроен реальный тестовый Startup override Layout/Widget с сохранённым ID и другими props | Публичный вход выбирает ожидаемую Startup реализацию; разметка, данные, session scope, runtime props и доступы согласованы. Такой тест подтверждает применимость в дочерней установке. |
+| Аутентифицированный Subject открывает `/rbac/subjects/settings` и `/rbac/subjects/wallets`, переключает раздел, выполняет доступное действие, выходит и возвращается          | Один main, отсутствие `main` в Widget, внутренние заголовки/навигация остаются доступными. SDK reading, loading, refetch, mutations работают для текущего principal. Другой Subject/гость не видит protected content. `bash tools/testing/wallet-deposit.sh` выполняется отдельно от auth сценария на shared ports.                                                                                                                                   |
+| Администратор открывает `/admin`, управляет моделью и связями, проверяет записи в обоих endpoint tabs                                                                         | Основная область самостоятельной Admin V2 композиции, сохранённые menu/sidebar, селектор открывает правильный id, выбор и bulk действие scope по строкам, загрузка/ошибка правильно отображаются. Читаются только доступные записи и отвечают correct SDK origins.                                                                                                                                                                                    |
+| Гость открывает тестовую Page с одним default Layout + hidden relation/target; с default и нейтральным Startup topbar; затем вариант двух default layouts                     | Для корректных конфигураций один main и прежний порядок слотов. Hidden/inaccessible content отсутствует. Оба видимых Layout при специальной конфигурации рендерятся по сохранённым связям. Два default layout остаются доступными без автоматического изменения конфигурации; нарушение one-main для этого исключения следует из выбора администратора.                                                                                               |
+| Page имеет ноль доступных Layout, пользователь открывает недоступную запись, затем неизвестный URL                                                                            | Сохранена текущая Page relation/access композиция без искусственного доступа к Widget. Локализованный fallback 404 при отсутствии сохранённой `/404` имеет собственный main и корректный язык. Обе глобальные страницы ошибок проверены через самостоятельный документ.                                                                                                                                                                               |
+| Настроен реальный тестовый Startup override Layout/Widget с сохранённым ID и другими props                                                                                    | Публичный вход выбирает ожидаемую Startup реализацию; разметка, данные, session scope, runtime props и доступы согласованы. Такой тест подтверждает применимость в дочерней установке.                                                                                                                                                                                                                                                                |
 
 Для изменения Page composition расширить приемочный сценарий `README.md:760–774` через реальные Page/Layout/Widget SDK и связи. При закрытии доступа сравнить авторизованного и гостя и серверный ответ. Записи сценария отслеживать, удалить только собственные fixtures и подтвердить cleanup. Использовать браузерные проверки и Lighthouse до/после для идентичных маршрутов/условий. Удалённые продуктовые AI Chat маршруты не входят в coverage. Результат аудита accessibility должен подтвердить устранение выявленной причины, другие performance оценки фиксируются по измерению, а не как гарантированный рост.
 

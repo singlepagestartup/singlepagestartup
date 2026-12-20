@@ -40,7 +40,7 @@ export function Component({
         profileSelect={accountAccess ? undefined : profileSelect}
         subjectAccount={subjectAccount}
       />
-      <div className="min-w-0 flex-1">{children}</div>
+      <main className="min-w-0 flex-1">{children}</main>
       <WebsiteBuilderModuleWidget
         variant="footer-ai-chat"
         className="w-full px-4 @[800px]:px-8"

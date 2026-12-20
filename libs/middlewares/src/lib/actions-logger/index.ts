@@ -18,8 +18,8 @@ import {
   requestDiagnostics,
   verifyJwt,
 } from "@sps/backend-utils";
-import { api as rbacActionApi } from "@sps/rbac/models/action/sdk/server";
-import { api as rbacSubjectsToActionsApi } from "@sps/rbac/relations/subjects-to-actions/sdk/server";
+import { api as rbacModuleActionApi } from "@sps/rbac/models/action/sdk/server";
+import { api as rbacModuleSubjectsToActionsApi } from "@sps/rbac/relations/subjects-to-actions/sdk/server";
 import { api as agentModuleAgentApi } from "@sps/agent/models/agent/sdk/server";
 import { createLoggingRoutesMatcher } from "./routes";
 
@@ -124,7 +124,7 @@ export class Middleware {
                 void (async () => {
                   try {
                     const { requestId, traceId } = requestDiagnostics(c);
-                    const rbacAction = await rbacActionApi.create({
+                    const rbacAction = await rbacModuleActionApi.create({
                       data: {
                         payload: {
                           requestId,
@@ -143,7 +143,7 @@ export class Middleware {
                       },
                     });
 
-                    await rbacSubjectsToActionsApi.create({
+                    await rbacModuleSubjectsToActionsApi.create({
                       data: {
                         subjectId,
                         actionId: rbacAction.id,

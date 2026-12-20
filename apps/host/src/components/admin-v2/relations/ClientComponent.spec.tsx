@@ -134,13 +134,6 @@ jest.mock(
     api: { find: (props: unknown) => mockFileOwners(props) },
   }),
 );
-jest.mock(
-  "@sps/rbac/relations/subjects-to-file-storage-module-files/frontend/component",
-  () =>
-    jest.requireActual(
-      "@sps/rbac/relations/subjects-to-file-storage-module-files/frontend/component/src/lib/singlepage/find/client",
-    ),
-);
 const mockPeerTransactions = jest.fn(() => ({
   status: "success",
   data: [

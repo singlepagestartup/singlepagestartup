@@ -33,7 +33,7 @@ export function EcommerceProductFindCard({
         activeHref="/ecommerce/products"
         footer="compact"
       >
-        <main
+        <div
           className="min-w-0"
           data-ds-page="host.page.ecommerce-module-product-find"
           data-ds-route="/ecommerce/products"
@@ -42,7 +42,7 @@ export function EcommerceProductFindCard({
             <WebsiteBuilderModuleWidget variant="content-page-header" />
             <EcommerceModuleWidget variant="product-find-card" />
           </SectionStack>
-        </main>
+        </div>
       </Layout>
     </div>
   );

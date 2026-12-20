@@ -1,23 +1,5 @@
-"use client";
-
-import { Component as ParentComponent } from "<%= model_frontend_component_import_path %>";
+import { Component as ClientComponent } from "./ClientComponent";
 
 export function Component({ language }: { language: string }) {
-  return (
-    <ParentComponent
-      language={language}
-      isServer={false}
-      variant="admin-table"
-      adminForm={(props) => {
-        return (
-          <ParentComponent
-            language={props.language}
-            isServer={false}
-            data={props.data}
-            variant="admin-form"
-          />
-        );
-      }}
-    />
-  );
+  return <ClientComponent language={language} />;
 }

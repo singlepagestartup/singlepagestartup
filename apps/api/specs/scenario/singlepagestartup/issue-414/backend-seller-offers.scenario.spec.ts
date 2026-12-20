@@ -1,28 +1,28 @@
 import { randomUUID } from "node:crypto";
 import { sign } from "hono/jwt";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
-import { api as identityApi } from "@sps/rbac/models/identity/sdk/server";
-import { api as subjectsToIdentitiesApi } from "@sps/rbac/relations/subjects-to-identities/sdk/server";
-import { api as permissionApi } from "@sps/rbac/models/permission/sdk/server";
-import { api as roleApi } from "@sps/rbac/models/role/sdk/server";
-import { api as productOwnersApi } from "@sps/rbac/relations/subjects-to-ecommerce-module-products/sdk/server";
-import { api as subjectsToRolesApi } from "@sps/rbac/relations/subjects-to-roles/sdk/server";
-import { api as storeApi } from "@sps/ecommerce/models/store/sdk/server";
-import { api as productApi } from "@sps/ecommerce/models/product/sdk/server";
-import { api as offerApi } from "@sps/ecommerce/relations/stores-to-products/sdk/server";
-import { api as linksApi } from "@sps/ecommerce/relations/stores-to-products-to-stores-to-products/sdk/server";
-import { api as attributeApi } from "@sps/ecommerce/models/attribute/sdk/server";
-import { api as keyApi } from "@sps/ecommerce/models/attribute-key/sdk/server";
-import { api as keyAttributesApi } from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/server";
-import { api as productAttributesApi } from "@sps/ecommerce/relations/products-to-attributes/sdk/server";
-import { api as offerAttributesApi } from "@sps/ecommerce/relations/stores-to-products-to-attributes/sdk/server";
-import { api as currencyApi } from "@sps/billing/models/currency/sdk/server";
-import { api as orderApi } from "@sps/ecommerce/models/order/sdk/server";
-import { api as linesApi } from "@sps/ecommerce/relations/orders-to-products/sdk/server";
-import { api as attemptsApi } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/server";
-import { api as intentApi } from "@sps/billing/models/payment-intent/sdk/server";
-import { api as invoiceApi } from "@sps/billing/models/invoice/sdk/server";
-import { api as intentInvoicesApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleIdentityApi } from "@sps/rbac/models/identity/sdk/server";
+import { api as rbacModuleSubjectsToIdentitiesApi } from "@sps/rbac/relations/subjects-to-identities/sdk/server";
+import { api as rbacModulePermissionApi } from "@sps/rbac/models/permission/sdk/server";
+import { api as rbacModuleRoleApi } from "@sps/rbac/models/role/sdk/server";
+import { api as rbacModuleSubjectsToEcommerceModuleProductsApi } from "@sps/rbac/relations/subjects-to-ecommerce-module-products/sdk/server";
+import { api as rbacModuleSubjectsToRolesApi } from "@sps/rbac/relations/subjects-to-roles/sdk/server";
+import { api as ecommerceModuleStoreApi } from "@sps/ecommerce/models/store/sdk/server";
+import { api as ecommerceModuleProductApi } from "@sps/ecommerce/models/product/sdk/server";
+import { api as ecommerceModuleStoresToProductsApi } from "@sps/ecommerce/relations/stores-to-products/sdk/server";
+import { api as ecommerceModuleStoresToProductsToStoresToProductsApi } from "@sps/ecommerce/relations/stores-to-products-to-stores-to-products/sdk/server";
+import { api as ecommerceModuleAttributeApi } from "@sps/ecommerce/models/attribute/sdk/server";
+import { api as ecommerceModuleAttributeKeyApi } from "@sps/ecommerce/models/attribute-key/sdk/server";
+import { api as ecommerceModuleAttributeKeysToAttributesApi } from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/server";
+import { api as ecommerceModuleProductsToAttributesApi } from "@sps/ecommerce/relations/products-to-attributes/sdk/server";
+import { api as ecommerceModuleStoresToProductsToAttributesApi } from "@sps/ecommerce/relations/stores-to-products-to-attributes/sdk/server";
+import { api as billingModuleCurrencyApi } from "@sps/billing/models/currency/sdk/server";
+import { api as ecommerceModuleOrderApi } from "@sps/ecommerce/models/order/sdk/server";
+import { api as ecommerceModuleOrdersToProductsApi } from "@sps/ecommerce/relations/orders-to-products/sdk/server";
+import { api as ecommerceModuleOrdersToBillingModulePaymentIntentsApi } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/server";
+import { api as billingModulePaymentIntentApi } from "@sps/billing/models/payment-intent/sdk/server";
+import { api as billingModuleInvoiceApi } from "@sps/billing/models/invoice/sdk/server";
+import { api as billingModulePaymentIntentsToInvoicesApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
 import type {
   ICatalogCreateOfferInput,
   ICatalogCreateOfferResult,
@@ -50,25 +50,27 @@ const operator = () => ({
 async function create(
   api: {
     create: (
-      props: Parameters<typeof storeApi.create>[0],
+      props: Parameters<typeof ecommerceModuleStoreApi.create>[0],
     ) => Promise<{ id: string }>;
-    delete: (props: Parameters<typeof storeApi.delete>[0]) => Promise<unknown>;
+    delete: (
+      props: Parameters<typeof ecommerceModuleStoreApi.delete>[0],
+    ) => Promise<unknown>;
   },
-  data: Parameters<typeof storeApi.create>[0]["data"],
+  data: Parameters<typeof ecommerceModuleStoreApi.create>[0]["data"],
   options: { headers: Record<string, string> } = operator(),
 ) {
   const subjectId = actors.get(options.headers.Authorization);
   const entity =
-    api === storeApi
+    api === ecommerceModuleStoreApi
       ? "stores"
-      : api === offerApi
+      : api === ecommerceModuleStoresToProductsApi
         ? "stores-to-products"
-        : api === linksApi
+        : api === ecommerceModuleStoresToProductsToStoresToProductsApi
           ? "stores-to-products-to-stores-to-products"
           : undefined;
   const record =
     subjectId && entity
-      ? await subjectApi.ecommerceModuleCatalogMutation({
+      ? await rbacModuleSubjectApi.ecommerceModuleCatalogMutation({
           id: subjectId,
           data: { entity, method: "POST", data },
           options,
@@ -92,13 +94,13 @@ async function create(
 }
 
 async function actor(name: string): Promise<IActor> {
-  const person = await create(subjectApi, {
+  const person = await create(rbacModuleSubjectApi, {
     slug: `issue414-${name}-${suffix}`,
   });
-  const identity = await create(identityApi, {
+  const identity = await create(rbacModuleIdentityApi, {
     email: `${name}-${suffix}@example.test`,
   });
-  await create(subjectsToIdentitiesApi, {
+  await create(rbacModuleSubjectsToIdentitiesApi, {
     subjectId: person.id,
     identityId: identity.id,
   });
@@ -122,7 +124,9 @@ async function actor(name: string): Promise<IActor> {
 }
 
 async function captureAttributes(
-  api: typeof productAttributesApi | typeof offerAttributesApi,
+  api:
+    | typeof ecommerceModuleProductsToAttributesApi
+    | typeof ecommerceModuleStoresToProductsToAttributesApi,
   column: "productId" | "storesToProductsId",
   id: string,
 ) {
@@ -135,7 +139,7 @@ async function captureAttributes(
   }
   for (const row of rows) {
     attributes.add(row.attributeId);
-    const links = await keyAttributesApi.find({
+    const links = await ecommerceModuleAttributeKeysToAttributesApi.find({
       params: {
         filters: {
           and: [
@@ -157,26 +161,32 @@ async function offer(
   actor: IActor,
   data: ICatalogCreateOfferInput,
 ): Promise<ICatalogCreateOfferResult> {
-  const result = await subjectApi.ecommerceModuleOfferCreate({
+  const result = await rbacModuleSubjectApi.ecommerceModuleOfferCreate({
     id: actor.id,
     data,
     options: actor.options,
   });
   if (data.product) {
     cleanup.unshift(() =>
-      productApi.delete({ id: result.product.id, options: operator() }),
+      ecommerceModuleProductApi.delete({
+        id: result.product.id,
+        options: operator(),
+      }),
     );
     await captureAttributes(
-      productAttributesApi,
+      ecommerceModuleProductsToAttributesApi,
       "productId",
       result.product.id,
     );
   }
   cleanup.unshift(() =>
-    offerApi.delete({ id: result.offer.id, options: operator() }),
+    ecommerceModuleStoresToProductsApi.delete({
+      id: result.offer.id,
+      options: operator(),
+    }),
   );
   await captureAttributes(
-    offerAttributesApi,
+    ecommerceModuleStoresToProductsToAttributesApi,
     "storesToProductsId",
     result.offer.id,
   );
@@ -191,7 +201,7 @@ beforeAll(async () => {
     ["POST", "catalogue-mutations"],
   ]) {
     const path = `/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/${operation}`;
-    const installed = await permissionApi.find({
+    const installed = await rbacModulePermissionApi.find({
       params: {
         filters: {
           and: [
@@ -203,10 +213,12 @@ beforeAll(async () => {
       options: operator(),
     });
     if (!installed?.length) {
-      await create(permissionApi, { type: "HTTP", method, path });
+      await create(rbacModulePermissionApi, { type: "HTTP", method, path });
     }
   }
-  const keys = await keyApi.find({ options: operator() });
+  const keys = await ecommerceModuleAttributeKeyApi.find({
+    options: operator(),
+  });
   if (!keys) {
     throw new Error("Fixture attribute keys did not return a collection");
   }
@@ -218,10 +230,10 @@ afterAll(async () => {
     await remove();
   }
   for (const id of attributes) {
-    await attributeApi.delete({ id, options: operator() });
+    await ecommerceModuleAttributeApi.delete({ id, options: operator() });
   }
   for (const id of newKeys) {
-    const references = await keyAttributesApi.find({
+    const references = await ecommerceModuleAttributeKeysToAttributesApi.find({
       params: {
         filters: {
           and: [{ column: "attributeKeyId", method: "eq", value: id }],
@@ -233,7 +245,7 @@ afterAll(async () => {
       throw new Error("Fixture key references did not return a collection");
     }
     if (!references.length) {
-      await keyApi.delete({ id, options: operator() });
+      await ecommerceModuleAttributeKeyApi.delete({ id, options: operator() });
     }
   }
 });
@@ -245,20 +257,20 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
   const seller = await actor("money-seller");
   const buyer = await actor("money-buyer");
   const store = await create(
-    storeApi,
+    ecommerceModuleStoreApi,
     {
       slug: `issue414-money-store-${suffix}`,
       title: { en: "Money test store" },
     },
     seller.options,
   );
-  const rub = await create(currencyApi, {
+  const rub = await create(billingModuleCurrencyApi, {
     slug: `issue414-money-rub-${suffix}`,
     title: "RUB",
     symbol: "₽",
     minorUnitDigits: 2,
   });
-  const usd = await create(currencyApi, {
+  const usd = await create(billingModuleCurrencyApi, {
     slug: `issue414-money-usd-${suffix}`,
     title: "USD",
     symbol: "$",
@@ -312,7 +324,7 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
     prices: [{ currencyId: usd.id, amount: "20" }],
   });
   await create(
-    linksApi,
+    ecommerceModuleStoresToProductsToStoresToProductsApi,
     {
       sourceStoresToProductsId: main.offer.id,
       targetStoresToProductsId: delivery.offer.id,
@@ -321,7 +333,7 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
     seller.options,
   );
   await create(
-    linksApi,
+    ecommerceModuleStoresToProductsToStoresToProductsApi,
     {
       sourceStoresToProductsId: main.offer.id,
       targetStoresToProductsId: assembly.offer.id,
@@ -335,7 +347,11 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
     ["GET", path],
     ["POST", `${path}/checkout`],
   ]) {
-    await create(permissionApi, { type: "HTTP", method, path: target });
+    await create(rbacModulePermissionApi, {
+      type: "HTTP",
+      method,
+      path: target,
+    });
   }
   const orderIds: string[] = [];
   for (const [product, currencyId, services] of [
@@ -350,7 +366,7 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
     [chair, rub.id, []],
     [digital, usd.id, []],
   ] as const) {
-    await subjectApi.ecommerceModuleOrderCreate({
+    await rbacModuleSubjectApi.ecommerceModuleOrderCreate({
       id: buyer.id,
       options: buyer.options,
       data: {
@@ -363,7 +379,7 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
       },
     });
   }
-  const orders = await subjectApi.ecommerceModuleOrderList({
+  const orders = await rbacModuleSubjectApi.ecommerceModuleOrderList({
     id: buyer.id,
     options: buyer.options,
   });
@@ -371,7 +387,7 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
   for (const order of orders) {
     orderIds.push(order.id);
     cleanup.unshift(() =>
-      orderApi.delete({ id: order.id, options: operator() }),
+      ecommerceModuleOrderApi.delete({ id: order.id, options: operator() }),
     );
   }
   const checkoutInput = {
@@ -379,7 +395,7 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
     provider: "dummy",
     ecommerceModule: { orders: orderIds.map((id) => ({ id })) },
   };
-  const checkout = await subjectApi.ecommerceModuleOrderCheckout({
+  const checkout = await rbacModuleSubjectApi.ecommerceModuleOrderCheckout({
     id: buyer.id,
     options: buyer.options,
     data: checkoutInput,
@@ -390,14 +406,15 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
   ).toEqual([20, 11000]);
   expect(invoices.every((invoice) => invoice.status === "open")).toBe(true);
   async function readAttempts() {
-    const rows = await attemptsApi.find({
-      params: {
-        filters: {
-          and: [{ column: "orderId", method: "inArray", value: orderIds }],
+    const rows =
+      await ecommerceModuleOrdersToBillingModulePaymentIntentsApi.find({
+        params: {
+          filters: {
+            and: [{ column: "orderId", method: "inArray", value: orderIds }],
+          },
         },
-      },
-      options: operator(),
-    });
+        options: operator(),
+      });
     if (!rows) {
       throw new Error("Fixture attempts did not return a collection");
     }
@@ -428,7 +445,7 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
       ),
     ];
     const linkedInvoices = intentIds.length
-      ? await intentInvoicesApi.find({
+      ? await billingModulePaymentIntentsToInvoicesApi.find({
           params: {
             filters: {
               and: [
@@ -444,16 +461,19 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
         })
       : [];
     for (const attempt of currentAttempts) {
-      await attemptsApi.delete({ id: attempt.id, options: operator() });
+      await ecommerceModuleOrdersToBillingModulePaymentIntentsApi.delete({
+        id: attempt.id,
+        options: operator(),
+      });
     }
     for (const id of intentIds) {
-      await intentApi.delete({ id, options: operator() });
+      await billingModulePaymentIntentApi.delete({ id, options: operator() });
     }
     for (const id of new Set([
       ...invoices.map((invoice) => invoice.id),
       ...(linkedInvoices ?? []).map((link) => link.invoiceId),
     ])) {
-      await invoiceApi.delete({ id, options: operator() });
+      await billingModuleInvoiceApi.delete({ id, options: operator() });
     }
   });
   expect(attempts).toHaveLength(5);
@@ -486,16 +506,17 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
     { headers: seller.options.headers },
   );
   expect([400, 401, 403]).toContain(otherSubject.status);
-  const operatorIntent = await intentApi.findById({
+  const operatorIntent = await billingModulePaymentIntentApi.findById({
     id: intentIds[0],
     options: operator(),
   });
   expect(operatorIntent?.id).toBe(intentIds[0]);
-  const repeatedCheckout = await subjectApi.ecommerceModuleOrderCheckout({
-    id: buyer.id,
-    options: buyer.options,
-    data: checkoutInput,
-  });
+  const repeatedCheckout =
+    await rbacModuleSubjectApi.ecommerceModuleOrderCheckout({
+      id: buyer.id,
+      options: buyer.options,
+      data: checkoutInput,
+    });
   expect(invoiceLinks(repeatedCheckout.billingModule.invoices)).toEqual(
     invoiceLinks(invoices),
   );
@@ -532,7 +553,7 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
     ...new Set(usdAttempts.map((attempt) => attempt.orderId)),
   ];
   expect(usdOrderIds).toHaveLength(1);
-  const usdInvoiceLinks = await intentInvoicesApi.find({
+  const usdInvoiceLinks = await billingModulePaymentIntentsToInvoicesApi.find({
     params: {
       filters: {
         and: [{ column: "invoiceId", method: "eq", value: usdInvoice.id }],
@@ -556,7 +577,7 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
         .map((attempt) => attempt.orderId),
     ),
   ]).toEqual(usdOrderIds);
-  await subjectApi.ecommerceModuleCatalogMutation({
+  await rbacModuleSubjectApi.ecommerceModuleCatalogMutation({
     id: seller.id,
     data: {
       entity: "stores-to-products",
@@ -567,13 +588,17 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
     options: seller.options,
   });
   await expect(
-    offerApi.quote({
+    ecommerceModuleStoresToProductsApi.quote({
       data: { offerId: main.offer.id, quantity: 1, currencyId: rub.id },
     }),
   ).rejects.toThrow();
   expect(
-    (await invoiceApi.findById({ id: rubInvoice.id, options: operator() }))
-      ?.status,
+    (
+      await billingModuleInvoiceApi.findById({
+        id: rubInvoice.id,
+        options: operator(),
+      })
+    )?.status,
   ).toBe("open");
   const settled = await fetch(
     `${getApiUrl()}/api/rbac/subjects/ecommerce-module/orders/payment-intents/dummy/webhook`,
@@ -585,15 +610,23 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
   );
   expect(settled.status).toBe(200);
   expect(
-    (await invoiceApi.findById({ id: rubInvoice.id, options: operator() }))
-      ?.status,
+    (
+      await billingModuleInvoiceApi.findById({
+        id: rubInvoice.id,
+        options: operator(),
+      })
+    )?.status,
   ).toBe("paid");
   expect(
-    (await invoiceApi.findById({ id: usdInvoice.id, options: operator() }))
-      ?.status,
+    (
+      await billingModuleInvoiceApi.findById({
+        id: usdInvoice.id,
+        options: operator(),
+      })
+    )?.status,
   ).toBe("open");
   const afterPartialSettlement = await readAttempts();
-  const resumedUsd = await subjectApi.ecommerceModuleOrderCheckout({
+  const resumedUsd = await rbacModuleSubjectApi.ecommerceModuleOrderCheckout({
     id: buyer.id,
     options: buyer.options,
     data: {
@@ -611,10 +644,14 @@ it("reuses mixed-currency checkout invoices and resumes only USD after local RUB
     reservationState(afterPartialSettlement),
   );
   expect(
-    (await invoiceApi.findById({ id: rubInvoice.id, options: operator() }))
-      ?.status,
+    (
+      await billingModuleInvoiceApi.findById({
+        id: rubInvoice.id,
+        options: operator(),
+      })
+    )?.status,
   ).toBe("paid");
-  const purchases = await subjectApi.ecommerceModuleOrderList({
+  const purchases = await rbacModuleSubjectApi.ecommerceModuleOrderList({
     id: buyer.id,
     options: buyer.options,
     params: {
@@ -658,22 +695,22 @@ it("quotes the same contractor services for guests and buyers when the retail st
   const b = await actor("seller-b");
   const buyer = await actor("buyer");
   const storeA = await create(
-    storeApi,
+    ecommerceModuleStoreApi,
     { slug: `issue414-store-a-${suffix}`, title: { en: "Store A" } },
     a.options,
   );
   const storeB = await create(
-    storeApi,
+    ecommerceModuleStoreApi,
     { slug: `issue414-store-b-${suffix}`, title: { en: "Store B" } },
     b.options,
   );
-  const rub = await create(currencyApi, {
+  const rub = await create(billingModuleCurrencyApi, {
     slug: `issue414-rub-${suffix}`,
     title: "RUB",
     symbol: "₽",
     minorUnitDigits: 2,
   });
-  const usd = await create(currencyApi, {
+  const usd = await create(billingModuleCurrencyApi, {
     slug: `issue414-usd-${suffix}`,
     title: "USD",
     symbol: "$",
@@ -735,7 +772,7 @@ it("quotes the same contractor services for guests and buyers when the retail st
     [deliveryB, assemblyB],
   ] as const) {
     await create(
-      linksApi,
+      ecommerceModuleStoresToProductsToStoresToProductsApi,
       {
         sourceStoresToProductsId: mainA.offer.id,
         targetStoresToProductsId: delivery.offer.id,
@@ -744,7 +781,7 @@ it("quotes the same contractor services for guests and buyers when the retail st
       a.options,
     );
     await create(
-      linksApi,
+      ecommerceModuleStoresToProductsToStoresToProductsApi,
       {
         sourceStoresToProductsId: mainA.offer.id,
         targetStoresToProductsId: assembly.offer.id,
@@ -786,8 +823,10 @@ it("quotes the same contractor services for guests and buyers when the retail st
   );
   expect(publicResponse.status).toBe(200);
   expect(publicResponse.headers.get("Cache-Control")).toBe("private, no-store");
-  const guest = await offerApi.quote({ data: selectionA });
-  const buyerQuote = await offerApi.quote({
+  const guest = await ecommerceModuleStoresToProductsApi.quote({
+    data: selectionA,
+  });
+  const buyerQuote = await ecommerceModuleStoresToProductsApi.quote({
     data: selectionA,
     options: buyer.options,
   });
@@ -798,12 +837,14 @@ it("quotes the same contractor services for guests and buyers when the retail st
     "1000.00",
     "2000.00",
   ]);
-  const otherStore = await offerApi.quote({ data: selectionB });
+  const otherStore = await ecommerceModuleStoresToProductsApi.quote({
+    data: selectionB,
+  });
   expect(otherStore.amount).toBe("8400.00");
   expect(
     new Set(otherStore.serviceOptions.map((option) => option.offerId)),
   ).toEqual(new Set(guest.serviceOptions.map((option) => option.offerId)));
-  const automatic = await offerApi.quote({
+  const automatic = await ecommerceModuleStoresToProductsApi.quote({
     data: { ...selectionB, destination: {}, services: [] },
   });
   expect(automatic.storeId).toBe(storeB.id);
@@ -812,7 +853,7 @@ it("quotes the same contractor services for guests and buyers when the retail st
     expect.objectContaining({ offerId: deliveryB.offer.id, quantity: 1 }),
   ]);
   expect(automatic.amount).toBe("5900.00");
-  const pickupAtA = await offerApi.quote({
+  const pickupAtA = await ecommerceModuleStoresToProductsApi.quote({
     data: {
       ...selectionA,
       destination: {},
@@ -822,12 +863,12 @@ it("quotes the same contractor services for guests and buyers when the retail st
   expect(pickupAtA.storeId).toBe(storeA.id);
   expect(pickupAtA.destination).toEqual({});
   expect(pickupAtA.amount).toBe("5500.00");
-  const dollars = await offerApi.quote({
+  const dollars = await ecommerceModuleStoresToProductsApi.quote({
     data: { ...selectionA, currencyId: usd.id, services: [] },
   });
   expect(dollars.amount).toBeNull();
   expect(dollars.currencyIds).not.toContain(usd.id);
-  const incompatible = await offerApi.quote({
+  const incompatible = await ecommerceModuleStoresToProductsApi.quote({
     data: {
       ...selectionA,
       currencyId: usd.id,
@@ -837,7 +878,7 @@ it("quotes the same contractor services for guests and buyers when the retail st
   expect(incompatible.amount).toBeNull();
   expect(incompatible.currencyIds).not.toContain(usd.id);
   await expect(
-    subjectApi.ecommerceModuleCatalogAttributeSet({
+    rbacModuleSubjectApi.ecommerceModuleCatalogAttributeSet({
       id: b.id,
       options: b.options,
       data: {
@@ -849,7 +890,7 @@ it("quotes the same contractor services for guests and buyers when the retail st
     }),
   ).rejects.toThrow();
   await expect(
-    offerApi.update({
+    ecommerceModuleStoresToProductsApi.update({
       id: mainA.offer.id,
       data: { variant: "hidden", operator: true },
       options: buyer.options,
@@ -857,9 +898,13 @@ it("quotes the same contractor services for guests and buyers when the retail st
   ).rejects.toThrow();
   const buyerOrderPath = `/api/rbac/subjects/${buyer.id}/ecommerce-module/orders`;
   for (const method of ["POST", "GET"]) {
-    await create(permissionApi, { type: "HTTP", method, path: buyerOrderPath });
+    await create(rbacModulePermissionApi, {
+      type: "HTTP",
+      method,
+      path: buyerOrderPath,
+    });
   }
-  await subjectApi.ecommerceModuleOrderCreate({
+  await rbacModuleSubjectApi.ecommerceModuleOrderCreate({
     id: buyer.id,
     options: buyer.options,
     data: {
@@ -871,14 +916,16 @@ it("quotes the same contractor services for guests and buyers when the retail st
       services: selectionA.services,
     },
   });
-  const orders = await subjectApi.ecommerceModuleOrderList({
+  const orders = await rbacModuleSubjectApi.ecommerceModuleOrderList({
     id: buyer.id,
     options: buyer.options,
   });
   expect(orders).toHaveLength(1);
   const order = orders[0];
-  cleanup.unshift(() => orderApi.delete({ id: order.id, options: operator() }));
-  const lines = await linesApi.find({
+  cleanup.unshift(() =>
+    ecommerceModuleOrderApi.delete({ id: order.id, options: operator() }),
+  );
+  const lines = await ecommerceModuleOrdersToProductsApi.find({
     params: {
       filters: { and: [{ column: "orderId", method: "eq", value: order.id }] },
     },
@@ -888,12 +935,12 @@ it("quotes the same contractor services for guests and buyers when the retail st
     throw new Error("Fixture lines did not return a collection");
   }
   const primary = lines.find((line) => !line.parentLineId)!;
-  await create(permissionApi, {
+  await create(rbacModulePermissionApi, {
     type: "HTTP",
     method: "POST",
     path: `${buyerOrderPath}/${order.id}/selection`,
   });
-  const preview = await subjectApi.ecommerceModuleOrderSelection({
+  const preview = await rbacModuleSubjectApi.ecommerceModuleOrderSelection({
     id: buyer.id,
     orderId: order.id,
     options: buyer.options,
@@ -903,9 +950,14 @@ it("quotes the same contractor services for guests and buyers when the retail st
   expect(preview.quotes[0].amount).toBe("8400.00");
   expect(preview.comparisonQuotes?.[0].amount).toBe("8000.00");
   expect(
-    (await linesApi.findById({ id: primary.id, options: operator() }))?.offerId,
+    (
+      await ecommerceModuleOrdersToProductsApi.findById({
+        id: primary.id,
+        options: operator(),
+      })
+    )?.offerId,
   ).toBe(mainA.offer.id);
-  const applied = await subjectApi.ecommerceModuleOrderSelection({
+  const applied = await rbacModuleSubjectApi.ecommerceModuleOrderSelection({
     id: buyer.id,
     orderId: order.id,
     options: buyer.options,
@@ -920,7 +972,7 @@ it("quotes the same contractor services for guests and buyers when the retail st
     },
   });
   expect(applied.applied).toBe(true);
-  const updated = await linesApi.find({
+  const updated = await ecommerceModuleOrdersToProductsApi.find({
     params: {
       filters: { and: [{ column: "orderId", method: "eq", value: order.id }] },
     },
@@ -933,7 +985,7 @@ it("quotes the same contractor services for guests and buyers when the retail st
   expect(new Set(updated.map((line) => line.offerId))).toEqual(
     new Set([mainB.offer.id, deliveryA.offer.id, assemblyA.offer.id]),
   );
-  await subjectApi.ecommerceModuleCatalogAttributeSet({
+  await rbacModuleSubjectApi.ecommerceModuleCatalogAttributeSet({
     id: a.id,
     options: a.options,
     data: {
@@ -943,7 +995,9 @@ it("quotes the same contractor services for guests and buyers when the retail st
       number: "0",
     },
   });
-  const soldOut = await offerApi.quote({ data: selectionA });
+  const soldOut = await ecommerceModuleStoresToProductsApi.quote({
+    data: selectionA,
+  });
   expect(soldOut.availableQuantity).toBe(0);
   expect(soldOut.amount).toBeNull();
   expect(soldOut.issues).toEqual(
@@ -955,7 +1009,7 @@ it("quotes the same contractor services for guests and buyers when the retail st
 
 async function adminActor(name: string) {
   const admin = await actor(name);
-  const existing = await roleApi.find({
+  const existing = await rbacModuleRoleApi.find({
     params: {
       filters: { and: [{ column: "slug", method: "eq", value: "admin" }] },
     },
@@ -963,8 +1017,14 @@ async function adminActor(name: string) {
   });
   const role =
     existing?.[0] ??
-    (await create(roleApi, { slug: "admin", title: "Administrator" }));
-  await create(subjectsToRolesApi, { subjectId: admin.id, roleId: role.id });
+    (await create(rbacModuleRoleApi, {
+      slug: "admin",
+      title: "Administrator",
+    }));
+  await create(rbacModuleSubjectsToRolesApi, {
+    subjectId: admin.id,
+    roleId: role.id,
+  });
   return admin;
 }
 
@@ -973,21 +1033,27 @@ it("allows direct Product CRUD for admin, denies a buyer and creates no owner or
   const buyer = await actor("catalogue-raw-buyer");
   const slug = `issue414-direct-product-${suffix}`;
   await expect(
-    productApi.create({ data: { slug }, options: buyer.options }),
+    ecommerceModuleProductApi.create({
+      data: { slug },
+      options: buyer.options,
+    }),
   ).rejects.toThrow("Permission error");
-  const product = await productApi.create({
+  const product = await ecommerceModuleProductApi.create({
     data: { slug },
     options: admin.options,
   });
   cleanup.unshift(async () => {
-    const products = await productApi.find({
+    const products = await ecommerceModuleProductApi.find({
       params: {
         filters: { and: [{ column: "id", method: "eq", value: product.id }] },
       },
       options: operator(),
     });
     if (products?.length) {
-      await productApi.delete({ id: product.id, options: operator() });
+      await ecommerceModuleProductApi.delete({
+        id: product.id,
+        options: operator(),
+      });
     }
   });
   const ownerFilter = {
@@ -1001,13 +1067,13 @@ it("allows direct Product CRUD for admin, denies a buyer and creates no owner or
     value: product.id,
   } as const;
   expect(
-    await productOwnersApi.find({
+    await rbacModuleSubjectsToEcommerceModuleProductsApi.find({
       params: { filters: { and: [ownerFilter] } },
       options: operator(),
     }),
   ).toEqual([]);
   expect(
-    await offerApi.find({
+    await ecommerceModuleStoresToProductsApi.find({
       params: { filters: { and: [productFilter] } },
       options: operator(),
     }),
@@ -1018,38 +1084,47 @@ it("allows direct Product CRUD for admin, denies a buyer and creates no owner or
     variant: "owner",
   };
   await expect(
-    productOwnersApi.create({ data: ownership, options: buyer.options }),
+    rbacModuleSubjectsToEcommerceModuleProductsApi.create({
+      data: ownership,
+      options: buyer.options,
+    }),
   ).rejects.toThrow("Permission error");
-  const grant = await productOwnersApi.create({
+  const grant = await rbacModuleSubjectsToEcommerceModuleProductsApi.create({
     data: ownership,
     options: admin.options,
   });
   expect(grant).toMatchObject(ownership);
   await expect(
-    productApi.update({
+    ecommerceModuleProductApi.update({
       id: product.id,
       data: { adminTitle: "Buyer" },
       options: buyer.options,
     }),
   ).rejects.toThrow("Permission error");
-  const updated = await productApi.update({
+  const updated = await ecommerceModuleProductApi.update({
     id: product.id,
     data: { adminTitle: "Admin" },
     options: admin.options,
   });
   expect(updated.adminTitle).toBe("Admin");
   await expect(
-    productApi.delete({ id: product.id, options: buyer.options }),
+    ecommerceModuleProductApi.delete({
+      id: product.id,
+      options: buyer.options,
+    }),
   ).rejects.toThrow("Permission error");
-  await productApi.delete({ id: product.id, options: admin.options });
+  await ecommerceModuleProductApi.delete({
+    id: product.id,
+    options: admin.options,
+  });
 });
 
 it("retains held-stock checks on the scoped seller operation", async () => {
   const admin = await adminActor("catalogue-stock-admin");
-  const store = await create(storeApi, {
+  const store = await create(ecommerceModuleStoreApi, {
     slug: `issue414-raw-admin-${suffix}`,
   });
-  const currency = await create(currencyApi, {
+  const currency = await create(billingModuleCurrencyApi, {
     slug: `issue414-raw-admin-currency-${suffix}`,
     title: "Admin test currency",
     symbol: "A",
@@ -1064,7 +1139,7 @@ it("retains held-stock checks on the scoped seller operation", async () => {
     prices: [{ currencyId: currency.id, amount: "10" }],
     stockQuantity: 3,
   });
-  const links = await offerAttributesApi.find({
+  const links = await ecommerceModuleStoresToProductsToAttributesApi.find({
     params: {
       filters: {
         and: [
@@ -1080,16 +1155,19 @@ it("retains held-stock checks on the scoped seller operation", async () => {
   });
   const values = await Promise.all(
     (links ?? []).map((link) =>
-      attributeApi.findById({ id: link.attributeId, options: operator() }),
+      ecommerceModuleAttributeApi.findById({
+        id: link.attributeId,
+        options: operator(),
+      }),
     ),
   );
   const stock = values.find(
     (attribute) => attribute?.adminTitle === "stock_quantity",
   );
   expect(stock).toBeDefined();
-  const order = await create(orderApi, {});
-  const intent = await create(intentApi, { amount: 1 });
-  await create(attemptsApi, {
+  const order = await create(ecommerceModuleOrderApi, {});
+  const intent = await create(billingModulePaymentIntentApi, { amount: 1 });
+  await create(ecommerceModuleOrdersToBillingModulePaymentIntentsApi, {
     orderId: order.id,
     billingModulePaymentIntentId: intent.id,
     offerId: created.offer.id,
@@ -1097,7 +1175,7 @@ it("retains held-stock checks on the scoped seller operation", async () => {
     reservationStatus: "held",
   });
   const mutate = (number: string) =>
-    subjectApi.ecommerceModuleCatalogMutation({
+    rbacModuleSubjectApi.ecommerceModuleCatalogMutation({
       id: admin.id,
       options: admin.options,
       data: {
@@ -1110,7 +1188,11 @@ it("retains held-stock checks on the scoped seller operation", async () => {
   await expect(mutate("1")).rejects.toThrow("outstanding reservations");
   await mutate("2");
   expect(
-    (await attributeApi.findById({ id: stock!.id, options: operator() }))
-      ?.number,
+    (
+      await ecommerceModuleAttributeApi.findById({
+        id: stock!.id,
+        options: operator(),
+      })
+    )?.number,
   ).toBe("2");
 });

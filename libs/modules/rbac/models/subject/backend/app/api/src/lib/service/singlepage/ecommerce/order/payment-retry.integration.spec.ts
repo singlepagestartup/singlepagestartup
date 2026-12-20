@@ -1,6 +1,6 @@
 import { Table as AssignmentCurrency } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/backend/repository/database";
-import { api as invoiceApi } from "@sps/billing/models/invoice/sdk/server";
-import { api as invoiceLinkApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
+import { api as billingModuleInvoiceApi } from "@sps/billing/models/invoice/sdk/server";
+import { api as billingModulePaymentIntentsToInvoicesApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
 import { Service as OrderLifecycleService } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/startup/lifecycle";
 /**
  * PostgreSQL coverage for failed purchases, repeated carts and Subject Roles.
@@ -10,7 +10,7 @@ import { Table as BroadcastChannel } from "@sps/broadcast/models/channel/backend
 import { OrderReceipts } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/receipts";
 import { Table as BroadcastMessage } from "@sps/broadcast/models/message/backend/repository/database";
 import { Table as ChannelMessage } from "@sps/broadcast/relations/channels-to-messages/backend/repository/database";
-import { api as channelApi } from "@sps/broadcast/models/channel/sdk/server";
+import { api as broadcastModuleChannelApi } from "@sps/broadcast/models/channel/sdk/server";
 import { api as subjectPaymentApi } from "@sps/rbac/models/subject/sdk/server";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
@@ -696,7 +696,9 @@ async function committedPreparedCheckout(
         depth--;
       }
     });
-  jest.spyOn(channelApi, "pushMessage").mockResolvedValue({} as any);
+  jest
+    .spyOn(broadcastModuleChannelApi, "pushMessage")
+    .mockResolvedValue({} as any);
   const provider = jest.spyOn(
     subjectPaymentApi,
     "ecommerceModuleOrderPaymentProvider",
@@ -766,7 +768,9 @@ it("recovers a direct purchase across cart and provider response interruptions",
   };
   trackPurchase(input);
   jest.spyOn(f.intents, "isProviderAllowed").mockReturnValue(true);
-  jest.spyOn(channelApi, "pushMessage").mockResolvedValue(undefined);
+  jest
+    .spyOn(broadcastModuleChannelApi, "pushMessage")
+    .mockResolvedValue(undefined);
   const interruptedCheckout = jest
     .spyOn(f.subject, "ecommerceOrderCheckout")
     .mockRejectedValueOnce(
@@ -953,7 +957,9 @@ it("replays inherited and overridden Startup checkout without changing the saved
   const intent = f.subject.modules.ecommerce.order.paymentIntent;
   const billing = f.subject.modules.billing;
   jest.spyOn(intent, "isProviderAllowed").mockReturnValue(true);
-  jest.spyOn(channelApi, "pushMessage").mockResolvedValue(undefined);
+  jest
+    .spyOn(broadcastModuleChannelApi, "pushMessage")
+    .mockResolvedValue(undefined);
   const adapter = jest
     .spyOn(intent, "stripe")
     .mockImplementation(async (props) => {
@@ -1274,7 +1280,9 @@ it.each([
       checkout: { sessions: { create: createSession } },
       events: { retrieve: jest.fn().mockResolvedValue(event) },
     };
-    jest.spyOn(channelApi, "pushMessage").mockResolvedValue({} as any);
+    jest
+      .spyOn(broadcastModuleChannelApi, "pushMessage")
+      .mockResolvedValue({} as any);
     jest.spyOn(f.intents, "isProviderAllowed").mockReturnValue(true);
     installProviderRoutes(f);
     const webhook = new ProviderWebhook(
@@ -1288,15 +1296,15 @@ it.each([
     );
     if (provider === "dummy") {
       jest
-        .spyOn(invoiceApi, "create")
+        .spyOn(billingModuleInvoiceApi, "create")
         .mockImplementation(async (props) =>
           f.invoices.create({ data: props.data }),
         );
       jest
-        .spyOn(invoiceApi, "find")
+        .spyOn(billingModuleInvoiceApi, "find")
         .mockImplementation(async (props) => f.invoices.find(props));
       jest
-        .spyOn(invoiceLinkApi, "create")
+        .spyOn(billingModulePaymentIntentsToInvoicesApi, "create")
         .mockImplementation(async (props) =>
           billing.paymentIntentsToInvoices.create({ data: props.data }),
         );
@@ -1545,7 +1553,9 @@ it("shows each order's accepted share of one provider charge after the webhook i
       }),
     },
   };
-  jest.spyOn(channelApi, "pushMessage").mockResolvedValue({} as any);
+  jest
+    .spyOn(broadcastModuleChannelApi, "pushMessage")
+    .mockResolvedValue({} as any);
   jest.spyOn(f.intents, "isProviderAllowed").mockReturnValue(true);
   installProviderRoutes(f);
   const result = await f.subject.ecommerceOrderCheckout({
@@ -1776,7 +1786,9 @@ async function verifyWalletCheckout(abortFirstAttempt: boolean) {
       operationKey: randomUUID(),
     };
     const pay = () => accounts.execute(f.buyer.id, token, command);
-    jest.spyOn(channelApi, "pushMessage").mockResolvedValue({} as any);
+    jest
+      .spyOn(broadcastModuleChannelApi, "pushMessage")
+      .mockResolvedValue({} as any);
     jest
       .spyOn(f.proceed, "fulfillPaidOrderInTransaction")
       .mockImplementationOnce(async () => {
@@ -2338,7 +2350,9 @@ it("requires the buyer to select the store in an older cart before checkout can 
       where("orderId", cart.id),
     ),
   ).toHaveLength(0);
-  jest.spyOn(channelApi, "pushMessage").mockResolvedValue({} as any);
+  jest
+    .spyOn(broadcastModuleChannelApi, "pushMessage")
+    .mockResolvedValue({} as any);
   jest
     .spyOn(subjectPaymentApi, "ecommerceModuleOrderPaymentProvider")
     .mockImplementation(async ({ id, data }: any) => {
@@ -2458,7 +2472,9 @@ it("reopens a durable historical invoice without guessing a legacy line offer or
     id: offer.id,
     data: { ...offer, variant: "hidden" },
   });
-  jest.spyOn(channelApi, "pushMessage").mockResolvedValue({} as any);
+  jest
+    .spyOn(broadcastModuleChannelApi, "pushMessage")
+    .mockResolvedValue({} as any);
   const result = await f.subject.ecommerceOrderCheckout({
     id: f.buyer.id,
     email: "buyer@example.test",
@@ -2499,7 +2515,7 @@ it.each(["processing", "failed"])(
 it("resumes a shared legacy invoice only when checkout includes every billed order", async () => {
   const f = await fixture();
   const observe = jest
-    .spyOn(channelApi, "pushMessage")
+    .spyOn(broadcastModuleChannelApi, "pushMessage")
     .mockResolvedValue(undefined);
   const first = await f.createCart();
   await f.order.update({
@@ -2663,7 +2679,7 @@ it("retries the same purchase after a checkout observer failure", async () => {
   const f = await fixture();
   const cart = await f.createCart();
   const observer = jest
-    .spyOn(channelApi, "pushMessage")
+    .spyOn(broadcastModuleChannelApi, "pushMessage")
     .mockRejectedValueOnce(new Error("checkout-observer-failed"))
     .mockResolvedValue({} as any);
   const input = {
@@ -3788,7 +3804,9 @@ it.each(["first", "each"] as const)(
     expect(edited.unpriced).toEqual([]);
     const expectedAmount = recurrence === "each" ? 400 : 200;
     expect(edited.totals[0].total).toBe(expectedAmount);
-    jest.spyOn(channelApi, "pushMessage").mockResolvedValue({} as any);
+    jest
+      .spyOn(broadcastModuleChannelApi, "pushMessage")
+      .mockResolvedValue({} as any);
     jest
       .spyOn(subjectPaymentApi, "ecommerceModuleOrderPaymentProvider")
       .mockImplementation(async ({ id, data }: any) => {

@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import Decimal from "decimal.js";
 import type { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
-import { api } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 
 type Subject = ReturnType<typeof createService>;
 
@@ -195,7 +195,7 @@ export async function setupFinance({
     title: string,
     currencyIds: string[],
   ) {
-    const { id: walletId } = await api.walletCommand({
+    const { id: walletId } = await rbacModuleSubjectApi.walletCommand({
       ...actor,
       data: {
         operation: "create",
@@ -204,7 +204,7 @@ export async function setupFinance({
         currencyIds,
       },
     });
-    await api.walletCommand({
+    await rbacModuleSubjectApi.walletCommand({
       ...actor,
       data: {
         operation: "assign",
@@ -228,7 +228,7 @@ export async function setupFinance({
     { walletId: revenueId, currencyId: rubId, role: "revenue" },
     { walletId: workFundingId, currencyId: usdId, role: "work-funding" },
   ] as const) {
-    await api.walletCommand({
+    await rbacModuleSubjectApi.walletCommand({
       ...ownerSession,
       data: { operation: "assign", storeId, ...assignment },
     });
@@ -240,7 +240,7 @@ export async function setupFinance({
     amount: string,
   ) {
     assert.equal(await balance(subject, walletId, rubId), "0");
-    const result = await api.ecommerceModuleProductCheckout({
+    const result = await rbacModuleSubjectApi.ecommerceModuleProductCheckout({
       ...actor,
       productId: bank.depositProductId,
       data: {
@@ -267,7 +267,7 @@ export async function setupFinance({
 
   async function transfer(kind: "transfer" | "exchange") {
     const exchange = kind === "exchange";
-    const quote = await api.walletCommand({
+    const quote = await rbacModuleSubjectApi.walletCommand({
       ...ownerSession,
       data: {
         operation: "quote",
@@ -289,7 +289,7 @@ export async function setupFinance({
       new Decimal(quote.debit.amount).eq(exchange ? fundingRub : fundingUsd),
     );
     assert(new Decimal(quote.credit.amount).eq(fundingUsd));
-    return api.walletCommand({
+    return rbacModuleSubjectApi.walletCommand({
       ...ownerSession,
       data: {
         operation: "confirm",
@@ -388,7 +388,7 @@ export async function verifyCover({
     storeId: work.storeId,
     taskId: work.taskId,
   };
-  const view = await api.orderWork.read(scope);
+  const view = await rbacModuleSubjectApi.orderWork.read(scope);
   assert.equal(view.files.length, 2);
   assert.equal(
     view.files.at(-1)?.original?.id,
@@ -396,7 +396,7 @@ export async function verifyCover({
   );
   assert(!view.files[0].original, "An earlier draft was released");
   const download = () =>
-    api.orderWork.content({
+    rbacModuleSubjectApi.orderWork.content({
       ...actor,
       orderId,
       artifactId: latest.originalFileId,
@@ -406,7 +406,7 @@ export async function verifyCover({
     assert.equal(work.resultFileId, latest.originalFileId);
     await assert.rejects(
       () =>
-        api.orderWork.content({
+        rbacModuleSubjectApi.orderWork.content({
           ...actor,
           orderId,
           artifactId: work.files[0].originalFileId,

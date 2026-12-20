@@ -7,9 +7,30 @@ import { AdminRelationsProvider } from "./relations/ClientComponent";
 import { Component as Access } from "../admin/access";
 import { Component as AdminContent } from "./Component";
 import type { IClientComponentProps } from "./interface";
+import { useCallback } from "react";
+import { ADMIN_BASE_PATH } from "@sps/shared-utils";
 
 export function Component(props: IClientComponentProps) {
   const signInQuery = new URLSearchParams({ returnTo: props.url });
+  const billingHref = `/${props.language}${ADMIN_BASE_PATH}/billing`;
+  const executionListHref = `/${props.language}${ADMIN_BASE_PATH}/rbac/execution`;
+  const walletHref = useCallback(
+    (id: string) => `${billingHref}/wallet/${encodeURIComponent(id)}`,
+    [billingHref],
+  );
+  const transactionHref = useCallback(
+    (id: string) => `${billingHref}/transaction/${encodeURIComponent(id)}`,
+    [billingHref],
+  );
+  const executionHref = useCallback(
+    (id: string) => `${executionListHref}/${encodeURIComponent(id)}`,
+    [executionListHref],
+  );
+  const storeWalletAssignmentsHref = useCallback(
+    (slug: string) =>
+      `/${props.language}/ecommerce/stores/${encodeURIComponent(slug)}/settings`,
+    [props.language],
+  );
   return (
     <RbacModuleSubject
       language={props.language}
@@ -80,6 +101,14 @@ export function Component(props: IClientComponentProps) {
                             url={props.url}
                             language={props.language}
                             className={props.className}
+                            billingHref={billingHref}
+                            executionListHref={executionListHref}
+                            walletHref={walletHref}
+                            transactionHref={transactionHref}
+                            executionHref={executionHref}
+                            storeWalletAssignmentsHref={
+                              storeWalletAssignmentsHref
+                            }
                           />
                         </AdminRelationsProvider>
                       );

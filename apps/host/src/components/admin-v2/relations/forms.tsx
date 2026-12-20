@@ -128,7 +128,7 @@ function WalletSubjects({ id, language }: IAdminRelationEndpointProps) {
     <RbacSubjectsToBillingWallets
       language={language}
       isServer={false}
-      variant="find"
+      variant="admin-v2-table"
       show="subject"
       apiProps={{
         params: {
@@ -160,7 +160,7 @@ function FileSubjects({ id, language }: IAdminRelationEndpointProps) {
     <RbacSubjectsToFileStorageFiles
       language={language}
       isServer={false}
-      variant="find"
+      variant="admin-v2-table"
       show="subject"
       apiProps={{
         params: {

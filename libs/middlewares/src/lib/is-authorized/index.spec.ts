@@ -4,7 +4,7 @@ import {
 } from "@sps/shared-backend-api";
 import { Hono } from "hono";
 import { Middleware } from "./index";
-import { api } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
   api: { authenticationIsAuthorized: jest.fn() },
 }));
@@ -38,7 +38,7 @@ it.each([
       });
     });
     jest
-      .mocked(api.authenticationIsAuthorized)
+      .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
       .mockResolvedValue({ ok: true, public: isPublic });
     const path = collection + suffix;
     for (let i = 0; i < 2; i++) {
@@ -63,7 +63,9 @@ it.each([
         eligible ? "no-cache" : "private, no-store",
       );
     }
-    expect(api.authenticationIsAuthorized).toHaveBeenCalledTimes(2);
+    expect(
+      rbacModuleSubjectApi.authenticationIsAuthorized,
+    ).toHaveBeenCalledTimes(2);
   },
 );
 it("uses the mounted Subject controller for record checks and preserves the principal", async () => {
@@ -76,14 +78,16 @@ it("uses the mounted Subject controller for record checks and preserves the prin
   app.use(middleware.init());
   app.get("*", (c) => c.json({ ok: true }));
   jest
-    .mocked(api.authenticationIsAuthorized)
+    .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
     .mockResolvedValue({ ok: true, public: false });
   for (const suffix of ["", "/" + id, "/not-a-record"]) {
     const response = await app.request(path + suffix, {
       headers: { Authorization: "Bearer reader" },
     });
     expect(response.status).toBe(200);
-    expect(api.authenticationIsAuthorized).toHaveBeenLastCalledWith(
+    expect(
+      rbacModuleSubjectApi.authenticationIsAuthorized,
+    ).toHaveBeenLastCalledWith(
       expect.objectContaining({
         request:
           suffix === "/not-a-record" ? undefined : dispatchAuthorizationRequest,
@@ -96,23 +100,25 @@ it("uses the mounted Subject controller for record checks and preserves the prin
 });
 it("checks Host collections with ordinary variant filters", async () => {
   jest
-    .mocked(api.authenticationIsAuthorized)
+    .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
     .mockResolvedValue({ ok: true, public: true });
   const result = await app().request(
     "/api/host/metadata?filters[and][0][column]=variant&filters[and][0][method]=eq&filters[and][0][value]=hidden",
   );
   expect(result.status).toBe(200);
-  expect(api.authenticationIsAuthorized).toHaveBeenCalledTimes(1);
+  expect(rbacModuleSubjectApi.authenticationIsAuthorized).toHaveBeenCalledTimes(
+    1,
+  );
 });
 it("checks the requested GET permission rather than a collection POST permission", async () => {
   jest
-    .mocked(api.authenticationIsAuthorized)
+    .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
     .mockResolvedValue({ ok: true, public: false });
   const result = await app().request("/api/private/records", {
     headers: { Authorization: "Bearer reader-test-token" },
   });
   expect(result.status).toBe(200);
-  expect(api.authenticationIsAuthorized).toHaveBeenCalledWith(
+  expect(rbacModuleSubjectApi.authenticationIsAuthorized).toHaveBeenCalledWith(
     expect.objectContaining({
       params: {
         permission: {
@@ -126,7 +132,7 @@ it("checks the requested GET permission rather than a collection POST permission
 });
 it("rejects an anonymous request when the permission service denies access", async () => {
   jest
-    .mocked(api.authenticationIsAuthorized)
+    .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
     .mockRejectedValue(new Error("Forbidden error. Denied"));
   expect(
     (await app().request("/api/private/records")).status,
@@ -134,7 +140,7 @@ it("rejects an anonymous request when the permission service denies access", asy
 });
 it("rejects an authenticated caller denied access to the requested resource", async () => {
   jest
-    .mocked(api.authenticationIsAuthorized)
+    .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
     .mockRejectedValue(new Error("Forbidden error. Denied"));
   const result = await app().request("/api/private/records", {
     headers: { Authorization: "Bearer denied-test-token" },
@@ -146,14 +152,18 @@ it.each(["missing", "%0A", "%0D", "%E2%80%A8", "%E2%80%A9"])(
   "checks authorization before not-found handling for a private path containing %s",
   async (segment) => {
     jest
-      .mocked(api.authenticationIsAuthorized)
+      .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
       .mockRejectedValue(new Error("Forbidden error. Denied"));
 
     const result = await app().request(`/api/private/${segment}/unknown`);
 
     expect(result.status).toBe(403);
-    expect(api.authenticationIsAuthorized).toHaveBeenCalledTimes(1);
-    expect(api.authenticationIsAuthorized).toHaveBeenCalledWith(
+    expect(
+      rbacModuleSubjectApi.authenticationIsAuthorized,
+    ).toHaveBeenCalledTimes(1);
+    expect(
+      rbacModuleSubjectApi.authenticationIsAuthorized,
+    ).toHaveBeenCalledWith(
       expect.objectContaining({
         params: {
           permission: {
@@ -168,19 +178,23 @@ it.each(["missing", "%0A", "%0D", "%E2%80%A8", "%E2%80%A9"])(
 );
 
 it("rejects a missing decision even when the SDK returns without an exception", async () => {
-  jest.mocked(api.authenticationIsAuthorized).mockResolvedValue(undefined);
+  jest
+    .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
+    .mockResolvedValue(undefined);
   const result = await app().request("/api/private/undecided");
   expect(result.status).toBe(403);
 });
 it("returns not-found after authorization allows an unknown private path", async () => {
   jest
-    .mocked(api.authenticationIsAuthorized)
+    .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
     .mockResolvedValue({ ok: true, public: false });
 
   const result = await app().request("/api/private/authorized-missing");
 
   expect(result.status).toBe(404);
-  expect(api.authenticationIsAuthorized).toHaveBeenCalledTimes(1);
+  expect(rbacModuleSubjectApi.authenticationIsAuthorized).toHaveBeenCalledTimes(
+    1,
+  );
 });
 
 it("rechecks the same record before allowing public response reuse", async () => {
@@ -189,7 +203,9 @@ it("rechecks the same record before allowing public response reuse", async () =>
   const apiApp = app();
   apiApp.get(route + "/:id", (c) => c.json({ data: {} }));
   const path = route + "/d61b74eb-02c2-42fa-80ba-7889a168a8f3";
-  const authorize = jest.mocked(api.authenticationIsAuthorized);
+  const authorize = jest.mocked(
+    rbacModuleSubjectApi.authenticationIsAuthorized,
+  );
   authorize
     .mockResolvedValueOnce({ ok: true, public: true })
     .mockResolvedValueOnce({ ok: true, public: false })

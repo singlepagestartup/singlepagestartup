@@ -1,31 +1,10 @@
-"use client";
-import type { IComponentProps, IThreadMessageListProps } from "./interface";
+import type { IComponentProps } from "./interface";
+import { Component as ClientComponent } from "./ClientComponent";
+
 export type { IThreadMessageListProps } from "./interface";
 
-import { Component as Message } from "../../../../../message/index";
-import { useThread } from "../../../id/ai-chat/Thread";
-
-export function Component({
-  variant = "message-list-ai-chat",
-  className,
-}: IComponentProps) {
-  const { thread, messages } = useThread();
+export function Component(props: IComponentProps) {
   return (
-    <div
-      data-ds-block="social.thread.message-list-ai-chat"
-      data-thread-id={thread.id}
-      className="min-w-0"
-      data-module="social"
-      data-model="thread"
-      data-id={thread.id}
-      data-variant={variant}
-    >
-      <Message
-        variant="list-ai-chat"
-        threadId={thread.id}
-        messages={messages}
-        className={className}
-      />
-    </div>
+    <ClientComponent variant={props.variant} className={props.className} />
   );
 }

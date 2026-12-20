@@ -2,6 +2,8 @@
 
 import "client-only";
 
+import { readerViewProps } from "../../reader/view-props";
+
 import { factory } from "@sps/shared-frontend-client-api";
 import { IComponentProps, IComponentPropsExtended } from "./interface";
 import { ReactNode } from "react";
@@ -30,5 +32,12 @@ export function Component<
     },
   });
 
-  return <Child {...props} isServer={false} data={[]} count={count ?? 0} />;
+  return (
+    <Child
+      {...readerViewProps(props)}
+      isServer={false}
+      data={[]}
+      count={count ?? 0}
+    />
+  );
 }

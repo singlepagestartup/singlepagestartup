@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { Select } from "@sps/ui-adapter";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import {
   walletCommandSchema,
   type IAccountOffer,
@@ -41,7 +41,7 @@ export function WalletFunding({
     currencyId &&
     walletCommandSchema.safeParse(request).success,
   );
-  const storeWallets = api.walletRead({
+  const storeWallets = subjectApi.walletRead({
     id: subjectId,
     data: request,
     enabled: canRead,

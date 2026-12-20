@@ -1,34 +1,17 @@
-"use client";
-import type { IComponentProps, ISubjectProfileSelectProps } from "./interface";
+import type { IComponentProps } from "./interface";
+import { Component as ClientComponent } from "./ClientComponent";
+
 export type { ISubjectProfileSelectProps } from "./interface";
 
-import { Component as SocialModuleProfile } from "../../../../../../../../social/profile";
-import { useStudioAccount } from "../../../../account/Account";
-
-export function Component({
-  variant = "me-social-module-profile-select-ai-chat",
-  subjectId,
-  profileId,
-  pending,
-  onNavigate,
-  onCloseAutoFocus,
-}: IComponentProps = {}) {
-  const { account } = useStudioAccount();
+export function Component(props: IComponentProps = {}) {
   return (
-    <div
-      data-module="rbac"
-      data-model="subject"
-      data-id={subjectId ?? account.subject?.id}
-      data-variant={variant}
-      data-subject-id={subjectId ?? account.subject?.id}
-    >
-      <SocialModuleProfile
-        variant="select-ai-chat-project"
-        profileId={profileId}
-        pending={pending}
-        onNavigate={onNavigate}
-        onCloseAutoFocus={onCloseAutoFocus}
-      />
-    </div>
+    <ClientComponent
+      variant={props.variant}
+      onNavigate={props.onNavigate}
+      subjectId={props.subjectId}
+      profileId={props.profileId}
+      pending={props.pending}
+      onCloseAutoFocus={props.onCloseAutoFocus}
+    />
   );
 }

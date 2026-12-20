@@ -87,14 +87,14 @@ export function Component(props: IComponentPropsExtended) {
         />
         <Widget
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="widgetId"
           form={form}
         />
         <CrmModuleWidget
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="crmModuleWidgetId"
           form={form}

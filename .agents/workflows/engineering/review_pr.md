@@ -201,6 +201,19 @@ For Admin V2 relation changes, apply the [relation table contract](../../contrac
   roles. Trace extra wrappers, queries in visual components, and constant
   query functions that would freeze an initial result. Verify refresh after a
   mutation or realtime event, not just the first render.
+- Check the server-compatible `Component.tsx`, explicit client props and
+  `ClientComponent.tsx` runtime. Local helpers can implement variant-specific
+  interactions and visual elements. Use the owning model or relation component
+  and SDK for existing business data and operations. Check dispatch against
+  own effective registry keys and preserve valid data-only entrypoints.
+- Check the [Page landmarks](../../contracts/engineering/frontend-components.md#page-landmarks)
+  in Studio and the completed Host DOM. A standard Layout owns the primary
+  main, Widgets supply their own content semantics, and supplementary Layouts
+  follow administrator configuration. Check independent error and admin pages.
+- Run `npm run check:frontend-components` for the structural audit. Review
+  dynamic findings against the actual variant registration and runtime call path.
+  Check mapped row keys against persisted record IDs and keep pending state and
+  draft edits with the same record after sorting or refetching.
 
 ### SDK import names
 
@@ -208,15 +221,17 @@ Check every changed source file, including services, Markdown, tests and tools.
 Block incorrect SDK aliases in the review scope. Identify the owner from the
 import path, including when a relation points to a different module.
 
-- Within a module, name a model SDK after the model (`productApi`). Only the
-  model's own files may keep a single unaliased `api` for that model.
-- Use the complete relation name even inside the relation itself. For example,
-  use `productsToAttributesApi` and `attributesToBillingModuleCurrenciesApi`.
-  Keep the full relation name for imported components and loaded relations too.
+- Identify the SDK-owning entity by its module, model or relation kind, and
+  name. Within that entity, local `api`, `clientApi` and `serverApi` are valid,
+  including bindings for shared readers.
+- For an SDK imported from a different entity in the same module, name the
+  model (`productApi`) or the complete relation (`productsToAttributesApi`,
+  `attributesToBillingModuleCurrenciesApi`). Keep the full relation name for
+  imported components and loaded relations too.
 - From another module or an application, prefix the name with the owning
   module and `Module`, as in `billingModuleCurrencyApi`,
   `fileStorageModuleFileApi` and `ecommerceModuleStoresToProductsApi`.
-- When both client and server SDKs for the same entity are imported in one
+- When both client and server SDKs for another entity are imported in one
   file, insert `Client` or `Server` before `Api` on both names.
 
 Run `git diff --name-only --diff-filter=ACMRT -z <base>...HEAD | xargs -0 node tools/agents/sdk-imports.mjs`
@@ -424,15 +439,15 @@ Verify database changes and fixture cleanup using the [connected development dat
 
 Load the source that governs the change rather than copying its whole checklist:
 
-| Change                           | Source and review focus                                                                                                                                                                                                                                                                                                                        |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| API routes, DI, authorization    | Root and module READMEs; RBAC authorization layering; boundary guards, ownership scope, middleware registration, and transport/transaction effects                                                                                                                                                                                             |
-| Queries, mutations, realtime     | `libs/shared/frontend/client/api/README.md`, `libs/shared/frontend/client/store/README.md`, `libs/middlewares/src/lib/http-cache/README.md`, `libs/middlewares/src/lib/revalidation/README.md`; query cache, runtime events, persistence scope and subscriber consistency                                                                      |
-| Model/relation schemas           | Root instructions and entity README; relation ownership, cascading impact, Drizzle `repository-generate`, and runtime behavior instead of data-snapshot edits                                                                                                                                                                                  |
-| Frontend variants                | `.agents/contracts/engineering/frontend-components.md`, root Code Review Checklist and applicable entity docs; file roles, layer registry and props union, justified local client/server readers, Provider ownership, RSC props and JSX slots, SDK/cache/realtime data flow, memoized rows, per-item pending state and lowest-level `useWatch` |
-| File placement                   | `.agents/contracts/engineering/code-placement.md`; reuse an existing home and avoid a file beside a folder with the same name                                                                                                                                                                                                                  |
-| Studio or downstream inheritance | `.agents/workflows/design-to-implementation.md`, `.agents/contracts/inheritance.md`, and applicable Studio docs; source ownership, production data flow, and isolation of prototype material                                                                                                                                                   |
-| Tests and validation             | Root BDD/scoped-testing convention and the change's real consumer; observable behavior, relevant integration/scenario coverage, and explicit gaps                                                                                                                                                                                              |
+| Change                           | Source and review focus                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API routes, DI, authorization    | Root and module READMEs; RBAC authorization layering; boundary guards, ownership scope, middleware registration, and transport/transaction effects                                                                                                                                                                                                                                        |
+| Queries, mutations, realtime     | `libs/shared/frontend/client/api/README.md`, `libs/shared/frontend/client/store/README.md`, `libs/middlewares/src/lib/http-cache/README.md`, `libs/middlewares/src/lib/revalidation/README.md`; query cache, runtime events, persistence scope and subscriber consistency                                                                                                                 |
+| Model/relation schemas           | Root instructions and entity README; relation ownership, cascading impact, Drizzle `repository-generate`, and runtime behavior instead of data-snapshot edits                                                                                                                                                                                                                             |
+| Frontend variants                | `.agents/contracts/engineering/frontend-components.md`, root Code Review Checklist and applicable entity docs; file roles, layer registry and props union, justified local client/server readers, Provider ownership, RSC props and JSX slots, owning-entity composition, Page landmarks, SDK/cache/realtime data flow, memoized rows, per-item pending state and lowest-level `useWatch` |
+| File placement                   | `.agents/contracts/engineering/code-placement.md`; reuse an existing home and avoid a file beside a folder with the same name                                                                                                                                                                                                                                                             |
+| Studio or downstream inheritance | `.agents/workflows/design-to-implementation.md`, `.agents/contracts/inheritance.md`, and applicable Studio docs; source ownership, production data flow, and isolation of prototype material                                                                                                                                                                                              |
+| Tests and validation             | Root BDD/scoped-testing convention and the change's real consumer; observable behavior, relevant integration/scenario coverage, and explicit gaps                                                                                                                                                                                                                                         |
 
 A verified violation of a mandatory framework contract is a structural finding
 even when the first render succeeds. State its ownership, compatibility or

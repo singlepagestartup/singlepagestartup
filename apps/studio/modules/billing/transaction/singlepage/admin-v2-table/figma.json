@@ -1,0 +1,21 @@
+{
+  "componentName": "billing.transaction",
+  "pageName": "billing",
+  "variantName": "admin-v2-table",
+  "nodeId": null,
+  "variantNodeId": null,
+  "metadata": {
+    "singlepagestartup.studio.blockId": "billing.transaction.admin-v2-table",
+    "singlepagestartup.studio.layer": "singlepage",
+    "singlepagestartup.studio.syncKey": "billing/transaction/singlepage/admin-v2-table",
+    "sps.figma.component": "billing.transaction",
+    "sps.figma.variant": "admin-v2-table",
+    "sps.source.module": "billing",
+    "sps.source.entityType": "model",
+    "sps.source.entity": "transaction",
+    "sps.source.variant": "admin-v2-table",
+    "sps.contractVersion": "0.1.0",
+    "sps.code.component": "apps/studio/modules/billing/transaction/singlepage/admin-v2-table/Component.tsx",
+    "sps.code.story": "apps/studio/modules/billing/transaction/singlepage/admin-v2-table/Component.stories.tsx"
+  }
+}

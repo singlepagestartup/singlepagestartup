@@ -1,3 +1,4 @@
+import type { api as ecommerceModuleStoresToProductsApi } from "@sps/ecommerce/relations/stores-to-products/sdk/client";
 export { type IModel } from "@sps/rbac/models/subject/sdk/model";
 import type {
   IModel,
@@ -78,4 +79,11 @@ export interface IProductWithOfferPriceProps extends IOfferPriceProps {
   isServer: boolean;
   topSlot?: ReactNode;
   middleSlot?: ReactNode;
+}
+
+export interface IClientProps extends IComponentPropsExtended {
+  offersQuery: Pick<
+    ReturnType<typeof ecommerceModuleStoresToProductsApi.find>,
+    "data" | "isPending" | "isError" | "refetch"
+  >;
 }

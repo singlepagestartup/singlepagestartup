@@ -1,9 +1,9 @@
 import { IComponentPropsExtended } from "./interface";
-import { Component as ClientComponent } from "./ClientComponent";
+import Reader from "./client";
 
 export function Component(props: IComponentPropsExtended) {
   return (
-    <ClientComponent
+    <Reader
       language={props.language}
       isServer={props.isServer}
       variant="identity-settings-default"

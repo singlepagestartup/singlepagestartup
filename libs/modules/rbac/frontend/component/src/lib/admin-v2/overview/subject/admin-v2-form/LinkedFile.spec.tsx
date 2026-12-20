@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { render, screen } from "@testing-library/react";
-import { api } from "@sps/file-storage/models/file/sdk/client";
+import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/client";
 import { LinkedFile } from "./LinkedFile";
 
 jest.mock("@sps/file-storage/models/file/sdk/client", () => ({
@@ -14,12 +14,12 @@ jest.mock("@sps/file-storage/frontend/component", () => ({
 
 it("keeps the linked ID visible when the public File reader withholds the record", () => {
   jest
-    .mocked(api.find)
+    .mocked(fileStorageModuleFileApi.find)
     .mockReturnValue({ status: "success", data: [] } as unknown as ReturnType<
-      typeof api.find
+      typeof fileStorageModuleFileApi.find
     >);
   render(<LinkedFile id="linked-file" language="en" />);
-  expect(api.find).toHaveBeenCalledWith({
+  expect(fileStorageModuleFileApi.find).toHaveBeenCalledWith({
     params: {
       filters: { and: [{ column: "id", method: "eq", value: "linked-file" }] },
       limit: 1,
@@ -33,12 +33,10 @@ it("keeps the linked ID visible when the public File reader withholds the record
 });
 
 it("opens the ordinary file editor for a publicly readable record", () => {
-  jest
-    .mocked(api.find)
-    .mockReturnValue({
-      status: "success",
-      data: [{ id: "linked-file", adminTitle: "Cover image" }],
-    } as unknown as ReturnType<typeof api.find>);
+  jest.mocked(fileStorageModuleFileApi.find).mockReturnValue({
+    status: "success",
+    data: [{ id: "linked-file", adminTitle: "Cover image" }],
+  } as unknown as ReturnType<typeof fileStorageModuleFileApi.find>);
   render(<LinkedFile id="linked-file" language="en" />);
   expect(screen.getByText("Cover image")).toBeTruthy();
 });

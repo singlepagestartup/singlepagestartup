@@ -81,10 +81,6 @@ import {
   render as renderContentPageHeader,
 } from "./content-page-header";
 import {
-  policy as policyContentProjectContext,
-  render as renderContentProjectContext,
-} from "./content-project-context";
-import {
   policy as policyContentRich,
   render as renderContentRich,
 } from "./content-rich";
@@ -145,7 +141,6 @@ export const content = {
     "content-offer": policyContentOffer,
     "content-offer-card": policyContentOfferCard,
     "content-page-header": policyContentPageHeader,
-    "content-project-context": policyContentProjectContext,
     "content-rich": policyContentRich,
     "content-service-detail": policyContentServiceDetail,
     "content-service-list": policyContentServiceList,
@@ -178,7 +173,6 @@ export const content = {
     "content-offer": renderContentOffer,
     "content-offer-card": renderContentOfferCard,
     "content-page-header": renderContentPageHeader,
-    "content-project-context": renderContentProjectContext,
     "content-rich": renderContentRich,
     "content-service-detail": renderContentServiceDetail,
     "content-service-list": renderContentServiceList,

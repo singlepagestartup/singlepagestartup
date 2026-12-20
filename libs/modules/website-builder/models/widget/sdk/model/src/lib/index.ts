@@ -40,6 +40,21 @@ export const variants = [
   "default",
   "content-default",
   "footer-default",
+  "content-consultant",
+  "content-cta",
+  "content-definition-grid",
+  "content-definition-grid-page",
+  "content-faq",
+  "content-feature-find-row",
+  "content-feature-split",
+  "content-feature-split-reverse",
+  "content-offer",
+  "content-offer-card",
+  "content-page-header",
+  "content-protected-rich",
+  "content-rich",
+  "content-showcase",
+  "content-steps",
 ] as const;
 
 export { publicationPrivateMaterialVariant } from "@sps/shared-utils";

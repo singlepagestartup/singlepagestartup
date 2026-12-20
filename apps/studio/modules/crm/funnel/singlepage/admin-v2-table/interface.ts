@@ -1,0 +1,20 @@
+export type JsonValue =
+  null | string | number | boolean | JsonValue[] | { [key: string]: JsonValue };
+
+export interface IRecord {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  name: string;
+  kind: string;
+  definition: JsonValue;
+  bindings: JsonValue;
+  revision: number;
+}
+
+export const variant = "admin-v2-table";
+export interface IComponentProps {
+  variant?: typeof variant;
+  empty?: boolean;
+}
+export interface IComponentPropsExtended extends IComponentProps {}

@@ -11,11 +11,11 @@ export function Component(props: IComponentPropsExtended) {
       variant={props.variant}
     >
       <div className="flex flex-col gap-6 pt-8 p-4">
-        {props.data.map((entity, index) => {
+        {props.data.map((entity) => {
           return (
             <AdminTableRow
               language={props.language}
-              key={index}
+              key={entity.id}
               module="knowledge"
               name="chunk"
               isServer={props.isServer}

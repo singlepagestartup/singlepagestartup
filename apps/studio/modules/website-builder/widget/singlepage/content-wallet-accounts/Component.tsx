@@ -3,7 +3,7 @@ import { Component as SharedIcon } from "../../../../shared/icon";
 const panel = "rounded-[24px] border border-[#e1e6dd] bg-white p-5 sm:p-6";
 export function Component(props: IComponentProps) {
   return (
-    <main
+    <section
       data-ds-block="website-builder.widget.content-wallet-accounts"
       data-module="website-builder"
       data-model="widget"
@@ -88,6 +88,6 @@ export function Component(props: IComponentProps) {
           </section>
         </div>
       </div>
-    </main>
+    </section>
   );
 }

@@ -41,7 +41,7 @@ import {
   defaultSocialModulePersonalAssistantVariant,
   IModel as IFileStorageModuleFile,
 } from "@sps/file-storage/models/file/sdk/model";
-import { api as notificationNotificationApi } from "@sps/notification/models/notification/sdk/server";
+import { api as notificationModuleNotificationApi } from "@sps/notification/models/notification/sdk/server";
 import { blobifyFiles, logger, signJwt } from "@sps/backend-utils";
 import { AgentDI, type ITelegramConversationRuntime } from "../../di";
 import {
@@ -1606,7 +1606,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     if (!RBAC_SECRET_KEY)
       throw new Error("Configuration error. RBAC_SECRET_KEY not set");
     try {
-      await notificationNotificationApi.update({
+      await notificationModuleNotificationApi.update({
         id: receipt.id,
         data: {
           data: {
@@ -1647,7 +1647,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     if (!receipt) return;
     if (!RBAC_SECRET_KEY)
       throw new Error("Configuration error. RBAC_SECRET_KEY not set");
-    await notificationNotificationApi.delete({
+    await notificationModuleNotificationApi.delete({
       id: receipt.id,
       options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },
     });

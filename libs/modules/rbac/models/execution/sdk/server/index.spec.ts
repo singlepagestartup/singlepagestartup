@@ -1,9 +1,9 @@
 import { api as executions } from "@sps/rbac/models/execution/sdk/server";
-import { api as subjects } from "@sps/rbac/relations/subjects-to-executions/sdk/server";
-import { api as stages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/server";
-import { api as transactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/server";
-import { api as messages } from "@sps/rbac/relations/executions-to-social-module-messages/sdk/server";
-import { api as subject } from "@sps/rbac/models/subject/sdk/server";
+import { api as subjectsToExecutionsApi } from "@sps/rbac/relations/subjects-to-executions/sdk/server";
+import { api as executionsToCrmModuleTasksToStagesApi } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/server";
+import { api as executionsToBillingModuleTransactionsApi } from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/server";
+import { api as executionsToSocialModuleMessagesApi } from "@sps/rbac/relations/executions-to-social-module-messages/sdk/server";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
 
 const host = "http://sps.test";
 const id = "11111111-1111-4111-8111-111111111111";
@@ -15,10 +15,16 @@ afterEach(() => jest.restoreAllMocks());
 
 it.each([
   ["executions", executions],
-  ["subjects-to-executions", subjects],
-  ["executions-to-crm-module-tasks-to-stages", stages],
-  ["executions-to-billing-module-transactions", transactions],
-  ["executions-to-social-module-messages", messages],
+  ["subjects-to-executions", subjectsToExecutionsApi],
+  [
+    "executions-to-crm-module-tasks-to-stages",
+    executionsToCrmModuleTasksToStagesApi,
+  ],
+  [
+    "executions-to-billing-module-transactions",
+    executionsToBillingModuleTransactionsApi,
+  ],
+  ["executions-to-social-module-messages", executionsToSocialModuleMessagesApi],
 ] as const)(
   "requests only the %s administrator read",
   async (resource, api) => {
@@ -48,7 +54,7 @@ it("uses POST for owner maintenance and accepts the cron's empty response", asyn
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
   const data = { storeId: fileId, taskId };
   await expect(
-    subject.queueWorkKnowledgeIndex({ id, data, host, options }),
+    subjectApi.queueWorkKnowledgeIndex({ id, data, host, options }),
   ).resolves.toEqual({ taskId, eventId: id });
   expect(fetch).toHaveBeenNthCalledWith(
     1,
@@ -88,7 +94,7 @@ it("reads protected content and headers through the signed-in Subject path", asy
     "/file-storage-module/files/" +
     fileId +
     "/content";
-  expect(await (await subject.protectedFileContent(props)).text()).toBe(
+  expect(await (await subjectApi.protectedFileContent(props)).text()).toBe(
     "content",
   );
   expect(fetch).toHaveBeenNthCalledWith(
@@ -97,7 +103,7 @@ it("reads protected content and headers through the signed-in Subject path", asy
     expect.objectContaining({ method: "GET", ...options }),
   );
   expect(
-    (await subject.protectedFileContentHeaders(props)).get("Content-Length"),
+    (await subjectApi.protectedFileContentHeaders(props)).get("Content-Length"),
   ).toBe("7");
   expect(fetch).toHaveBeenNthCalledWith(
     2,

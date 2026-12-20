@@ -7,7 +7,7 @@
  */
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IPublicationProduct,
   IPublicationProductsContext,
@@ -59,7 +59,7 @@ beforeAll(() => {
 
 it("validates currency precision and sends the selected subscription and exact decimal price", async () => {
   const create = jest
-    .mocked(api.createPublicationProduct)
+    .mocked(subjectApi.createPublicationProduct)
     .mockResolvedValue(product);
   render(
     <ProductForm

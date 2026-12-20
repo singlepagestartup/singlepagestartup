@@ -21,18 +21,18 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
-import { api as placementApi } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/server";
+import { api as blogModuleArticlesToWebsiteBuilderModuleWidgetsApi } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/server";
 import { route as placementRoute } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import { route as articleFileRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
-import { api as widgetApi } from "@sps/website-builder/models/widget/sdk/server";
+import { api as websiteBuilderModuleWidgetApi } from "@sps/website-builder/models/widget/sdk/server";
 import { route as widgetRoute } from "@sps/website-builder/models/widget/sdk/model";
 import { Table as BroadcastMessage } from "@sps/broadcast/models/message/backend/repository/database";
 import { Table as BroadcastChannel } from "@sps/broadcast/models/channel/backend/repository/database";
 import { Table as BroadcastDelivery } from "@sps/broadcast/relations/channels-to-messages/backend/repository/database";
 import { Table as FileRecord } from "@sps/file-storage/models/file/backend/repository/database";
-import { api as fileApi } from "@sps/file-storage/models/file/sdk/server";
+import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/server";
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
 import { getApiUrl, getRequiredEnv } from "../issue-152/test-utils/env";
 
@@ -243,7 +243,7 @@ function fixtures() {
 
   const protectedUpload = async () => {
     const { name, file } = uploadFixture();
-    const created = await fileApi.createPrivate({
+    const created = await fileStorageModuleFileApi.createPrivate({
       host: getApiUrl(),
       data: { file },
       options: { headers: operatorHeaders() },
@@ -457,19 +457,19 @@ it("serves one protected File UUID to two members and applies each role and meth
   await expectStatus(`/public/${FILE_STORAGE_FOLDER}/${target.id}`, 404);
   await expectStatus(`/public/private:${target.id}`, 404);
   expect(
-    await fileApi.find({
+    await fileStorageModuleFileApi.find({
       options: { headers: operatorHeaders() },
       params: only("id", target.id).params,
     }),
   ).toEqual([]);
 
   const { file, name } = uploadFixture();
-  const publicFile = await fileApi.create({
+  const publicFile = await fileStorageModuleFileApi.create({
     data: { file, adminTitle: name },
     options: { headers: operatorHeaders() },
   });
   expect(
-    await fileApi.findById({
+    await fileStorageModuleFileApi.findById({
       id: publicFile.id,
       options: { headers: operatorHeaders() },
     }),
@@ -631,7 +631,7 @@ async function chatUpload() {
 
   // At publication the author is the sole member, so no other account receives a notice.
   const message =
-    await subjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate(
+    await rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate(
       {
         host: getApiUrl(),
         id: author.id,
@@ -820,7 +820,7 @@ it("lets a root administrator read an ordinary chat and its files without joinin
   );
   await expectStatus(adminPath, 200, options);
   await expect(
-    subjectApi.socialModuleProfileFindByIdChatFindByIdMessageUpdate({
+    rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdMessageUpdate({
       host: getApiUrl(),
       id: admin.id,
       socialModuleProfileId: adminProfile,
@@ -948,26 +948,26 @@ it("lets an active Blog administrator manage private files and exact read permis
 
   const rejectedUpload = uploadFixture(cleanupArticleFile);
   await expect(
-    subjectApi.blogArticlePrivateFiles({
+    rbacModuleSubjectApi.blogArticlePrivateFiles({
       articleId: first.id,
       ...readerRequest,
     }),
   ).rejects.toMatchObject({ status: 403 });
   await expect(
-    subjectApi.blogArticlePrivateFileChange({
+    rbacModuleSubjectApi.blogArticlePrivateFileChange({
       articleId: first.id,
       data: upload(rejectedUpload.file, firstRole.id, 0),
       ...readerRequest,
     }),
   ).rejects.toMatchObject({ status: 403 });
   await expect(
-    subjectApi.blogArticlePrivateFiles({
+    rbacModuleSubjectApi.blogArticlePrivateFiles({
       articleId: first.id,
       ...operatorRequest,
     }),
   ).rejects.toMatchObject({ status: 401 });
   await expect(
-    subjectApi.blogArticlePrivateFileChange({
+    rbacModuleSubjectApi.blogArticlePrivateFileChange({
       articleId: first.id,
       data: upload(rejectedUpload.file, firstRole.id, 0),
       ...operatorRequest,
@@ -983,7 +983,7 @@ it("lets an active Blog administrator manage private files and exact read permis
   };
   for (const data of [invalidOrder, clientSelectedPath]) {
     await expect(
-      subjectApi.blogArticlePrivateFileChange({
+      rbacModuleSubjectApi.blogArticlePrivateFileChange({
         articleId: first.id,
         data,
         ...adminRequest,
@@ -1007,14 +1007,14 @@ it("lets an active Blog administrator manage private files and exact read permis
     },
   );
   await expect(
-    subjectApi.blogArticlePrivateFiles({
+    rbacModuleSubjectApi.blogArticlePrivateFiles({
       articleId: "invalid-article-id",
       ...adminRequest,
     }),
   ).rejects.toMatchObject({ status: 400 });
   const nonexistentRole = randomUUID();
   await expect(
-    subjectApi.blogArticlePrivateFileChange({
+    rbacModuleSubjectApi.blogArticlePrivateFileChange({
       articleId: first.id,
       data: upload(invalidFile, nonexistentRole, 0),
       ...adminRequest,
@@ -1022,13 +1022,13 @@ it("lets an active Blog administrator manage private files and exact read permis
   ).rejects.toMatchObject({ status: 404 });
   expect(await invalidRows()).toEqual([]);
   await expect(
-    subjectApi.blogArticlePrivateFiles({
+    rbacModuleSubjectApi.blogArticlePrivateFiles({
       articleId: first.id,
       ...adminRequest,
     }),
   ).resolves.toEqual({ files: [] });
   await expect(
-    subjectApi.blogArticlePrivateFiles({
+    rbacModuleSubjectApi.blogArticlePrivateFiles({
       articleId: second.id,
       ...adminRequest,
     }),
@@ -1036,12 +1036,12 @@ it("lets an active Blog administrator manage private files and exact read permis
 
   const firstUpload = uploadFixture(cleanupArticleFile);
   const secondUpload = uploadFixture(cleanupArticleFile);
-  const firstResult = await subjectApi.blogArticlePrivateFileChange({
+  const firstResult = await rbacModuleSubjectApi.blogArticlePrivateFileChange({
     articleId: first.id,
     data: upload(firstUpload.file, firstRole.id, 2),
     ...adminRequest,
   });
-  const secondResult = await subjectApi.blogArticlePrivateFileChange({
+  const secondResult = await rbacModuleSubjectApi.blogArticlePrivateFileChange({
     articleId: second.id,
     data: upload(secondUpload.file, secondRole.id, 7),
     ...adminRequest,
@@ -1071,7 +1071,7 @@ it("lets an active Blog administrator manage private files and exact read permis
     };
     expect(result).toEqual(safeMetadata);
     await expect(
-      subjectApi.blogArticlePrivateFiles({
+      rbacModuleSubjectApi.blogArticlePrivateFiles({
         articleId: savedLesson.id,
         ...adminRequest,
       }),
@@ -1099,7 +1099,7 @@ it("lets an active Blog administrator manage private files and exact read permis
     });
     await expectStatus(`/public/${FILE_STORAGE_FOLDER}/${id}`, 404);
     await expect(
-      fileApi.find({
+      fileStorageModuleFileApi.find({
         params: only("id", id).params,
         options: { headers: operatorHeaders() },
       }),
@@ -1122,7 +1122,7 @@ it("lets an active Blog administrator manage private files and exact read permis
     fileId: firstFile.id,
   };
   await expect(
-    subjectApi.blogArticlePrivateFileChange({
+    rbacModuleSubjectApi.blogArticlePrivateFileChange({
       articleId: first.id,
       data: { ...grantSecondRole, roleId: nonexistentRole },
       ...adminRequest,
@@ -1130,7 +1130,7 @@ it("lets an active Blog administrator manage private files and exact read permis
   ).rejects.toMatchObject({ status: 404 });
   await expectStoredGrants(firstFile.id, [firstRole.id]);
   await expect(
-    subjectApi.blogArticlePrivateFileChange({
+    rbacModuleSubjectApi.blogArticlePrivateFileChange({
       articleId: second.id,
       data: grantSecondRole,
       ...adminRequest,
@@ -1141,7 +1141,7 @@ it("lets an active Blog administrator manage private files and exact read permis
   // complete pair of grants, or no grants after a concurrent revoke.
   for (const action of ["grant", "revoke"] as const) {
     const change = () =>
-      subjectApi.blogArticlePrivateFileChange({
+      rbacModuleSubjectApi.blogArticlePrivateFileChange({
         articleId: first.id,
         data: { ...grantSecondRole, action },
         ...adminRequest,
@@ -1162,7 +1162,7 @@ it("lets an active Blog administrator manage private files and exact read permis
       expectedRoles.map(({ id }) => id),
     );
     await expect(
-      subjectApi.blogArticlePrivateFiles({
+      rbacModuleSubjectApi.blogArticlePrivateFiles({
         articleId: first.id,
         ...adminRequest,
       }),
@@ -1212,7 +1212,9 @@ it("lets an active Blog administrator manage private files and exact read permis
     new PrivateDirectory().read(rolledBackFileId, digest, png.length),
   ).rejects.toMatchObject({ code: "ENOENT" });
 
-  await expect(subjectApi.authenticationLogout(adminRequest)).resolves.toEqual({
+  await expect(
+    rbacModuleSubjectApi.authenticationLogout(adminRequest),
+  ).resolves.toEqual({
     ok: true,
   });
   expect(
@@ -1220,12 +1222,12 @@ it("lets an active Blog administrator manage private files and exact read permis
   ).toBeInstanceOf(Date);
   for (const attempt of [
     () =>
-      subjectApi.blogArticlePrivateFiles({
+      rbacModuleSubjectApi.blogArticlePrivateFiles({
         articleId: first.id,
         ...adminRequest,
       }),
     () =>
-      subjectApi.blogArticlePrivateFileChange({
+      rbacModuleSubjectApi.blogArticlePrivateFileChange({
         articleId: first.id,
         data: grantSecondRole,
         ...adminRequest,
@@ -1308,7 +1310,7 @@ it("checks exact widget and placement grants on every ordinary read, search and 
   const revision = randomUUID();
   const intro = trackRow(
     widgets,
-    await widgetApi.create({
+    await websiteBuilderModuleWidgetApi.create({
       options: adminOptions,
       data: {
         slug: randomUUID(),
@@ -1320,7 +1322,7 @@ it("checks exact widget and placement grants on every ordinary read, search and 
   );
   const introLink = trackRow(
     placements,
-    await placementApi.create({
+    await blogModuleArticlesToWebsiteBuilderModuleWidgetsApi.create({
       options: adminOptions,
       data: {
         articleId: first.id,
@@ -1355,7 +1357,7 @@ it("checks exact widget and placement grants on every ordinary read, search and 
   const widgetPath = widgetRoute + "/" + widget.id;
   const placementPath = placementRoute + "/" + placement.id;
   const read = (reader: typeof a, articleId = first.id) =>
-    placementApi.find({
+    blogModuleArticlesToWebsiteBuilderModuleWidgetsApi.find({
       ...only("articleId", articleId),
       options: { headers: reader.headers },
     });
@@ -1424,10 +1426,11 @@ it("checks exact widget and placement grants on every ordinary read, search and 
   expect(ids(await read(b))).toEqual([introLink.id]);
   expect(ids(await read(a, second.id))).toEqual([]);
   expect(ids(await read(b, second.id))).toEqual([sibling.placement.id]);
-  const byWidget = await placementApi.find({
-    ...only("websiteBuilderModuleWidgetId", widget.id),
-    metadataOnly: true,
-  });
+  const byWidget =
+    await blogModuleArticlesToWebsiteBuilderModuleWidgetsApi.find({
+      ...only("websiteBuilderModuleWidgetId", widget.id),
+      metadataOnly: true,
+    });
   expect(byWidget).toEqual([
     {
       id: placement.id,
@@ -1437,28 +1440,44 @@ it("checks exact widget and placement grants on every ordinary read, search and 
     },
   ]);
   const search = only("title->>en", title);
-  const adminRows = await widgetApi.find({ ...search, options: adminOptions });
+  const adminRows = await websiteBuilderModuleWidgetApi.find({
+    ...search,
+    options: adminOptions,
+  });
   expect(ids(adminRows)?.sort()).toEqual(
     [intro.id, widget.id, sibling.widget.id, detached.id].sort(),
   );
-  expect(await widgetApi.count({ ...search, options: adminOptions })).toBe(4);
   expect(
-    await widgetApi.find({
+    await websiteBuilderModuleWidgetApi.count({
+      ...search,
+      options: adminOptions,
+    }),
+  ).toBe(4);
+  expect(
+    await websiteBuilderModuleWidgetApi.find({
       params: { ...search.params, offset: 1, limit: 1 },
       options: adminOptions,
     }),
   ).toEqual(adminRows?.slice(1, 2));
-  expect(await widgetApi.count(search)).toBe(1);
-  expect(ids(await widgetApi.find(search))).toEqual([intro.id]);
+  expect(await websiteBuilderModuleWidgetApi.count(search)).toBe(1);
+  expect(ids(await websiteBuilderModuleWidgetApi.find(search))).toEqual([
+    intro.id,
+  ]);
   for (const [reader, allowed] of [
     [a, widget],
     [b, sibling.widget],
   ] as const) {
     const options = { headers: reader.headers };
-    expect(await widgetApi.count({ ...search, options })).toBe(2);
+    expect(
+      await websiteBuilderModuleWidgetApi.count({ ...search, options }),
+    ).toBe(2);
     expect(
       ids(
-        await widgetApi.find({ ...search, options, metadataOnly: true }),
+        await websiteBuilderModuleWidgetApi.find({
+          ...search,
+          options,
+          metadataOnly: true,
+        }),
       )?.sort(),
     ).toEqual([intro.id, allowed.id].sort());
     await denied(widgetRoute + "/" + detached.id, reader.headers);
@@ -1478,11 +1497,13 @@ it("checks exact widget and placement grants on every ordinary read, search and 
       orderBy: { and: [{ column: "adminTitle", method: "asc" }] },
     },
   };
-  expect(ids(await widgetApi.find({ ...sort, metadataOnly: true }))).toEqual([
-    intro.id,
-  ]);
-  expect(await widgetApi.count(sort)).toBe(1);
-  const saved = await widgetApi.update({
+  expect(
+    ids(
+      await websiteBuilderModuleWidgetApi.find({ ...sort, metadataOnly: true }),
+    ),
+  ).toEqual([intro.id]);
+  expect(await websiteBuilderModuleWidgetApi.count(sort)).toBe(1);
+  const saved = await websiteBuilderModuleWidgetApi.update({
     id: widget.id,
     data: content(revision),
     options: adminOptions,
@@ -1491,27 +1512,30 @@ it("checks exact widget and placement grants on every ordinary read, search and 
     ...content(revision),
     variant: widget.variant,
   });
-  await placementApi.update({
+  await blogModuleArticlesToWebsiteBuilderModuleWidgetsApi.update({
     id: placement.id,
     data: { orderIndex: 2 },
     options: adminOptions,
   });
   expect((await read(a))?.map((row) => row.orderIndex)).toEqual([0, 2]);
-  const updated = await widgetApi.findById({
+  const updated = await websiteBuilderModuleWidgetApi.findById({
     id: widget.id,
     options: { headers: a.headers },
   });
   expect(JSON.stringify(updated)).toContain(revision);
   expect(JSON.stringify(updated)).not.toContain(marker);
   await expect(
-    widgetApi.update({
+    websiteBuilderModuleWidgetApi.update({
       id: widget.id,
       data: content("unauthorized edit"),
       options: { headers: a.headers },
     }),
   ).rejects.toMatchObject({ status: 403 });
   expect(
-    await widgetApi.findById({ id: widget.id, options: adminOptions }),
+    await websiteBuilderModuleWidgetApi.findById({
+      id: widget.id,
+      options: adminOptions,
+    }),
   ).toEqual(updated);
 
   // The placement and its target have independent permissions.
@@ -1525,7 +1549,7 @@ it("checks exact widget and placement grants on every ordinary read, search and 
   await denied(widgetPath, b.headers);
   await subject.protectedContent.setRole(widgetPath, ["GET"], other.id, true);
   expect(
-    await widgetApi.findById({
+    await websiteBuilderModuleWidgetApi.findById({
       id: widget.id,
       options: { headers: b.headers },
     }),
@@ -1543,9 +1567,14 @@ it("checks exact widget and placement grants on every ordinary read, search and 
   await removeRow(subjectsToRoles, adminGrant.id);
   await denied(widgetPath, admin.headers);
   await denied(widgetRoute + "/" + detached.id, admin.headers);
-  expect(await widgetApi.count({ ...search, options: adminOptions })).toBe(1);
+  expect(
+    await websiteBuilderModuleWidgetApi.count({
+      ...search,
+      options: adminOptions,
+    }),
+  ).toBe(1);
   await expect(
-    widgetApi.update({
+    websiteBuilderModuleWidgetApi.update({
       id: widget.id,
       data: content("revoked admin"),
       options: adminOptions,

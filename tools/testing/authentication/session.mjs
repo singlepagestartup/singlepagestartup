@@ -24,12 +24,27 @@ const password = (page) =>
 export const confirmation = (page) =>
   page.getByRole("textbox", { name: /^Повторите пароль/ });
 
+export async function expectPageLandmark(page) {
+  const main = page.getByRole("main");
+  await main.waitFor({ state: "visible" });
+  expect(await main.count()).toBe(1);
+  expect(await main.locator("main, [role=main]").count()).toBe(0);
+  expect(
+    await main
+      .locator(
+        '[data-model="widget"][data-variant="navbar-default"], [data-model="widget"][data-variant="footer-default"]',
+      )
+      .count(),
+  ).toBe(0);
+}
+
 export async function visit(page, path) {
   const response = await page.goto(path, {
     waitUntil: "domcontentloaded",
     timeout: 120000,
   });
   expect(response.ok()).toBe(true);
+  await expectPageLandmark(page);
 }
 
 export async function session(page, authenticated) {

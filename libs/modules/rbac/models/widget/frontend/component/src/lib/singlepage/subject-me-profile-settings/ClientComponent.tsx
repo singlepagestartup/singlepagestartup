@@ -6,7 +6,7 @@ import Link from "next/link";
 import { publicationHref } from "@sps/rbac/models/subject/sdk/model";
 import { usePathname, useRouter } from "next/navigation";
 import { getLocalizedHref } from "@sps/shared-frontend-client-utils";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import {
   Component as Subject,
   Component as Orders,
@@ -44,7 +44,7 @@ function Settings(props: ISettingsProps) {
   const router = useRouter();
   const id = useId();
   const [section, setSection] = useState("Profile");
-  const logout = api.authenticationLogout({});
+  const logout = subjectApi.authenticationLogout({});
   const sectionLabels: Record<string, string> = {
     Profile: ru ? "Профиль" : "Profile",
     "Sign-in methods": ru ? "Способы входа" : "Sign-in methods",
@@ -72,7 +72,7 @@ function Settings(props: ISettingsProps) {
     "Data and privacy",
   ];
   return (
-    <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+    <section className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
       <header className="mb-8 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -217,6 +217,6 @@ function Settings(props: ISettingsProps) {
           )}
         </section>
       </div>
-    </main>
+    </section>
   );
 }

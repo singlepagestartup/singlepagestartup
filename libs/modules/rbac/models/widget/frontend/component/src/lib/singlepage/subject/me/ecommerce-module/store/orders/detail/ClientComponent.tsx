@@ -34,7 +34,38 @@ interface IOrderProps {
   language: string;
 }
 
-function OrderDetail({ store, orderId, subjectId, language }: IOrderProps) {
+function OrderDetailReader({
+  store,
+  orderId,
+  subjectId,
+  language,
+}: IOrderProps) {
+  const reading = subjectApi.crmWorkspace.useOrder({
+    id: subjectId,
+    params: { storeId: store.id, orderId },
+  });
+  return (
+    <OrderDetailView
+      store={store}
+      orderId={orderId}
+      subjectId={subjectId}
+      language={language}
+      reading={reading}
+    />
+  );
+}
+
+interface IOrderDetailViewProps extends IOrderProps {
+  reading: ReturnType<typeof subjectApi.crmWorkspace.useOrder>;
+}
+
+function OrderDetailView({
+  store,
+  orderId,
+  subjectId,
+  language,
+  reading,
+}: IOrderDetailViewProps) {
   const ru = language === "ru";
   const router = useRouter();
   const pathname = usePathname();
@@ -46,10 +77,6 @@ function OrderDetail({ store, orderId, subjectId, language }: IOrderProps) {
     next.delete("thread");
     router.replace(`${pathname}?${next}`, { scroll: false });
   }
-  const reading = subjectApi.crmWorkspace.useOrder({
-    id: subjectId,
-    params: { storeId: store.id, orderId },
-  });
   const order = reading.data;
   if (hasStatus(reading.error, 401, 403, 404)) {
     return (
@@ -234,7 +261,7 @@ export function ClientComponent({
     >
       {(session) =>
         session.access?.store.canManageTasks ? (
-          <OrderDetail
+          <OrderDetailReader
             key={`${session.access.subjectId}:${ecommerceModuleStore.id}:${ecommerceModuleOrderId}`}
             store={session.access.store}
             orderId={ecommerceModuleOrderId}

@@ -7,16 +7,16 @@ import { api as logotypeApi } from "@sps/website-builder/models/logotype/sdk/cli
 import { api as slideApi } from "@sps/website-builder/models/slide/sdk/client";
 import { api as sliderApi } from "@sps/website-builder/models/slider/sdk/client";
 import { api as buttonsArraysToButtonsApi } from "@sps/website-builder/relations/buttons-arrays-to-buttons/sdk/client";
-import { api as buttonsToFilesApi } from "@sps/website-builder/relations/buttons-to-file-storage-module-files/sdk/client";
+import { api as buttonsToFileStorageModuleFilesApi } from "@sps/website-builder/relations/buttons-to-file-storage-module-files/sdk/client";
 import { api as featuresToButtonsArraysApi } from "@sps/website-builder/relations/features-to-buttons-arrays/sdk/client";
-import { api as featuresToFilesApi } from "@sps/website-builder/relations/features-to-file-storage-module-files/sdk/client";
-import { api as logotypesToFilesApi } from "@sps/website-builder/relations/logotypes-to-file-storage-module-files/sdk/client";
+import { api as featuresToFileStorageModuleFilesApi } from "@sps/website-builder/relations/features-to-file-storage-module-files/sdk/client";
+import { api as logotypesToFileStorageModuleFilesApi } from "@sps/website-builder/relations/logotypes-to-file-storage-module-files/sdk/client";
 import { api as slidersToSlidesApi } from "@sps/website-builder/relations/sliders-to-slides/sdk/client";
 import { api as slidesToButtonsArraysApi } from "@sps/website-builder/relations/slides-to-buttons-arrays/sdk/client";
-import { api as slidesToFilesApi } from "@sps/website-builder/relations/slides-to-file-storage-module-files/sdk/client";
+import { api as slidesToFileStorageModuleFilesApi } from "@sps/website-builder/relations/slides-to-file-storage-module-files/sdk/client";
 import { api as widgetsToButtonsArraysApi } from "@sps/website-builder/relations/widgets-to-buttons-arrays/sdk/client";
 import { api as widgetsToFeaturesApi } from "@sps/website-builder/relations/widgets-to-features/sdk/client";
-import { api as widgetsToFilesApi } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/sdk/client";
+import { api as widgetsToFileStorageModuleFilesApi } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/sdk/client";
 import { api as widgetsToLogotypesApi } from "@sps/website-builder/relations/widgets-to-logotypes/sdk/client";
 import { api as widgetsToSlidersApi } from "@sps/website-builder/relations/widgets-to-sliders/sdk/client";
 import type {
@@ -80,7 +80,7 @@ export function usePublicationMaterials(
   );
   const widgetFiles = useScopedLinks(
     context,
-    widgetsToFilesApi,
+    widgetsToFileStorageModuleFilesApi,
     "widgetId",
     widgetIds,
   );
@@ -119,7 +119,7 @@ export function usePublicationMaterials(
   const featureIds = [...features.records.keys()];
   const slideFiles = useScopedLinks(
     context,
-    slidesToFilesApi,
+    slidesToFileStorageModuleFilesApi,
     "slideId",
     slideIds,
   );
@@ -131,7 +131,7 @@ export function usePublicationMaterials(
   );
   const featureFiles = useScopedLinks(
     context,
-    featuresToFilesApi,
+    featuresToFileStorageModuleFilesApi,
     "featureId",
     featureIds,
   );
@@ -141,9 +141,12 @@ export function usePublicationMaterials(
     "featureId",
     featureIds,
   );
-  const logoFiles = useScopedLinks(context, logotypesToFilesApi, "logotypeId", [
-    ...logotypes.records.keys(),
-  ]);
+  const logoFiles = useScopedLinks(
+    context,
+    logotypesToFileStorageModuleFilesApi,
+    "logotypeId",
+    [...logotypes.records.keys()],
+  );
 
   const arrays = useScopedRecords(
     context,
@@ -163,9 +166,12 @@ export function usePublicationMaterials(
     buttonApi,
     arrayButtons.links.map((link) => link.buttonId),
   );
-  const buttonFiles = useScopedLinks(context, buttonsToFilesApi, "buttonId", [
-    ...buttons.records.keys(),
-  ]);
+  const buttonFiles = useScopedLinks(
+    context,
+    buttonsToFileStorageModuleFilesApi,
+    "buttonId",
+    [...buttons.records.keys()],
+  );
 
   const filesByButton = new Map(
     buttonFiles.links.map((link) => [

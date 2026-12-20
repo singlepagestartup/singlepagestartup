@@ -28,7 +28,7 @@ export function EcommerceOrderCheckoutConfirmationDefault({
   return (
     <div data-module="host" data-model="page" data-variant={variant}>
       <Layout variant="website" activeHref="/checkout" footer="compact">
-        <main
+        <div
           className="min-w-0"
           data-ds-page="host.page.rbac-module-subject-me-ecommerce-module-order-checkout-confirmation"
         >
@@ -43,7 +43,7 @@ export function EcommerceOrderCheckoutConfirmationDefault({
               </div>
             </section>
           </SectionStack>
-        </main>
+        </div>
       </Layout>
     </div>
   );

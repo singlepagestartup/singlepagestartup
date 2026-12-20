@@ -1,4 +1,8 @@
-import { catalogFixedPriceLabel, catalogUsagePriceLabel } from "./utils";
+import {
+  catalogFixedPriceLabel,
+  catalogUsagePriceLabel,
+  assertApprovedWorkRate,
+} from "./utils";
 /**
  * BDD Suite: visible work rates for a retail service.
  * Given: an offer, its published workflow and a USD usage tariff.
@@ -19,7 +23,6 @@ import {
 import { ProviderConnections } from "../../provider-connections";
 import { WorkRate } from "../../billing/work-rate";
 import { Service } from "./index";
-import { assertApprovedWorkRate } from "./utils";
 
 const scope = { productId: "product", storeId: "store", offerId: "offer" };
 

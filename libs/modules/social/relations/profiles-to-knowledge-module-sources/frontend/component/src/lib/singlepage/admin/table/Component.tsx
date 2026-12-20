@@ -22,11 +22,11 @@ export function Component(props: IComponentPropsExtended) {
       }}
     >
       <div className="flex flex-col gap-6 pt-8 p-4">
-        {props.data.map((entity, index) => {
+        {props.data.map((entity) => {
           return (
             <AdminTableRow
               language={props.language}
-              key={index}
+              key={entity.id}
               module="social"
               name="profiles-to-knowledge-module-sources"
               isServer={props.isServer}

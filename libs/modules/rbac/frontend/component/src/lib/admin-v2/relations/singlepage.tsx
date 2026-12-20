@@ -6,6 +6,8 @@ import {
   relationTable,
 } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
 import { Component as ActionForm } from "@sps/rbac/frontend/component/src/lib/admin-v2/overview/action/admin-v2-form";
+import { Component as ExecutionsToBillingModuleTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/frontend/component";
+import { Component as ExecutionsToCrmModuleTasksToStages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/frontend/component";
 import { Component as IdentityForm } from "@sps/rbac/frontend/component/src/lib/admin-v2/overview/identity/admin-v2-form";
 import { Component as PermissionForm } from "@sps/rbac/frontend/component/src/lib/admin-v2/overview/permission/admin-v2-form";
 import { Component as PermissionsToBillingModuleCurrencies } from "@sps/rbac/relations/permissions-to-billing-module-currencies/frontend/component";
@@ -15,10 +17,13 @@ import { Component as RolesToPermissions } from "@sps/rbac/relations/roles-to-pe
 import { Component as SubjectForm } from "@sps/rbac/frontend/component/src/lib/admin-v2/overview/subject/admin-v2-form";
 import { Component as SubjectsToActions } from "@sps/rbac/relations/subjects-to-actions/frontend/component";
 import { Component as SubjectsToBillingModulePaymentIntents } from "@sps/rbac/relations/subjects-to-billing-module-payment-intents/frontend/component";
+import { Component as SubjectsToBillingModuleWallets } from "@sps/rbac/relations/subjects-to-billing-module-wallets/frontend/component";
 import { Component as SubjectsToBlogModuleArticles } from "@sps/rbac/relations/subjects-to-blog-module-articles/frontend/component";
 import { Component as SubjectsToEcommerceModuleOrders } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/frontend/component";
 import { Component as SubjectsToEcommerceModuleProducts } from "@sps/rbac/relations/subjects-to-ecommerce-module-products/frontend/component";
 import { Component as SubjectsToEcommerceModuleStores } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/frontend/component";
+import { Component as SubjectsToExecutions } from "@sps/rbac/relations/subjects-to-executions/frontend/component";
+import { Component as SubjectsToFileStorageModuleFiles } from "@sps/rbac/relations/subjects-to-file-storage-module-files/frontend/component";
 import { Component as SubjectsToNotificationModuleTopics } from "@sps/rbac/relations/subjects-to-notification-module-topics/frontend/component";
 import { Component as SubjectsToRoles } from "@sps/rbac/relations/subjects-to-roles/frontend/component";
 import { Component as SubjectsToSocialModuleProfiles } from "@sps/rbac/relations/subjects-to-social-module-profiles/frontend/component";
@@ -26,19 +31,11 @@ import { Component as WidgetForm } from "@sps/rbac/frontend/component/src/lib/ad
 import { Component as WidgetsToCrmModuleWidgets } from "@sps/rbac/relations/widgets-to-crm-module-widgets/frontend/component";
 import { Component as WidgetsToEcommerceModuleWidgets } from "@sps/rbac/relations/widgets-to-ecommerce-module-widgets/frontend/component";
 import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component";
-import {
-  api as SubjectsToFileStorageModuleFilesApi,
-  Provider as SubjectsToFileStorageModuleFilesProvider,
-} from "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/client";
 import { useAdminRecords as useExecutionRecords } from "@sps/rbac/models/execution/sdk/client";
-import { useAdminRecords as useExecutionsToBillingModuleTransactionsRecords } from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/client";
-import { useAdminRecords as useExecutionsToCrmModuleTasksToStagesRecords } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/client";
 import { useAdminRecords as useExecutionsToSocialModuleMessagesRecords } from "@sps/rbac/relations/executions-to-social-module-messages/sdk/client";
 import { useAdminRecords as useSubjectsToBillingModuleTransactionsRecords } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/client";
-import { useAdminRecords as useSubjectsToBillingModuleWalletsRecords } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client";
 import { useAdminRecords as useSubjectsToCrmModuleTasksRecords } from "@sps/rbac/relations/subjects-to-crm-module-tasks/sdk/client";
 import { useAdminRecords as useSubjectsToEcommerceModuleStoresToSubjectsRecords } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores-to-subjects/sdk/client";
-import { useAdminRecords as useSubjectsToExecutionsRecords } from "@sps/rbac/relations/subjects-to-executions/sdk/client";
 import {
   useAdminRecords as useSubjectsToIdentitiesRecords,
   Provider as SubjectsToIdentitiesProvider,
@@ -60,12 +57,12 @@ export const relationBindings = {
     useExecutionRecords,
     relationOptions["execution"],
   ),
-  "executions-to-billing-module-transactions": readOnlyRelationTable(
-    useExecutionsToBillingModuleTransactionsRecords,
+  "executions-to-billing-module-transactions": relationTable(
+    ExecutionsToBillingModuleTransactions,
     relationOptions["executions-to-billing-module-transactions"],
   ),
-  "executions-to-crm-module-tasks-to-stages": readOnlyRelationTable(
-    useExecutionsToCrmModuleTasksToStagesRecords,
+  "executions-to-crm-module-tasks-to-stages": relationTable(
+    ExecutionsToCrmModuleTasksToStages,
     relationOptions["executions-to-crm-module-tasks-to-stages"],
   ),
   "executions-to-social-module-messages": readOnlyRelationTable(
@@ -105,8 +102,8 @@ export const relationBindings = {
     useSubjectsToBillingModuleTransactionsRecords,
     relationOptions["subjects-to-billing-module-transactions"],
   ),
-  "subjects-to-billing-module-wallets": readOnlyRelationTable(
-    useSubjectsToBillingModuleWalletsRecords,
+  "subjects-to-billing-module-wallets": relationTable(
+    SubjectsToBillingModuleWallets,
     relationOptions["subjects-to-billing-module-wallets"],
   ),
   "subjects-to-blog-module-articles": relationTable(
@@ -145,14 +142,13 @@ export const relationBindings = {
     useSubjectsToEcommerceModuleStoresToSubjectsRecords,
     relationOptions["subjects-to-ecommerce-module-stores-to-subjects"],
   ),
-  "subjects-to-executions": readOnlyRelationTable(
-    useSubjectsToExecutionsRecords,
+  "subjects-to-executions": relationTable(
+    SubjectsToExecutions,
     relationOptions["subjects-to-executions"],
   ),
-  "subjects-to-file-storage-module-files": readOnlyRelationTable(
-    SubjectsToFileStorageModuleFilesApi.find,
+  "subjects-to-file-storage-module-files": relationTable(
+    SubjectsToFileStorageModuleFiles,
     relationOptions["subjects-to-file-storage-module-files"],
-    SubjectsToFileStorageModuleFilesProvider,
   ),
   "subjects-to-identities": readOnlyRelationTable(
     useSubjectsToIdentitiesRecords,

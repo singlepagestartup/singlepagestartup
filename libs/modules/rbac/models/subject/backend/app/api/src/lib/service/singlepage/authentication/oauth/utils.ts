@@ -2,7 +2,7 @@ import {
   NEXT_PUBLIC_HOST_SERVICE_URL,
   RBAC_OAUTH_SUCCESS_REDIRECT_PATH,
 } from "@sps/shared-utils";
-import { api as rbacActionApi } from "@sps/rbac/models/action/sdk/server";
+import { api as actionApi } from "@sps/rbac/models/action/sdk/server";
 
 /**
  * Helpers for the OAuth services in this folder.
@@ -125,7 +125,7 @@ export async function consumeOauthAction(props: {
 }) {
   const consumedAt = new Date().toISOString();
 
-  return rbacActionApi.consume({
+  return actionApi.consume({
     id: props.id,
     data: {
       consumedAt,

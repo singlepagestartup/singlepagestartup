@@ -8,7 +8,6 @@ export function Component(props: IComponentPropsExtended) {
       isServer={false}
       variant={props.variant}
       data={props.data}
-      apiProps={props.apiProps}
       className={props.className}
       widgetsToWebsiteBuilderModuleWidgets={
         props.widgetsToWebsiteBuilderModuleWidgets

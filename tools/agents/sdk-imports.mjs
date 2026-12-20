@@ -6,7 +6,7 @@ import ts from "typescript";
 
 const sourcePattern = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const modulePattern = /^libs\/modules\/([^/]+)\//;
-const entityPattern = /^libs\/modules\/([^/]+)\/models\/([^/]+)\//;
+const entityPattern = /^libs\/modules\/([^/]+)\/(models|relations)\/([^/]+)\//;
 const sdkPattern =
   /^@sps\/([^/]+)\/(models|relations)\/([^/]+)\/sdk\/(client|server)$/;
 
@@ -83,13 +83,15 @@ function sdkImports(root, filename, content) {
 
 function findViolations(root, file, content) {
   const ownerModule = file.match(modulePattern)?.[1];
-  const ownerModel = file.match(entityPattern)?.[2];
+  const owner = file.match(entityPattern);
   const imports = sdkImports(root, file, content);
   const providers = new Set(imports.map((entry) => entry.specifier));
   const violations = [];
 
   for (const entry of imports) {
     const { specifier, module, kind, slug, runtime, actual, line } = entry;
+    if (owner?.[1] === module && owner[2] === kind && owner[3] === slug)
+      continue;
     const otherRuntime = runtime === "client" ? "server" : "client";
     const paired = providers.has(
       specifier.replace(/\/(client|server)$/, `/${otherRuntime}`),
@@ -100,10 +102,7 @@ function findViolations(root, file, content) {
       ? entityName
       : `${camelCase(module)}Module${capitalize(entityName)}`;
     const expected = `${name}${paired ? capitalize(runtime) : ""}Api`;
-    const ownModel = sameModule && kind === "models" && slug === ownerModel;
-
-    if (actual === expected || (ownModel && !paired && actual === "api"))
-      continue;
+    if (actual === expected) continue;
     violations.push({ file, line, specifier, actual, expected });
   }
 

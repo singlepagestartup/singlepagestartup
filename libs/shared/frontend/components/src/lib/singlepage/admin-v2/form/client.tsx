@@ -2,6 +2,8 @@
 
 import "client-only";
 
+import { readerViewProps } from "../../reader/view-props";
+
 import {
   factory,
   RecordCreationProvider,
@@ -59,7 +61,11 @@ export function Component<M extends { id: string }, V>(
   props: IComponentProps<M, V> & IClientReader<M, V>,
 ) {
   const editor = useContext(EditorContext);
-  const { Component: Child, api, data, Skeleton: fallback, ...view } = props;
+  const { Component: Child, api, data, Skeleton: fallback } = props;
+  const view = readerViewProps(props);
+  const submitProps = props.onSubmit
+    ? { isServer: false as const, onSubmit: props.onSubmit }
+    : { isServer: false as const, onSubmit: undefined };
   if (editor && (!UUID_VALUE_REGEX.test(editor.id) || data?.id !== editor.id)) {
     return <EditorUnavailable language={editor.language} />;
   }
@@ -73,7 +79,7 @@ export function Component<M extends { id: string }, V>(
           apiProps={props.apiProps}
           fallback={fallback ?? <Skeleton />}
         >
-          {(record) => <Child {...view} isServer={false} data={record} />}
+          {(record) => <Child {...view} {...submitProps} data={record} />}
         </SavedRecord>
       </RecordCreationProvider>
     );
@@ -86,7 +92,7 @@ export function Component<M extends { id: string }, V>(
       route={route}
       defaultPublicRead={props.defaultPublicRead}
     >
-      <Child {...view} isServer={false} data={data} />
+      <Child {...view} {...submitProps} data={data} />
     </RecordCreationProvider>
   );
 }

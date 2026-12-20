@@ -28,6 +28,7 @@ import { Component as ProductsToFileStorageModuleFiles } from "@sps/ecommerce/re
 import { Component as ProductsToWebsiteBuilderModuleWidgets } from "@sps/ecommerce/relations/products-to-website-builder-module-widgets/frontend/component";
 import { Component as StoreForm } from "@sps/ecommerce/frontend/component/src/lib/admin-v2/overview/store/admin-v2-form";
 import { Component as StoresToAttributes } from "@sps/ecommerce/relations/stores-to-attributes/frontend/component";
+import { Component as StoresToBillingModuleWallets } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/frontend/component";
 import { Component as StoresToCrmModuleFunnels } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/frontend/component";
 import { Component as StoresToOrders } from "@sps/ecommerce/relations/stores-to-orders/frontend/component";
 import { Component as StoresToProducts } from "@sps/ecommerce/relations/stores-to-products/frontend/component";
@@ -52,10 +53,6 @@ import {
 import { useAdminRecords as useOrdersToProductsToBillingModuleTransactionsRecords } from "@sps/ecommerce/relations/orders-to-products-to-billing-module-transactions/sdk/client";
 import { useAdminRecords as useOrdersToProductsToOrdersToProductsRecords } from "@sps/ecommerce/relations/orders-to-products-to-orders-to-products/sdk/client";
 import { useAdminRecords as useOrdersToProductsToStoresToProductsRecords } from "@sps/ecommerce/relations/orders-to-products-to-stores-to-products/sdk/client";
-import {
-  useAdminRecords as useStoresToBillingModuleWalletsRecords,
-  Provider as StoresToBillingModuleWalletsProvider,
-} from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/client";
 import { useAdminRecords as useStoresToBillingModuleWalletsToBillingModuleCurrenciesRecords } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/sdk/client";
 import { useAdminRecords as useStoresToBillingModuleWalletsToBillingModuleTransactionsRecords } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-transactions/sdk/client";
 import { relationOptions } from "./options";
@@ -215,10 +212,9 @@ export const relationBindings = {
     renderForm: relationForm(StoresToAttributes),
     ...relationOptions["stores-to-attributes"],
   }),
-  "stores-to-billing-module-wallets": readOnlyRelationTable(
-    useStoresToBillingModuleWalletsRecords,
+  "stores-to-billing-module-wallets": relationTable(
+    StoresToBillingModuleWallets,
     relationOptions["stores-to-billing-module-wallets"],
-    StoresToBillingModuleWalletsProvider,
   ),
   "stores-to-billing-module-wallets-to-billing-module-currencies":
     readOnlyRelationTable(

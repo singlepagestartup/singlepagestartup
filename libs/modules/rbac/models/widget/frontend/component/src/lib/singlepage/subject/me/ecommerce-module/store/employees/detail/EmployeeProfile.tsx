@@ -303,12 +303,30 @@ function EmployeePayout({
 }
 
 export function EmployeeProfile(props: IEmployeeProfileProps) {
-  const { actor, subjectId, storeId, language } = props;
-  const ru = language === "ru";
   const profile = subjectApi.crmWorkspace.useEmployee({
-    id: actor.id,
-    params: { storeId, subjectId },
+    id: props.actor.id,
+    params: { storeId: props.storeId, subjectId: props.subjectId },
   });
+  return (
+    <EmployeeProfileView
+      actor={props.actor}
+      subjectId={props.subjectId}
+      storeId={props.storeId}
+      storeSlug={props.storeSlug}
+      language={props.language}
+      canManageProviderKey={props.canManageProviderKey}
+      profile={profile}
+    />
+  );
+}
+
+interface IEmployeeProfileViewProps extends IEmployeeProfileProps {
+  profile: ReturnType<typeof subjectApi.crmWorkspace.useEmployee>;
+}
+
+function EmployeeProfileView(props: IEmployeeProfileViewProps) {
+  const { actor, subjectId, storeId, language, profile } = props;
+  const ru = language === "ru";
   const command = subjectApi.crmWorkspace.useCommand(actor.id);
   const [error, setError] = useState("");
   const searchParams = useSearchParams();

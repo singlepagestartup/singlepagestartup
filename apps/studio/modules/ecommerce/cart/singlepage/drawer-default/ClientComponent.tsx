@@ -1,729 +1,337 @@
 "use client";
 
-import { memo, useCallback, useEffect, useRef, useState } from "react";
-import * as Dialog from "@radix-ui/react-dialog";
+import { defaultCartDrawerDefaultProps } from "./fixtures";
+import type { IComponentProps, CartDrawerDefaultProps } from "./interface";
+import { ClientComponent as PurchaseDrawer } from "./PurchaseDrawer";
+export type { CartDrawerDefaultProps } from "./interface";
+
 import { Component as SharedIcon } from "../../../../shared/icon";
+
 import {
-  cartPurchaseScenarios,
-  formatPurchaseMoney,
-  wardrobePurchaseQuotes,
-  type CartPurchaseLine,
-  type CartPurchaseQuote,
+  useState as useStatePresentation,
+  useRef,
+  forwardRef,
+  type SVGProps,
+  forwardRef as forwardRefControl,
+  type ButtonHTMLAttributes as ButtonControlProps,
+  useEffect,
+  useState,
+} from "react";
+import * as AlertDialog from "@radix-ui/react-alert-dialog";
+import { twMerge as twMerge } from "tailwind-merge";
+import { Component as WebsiteBuilderModuleButton } from "../../../../website-builder/button/index";
+import type IconGlyphs from "../../../../shared/icon/singlepage/phosphor/icons.json";
+import { Component as Product } from "../../../product/index";
+import * as Dialog from "@radix-ui/react-dialog";
+import {
+  defaultCartItems,
+  formatCartMoney,
+  getCartTotals,
+  type CartItem,
 } from "../../shared";
-import type { IPurchaseDrawerProps } from "./interface";
-
-const control =
-  "min-h-11 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
-const button =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-50";
-const primaryButton = `${button} border-primary bg-primary text-primary-foreground hover:bg-primary/90`;
-const sellerNames = {
-  a: "Магазин А · Мебель у дома",
-  b: "Магазин Б · Дуб и дом",
-};
-const addressNames = {
-  city: "Санкт-Петербург, Невский пр., 28",
-  region: "Ленинградская область, Всеволожск, ул. Центральная, 12",
-  missing: "Адрес не выбран",
-};
-
-function lineBlocked(line: CartPurchaseLine) {
-  return Boolean(
-    line.error ||
-    (line.fulfillment === "delivery" && line.destination === "missing"),
-  );
+interface IModuleIconProps extends SVGProps<SVGSVGElement> {
+  size?: number;
 }
-
-function Breakdown({
-  quote,
-  currency,
-  deliveryLabel = "Доставка",
-  assemblyLabel = "Сборка",
-}: {
-  quote: CartPurchaseQuote;
-  currency: "RUB" | "USD";
-  deliveryLabel?: string;
-  assemblyLabel?: string;
-}) {
-  return (
-    <dl className="space-y-2 text-sm">
-      <div className="flex justify-between gap-3">
-        <dt className="text-muted-foreground">Товар</dt>
-        <dd>{formatPurchaseMoney(quote.product, currency)}</dd>
-      </div>
-      <div className="flex justify-between gap-3">
-        <dt className="text-muted-foreground">{deliveryLabel}</dt>
-        <dd>
-          {quote.delivery === 0
-            ? "Бесплатно"
-            : formatPurchaseMoney(quote.delivery, currency)}
-        </dd>
-      </div>
-      {quote.assembly > 0 ? (
-        <div className="flex justify-between gap-3">
-          <dt className="text-muted-foreground">{assemblyLabel}</dt>
-          <dd>{formatPurchaseMoney(quote.assembly, currency)}</dd>
-        </div>
-      ) : null}
-      <div className="flex justify-between gap-3 border-t border-border pt-2 font-semibold">
-        <dt>Итого за заказ</dt>
-        <dd>{formatPurchaseMoney(quote.total, currency)}</dd>
-      </div>
-    </dl>
-  );
-}
-
-interface IPurchaseLineProps {
-  line: CartPurchaseLine;
-  index: number;
-  pending: boolean;
-  onChange: (id: string, patch: Partial<CartPurchaseLine>) => void;
-  onCompare: (id: string) => void;
-  onRetry: (id: string) => void;
-}
-
-const PurchaseLine = memo(function PurchaseLine({
-  line,
-  index,
-  pending,
-  onChange,
-  onCompare,
-  onRetry,
-}: IPurchaseLineProps) {
-  const physical = !["tokens", "electronic"].includes(line.kind);
-  const wardrobe = line.kind === "wardrobe";
-  const quoteCurrency = line.error === "currency" ? "RUB" : line.currency;
-  return (
-    <section
-      aria-labelledby={`${line.id}-title`}
-      className="rounded-2xl border border-border bg-card p-4 sm:p-5"
-      data-testid={line.id}
-      aria-busy={pending}
-    >
-      <div className="flex items-start gap-3">
-        <span
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground"
-          aria-hidden="true"
-        >
-          <SharedIcon variant="phosphor" name="package" className="h-6 w-6" />
+type IconName = keyof typeof IconGlyphs;
+function createIcon(name: IconName) {
+  const Component = forwardRef<SVGSVGElement, IModuleIconProps>(
+    function ModuleGlyph({ className, size = 20, children, ...props }, ref) {
+      return (
+        <span className="contents">
+          <Icon
+            name={name}
+            className={twMerge("h-5 w-5", className)}
+            svgProps={{ ...props, ref, width: size, height: size }}
+          />
         </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-xs text-muted-foreground">
-            Заказ {index + 1} · {line.id.toUpperCase()}
-          </p>
-          <h2
-            id={`${line.id}-title`}
-            className="mt-1 text-base font-semibold text-foreground"
+      );
+    },
+  );
+  Component.displayName = `Phosphor(${name})`;
+  return Component;
+}
+interface IConfirmationDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+  portalContainer?: HTMLElement | null;
+}
+function ConfirmationDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  confirmLabel,
+  onConfirm,
+  portalContainer,
+}: IConfirmationDialogProps) {
+  const [portal, setPortal] = useStatePresentation<HTMLElement | null>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  return (
+    <div ref={setPortal}>
+      <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
+        <AlertDialog.Portal container={portalContainer ?? portal}>
+          <AlertDialog.Overlay className="fixed inset-0 z-[200] bg-black/40" />
+          <AlertDialog.Content
+            className="fixed left-1/2 top-1/2 z-[210] max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-border bg-card p-6 font-default text-foreground shadow-xl"
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              returnFocus.current = document.activeElement as HTMLElement;
+              cancel.current?.focus();
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (returnFocus.current?.isConnected) returnFocus.current.focus();
+              else portalContainer?.focus();
+            }}
           >
-            {line.title}
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {line.kind === "tokens" || line.kind === "electronic"
-              ? "SPS Digital"
-              : sellerNames[line.seller]}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Предложение{" "}
-            {line.kind === "wardrobe" || line.kind === "distance"
-              ? `WARDROBE-${line.seller.toUpperCase()}-OAK-120`
-              : line.kind.toUpperCase()}
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-5 grid gap-4 sm:grid-cols-2">
-        <label className="space-y-1.5 text-sm text-foreground">
-          <span>Количество</span>
-          <select
-            className={control}
-            aria-label={`Количество, заказ ${index + 1}`}
-            value={line.quantity}
-            disabled={!wardrobe || pending}
-            onChange={(event) =>
-              onChange(line.id, {
-                quantity: Number(event.target.value) as 1 | 2,
-              })
-            }
-          >
-            <option value={1}>1 шт.</option>
-            <option value={2}>2 шт.</option>
-          </select>
-        </label>
-        <label className="space-y-1.5 text-sm text-foreground">
-          <span>Валюта заказа</span>
-          <select
-            className={control}
-            aria-label={`Валюта, заказ ${index + 1}`}
-            value={line.currency}
-            disabled={!wardrobe || pending}
-            onChange={(event) =>
-              onChange(line.id, {
-                currency: event.target.value as "RUB" | "USD",
-              })
-            }
-          >
-            <option value="RUB">RUB · российский рубль</option>
-            <option value="USD">USD · доллар США</option>
-          </select>
-        </label>
-      </div>
-
-      {physical ? (
-        <div className="mt-4 space-y-4">
-          <div className="rounded-xl bg-muted/50 p-3 text-sm">
-            <p className="font-medium text-foreground">
-              {line.fulfillment === "pickup"
-                ? "Самовывоз · бесплатно"
-                : "Доставка продавцом"}
-            </p>
-            {line.fulfillment === "pickup" ? (
-              <p className="mt-1 text-muted-foreground">
-                Магазин А, Санкт-Петербург, Лиговский пр., 50 · 10:00–20:00
-              </p>
-            ) : null}
-            {line.requiredDelivery ? (
-              <p className="mt-1 text-muted-foreground">
-                Доставка обязательна для этого предложения. Самовывоз
-                недоступен.
-              </p>
-            ) : null}
-          </div>
-          {line.fulfillment === "delivery" ? (
-            <label className="block space-y-1.5 text-sm text-foreground">
-              <span>Адрес доставки</span>
-              <select
-                className={control}
-                aria-label={`Адрес, заказ ${index + 1}`}
-                value={line.destination}
-                disabled={pending}
-                onChange={(event) =>
-                  onChange(line.id, {
-                    destination: event.target
-                      .value as CartPurchaseLine["destination"],
-                  })
-                }
-              >
-                <option value="missing">Выберите адрес</option>
-                <option value="city">{addressNames.city}</option>
-                <option value="region">{addressNames.region}</option>
-              </select>
-            </label>
-          ) : null}
-          {wardrobe ? (
-            <label className="block space-y-1.5 text-sm text-foreground">
-              <span>Сборка</span>
-              <select
-                className={control}
-                aria-label={`Количество сборок, заказ ${index + 1}`}
-                value={line.assemblyQuantity}
-                disabled={pending}
-                onChange={(event) =>
-                  onChange(line.id, {
-                    assemblyQuantity: Number(event.target.value) as 0 | 1 | 2,
-                  })
-                }
-              >
-                <option value={0}>Без сборки</option>
-                <option value={1}>Собрать 1 шкаф</option>
-                {line.quantity === 2 ? (
-                  <option value={2}>Собрать 2 шкафа</option>
-                ) : null}
-              </select>
-              <span className="block text-xs text-muted-foreground">
-                Доставка оплачивается один раз за заказ. Сборка — за выбранное
-                количество.
-              </span>
-            </label>
-          ) : null}
-          {line.kind === "distance" ? (
-            <p className="text-sm leading-6 text-muted-foreground">
-              Выезд 400 ₽ + 25 ₽/км × 24 км = 1 000 ₽. Сборка 10% × 5 000 ₽ =
-              500 ₽. Маршрут 24 км задан в примере.
-            </p>
-          ) : null}
-          {line.kind === "coffee" ? (
-            <div className="space-y-2 text-sm">
-              <label className="flex min-h-11 items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={line.recurringDelivery}
-                  onChange={(event) =>
-                    onChange(line.id, {
-                      recurringDelivery: event.target.checked,
-                    })
-                  }
-                  className="h-4 w-4 accent-primary"
-                />
-                Доставка при каждой поставке
-              </label>
-              <p className="text-muted-foreground">
-                Первая поставка: 2 400 ₽, включая упаковку 100 ₽. Следующие:{" "}
-                {line.recurringDelivery
-                  ? "2 300 ₽ с доставкой"
-                  : "2 000 ₽, самовывоз"}
-                . Каждые 4 недели, отдельный договор подписки.
-              </p>
-            </div>
-          ) : null}
-        </div>
-      ) : (
-        <div className="mt-4 rounded-xl bg-muted/50 p-3 text-sm text-muted-foreground">
-          {line.kind === "tokens"
-            ? "Зачисление на баланс аккаунта после оплаты. Адрес не нужен."
-            : "Электронная выдача: 2 USD. Ссылка появится в аккаунте после оплаты. Почтовый адрес не нужен."}
-        </div>
-      )}
-
-      {line.error ? (
-        <div
-          role="alert"
-          className="mt-4 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
-        >
-          {line.error === "stock" ? (
-            <>
-              Выбрано {line.quantity} шт., доступно {line.maxQuantity}.{" "}
-              {line.maxQuantity === 0
-                ? "Товар распродан. Выберите другой магазин."
-                : "Уменьшите количество или выберите другой магазин."}
-            </>
-          ) : null}
-          {line.error === "currency"
-            ? "USD недоступен для шкафа с выбранными услугами. Выберите RUB. Предыдущий рублёвый расчёт сохранён."
-            : null}
-          {line.error === "quote"
-            ? "Не удалось рассчитать доставку. Выбор сохранён. Повторите расчёт для этого заказа."
-            : null}
-        </div>
-      ) : null}
-      {line.destination === "missing" &&
-      physical &&
-      line.fulfillment === "delivery" ? (
-        <p role="alert" className="mt-4 text-sm text-destructive">
-          Выберите адрес для расчёта доставки.
-        </p>
-      ) : null}
-
-      <div
-        className="mt-4 rounded-xl border border-border p-3 text-foreground"
-        data-testid={`${line.id}-breakdown`}
-      >
-        {lineBlocked(line) ? (
-          <p className="mb-2 text-xs text-muted-foreground">
-            Предыдущий расчёт · требуется уточнение
-          </p>
-        ) : null}
-        <Breakdown
-          quote={line.quote}
-          currency={quoteCurrency}
-          deliveryLabel={
-            line.fulfillment === "pickup"
-              ? "Самовывоз"
-              : line.kind === "electronic"
-                ? "Электронная выдача"
-                : line.kind === "tokens"
-                  ? "Выдача"
-                  : "Доставка"
-          }
-          assemblyLabel={
-            line.kind === "coffee"
-              ? "Упаковка · только первая поставка"
-              : `Сборка · ${line.assemblyQuantity} шт.`
-          }
-        />
-      </div>
-      {wardrobe ? (
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            className={button}
-            disabled={
-              pending ||
-              line.error === "currency" ||
-              line.destination === "missing"
-            }
-            onClick={() => onCompare(line.id)}
-          >
-            <SharedIcon
-              variant="phosphor"
-              name="shopping-cart"
-              className="h-4 w-4"
-            />
-            Сравнить магазины
-          </button>
-          {line.error === "quote" ? (
-            <button
-              type="button"
-              className={button}
-              disabled={pending}
-              onClick={() => onRetry(line.id)}
+            <AlertDialog.Title className="text-xl font-semibold">
+              {title}
+            </AlertDialog.Title>
+            <AlertDialog.Description
+              className={`mt-3 text-sm leading-6 ${kit.muted}`}
             >
-              {pending ? "Рассчитываем…" : "Повторить расчёт"}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-      {pending ? (
-        <p role="status" className="mt-3 text-sm text-muted-foreground">
-          Обновляем расчёт этого заказа…
-        </p>
-      ) : null}
-    </section>
+              {description}
+            </AlertDialog.Description>
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
+              <AlertDialog.Cancel asChild>
+                <Button ref={cancel} variant="secondary">
+                  Cancel
+                </Button>
+              </AlertDialog.Cancel>
+              <AlertDialog.Action asChild>
+                <Button variant="danger" onClick={onConfirm}>
+                  {confirmLabel}
+                </Button>
+              </AlertDialog.Action>
+            </div>
+          </AlertDialog.Content>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
+    </div>
   );
-});
+}
+function Icon(props: {
+  name: keyof typeof IconGlyphs;
+  size?: 20 | 24;
+  className?: string;
+  svgProps?: React.SVGProps<SVGSVGElement>;
+}) {
+  return <SharedIcon {...props} variant="phosphor" />;
+}
 
-export function ClientComponent({
-  scenario,
-  isOpen,
-  onClose,
-}: IPurchaseDrawerProps) {
-  const fixture = cartPurchaseScenarios[scenario];
-  const [lines, setLines] = useState(() =>
-    fixture.lines.map((line) => ({ ...line, quote: { ...line.quote } })),
-  );
-  const [open, setOpen] = useState(isOpen);
-  const [comparingId, setComparingId] = useState<string | null>(null);
-  const [requoted, setRequoted] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [pendingId, setPendingId] = useState<string | null>(null);
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const checkout = useRef<HTMLElement>(null);
-  useEffect(() => setOpen(isOpen), [isOpen]);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
-  useEffect(() => {
-    if (checkoutOpen) {
-      checkout.current?.scrollIntoView({ block: "nearest" });
-      checkout.current?.focus();
-    }
-  }, [checkoutOpen]);
-
-  const changeLine = useCallback(
-    (id: string, patch: Partial<CartPurchaseLine>) => {
-      setCheckoutOpen(false);
-      setNotice("");
-      setLines((current) =>
-        current.map((line) => {
-          if (line.id !== id) return line;
-          const next = { ...line, ...patch };
-          if (next.assemblyQuantity > next.quantity)
-            next.assemblyQuantity = next.quantity;
-          if (next.kind === "wardrobe") {
-            const key = `${next.seller}/${next.quantity}/${next.destination === "missing" ? "city" : next.destination}/${next.assemblyQuantity}`;
-            next.quote = wardrobePurchaseQuotes[key] ?? line.quote;
-            next.error =
-              next.currency !== "RUB"
-                ? "currency"
-                : next.maxQuantity !== undefined &&
-                    next.quantity > next.maxQuantity
-                  ? "stock"
-                  : line.error === "quote"
-                    ? "quote"
-                    : undefined;
-          }
-          return next;
-        }),
-      );
-    },
-    [],
-  );
-  const openComparison = useCallback((id: string) => {
-    setComparingId(id);
-    setRequoted(false);
-  }, []);
-  const retryLine = useCallback((id: string) => {
-    setPendingId(id);
-    timer.current = setTimeout(() => {
-      setLines((current) =>
-        current.map((line) =>
-          line.id === id ? { ...line, error: undefined } : line,
-        ),
-      );
-      setPendingId(null);
-      setNotice("Расчёт заказа обновлён. Остальные заказы сохранены.");
-    }, 600);
-  }, []);
-
-  const comparing = lines.find((line) => line.id === comparingId);
-  const targetSeller = comparing?.seller === "a" ? "b" : "a";
-  const nextAssembly = comparing?.assemblyQuantity ?? 0;
-  const previewKey = comparing
-    ? `${targetSeller}/${comparing.quantity}/${comparing.destination}/${nextAssembly}`
-    : "";
-  const basePreview = wardrobePurchaseQuotes[previewKey];
-  const preview =
-    requoted &&
-    targetSeller === "b" &&
-    comparing?.quantity === 1 &&
-    comparing.destination === "city" &&
-    nextAssembly === 1
-      ? { product: 5400, delivery: 700, assembly: 1500, total: 7600 }
-      : basePreview;
-  const currencies = Array.from(
-    new Set(
-      lines.map((line) =>
-        line.error === "currency" ? ("RUB" as const) : line.currency,
-      ),
-    ),
-  );
-  const blocked = lines.some(lineBlocked) || pendingId !== null;
-
-  function applyComparison() {
-    if (!comparing || !preview) {
-      return;
-    }
-    if (scenario === "tariff-changed" && !requoted && targetSeller === "b") {
-      setRequoted(true);
-      return;
-    }
-    setLines((current) =>
-      current.map((line) =>
-        line.id === comparing.id
-          ? {
-              ...line,
-              seller: targetSeller,
-              assemblyQuantity: nextAssembly,
-              maxQuantity: undefined,
-              error: undefined,
-              quote: preview,
-            }
-          : line,
-      ),
+export function CartDrawerDefault(props?: IComponentProps) {
+  if (props?.purchaseScenario) {
+    return (
+      <PurchaseDrawer
+        key={props.purchaseScenario}
+        scenario={props.purchaseScenario}
+        isOpen={props.isOpen ?? true}
+        onClose={props.onClose}
+      />
     );
-    setCheckoutOpen(false);
-    setNotice(
-      `Магазин изменён для выбранного заказа. Новый итог: ${formatPurchaseMoney(preview.total, "RUB")}.`,
-    );
-    setComparingId(null);
   }
+  return <LegacyCartDrawerDefault {...props} />;
+}
 
+function LegacyCartDrawerDefault(props?: IComponentProps) {
+  const {
+    items,
+    isOpen,
+    checkoutHref,
+    productsHref,
+    onClose,
+    onClear,
+    onDecrease,
+    onIncrease,
+    onRemove,
+  } = {
+    ...defaultCartDrawerDefaultProps,
+    ...props,
+  };
+  const [clearOpen, setClearOpen] = useState(false);
+  const totals = getCartTotals(items);
+  const [demoOpen, setDemoOpen] = useState(isOpen);
+  useEffect(() => setDemoOpen(isOpen), [isOpen]);
+  const open = isOpen && (onClose ? true : demoOpen);
+  if (!open) {
+    return null;
+  }
   return (
     <Dialog.Root
       open={open}
-      onOpenChange={(value) => {
-        setOpen(value);
-        if (!value) onClose?.();
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) {
+          onClose?.();
+          setDemoOpen(false);
+        }
       }}
     >
       <div
+        className="fixed inset-0 z-[100] flex justify-end"
         data-ds-block="ecommerce.cart.drawer-default"
+        data-ds-imports="ecommerce.product.cart-default"
         data-ds-layer="singlepage"
         data-module="ecommerce"
         data-model="cart"
-        data-variant="drawer-default"
-        data-purchase-scenario={scenario}
+        data-variant={props?.variant ?? "drawer-default"}
       >
-        <Dialog.Overlay className="fixed inset-0 z-[100] bg-default/55" />
-        <Dialog.Content className="fixed inset-y-0 right-0 z-[110] flex h-full w-full max-w-2xl flex-col bg-background font-default text-foreground shadow-2xl sm:rounded-l-3xl">
-          <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4 py-4 sm:px-6">
-            <div>
-              <Dialog.Title className="text-2xl font-semibold">
-                Корзина
-              </Dialog.Title>
-              <Dialog.Description className="mt-1 text-sm text-muted-foreground">
-                Магазины, получение и услуги по каждому заказу.
-              </Dialog.Description>
-            </div>
-            <Dialog.Close
-              className={`${button} h-11 w-11 shrink-0 px-0`}
-              aria-label="Закрыть корзину"
-            >
-              <SharedIcon variant="phosphor" name="x" className="h-5 w-5" />
-            </Dialog.Close>
-          </header>
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6">
-            <p className="text-sm leading-6 text-muted-foreground">
-              {fixture.description}
-            </p>
-            {notice ? (
-              <p
-                role="status"
-                className="rounded-xl border border-border bg-muted p-3 text-sm"
+        <Dialog.Overlay className="absolute inset-0 bg-default/55" />
+        <Dialog.Content asChild>
+          <aside className="relative flex h-full w-full max-w-lg flex-col rounded-l-3xl bg-card shadow-2xl">
+            <Dialog.Description className="sr-only">
+              Review items, adjust quantities and continue to checkout.
+            </Dialog.Description>
+            <div className="flex h-20 shrink-0 items-center justify-between border-b border-border bg-card px-6">
+              <div className="flex items-center gap-3">
+                <Dialog.Title className="text-2xl font-semibold text-foreground">
+                  Cart
+                </Dialog.Title>
+                {totals.itemCount > 0 ? (
+                  <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-primary text-primary-foreground px-2 text-sm font-semibold">
+                    {totals.itemCount}
+                  </span>
+                ) : null}
+              </div>
+              <button
+                aria-label="Close cart"
+                className="flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-sm transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                onClick={() => {
+                  onClose?.();
+                  setDemoOpen(false);
+                }}
+                type="button"
               >
-                {notice}
-              </p>
-            ) : null}
-            {lines.map((line, index) => (
-              <PurchaseLine
-                key={line.id}
-                line={line}
-                index={index}
-                pending={pendingId === line.id}
-                onChange={changeLine}
-                onCompare={openComparison}
-                onRetry={retryLine}
-              />
-            ))}
-            {checkoutOpen ? (
-              <section
-                ref={checkout}
-                tabIndex={-1}
-                aria-label="Предварительные счета"
-                className="rounded-2xl border border-primary/30 bg-primary/5 p-4 focus-visible:outline-2 focus-visible:outline-primary"
-              >
-                <h2 className="font-semibold">Проверьте счета перед оплатой</h2>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Заказы одной валюты оплачиваются вместе. Подписка оформляется
-                  отдельным договором.
-                </p>
-                {currencies.map((currency) => (
-                  <div
-                    key={currency}
-                    className="mt-3 rounded-xl border border-border bg-card p-3 text-sm"
-                  >
-                    <p className="font-semibold">
-                      {lines.some((line) => line.kind === "coffee")
-                        ? "Первая поставка"
-                        : `Счёт в ${currency}`}{" "}
-                      ·{" "}
-                      {formatPurchaseMoney(
-                        lines
-                          .filter((line) => line.currency === currency)
-                          .reduce((sum, line) => sum + line.quote.total, 0),
-                        currency,
-                      )}
-                    </p>
-                    <p className="mt-1 text-muted-foreground">
-                      {lines
-                        .filter((line) => line.currency === currency)
-                        .map(
-                          (line) =>
-                            `${line.title}: ${formatPurchaseMoney(line.quote.total, currency)}`,
-                        )
-                        .join("; ")}
-                    </p>
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  className={`${button} mt-4`}
-                  onClick={() => setCheckoutOpen(false)}
-                >
-                  Вернуться к выбору
-                </button>
-              </section>
-            ) : null}
-          </div>
-          <footer className="max-h-[40dvh] shrink-0 space-y-3 overflow-y-auto border-t border-border bg-card p-4 sm:px-6">
-            <div className="space-y-2" aria-label="Итоги по валютам">
-              {currencies.map((currency) => {
-                const group = lines.filter(
-                  (line) =>
-                    (line.error === "currency" ? "RUB" : line.currency) ===
-                    currency,
-                );
-                return (
-                  <div
-                    key={currency}
-                    className="flex items-baseline justify-between gap-3"
-                  >
-                    <span className="text-sm text-muted-foreground">
-                      {group.some(lineBlocked) ? "Предыдущий итог" : "Итого"} ·{" "}
-                      {currency}
-                    </span>
-                    <strong
-                      className="text-2xl"
-                      data-testid={`total-${currency}`}
-                    >
-                      {formatPurchaseMoney(
-                        group.reduce((sum, line) => sum + line.quote.total, 0),
-                        currency,
-                      )}
-                    </strong>
-                  </div>
-                );
-              })}
+                <X className="h-5 w-5" />
+              </button>
             </div>
-            {currencies.length > 1 ? (
-              <p className="text-xs text-muted-foreground">
-                Отдельный счёт для каждой валюты. Конвертации нет.
-              </p>
-            ) : null}
-            {blocked ? (
-              <p className="text-sm text-destructive">
-                Для оформления исправьте отмеченные заказы.
-              </p>
-            ) : null}
-            <button
-              type="button"
-              className={`${primaryButton} w-full`}
-              disabled={blocked}
-              onClick={() => setCheckoutOpen(true)}
-            >
-              К оформлению
-            </button>
-          </footer>
 
-          <Dialog.Root
-            open={Boolean(comparing)}
-            onOpenChange={(value) => {
-              if (!value) setComparingId(null);
-            }}
-          >
-            <Dialog.Overlay className="fixed inset-0 z-[120] bg-default/65" />
-            <Dialog.Content className="fixed left-1/2 top-1/2 z-[130] max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-border bg-card p-4 font-default text-foreground shadow-2xl sm:p-6">
-              <Dialog.Title className="text-xl font-semibold">
-                Сравнение магазинов
-              </Dialog.Title>
-              <Dialog.Description className="mt-2 text-sm leading-6 text-muted-foreground">
-                Одинаковая комплектация, {comparing?.quantity} шт., RUB.{" "}
-                {comparing ? addressNames[comparing.destination] : ""}.
-                Изменится только выбранный заказ.
-              </Dialog.Description>
-              {comparing && preview ? (
-                <>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                    <section className="rounded-xl border border-border p-3">
-                      <h3 className="mb-3 text-sm font-semibold">
-                        Сейчас · {sellerNames[comparing.seller]}
-                      </h3>
-                      <Breakdown quote={comparing.quote} currency="RUB" />
-                    </section>
-                    <section className="rounded-xl border border-primary/40 bg-primary/5 p-3">
-                      <h3 className="mb-3 text-sm font-semibold">
-                        Предложение · {sellerNames[targetSeller]}
-                      </h3>
-                      <Breakdown quote={preview} currency="RUB" />
-                    </section>
-                  </div>
-                  <p className="mt-3 text-xs text-muted-foreground">
-                    Цена товара, доставки и услуг зафиксирована в этом
-                    сравнении. Расчёт действует 15 минут.
+            {items.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6">
+                <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-border bg-card">
+                  <Package className="h-5 w-5 text-muted-foreground" />
+                </div>
+                <div className="text-center">
+                  <p className="text-2xl font-semibold text-foreground">
+                    Your cart is empty
                   </p>
-                  {requoted ? (
-                    <p
-                      role="alert"
-                      className="mt-4 rounded-xl border border-border bg-muted p-3 text-sm"
-                    >
-                      Тариф изменился: доставка 500 ₽ → 700 ₽. Новый итог 7 600
-                      ₽ вместо 7 400 ₽. Подтвердите новую цену или отмените
-                      смену магазина.
-                    </p>
-                  ) : null}
-                  <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                    <Dialog.Close className={button}>
-                      Оставить текущий магазин
-                    </Dialog.Close>
-                    <button
-                      type="button"
-                      className={primaryButton}
-                      onClick={applyComparison}
-                    >
-                      {requoted
-                        ? "Подтвердить новую цену"
-                        : "Выбрать этот магазин"}
-                    </button>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    Browse products and add something you like.
+                  </p>
+                </div>
+                <a
+                  className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm text-foreground no-underline transition hover:bg-muted"
+                  href={productsHref}
+                  target="_top"
+                >
+                  Browse products
+                  <ArrowRight className="h-5 w-5" />
+                </a>
+              </div>
+            ) : (
+              <>
+                <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+                  <ul className="divide-y divide-border">
+                    {items.map((item) => (
+                      <li key={item.id} className="py-5 first:pt-0 last:pb-0">
+                        <Product
+                          variant="cart-default"
+                          href={productOverviewStoryHref}
+                          item={item}
+                          onDecrease={onDecrease}
+                          onIncrease={onIncrease}
+                          onRemove={onRemove}
+                          target="_top"
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="shrink-0 border-t border-border bg-card px-6 py-5">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between text-sm text-muted-foreground">
+                      <span>
+                        Subtotal ({totals.itemCount}{" "}
+                        {totals.itemCount === 1 ? "item" : "items"})
+                      </span>
+                      <span>{formatCartMoney(totals.subtotal)}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-sm text-muted-foreground">
+                      <span>Consultation discount</span>
+                      <span className="text-foreground">-10%</span>
+                    </div>
+                    <div className="border-t border-border pt-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-base text-foreground">Total</span>
+                        <span className="text-3xl font-semibold text-foreground">
+                          {formatCartMoney(totals.total)}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                </>
-              ) : null}
-            </Dialog.Content>
-          </Dialog.Root>
+
+                  <a
+                    className={kit.button + " mt-6 w-full"}
+                    href={checkoutHref}
+                    target="_top"
+                  >
+                    Proceed to checkout
+                  </a>
+                  <button
+                    className={kit.danger + " mt-3 w-full"}
+                    onClick={() => setClearOpen(true)}
+                    type="button"
+                  >
+                    Clear cart
+                  </button>
+                </div>
+              </>
+            )}
+            <ConfirmationDialog
+              open={clearOpen}
+              onOpenChange={setClearOpen}
+              title="Clear cart?"
+              description={`Remove all ${items.length} items from your cart? You can add products again from Services.`}
+              confirmLabel="Clear cart"
+              onConfirm={() => onClear?.()}
+            />
+          </aside>
         </Dialog.Content>
       </div>
     </Dialog.Root>
   );
 }
+const X = createIcon("x");
+const Package = createIcon("package");
+const ArrowRight = createIcon("arrow-right");
+const focus =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
+const buttonBase =
+  "inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-xl px-5 py-2 text-sm font-semibold transition motion-reduce:transition-none enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
+const kit = {
+  button: `${buttonBase} bg-primary text-primary-foreground enabled:hover:brightness-95 ${focus}`,
+  danger: `${buttonBase} border border-destructive-border bg-destructive-surface text-destructive enabled:hover:brightness-95 ${focus}`,
+  muted: "text-muted-foreground",
+};
+const Button = forwardRefControl<
+  HTMLButtonElement,
+  ButtonControlProps<HTMLButtonElement> & {
+    variant?: "primary" | "secondary" | "plain" | "danger";
+  }
+>(function Button({ variant = "primary", ...props }, ref) {
+  return (
+    <WebsiteBuilderModuleButton
+      {...props}
+      variant="control"
+      appearance={variant}
+      ref={ref}
+    />
+  );
+});
+const productOverviewStoryHref =
+  "/?path=/story/modules-host-models-page-singlepage-ecommerce-module-product-slug--default";

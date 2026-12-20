@@ -98,14 +98,14 @@ export function Component(props: IComponentPropsExtended) {
           />
           <Profile
             language={props.language}
-            isServer={props.isServer}
+            isServer={false}
             variant="admin-v2-select-input"
             formFieldName="profileId"
             form={form}
           />
           <KnowledgeModuleSource
             language={props.language}
-            isServer={props.isServer}
+            isServer={false}
             variant="admin-v2-select-input"
             formFieldName="knowledgeModuleSourceId"
             form={form}

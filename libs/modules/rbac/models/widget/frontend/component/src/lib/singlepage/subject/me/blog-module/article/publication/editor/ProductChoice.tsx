@@ -1,6 +1,6 @@
 "use client";
 
-import type { api } from "@sps/rbac/models/subject/sdk/client";
+import type { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { publicationProductLimit } from "@sps/rbac/models/subject/sdk/model";
 import { Badge, Button, settingsFormStyles } from "@sps/shared-ui-shadcn";
 import {
@@ -14,7 +14,7 @@ import { localizedTitle, publicationText } from "../dictionary";
 interface IProductChoiceProps {
   language: string;
   selected: string[];
-  query: ReturnType<typeof api.publicationProducts>;
+  query: ReturnType<typeof subjectApi.publicationProducts>;
   locked: boolean;
   onToggle: (productId: string) => void;
 }

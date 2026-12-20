@@ -2,8 +2,8 @@
 import { render, screen, cleanup } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
-import { api as socialProfileClientApi } from "@sps/social/models/profile/sdk/client";
-import { api as socialProfileServerApi } from "@sps/social/models/profile/sdk/server";
+import { api as socialModuleProfileClientApi } from "@sps/social/models/profile/sdk/client";
+import { api as socialModuleProfileServerApi } from "@sps/social/models/profile/sdk/server";
 import ProfileServer from "./server";
 const categoryReads = jest.fn();
 const categoryLookups = jest.fn();
@@ -64,7 +64,7 @@ jest.mock("@sps/ecommerce/models/category/frontend/component", () => ({
 }));
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.mocked(socialProfileClientApi.authorFind).mockReturnValue({
+  jest.mocked(socialModuleProfileClientApi.authorFind).mockReturnValue({
     data: [{ id: "public-author", title: { en: "Framework team" } }],
     isError: false,
   } as any);
@@ -103,15 +103,15 @@ it("dispatches public Product authors through Subject and the allowlisted client
     />,
   );
   expect(screen.getByText("Framework team")).toBeTruthy();
-  expect(socialProfileClientApi.authorFind).toHaveBeenCalledWith({
+  expect(socialModuleProfileClientApi.authorFind).toHaveBeenCalledWith({
     params: { ecommerceModuleProductId: "product" },
     reactQueryOptions: { enabled: true },
   });
-  expect(socialProfileClientApi.find).not.toHaveBeenCalled();
+  expect(socialModuleProfileClientApi.find).not.toHaveBeenCalled();
 });
 it("renders the same public author DTO through the server SDK", async () => {
   jest
-    .mocked(socialProfileServerApi.authorFind)
+    .mocked(socialModuleProfileServerApi.authorFind)
     .mockResolvedValue([
       { id: "author", title: { en: "Public seller" } },
     ] as any);
@@ -124,10 +124,10 @@ it("renders the same public author DTO through the server SDK", async () => {
     }),
   );
   expect(html).toContain("Public seller");
-  expect(socialProfileServerApi.authorFind).toHaveBeenCalledWith({
+  expect(socialModuleProfileServerApi.authorFind).toHaveBeenCalledWith({
     params: { ecommerceModuleProductId: "product" },
   });
-  expect(socialProfileServerApi.find).not.toHaveBeenCalled();
+  expect(socialModuleProfileServerApi.find).not.toHaveBeenCalled();
 });
 it.each([
   "ecommerce-module-product-category-default",
@@ -143,5 +143,5 @@ it.each([
   );
   expect(view.container.innerHTML).toBe("");
   expect(categoryReads).not.toHaveBeenCalled();
-  expect(socialProfileClientApi.authorFind).not.toHaveBeenCalled();
+  expect(socialModuleProfileClientApi.authorFind).not.toHaveBeenCalled();
 });

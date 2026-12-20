@@ -3,7 +3,7 @@ import {
   getPriceFormulaParameter,
   getStorePriceFormulaParameter,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model/src/lib/price-formula-parameters";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   ICatalogContext,
   IStoreProductDetail,
@@ -42,7 +42,7 @@ export function ProductPriceFormula({
   onDirtyChange,
 }: IProps) {
   const ru = language === "ru";
-  const mutation = api.storeProducts.useUpdate();
+  const mutation = subjectApi.storeProducts.useUpdate();
   const [draft, setDraft] = useState<IFormulaDraft>();
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);

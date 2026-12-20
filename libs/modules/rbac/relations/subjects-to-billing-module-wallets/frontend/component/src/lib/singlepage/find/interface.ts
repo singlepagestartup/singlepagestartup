@@ -1,40 +1,9 @@
-import type { IModel } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/model";
-import type {
-  IReadOnlyTableNavigation,
-  IReadOnlyTableProps,
-} from "@sps/shared-frontend-components/singlepage/admin-v2/table/interface";
-import type { ISpsComponentBase } from "@sps/ui-adapter";
+import type { IStandaloneTableProps as IAdminV2TableProps } from "../admin-v2/table/interface";
 
 export const variant = "find" as const;
 
-interface IWalletTableActions
-  extends
-    IReadOnlyTableNavigation<IModel>,
-    Pick<IReadOnlyTableProps<IModel>, "adminForm"> {}
-
-export interface IComponentProps
-  extends ISpsComponentBase, IWalletTableActions {
+export interface IComponentProps extends Omit<IAdminV2TableProps, "variant"> {
   variant: typeof variant;
-  isServer: false;
-  billingModuleWalletHref?: (id: string) => string;
-  show?: "wallet" | "subject";
-  apiProps: {
-    params: {
-      filters: {
-        and: [
-          {
-            column: "subjectId" | "billingModuleWalletId";
-            method: "eq";
-            value: string;
-          },
-        ];
-      };
-    };
-  };
 }
 
-export interface ISubjectWalletsProps extends IWalletTableActions {
-  subjectId: string;
-  billingModuleWalletHref?: (id: string) => string;
-  language: string;
-}
+export type { ISubjectWalletsProps } from "../admin-v2/table/interface";

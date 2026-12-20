@@ -9,7 +9,7 @@ export function RbacSubjectAuthenticationResetPassword({
   return (
     <div data-module="host" data-model="page" data-variant={variant}>
       <Layout variant="website" activeHref="/reset-password" footer="compact">
-        <main
+        <div
           className="min-w-0"
           data-ds-page="host.page.rbac-module-subject-me-authentication-reset-password"
         >
@@ -18,7 +18,7 @@ export function RbacSubjectAuthenticationResetPassword({
               <RbacModuleSubject variant="me-authentication-email-and-password-reset-password-form-default" />
             </div>
           </section>
-        </main>
+        </div>
       </Layout>
     </div>
   );

@@ -8,9 +8,9 @@ const meta = {
   parameters: { layout: "fullscreen" },
   args: {
     children: (
-      <main className="mx-auto max-w-7xl p-6">
+      <div className="mx-auto max-w-7xl p-6">
         <h1 className="text-3xl font-semibold">Page content</h1>
-      </main>
+      </div>
     ),
     footer: "compact",
     signedIn: false,

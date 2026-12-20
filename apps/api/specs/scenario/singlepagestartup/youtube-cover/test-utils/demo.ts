@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
-import { api } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { createAppAssembly, ExceptionFilter } from "@sps/shared-backend-api";
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { App } from "@sps/rbac/backend/app/api/src/lib/app";
@@ -23,7 +23,7 @@ async function account() {
     host,
     data: { login, password },
   });
-  const me = await api.authenticationMe({
+  const me = await rbacModuleSubjectApi.authenticationMe({
     host,
     options: { headers: { Authorization: "Bearer " + jwt } },
   });
@@ -58,12 +58,13 @@ async function run() {
   const buyer = await checkpoint("buyer", account);
   if (process.argv[2] === "session") {
     const { login, password } = buyer;
-    const { jwt } = await api.authenticationEmailAndPasswordAuthentication({
-      host,
-      data: { login, password },
-    });
+    const { jwt } =
+      await rbacModuleSubjectApi.authenticationEmailAndPasswordAuthentication({
+        host,
+        data: { login, password },
+      });
     assert(jwt);
-    const me = await api.authenticationMe({
+    const me = await rbacModuleSubjectApi.authenticationMe({
       host,
       options: { headers: { Authorization: "Bearer " + jwt } },
     });

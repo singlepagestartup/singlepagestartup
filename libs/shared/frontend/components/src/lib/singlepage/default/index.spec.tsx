@@ -8,6 +8,10 @@ jest.mock("@sps/ui-adapter", () => ({
 }));
 import { Component } from "./index";
 import { Component as Find } from "../find";
+import { Component as AdminForm } from "../admin/form";
+import { Component as AdminV2Form } from "../admin-v2/form";
+import { Component as AdminTableRow } from "../admin/table-row";
+import { Component as AdminV2TableRow } from "../admin-v2/table-row";
 
 const bindings = {
   Provider: jest.fn(() => null),
@@ -122,14 +126,16 @@ it("uses the supplied Skeleton node while the client SDK query is pending", () =
     isLoading: true,
     data: undefined as { id: string; title: string } | undefined,
   }));
+  const view = jest.fn(
+    (props: { data: { id: string; title: string }; language: string }) => (
+      <div lang={props.language}>{props.data.title}</div>
+    ),
+  );
   const props = {
     ...bindings,
     Provider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
     clientApi: { findById: read },
-    Component: (props: {
-      data: { id: string; title: string };
-      language: string;
-    }) => <div lang={props.language}>{props.data.title}</div>,
+    Component: view,
     isServer: false,
     language: "de",
     variant: "test",
@@ -146,6 +152,15 @@ it("uses the supplied Skeleton node while the client SDK query is pending", () =
   rerender(createElement(Component as any, props));
   expect(screen.queryByRole("status")).toBeNull();
   expect(screen.getByText("Loaded").lang).toBe("de");
+  for (const key of [
+    "api",
+    "clientApi",
+    "serverApi",
+    "Provider",
+    "Component",
+    "Skeleton",
+  ])
+    expect(view.mock.calls.at(-1)?.[0]).not.toHaveProperty(key);
 });
 
 it("strips all reader bindings after the server SDK read", async () => {
@@ -187,5 +202,58 @@ it.each([undefined, { id: "article" }])(
       data,
     } as any);
     expect(element.props.language).toBe("pt-BR");
+  },
+);
+
+it.each([
+  ["admin-form", AdminForm],
+  ["admin-v2-form", AdminV2Form],
+  ["admin-table-row", AdminTableRow],
+  ["admin-v2-table-row", AdminV2TableRow],
+] as const)(
+  "hydrates a %s in the client subtree without passing SDK bindings to the view",
+  (variant, Reader) => {
+    const data = { id: "record", title: "Hydrated record" };
+    const findById = jest.fn(() => ({ data, isLoading: false }));
+    const Provider = jest.fn(
+      ({ children }: { children: React.ReactNode }) => children,
+    );
+    const child = jest.fn((props: any) => <p>{props.data.title}</p>);
+    const relationForm = jest.fn();
+    render(
+      createElement(Reader as any, {
+        ...bindings,
+        Provider,
+        clientApi: { findById },
+        Component: child,
+        language: "ru",
+        variant,
+        isServer: false,
+        module: "test",
+        name: "records",
+        data: { id: "record" },
+        adminForm: relationForm,
+        Skeleton: <span>Loading</span>,
+      }),
+    );
+    expect(screen.getByText(data.title)).toBeTruthy();
+    expect(findById).toHaveBeenCalledWith({ id: "record" });
+    expect(Provider).toHaveBeenCalledTimes(1);
+    const publicProps = child.mock.calls.at(-1)?.[0];
+    expect(publicProps).toMatchObject({
+      variant,
+      language: "ru",
+      data,
+      adminForm: relationForm,
+    });
+    for (const key of [
+      "api",
+      "clientApi",
+      "serverApi",
+      "Provider",
+      "Component",
+      "Skeleton",
+    ])
+      expect(publicProps).not.toHaveProperty(key);
   },
 );

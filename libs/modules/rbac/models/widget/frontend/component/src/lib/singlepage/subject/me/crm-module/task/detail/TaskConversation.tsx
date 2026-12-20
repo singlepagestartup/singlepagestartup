@@ -5,7 +5,7 @@ import { useEffect, useRef, useMemo } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Button } from "@sps/shared-ui-shadcn";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { ICrmWorkspaceTaskDetail } from "@sps/rbac/models/subject/sdk/model";
 
 interface IProps {
@@ -25,7 +25,7 @@ export function TaskConversation({
 }: IProps) {
   const pathname = usePathname();
   const params = useSearchParams();
-  const join = api.crmWorkspace.useCommand(subjectId);
+  const join = subjectApi.crmWorkspace.useCommand(subjectId);
   const requested = useRef(false);
   const { mutate } = join;
   const member = Boolean(thread?.actorProfileId);

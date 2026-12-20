@@ -48,11 +48,12 @@ export function Component(props: IComponentPropsExtended) {
         {props.documents.map((document) => (
           <Thread
             key={document.data.id}
-            isServer={false}
+
             variant="list-item-sidebar-ai-chat"
             language={props.language}
             {...document}
             selected={!!document.selected}
+            isServer={false}
           />
         ))}
       </div>

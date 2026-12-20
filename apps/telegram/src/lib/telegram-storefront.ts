@@ -11,7 +11,7 @@ import {
   storefrontChatCommands,
   storefrontOrderCallbackPrefix,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/storefront";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import type { TTelegramStorefrontTurn } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/telegram/storefront";
 
 export type TelegramStorefrontContext = ConversationFlavor<Context>;
@@ -152,7 +152,7 @@ export function installTelegramStorefront(
         ) {
           return "invalidButton";
         }
-        const result = await subjectApi.telegramStorefront({
+        const result = await rbacModuleSubjectApi.telegramStorefront({
           ...auth,
           turn: {
             kind: "button",
@@ -165,7 +165,7 @@ export function installTelegramStorefront(
         return result.conversation ?? "unavailable";
       }
       if (ctx.hasCommand("start")) {
-        const result = await subjectApi.telegramStorefront({
+        const result = await rbacModuleSubjectApi.telegramStorefront({
           ...auth,
           turn: {
             kind: "start",
@@ -196,7 +196,7 @@ export function installTelegramStorefront(
           : undefined;
       const fromSelf = original?.from?.id === ctx.from.id;
       isReply = Boolean(originalId);
-      const result = await subjectApi.telegramStorefront({
+      const result = await rbacModuleSubjectApi.telegramStorefront({
         ...auth,
         turn: {
           kind: "text",

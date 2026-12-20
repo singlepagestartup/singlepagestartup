@@ -1,3 +1,4 @@
+import type { api } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IComponentPropsExtended as IParentExtended,
   IComponentProps as IParent,
@@ -30,4 +31,11 @@ export interface IOrderRowProps {
   onRepeat: (order: IOrderRowProps["order"]) => void;
   onConfirm: () => void;
   onCancel: () => void;
+}
+
+export interface IClientComponentProps extends IComponentPropsExtended {
+  orders: Pick<
+    ReturnType<typeof api.ecommerceModuleOrderList>,
+    "data" | "isPending" | "isError" | "refetch"
+  >;
 }

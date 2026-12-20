@@ -11,7 +11,8 @@
  */
 
 import { act } from "react";
-import { Component } from "./ClientComponent";
+import { Component } from "./Component";
+import { Component as PublicSelectInput } from "./index";
 import {
   cleanupHarness,
   createDomHarness,
@@ -29,6 +30,7 @@ const formFieldSpy = jest.fn();
 const useWatchMock = jest.fn();
 
 jest.mock("@sps/ui-adapter", () => ({
+  ErrorBoundary: ({ children }: any) => children,
   FormField: (props: any) => {
     formFieldSpy(props);
     return <div data-testid="form-field" />;
@@ -84,16 +86,16 @@ describe("GIVEN: admin-v2 select-input client component", () => {
 
     renderInHarness(
       harness,
-      <Component<TAttributeOption, "admin-v2-select-input">
+      <PublicSelectInput<TAttributeOption, "admin-v2-select-input">
         language="en"
         isServer={false}
         variant="admin-v2-select-input"
-        module="ecommerce"
-        name="attribute"
         formFieldName="attributeId"
         form={{ control: {} } as any}
         renderField="adminTitle"
-        api={{ find, findById } as any}
+        clientApi={{ find, findById } as any}
+        serverApi={{ find: jest.fn(), findById: jest.fn() } as any}
+        Provider={({ children }: any) => children}
         Component={childSpy as any}
       />,
     );
@@ -103,6 +105,15 @@ describe("GIVEN: admin-v2 select-input client component", () => {
     expect(childSpy.mock.calls[0]?.[0]?.data).toEqual([
       { id: "option-1", adminTitle: "Option One" },
     ]);
+    for (const key of [
+      "api",
+      "clientApi",
+      "serverApi",
+      "Provider",
+      "Component",
+      "Skeleton",
+    ])
+      expect(childSpy.mock.calls[0]?.[0]).not.toHaveProperty(key);
     expect(
       harness.container.querySelector('[data-testid="child-count"]')
         ?.textContent,

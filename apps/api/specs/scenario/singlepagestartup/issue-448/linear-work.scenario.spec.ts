@@ -30,7 +30,7 @@ import { createService } from "@sps/rbac/models/execution/backend/app/api/src/li
 import { createService as createAgent } from "@sps/agent/models/agent/backend/app/api/src/lib/bootstrap";
 import { TelegramMessage } from "@sps/agent/models/agent/backend/app/api/src/lib/service/singlepage/telegram-message";
 import { TelegramMessageDelivery } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/telegram/message-delivery";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { readOrderCheckoutButtons } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { bindTelegramCustomerWorkThread } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/delivery";
 import { Handler as MessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
@@ -267,13 +267,13 @@ it("applies the Telegram subscription guard to a Social post without an HTTP Act
   const paidWork = jest.spyOn(rbac.subject, "executeAssignedMessage");
   const createReply = jest
     .spyOn(
-      subjectApi,
+      rbacModuleSubjectApi,
       "socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate",
     )
     .mockResolvedValue(
       {} as Awaited<
         ReturnType<
-          typeof subjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate
+          typeof rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate
         >
       >,
     );

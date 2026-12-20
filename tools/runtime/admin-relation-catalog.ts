@@ -730,7 +730,9 @@ async function renderBindings(
     const { sdkPath, member, provider } = await reader(entity);
     const sdkMember = member === "api.find" ? "api" : member;
     const sdkBinding =
-      member === "api.find" ? `${component}Api` : `use${component}Records`;
+      member === "api.find"
+        ? `${component[0].toLowerCase()}${component.slice(1)}Api`
+        : `use${component}Records`;
     const providerBinding = provider
       ? `, Provider as ${component}Provider`
       : "";

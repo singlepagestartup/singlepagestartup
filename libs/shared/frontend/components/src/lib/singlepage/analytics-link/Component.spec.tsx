@@ -11,7 +11,7 @@
  */
 
 import { act } from "react";
-import { AnalyticsLink } from "./Component";
+import { AnalyticsLink } from "./index";
 import {
   cleanupHarness,
   createDomHarness,

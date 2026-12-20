@@ -1,7 +1,7 @@
 import { signJwt, storeEmployeeSkillSlug } from "@sps/backend-utils";
 import { STORE_EMPLOYEE_TRAINING_KEY_PREFIX } from "@sps/crm/models/task/sdk/model";
 import type { Service as Subject } from "@sps/rbac/models/subject/backend/app/api/src/lib/service";
-import { api } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { API_SERVICE_URL, RBAC_JWT_SECRET } from "@sps/shared-utils";
 import { v5 as idFromKey } from "uuid";
 
@@ -214,12 +214,12 @@ export async function prepareFrameworkConsultantKnowledge(
     };
   };
   const scope = { storeId: input.storeId, subjectId: input.employeeId };
-  const opened = await api.crmWorkspace.command({
+  const opened = await rbacModuleSubjectApi.crmWorkspace.command({
     ...(await principal()),
     params: undefined,
     data: { kind: "open-employee-chat", employee: scope },
   });
-  const { training } = await api.crmWorkspace.employee({
+  const { training } = await rbacModuleSubjectApi.crmWorkspace.employee({
     ...(await principal()),
     params: scope,
   });
@@ -270,7 +270,7 @@ export async function prepareFrameworkConsultantKnowledge(
         ({ marker }) => !existing.has(marker),
       );
       for (const { key, content } of pending) {
-        await api.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate(
+        await rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate(
           {
             ...(await principal()),
             socialModuleProfileId: training.actorProfile.id,
