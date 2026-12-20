@@ -7,7 +7,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="crm"
       data-relation="widgets-to-website-builder-module-widgets"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("w-full flex", props.data.className, props.className)}
     >
@@ -22,7 +22,7 @@ export function Component(props: IComponentPropsExtended) {
                 {
                   column: "id",
                   method: "eq",
-                  value: props.data?.websiteBuilderModuleWidgetId,
+                  value: props.data.websiteBuilderModuleWidgetId,
                 },
               ],
             },
@@ -30,15 +30,18 @@ export function Component(props: IComponentPropsExtended) {
         }}
       >
         {({ data }) => {
-          return data?.map((entity, index) => {
+          return data?.map((entity) => {
             return (
               <WebsiteBuilderModuleWidget
-                key={index}
+                key={entity.id}
                 isServer={props.isServer}
                 variant={entity.variant as any}
+                dataSource="props"
                 data={entity}
                 language={props.language}
-              />
+              >
+                {props.children}
+              </WebsiteBuilderModuleWidget>
             );
           });
         }}

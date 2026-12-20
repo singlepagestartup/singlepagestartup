@@ -5,7 +5,7 @@ import {
   variants,
   insertSchema,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
-import { api } from "@sps/ecommerce/relations/stores-to-products/sdk/client";
+import { api as storesToProductsApi } from "@sps/ecommerce/relations/stores-to-products/sdk/client";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
@@ -17,8 +17,8 @@ import { createId } from "@paralleldrive/cuid2";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = api.update();
-  const createEntity = api.create();
+  const updateEntity = storesToProductsApi.update();
+  const createEntity = storesToProductsApi.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -56,7 +56,7 @@ export function Component(props: IComponentPropsExtended) {
       id={props.data?.id}
       onSubmit={onSubmit}
       variant={props.variant}
-      name="categories-to-products"
+      name="stores-to-products"
       type="relation"
       status={status}
     >

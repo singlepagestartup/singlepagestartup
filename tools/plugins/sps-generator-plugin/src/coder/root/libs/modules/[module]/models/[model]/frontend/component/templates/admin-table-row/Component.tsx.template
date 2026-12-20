@@ -10,6 +10,8 @@ export function Component(props: IComponentPropsExtended) {
   return (
     <ParentComponent
       {...props}
+      module="<%= module_name %>"
+      name="<%= model_name %>"
       onDelete={() => {
         if (props.data?.id) {
           deleteEntity.mutate({ id: props.data.id });

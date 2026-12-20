@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 import { join } from "node:path";
 import { getTableColumns } from "drizzle-orm";
 import { Table as Transaction } from "../../libs/modules/billing/models/transaction/backend/repository/database";
@@ -7,6 +7,7 @@ import {
   isEditableOrderFileLink,
 } from "../../libs/modules/ecommerce/relations/orders-to-file-storage-module-files/sdk/model";
 import { relationCatalog } from "../../apps/host/src/components/admin-v2/relations/catalog";
+import type { IAdminModule } from "../../apps/host/src/components/admin-v2/relations/interface";
 import ts from "typescript";
 import { generateAdminRelationFiles } from "./admin-relation-catalog";
 
@@ -18,6 +19,42 @@ test("the catalog and SDK readers match the mounted repository schemas", async (
     );
   }
 });
+
+test("Edit resolves every writable Admin V2 form and preserves read-only bindings", async () => {
+  // Bun loads both branches of shared readers outside the Next.js runtime.
+  mock.module("server-only", () => ({}));
+  mock.module("client-only", () => ({}));
+  const { adminModules } =
+    await import("../../apps/host/src/components/admin-v2/relations/bindings");
+  const { editorForm } =
+    await import("../../apps/host/src/components/admin-v2/relations/editor");
+  const { editorPolicies } =
+    await import("../../apps/host/src/components/admin-v2/relations/editorPolicies");
+  for (const [module, owner] of Object.entries<IAdminModule>(adminModules)) {
+    const policy = editorPolicies[module];
+    for (const [name, Model] of Object.entries(owner.modelForms)) {
+      const selected = editorForm({ module, kind: "model", name });
+      if (!Model || Model.readOnly || policy?.model?.[name] === false) {
+        expect(selected).toBeUndefined();
+      } else {
+        expect(selected?.Model).toBe(Model);
+      }
+    }
+    for (const [name, binding] of Object.entries(owner.relationBindings)) {
+      const selected = editorForm({ module, kind: "relation", name });
+      if (
+        !binding?.renderForm ||
+        binding.editable === false ||
+        policy?.relation?.[name] === false
+      ) {
+        expect(selected).toBeUndefined();
+      } else {
+        expect(selected?.renderForm).toBe(binding.renderForm);
+        expect(selected?.canEdit).toBe(binding.canEdit);
+      }
+    }
+  }
+}, 30_000);
 
 test("Billing Transaction stores scalar facts and identifies participants through relations", () => {
   const columns = Object.entries(getTableColumns(Transaction));
@@ -175,11 +212,9 @@ test("separate Subject roles and store-owned funnels keep their relation endpoin
       }),
     ]),
   );
-  expect(
-    relationCatalog.find(
-      ({ module, name }) => module === "crm" && name === "funnel",
-    ),
-  ).toBeUndefined();
+  expect(relationCatalog).not.toContainEqual(
+    expect.objectContaining({ module: "crm", name: "funnel" }),
+  );
 });
 
 test("the Subject endpoint opens the linked participant even for a provider owner", () => {

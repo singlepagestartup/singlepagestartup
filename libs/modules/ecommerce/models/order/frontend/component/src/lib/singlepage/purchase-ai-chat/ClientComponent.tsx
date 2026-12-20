@@ -258,7 +258,14 @@ export const Component = memo(function Component(
       {invoiceShares.length > 0 ? (
         <div className="space-y-1 text-xs text-muted-foreground @[640px]:col-span-2">
           {invoiceShares.map((share) => (
-            <p key={share.invoiceId} className="break-words">
+            <p
+              key={share.invoiceId}
+              data-module="billing"
+              data-model="invoice"
+              data-id={share.invoiceId}
+              data-variant={props.variant}
+              className="break-words"
+            >
               {ru ? "Счёт" : "Invoice"} {share.invoiceId} ·{" "}
               {invoiceStatuses[share.status]?.[ru ? "ru" : "en"] ??
                 share.status}
@@ -273,7 +280,13 @@ export const Component = memo(function Component(
         </div>
       ) : null}
       {pendingPeriod && (
-        <div className="grid justify-items-start gap-1 text-sm @[640px]:col-span-2">
+        <div
+          data-module="ecommerce"
+          data-model="order"
+          data-id={pendingPeriod.orderId}
+          data-variant={props.variant}
+          className="grid justify-items-start gap-1 text-sm @[640px]:col-span-2"
+        >
           <p className="font-medium">
             {ru ? "Следующий период" : "Next period"}
             {pendingPeriod.startsAt && pendingPeriod.endsAt

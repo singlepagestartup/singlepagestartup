@@ -24,6 +24,7 @@ export function Component({
     <div
       data-module="rbac"
       data-model="subject"
+      data-id={subjectId ?? account.subject?.id}
       data-variant={variant}
       data-subject-id={subjectId ?? account.subject?.id}
       data-identity-id={identity.id}

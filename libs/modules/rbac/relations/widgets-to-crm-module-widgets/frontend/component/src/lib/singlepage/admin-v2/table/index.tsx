@@ -1,8 +1,8 @@
 import {
   Provider,
-  api as clientApi,
+  api as widgetsToCrmModuleWidgetsClientApi,
 } from "@sps/rbac/relations/widgets-to-crm-module-widgets/sdk/client";
-import { api as serverApi } from "@sps/rbac/relations/widgets-to-crm-module-widgets/sdk/server";
+import { api as widgetsToCrmModuleWidgetsServerApi } from "@sps/rbac/relations/widgets-to-crm-module-widgets/sdk/server";
 import { insertSchema } from "@sps/rbac/relations/widgets-to-crm-module-widgets/sdk/model";
 import { IComponentProps } from "./interface";
 import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin-v2/table";
@@ -13,11 +13,12 @@ export function Component(props: IComponentProps) {
     <ParentComponent
       module="rbac"
       name="widgets-to-crm-module-widgets"
+      type="relation"
       searchableFields={Object.keys(insertSchema.shape)}
       Component={ChildComponent}
       Provider={Provider}
-      clientApi={clientApi}
-      serverApi={serverApi}
+      clientApi={widgetsToCrmModuleWidgetsClientApi}
+      serverApi={widgetsToCrmModuleWidgetsServerApi}
       {...props}
     />
   );

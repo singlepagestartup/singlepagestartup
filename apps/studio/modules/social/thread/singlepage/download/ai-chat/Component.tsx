@@ -30,6 +30,7 @@ export function Component({
       type="button"
       data-module="social"
       data-model="thread"
+      data-id={threadId}
       data-variant={variant}
       data-thread-id={threadId}
       data-knowledge-source-ids={sources.map((source) => source.id).join(" ")}

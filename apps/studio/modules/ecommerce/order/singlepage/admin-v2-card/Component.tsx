@@ -49,6 +49,7 @@ function Card({
       className={`min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-6 ${className ?? ""}`}
       data-module="ecommerce"
       data-model="order"
+      data-id={record.id}
       data-variant={variant}
     >
       <p className="text-xs text-muted-foreground">

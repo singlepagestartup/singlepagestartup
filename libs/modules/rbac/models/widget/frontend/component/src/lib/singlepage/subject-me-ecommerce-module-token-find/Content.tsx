@@ -110,29 +110,45 @@ export function Component(props: IContentProps) {
                       const product = products.find(
                         (candidate) => candidate.id === link.productId,
                       );
-                      return product ? [product] : [];
+                      return product ? [{ product, link }] : [];
                     });
                     const topups = ordered.filter(
-                      (product) => product.type === "one_off",
+                      ({ product }) => product.type === "one_off",
                     );
                     if (ordered.length !== links.length || !topups.length)
                       return unavailable;
                     return (
-                      <ClientComponent
-                        language={props.language}
-                        topups={topups.map((product) => ({
-                          id: product.id,
-                          title:
-                            product.title?.[props.language] || product.slug,
-                          card: (
-                            <ProductCard
-                              key={product.id}
-                              ecommerceModuleProduct={product}
-                              language={props.language}
-                            />
-                          ),
-                        }))}
-                      />
+                      <div
+                        data-module="rbac"
+                        data-relation="widgets-to-ecommerce-module-widgets"
+                        data-id={owners[0].id}
+                        data-variant="default"
+                        className="contents"
+                      >
+                        <ClientComponent
+                          language={props.language}
+                          topups={topups.map(({ product, link }) => ({
+                            id: product.id,
+                            title:
+                              product.title?.[props.language] || product.slug,
+                            card: (
+                              <div
+                                key={link.id}
+                                data-module="ecommerce"
+                                data-relation="widgets-to-products"
+                                data-id={link.id}
+                                data-variant="default"
+                                className="contents"
+                              >
+                                <ProductCard
+                                  ecommerceModuleProduct={product}
+                                  language={props.language}
+                                />
+                              </div>
+                            ),
+                          }))}
+                        />
+                      </div>
                     );
                   }}
                 </EcommerceModuleProduct>

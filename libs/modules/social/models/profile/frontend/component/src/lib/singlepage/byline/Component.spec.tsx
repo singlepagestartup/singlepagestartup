@@ -126,6 +126,37 @@ it.each([true, false])(
         size: "xs",
       }),
     );
-    expect(screen.getByTestId("profile-view")).toBeVisible();
+    const profile = screen.getByTestId("profile-view");
+    expect(profile).toBeVisible();
+    expect(
+      profile.closest(
+        '[data-module="social"][data-relation="profiles-to-blog-module-articles"][data-variant="author-default"]',
+      ),
+    ).toHaveAttribute("data-id", "author-link");
   },
 );
+
+it("wraps a supplied author card with the association without reading a second profile", () => {
+  render(
+    <AuthorRelation
+      isServer
+      variant="author-default"
+      data={
+        {
+          id: "author-link",
+          profileId: "profile-a",
+          blogModuleArticleId: "article-a",
+        } as any
+      }
+      language="en"
+    >
+      <span>Author card</span>
+    </AuthorRelation>,
+  );
+  expect(
+    screen
+      .getByText("Author card")
+      .closest('[data-relation="profiles-to-blog-module-articles"]'),
+  ).toHaveAttribute("data-id", "author-link");
+  expect(mockReads).not.toHaveBeenCalled();
+});

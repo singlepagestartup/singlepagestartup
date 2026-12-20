@@ -202,8 +202,16 @@ describe("GIVEN: social profile chat message markdown rendering", () => {
     mockRelationComponent.mockImplementation((props) =>
       props.children({
         data: [
-          { fileStorageModuleFileId: "photo" },
-          { fileStorageModuleFileId: "document" },
+          {
+            id: "image-link",
+            variant: "default",
+            fileStorageModuleFileId: "photo",
+          },
+          {
+            id: "document-link",
+            variant: "default",
+            fileStorageModuleFileId: "document",
+          },
         ],
       }),
     );
@@ -232,6 +240,20 @@ describe("GIVEN: social profile chat message markdown rendering", () => {
       { column: "id", method: "inArray", value: ["photo", "document"] },
     ]);
     expect(container.textContent).toContain("Captionphotodocument");
+    const photo = container.querySelector('[data-file-id="photo"]');
+    expect(
+      photo
+        ?.closest('[data-relation="messages-to-file-storage-module-files"]')
+        ?.getAttribute("data-id"),
+    ).toBe("image-link");
+    expect(
+      photo?.closest('[data-model="message"]')?.getAttribute("data-id"),
+    ).toBe("legacy");
+    expect(
+      container
+        .querySelector('[data-model="profile"]')
+        ?.getAttribute("data-id"),
+    ).toBe("profile");
     expect(container.querySelectorAll('[data-layout="message"]')).toHaveLength(
       2,
     );

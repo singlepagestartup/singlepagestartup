@@ -1,9 +1,10 @@
 "use client";
 
+import { variant as widgetVariant } from "./interface";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { Component as StoreManagementTable } from "@sps/shared-frontend-components/singlepage/store-management-table";
 import type { IStoreTableParams } from "@sps/shared-frontend-components/singlepage/store-management-table/interface";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { IStoreProduct } from "@sps/rbac/models/subject/sdk/model";
 import { ChevronRight, PackagePlus } from "lucide-react";
 import Link from "next/link";
@@ -42,7 +43,13 @@ const ProductRow = memo(function ProductRow({
   ];
   const labels = productPriceLabels(item, language);
   return (
-    <li className="min-w-0">
+    <li
+      data-module="ecommerce"
+      data-model="product"
+      data-id={product.id}
+      data-variant={widgetVariant}
+      className="min-w-0"
+    >
       <Link
         className={`${storeList.row} ${productColumns} grid grid-cols-[minmax(0,1fr)_1rem] items-center gap-x-4 gap-y-1.5 px-4 py-3 text-sm`}
         href={storeProductHref(language, storeSlug, product.id)}
@@ -106,7 +113,7 @@ export function StoreProducts({
 }: IStoreProductsProps) {
   const ru = language === "ru";
   function useProductsPage({ offset, limit, search }: IStoreTableParams) {
-    const result = api.storeProducts.useList(
+    const result = subjectApi.storeProducts.useList(
       subjectId,
       storeId,
       offset,

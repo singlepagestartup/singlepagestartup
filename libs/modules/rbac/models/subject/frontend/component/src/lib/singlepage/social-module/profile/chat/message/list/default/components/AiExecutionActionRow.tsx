@@ -163,8 +163,9 @@ export function AiExecutionActionRow(props: AiExecutionActionRowProps) {
   if (!payload) {
     return (
       <div
-        data-module="rbac"
-        data-model="subject"
+        data-module="social"
+        data-model="action"
+        data-id={props.action.id}
         data-variant={AI_EXECUTION_ACTION_VARIANT}
         data-status="unavailable"
         className="rounded-xl border border-border bg-muted/50 px-3 py-2 text-xs text-muted-foreground"
@@ -215,8 +216,8 @@ export function AiExecutionActionRow(props: AiExecutionActionRowProps) {
   return (
     <Collapsible
       defaultOpen={isRunning}
-      data-module="rbac"
-      data-model="subject"
+      data-module="social"
+      data-model="action"
       data-id={props.action.id}
       data-run-id={payload.runId}
       data-variant={AI_EXECUTION_ACTION_VARIANT}

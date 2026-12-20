@@ -27,7 +27,13 @@ export function Component({ state, files, onDownload }: IComponentProps) {
       {state === "available" && (
         <ul className="mt-4 space-y-2">
           {files?.map((file) => (
-            <li key={file.id}>
+            <li
+              key={file.id}
+              data-module="file-storage"
+              data-model="file"
+              data-id={file.id}
+              data-variant="order-delivery"
+            >
               <button
                 type="button"
                 onClick={() => onDownload(file.id)}

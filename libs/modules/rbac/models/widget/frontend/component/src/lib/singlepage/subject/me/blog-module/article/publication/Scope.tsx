@@ -1,7 +1,7 @@
 "use client";
 
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import {
   publicationHref,
   type IPublicationProfile,
@@ -19,6 +19,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, type ReactNode } from "react";
 import { localizedTitle, publicationText } from "./dictionary";
+import { variant as workspaceVariant } from "./workspace/interface";
+import { variant as productsVariant } from "./products/interface";
 
 export interface IPublicationScope {
   subjectId: string;
@@ -96,7 +98,7 @@ function ProfileReader(props: IScopeProps & { subjectId: string }) {
     view,
   } = props;
   const text = publicationText(language);
-  const query = api.publicationWorkspace({
+  const query = subjectApi.publicationWorkspace({
     id: subjectId,
     socialModuleProfileId,
     articleId,
@@ -240,7 +242,13 @@ export function ProfilePicker({
 
   if (profiles.length === 1 && socialModuleProfileId && profiles[0]) {
     return (
-      <p className="text-sm text-muted-foreground">
+      <p
+        data-module="social"
+        data-model="profile"
+        data-id={profiles[0].id}
+        data-variant={view === "products" ? productsVariant : workspaceVariant}
+        className="text-sm text-muted-foreground"
+      >
         {text.profiles} ·{" "}
         <strong className="text-foreground">{label(profiles[0])}</strong>
       </p>

@@ -4,7 +4,7 @@ import { internationalization } from "@sps/shared-configuration";
 import { useCallback, useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
-import { api as blogCategoryApi } from "@sps/blog/models/category/sdk/client";
+import { api as blogModuleCategoryApi } from "@sps/blog/models/category/sdk/client";
 import {
   articleCreateSchema,
   type IArticleCreateInput,
@@ -72,7 +72,7 @@ function Editor(
   const [error, setError] = useState<string>();
   const [rejected, setRejected] = useState(false);
   const create = subjectApi.blogModuleArticleCreate({});
-  const categories = blogCategoryApi.find({
+  const categories = blogModuleCategoryApi.find({
     params: { limit: 100, orderBy: { and: [{ column: "id", method: "asc" }] } },
   });
   const locale = props.language === "ru" ? "ru" : "en";
@@ -173,6 +173,7 @@ function Editor(
       onSubmit={submit}
       data-module="rbac"
       data-model="subject"
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("mx-auto w-full max-w-3xl space-y-6", props.className)}
     >

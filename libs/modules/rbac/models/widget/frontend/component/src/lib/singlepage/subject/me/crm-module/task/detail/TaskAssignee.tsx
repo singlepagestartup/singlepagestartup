@@ -11,6 +11,7 @@ import {
 } from "@sps/shared-ui-shadcn";
 import { ArrowUpRight, Bot, UserRound } from "lucide-react";
 import Link from "next/link";
+import { variant } from "./interface";
 import { memo, useId, useRef, useState, type FormEvent } from "react";
 import { hasStatus } from "../../../../../subject-me-crm-module-store-workspace/view-model";
 import { storeEmployeeHref } from "../../../ecommerce-module/store/paths";
@@ -59,6 +60,10 @@ const AssigneeOption = memo(function AssigneeOption({
 
   return (
     <div
+      data-module="rbac"
+      data-model="subject"
+      data-id={participant.id}
+      data-variant={variant}
       className="flex min-w-0 items-center gap-2 rounded-xl border border-border px-3"
       aria-busy={pending}
     >

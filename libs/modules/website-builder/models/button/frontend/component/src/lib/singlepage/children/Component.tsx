@@ -16,8 +16,8 @@ export function Component(props: IComponentPropsExtended) {
     <AnalyticsLink
       data-module="website-builder"
       data-model="button"
-      data-id={props.data?.id || ""}
-      data-variant={props.data.variant}
+      data-id={props.data.id}
+      data-variant={props.variant}
       className={cn("w-full flex", props.data.className, props.className)}
       href={withProtocol ? props.data.url || "" : saveLanguageLink}
       target={withProtocol ? "_blank" : undefined}

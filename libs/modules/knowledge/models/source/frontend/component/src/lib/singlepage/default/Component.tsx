@@ -6,7 +6,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="knowledge"
       data-model="source"
-      data-id={props.data?.id || ""}
+      data-id={props.data?.id}
       data-variant={props.variant}
       className={cn("w-full flex flex-col", props.className)}
     >

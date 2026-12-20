@@ -19,6 +19,7 @@ export default function Client(props: IComponentProps) {
           <ChildComponent
             isServer={false}
             variant={props.variant}
+            data={props.data}
             language={props.language}
             ecommerceModuleStoreId={props.ecommerceModuleStoreId}
             subjectId={data.id}

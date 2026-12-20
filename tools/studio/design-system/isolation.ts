@@ -47,6 +47,7 @@ const pureEntries = new Map([
     "command",
     "dialog",
     "dropdown-menu",
+    "floating-toolbar",
     "formula-editor",
     "input",
     "textarea",

@@ -48,11 +48,19 @@ export const Component = memo(function Component(
         {({ data: links }) => (
           <>
             {links?.[0] ? (
-              <Cover
-                isServer={props.isServer}
-                language={props.language}
-                articleId={links[0].articleId}
-              />
+              <div
+                data-module="blog"
+                data-relation="categories-to-articles"
+                data-variant={links[0].variant}
+                data-id={links[0].id}
+                className="contents"
+              >
+                <Cover
+                  isServer={props.isServer}
+                  language={props.language}
+                  articleId={links[0].articleId}
+                />
+              </div>
             ) : null}
             <div className="flex flex-1 flex-col gap-3 p-5">
               <div className="flex items-start justify-between gap-3">

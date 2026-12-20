@@ -7,6 +7,7 @@ export function Component(props: IComponentPropsExtended) {
       {...props}
       module="<%= module_name %>"
       name="<%= relation_name %>"
+      type="relation"
       label="<%= relation_name %>"
       data={props.data}
       form={props.form}

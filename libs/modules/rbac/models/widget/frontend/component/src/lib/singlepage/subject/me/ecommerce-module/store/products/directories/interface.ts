@@ -12,6 +12,16 @@ export const directories = {
 
 type DirectoryVariant = keyof typeof directories;
 
+export const directoryVariants = new Map(
+  Object.entries(directories).map(([variant, kind]) => [kind, variant]),
+);
+
+export const directoryModels = {
+  categories: "category",
+  "attribute-keys": "attribute-key",
+  attributes: "attribute",
+} as const;
+
 interface IDirectoryProps<V extends DirectoryVariant> extends IParent<
   IModel,
   V

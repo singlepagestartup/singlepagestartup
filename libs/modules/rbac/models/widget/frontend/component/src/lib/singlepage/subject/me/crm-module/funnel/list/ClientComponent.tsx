@@ -3,7 +3,7 @@
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { Component as StoreManagementTable } from "@sps/shared-frontend-components/singlepage/store-management-table";
 import type { IStoreTableParams } from "@sps/shared-frontend-components/singlepage/store-management-table/interface";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { ICrmWorkspaceFunnel } from "@sps/rbac/models/subject/sdk/model";
 import { ChevronRight, Plus } from "lucide-react";
 import Link from "next/link";
@@ -18,7 +18,7 @@ import {
   hasStatus,
 } from "../../../../../subject-me-crm-module-store-workspace/view-model";
 import { StoreScope, type IFunnelStoreScope } from "../StoreScope";
-import type { IComponentProps } from "./interface";
+import { variant, type IComponentProps } from "./interface";
 
 interface IClientProps extends Pick<
   IComponentProps,
@@ -46,7 +46,13 @@ const FunnelRow = memo(function FunnelRow({
   language,
 }: IFunnelRowProps) {
   return (
-    <li className="min-w-0">
+    <li
+      data-module="crm"
+      data-model="funnel"
+      data-id={funnel.id}
+      data-variant={variant}
+      className="min-w-0"
+    >
       <Link
         href={editHref}
         aria-labelledby={`store-funnel-name-${funnel.id}`}
@@ -80,7 +86,7 @@ const FunnelRow = memo(function FunnelRow({
 function FunnelList({ subjectId, store, language }: IFunnelListProps) {
   const ru = language === "ru";
   function useFunnelsPage({ offset, limit, search }: IStoreTableParams) {
-    const result = api.crmWorkspace.useFunnels({
+    const result = subjectApi.crmWorkspace.useFunnels({
       id: subjectId,
       params: { storeId: store.id, offset, limit, ...(search && { search }) },
     });

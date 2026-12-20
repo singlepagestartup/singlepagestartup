@@ -1,6 +1,7 @@
 "use client";
 
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { variant } from "./interface";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { ICrmWorkspaceStoreListItem } from "@sps/rbac/models/subject/sdk/model";
 import { ChevronRight, Plus, Store } from "lucide-react";
 import Link from "next/link";
@@ -28,7 +29,12 @@ const StoreRow = memo(function StoreRow({ store, language }: IStoreRowProps) {
   const employeesId = `store-employees-${store.id}`;
 
   return (
-    <li>
+    <li
+      data-module="ecommerce"
+      data-model="store"
+      data-id={store.id}
+      data-variant={variant}
+    >
       <Link
         href={storeHref(language, store.slug)}
         aria-label={store.title}
@@ -75,7 +81,7 @@ const StoreRow = memo(function StoreRow({ store, language }: IStoreRowProps) {
 
 export function Stores({ language, subjectId }: IStoresProps) {
   const ru = language === "ru";
-  const stores = api.crmWorkspace.useStores(subjectId);
+  const stores = subjectApi.crmWorkspace.useStores(subjectId);
 
   return (
     <section

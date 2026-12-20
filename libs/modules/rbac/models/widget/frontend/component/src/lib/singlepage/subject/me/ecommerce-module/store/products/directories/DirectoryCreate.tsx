@@ -1,6 +1,7 @@
 "use client";
 
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { directoryModels, directoryVariants } from "./interface";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IStoreCatalogDirectoryItem,
   TStoreCatalogDirectoryKind,
@@ -38,7 +39,7 @@ const titles = {
 
 export function DirectoryCreate(props: ICreateProps) {
   const [open, setOpen] = useState(false);
-  const save = api.storeCatalogDirectories.useCreate({
+  const save = subjectApi.storeCatalogDirectories.useCreate({
     id: props.subjectId,
     storeId: props.storeId,
     kind: props.kind,
@@ -173,7 +174,14 @@ export function DirectoryForm({
     }
   }
   return (
-    <form className="grid min-w-0 gap-5" onSubmit={submit}>
+    <form
+      data-module="ecommerce"
+      data-model={item ? directoryModels[kind] : undefined}
+      data-id={item?.id}
+      data-variant={directoryVariants.get(kind)}
+      className="grid min-w-0 gap-5"
+      onSubmit={submit}
+    >
       {item && !editable && (
         <p className="text-sm text-muted-foreground">
           {ru ? "Только просмотр" : "Read only"}

@@ -1,48 +1,51 @@
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { Component as Option } from "@sps/crm/models/option/frontend/component";
+import type { IModel as IOption } from "@sps/crm/models/option/sdk/model";
 
 export function Component(props: IComponentPropsExtended) {
+  const renderOption = (option: IOption) => (
+    <Option
+      key={option.id}
+      isServer={props.isServer}
+      variant={option.variant as any}
+      dataSource="props"
+      data={option}
+      language={props.language}
+    />
+  );
   return (
-    <div
+    <span
       data-module="crm"
       data-relation="inputs-to-options"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("w-full flex flex-col", props.className)}
     >
-      <Option
-        language={props.language}
-        variant="find"
-        isServer={props.isServer}
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data.optionId,
-                },
-              ],
+      {props.option && props.option.id === props.data.optionId ? (
+        renderOption(props.option)
+      ) : (
+        <Option
+          language={props.language}
+          variant="find"
+          isServer={props.isServer}
+          apiProps={{
+            params: {
+              filters: {
+                and: [
+                  {
+                    column: "id",
+                    method: "eq",
+                    value: props.data.optionId,
+                  },
+                ],
+              },
             },
-          },
-        }}
-      >
-        {({ data }) => {
-          return data?.map((entity, index) => {
-            return (
-              <Option
-                key={index}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                data={entity}
-                language={props.language}
-              />
-            );
-          });
-        }}
-      </Option>
-    </div>
+          }}
+        >
+          {({ data }) => data?.map(renderOption)}
+        </Option>
+      )}
+    </span>
   );
 }

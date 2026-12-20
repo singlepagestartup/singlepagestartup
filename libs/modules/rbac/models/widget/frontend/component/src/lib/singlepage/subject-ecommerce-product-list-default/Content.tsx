@@ -27,7 +27,7 @@ export function Component(props: IContentProps) {
       }}
     >
       {({ data }) => {
-        return data?.map((subject, index) => {
+        return data?.map((subject) => {
           return (
             <RbacModuleSubjectsToEcommerceModuleProducts
               language={props.language}
@@ -50,9 +50,15 @@ export function Component(props: IContentProps) {
             >
               {({ data: subjectsToEcommerceModuleProducts }) => {
                 return (
-                  <div className="grid lg:grid-cols-2 gap-4">
+                  <div
+                    data-module="rbac"
+                    data-model="subject"
+                    data-id={subject.id}
+                    data-variant={subject.variant}
+                    className="grid lg:grid-cols-2 gap-4"
+                  >
                     {subjectsToEcommerceModuleProducts?.map(
-                      (subjectToEcommerceModuleProduct, index) => {
+                      (subjectToEcommerceModuleProduct) => {
                         return (
                           <EcommerceModuleProduct
                             language={props.language}
@@ -75,15 +81,25 @@ export function Component(props: IContentProps) {
                             }}
                           >
                             {({ data: products }) => {
-                              return products?.map((product, index) => {
+                              return products?.map((product) => {
                                 return (
-                                  <Subject
+                                  <div
                                     key={product.id}
-                                    isServer={false}
-                                    variant="me-ecommerce-module-product-card-default"
-                                    ecommerceModuleProduct={product}
-                                    language={props.language}
-                                  />
+                                    data-module="rbac"
+                                    data-relation="subjects-to-ecommerce-module-products"
+                                    data-id={subjectToEcommerceModuleProduct.id}
+                                    data-variant={
+                                      subjectToEcommerceModuleProduct.variant
+                                    }
+                                    className="contents"
+                                  >
+                                    <Subject
+                                      isServer={false}
+                                      variant="me-ecommerce-module-product-card-default"
+                                      ecommerceModuleProduct={product}
+                                      language={props.language}
+                                    />
+                                  </div>
                                 );
                               });
                             }}

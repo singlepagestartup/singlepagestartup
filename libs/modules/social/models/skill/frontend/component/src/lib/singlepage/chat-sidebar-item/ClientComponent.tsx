@@ -14,7 +14,7 @@ export function Component(props: IClientComponentProps) {
       type="button"
       data-module="social"
       data-model="skill"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant="chat-sidebar-item"
       onClick={() => {
         props.onSelect?.(props.data);

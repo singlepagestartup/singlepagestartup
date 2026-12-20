@@ -102,12 +102,7 @@ function IdentityForm(props: IComponentPropsExtended) {
   }
 
   return (
-    <div
-      data-module="rbac"
-      data-model="subject"
-      data-variant={props.variant}
-      className={cn("w-full flex flex-col", props.className)}
-    >
+    <div className={cn("w-full flex flex-col", props.className)}>
       {!account.isConnected ? (
         <ConnectWallet className="w-full lg:w-fit" variant="default" />
       ) : (

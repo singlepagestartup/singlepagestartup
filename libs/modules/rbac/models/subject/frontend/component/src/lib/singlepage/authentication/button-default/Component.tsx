@@ -23,7 +23,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="rbac"
       data-model="subject"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("w-full flex flex-col", props.className)}
     >
@@ -49,11 +49,11 @@ export function Component(props: IComponentPropsExtended) {
               }}
             >
               {({ data }) => {
-                return data?.map((subjectToIdentity, index) => {
+                return data?.map((subjectToIdentity) => {
                   return (
                     <Identity
                       language={props.language}
-                      key={index}
+                      key={subjectToIdentity.id}
                       variant="find"
                       apiProps={{
                         params: {
@@ -72,7 +72,24 @@ export function Component(props: IComponentPropsExtended) {
                     >
                       {({ data }) => {
                         return data?.map((identity) => {
-                          return identity.email;
+                          return (
+                            <span
+                              key={identity.id}
+                              data-module="rbac"
+                              data-relation="subjects-to-identities"
+                              data-id={subjectToIdentity.id}
+                              data-variant={subjectToIdentity.variant}
+                            >
+                              <span
+                                data-module="rbac"
+                                data-model="identity"
+                                data-id={identity.id}
+                                data-variant={identity.variant}
+                              >
+                                {identity.email}
+                              </span>
+                            </span>
+                          );
                         });
                       }}
                     </Identity>
@@ -103,11 +120,11 @@ export function Component(props: IComponentPropsExtended) {
               }}
             >
               {({ data }) => {
-                return data?.map((subjectToRole, index) => {
+                return data?.map((subjectToRole) => {
                   return (
                     <Role
                       language={props.language}
-                      key={index}
+                      key={subjectToRole.id}
                       isServer={props.isServer}
                       variant="find"
                       apiProps={{
@@ -125,15 +142,23 @@ export function Component(props: IComponentPropsExtended) {
                       }}
                     >
                       {({ data }) => {
-                        return data?.map((role, index) => {
+                        return data?.map((role) => {
                           return (
-                            <Role
-                              language={props.language}
-                              key={index}
-                              isServer={props.isServer}
-                              variant="default"
-                              data={role}
-                            />
+                            <div
+                              key={role.id}
+                              data-module="rbac"
+                              data-relation="subjects-to-roles"
+                              data-id={subjectToRole.id}
+                              data-variant={subjectToRole.variant}
+                              className="contents"
+                            >
+                              <Role
+                                language={props.language}
+                                isServer={props.isServer}
+                                variant="default"
+                                data={role}
+                              />
+                            </div>
                           );
                         });
                       }}

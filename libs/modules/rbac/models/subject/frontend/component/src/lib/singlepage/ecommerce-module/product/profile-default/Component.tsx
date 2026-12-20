@@ -4,9 +4,6 @@ import type { IComponentPropsExtended } from "./interface";
 export function Component(props: IComponentPropsExtended) {
   return (
     <div
-      data-module="rbac"
-      data-model="subject"
-      data-variant={props.variant}
       className={twMerge("flex flex-wrap items-center gap-3", props.className)}
     >
       {props.data.map((author) => (

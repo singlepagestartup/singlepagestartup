@@ -7,13 +7,19 @@ import type { IComponentPropsExtended } from "./interface";
 
 export function Component({
   data,
+  variant,
   isServer,
   language,
   ecommerceModuleProductSlug,
 }: IComponentPropsExtended) {
   if (!ecommerceModuleProductSlug) {
     return (
-      <ServiceFrame widget={data} isServer={isServer} language={language} />
+      <ServiceFrame
+        variant={variant}
+        widget={data}
+        isServer={isServer}
+        language={language}
+      />
     );
   }
   return (
@@ -26,6 +32,7 @@ export function Component({
         if (!entry || !store) {
           return (
             <ServiceFrame
+              variant={variant}
               widget={data}
               isServer={isServer}
               language={language}
@@ -35,6 +42,7 @@ export function Component({
         const { product, offer } = entry;
         return (
           <ServiceFrame
+            variant={variant}
             widget={data}
             isServer={isServer}
             language={language}

@@ -11,9 +11,9 @@ import {
   privatePublicationArticleVariant,
 } from "@sps/blog/models/article/sdk/model";
 import { publicationProductLimit } from "@sps/rbac/models/subject/sdk/model";
-import { Component as ArticleProducts } from "@sps/blog/relations/articles-to-ecommerce-module-products/frontend/component";
+import { Component as BlogModuleArticlesToEcommerceModuleProducts } from "@sps/blog/relations/articles-to-ecommerce-module-products/frontend/component";
 import { publicationAccessProductVariant } from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
-import { Component as Product } from "@sps/ecommerce/models/product/frontend/component";
+import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
 import { Component as BlogModuleArticle } from "@sps/blog/models/article/frontend/component";
 import { Component as BlogModuleArticlesToWebsiteBuilderModuleWidgets } from "@sps/blog/relations/articles-to-website-builder-module-widgets/frontend/component";
 import { api, privateMediaPath } from "@sps/rbac/models/subject/sdk/client";
@@ -148,7 +148,7 @@ function LockedContent({
     />
   );
   return (
-    <ArticleProducts
+    <BlogModuleArticlesToEcommerceModuleProducts
       variant="find"
       isServer={false}
       language={language}
@@ -174,7 +174,7 @@ function LockedContent({
         ];
         if (!productIds.length) return fallback;
         return (
-          <Product
+          <EcommerceModuleProduct
             variant="find"
             isServer={false}
             language={language}
@@ -202,6 +202,11 @@ function LockedContent({
                 return [
                   {
                     id: product.id,
+                    placementIds: (data ?? [])
+                      .filter(
+                        (link) => link.ecommerceModuleProductId === product.id,
+                      )
+                      .map((link) => link.id),
                     href: `/${language}/ecommerce/products/${encodeURIComponent(product.slug)}`,
                     title:
                       product.title?.[language] ||
@@ -225,14 +230,15 @@ function LockedContent({
                   actionLabel={
                     actions.length === 1 ? actions[0].label : undefined
                   }
+                  actionProduct={actions.length === 1 ? actions[0] : undefined}
                   accessActions={actions.length > 1 ? actions : undefined}
                 />
               );
             }}
-          </Product>
+          </EcommerceModuleProduct>
         );
       }}
-    </ArticleProducts>
+    </BlogModuleArticlesToEcommerceModuleProducts>
   );
 }
 

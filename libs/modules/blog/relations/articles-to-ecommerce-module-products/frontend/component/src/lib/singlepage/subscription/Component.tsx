@@ -5,7 +5,7 @@ export function Component(props: IComponentPropsExtended) {
   return (
     <DefaultComponent
       isServer={props.isServer}
-      variant="default"
+      variant={props.variant}
       data={props.data}
       language={props.language}
       className={props.className}

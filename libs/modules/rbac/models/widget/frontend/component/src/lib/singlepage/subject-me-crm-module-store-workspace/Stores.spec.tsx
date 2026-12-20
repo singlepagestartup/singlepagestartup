@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import "@testing-library/jest-dom";
 import { render, screen } from "@testing-library/react";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { Stores } from "./Stores";
 
 jest.mock("@sps/social/models/profile/frontend/component", () => ({
@@ -11,7 +11,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: { crmWorkspace: { useStores: jest.fn() } },
 }));
 
-const useStores = jest.mocked(api.crmWorkspace.useStores);
+const useStores = jest.mocked(subjectApi.crmWorkspace.useStores);
 
 it("links each listed store to its overview and shows both counts", () => {
   useStores.mockReturnValue({
@@ -45,6 +45,9 @@ it("links each listed store to its overview and shows both counts", () => {
     "/ru/crm/workspace/new",
   );
   const studio = screen.getByRole("link", { name: "Студия" });
+  expect(
+    studio.closest('[data-module="ecommerce"][data-model="store"]'),
+  ).toHaveAttribute("data-id", "one");
   expect(studio).toHaveAttribute("href", "/ru/ecommerce/stores/studio");
   expect(studio).toHaveAccessibleDescription("Товары 3 Сотрудники 0");
   const shop = screen.getByRole("link", { name: "Магазин" });

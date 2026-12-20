@@ -2,7 +2,8 @@ import { Component as CurrencyAvailability } from "./ClientComponent";
 import type { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { Component as ProductsToAttributes } from "@sps/ecommerce/relations/products-to-attributes/frontend/component";
-import { Component as AttributesToCurrencies } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/frontend/component";
+import { Component as AttributesToBillingModuleCurrencies } from "@sps/ecommerce/relations/attributes-to-billing-module-currencies/frontend/component";
+import { Placements } from "@sps/shared-frontend-components/singlepage/default/Placements";
 import { Component as AttributeKey } from "@sps/ecommerce/models/attribute-key/frontend/component";
 import { Component as AttributeKeysToAttributes } from "@sps/ecommerce/relations/attribute-keys-to-attributes/frontend/component";
 import { Component as BillingModuleCurrency } from "@sps/billing/models/currency/frontend/component";
@@ -94,7 +95,7 @@ export function Component(props: IComponentPropsExtended) {
                           onCurrenciesResolved={props.onCurrenciesResolved}
                         />
                       ) : (
-                        <AttributesToCurrencies
+                        <AttributesToBillingModuleCurrencies
                           language={props.language}
                           isServer={props.isServer}
                           variant="find"
@@ -186,13 +187,27 @@ export function Component(props: IComponentPropsExtended) {
                                                   }
                                                   className="min-h-9 min-w-11 rounded-lg px-3 text-sm data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-sm"
                                                 >
-                                                  <BillingModuleCurrency
-                                                    language={props.language}
-                                                    isServer={props.isServer}
-                                                    variant="symbol"
-                                                    dataSource="props"
-                                                    data={currency}
-                                                  />
+                                                  <Placements
+                                                    inline
+                                                    module="ecommerce"
+                                                    relation="attributes-to-billing-module-currencies"
+                                                    variant={props.variant}
+                                                    ids={currencyLinks
+                                                      .filter(
+                                                        (link) =>
+                                                          link.billingModuleCurrencyId ===
+                                                          currency.id,
+                                                      )
+                                                      .map((link) => link.id)}
+                                                  >
+                                                    <BillingModuleCurrency
+                                                      language={props.language}
+                                                      isServer={props.isServer}
+                                                      variant="symbol"
+                                                      dataSource="props"
+                                                      data={currency}
+                                                    />
+                                                  </Placements>
                                                 </ToggleGroupItem>
                                               ))}
                                             </ToggleGroup>
@@ -205,7 +220,7 @@ export function Component(props: IComponentPropsExtended) {
                               </BillingModuleCurrency>
                             )
                           }
-                        </AttributesToCurrencies>
+                        </AttributesToBillingModuleCurrencies>
                       )
                     }
                   </AttributeKeysToAttributes>

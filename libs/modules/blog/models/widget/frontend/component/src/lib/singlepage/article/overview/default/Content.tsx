@@ -56,12 +56,17 @@ function Neighbor(props: INeighborProps) {
 function NeighborLink(
   props: Pick<INeighborProps, "data" | "language" | "direction">,
 ) {
-  if (!props.data.slug) return null;
+  const article = props.data;
+  if (!article.slug) return null;
   const ru = props.language === "ru";
   return (
     <Link
+      data-module="blog"
+      data-model="article"
+      data-id={article.id}
+      data-variant={article.variant}
       href={saveLanguageContext(
-        `/blog/articles/${props.data.slug}`,
+        `/blog/articles/${article.slug}`,
         props.language,
         internationalization.languages,
       )}
@@ -77,8 +82,8 @@ function NeighborLink(
             : "Next article"}
       </span>
       <p className="mt-3 break-words text-lg font-semibold leading-7">
-        {props.data.title?.[props.language] ||
-          props.data.title?.en ||
+        {article.title?.[props.language] ||
+          article.title?.en ||
           (ru ? "Статья" : "Article")}
       </p>
     </Link>

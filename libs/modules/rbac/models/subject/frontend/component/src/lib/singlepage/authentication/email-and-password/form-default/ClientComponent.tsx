@@ -120,8 +120,6 @@ export function Component(props: IComponentProps) {
     "min-h-12 w-full rounded-xl border border-border bg-card px-4 text-base focus:outline-2";
   return (
     <section
-      data-module="rbac"
-      data-model="subject"
       data-variant={props.variant}
       className={cn(
         "rounded-2xl border border-border bg-card p-6 sm:p-8",

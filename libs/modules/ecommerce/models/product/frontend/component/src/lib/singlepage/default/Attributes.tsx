@@ -89,7 +89,11 @@ export function Component(props: IProductAttributesProps) {
                                 )
                                 .map((attributeKey) => (
                                   <div
-                                    key={`${productToAttribute.id}-${attributeKey.id}`}
+                                    key={`${productToAttribute.id}-${link.id}`}
+                                    data-module="ecommerce"
+                                    data-relation="attribute-keys-to-attributes"
+                                    data-id={link.id}
+                                    data-variant={link.variant}
                                     className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 border-b border-border/60 py-2.5 text-sm last:border-0"
                                   >
                                     <AttributeKey

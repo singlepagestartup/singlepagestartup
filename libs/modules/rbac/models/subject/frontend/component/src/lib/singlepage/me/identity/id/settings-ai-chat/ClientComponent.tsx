@@ -14,7 +14,13 @@ export const Component = memo(function Component(
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
   return (
-    <article className="mb-4 rounded-xl border border-border p-4">
+    <article
+      data-module="rbac"
+      data-model="identity"
+      data-id={props.identity.id}
+      data-variant={props.variant}
+      className="mb-4 rounded-xl border border-border p-4"
+    >
       <h3 className="text-sm font-semibold">
         {props.identity.provider === "email_and_password"
           ? ru

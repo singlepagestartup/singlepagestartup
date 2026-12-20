@@ -32,14 +32,14 @@ export function Component<M extends { id?: string }, V>(
   props: IFrameworkModeProps<M, V>,
 ) {
   const Comp: any = props.isServer ? Server : Client;
-  const api = props.isServer ? props.serverApi : props.clientApi;
-  const Provider = props.Provider;
+  const { Provider, clientApi, serverApi, ...readerProps } = props;
+  const api = props.isServer ? serverApi : clientApi;
 
   return (
     <ErrorBoundary fallback={<Error />}>
       <Suspense fallback={props.Skeleton ?? <Skeleton />}>
         <Provider>
-          <Comp {...props} api={api} />
+          <Comp {...readerProps} api={api} />
         </Provider>
       </Suspense>
     </ErrorBoundary>
