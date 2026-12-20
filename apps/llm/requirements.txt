@@ -1,6 +1,6 @@
 fastapi==0.168.0
 openai==3.68.0
-anthropic==2.20.0
+anthropic==2.21.0
 uvicorn[standard]==0.57.0
 python-multipart==0.0.34
 pydantic-settings==2.16.4
