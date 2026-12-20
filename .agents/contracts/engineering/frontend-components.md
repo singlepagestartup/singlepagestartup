@@ -6,6 +6,32 @@ its client/server composition. It governs model and relation variants under
 and naming rules also apply to presentation variants in `apps/studio/modules`;
 Studio remains independent of production SDKs and database loading.
 
+## Admin form layout
+
+In legacy Admin, render the model's own fields first, then its SEO section
+when supported, then the relation sections. In Admin V2, use Details for
+the model fields, an optional SEO tab, then Relations. Keep the shared Save
+action available after the sections. For each relation, use a visible label
+with the related endpoint model's name, such as Files, Attributes or Skills.
+Keep the label and an empty-state message visible when the collection is empty.
+When creating an editable association from either endpoint form, initialize
+the matching foreign key with the open record's ID and let the editor select
+the other endpoint. Forward the defaults explicitly to the owning relation
+form. Editing an existing relation uses the two IDs stored on that row.
+
+Page SEO settings belong to Host Page. Dynamic Metadata masks use localized
+fields such as Article, Product and Profile titles and descriptions. Keep
+their ordinary JSON metadata in the model fields. File Storage File has its
+own SEO section for the localized public `title` and `alt`. File renderers
+resolve these fields in the current locale and preserve explicitly decorative
+alternative text.
+
+For File edit forms, show the persisted file as a preview and keep the
+replacement input separate. Send the file part only when the user selects a
+replacement upload. A metadata-only save must retain the saved file URL and
+bytes. Exercise both cases through the real multipart SDK request in browser
+BDD, and read the record back after each save.
+
 ## Admin V2 relation tables
 
 Open the same relation from each endpoint model. Both forms use the owning
@@ -42,11 +68,13 @@ navigation, search and pagination available on historical and protected rows.
 Use the authorized details reader for an endpoint whose ordinary form cannot
 read that kind of record.
 
-Verify a populated tab in the browser. Open both arrows and check the actual
-record IDs. In a tab that mixes variants, check each variant, select a single
-row and a page, then check the bulk action's scope. Verify search and page
-changes retain the parent filter. Exercise a write on disposable data when
-testing a mutation, and verify both endpoints after the change.
+Verify a populated and empty tab in the browser. Check Add new and the
+preselected endpoint in both legacy Admin and Admin V2. Open both arrows and
+check the actual record IDs. In a tab that mixes variants, check each variant,
+select a single row and a page, then check the bulk action's scope. Verify
+search and page changes retain the parent filter. Exercise a write on
+disposable data when testing a mutation, and verify both endpoints after the
+change.
 
 ## Admin routing and reuse
 
