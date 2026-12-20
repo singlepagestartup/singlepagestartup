@@ -255,8 +255,10 @@ its types. A startup override replaces the matching base registry entry and its
 props contract. Type-check two variants with different required props and an
 override that changes those props.
 
-Name a same-module component after the model, such as `Identity`, and its SDK
-`identityApi`. Name a foreign component with
+Name a same-module component after the model, such as `Identity`. In an
+entity's own files, use `api` for its SDK or `clientApi` and `serverApi` when
+both runtimes are imported. For another entity in the same module use an alias
+such as `identityApi`. Name a foreign component with
 module and model, such as `FileStorageModuleFile`; a foreign SDK alias includes
 module and model, such as `fileStorageModuleFileApi`. Follow the
 [SDK naming rules](../../workflows/engineering/review_pr.md#sdk-import-names)

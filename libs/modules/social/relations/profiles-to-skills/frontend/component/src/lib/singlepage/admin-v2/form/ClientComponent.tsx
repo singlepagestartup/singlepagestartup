@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as profilesToSkillsApi } from "@sps/social/relations/profiles-to-skills/sdk/client";
+import { api } from "@sps/social/relations/profiles-to-skills/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -16,8 +16,8 @@ import { Component as Profile } from "@sps/social/models/profile/frontend/compon
 import { Component as Skill } from "@sps/social/models/skill/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = profilesToSkillsApi.update();
-  const createEntity = profilesToSkillsApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
