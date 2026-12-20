@@ -2,7 +2,7 @@ import { IComponentPropsExtended } from "./interface";
 import { TipTap } from "@sps/shared-ui-shadcn";
 import { TipTapContent } from "@sps/shared-ui-shadcn/tiptap/content";
 import { cn } from "@sps/shared-frontend-client-utils";
-import { Component as WidgetsToFileStorageFiles } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/frontend/component";
+import { Component as WidgetsToFileStorageModuleFiles } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/frontend/component";
 import { Component as WidgetsToButtonsArrays } from "@sps/website-builder/relations/widgets-to-buttons-arrays/frontend/component";
 import { Component as WidgetsToSliders } from "@sps/website-builder/relations/widgets-to-sliders/frontend/component";
 import { Component as WidgetsToFeatures } from "@sps/website-builder/relations/widgets-to-features/frontend/component";
@@ -13,7 +13,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="website-builder"
       data-model="widget"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn(
         "w-full flex flex-col",
@@ -74,7 +74,7 @@ export function Component(props: IComponentPropsExtended) {
         </div>
         {props.children}
         <div className="w-full">
-          <WidgetsToFileStorageFiles
+          <WidgetsToFileStorageModuleFiles
             language={props.language}
             isServer={props.isServer}
             variant="find"
@@ -95,7 +95,7 @@ export function Component(props: IComponentPropsExtended) {
             {({ data }) => {
               return data?.map((entity) => {
                 return (
-                  <WidgetsToFileStorageFiles
+                  <WidgetsToFileStorageModuleFiles
                     key={entity.id}
                     isServer={props.isServer}
                     variant={entity.variant as any}
@@ -106,7 +106,7 @@ export function Component(props: IComponentPropsExtended) {
                 );
               });
             }}
-          </WidgetsToFileStorageFiles>
+          </WidgetsToFileStorageModuleFiles>
         </div>
         <div className="w-full flex">
           <WidgetsToSliders

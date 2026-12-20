@@ -5,7 +5,6 @@ export function Component(props: IComponentProps) {
       role="status"
       aria-label="Loading article"
       data-module="blog"
-      data-model="article"
       data-variant="loading"
       className={
         "min-w-0 overflow-hidden rounded-2xl border border-border bg-card " +

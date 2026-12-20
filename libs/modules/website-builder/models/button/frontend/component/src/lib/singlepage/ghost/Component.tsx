@@ -17,8 +17,8 @@ export function Component(props: IComponentPropsExtended) {
     <Button
       data-module="website-builder"
       data-model="button"
-      data-id={props.data?.id || ""}
-      data-variant={props.data.variant}
+      data-id={props.data.id}
+      data-variant={props.variant}
       className={cn("w-full", props.data.className, props.className)}
       variant="ghost"
       asChild={true}

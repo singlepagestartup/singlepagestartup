@@ -205,8 +205,26 @@ export class Service {
     }
     let avatar: IProfileAvatar | null = null;
     if (file?.mimeType?.startsWith("image/")) {
-      const { id, file: path, mimeType, extension, alt, width, height } = file;
-      avatar = { id, file: path, mimeType, extension, alt, width, height };
+      const {
+        id,
+        file: path,
+        mimeType,
+        extension,
+        alt,
+        title,
+        width,
+        height,
+      } = file;
+      avatar = {
+        id,
+        file: path,
+        mimeType,
+        extension,
+        alt,
+        title,
+        width,
+        height,
+      };
     }
     return {
       id: profile.id,
@@ -224,9 +242,6 @@ export class Service {
     return {
       ...presentation,
       description: profile.description,
-      ...(profile.metadata?.seo
-        ? { metadata: { seo: profile.metadata.seo } }
-        : {}),
       articleCount: new Set(
         selected.articleLinks
           .filter((link) => link.profileId === profile.id)

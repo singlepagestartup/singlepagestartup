@@ -9,7 +9,7 @@ export function Component(props: IClientComponentProps) {
     <span
       data-module="social"
       data-model="skill"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant="chat-selected-pill"
       className={cn(
         "inline-flex max-w-full items-center gap-1.5 rounded-full bg-slate-900 px-2.5 py-1 text-xs text-white",

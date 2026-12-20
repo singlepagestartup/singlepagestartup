@@ -1,6 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
+import { getAdminVariantOptions } from "@sps/shared-frontend-client-utils";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -18,10 +19,6 @@ import { randomWordsGenerator } from "@sps/shared-utils";
 import { useMemo } from "react";
 
 export function Component(props: IComponentPropsExtended) {
-  const variantOptions = new Set<string>(variants);
-  if (props.data?.variant) {
-    variantOptions.add(props.data.variant);
-  }
   const updateEntity = api.update();
   const createEntity = api.create();
 
@@ -207,7 +204,7 @@ export function Component(props: IComponentPropsExtended) {
           name="variant"
           form={form}
           placeholder="Select variant"
-          options={Array.from(variantOptions, (value) => [value, value])}
+          options={getAdminVariantOptions(variants, props.data?.variant)}
         />
       </div>
     </ParentAdminForm>

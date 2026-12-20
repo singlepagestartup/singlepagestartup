@@ -22,9 +22,15 @@ export const relationOptions: Readonly<
         isServer={false}
         language={scope.language}
         data={data as StoreGrant | undefined}
-        subjectId={scope.module === "rbac" ? scope.id : undefined}
+        subjectId={
+          scope.module === "rbac" && scope.name === "subject"
+            ? scope.id
+            : undefined
+        }
         ecommerceModuleStoreId={
-          scope.module === "ecommerce" ? scope.id : undefined
+          scope.module === "ecommerce" && scope.name === "store"
+            ? scope.id
+            : undefined
         }
       />
     ),

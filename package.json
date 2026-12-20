@@ -26,13 +26,14 @@
     "llm:ollama:logs": "bash apps/llm/ollama.sh logs",
     "llm:ollama:pull": "bash apps/llm/ollama.sh pull",
     "llm:dev": "bash apps/llm/dev.sh",
-    "lint": "NX_DAEMON=false NX_ISOLATE_PLUGINS=false nx run @sps/source:eslint:workspace --output-style=static && npm run check:module-dependencies && npm run admin-v2:relations:check",
+    "lint": "npm run check:record-attributes && NX_DAEMON=false NX_ISOLATE_PLUGINS=false nx run @sps/source:eslint:workspace --output-style=static && npm run check:module-dependencies && npm run admin-v2:relations:check",
     "test:file": "npx nx run --target=jest:test --testFile",
     "test:unit:shared": "NX_DAEMON=false NX_ISOLATE_PLUGINS=false nx run-many --target=jest:test --projects=@sps/shared-frontend-api,@sps/shared-frontend-server-api,@sps/shared-frontend-client-api,@sps/shared-frontend-client-utils,@sps/shared-frontend-client-store,@sps/shared-frontend-components --parallel=3",
     "test:unit:ecommerce": "NX_DAEMON=false NX_ISOLATE_PLUGINS=false nx run @sps/ecommerce:jest:test",
     "test:unit:scoped": "NX_DAEMON=false NX_ISOLATE_PLUGINS=false nx run-many --target=jest:test --projects=api,host,@sps/agent,@sps/analytic,@sps/billing,@sps/blog,@sps/broadcast,@sps/crm,@sps/ecommerce,@sps/file-storage,@sps/host,@sps/knowledge,@sps/notification,@sps/rbac,@sps/social,@sps/startup,@sps/website-builder,@sps/shared-frontend-api,@sps/shared-frontend-server-api,@sps/shared-frontend-client-api,@sps/shared-frontend-client-utils,@sps/shared-frontend-client-store,@sps/shared-frontend-components --parallel=3",
     "test:integration:scoped": "NX_DAEMON=false NX_ISOLATE_PLUGINS=false nx run-many --target=jest:integration --projects=api,@sps/agent,@sps/analytic,@sps/billing,@sps/blog,@sps/broadcast,@sps/crm,@sps/ecommerce,@sps/file-storage,@sps/host,@sps/knowledge,@sps/notification,@sps/rbac,@sps/social,@sps/startup,@sps/website-builder --parallel=1",
     "test:browser:authentication": "bash tools/testing/browser.sh ./tools/testing/authentication/authentication.browser.spec.mjs",
+    "test:browser:admin-metadata": "bash tools/testing/browser.sh ./tools/testing/admin-metadata.browser.spec.mjs",
     "test:scenario": "bash tools/testing/test-scenario.sh",
     "test:framework:first-admin": "bun --env-file=apps/api/.env --tsconfig-override=tsconfig.base.json test ./tools/testing/first-administrator.test.ts",
     "test:scenario:issue": "bash tools/testing/test-scenario-issue.sh",
@@ -76,6 +77,7 @@
     "singlepagestartup:pipeline:test": "bun test tools/singlepagestartup/pipeline",
     "knowledge:index": "NX_DAEMON=false NX_ISOLATE_PLUGINS=false nx run @sps/knowledge:index --",
     "check:sdk-imports": "node tools/agents/sdk-imports.mjs",
+    "check:record-attributes": "node tools/agents/record-attributes.mjs",
     "check:module-dependencies": "node tools/agents/module-dependencies.mjs"
   },
   "dependencies": {

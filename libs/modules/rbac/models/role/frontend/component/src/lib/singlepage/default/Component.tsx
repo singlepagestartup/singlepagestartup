@@ -6,7 +6,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="rbac"
       data-model="role"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("flex flex-col", props.className)}
     >

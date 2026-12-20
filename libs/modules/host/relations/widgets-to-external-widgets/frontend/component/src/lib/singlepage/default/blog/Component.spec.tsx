@@ -1,6 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { Component } from "./Component";
 jest.mock("@sps/social/models/profile/frontend/component", () => ({
+  Component: (props: any) => (
+    <span>
+      {props.profileId}:{props.size ?? props.variant}:{String(props.isServer)}
+    </span>
+  ),
   BylineSkeleton: () => <div data-variant="byline-loading" />,
 }));
 const mockSocialReads = jest.fn();
@@ -25,6 +30,7 @@ jest.mock("@sps/blog/models/widget/frontend/component", () => ({
     ) : (
       <section>
         {props.renderAuthor({ data: { id: "article-a" }, size: "xs" })}
+        {props.renderAuthorCard({ data: { id: "article-a" } })}
         {props.renderContent({ data: { id: "article-a" } })}
       </section>
     );
@@ -35,13 +41,11 @@ jest.mock(
   () => ({
     Component: (props: any) => {
       mockSocialReads(props);
-      return props.variant === "find" ? (
-        props.children({ data: mockLinks })
-      ) : (
-        <span>
-          {props.data.profileId}:{props.size}:{String(props.isServer)}
-        </span>
+      if (props.variant === "find") return props.children({ data: mockLinks });
+      const { Component: Author } = jest.requireActual(
+        "@sps/social/relations/profiles-to-blog-module-articles/frontend/component/src/lib/singlepage/author-default/Component",
       );
+      return <Author {...props} />;
     },
   }),
 );
@@ -73,6 +77,8 @@ it.each([true, false])(
       />,
     );
     expect(html).toContain(`profile-a:xs:${String(isServer)}`);
+    expect(html).toContain(`profile-a:author-card-default:${String(isServer)}`);
+    expect(html.match(/data-id="author-link"/g)).toHaveLength(2);
     expect(html).toContain("Scoped article:article-a");
     expect(
       mockSocialReads.mock.calls[0][0].apiProps.params.filters.and,
@@ -100,7 +106,10 @@ it("renders no invented author when the actual article has no Social link", () =
       data={{ externalWidgetId: "widget-a" } as any}
     />,
   );
-  expect(mockSocialReads).toHaveBeenCalledTimes(1);
+  expect(mockSocialReads.mock.calls.map(([props]) => props.variant)).toEqual([
+    "find",
+    "find",
+  ]);
   expect(html).not.toContain("profile-a");
   expect(html).toContain("Scoped article:article-a");
 });

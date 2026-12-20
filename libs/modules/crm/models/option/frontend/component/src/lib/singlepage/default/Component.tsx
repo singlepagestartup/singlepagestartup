@@ -1,13 +1,13 @@
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
-import { Component as OptionsToFileStorageModuleWidgets } from "@sps/crm/relations/options-to-file-storage-module-files/frontend/component";
+import { Component as OptionsToFileStorageModuleFiles } from "@sps/crm/relations/options-to-file-storage-module-files/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
   return (
-    <div
+    <span
       data-module="crm"
       data-model="option"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn(
         "flex h-full w-full min-w-0 items-center gap-3 text-sm",
@@ -15,7 +15,7 @@ export function Component(props: IComponentPropsExtended) {
         props.className,
       )}
     >
-      <OptionsToFileStorageModuleWidgets
+      <OptionsToFileStorageModuleFiles
         language={props.language}
         isServer={props.isServer}
         variant="find"
@@ -36,23 +36,24 @@ export function Component(props: IComponentPropsExtended) {
         {({ data }) => {
           return data?.map((entity) => {
             return (
-              <div key={entity.id} className="relative h-5 aspect-1 shrink-0">
-                <div className="absolute inset-0">
-                  <OptionsToFileStorageModuleWidgets
+              <span key={entity.id} className="relative h-5 aspect-1 shrink-0">
+                <span className="absolute inset-0">
+                  <OptionsToFileStorageModuleFiles
                     language={props.language}
                     isServer={props.isServer}
                     variant={entity.variant as any}
+                    dataSource="props"
                     data={entity}
                   />
-                </div>
-              </div>
+                </span>
+              </span>
             );
           });
         }}
-      </OptionsToFileStorageModuleWidgets>
+      </OptionsToFileStorageModuleFiles>
       <span>
         {props.data.title?.[props.language] || props.data.title?.en || ""}
       </span>
-    </div>
+    </span>
   );
 }

@@ -4,7 +4,7 @@ import { Component } from "./Component";
 import { variant, type IComponentProps } from "./interface";
 
 const mockEntries = [
-  { product: { id: "product", slug: "brief/plan" }, offer: {} },
+  { product: { id: "product", slug: "brief/plan" }, offer: { id: "offer" } },
 ];
 jest.mock("../ServiceOffers", () => ({
   ServiceOffers: (props: {
@@ -34,6 +34,8 @@ it.each([
         ecommerceModuleProductListPath={path}
       />,
     );
+    expect(html).toContain('data-id="offer"');
+    expect(html).toContain('data-id="product"');
     expect(html).toContain(`href="${expectedHref}"`);
   },
 );

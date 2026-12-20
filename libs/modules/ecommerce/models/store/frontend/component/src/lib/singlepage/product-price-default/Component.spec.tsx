@@ -58,7 +58,15 @@ it("shows only the authoritative merchandise amount and seller for read-only pri
       },
     }),
   );
-  expect(screen.getByText("First shop")).toBeTruthy();
+  const store = screen.getByText("First shop");
+  expect(store.closest('[data-model="store"]')?.getAttribute("data-id")).toBe(
+    "store",
+  );
+  expect(
+    store
+      .closest('[data-relation="stores-to-products"]')
+      ?.getAttribute("data-id"),
+  ).toBe("offer");
   expect(container.firstElementChild?.getAttribute("data-offer-id")).toBe(
     "offer",
   );

@@ -1,5 +1,8 @@
 import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
-import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
+import {
+  getLocalizedAlternativeText,
+  getLocalizedText,
+} from "@sps/shared-utils/localized-text";
 import { getFilePreviewKind } from "@sps/shared-frontend-client-utils";
 import { FilePreviewText } from "@sps/ui-adapter";
 import type {
@@ -14,9 +17,11 @@ export function Component(props: IComponentPropsExtended) {
   const src = /^https?:\/\//i.test(file.file)
     ? file.file
     : `${NEXT_PUBLIC_API_SERVICE_URL}/public${file.file}`;
+  const alt = getLocalizedAlternativeText(file.alt, props.language);
+  const seoTitle = getLocalizedText(file.title, props.language, "");
   const title =
     file.adminTitle ||
-    getLocalizedAlternativeText(file.alt, props.language) ||
+    alt ||
     path.split("/").pop() ||
     (props.language === "ru" ? "Файл" : "File");
   const pathExtension = path.match(/\.([^/.]+)$/)?.[1].toLowerCase();
@@ -45,6 +50,9 @@ export function Component(props: IComponentPropsExtended) {
       fileId={file.id}
       variant={props.variant}
       name={title}
+      displayName={seoTitle || undefined}
+      imageAlt={alt}
+      imageTitle={alt === "" ? undefined : seoTitle || undefined}
       src={src}
       mimeType={file.mimeType}
       extension={svg ? svgExtension || "svg" : extension}

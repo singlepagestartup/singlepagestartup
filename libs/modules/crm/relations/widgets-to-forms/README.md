@@ -17,7 +17,7 @@ Links CRM widgets to forms for embedding form flows in widgets.
 
 ## Variants
 
-- `default`: renders the related form using its frontend variant.
+- `default`: wraps the form supplied by Host in the relation’s own element. Without a child it loads and renders the related form using its frontend variant.
 - `find`: data-fetch wrapper for querying relations.
 - `admin-form`: admin create/edit form for relation fields and IDs.
 - `admin-select-input`: admin select input for choosing a relation.

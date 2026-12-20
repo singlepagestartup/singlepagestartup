@@ -30,4 +30,18 @@ describe("File alternative text", () => {
     expect(updateSchema.safeParse({ alt: ["Poppies"] }).success).toBe(false);
     expect(updateSchema.safeParse({ alt: { en: 2 } }).success).toBe(false);
   });
+
+  it("keeps public file titles independent of alternative text and validates their translations", () => {
+    const title = { en: "Poppies", de: "Mohn" };
+    const alt = { en: "Red flowers", de: "" };
+    expect(insertSchema.parse({ file, title, alt })).toMatchObject({
+      title,
+      alt,
+    });
+    expect(selectSchema.shape.title.parse(title)).toEqual(title);
+    expect(updateSchema.parse({ alt })).not.toHaveProperty("title");
+    expect(updateSchema.parse({ title: null })).toEqual({ title: null });
+    expect(updateSchema.safeParse({ title: { en: 2 } }).success).toBe(false);
+    expect(updateSchema.safeParse({ title: ["Poppies"] }).success).toBe(false);
+  });
 });

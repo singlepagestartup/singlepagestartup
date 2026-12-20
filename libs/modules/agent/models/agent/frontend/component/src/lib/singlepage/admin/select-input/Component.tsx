@@ -5,7 +5,7 @@ export function Component(props: IComponentPropsExtended) {
   return (
     <ParentComponent<IModel, typeof variant>
       {...props}
-      module="crm"
+      module="agent"
       name="agent"
       label="agent"
       formFieldName={props.formFieldName}

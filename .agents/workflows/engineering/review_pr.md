@@ -154,6 +154,26 @@ explanation; distinguish planned work from implemented and tested work.
 
 ### Studio and frontend contracts
 
+Run `npm run check:record-attributes` for frontend changes. Apply the
+[record attributes contract](../../contracts/engineering/frontend-components.md#record-attributes-in-the-rendered-dom)
+to the final DOM, including shared UI, generators and Startup overrides.
+Trace `data-module`, `data-variant`, `data-id` and exactly one of `data-model`
+or `data-relation` back to the rendering variant and its loaded record.
+Check conditional roots, delegated props, portals and nested rows. Verify
+two placements of one model can be distinguished by their relation IDs.
+Report a missing wrapper, wrong owner, lost attribute or substituted ID with
+the selection or admin action it affects. Verify create and empty states
+expose no invented ID.
+
+For a linked cover, hover the image in Edit and open the picker from the
+card. Check that the branch includes the File and its placement, even under
+a stretched link. Scalar fields belong in the model form. After exiting
+Edit, verify that clicking the cover navigates as before.
+
+Check that Edit uses the effective Admin V2 registry and that adding an
+editable form requires no second registration. Verify the record ID on
+read, update and deletion, including a nested form and read-only rows.
+
 For Admin V2 relation changes, apply the [relation table contract](../../contracts/engineering/frontend-components.md#admin-v2-relation-tables). Follow each row action to its actual record or authorized command. Check mixed variants, endpoint direction, and selection scope before passing the review.
 
 - Workspace is independent of Modules in implementations, tests, fixtures,
@@ -188,16 +208,18 @@ Check every changed source file, including services, Markdown, tests and tools.
 Block incorrect SDK aliases in the review scope. Identify the owner from the
 import path, including when a relation points to a different module.
 
-- Within a module, name a model SDK after the model (`productApi`). Only the
-  model's own files may keep a single unaliased `api` for that model.
-- Use the complete relation name even inside the relation itself. For example,
-  use `productsToAttributesApi` and `attributesToBillingModuleCurrenciesApi`.
-  Keep the full relation name for imported components and loaded relations too.
+- In a model or relation's own files, import its single client or server SDK
+  as `api`. When the file imports both runtimes of its own SDK, use `clientApi`
+  and `serverApi`.
+- For another model or relation in the same module, name the SDK after the
+  entity, such as `productApi`, `productsToAttributesApi` or
+  `attributesToBillingModuleCurrenciesApi`. Keep the full relation name for
+  imported components and loaded relations too.
 - From another module or an application, prefix the name with the owning
   module and `Module`, as in `billingModuleCurrencyApi`,
   `fileStorageModuleFileApi` and `ecommerceModuleStoresToProductsApi`.
-- When both client and server SDKs for the same entity are imported in one
-  file, insert `Client` or `Server` before `Api` on both names.
+- When both client and server SDKs for another entity are imported in one file,
+  insert `Client` or `Server` before `Api` on both names.
 
 Run `git diff --name-only --diff-filter=ACMRT -z <base>...HEAD | xargs -0 node tools/agents/sdk-imports.mjs`
 against the PR base. For local work, pass all staged, unstaged and new paths

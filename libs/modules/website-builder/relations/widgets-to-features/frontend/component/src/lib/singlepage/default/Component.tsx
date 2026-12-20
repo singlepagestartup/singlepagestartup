@@ -22,7 +22,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="website-builder"
       data-relation="widgets-to-features"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("w-full flex", props.data.className, props.className)}
     >

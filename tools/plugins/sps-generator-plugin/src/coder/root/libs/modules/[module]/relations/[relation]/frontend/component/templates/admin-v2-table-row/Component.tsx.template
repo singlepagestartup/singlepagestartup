@@ -13,6 +13,8 @@ export const Component = memo(function Component(props: IComponentPropsExtended)
   return (
     <ParentComponent
       {...props}
+      module="<%= module_name %>"
+      name="<%= relation_name %>"
       type="relation"
       adminForm={() => {
         return (

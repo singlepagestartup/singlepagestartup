@@ -6,6 +6,32 @@ its client/server composition. It governs model and relation variants under
 and naming rules also apply to presentation variants in `apps/studio/modules`;
 Studio remains independent of production SDKs and database loading.
 
+## Admin form layout
+
+In legacy Admin, render the model's own fields first, then its SEO section
+when supported, then the relation sections. In Admin V2, use Details for
+the model fields, an optional SEO tab, then Relations. Keep the shared Save
+action available after the sections. For each relation, use a visible label
+with the related endpoint model's name, such as Files, Attributes or Skills.
+Keep the label and an empty-state message visible when the collection is empty.
+When creating an editable association from either endpoint form, initialize
+the matching foreign key with the open record's ID and let the editor select
+the other endpoint. Forward the defaults explicitly to the owning relation
+form. Editing an existing relation uses the two IDs stored on that row.
+
+Page SEO settings belong to Host Page. Dynamic Metadata masks use localized
+fields such as Article, Product and Profile titles and descriptions. Keep
+their ordinary JSON metadata in the model fields. File Storage File has its
+own SEO section for the localized public `title` and `alt`. File renderers
+resolve these fields in the current locale and preserve explicitly decorative
+alternative text.
+
+For File edit forms, show the persisted file as a preview and keep the
+replacement input separate. Send the file part only when the user selects a
+replacement upload. A metadata-only save must retain the saved file URL and
+bytes. Exercise both cases through the real multipart SDK request in browser
+BDD, and read the record back after each save.
+
 ## Admin V2 relation tables
 
 Open the same relation from each endpoint model. Both forms use the owning
@@ -42,11 +68,13 @@ navigation, search and pagination available on historical and protected rows.
 Use the authorized details reader for an endpoint whose ordinary form cannot
 read that kind of record.
 
-Verify a populated tab in the browser. Open both arrows and check the actual
-record IDs. In a tab that mixes variants, check each variant, select a single
-row and a page, then check the bulk action's scope. Verify search and page
-changes retain the parent filter. Exercise a write on disposable data when
-testing a mutation, and verify both endpoints after the change.
+Verify a populated and empty tab in the browser. Check Add new and the
+preselected endpoint in both legacy Admin and Admin V2. Open both arrows and
+check the actual record IDs. In a tab that mixes variants, check each variant,
+select a single row and a page, then check the bulk action's scope. Verify
+search and page changes retain the parent filter. Exercise a write on
+disposable data when testing a mutation, and verify both endpoints after the
+change.
 
 ## Admin routing and reuse
 
@@ -147,6 +175,58 @@ with `isServer={false}`. Public catalog readers can remain server-rendered.
 A session server reader requires a request-rendered route: reading cookies
 inside an ISR fallback can fail with `DYNAMIC_SERVER_USAGE`. Test the built
 Host as well as dev when changing this boundary.
+
+## Record attributes in the rendered DOM
+
+Give each rendered model or relation record a DOM element of its own. Use
+the existing root, including a button, link, field, card or table row. Set all
+four attributes on the same element in both Singlepage and Startup.
+
+| Attribute                           | Value                                                                                       |
+| ----------------------------------- | ------------------------------------------------------------------------------------------- |
+| `data-module`                       | Owning module slug, such as `website-builder`.                                              |
+| `data-model` **or** `data-relation` | Exactly one. Use the model slug or the full relation slug.                                  |
+| `data-id`                           | ID of the rendered record. A relation uses its own row ID.                                  |
+| `data-variant`                      | Variant selected for this render. Forward it through reused presentations and client views. |
+
+Keep the relation around its child even when both occupy the same space.
+For example, two placements of the same Button have different
+`buttons-arrays-to-buttons` IDs and the same Button ID. A `find` callback
+that renders the child directly must still preserve the placement. Prefer
+the owning relation renderer. If a separate root is necessary, preserve
+valid HTML, direct-child selectors, focus, layout and hit testing.
+
+An article card with a linked cover exposes three records. Mark the Article,
+the link to File Storage and the File with their respective IDs. Leave
+fields such as title and description on the Article. When several links
+contribute to one visible result, use `Placements` from
+`@sps/shared-frontend-components/singlepage/default/Placements` to retain
+each link ID while rendering the child once.
+
+Mark each saved row in a list. A list container, count, loading state,
+authentication action or create form has no individual record ID. Omit
+`data-id` there. Never substitute a foreign key, index, slug, generated DOM
+ID or empty string. Use the ID from the authorized data already being
+rendered. Studio uses its own fixture IDs where available. Keep presentation
+examples independent of production data.
+
+Check that adapters, slots and portals put the attributes on the actual
+element. A React prop on a provider or fragment is insufficient. Verify the
+public entrypoint with a rendered DOM test, including repeated placements and
+any alternate root. For a changed admin view, check a saved row and its form
+in both versions. Verify that creating a record exposes no saved ID.
+
+Run `npm run check:record-attributes` and the relevant rendering tests.
+The static check covers explicit JSX attributes, common saved-record roots
+and admin bindings. Inspect delegated views, dynamic spreads and the source
+of each ID in the rendered path.
+
+The [visual editor](../../../libs/shared/frontend/components/src/lib/singlepage/admin-v2/visual-editor/README.md)
+uses each module’s effective Admin V2 forms automatically. Register forms
+only in Admin V2. Preserve read-only bindings, per-record rules and Startup
+overrides. Use the shared form and `useGetAdminFormState` for saves. Verify
+that selecting either a model or its placement opens the correct form and
+updates only that record through its client SDK. The API authorizes writes.
 
 ## Public reads and changing permissions
 
@@ -255,8 +335,10 @@ its types. A startup override replaces the matching base registry entry and its
 props contract. Type-check two variants with different required props and an
 override that changes those props.
 
-Name a same-module component after the model, such as `Identity`, and its SDK
-`identityApi`. Name a foreign component with
+Name a same-module component after the model, such as `Identity`. In an
+entity's own files, use `api` for its SDK or `clientApi` and `serverApi` when
+both runtimes are imported. For another entity in the same module use an alias
+such as `identityApi`. Name a foreign component with
 module and model, such as `FileStorageModuleFile`; a foreign SDK alias includes
 module and model, such as `fileStorageModuleFileApi`. Follow the
 [SDK naming rules](../../workflows/engineering/review_pr.md#sdk-import-names)
@@ -537,6 +619,8 @@ cache ordering.
 
 ## Implementation and review checks
 
+- Verify [record attributes](#record-attributes-in-the-rendered-dom) on the
+  rendered model, relation and nested rows, including Startup overrides.
 - Check the required file roles, literal variant name, owning layer registry,
   public props union and public component route. Exercise the variant through
   that entrypoint so a missing registration cannot pass as a working view.

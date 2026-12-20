@@ -24,6 +24,7 @@ const file = {
   createdAt: new Date(0),
   adminTitle: "Hero illustration",
   alt: { en: "Hero illustration", ru: "Иллюстрация на главной" },
+  title: { en: "Illustrated cover", ru: "Обложка" },
   width: 640,
   height: 480,
   variant: "default",
@@ -58,12 +59,15 @@ it("renders fetch priority and loading on the selected public image in SSR", () 
   const [selectedImage, ordinaryImage, decorativeImage] =
     html.match(/<img\b[^>]*>/g) ?? [];
   expect(selectedImage).toContain('alt="Hero illustration"');
+  expect(selectedImage).toContain('title="Illustrated cover"');
   expect(selectedImage).toContain('loading="eager"');
   expect(selectedImage).toContain('fetchPriority="high"');
   expect(ordinaryImage).toContain('alt="Иллюстрация на главной"');
+  expect(ordinaryImage).toContain('title="Обложка"');
   expect(ordinaryImage).toContain('loading="lazy"');
   expect(ordinaryImage).not.toMatch(/fetchpriority=/i);
   expect(decorativeImage).toContain('alt=""');
+  expect(decorativeImage).not.toContain("title=");
 });
 
 it("keeps protected and non-image media out of the public image path", () => {
@@ -95,5 +99,7 @@ it("keeps protected and non-image media out of the public image path", () => {
 
   expect(html).toContain('data-protected-media="true"');
   expect(html).toContain('href="/public/files/info.pdf"');
+  expect(html).toContain('title="Illustrated cover"');
+  expect(html).toContain(">Illustrated cover</span>");
   expect(html).not.toMatch(/<img\b|\bloading=|\bfetchpriority=/i);
 });

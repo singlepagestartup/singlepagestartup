@@ -9,6 +9,7 @@ export function Component(props: IComponentPropsExtended) {
     <button
       data-module="social"
       data-model="thread"
+      data-id={props.data.id}
       data-variant={props.variant}
       aria-label={
         ru

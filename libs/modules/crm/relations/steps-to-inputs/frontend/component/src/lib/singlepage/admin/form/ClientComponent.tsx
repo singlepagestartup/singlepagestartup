@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api } from "@sps/crm/relations/steps-to-inputs/sdk/client";
+import { api as stepsToInputsApi } from "@sps/crm/relations/steps-to-inputs/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,8 +18,8 @@ import { Component as Step } from "@sps/crm/models/step/frontend/component";
 import { Component as Input } from "@sps/crm/models/input/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = api.update();
-  const createEntity = api.create();
+  const updateEntity = stepsToInputsApi.update();
+  const createEntity = stepsToInputsApi.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -57,6 +57,7 @@ export function Component(props: IComponentPropsExtended) {
       onSubmit={onSubmit}
       variant={props.variant}
       name="steps-to-inputs"
+      type="relation"
       status={status}
     >
       <div className="flex flex-col gap-6">

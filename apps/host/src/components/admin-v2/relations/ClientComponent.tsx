@@ -171,7 +171,9 @@ function relationColumns(
       cell: (row) => identifier(source, row.id, scope.language, true),
     });
   for (const column of new Set(visibleFields.map((item) => item.column))) {
-    const candidates = visibleFields.filter((item) => item.column === column);
+    // Incoming views exclude the current model from visibleFields. A
+    // polymorphic column still needs that model to resolve its discriminator.
+    const candidates = source.fields.filter((item) => item.column === column);
     columns.push({
       label: candidates.length === 1 ? candidates[0].label : "External widget",
       cell: (row) => {

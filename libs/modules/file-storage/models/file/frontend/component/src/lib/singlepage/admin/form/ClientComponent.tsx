@@ -11,12 +11,10 @@ import {
   insertSchema,
 } from "@sps/file-storage/models/file/sdk/model";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin/form/Component";
-import {
-  NEXT_PUBLIC_API_SERVICE_URL,
-  randomWordsGenerator,
-} from "@sps/shared-utils";
+import { randomWordsGenerator } from "@sps/shared-utils";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
-import { AlternativeTextField } from "../../admin-v2/form/AlternativeTextField";
+import { SeoFields } from "../../admin-v2/form/SeoFields";
+import { FileSelectionField } from "../../admin-v2/form/FileSelectionField";
 
 export function Component(props: IComponentPropsExtended) {
   const updateEntity = api.update();
@@ -26,12 +24,6 @@ export function Component(props: IComponentPropsExtended) {
     updateEntity,
     createEntity,
   });
-
-  const file = props.data?.file
-    ? props.data?.file.includes("https")
-      ? props.data.file
-      : `${NEXT_PUBLIC_API_SERVICE_URL}/public${props.data?.file}`
-    : undefined;
 
   const form = useForm<z.input<typeof insertSchema>>({
     resolver: zodResolver(insertSchema, undefined, { raw: true }),
@@ -44,8 +36,9 @@ export function Component(props: IComponentPropsExtended) {
       variant: props.data?.variant || "default",
       className: props.data?.className || "",
       containerClassName: props.data?.containerClassName || "",
-      file: file || "",
+      file: "",
       alt: props.data?.alt ?? null,
+      title: props.data?.title ?? null,
       slug:
         props.data?.slug ||
         randomWordsGenerator({
@@ -56,7 +49,11 @@ export function Component(props: IComponentPropsExtended) {
 
   async function onSubmit(data: z.input<typeof insertSchema>) {
     if (props.data?.id) {
-      updateEntity.mutate({ id: props.data?.id, data });
+      const { file, ...metadata } = data;
+      updateEntity.mutate({
+        id: props.data.id,
+        data: file instanceof File ? data : metadata,
+      });
       return;
     }
 
@@ -68,7 +65,7 @@ export function Component(props: IComponentPropsExtended) {
   return (
     <ParentAdminForm<IModel, typeof variant>
       {...props}
-      module="website-builder"
+      module="file-storage"
       form={form}
       id={props.data?.id}
       onSubmit={onSubmit}
@@ -102,14 +99,10 @@ export function Component(props: IComponentPropsExtended) {
           placeholder="Select variant"
           options={variants.map((variant) => [variant, variant])}
         />
-        <AlternativeTextField control={form.control} />
-        <FormField
-          ui="shadcn"
-          type="file"
-          label="File"
-          name="file"
+        <FileSelectionField
+          data={props.data}
+          language={props.language}
           form={form}
-          placeholder="Select file"
         />
         <FormField
           ui="shadcn"
@@ -127,6 +120,10 @@ export function Component(props: IComponentPropsExtended) {
           form={form}
           placeholder="Type class name"
         />
+        <section className="flex flex-col gap-4 border-t pt-6">
+          <h3 className="text-base font-semibold">SEO metadata</h3>
+          <SeoFields control={form.control} />
+        </section>
         {props.widgetsToFiles
           ? props.widgetsToFiles({
               language: props.language,

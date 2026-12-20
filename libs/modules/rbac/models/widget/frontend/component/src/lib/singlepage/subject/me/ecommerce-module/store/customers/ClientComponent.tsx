@@ -1,9 +1,10 @@
 "use client";
 
+import { variant as widgetVariant } from "./interface";
 import { memo } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   ICrmWorkspaceCustomer,
   ICrmWorkspaceStore,
@@ -30,7 +31,12 @@ const CustomerRow = memo(function CustomerRow({
 }: ICustomerRowProps) {
   const name = localizedText(customer.title, language) || customer.subjectSlug;
   return (
-    <li>
+    <li
+      data-module="rbac"
+      data-model="subject"
+      data-id={customer.subjectId}
+      data-variant={widgetVariant}
+    >
       <Link
         href={storeCustomerHref(language, storeSlug, customer.subjectId)}
         className={`${storeList.row} grid ${columns} items-center gap-4 px-4 py-3 text-sm`}
@@ -68,7 +74,7 @@ function CustomerList({
 }) {
   const ru = language === "ru";
   function useCustomersPage({ offset, limit, search }: IStoreTableParams) {
-    const result = api.crmWorkspace.useCustomers({
+    const result = subjectApi.crmWorkspace.useCustomers({
       id: subjectId,
       params: { storeId: store.id, offset, limit, ...(search && { search }) },
     });

@@ -1,3 +1,4 @@
+import { variant } from "./interface";
 import { Component as SocialProfileAvatar } from "@sps/social/models/profile/frontend/component";
 import { cn } from "@sps/shared-frontend-client-utils/cn";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn";
@@ -81,7 +82,13 @@ export function Assignee({ person }: { person?: WorkflowPerson }) {
     );
 
   return (
-    <span className="inline-flex min-w-0 items-center gap-2 text-sm">
+    <span
+      data-module="rbac"
+      data-model="subject"
+      data-id={person.id}
+      data-variant={variant}
+      className="inline-flex min-w-0 items-center gap-2 text-sm"
+    >
       {person.profile?.avatar ? (
         <SocialProfileAvatar
           variant="chat-profile-avatar"

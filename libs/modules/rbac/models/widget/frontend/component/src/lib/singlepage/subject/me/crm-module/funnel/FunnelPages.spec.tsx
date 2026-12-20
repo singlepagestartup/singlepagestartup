@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { stageSchema } from "@sps/crm/models/stage/sdk/model";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { ICrmWorkspaceFunnel } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as IWidget } from "@sps/rbac/models/widget/sdk/model";
 import type { ReactNode } from "react";
@@ -84,7 +84,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   },
 }));
 
-const workspace = jest.mocked(api.crmWorkspace);
+const workspace = jest.mocked(subjectApi.crmWorkspace);
 type Execute = ReturnType<typeof workspace.useCommand>["mutateAsync"];
 const execute = jest.fn<ReturnType<Execute>, Parameters<Execute>>();
 function showFunnel(data: ICrmWorkspaceFunnel) {
@@ -250,6 +250,10 @@ it("uses the routed widget's presentation and links to the saved funnel slug", (
     params: expect.objectContaining({ storeId: funnel.storeId }),
   });
   const funnelLink = screen.getByRole("link", { name: funnel.name });
+  expect(
+    funnelLink.closest('[data-module="crm"][data-model="funnel"]'),
+  ).toHaveAttribute("data-id", funnel.id);
+  expect(funnelLink.closest("li")).toHaveAttribute("data-variant", listVariant);
   expect(funnelLink).toHaveAttribute("href", `${path}/${funnel.slug}`);
   expect(funnelLink).toHaveAccessibleDescription("Этапов: 1");
   expect(screen.getByRole("link", { name: "Новая воронка" })).toHaveAttribute(
@@ -274,6 +278,11 @@ it("opens a direct edit by store and slug and saves the loaded revision", async 
     params: { storeId: funnel.storeId, funnelSlug: funnel.slug },
   });
   expect(workspace.useFunnels).not.toHaveBeenCalled();
+  expect(
+    screen
+      .getByRole("textbox", { name: "Название воронки" })
+      .closest('[data-model="funnel"]'),
+  ).toHaveAttribute("data-id", funnel.id);
   fireEvent.change(screen.getByRole("textbox", { name: "Название воронки" }), {
     target: { value: name },
   });
@@ -319,6 +328,11 @@ it("retries with the same creation key and opens the saved funnel route", async 
       data: { ...funnel, id: "funnel-2", name, slug },
     });
   render(<Create variant={createVariant} {...widgetProps} />);
+  expect(
+    screen
+      .getByRole("textbox", { name: "Название воронки" })
+      .closest('[data-model="funnel"]'),
+  ).toBeNull();
 
   fireEvent.change(screen.getByRole("textbox", { name: "Название воронки" }), {
     target: { value: name },

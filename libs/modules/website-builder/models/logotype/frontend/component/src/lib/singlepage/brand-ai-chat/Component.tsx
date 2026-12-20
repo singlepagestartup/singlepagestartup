@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { IComponentPropsExtended } from "./interface";
-import { Component as LogotypesToFileStorageWidgets } from "@sps/website-builder/relations/logotypes-to-file-storage-module-files/frontend/component";
+import { Component as LogotypesToFileStorageModuleFiles } from "@sps/website-builder/relations/logotypes-to-file-storage-module-files/frontend/component";
 import { internationalization } from "@sps/shared-configuration";
 import { saveLanguageContext } from "@sps/shared-utils";
 import { cn } from "@sps/shared-frontend-client-utils";
@@ -21,7 +21,7 @@ export function Component(props: IComponentPropsExtended) {
     <Link
       data-module="website-builder"
       data-model="logotype"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn(
         "inline-flex min-h-11 max-w-full items-center gap-3 rounded-xl text-base font-semibold text-foreground no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
@@ -32,7 +32,7 @@ export function Component(props: IComponentPropsExtended) {
       aria-label={title || undefined}
     >
       <span className="inline-flex shrink-0 items-center [&_[data-relation=logotypes-to-file-storage-module-files]]:size-8 [&_[data-model=file]]:size-8 [&_img]:object-contain">
-        <LogotypesToFileStorageWidgets
+        <LogotypesToFileStorageModuleFiles
           language={props.language}
           isServer={props.isServer}
           variant="find"
@@ -58,7 +58,7 @@ export function Component(props: IComponentPropsExtended) {
               )
               .map((entity) => {
                 return (
-                  <LogotypesToFileStorageWidgets
+                  <LogotypesToFileStorageModuleFiles
                     key={entity.id}
                     isServer={props.isServer}
                     variant={entity.variant as any}
@@ -72,7 +72,7 @@ export function Component(props: IComponentPropsExtended) {
                 );
               });
           }}
-        </LogotypesToFileStorageWidgets>
+        </LogotypesToFileStorageModuleFiles>
       </span>
       {title ? (
         <span className="hidden min-[480px]:inline">{title}</span>

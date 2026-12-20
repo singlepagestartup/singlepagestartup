@@ -7,6 +7,7 @@ import type { IComponentPropsExtended } from "./interface";
 
 export function Component({
   data,
+  variant,
   isServer,
   language,
   ecommerceModuleProductListPath = storefrontProductPath,
@@ -14,30 +15,51 @@ export function Component({
   return (
     <ServiceOffers language={language} isServer={isServer}>
       {(entries) => (
-        <ServiceFrame widget={data} isServer={isServer} language={language}>
+        <ServiceFrame
+          variant={variant}
+          widget={data}
+          isServer={isServer}
+          language={language}
+        >
           {entries.length
             ? entries.map(({ product, offer }) => (
-                <ServiceCard
-                  key={product.id}
-                  title={
-                    product.title?.[language] ||
-                    product.title?.en ||
-                    product.slug
-                  }
-                  summary={
-                    product.shortDescription?.[language] ||
-                    product.shortDescription?.en
-                  }
-                  href={`/${language}${ecommerceModuleProductListPath.replace(/\/$/, "")}/${encodeURIComponent(product.slug)}`}
-                  language={language}
-                  price={
-                    <ServicePrice
-                      ecommerceModuleProduct={product}
-                      ecommerceModuleOffer={offer}
+                <div
+                  key={offer.id}
+                  data-module="ecommerce"
+                  data-relation="stores-to-products"
+                  data-id={offer.id}
+                  data-variant="default"
+                  className="contents"
+                >
+                  <div
+                    data-module="ecommerce"
+                    data-model="product"
+                    data-id={product.id}
+                    data-variant="default"
+                    className="contents"
+                  >
+                    <ServiceCard
+                      title={
+                        product.title?.[language] ||
+                        product.title?.en ||
+                        product.slug
+                      }
+                      summary={
+                        product.shortDescription?.[language] ||
+                        product.shortDescription?.en
+                      }
+                      href={`/${language}${ecommerceModuleProductListPath.replace(/\/$/, "")}/${encodeURIComponent(product.slug)}`}
                       language={language}
+                      price={
+                        <ServicePrice
+                          ecommerceModuleProduct={product}
+                          ecommerceModuleOffer={offer}
+                          language={language}
+                        />
+                      }
                     />
-                  }
-                />
+                  </div>
+                </div>
               ))
             : undefined}
         </ServiceFrame>

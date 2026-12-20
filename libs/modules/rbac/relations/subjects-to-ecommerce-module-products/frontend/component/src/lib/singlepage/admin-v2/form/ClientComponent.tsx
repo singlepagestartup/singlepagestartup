@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api } from "@sps/rbac/relations/subjects-to-ecommerce-module-products/sdk/client";
+import { api as subjectsToEcommerceModuleProductsApi } from "@sps/rbac/relations/subjects-to-ecommerce-module-products/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,10 +18,10 @@ import { Component as Subject } from "@sps/rbac/models/subject/frontend/componen
 import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = api.update({
+  const updateEntity = subjectsToEcommerceModuleProductsApi.update({
     id: props.data?.id ?? "",
   });
-  const createEntity = api.create();
+  const createEntity = subjectsToEcommerceModuleProductsApi.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -60,6 +60,7 @@ export function Component(props: IComponentPropsExtended) {
       onSubmit={onSubmit}
       variant={props.variant}
       name="subjects-to-ecommerce-module-products"
+      type="relation"
       status={status}
     >
       <div className="flex flex-col gap-6">

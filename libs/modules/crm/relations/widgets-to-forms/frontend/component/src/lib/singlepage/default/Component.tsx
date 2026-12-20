@@ -7,42 +7,44 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="crm"
       data-relation="widgets-to-forms"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("w-full flex", props.data.className, props.className)}
     >
-      <Form
-        language={props.language}
-        isServer={props.isServer}
-        variant="find"
-        apiProps={{
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.data?.formId,
-                },
-              ],
+      {props.children ?? (
+        <Form
+          language={props.language}
+          isServer={props.isServer}
+          variant="find"
+          apiProps={{
+            params: {
+              filters: {
+                and: [
+                  {
+                    column: "id",
+                    method: "eq",
+                    value: props.data?.formId,
+                  },
+                ],
+              },
             },
-          },
-        }}
-      >
-        {({ data }) => {
-          return data?.map((entity, index) => {
-            return (
-              <Form
-                key={index}
-                isServer={props.isServer}
-                variant={entity.variant as any}
-                data={entity}
-                language={props.language}
-              />
-            );
-          });
-        }}
-      </Form>
+          }}
+        >
+          {({ data }) => {
+            return data?.map((entity) => {
+              return (
+                <Form
+                  key={entity.id}
+                  isServer={props.isServer}
+                  variant={entity.variant as any}
+                  data={entity}
+                  language={props.language}
+                />
+              );
+            });
+          }}
+        </Form>
+      )}
     </div>
   );
 }

@@ -338,6 +338,7 @@ keep `@injectFromBase()` when the subclass inherits its injected constructor.
 - Shared readers own ordinary data loading. When additional or specialized SDK requests cannot be expressed through that reader, the variant may add local `client.tsx` and `server.tsx` in the same folder. Keep the typed interface, view files and one owner for Provider/loading; implement the supported runtime paths.
 - Register the variant under its exact name in the owning layer's `variants.ts` and include its props in that layer's `interface.ts` union. The public entrypoint uses the effective registry with `startup` overrides applied after `singlepage`.
 - The complete implementation and review rules are in [the frontend component contract](.agents/contracts/engineering/frontend-components.md).
+- Each rendered record carries `data-module`, `data-variant`, its own `data-id` and exactly one of `data-model` or `data-relation`. Run `npm run check:record-attributes` and [verify the rendered DOM](.agents/contracts/engineering/frontend-components.md#record-attributes-in-the-rendered-dom).
 - If a variant requires `"use client"`, put the directive and client-only logic in `ClientComponent.tsx`; keep `Component.tsx` as a server-compatible wrapper that renders `ClientComponent`.
 - When `Component.tsx` renders `ClientComponent.tsx`, pass an explicit allowlist of props. Do not forward `{...props}` across the Server → Client boundary; Next.js requires props passed to Client Components to be serializable, and a spread can accidentally leak unsupported values.
 - `isServer` is part of the SPS base component contract. If the client component needs the SPS runtime context or renders lower-level SPS components, pass `isServer` explicitly from `Component.tsx` to `ClientComponent.tsx`.
@@ -733,6 +734,19 @@ database, Redis and SPS demo data. The [four browser scenarios](tools/testing/au
 cover guest cart continuity, order privacy, duplicate email registration and
 password recovery. They share ports 3100 and 4100 with the wallet test.
 Run the two commands separately. Set `SPS_HEADED=1` to watch Chromium.
+
+#### Admin metadata, File SEO and Profile Skills in Chromium
+
+Run `npm run test:browser:admin-metadata` with the connected development
+database, Redis and SPS demo data. The scenarios open legacy Admin and Admin
+V2, save and reread Article JSON, preview localized Page SEO, create
+Profile–Skill relations with the current Profile selected, and save localized
+File title and alternative text without changing the existing file URL. The
+File scenario checks the rendered image attributes and an explicit replacement
+upload. The test removes its own records and temporary administrator during
+teardown. It uses ports
+3100 and 4100. To reuse a running local installation, set both
+`SPS_BROWSER_REUSE_HOST` and `SPS_BROWSER_REUSE_API` to its loopback origins.
 
 #### Wallet deposit in Chromium (local development only)
 

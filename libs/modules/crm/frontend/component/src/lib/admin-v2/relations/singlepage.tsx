@@ -28,13 +28,13 @@ import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/crm/rela
 
 export const modelForms = {
   form: modelForm(FormForm),
-  funnel: modelForm(FunnelForm),
+  funnel: modelForm(FunnelForm, { readOnly: true }),
   input: modelForm(InputForm),
   option: modelForm(OptionForm),
   request: modelForm(RequestForm),
-  stage: modelForm(StageForm),
+  stage: modelForm(StageForm, { readOnly: true }),
   step: modelForm(StepForm),
-  task: modelForm(TaskForm),
+  task: modelForm(TaskForm, { readOnly: true }),
   widget: modelForm(WidgetForm),
 };
 
@@ -55,7 +55,9 @@ export const relationBindings = {
     { renderForm: relationForm(OptionsToFileStorageModuleFiles) },
   ),
   "requests-to-tasks-to-stages": relationTable(RequestsToTasksToStages),
-  "steps-to-inputs": relationTable(StepsToInputs),
+  "steps-to-inputs": relationTable(StepsToInputs, {
+    renderForm: relationForm(StepsToInputs),
+  }),
   "tasks-to-stages": relationTable(TasksToStages),
   "tasks-to-tasks": relationTable(TasksToTasks),
   "widgets-to-forms": relationTable(WidgetsToForms, {

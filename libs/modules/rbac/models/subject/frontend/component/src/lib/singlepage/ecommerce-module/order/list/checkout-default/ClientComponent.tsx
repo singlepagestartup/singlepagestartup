@@ -328,7 +328,13 @@ function Checkout(props: IComponentPropsExtended) {
     );
   if (paymentUrls.length) {
     return (
-      <div className="flex flex-col gap-2 px-6 py-5">
+      <div
+        data-module="rbac"
+        data-model="subject"
+        data-id={props.data.id}
+        data-variant={props.variant}
+        className="flex flex-col gap-2 px-6 py-5"
+      >
         {paymentUrls.map((paymentUrl) => (
           <Button
             key={paymentUrl}
@@ -346,14 +352,14 @@ function Checkout(props: IComponentPropsExtended) {
   }
 
   return (
-    <Form
-      data-module="rbac"
-      data-model="subject"
-      data-model-id={props.data.id}
-      data-variant={props.data.variant}
-      {...form}
-    >
-      <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto">
+    <Form {...form}>
+      <div
+        data-module="rbac"
+        data-model="subject"
+        data-id={props.data.id}
+        data-variant={props.variant}
+        className="flex h-full min-h-0 w-full flex-col overflow-y-auto"
+      >
         <Subject
           isServer={false}
           variant="ecommerce-module-order-list-default"

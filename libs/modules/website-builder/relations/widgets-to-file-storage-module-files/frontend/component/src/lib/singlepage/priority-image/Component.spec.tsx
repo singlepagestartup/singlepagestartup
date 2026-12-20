@@ -163,6 +163,8 @@ describe.each(["default", "priority-image"] as const)("%s", (variant) => {
     const html = await new Response(stream).text();
 
     expect(html).toContain("loaded-link");
+    expect(html).toContain(`data-variant="${variant}"`);
+    expect(html).toContain('data-id="relation-id"');
     expect(mockServerFindById).toHaveBeenCalledTimes(1);
     expect(mockServerFindById).toHaveBeenCalledWith({ id: data.id });
     expect(mockClientFindById).not.toHaveBeenCalled();

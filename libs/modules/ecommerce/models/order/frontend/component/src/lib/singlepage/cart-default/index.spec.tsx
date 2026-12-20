@@ -156,7 +156,7 @@ describe("Given: an order and its lines read through the subject's routes", () =
     expect(screen.queryByText("20 $")).toBeNull();
     expect(
       container
-        .querySelector('[data-model="order"]')
+        .querySelector('[data-relation="orders-to-products"]')
         ?.getAttribute("data-available"),
     ).toBe("true");
   });
@@ -180,7 +180,15 @@ describe("Given: an order and its lines read through the subject's routes", () =
       </Component>,
     );
     expect(screen.getAllByText("Quantity: 2")).toHaveLength(1);
-    expect(screen.getAllByText("Quantity: 3")).toHaveLength(1);
+    const secondLine = screen
+      .getByText("Quantity: 3")
+      .closest(
+        '[data-module="ecommerce"][data-relation="orders-to-products"][data-variant="cart-default"]',
+      );
+    expect(secondLine?.getAttribute("data-id")).toBe("line-2");
+    expect(
+      secondLine?.closest('[data-model="order"]')?.getAttribute("data-id"),
+    ).toBe("order-1");
     expect(screen.getAllByRole("button", { name: "Checkout" })).toHaveLength(1);
     expect(ordersToProductsMock).not.toHaveBeenCalled();
   });

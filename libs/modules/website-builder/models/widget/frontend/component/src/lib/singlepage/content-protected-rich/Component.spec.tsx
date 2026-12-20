@@ -17,6 +17,21 @@ jest.mock("@sps/shared-frontend-client-utils", () => ({
 }));
 
 describe("Publication section", () => {
+  it("only identifies the section as a widget when it has a saved record", () => {
+    const { container, rerender } = render(
+      <PublicationSection title="Draft" language="en" preview />,
+    );
+    expect(container.querySelector("[data-model]")).toBeNull();
+    rerender(
+      <PublicationSection id="saved-widget" title="Published" language="en" />,
+    );
+    expect(
+      container.querySelector(
+        '[data-module="website-builder"][data-model="widget"][data-variant="content-protected-rich"]',
+      ),
+    ).toHaveAttribute("data-id", "saved-widget");
+  });
+
   it("uses the same slides, fallback translations and supplied media in preview and reader", () => {
     const props = {
       language: "ru",

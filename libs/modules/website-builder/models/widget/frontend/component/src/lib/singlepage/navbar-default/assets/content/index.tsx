@@ -87,7 +87,7 @@ export function Component(props: IComponentPropsExtended) {
                   <WidgetsToButtonsArrays
                     key={entity.id}
                     isServer={props.isServer}
-                    variant="default"
+                    variant="additional"
                     className="w-auto max-w-full"
                     dataSource="props"
                     data={entity}

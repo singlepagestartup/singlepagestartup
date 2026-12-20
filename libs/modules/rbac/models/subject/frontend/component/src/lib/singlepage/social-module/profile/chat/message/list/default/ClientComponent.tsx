@@ -278,6 +278,7 @@ function FullChat(props: IComponentPropsExtended) {
     <div
       data-module="rbac"
       data-model="subject"
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn(
         "flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card",

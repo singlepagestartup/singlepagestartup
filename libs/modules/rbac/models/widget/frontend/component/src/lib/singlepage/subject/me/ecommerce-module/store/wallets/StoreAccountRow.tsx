@@ -1,5 +1,6 @@
 "use client";
 
+import { variant as widgetVariant } from "./interface";
 import type {
   IStoreSettlementWallet,
   IWalletCommandResults,
@@ -88,7 +89,13 @@ const AccountAssignment = memo(function AccountAssignment({
   }, [assignment, disconnecting, onDisconnect]);
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-2 text-sm">
+    <li
+      data-module="ecommerce"
+      data-relation="stores-to-billing-module-wallets"
+      data-id={assignment.id}
+      data-variant={widgetVariant}
+      className="flex flex-wrap items-center justify-between gap-2 text-sm"
+    >
       <div className="space-y-1">
         <p>{[label, code].filter(Boolean).join(" · ")}</p>
         {assignment.sharedRevenue && (
@@ -140,7 +147,13 @@ export const StoreAccountRow = memo(function StoreAccountRow({
   );
 
   return (
-    <li className="grid min-w-0 gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+    <li
+      data-module="billing"
+      data-model="wallet"
+      data-id={account.id}
+      data-variant={widgetVariant}
+      className="grid min-w-0 gap-4 rounded-xl border border-border bg-card p-4 sm:p-5"
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="break-words text-lg font-semibold">

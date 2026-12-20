@@ -6,8 +6,8 @@ export function Component(props: IComponentPropsExtended) {
   return (
     <div
       data-module="ecommerce"
-      data-relation="categories-to-orders"
-      data-id={props.data?.id || ""}
+      data-relation="stores-to-orders"
+      data-id={props.data?.id}
       data-variant={props.variant}
       className={cn("w-full flex", props.data.className, props.className)}
     >

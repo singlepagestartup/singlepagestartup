@@ -1,5 +1,6 @@
 "use client";
 
+import { variant as widgetVariant } from "./interface";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { settingsFormStyles } from "@sps/shared-ui-shadcn";
@@ -312,6 +313,10 @@ export function ScopedAttributeForm(props: IProps) {
       <dl className="space-y-1 text-xs text-muted-foreground">
         {attributes.map((attribute) => (
           <div
+            data-module="ecommerce"
+            data-model="attribute"
+            data-id={attribute.id}
+            data-variant={widgetVariant}
             key={`${attribute.id}-${attribute.key}`}
             className="flex flex-wrap justify-between gap-2"
           >

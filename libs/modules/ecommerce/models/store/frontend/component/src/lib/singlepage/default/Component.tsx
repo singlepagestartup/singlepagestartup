@@ -28,7 +28,7 @@ export function Component(props: IComponentPropsExtended) {
     <Link
       data-module="ecommerce"
       data-model="store"
-      data-id={props.data?.id || ""}
+      data-id={props.data?.id}
       data-variant={props.variant}
       href={href}
       className={cn("flex flex-col w-full cursor-pointer", props.className)}
@@ -61,11 +61,11 @@ export function Component(props: IComponentPropsExtended) {
             }}
           >
             {({ data }) => {
-              return data?.map((productToAttribute, index) => {
+              return data?.map((storeToAttribute) => {
                 return (
                   <AttributeKeysToAttributes
                     language={props.language}
-                    key={index}
+                    key={storeToAttribute.id}
                     isServer={props.isServer}
                     variant="find"
                     apiProps={{
@@ -75,7 +75,7 @@ export function Component(props: IComponentPropsExtended) {
                             {
                               column: "attributeId",
                               method: "eq",
-                              value: productToAttribute.attributeId,
+                              value: storeToAttribute.attributeId,
                             },
                           ],
                         },
@@ -84,11 +84,11 @@ export function Component(props: IComponentPropsExtended) {
                   >
                     {({ data: attributeKeysToAttributes }) => {
                       return attributeKeysToAttributes?.map(
-                        (attributeKeyToAttribute, index) => {
+                        (attributeKeyToAttribute) => {
                           return (
                             <AttributeKey
                               language={props.language}
-                              key={index}
+                              key={attributeKeyToAttribute.id}
                               isServer={props.isServer}
                               variant="find"
                               apiProps={{
@@ -107,10 +107,16 @@ export function Component(props: IComponentPropsExtended) {
                               }}
                             >
                               {({ data }) => {
-                                return data?.map((attributeKey, index) => {
+                                return data?.map((attributeKey) => {
                                   return (
                                     <div
-                                      key={index}
+                                      key={attributeKey.id}
+                                      data-module="ecommerce"
+                                      data-relation="attribute-keys-to-attributes"
+                                      data-id={attributeKeyToAttribute.id}
+                                      data-variant={
+                                        attributeKeyToAttribute.variant
+                                      }
                                       className="w-fit flex gap-2"
                                     >
                                       <AttributeKey
@@ -124,7 +130,7 @@ export function Component(props: IComponentPropsExtended) {
                                         isServer={props.isServer}
                                         variant="default"
                                         dataSource="props"
-                                        data={productToAttribute}
+                                        data={storeToAttribute}
                                         attributeField={attributeKey.field}
                                         language={props.language}
                                       />

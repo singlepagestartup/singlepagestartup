@@ -1,4 +1,5 @@
 "use client";
+import { variant as widgetVariant } from "./interface";
 import { memo, useCallback, useState, type FormEvent } from "react";
 import { ScopedAttributeForm } from "./ScopedAttributeForm";
 import { createId } from "@paralleldrive/cuid2";
@@ -345,9 +346,22 @@ function OfferEditor(props: IEditorProps & { offer: IOffer }) {
   }
 
   return (
-    <div className="space-y-6">
+    <div
+      data-module="ecommerce"
+      data-relation="stores-to-products"
+      data-id={offer.id}
+      data-variant={widgetVariant}
+      className="space-y-6"
+    >
       {ownsProduct && product && (
-        <form onSubmit={saveProductQuantityLimit} className="space-y-2">
+        <form
+          data-module="ecommerce"
+          data-model="product"
+          data-id={product.id}
+          data-variant={widgetVariant}
+          onSubmit={saveProductQuantityLimit}
+          className="space-y-2"
+        >
           <fieldset disabled={updateProduct.isPending} className="space-y-2">
             <legend className="font-semibold">Product quantity limit</legend>
             <label className="flex min-h-11 items-center gap-2 text-sm">
@@ -728,7 +742,13 @@ const LinkRow = memo(function LinkRow({
   onRemove?: (id: string) => void;
 }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3 text-sm">
+    <li
+      data-module="ecommerce"
+      data-relation="stores-to-products-to-stores-to-products"
+      data-id={link.id}
+      data-variant={widgetVariant}
+      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3 text-sm"
+    >
       <span className="break-all">
         {link.variant} · {target} · {link.recurrence}
       </span>

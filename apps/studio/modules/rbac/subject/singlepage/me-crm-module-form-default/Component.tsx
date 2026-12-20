@@ -34,6 +34,7 @@ export function SubjectMeCrmFormDefault(props?: IComponentProps) {
       data-subject-id={subject.id}
       data-module="rbac"
       data-model="subject"
+      data-id={subject.id}
       data-variant={props?.variant ?? "me-crm-module-form-default"}
     >
       <CrmModuleWidget

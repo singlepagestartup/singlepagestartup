@@ -1,8 +1,8 @@
 import {
   Provider,
-  api as clientApi,
+  api as messagesToKnowledgeModuleSourcesClientApi,
 } from "@sps/social/relations/messages-to-knowledge-module-sources/sdk/client";
-import { api as serverApi } from "@sps/social/relations/messages-to-knowledge-module-sources/sdk/server";
+import { api as messagesToKnowledgeModuleSourcesServerApi } from "@sps/social/relations/messages-to-knowledge-module-sources/sdk/server";
 import { insertSchema } from "@sps/social/relations/messages-to-knowledge-module-sources/sdk/model";
 import { IComponentProps } from "./interface";
 import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin-v2/table";
@@ -13,11 +13,12 @@ export function Component(props: IComponentProps) {
     <ParentComponent
       module="social"
       name="messages-to-knowledge-module-sources"
+      type="relation"
       searchableFields={Object.keys(insertSchema.shape)}
       Component={ChildComponent}
       Provider={Provider}
-      clientApi={clientApi}
-      serverApi={serverApi}
+      clientApi={messagesToKnowledgeModuleSourcesClientApi}
+      serverApi={messagesToKnowledgeModuleSourcesServerApi}
       {...props}
     />
   );

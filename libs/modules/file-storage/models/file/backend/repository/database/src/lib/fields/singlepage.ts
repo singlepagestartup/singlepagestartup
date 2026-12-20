@@ -19,6 +19,7 @@ export const fields = {
   width: pgCore.integer("width"),
   height: pgCore.integer("height"),
   alt: pgCore.jsonb("alt").$type<LocalizedTextFields>().default({}),
+  title: pgCore.jsonb("title").$type<LocalizedTextFields>().default({}),
   size: pgCore.integer("size"),
   extension: pgCore.text("extension"),
   mimeType: pgCore.text("mime_type"),

@@ -163,7 +163,8 @@ export function Component(props: IClientComponentProps) {
     >
       <SettingsDialogContent
         data-module="social"
-        data-model="skill"
+        data-model={isEditing ? "skill" : undefined}
+        data-id={isEditing ? props.data?.id : undefined}
         data-variant="chat-create-dialog"
         closeLabel={ru ? "Закрыть" : "Close"}
       >
