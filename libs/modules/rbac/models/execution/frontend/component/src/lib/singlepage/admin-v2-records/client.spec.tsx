@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Component as Execution } from "@sps/rbac/models/execution/frontend/component";
 import {
-  api as executionApi,
+  api,
   useAdminRecords as useExecutions,
 } from "@sps/rbac/models/execution/sdk/client";
 import type { IModel } from "@sps/rbac/models/execution/sdk/model";
@@ -96,10 +96,8 @@ const execution: IModel = {
 beforeEach(() => {
   jest.resetAllMocks();
   jest
-    .mocked(executionApi.findById)
-    .mockReturnValue({ data: execution } as ReturnType<
-      typeof executionApi.findById
-    >);
+    .mocked(api.findById)
+    .mockReturnValue({ data: execution } as ReturnType<typeof api.findById>);
 });
 
 it("opens executions from a paginated administrative list", async () => {
@@ -108,9 +106,9 @@ it("opens executions from a paginated administrative list", async () => {
     id: index ? `execution-${index}` : execution.id,
   }));
   jest
-    .mocked(executionApi.find)
+    .mocked(api.find)
     .mockReturnValue({ status: "success", data } as ReturnType<
-      typeof executionApi.find
+      typeof api.find
     >);
 
   render(
@@ -140,7 +138,7 @@ it("opens executions from a paginated administrative list", async () => {
     ).value,
   ).toContain("Send the brief");
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-  const request = jest.mocked(executionApi.find).mock.calls[0][0];
+  const request = jest.mocked(api.find).mock.calls[0][0];
   const limit = Number(request?.params?.limit);
   expect(screen.getAllByRole("article")).toHaveLength(limit - 1);
   expect(screen.getByPlaceholderText("Search entities...")).toBeTruthy();
@@ -150,7 +148,7 @@ it("opens executions from a paginated administrative list", async () => {
   fireEvent.click(within(confirmation).getByRole("button", { name: "Delete" }));
   expect(mockDelete).toHaveBeenCalledWith({ id: execution.id });
   fireEvent.click(screen.getByRole("button", { name: "Next page" }));
-  expect(executionApi.find).toHaveBeenLastCalledWith(
+  expect(api.find).toHaveBeenLastCalledWith(
     expect.objectContaining({
       params: expect.objectContaining({ offset: limit - 1, limit }),
     }),
@@ -295,10 +293,10 @@ it("avoids reading an execution or its relationships for a malformed ID", () => 
 });
 
 it("hides cached admin records when a refresh is denied", () => {
-  jest.mocked(executionApi.find).mockReturnValue({
+  jest.mocked(api.find).mockReturnValue({
     status: "error",
     data: [execution],
-  } as ReturnType<typeof executionApi.find>);
+  } as ReturnType<typeof api.find>);
 
   render(
     <Execution language="ru" variant="admin-v2-records" isServer={false} />,
@@ -311,9 +309,9 @@ it("hides cached admin records when a refresh is denied", () => {
 it("opens a bookmarked execution over its list and closes to the supplied list URL", async () => {
   const user = userEvent.setup();
   jest
-    .mocked(executionApi.find)
+    .mocked(api.find)
     .mockReturnValue({ status: "success", data: [execution] } as ReturnType<
-      typeof executionApi.find
+      typeof api.find
     >);
   render(
     <Execution

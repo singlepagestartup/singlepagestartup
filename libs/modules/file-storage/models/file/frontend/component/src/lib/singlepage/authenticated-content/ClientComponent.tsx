@@ -3,7 +3,10 @@
 import { useEffect, useState } from "react";
 import { FileText } from "lucide-react";
 import { cn } from "@sps/shared-frontend-client-utils";
-import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
+import {
+  getLocalizedAlternativeText,
+  getLocalizedText,
+} from "@sps/shared-utils/localized-text";
 import { Skeleton } from "./Skeleton";
 import type { IComponentPropsExtended } from "./interface";
 
@@ -49,7 +52,9 @@ export function Component(props: IComponentPropsExtended) {
       ].includes(extension));
   const isVideo = mimeType.startsWith("video/") && !isAudio;
   const alt = getLocalizedAlternativeText(file.alt, props.language);
-  const title = file.adminTitle || alt || file.file.split("/").pop() || "File";
+  const seoTitle = getLocalizedText(file.title, props.language, "");
+  const name = file.adminTitle || alt || file.file.split("/").pop() || "File";
+  const title = seoTitle || name;
   const mediaType = audioWebm ? "audio/webm" : mimeType || undefined;
   const russian = props.language === "ru";
 
@@ -89,6 +94,7 @@ export function Component(props: IComponentPropsExtended) {
         <img
           src={src}
           alt={alt ?? ""}
+          title={alt === "" ? undefined : seoTitle || undefined}
           width={file.width || undefined}
           height={file.height || undefined}
           className={cn(
@@ -100,6 +106,7 @@ export function Component(props: IComponentPropsExtended) {
       ) : null}
       {isVideo ? (
         <video
+          title={seoTitle || undefined}
           key={src}
           width={hasDimensions ? file.width || undefined : undefined}
           height={hasDimensions ? file.height || undefined : undefined}
@@ -124,7 +131,13 @@ export function Component(props: IComponentPropsExtended) {
           <div className="mb-2 truncate text-xs font-medium text-muted-foreground">
             {title}
           </div>
-          <audio key={src} controls preload="metadata" className="h-10 w-full">
+          <audio
+            key={src}
+            title={seoTitle || undefined}
+            controls
+            preload="metadata"
+            className="h-10 w-full"
+          >
             <source src={src} type={mediaType} />
           </audio>
         </div>
@@ -132,7 +145,8 @@ export function Component(props: IComponentPropsExtended) {
       {!isImage && !isVideo && !isAudio ? (
         <a
           href={src}
-          download={title}
+          title={seoTitle || undefined}
+          download={name}
           className={cn(
             "flex w-full items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm transition hover:bg-muted",
             file.className,

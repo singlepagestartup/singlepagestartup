@@ -24,6 +24,8 @@ Do not use bare `gh repo view` to derive `REPO_NAME`, and do not run raw `gh iss
 
 Follow `.agents/contracts/engineering/knowledge-first.md`: consult the process log, ticket, and existing research/plan artifacts (for this issue and related topics) before spawning any codebase-wide investigation. If a research document for this issue already exists, default to updating it with verification of its load-bearing claims instead of re-researching from scratch.
 
+For MCP changes, trace an affected operation from its effective registration to the result the client receives. Use the [MCP development contract](../../../contracts/engineering/mcp.md) to identify its owner.
+
 ## Status Gate
 
 **Entry**: Issue must be in "Research Needed" or "Research in Progress" status (the latter allows resuming an interrupted session)

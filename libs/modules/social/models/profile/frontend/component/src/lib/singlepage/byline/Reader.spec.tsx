@@ -54,6 +54,7 @@ it("identifies each public avatar as its own file and leaves initials on the Pro
       mimeType: "image/png",
       extension: "png",
       alt: null,
+      title: null,
       width: 80,
       height: 80,
     },

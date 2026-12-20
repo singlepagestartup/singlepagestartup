@@ -10,7 +10,7 @@ import {
 import { api as ecommerceModuleOrderApi } from "@sps/ecommerce/models/order/sdk/server";
 import type { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
 import { type IModel as IBillingModulePaymentIntent } from "@sps/billing/models/payment-intent/sdk/model";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api } from "@sps/rbac/models/subject/sdk/server";
 import { orderPaymentIntentsRoute } from "@sps/rbac/models/subject/sdk/model";
 import type { ICheckoutOrderSelection } from "@sps/rbac/models/subject/sdk/model";
 import { api as broadcastModuleChannelApi } from "@sps/broadcast/models/channel/sdk/server";
@@ -1527,7 +1527,7 @@ export class Service {
     }
 
     for (const billingModulePaymentIntent of billingModulePaymentIntents) {
-      await subjectApi.ecommerceModuleOrderPaymentProvider({
+      await api.ecommerceModuleOrderPaymentProvider({
         id: billingModulePaymentIntent.billingModulePaymentIntent.id,
         data: {
           provider: props.provider,
@@ -1655,13 +1655,13 @@ export class Service {
           "Conflict error. Payment attempt has no trusted checkout context",
         );
       }
-      await subjectApi.ecommerceModuleOrderPaymentProvider({
+      await api.ecommerceModuleOrderPaymentProvider({
         id,
         data: {
           provider: intent.checkoutProvider,
           currencyId: intent.checkoutCurrencyId,
           metadata: intent.checkoutMetadata as Parameters<
-            typeof subjectApi.ecommerceModuleOrderPaymentProvider
+            typeof api.ecommerceModuleOrderPaymentProvider
           >[0]["data"]["metadata"],
         },
         options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },

@@ -47,6 +47,8 @@ For a review-only request, report findings and leave the files unchanged.
 
 ### SPS checks for every affected module
 
+- For MCP changes, verify the published operation through a client and check that a project override still inherits other framework entries. For API changes consumed by MCP, trace the call through the owning server SDK. Select the applicable scenarios in the [MCP development contract](../../contracts/engineering/mcp.md#verify-the-client-contract).
+
 - Check the [migration baseline](../../contracts/engineering/backend-code-style.md#migration-baseline)
   across the full PR. Flag migrations that cancel each other and compatibility
   code or upgrade instructions that serve only an undeployed branch revision.
@@ -208,16 +210,18 @@ Check every changed source file, including services, Markdown, tests and tools.
 Block incorrect SDK aliases in the review scope. Identify the owner from the
 import path, including when a relation points to a different module.
 
-- Within a module, name a model SDK after the model (`productApi`). Only the
-  model's own files may keep a single unaliased `api` for that model.
-- Use the complete relation name even inside the relation itself. For example,
-  use `productsToAttributesApi` and `attributesToBillingModuleCurrenciesApi`.
-  Keep the full relation name for imported components and loaded relations too.
+- In a model or relation's own files, import its single client or server SDK
+  as `api`. When the file imports both runtimes of its own SDK, use `clientApi`
+  and `serverApi`.
+- For another model or relation in the same module, name the SDK after the
+  entity, such as `productApi`, `productsToAttributesApi` or
+  `attributesToBillingModuleCurrenciesApi`. Keep the full relation name for
+  imported components and loaded relations too.
 - From another module or an application, prefix the name with the owning
   module and `Module`, as in `billingModuleCurrencyApi`,
   `fileStorageModuleFileApi` and `ecommerceModuleStoresToProductsApi`.
-- When both client and server SDKs for the same entity are imported in one
-  file, insert `Client` or `Server` before `Api` on both names.
+- When both client and server SDKs for another entity are imported in one file,
+  insert `Client` or `Server` before `Api` on both names.
 
 Run `git diff --name-only --diff-filter=ACMRT -z <base>...HEAD | xargs -0 node tools/agents/sdk-imports.mjs`
 against the PR base. For local work, pass all staged, unstaged and new paths

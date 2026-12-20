@@ -8,7 +8,14 @@ export const authorDirectoryPageSize = 12;
 
 export type IProfileAvatar = Pick<
   IFile,
-  "id" | "file" | "mimeType" | "extension" | "alt" | "width" | "height"
+  | "id"
+  | "file"
+  | "mimeType"
+  | "extension"
+  | "alt"
+  | "title"
+  | "width"
+  | "height"
 >;
 export interface IProfilePresentation {
   id: string;
@@ -18,7 +25,6 @@ export interface IProfilePresentation {
 }
 export interface IAuthorSummary extends IProfilePresentation {
   description: IProfile["description"];
-  metadata?: Pick<NonNullable<IProfile["metadata"]>, "seo">;
   articleCount: number;
   productCount: number;
 }

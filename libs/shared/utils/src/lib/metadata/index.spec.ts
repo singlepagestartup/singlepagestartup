@@ -1,6 +1,8 @@
 import {
   entityMetadataSchema,
+  metadataMaskSchema,
   metadataPathValue,
+  metadataSchema,
   parseMetadataReference,
   renderMetadataTemplate,
 } from "./index";
@@ -49,12 +51,50 @@ describe("editable metadata contracts", () => {
   });
   it("formats keywords as a list without duplicate words", async () => {
     await expect(
-      renderMetadataTemplate("[blog.articles.metadata.seo.keywords]", {
+      renderMetadataTemplate("[host.pages.metadata.seo.keywords]", {
         language: "en",
         list: true,
         resolve: () => [" guide ", "guide", "property"],
       }),
     ).resolves.toBe("guide, property");
+  });
+  it.each([
+    "[blog.articles.metadata.seo.title]",
+    "[ecommerce.products.metadata.seo.description]",
+    "[social.profiles.metadata.seo.keywords]",
+    "[blog.articles>social.profiles-to-blog-module-articles>social.profiles.metadata.seo.title]",
+    "[social.profiles.metadata.seoDisplay.title]",
+  ])("rejects SEO masks outside Host Page: %s", async (template) => {
+    expect(metadataMaskSchema.safeParse(template).success).toBe(false);
+    await expect(
+      renderMetadataTemplate(template, {
+        language: "en",
+        resolve: () => "Legacy SEO",
+      }),
+    ).rejects.toThrow("SEO metadata belongs to Host Page");
+  });
+  it("preserves arbitrary record metadata without assigning SEO semantics", () => {
+    const value = {
+      social: { image: "https://example.com/image.png" },
+      seo: { legacy: "existing data" },
+    };
+    expect(metadataSchema.parse(value)).toEqual(value);
+    expect(metadataSchema.safeParse(["not an object"]).success).toBe(false);
+    expect(
+      metadataSchema.safeParse(JSON.parse('{"__proto__":{"unsafe":true}}'))
+        .success,
+    ).toBe(false);
+  });
+  it("resolves general JSON metadata from a model", async () => {
+    const product = {
+      metadata: { social: { image: "https://example.com/image.png" } },
+    };
+    await expect(
+      renderMetadataTemplate("[ecommerce.products.metadata.social.image]", {
+        language: "en",
+        resolve: ({ path }) => metadataPathValue(product, path, "en"),
+      }),
+    ).resolves.toBe("https://example.com/image.png");
   });
   it("only reads own JSON properties", () => {
     expect(

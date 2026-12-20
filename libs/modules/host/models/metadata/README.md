@@ -15,7 +15,8 @@ Use the URL constructor's collection names inside square brackets:
 ```text
 [blog.articles.title] — Example
 [ecommerce.products.shortDescription]
-[social.profiles.metadata.seo.keywords]
+[social.profiles.title]
+[host.pages.metadata.seo.keywords]
 [blog.articles>blog.articles-to-file-storage-module-files>file-storage.files.file]
 ```
 
@@ -27,6 +28,11 @@ use only the requested language; rich text becomes plain text. Missing values,
 unknown fields and invalid syntax invalidate the whole field and appear in
 preview diagnostics; unresolved masks never reach HTML. Plain literals remain
 valid. Old `{title}` / `{description}` syntax is not supported.
+
+The `metadata.seo` and `metadata.seoDisplay` mask paths belong to Host Page.
+For Article, Product and Profile pages use the localized model fields in
+Metadata masks, such as title, subtitle, shortDescription or description.
+Their general JSON metadata remains available for other content data.
 
 Roots resolve from the current Page's URL values, current Page or selected
 Metadata. Registered API model contracts supply public fields. Relation keys
@@ -91,8 +97,27 @@ Host composes a Page `seo-preview` variant into each Metadata form through its
 client reader watches those unsaved values and calls the Page SDK. Metadata
 has no dependency on the Page service, SDK or frontend component.
 
-Studio keeps a fixture preview under Host Page. Article, Product and Profile
-editors retain their localized JSON fields for explicit Metadata masks.
+Studio keeps the SEO preview under Host Page. Article, Product and Profile
+provide a general JSON metadata editor.
+
+Before upgrading a project with templates that reference entity-level SEO,
+update the linked Metadata records through the owning SDK or admin using the
+corresponding model fields.
+
+| Former mask | Replacement |
+|---|---|
+| `[blog.articles.metadata.seo.title]` | `[blog.articles.title]` |
+| `[blog.articles.metadata.seo.description]` | `[blog.articles.subtitle]` |
+| `[ecommerce.products.metadata.seo.title]` | `[ecommerce.products.title]` |
+| `[ecommerce.products.metadata.seo.description]` | `[ecommerce.products.shortDescription]` |
+| `[social.profiles.metadata.seo.title]` | `[social.profiles.title]` |
+| `[social.profiles.metadata.seo.description]` | `[social.profiles.description]` |
+
+Use the corresponding model masks for search, Open Graph and Twitter title
+and description. Configure keywords in the Page SEO editor or Metadata
+template. Preserve other JSON data such as social image references and
+the Page–Metadata links. Old entity-level SEO masks produce preview
+diagnostics and the Page's fallback until the template is updated.
 
 All existing text fields remain stored: title, description, keywords, author,
 viewport, Open Graph title/description/URL/type/site name/locale and Twitter

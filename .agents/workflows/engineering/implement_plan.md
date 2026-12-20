@@ -28,6 +28,8 @@ If no plan path provided, ask for one.
 
 For backend changes, follow the ownership, project data and control flow rules in `.agents/contracts/engineering/backend-code-style.md`.
 
+When a plan changes MCP registrations or an API they call, use the [MCP development contract](../../contracts/engineering/mcp.md) to implement the operation in its owning layer and verify it through a client.
+
 For frontend changes, read and apply
 `.agents/contracts/engineering/frontend-components.md` before editing variants.
 

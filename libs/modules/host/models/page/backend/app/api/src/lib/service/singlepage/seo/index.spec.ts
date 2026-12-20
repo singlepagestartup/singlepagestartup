@@ -114,7 +114,7 @@ beforeEach(() => {
       variant: "default",
       title: "[custom.items.name]",
       description: "[custom.items.summary]",
-      keywords: "[custom.items.metadata.seo.keywords]",
+      keywords: "[host.pages.metadata.seo.keywords]",
       opengraphImage: "https://example.com/cover.webp",
     }),
   ]);
@@ -207,7 +207,7 @@ it("reads SEO from the permitted slug detail once per request and rechecks publi
   }
 });
 
-it("uses related Metadata masks for any registered source without inferring entity SEO", async () => {
+it("uses ordinary model fields and Page SEO masks without inferring entity SEO", async () => {
   find.mockResolvedValue([
     {
       id: "item",
@@ -217,7 +217,7 @@ it("uses related Metadata masks for any registered source without inferring enti
       metadata: {
         seo: {
           title: { ru: "Unused automatic override" },
-          keywords: { ru: ["one", "two"] },
+          keywords: { ru: ["unused", "entity"] },
         },
       },
     },
@@ -227,12 +227,40 @@ it("uses related Metadata masks for any registered source without inferring enti
     page: page({
       url: "/portfolio/[custom.items.slug]",
       routeParams: { "custom.items.slug": "one" },
+      metadata: { seo: { keywords: { ru: ["one", "two"] } } },
     }),
   });
   expect(result.metadata.title).toBe("Название");
   expect(result.metadata.description).toBe("Описание");
   expect(result.metadata.keywords).toEqual(["one", "two"]);
   expect(result.structuredData[0]["@type"]).toBe("WebPage");
+});
+
+it("falls back to Page metadata when an old template refers to model SEO", async () => {
+  jest.mocked(metadataApi.find).mockResolvedValue([
+    metadataFixture({
+      id: "meta",
+      variant: "default",
+      title: "[blog.articles.metadata.seo.title]",
+      description: "[blog.articles.metadata.seo.description]",
+    }),
+  ]);
+  const result = await seo.generate({
+    url: "/en/blog/article",
+    page: page({
+      url: "/blog/[blog.articles.slug]",
+      routeParams: { "blog.articles.slug": "article" },
+      metadata: {
+        seo: {
+          title: { en: "Page title" },
+          description: { en: "Page description" },
+        },
+      },
+    }),
+  });
+  expect(result.metadata.title).toBe("Page title");
+  expect(result.metadata.description).toBe("Page description");
+  expect(result.diagnostics).toContain("SEO metadata belongs to Host Page");
 });
 it("resolves public author name, description, and avatar without raw Profile or relation reads", async () => {
   const id = "61ed455d-8cce-458f-9992-a12e1fcb449a";

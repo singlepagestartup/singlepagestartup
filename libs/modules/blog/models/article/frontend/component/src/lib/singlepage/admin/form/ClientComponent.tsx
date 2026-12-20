@@ -163,6 +163,7 @@ export function Component(props: IComponentPropsExtended) {
             .map((value) => [value, value])}
         />
 
+        <MetadataField form={form} />
         {props.profilesToBlogModuleArticles?.({
           language: props.language,
           data: props.data,
@@ -206,7 +207,6 @@ export function Component(props: IComponentPropsExtended) {
               isServer: props.isServer,
             })
           : null}
-        <MetadataField form={form} />
       </div>
     </ParentAdminForm>
   );

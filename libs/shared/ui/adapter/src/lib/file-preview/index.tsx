@@ -303,8 +303,9 @@ export function FilePreview(props: IFilePreviewProps) {
               ? FileText
               : File;
   const downloadLabel = ru ? "Скачать" : "Download";
-  const openLabel = `${ru ? "Открыть" : "Preview"} ${props.name}`;
-  const playLabel = `${ru ? "Воспроизвести" : "Play"} ${props.name}`;
+  const displayName = props.displayName || props.name;
+  const openLabel = `${ru ? "Открыть" : "Preview"} ${displayName}`;
+  const playLabel = `${ru ? "Воспроизвести" : "Play"} ${displayName}`;
 
   useEffect(() => {
     setDownloading(false);
@@ -400,7 +401,7 @@ export function FilePreview(props: IFilePreviewProps) {
       controls: true,
       autoPlay: inline,
       preload: "metadata",
-      "aria-label": props.name,
+      "aria-label": displayName,
       onError: () => setFailedSrc(src),
     };
     return kind === "video" ? (
@@ -454,7 +455,8 @@ export function FilePreview(props: IFilePreviewProps) {
         failedSrc !== src ? (
           <img
             src={src}
-            alt=""
+            alt={props.imageAlt ?? ""}
+            title={props.imageTitle}
             loading={messagePhoto ? "eager" : "lazy"}
             draggable={false}
             onError={() => setFailedSrc(src)}
@@ -493,14 +495,14 @@ export function FilePreview(props: IFilePreviewProps) {
         }
       >
         <span
-          title={props.name}
+          title={displayName}
           className={cn(
             "block truncate font-medium",
             row ? "text-sm" : "text-xs",
             gallery && "whitespace-normal wrap-anywhere line-clamp-2",
           )}
         >
-          {props.name}
+          {displayName}
         </span>
         {(row || availability === "unavailable") && (
           <span className="block truncate text-xs text-muted-foreground">
@@ -541,7 +543,7 @@ export function FilePreview(props: IFilePreviewProps) {
       <div className="min-w-0">
         <button
           type="button"
-          aria-label={`${downloadLabel} ${props.name}`}
+          aria-label={`${downloadLabel} ${displayName}`}
           className={triggerClassName}
           disabled={downloading}
           aria-busy={downloading}
@@ -612,7 +614,8 @@ export function FilePreview(props: IFilePreviewProps) {
             >
               <img
                 src={src}
-                alt={props.name}
+                alt={props.imageAlt ?? displayName}
+                title={props.imageTitle}
                 onError={() => setFailedSrc(src)}
                 className="h-full w-full object-contain"
               />
@@ -738,9 +741,9 @@ export function FilePreview(props: IFilePreviewProps) {
             <div className="min-w-0 flex-1">
               <DialogTitle
                 className="truncate text-base leading-6"
-                title={props.name}
+                title={displayName}
               >
-                {props.name}
+                {displayName}
               </DialogTitle>
               <DialogDescription className="mt-1 text-xs">
                 {extension} · {ru ? "Предпросмотр файла" : "File preview"}
@@ -795,14 +798,14 @@ export function FilePreview(props: IFilePreviewProps) {
         <>
           <button
             type="button"
-            aria-label={`${downloadLabel} ${props.name}`}
+            aria-label={`${downloadLabel} ${displayName}`}
             disabled={downloading}
             aria-busy={downloading}
             onClick={download}
             className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-sm text-foreground hover:bg-muted"
           >
             <Download aria-hidden="true" className="size-4 shrink-0" />
-            <span className="truncate">{props.name}</span>
+            <span className="truncate">{displayName}</span>
           </button>
           {errorLabel}
         </>

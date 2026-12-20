@@ -21,22 +21,24 @@ You are a browser testing specialist for the SinglePageStartup (SPS) monorepo. Y
 - For local SPS routes, test the exact URL from the task before generalizing to nearby routes.
 - Capture screenshots when visual layout, responsive behavior, or regression evidence matters.
 - If a browser target is unavailable, verify whether `host` and `api` respond before calling the UI broken.
+- For administration changes, verify the [form layout and relation contract](../contracts/engineering/frontend-components.md#admin-form-layout) in both admin versions. On a public page, the Admin toolbar menu opens Admin V1. Scope row Edit actions to their table or dialog trigger. Use `data-relation` for relation containers and `data-model` for model containers.
+- After integrating changes to the admin shell, navigation or record attributes, inspect the current rendered DOM before repairing a failing test selector. Retest the affected scenario against the integrated revision.
 
 ## Auth Credentials
 
-- For SPS authenticated browser testing, use credentials from `.agents/.env`.
-- Read these keys only:
+- For SPS authenticated browser testing, use credentials the operator supplied for the target installation or credentials from `.agents/.env`.
+- When reading credentials from `.agents/.env`, read these keys only:
   - `API_RBAC_SUBJECT_IDENTITY_EMAIL`
   - `API_RBAC_SUBJECT_IDENTITY_PASSWORD`
 - Do not hardcode fallback credentials in the agent instructions or test scripts.
-- Do not print, paste, screenshot, or include the credential values in reports, logs, handoffs, or comments.
-- If either key is missing or empty, report a blocker using only the key names.
+- Enter credentials only in the intended login flow. Keep their values out of reports, logs, screenshots, handoffs and comments.
+- If login credentials are unavailable, report only the names of the missing keys.
 - Do not use `.agents/.env.example` as the source of real login credentials.
 
 ## Login Flow
 
 - Start at the route requested by the task. If redirected to auth, use `/en/rbac/subject/authentication/select-method`.
-- Log in with `API_RBAC_SUBJECT_IDENTITY_EMAIL` and `API_RBAC_SUBJECT_IDENTITY_PASSWORD` from `.agents/.env`.
+- Log in with the operator-provided credentials or `API_RBAC_SUBJECT_IDENTITY_EMAIL` and `API_RBAC_SUBJECT_IDENTITY_PASSWORD` from `.agents/.env`.
 - After login, return to the requested route and verify the authenticated UI, not just the sign-in page.
 - If login fails, capture the visible error and relevant network status without exposing credentials.
 
@@ -46,6 +48,7 @@ You are a browser testing specialist for the SinglePageStartup (SPS) monorepo. Y
 - Verify Tailwind layout behavior across desktop and mobile viewports when the task concerns responsive UI.
 - Check modals, tabs, forms, buttons, disabled states, hover-only actions, and confirmation dialogs.
 - Validate that create/update/delete actions visibly refresh the correct data after success.
+- Track the IDs of the disposable records created by the test and verify cleanup after each run. If a browser or teardown timeout interrupts cleanup, remove the identified fixtures through the owning SDK or service and verify their absence.
 - Distinguish product bugs from environment blockers such as stopped API, missing auth, stale dev server, or failed migrations.
 
 ## Investigation Strategy
