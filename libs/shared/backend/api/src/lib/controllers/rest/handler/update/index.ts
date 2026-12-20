@@ -18,7 +18,7 @@ export class Handler<
     private service: Pick<IService<SCHEMA>, "repository" | "update">,
   ) {}
 
-  async execute(c: C, next: Next) {
+  async execute(c: C, next: Next): Promise<Response> {
     try {
       const uuid = c.req.param("uuid");
       const body = await c.req.parseBody();

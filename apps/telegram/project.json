@@ -24,7 +24,7 @@
       "executor": "nx:run-commands",
       "options": {
         "cwd": "apps/telegram",
-        "command": "bun build server.ts --outdir dist --target bun"
+        "command": "bun build server.ts --outdir dist --target bun --external @opentelemetry/api"
       }
     },
     "eslint:lint": {}

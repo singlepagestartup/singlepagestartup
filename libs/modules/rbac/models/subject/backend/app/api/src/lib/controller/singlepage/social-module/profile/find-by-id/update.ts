@@ -2,7 +2,7 @@ import { getHttpErrorType } from "@sps/backend-utils";
 import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { api as profileApi } from "@sps/social/models/profile/sdk/server";
+import { api as socialModuleProfileApi } from "@sps/social/models/profile/sdk/server";
 export class Handler {
   async execute(c: Context): Promise<Response> {
     try {
@@ -11,8 +11,8 @@ export class Handler {
         throw new Error(
           "Validation error. Profile id and configuration are required",
         );
-      const body = await c.req.json();
-      const data = body.data;
+      const body = await c.req.json<{ data?: Record<string, unknown> }>();
+      const data = body?.data;
       if (!data || typeof data !== "object")
         throw new Error("Validation error. Invalid Profile payload");
       const allowed: Record<string, unknown> = {};
@@ -37,7 +37,7 @@ export class Handler {
           throw new Error("Validation error. Invalid Profile slug");
         allowed.slug = data.slug;
       }
-      const profile = await profileApi.update({
+      const profile = await socialModuleProfileApi.update({
         id,
         data: allowed,
         options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },

@@ -1,6 +1,6 @@
 import { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
-import QueryString from "qs";
+import { parseRequestQuery } from "@sps/backend-utils";
 
 export type IMiddlewareGeneric = {
   Variables: {
@@ -40,7 +40,7 @@ export class Middleware {
 
       if (query) {
         const { populate, filters, orderBy, offset, limit } =
-          QueryString.parse(query);
+          parseRequestQuery(query);
 
         parsedQuery.populate = populate;
         parsedQuery.offset = offset;

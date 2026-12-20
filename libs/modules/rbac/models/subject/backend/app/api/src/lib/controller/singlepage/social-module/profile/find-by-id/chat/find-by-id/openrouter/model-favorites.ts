@@ -38,13 +38,7 @@ export class Handler {
     try {
       const subjectId = this.requireParam(c, "id");
       if (c.req.method === "PATCH") {
-        const payload = await this.readPayload(c);
-        const favoriteModelIds = this.normalizeFavoriteModelIds(
-          payload.favoriteModelIds,
-        );
-        const value: IOpenRouterModelFavoritesValue = {
-          favoriteModelIds,
-        };
+        const value = await this.readPayload(c);
         const kvProvider = await this.getKvProvider();
 
         await kvProvider.set({
@@ -94,11 +88,16 @@ export class Handler {
     c: Context,
   ): Promise<IOpenRouterModelFavoritesValue> {
     try {
-      const body = await c.req.json();
-      const data = body?.data || body || {};
+      const body = await c.req.json<{
+        data?: { favoriteModelIds?: unknown };
+        favoriteModelIds?: unknown;
+      }>();
+      const data = body?.data || body;
 
       return {
-        favoriteModelIds: data.favoriteModelIds,
+        favoriteModelIds: this.normalizeFavoriteModelIds(
+          data?.favoriteModelIds,
+        ),
       };
     } catch {
       return {
