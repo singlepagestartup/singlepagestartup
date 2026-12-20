@@ -15,7 +15,7 @@ import { IsAuthorizedMiddleware } from "@sps/middlewares";
 import { Controller } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage";
 
 const globalAuthorization = jest.fn();
-jest.mock("hono/bun", () => ({ createBunWebSocket: jest.fn() }));
+jest.mock("@hono/bun", () => ({ upgradeWebSocket: jest.fn() }));
 jest.mock("nanoid", () => ({ nanoid: () => "subject-read-request" }));
 jest.mock("@sps/rbac/models/subject/backend/app/api/src/lib/service", () => ({
   Service: class {},

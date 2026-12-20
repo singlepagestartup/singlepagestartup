@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { connect } from "node:net";
 import { Hono } from "hono";
-import { createBunWebSocket } from "hono/bun";
+import { websocket } from "@hono/bun";
 import { ConsistencyMiddleware, HTTPCacheMiddleware } from "@sps/middlewares";
 import { createConsistencyRuntime, createMutationEffectsPublisher, consistencyContext } from "@sps/shared-backend-api";
 import { websocketManager } from "@sps/backend-utils";
@@ -141,7 +141,6 @@ try {
     connected.delete(id);
     if (!connected.size) allClosed.resolve();
   };
-  const { websocket } = createBunWebSocket();
   server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: app.fetch, websocket });
   const base = "http://127.0.0.1:" + server.port;
   const read = async () => {

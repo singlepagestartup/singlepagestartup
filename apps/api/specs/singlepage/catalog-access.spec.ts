@@ -8,7 +8,7 @@ import { Hono } from "hono";
 import { randomUUID } from "node:crypto";
 
 const permission = jest.fn();
-jest.mock("hono/bun", () => ({ createBunWebSocket: jest.fn() }));
+jest.mock("@hono/bun", () => ({ upgradeWebSocket: jest.fn() }));
 jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
   api: {
     authenticationIsAuthorized: (...args: unknown[]) => permission(...args),

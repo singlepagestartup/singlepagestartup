@@ -27,7 +27,7 @@ export class Handler {
         )
           throw new Error("Validation error. Unsupported author query");
         if (key === "limit" || key === "offset") {
-          if (!/^\d+$/.test(value))
+          if (value === undefined || !/^\d+$/.test(value))
             throw new Error("Validation error. Invalid author pagination");
           params[key] = Number(value);
         } else if (key === "after") {

@@ -26,7 +26,10 @@ export async function readSourceDraft(c: Context) {
     files = form.getAll("files").filter((file) => typeof file !== "string");
   } else {
     const json = await c.req.json();
-    data = json.data ?? json;
+    data =
+      json && typeof json === "object" && "data" in json
+        ? (json.data ?? json)
+        : json;
   }
   const parsed = sourceDraft.safeParse(data);
   if (!parsed.success) {

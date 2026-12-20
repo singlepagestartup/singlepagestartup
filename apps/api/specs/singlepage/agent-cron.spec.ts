@@ -5,7 +5,7 @@
  * Then the route enforces permissions and rate limits and starts one run.
  */
 jest.mock("nanoid", () => ({ nanoid: () => "test-request-id" }));
-jest.mock("hono/bun", () => ({ createBunWebSocket: jest.fn() }));
+jest.mock("@hono/bun", () => ({ upgradeWebSocket: jest.fn() }));
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
   RBAC_SECRET_KEY: "test-internal-key",
@@ -24,8 +24,8 @@ jest.mock("@sps/rbac/models/execution/sdk/server", () => ({
 import { Hono } from "hono";
 import { ExceptionFilter } from "@sps/shared-backend-api";
 import { websocketManager } from "@sps/backend-utils";
-import { api as channelApi } from "@sps/broadcast/models/channel/sdk/server";
-import { api as executionApi } from "@sps/rbac/models/execution/sdk/server";
+import { api as broadcastModuleChannelApi } from "@sps/broadcast/models/channel/sdk/server";
+import { api as rbacModuleExecutionApi } from "@sps/rbac/models/execution/sdk/server";
 import {
   IsAuthorizedMiddleware,
   ObserverMiddleware,
@@ -72,7 +72,9 @@ const operatorTick = {
 
 it("coalesces authorized concurrent ticks before looking up the queue", async () => {
   const { app, service } = await createApp();
-  const observer = jest.spyOn(channelApi, "find").mockResolvedValue([]);
+  const observer = jest
+    .spyOn(broadcastModuleChannelApi, "find")
+    .mockResolvedValue([]);
   const broadcast = jest
     .spyOn(websocketManager, "broadcastMessage")
     .mockImplementation(() => {});
@@ -148,7 +150,8 @@ it("completes the claimed Agent run after the RBAC worker accepts it", async () 
     slug: "rbac-module-executions-check",
     runId: "scheduled-run",
   });
-  const request = jest.mocked(executionApi.runCron).mock.lastCall?.[0];
+  const request = jest.mocked(rbacModuleExecutionApi.runCron).mock
+    .lastCall?.[0];
   const headers = new Headers(request?.options?.headers);
   expect(request?.options?.redirect).toBe("error");
   expect(headers.get("X-RBAC-SECRET-KEY")).toBe("test-internal-key");
@@ -162,7 +165,7 @@ it("completes the claimed Agent run after the RBAC worker accepts it", async () 
 it("preserves the caller's permissions when RBAC refuses an execution check", async () => {
   const { model } = await createApp();
   jest
-    .mocked(executionApi.runCron)
+    .mocked(rbacModuleExecutionApi.runCron)
     .mockRejectedValueOnce(
       new Error("Forbidden error. No execution permission"),
     );
@@ -170,7 +173,8 @@ it("preserves the caller's permissions when RBAC refuses an execution check", as
     method: "POST",
     headers: { Authorization: "Bearer test-subject" },
   });
-  const request = jest.mocked(executionApi.runCron).mock.lastCall?.[0];
+  const request = jest.mocked(rbacModuleExecutionApi.runCron).mock
+    .lastCall?.[0];
   const headers = new Headers(request?.options?.headers);
   expect(headers.get("Authorization")).toBe("Bearer test-subject");
   expect(headers.has("X-RBAC-SECRET-KEY")).toBe(false);

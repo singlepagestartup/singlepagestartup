@@ -7,6 +7,6 @@
     "start": "bun server.ts"
   },
   "dependencies": {
-    "hono": "4.13.18"
+    "hono": "5.0.3"
   }
 }

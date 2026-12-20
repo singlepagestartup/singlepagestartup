@@ -24,7 +24,7 @@ export class Handler {
       const accounts = this.service.walletAccounts;
       if (c.req.method === "GET")
         return c.json({ data: await accounts.read(id.data, token) });
-      const input = await c.req.json().catch(() => null);
+      const input = await c.req.json<{ data?: unknown }>().catch(() => null);
       const data = walletCommandSchema.safeParse(input?.data);
       if (!data.success)
         throw new HTTPException(400, { message: "Invalid wallet command" });

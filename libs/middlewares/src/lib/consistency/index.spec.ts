@@ -17,10 +17,8 @@ import { getPostgresClient } from "@sps/shared-backend-database-config";
 import { CONSISTENCY_LEASE_MS } from "@sps/shared-utils";
 import { Middleware } from "./index";
 
-jest.mock("hono/bun", () => ({
-  createBunWebSocket: () => ({
-    upgradeWebSocket: () => (c: any) => c.text("Upgrade required", 426),
-  }),
+jest.mock("@hono/bun", () => ({
+  upgradeWebSocket: () => (c: any) => c.text("Upgrade required", 426),
 }));
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
@@ -104,14 +102,14 @@ describe("HTTP lease renewal", () => {
     const { app } = registerRoutes(runtime);
     const filter = new ExceptionFilter();
     app.onError((error, c) => filter.catch(error, c));
-    const request = (refs: unknown) =>
+    const request = (body: unknown) =>
       app.request("/api/consistency/check", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: authorization,
         },
-        body: JSON.stringify({ refs }),
+        body: JSON.stringify(body),
       });
     return { begin, request, runtime, verifyAuthorization };
   }
@@ -120,13 +118,14 @@ describe("HTTP lease renewal", () => {
     const { begin, request, runtime, verifyAuthorization } = setupRenewal();
     begin.mockRejectedValueOnce(deadlock);
 
-    expect((await request([1])).status).toBe(400);
-    expect((await request(Array(101).fill("ref"))).status).toBe(400);
+    expect((await request(null)).status).toBe(400);
+    expect((await request({ refs: [1] })).status).toBe(400);
+    expect((await request({ refs: Array(101).fill("ref") })).status).toBe(400);
     expect(verifyAuthorization).not.toHaveBeenCalled();
     expect(runtime.store.status).not.toHaveBeenCalled();
     expect(begin).not.toHaveBeenCalled();
 
-    const response = await request(["short-lease", "live-lease"]);
+    const response = await request({ refs: ["short-lease", "live-lease"] });
 
     expect(verifyAuthorization.mock.calls).toEqual([[authorization]]);
     expect(begin).toHaveBeenCalledTimes(2);
@@ -148,7 +147,7 @@ describe("HTTP lease renewal", () => {
       .spyOn(logger, "errorEvent")
       .mockImplementation(() => undefined);
 
-    const response = await request(["short-lease", "live-lease"]);
+    const response = await request({ refs: ["short-lease", "live-lease"] });
     const body = await response.json();
 
     expect(verifyAuthorization.mock.calls).toEqual([[authorization]]);

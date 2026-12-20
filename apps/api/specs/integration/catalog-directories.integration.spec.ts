@@ -24,7 +24,7 @@ import {
   configureSubjectRecordAccess,
 } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 
-jest.mock("hono/bun", () => ({ createBunWebSocket: jest.fn() }));
+jest.mock("@hono/bun", () => ({ upgradeWebSocket: jest.fn() }));
 
 afterAll(async () => {
   await getPostgresClient().end();

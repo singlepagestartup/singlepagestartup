@@ -1,9 +1,9 @@
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
-import QueryString from "qs";
 import { Service } from "../../../../service";
 import {
   authorization,
+  parseRequestQuery,
   getHttpErrorType,
   readRbacSecret,
   rbacSecretMatches,
@@ -33,8 +33,7 @@ export class Handler {
         });
       }
 
-      const params = c.req.query();
-      const parsedQuery = QueryString.parse(params);
+      const parsedQuery = parseRequestQuery(c.req.query());
 
       if (!parsedQuery?.["permission"]) {
         throw new Error("Validation error. No permission provided in query");

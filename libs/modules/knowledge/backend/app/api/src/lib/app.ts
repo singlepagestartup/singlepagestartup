@@ -60,10 +60,10 @@ export class App extends ModuleApp<Apps> {
 
     this.hono.patch("/files/:id", async (c) => {
       const service = new KnowledgeService({ assembly: this.assembly });
-      const body = await c.req.json();
+      const body = await c.req.json<{ data?: unknown }>();
       const data = await service.updateStoredFile({
         id: c.req.param("id"),
-        data: body.data,
+        data: body?.data,
       });
       return c.json({ data });
     });
