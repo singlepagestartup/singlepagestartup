@@ -112,6 +112,7 @@ export function Component<M extends { id: string }, V>(
   return (
     <div
       data-module={props.module}
+      data-id={rowId}
       data-variant={props.variant}
       className={cn("@container w-full min-w-0", props.className)}
       {...(isRelation

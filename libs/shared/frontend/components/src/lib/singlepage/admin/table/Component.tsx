@@ -14,6 +14,9 @@ export function Component<M extends { id: string }, V>(
     <div
       data-module={props.module}
       data-variant={props.variant}
+      {...(props.type === "relation"
+        ? { "data-relation": props.name }
+        : { "data-model": props.name })}
       className={cn(
         "relative gap-6 rounded-lg border border-input w-full bg-input",
         props.className,

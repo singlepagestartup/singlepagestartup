@@ -26,14 +26,18 @@ jest.mock(
   }),
 );
 jest.mock("@sps/billing/models/currency/frontend/component", () => ({
-  Component: ({ children, variant }: any) =>
-    variant === "find" ? children({ data: collections.currencies }) : null,
+  Component: ({ children, variant, data }: any) =>
+    variant === "find" ? (
+      children({ data: collections.currencies })
+    ) : (
+      <span>{data.symbol}</span>
+    ),
 }));
 jest.mock("@sps/shared-ui-shadcn", () => ({
-  FormField: () => null,
-  FormItem: () => null,
-  ToggleGroup: () => null,
-  ToggleGroupItem: () => null,
+  FormField: ({ render }: any) => render({ field: {} }),
+  FormItem: ({ children }: any) => children,
+  ToggleGroup: ({ children }: any) => children,
+  ToggleGroupItem: ({ children }: any) => children,
 }));
 import { Component } from "./Component";
 beforeEach(() => {
@@ -41,7 +45,7 @@ beforeEach(() => {
     keys: [{ id: "price" }],
     products: [{ attributeId: "attribute" }],
     attributes: [{ attributeId: "attribute" }],
-    links: [{ billingModuleCurrencyId: "rub" }],
+    links: [{ id: "rub-placement", billingModuleCurrencyId: "rub" }],
     currencies: currencyData,
   });
 });
@@ -67,10 +71,11 @@ it.each(["keys", "products", "attributes", "links", "currencies"])(
 );
 it("reports resolved currencies without changing the current currency selector", async () => {
   const notify = jest.fn();
-  render(
+  const { getByText } = render(
     <Component
       {...({
         data: { id: "product" },
+        variant: "currency-toggle-group-default",
         form: { control: {} },
         formFieldName: "currency",
         onCurrenciesResolved: notify,
@@ -78,4 +83,9 @@ it("reports resolved currencies without changing the current currency selector",
     />,
   );
   await waitFor(() => expect(notify).toHaveBeenCalledWith(currencyData));
+  expect(
+    getByText("₽")
+      .closest('[data-relation="attributes-to-billing-module-currencies"]')
+      ?.getAttribute("data-id"),
+  ).toBe("rub-placement");
 });

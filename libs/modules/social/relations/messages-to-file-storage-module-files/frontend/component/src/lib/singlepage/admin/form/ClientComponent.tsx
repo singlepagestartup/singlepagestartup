@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api } from "@sps/social/relations/messages-to-file-storage-module-files/sdk/client";
+import { api as messagesToFileStorageModuleFilesApi } from "@sps/social/relations/messages-to-file-storage-module-files/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,8 +18,8 @@ import { Component as Message } from "@sps/social/models/message/frontend/compon
 import { Component as FileStorageModuleFile } from "@sps/file-storage/models/file/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = api.update();
-  const createEntity = api.create();
+  const updateEntity = messagesToFileStorageModuleFilesApi.update();
+  const createEntity = messagesToFileStorageModuleFilesApi.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -57,6 +57,7 @@ export function Component(props: IComponentPropsExtended) {
       onSubmit={onSubmit}
       variant={props.variant}
       name="messages-to-file-storage-module-files"
+      type="relation"
       status={status}
     >
       <div className="flex flex-col gap-6">

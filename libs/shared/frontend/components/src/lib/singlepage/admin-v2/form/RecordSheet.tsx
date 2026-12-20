@@ -9,22 +9,31 @@ import {
   SheetDescription,
 } from "@sps/shared-ui-shadcn";
 
+interface IRecordSheetProps {
+  children: ReactNode;
+  title: string;
+  description?: string;
+}
+
+type CloseAction =
+  | { listHref: string; onClose?: never }
+  | { onClose: () => void; listHref?: never };
+
 export function RecordSheet({
   children,
   listHref,
   title,
-}: {
-  children: ReactNode;
-  listHref: string;
-  title: string;
-}) {
+  description = "View saved record",
+  onClose,
+}: IRecordSheetProps & CloseAction) {
   const router = useRouter();
   return (
     <Sheet
       open
       onOpenChange={(open) => {
         if (!open) {
-          router.replace(listHref, { scroll: false });
+          if (onClose) onClose();
+          else router.replace(listHref, { scroll: false });
         }
       }}
     >
@@ -33,9 +42,7 @@ export function RecordSheet({
         className="h-screen w-full max-w-3xl overflow-y-auto p-0 sm:max-w-3xl"
       >
         <SheetTitle className="sr-only">{title}</SheetTitle>
-        <SheetDescription className="sr-only">
-          View saved record
-        </SheetDescription>
+        <SheetDescription className="sr-only">{description}</SheetDescription>
         {children}
       </SheetContent>
     </Sheet>

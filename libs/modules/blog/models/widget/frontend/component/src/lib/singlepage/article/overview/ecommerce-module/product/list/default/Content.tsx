@@ -51,7 +51,13 @@ export function Component(props: IContentProps) {
             >
               {({ data: articlesToEcommerceModuleProducts }) => {
                 return (
-                  <div className="grid min-w-0 items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                  <div
+                    data-module="blog"
+                    data-model="article"
+                    data-id={entity.id}
+                    data-variant={entity.variant}
+                    className="grid min-w-0 items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-3"
+                  >
                     {articlesToEcommerceModuleProducts?.map(
                       (articleToEcommerceModuleProduct, index) => {
                         return (
@@ -78,7 +84,15 @@ export function Component(props: IContentProps) {
                             {({ data: products }) => {
                               return products?.map((product, index) => {
                                 return (
-                                  <div key={product.id}>
+                                  <div
+                                    key={product.id}
+                                    data-module="blog"
+                                    data-relation="articles-to-ecommerce-module-products"
+                                    data-id={articleToEcommerceModuleProduct.id}
+                                    data-variant={
+                                      articleToEcommerceModuleProduct.variant
+                                    }
+                                  >
                                     {props.renderProduct ? (
                                       props.renderProduct({ data: product })
                                     ) : (

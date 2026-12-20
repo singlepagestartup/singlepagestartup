@@ -1,6 +1,7 @@
 "use client";
 
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { variant as widgetVariant } from "./interface";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { ICrmWorkspaceStore } from "@sps/rbac/models/subject/sdk/model";
 import { Button } from "@sps/shared-ui-shadcn";
 import { hasStatus } from "../../../../../../subject-me-crm-module-store-workspace/view-model";
@@ -27,7 +28,7 @@ function CustomerDetail({
   language,
 }: ICustomerDetailProps) {
   const ru = language === "ru";
-  const reading = api.crmWorkspace.useCustomer({
+  const reading = subjectApi.crmWorkspace.useCustomer({
     id: subjectId,
     params: { storeId: store.id, customerId },
   });
@@ -66,7 +67,13 @@ function CustomerDetail({
   const subtitle = localizedText(customer.subtitle, language);
   return (
     <>
-      <section className={storeList.panel}>
+      <section
+        data-module="rbac"
+        data-model="subject"
+        data-id={customer.subjectId}
+        data-variant={widgetVariant}
+        className={storeList.panel}
+      >
         <h1 className={storeList.title}>
           {localizedText(customer.title, language) || customer.subjectSlug}
         </h1>

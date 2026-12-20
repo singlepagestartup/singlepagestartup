@@ -95,7 +95,10 @@ export const relationBindings = {
   }),
   "categories-to-website-builder-module-widgets": relationTable(
     CategoriesToWebsiteBuilderModuleWidgets,
-    relationOptions["categories-to-website-builder-module-widgets"],
+    {
+      renderForm: relationForm(CategoriesToWebsiteBuilderModuleWidgets),
+      ...relationOptions["categories-to-website-builder-module-widgets"],
+    },
   ),
   order: relationTable(Order, relationOptions["order"]),
   "orders-to-billing-module-currencies": relationTable(

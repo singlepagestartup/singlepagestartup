@@ -5,7 +5,8 @@ import {
   variants,
   insertSchema,
 } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
-import { api } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/client";
+import { api as articlesToWebsiteBuilderModuleWidgetsApi } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/client";
+import { getAdminVariantOptions } from "@sps/shared-frontend-client-utils";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
@@ -16,12 +17,8 @@ import { Component as ParentAdminForm } from "@sps/shared-frontend-components/si
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {
-  const variantOptions = new Set<string>(variants);
-  if (props.data?.variant) {
-    variantOptions.add(props.data.variant);
-  }
-  const updateEntity = api.update();
-  const createEntity = api.create();
+  const updateEntity = articlesToWebsiteBuilderModuleWidgetsApi.update();
+  const createEntity = articlesToWebsiteBuilderModuleWidgetsApi.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -90,7 +87,7 @@ export function Component(props: IComponentPropsExtended) {
           name="variant"
           form={form}
           placeholder="Select variant"
-          options={Array.from(variantOptions, (value) => [value, value])}
+          options={getAdminVariantOptions(variants, props.data?.variant)}
         />
 
         <Article

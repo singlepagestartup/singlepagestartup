@@ -1,6 +1,9 @@
 "use client";
 
-import { api, privateMediaPath } from "@sps/rbac/models/subject/sdk/client";
+import {
+  api as subjectApi,
+  privateMediaPath,
+} from "@sps/rbac/models/subject/sdk/client";
 import type { IPublicationFile } from "@sps/rbac/models/subject/sdk/model";
 import { getFilePreviewKind } from "@sps/shared-frontend-client-utils";
 import { Button, settingsFormStyles } from "@sps/shared-ui-shadcn";
@@ -8,6 +11,7 @@ import { FilePreview } from "@sps/ui-adapter";
 import { FileUp, X } from "lucide-react";
 import { memo, useCallback, useId, useRef, useState } from "react";
 import { publicationText } from "../dictionary";
+import { variant } from "./interface";
 
 export interface ISelectedFile {
   id: string;
@@ -40,7 +44,7 @@ const SavedAttachment = memo(function SavedAttachment({
 }: ISavedAttachmentProps) {
   const download = useCallback(
     (signal?: AbortSignal, maxBytes?: number) =>
-      api.privateMediaDownload({
+      subjectApi.privateMediaDownload({
         target: ["files", file.id],
         signal,
         maxBytes,
@@ -48,7 +52,12 @@ const SavedAttachment = memo(function SavedAttachment({
     [file.id],
   );
   return (
-    <li>
+    <li
+      data-module="file-storage"
+      data-model="file"
+      data-id={file.id}
+      data-variant={variant}
+    >
       <FilePreview
         name={file.name}
         mimeType={file.mimeType}

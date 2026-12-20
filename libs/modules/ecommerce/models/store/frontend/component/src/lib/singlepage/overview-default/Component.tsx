@@ -17,7 +17,7 @@ export function Component(props: IComponentPropsExtended) {
     <Card
       data-module="ecommerce"
       data-model="store"
-      data-id={props.data?.id || ""}
+      data-id={props.data?.id}
       data-variant={props.variant}
       className={cn("w-full flex flex-col", props.className)}
     >

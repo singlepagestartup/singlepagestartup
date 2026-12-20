@@ -108,6 +108,14 @@ it.each(["categories", "attribute-keys", "attributes"] as const)(
     }[kind];
     const field = await screen.findByRole("textbox", { name: label });
     expect(field).toHaveValue("Blue");
+    const model = {
+      categories: "category",
+      "attribute-keys": "attribute-key",
+      attributes: "attribute",
+    }[kind];
+    const recordSelector = `[data-module="ecommerce"][data-model="${model}"][data-variant="subject-me-ecommerce-module-store-product-${kind}"]`;
+    expect(row.closest(recordSelector)).toHaveAttribute("data-id", record.id);
+    expect(field.closest(recordSelector)).toHaveAttribute("data-id", record.id);
     if (kind === "attribute-keys")
       expect(screen.getByRole("combobox")).toBeDisabled();
     await user.clear(field);

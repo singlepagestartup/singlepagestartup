@@ -6,7 +6,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="host"
       data-relation="pages-to-metadata"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn(
         "w-full py-10 text-center flex flex-col gap-1",

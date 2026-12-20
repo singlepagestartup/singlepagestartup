@@ -236,8 +236,9 @@ export function readOnlyRelationTable(
 
 export function modelForm<P extends object>(
   Component: (props: P) => ReactNode,
+  options?: { readOnly: true },
 ) {
-  return function ModelForm({ id, language }: IAdminRelationEndpointProps) {
+  function ModelForm({ id, language }: IAdminRelationEndpointProps) {
     const props = {
       variant: "admin-v2-form",
       isServer: false,
@@ -245,5 +246,6 @@ export function modelForm<P extends object>(
       data: { id },
     };
     return <Component {...(props as unknown as P)} />;
-  };
+  }
+  return Object.assign(ModelForm, { readOnly: options?.readOnly });
 }

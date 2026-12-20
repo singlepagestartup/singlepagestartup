@@ -1,12 +1,17 @@
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
-import type { PropsWithChildren } from "react";
+import type { PropsWithChildren, ReactNode } from "react";
 import { Component } from "./index";
 import type { IComponentProps, IModel } from "./interface";
 
 const mockProvider = jest.fn(({ children }: PropsWithChildren) => children);
 const mockClientFind = jest.fn();
 const mockServerFind = jest.fn();
-const mockField = jest.fn((_props: unknown) => <div>Currency field</div>);
+interface IField {
+  options: [string, string, ReactNode][];
+}
+const mockField = jest.fn(({ options }: IField) => (
+  <div>Currency field{options.map(([, , label]) => label)}</div>
+));
 
 jest.mock("client-only", () => ({}), { virtual: true });
 jest.mock("server-only", () => ({}), { virtual: true });
@@ -16,7 +21,7 @@ jest.mock("@sps/shared-frontend-client-utils", () => ({
 }));
 jest.mock("@sps/ui-adapter", () => ({
   ErrorBoundary: ({ children }: PropsWithChildren) => children,
-  FormField: (props: unknown) => mockField(props),
+  FormField: (props: IField) => mockField(props),
 }));
 jest.mock("@sps/billing/models/currency/sdk/client", () => ({
   Provider: (props: PropsWithChildren) => mockProvider(props),
@@ -80,17 +85,19 @@ it.each([false, true])(
         form: props.form,
         name: "currency",
         label: "Currency",
-        options: [[currency.id, currency.symbol]],
+        options: [[currency.id, currency.symbol, expect.anything()]],
       }),
     );
   },
 );
 
-it("renders the owning reader's collection without a Provider or SDK request", () => {
+it("identifies each supplied currency without a Provider or SDK request", () => {
+  const second = { ...currency, id: "another-currency", symbol: "$" };
   const html = renderToStaticMarkup(
-    <Component {...props} dataSource="props" data={[currency]} />,
+    <Component {...props} dataSource="props" data={[currency, second]} />,
   );
-  expect(html).toContain("Currency field");
+  expect(html).toContain('data-id="currency-id"');
+  expect(html).toContain('data-id="another-currency"');
   expect(mockClientFind).not.toHaveBeenCalled();
   expect(mockServerFind).not.toHaveBeenCalled();
   expect(mockProvider).not.toHaveBeenCalled();

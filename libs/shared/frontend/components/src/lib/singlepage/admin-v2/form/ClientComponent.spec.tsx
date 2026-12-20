@@ -81,6 +81,7 @@ describe("GIVEN: admin-v2 form client UI component", () => {
     );
 
     expect(harness.container.textContent).toContain("Create Product Item");
+    expect(harness.container.querySelector("[data-id]")).toBeNull();
     expect(
       harness.container.querySelector('[data-testid="body-content"]')
         ?.textContent,
@@ -103,6 +104,11 @@ describe("GIVEN: admin-v2 form client UI component", () => {
 
     expect(harness.container.textContent).toContain("Update Product");
     expect(harness.container.textContent).toContain("entity-42");
+    expect(
+      harness.container.querySelector(
+        '[data-model="product"][data-id="entity-42"]',
+      ),
+    ).toBeTruthy();
   });
 
   it("WHEN form status changes THEN save button text and state match pending/success/error branches", () => {

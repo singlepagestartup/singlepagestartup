@@ -19,7 +19,7 @@ export function Component(props: IComponentPropsExtended) {
       placeholder={props.placeholder}
       data-module="ecommerce"
       data-relation="orders-to-products"
-      data-id={props.data?.id || ""}
+      data-id={props.data?.id}
       data-variant={props.variant}
       className={cn(
         "w-full flex flex-col",

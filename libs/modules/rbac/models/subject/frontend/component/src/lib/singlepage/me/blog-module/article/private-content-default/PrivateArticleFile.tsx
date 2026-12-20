@@ -8,7 +8,7 @@ interface IProps {
   data: IBlogModuleArticlesToFileStorageModuleFiles;
   language: string;
   streamSrc: string;
-  metadata: Pick<IFileStorageModuleFile, "adminTitle" | "mimeType">;
+  metadata: Pick<IFileStorageModuleFile, "id" | "adminTitle" | "mimeType">;
   onDownload: (signal?: AbortSignal, maxBytes?: number) => Promise<Blob>;
 }
 
@@ -22,18 +22,26 @@ export function PrivateArticleFile(props: IProps) {
       data={props.data}
       language={props.language}
     >
-      <FilePreview
-        name={props.metadata.adminTitle}
-        mimeType={props.metadata.mimeType}
-        language={props.language}
-        layout={image ? "gallery" : "rail"}
-        thumbnailClassName={
-          image ? "aspect-[4/3] min-h-24 max-h-[60vh]" : undefined
-        }
-        streamSrc={props.streamSrc}
-        videoPlaybackOnly
-        onDownload={props.onDownload}
-      />
+      <div
+        data-module="file-storage"
+        data-model="file"
+        data-id={props.metadata.id}
+        data-variant="private"
+        className="contents"
+      >
+        <FilePreview
+          name={props.metadata.adminTitle}
+          mimeType={props.metadata.mimeType}
+          language={props.language}
+          layout={image ? "gallery" : "rail"}
+          thumbnailClassName={
+            image ? "aspect-[4/3] min-h-24 max-h-[60vh]" : undefined
+          }
+          streamSrc={props.streamSrc}
+          videoPlaybackOnly
+          onDownload={props.onDownload}
+        />
+      </div>
     </BlogModuleArticlesToFileStorageModuleFiles>
   );
 }

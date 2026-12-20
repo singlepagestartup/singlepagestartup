@@ -1,8 +1,8 @@
 import {
   Provider,
-  api as clientApi,
+  api as widgetsToWebsiteBuilderModuleWidgetsClientApi,
 } from "@sps/blog/relations/widgets-to-website-builder-module-widgets/sdk/client";
-import { api as serverApi } from "@sps/blog/relations/widgets-to-website-builder-module-widgets/sdk/server";
+import { api as widgetsToWebsiteBuilderModuleWidgetsServerApi } from "@sps/blog/relations/widgets-to-website-builder-module-widgets/sdk/server";
 import { insertSchema } from "@sps/blog/relations/widgets-to-website-builder-module-widgets/sdk/model";
 import { IComponentProps } from "./interface";
 import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin-v2/table";
@@ -13,11 +13,12 @@ export function Component(props: IComponentProps) {
     <ParentComponent
       module="blog"
       name="widgets-to-website-builder-module-widgets"
+      type="relation"
       searchableFields={Object.keys(insertSchema.shape)}
       Component={ChildComponent}
       Provider={Provider}
-      clientApi={clientApi}
-      serverApi={serverApi}
+      clientApi={widgetsToWebsiteBuilderModuleWidgetsClientApi}
+      serverApi={widgetsToWebsiteBuilderModuleWidgetsServerApi}
       {...props}
     />
   );

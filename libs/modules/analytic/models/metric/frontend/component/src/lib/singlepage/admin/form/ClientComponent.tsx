@@ -42,7 +42,7 @@ export function Component(props: IComponentPropsExtended) {
   return (
     <ParentAdminForm<IModel, typeof variant>
       {...props}
-      module="metric"
+      module="analytic"
       form={form}
       id={props.data?.id}
       onSubmit={onSubmit}

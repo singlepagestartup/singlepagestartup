@@ -1,10 +1,11 @@
 "use client";
 
+import { variant } from "./interface";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   ICrmWorkspaceTask,
   ICrmWorkspaceTaskQuery,
@@ -110,11 +111,11 @@ export function Workspace({
     return () => clearTimeout(timer);
   }, [filters.search]);
 
-  const stores = api.crmWorkspace.useStores(subjectId, storeSlug);
+  const stores = subjectApi.crmWorkspace.useStores(subjectId, storeSlug);
   const selectedStore = stores.data?.find((store) => store.slug === storeSlug);
   const storeId = selectedStore?.id ?? "";
-  const options = api.crmWorkspace.useOptions(subjectId, storeId);
-  const funnels = api.crmWorkspace.useFunnels({
+  const options = subjectApi.crmWorkspace.useOptions(subjectId, storeId);
+  const funnels = subjectApi.crmWorkspace.useFunnels({
     id: subjectId,
     params: { storeId, limit: 100 },
   });
@@ -147,7 +148,7 @@ export function Workspace({
   )
     ? (filters.status as ICrmWorkspaceTaskQuery["status"])
     : undefined;
-  const tasks = api.crmWorkspace.useTasks(
+  const tasks = subjectApi.crmWorkspace.useTasks(
     {
       id: subjectId,
       params: {
@@ -162,11 +163,11 @@ export function Workspace({
     },
     initialized && Boolean(selectedFunnel),
   );
-  const conflict = api.crmWorkspace.useDetail({
+  const conflict = subjectApi.crmWorkspace.useDetail({
     id: subjectId,
     params: { storeId, taskId: conflictId ?? "", limit: 1 },
   });
-  const mutation = api.crmWorkspace.useCommand(subjectId);
+  const mutation = subjectApi.crmWorkspace.useCommand(subjectId);
   const records = useMemo(() => {
     if (!selectedFunnel || !selectedStore || isDenied(tasks.error)) return [];
     return (tasks.data?.items ?? []).map((task) =>
@@ -376,6 +377,10 @@ export function Workspace({
               </p>
             ) : selectedFunnel ? (
               <section
+                data-module="crm"
+                data-model="funnel"
+                data-id={selectedFunnel.id}
+                data-variant={variant}
                 aria-label="Задачи выбранной воронки"
                 className="grid min-w-0 gap-3"
               >
@@ -435,6 +440,7 @@ export function Workspace({
       )}
       {!denied && move && move.task.funnelId === selectedFunnel?.id && (
         <MoveDialog
+          variant={variant}
           key={move.taskId}
           task={move.task}
           stages={selectedFunnel.definition.stages}

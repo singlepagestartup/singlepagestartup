@@ -24,6 +24,48 @@ export function resolvedField(
   );
 }
 
+/** A relation can be rendered from either endpoint or as a standalone row.
+ * Match any visible endpoints, ignoring unrelated layout wrappers.
+ */
+export function matchesPlacement(
+  source: IRelationSource,
+  wrapper: HTMLElement,
+  row: { id: string },
+) {
+  const left = resolvedField(source.fields, row, source.left);
+  const right = resolvedField(source.fields, row, source.right);
+  if (!left || !right) return false;
+  if (wrapper.dataset.id && wrapper.dataset.id !== row.id) return false;
+  const selector = source.fields
+    .filter(
+      (field) => field.column === source.left || field.column === source.right,
+    )
+    .map(
+      (field) =>
+        `[data-module="${field.module}"][data-${field.kind}="${field.name}"][data-id]`,
+    )
+    .join(",");
+  const owner = wrapper.parentElement?.closest<HTMLElement>(selector);
+  const target = wrapper.querySelector<HTMLElement>(selector);
+  function matches(
+    node: HTMLElement | null | undefined,
+    field: IRelationField,
+  ) {
+    return (
+      !node ||
+      (!!node.dataset.id &&
+        node.dataset.module === field.module &&
+        node.dataset[field.kind] === field.name &&
+        node.dataset.id === Reflect.get(row, field.column))
+    );
+  }
+  if (!owner && !target) return wrapper.dataset.id === row.id;
+  return (
+    (matches(owner, left) && matches(target, right)) ||
+    (matches(owner, right) && matches(target, left))
+  );
+}
+
 function pluralName(entity: IRelationEntity) {
   const name = entity.name;
   if (entity.kind === "relation" || name === "metadata") return name;

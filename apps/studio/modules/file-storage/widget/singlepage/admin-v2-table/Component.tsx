@@ -79,7 +79,13 @@ export function Component({
 const fields = fixture.schema.fields;
 const Row = memo(function Row({ record }: { record: IRecord }) {
   return (
-    <tr className="border-t border-border">
+    <tr
+      className="border-t border-border"
+      data-module="file-storage"
+      data-model="widget"
+      data-id={record.id}
+      data-variant="admin-v2-table"
+    >
       {fields.map((field) => (
         <td
           key={field.key}

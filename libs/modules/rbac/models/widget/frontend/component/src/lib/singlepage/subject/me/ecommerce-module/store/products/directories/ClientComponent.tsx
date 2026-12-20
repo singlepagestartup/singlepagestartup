@@ -1,6 +1,7 @@
 "use client";
 
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { directoryModels, directoryVariants } from "./interface";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IStoreCatalogDirectoryItem,
   TStoreCatalogDirectoryKind,
@@ -68,7 +69,13 @@ const DirectoryRow = memo(function DirectoryRow({
           ? "Текст"
           : "Text";
   return (
-    <li className="min-w-0">
+    <li
+      data-module="ecommerce"
+      data-model={directoryModels[kind]}
+      data-id={item.id}
+      data-variant={directoryVariants.get(kind)}
+      className="min-w-0"
+    >
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
           <button
@@ -115,11 +122,11 @@ function RecordEditor(
     kind: props.kind,
     recordId: props.recordId,
   };
-  const detail = api.storeCatalogDirectories.useDetail({
+  const detail = subjectApi.storeCatalogDirectories.useDetail({
     ...scope,
     enabled: true,
   });
-  const save = api.storeCatalogDirectories.useUpdate(scope);
+  const save = subjectApi.storeCatalogDirectories.useUpdate(scope);
   const ru = props.language === "ru";
   if (detail.isError) {
     return (
@@ -158,7 +165,7 @@ function Directory({
 }: IDirectoryProps & { canCreate: boolean }) {
   const ru = language === "ru";
   function useDirectoryPage(params: IStoreTableParams) {
-    const result = api.storeCatalogDirectories.useList({
+    const result = subjectApi.storeCatalogDirectories.useList({
       id: subjectId,
       storeId,
       kind,

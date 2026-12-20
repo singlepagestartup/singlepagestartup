@@ -35,7 +35,6 @@ export function Component(props: IComponentPropsExtended) {
   return (
     <div
       data-module="ecommerce"
-      data-model="order"
       data-variant={props.variant}
       className={cn("w-full flex flex-col", props.className)}
     >

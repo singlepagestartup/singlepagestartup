@@ -116,6 +116,7 @@ export function SubjectMeIdentityFindInformation(props: IComponentProps = {}) {
       className="min-w-0 rounded-2xl border border-border bg-card p-4 font-default text-foreground sm:p-6"
       data-module="rbac"
       data-model="subject"
+      data-id={subjectId}
       data-variant={props.variant ?? "me-identity-find-information"}
       data-subject-id={subjectId}
     >

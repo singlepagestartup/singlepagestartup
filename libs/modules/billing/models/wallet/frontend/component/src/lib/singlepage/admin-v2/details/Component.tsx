@@ -138,8 +138,8 @@ const WalletTables = memo(function WalletTables({
         <h2 className="text-xl font-semibold">Currency balances</h2>
         <ReadOnlyTableView
           module="billing"
-          name="wallets-to-currencies"
-          type="relation"
+          name="currency"
+          type="model"
           language={language}
           isServer={false}
           columns={balanceColumns}

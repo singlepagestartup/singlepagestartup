@@ -111,7 +111,6 @@ function IdAiChatProject({
       <div
         id="documents"
         data-ds-block="social.profile.id-ai-chat-project"
-        data-id={profileId}
         data-sidebar-open={sidebarOpen}
         data-drawer-open={drawerOpen}
         onKeyDown={(event) => {

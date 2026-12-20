@@ -1,6 +1,7 @@
 "use client";
+import { variant as widgetVariant } from "./interface";
 import { useState } from "react";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IAccountOffer,
   IWalletOverview,
@@ -45,7 +46,9 @@ export function BankOfferEditor(props: IProps) {
 
 function StoreOfferPicker(props: IProps) {
   const ru = props.language === "ru";
-  const catalog = api.ecommerceModuleCatalogContext({ id: props.subjectId });
+  const catalog = subjectApi.ecommerceModuleCatalogContext({
+    id: props.subjectId,
+  });
   const [selectedId, setSelectedId] = useState("");
   if (catalog.isError)
     return (
@@ -75,7 +78,13 @@ function StoreOfferPicker(props: IProps) {
       </p>
     );
   return (
-    <div className="mt-4 space-y-3">
+    <div
+      data-module="ecommerce"
+      data-relation="stores-to-products"
+      data-id={offer.id}
+      data-variant={widgetVariant}
+      className="mt-4 space-y-3"
+    >
       <label className={field}>
         SKU
         <Select
@@ -95,7 +104,7 @@ function BankOffer(props: IProps & { offer: { id: string; sku: string } }) {
   const { subjectId, storeId, offer, language, currencies } = props;
   const ru = language === "ru";
   const [published, setPublished] = useState("");
-  const history = api.walletRead({
+  const history = subjectApi.walletRead({
     id: subjectId,
     data: { operation: "priceHistory", storeId, offerId: offer.id },
   });
@@ -264,7 +273,7 @@ function BankTerms({
     setPending(true);
     setError("");
     try {
-      const saved = await api.walletCommand({
+      const saved = await subjectApi.walletCommand({
         id: subjectId,
         data: {
           operation: "publish",

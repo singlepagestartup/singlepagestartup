@@ -16,7 +16,7 @@ export function Component(props: IFormFieldViewProps) {
     <div
       data-module="rbac"
       data-model="identity"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("w-full flex flex-col", props.className)}
     >

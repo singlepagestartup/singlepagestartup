@@ -1,5 +1,6 @@
 "use client";
 
+import { variant } from "./interface";
 import {
   FormRelations,
   type IRelationSection,
@@ -19,6 +20,7 @@ export function ProviderDetails({
       data-module="rbac"
       data-model="identity"
       data-id={id}
+      data-variant={variant}
       className="min-h-full bg-slate-50"
     >
       <header className="border-b border-border bg-white px-6 pb-4 pt-6">

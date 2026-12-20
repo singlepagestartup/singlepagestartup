@@ -212,8 +212,6 @@ function AuthenticationForm(props: IAuthenticationFormProps) {
 
   return (
     <div
-      data-module="rbac"
-      data-model="subject"
       data-variant={props.variant}
       className={cn("w-full flex flex-col", props.className)}
     >

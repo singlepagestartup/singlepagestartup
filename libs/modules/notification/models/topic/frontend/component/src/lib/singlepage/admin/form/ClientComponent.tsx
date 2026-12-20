@@ -50,12 +50,12 @@ export function Component(props: IComponentPropsExtended) {
   return (
     <ParentAdminForm<IModel, typeof variant>
       {...props}
-      module="website-builder"
+      module="notification"
       form={form}
       id={props.data?.id}
       onSubmit={onSubmit}
       variant={props.variant}
-      name="notification"
+      name="topic"
       status={status}
     >
       <div className="flex flex-col gap-6">

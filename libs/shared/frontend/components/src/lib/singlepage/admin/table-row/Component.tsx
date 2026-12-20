@@ -41,6 +41,7 @@ export function Component<M extends { id: string }, V>(
   return (
     <div
       data-module={props.module}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("w-full", props.className)}
       {...(props.type === "relation"

@@ -60,19 +60,27 @@ export function Component(props: IComponentPropsExtended) {
                       const option = data?.find(
                         (entity) => entity.id === relation.optionId,
                       );
-                      if (!option) return [];
+                      if (
+                        !option ||
+                        relation.variant === "hidden" ||
+                        option.variant === "hidden"
+                      )
+                        return [];
                       return [
                         [
                           option.id,
                           option.title?.[props.language] ||
                             option.title?.en ||
                             "",
-                          <Option
+                          <InputsToOptions
+                            key={relation.id}
                             isServer={false}
-                            variant={option.variant as any}
-                            data={option}
+                            variant="default"
+                            data={relation}
                             dataSource="props"
                             language={props.language}
+                            option={option}
+                            className="contents"
                           />,
                         ] as [string, string, import("react").ReactNode],
                       ];

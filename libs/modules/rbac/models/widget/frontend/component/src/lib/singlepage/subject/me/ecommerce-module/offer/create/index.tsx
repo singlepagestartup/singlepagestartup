@@ -10,6 +10,7 @@ export function Component(props: IComponentProps) {
       componentProps={{
         isServer: false,
         variant: props.variant,
+        data: props.data,
         language: props.language,
         ecommerceModuleStoreId: props.ecommerceModuleStoreId,
       }}

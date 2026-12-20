@@ -15,6 +15,7 @@ export function Component(props: IComponentPropsExtended) {
       className="grid min-w-0 gap-5"
       data-module="rbac"
       data-model="subject"
+      data-id={props.subjectId}
       data-variant={props.variant}
     >
       {order ? (

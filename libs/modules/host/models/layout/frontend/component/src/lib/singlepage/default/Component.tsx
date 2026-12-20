@@ -7,7 +7,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="host"
       data-model="layout"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn(
         "flex min-h-screen w-full min-w-0 flex-col bg-muted text-foreground",
@@ -98,7 +98,7 @@ export function Component(props: IComponentPropsExtended) {
                 <LayoutsToWidgets
                   key={entity.id}
                   isServer={props.isServer}
-                  variant="default"
+                  variant="additional"
                   dataSource="props"
                   data={entity}
                   language={props.language}

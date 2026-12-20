@@ -161,7 +161,8 @@ export function Component(props: IComponentPropsExtended) {
   return (
     <section
       data-module="rbac"
-      data-model="widget"
+      data-model={props.data ? "widget" : undefined}
+      data-id={props.data?.id}
       data-variant={props.variant}
       className="space-y-5 rounded-2xl border border-border bg-card p-5 text-card-foreground"
     >

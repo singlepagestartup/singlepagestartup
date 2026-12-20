@@ -1,3 +1,4 @@
+import { variant as widgetVariant } from "./edit/interface";
 import { Button, MultipleFilesDropzone } from "@sps/shared-ui-shadcn";
 import { STORE_PRODUCT_CREATE_MAX_IMAGES } from "@sps/shared-utils";
 import { FilePreview } from "@sps/ui-adapter";
@@ -32,6 +33,7 @@ const iconButton =
 
 interface IPhotoTileProps {
   id: string;
+  fileId?: string;
   name: string;
   file?: File;
   src?: string;
@@ -47,6 +49,7 @@ interface IPhotoTileProps {
 
 export const PhotoTile = memo(function PhotoTile({
   id,
+  fileId,
   name,
   file,
   src,
@@ -60,11 +63,27 @@ export const PhotoTile = memo(function PhotoTile({
   onDropAt,
 }: IPhotoTileProps) {
   const ru = language === "ru";
+  const preview = (
+    <FilePreview
+      layout="gallery"
+      language={language}
+      name={name}
+      localFile={file}
+      src={src}
+      mimeType={mimeType}
+    />
+  );
   const dragType = file
     ? "application/x-sps-selected-photo"
     : "application/x-sps-saved-photo";
   return (
     <li
+      data-module={fileId ? "ecommerce" : undefined}
+      data-relation={
+        fileId ? "products-to-file-storage-module-files" : undefined
+      }
+      data-id={fileId ? id : undefined}
+      data-variant={fileId ? widgetVariant : undefined}
       aria-busy={busy}
       className="group relative grid min-w-0 content-start gap-1 rounded-lg"
       draggable={Boolean(onDropAt) && !busy}
@@ -88,14 +107,19 @@ export const PhotoTile = memo(function PhotoTile({
         }
       }}
     >
-      <FilePreview
-        layout="gallery"
-        language={language}
-        name={name}
-        localFile={file}
-        src={src}
-        mimeType={mimeType}
-      />
+      {fileId ? (
+        <div
+          className="contents"
+          data-module="file-storage"
+          data-model="file"
+          data-id={fileId}
+          data-variant={widgetVariant}
+        >
+          {preview}
+        </div>
+      ) : (
+        preview
+      )}
       {onRemove && (
         <Button
           type="button"

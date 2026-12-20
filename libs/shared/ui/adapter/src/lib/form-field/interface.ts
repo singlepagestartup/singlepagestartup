@@ -2,6 +2,11 @@ import { UseFormReturn } from "react-hook-form";
 import { TTypedProps } from "../input/interface";
 
 type TUniversalProps = {
+  "data-module"?: string;
+  "data-model"?: string;
+  "data-relation"?: string;
+  "data-id"?: string;
+  "data-variant"?: string;
   ui: "shadcn" | "sps";
   label?: string | React.ReactNode;
   name: string;

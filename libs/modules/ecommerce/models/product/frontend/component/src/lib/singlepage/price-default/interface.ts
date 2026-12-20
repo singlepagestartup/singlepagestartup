@@ -5,8 +5,17 @@ import {
   IComponentPropsExtended as IParentComponentPropsExtended,
 } from "@sps/shared-frontend-components/singlepage/default/interface";
 import type { IModel as IBillingModuleCurrency } from "@sps/billing/models/currency/sdk/model";
+import type { IModel as IAttribute } from "@sps/ecommerce/models/attribute/sdk/model";
 
 export const variant = "price-default" as const;
+
+export interface IPriceAttributeProps extends Pick<
+  IComponentProps,
+  "language" | "isServer" | "variant"
+> {
+  attribute: IAttribute;
+  billingModuleCurrencyId: string;
+}
 
 export interface IComponentProps extends IParentComponentProps<
   IModel,

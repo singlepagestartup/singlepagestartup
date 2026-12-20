@@ -102,8 +102,7 @@ export function SubjectMeProfileInformation(props?: IComponentProps) {
     />
   );
 }
-interface IProfileSettingsFormProps
-  extends Partial<SubjectMeProfileInformationProps> {
+interface IProfileSettingsFormProps extends Partial<SubjectMeProfileInformationProps> {
   profile: RbacAccountProfile;
   isCurrentProfile: boolean;
 }
@@ -179,6 +178,7 @@ function ProfileSettingsForm(props: IProfileSettingsFormProps) {
       data-ds-layer="singlepage"
       data-module="rbac"
       data-model="subject"
+      data-id={props.subjectId ?? session.account.subject?.id}
       data-subject-id={props.subjectId ?? session.account.subject?.id}
       data-variant={
         props?.variant ?? "me-social-module-profile-id-settings-ai-chat"

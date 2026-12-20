@@ -25,7 +25,13 @@ export function Component(props: IComponentPropsExtended) {
   const label = props.label ?? (ru ? "Удалить из корзины" : "Remove from cart");
   const action = remove.isPending ? (ru ? "Удаляем…" : "Removing…") : label;
   return (
-    <div className="min-w-0">
+    <div
+      data-module="rbac"
+      data-model="subject"
+      data-id={props.data.id}
+      data-variant={props.variant}
+      className="min-w-0"
+    >
       <Button
         type="button"
         variant={props.iconOnly ? "ghost" : "outline"}

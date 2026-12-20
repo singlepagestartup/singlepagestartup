@@ -7,6 +7,7 @@ export function Component(props: IComponentPropsExtended) {
       {...props}
       module="social"
       name="profiles-to-ecommerce-module-products"
+      type="relation"
       label="profiles-to-ecommerce-module-products"
       data={props.data}
       form={props.form}

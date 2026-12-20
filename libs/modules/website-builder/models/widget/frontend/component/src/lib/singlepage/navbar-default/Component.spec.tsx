@@ -14,9 +14,24 @@ jest.mock("./ClientComponent", () => ({
     );
   },
 }));
-jest.mock("./assets/content", () => ({
-  Component: () => <a href="/saved">Saved navigation</a>,
-}));
+jest.mock(
+  "@sps/website-builder/relations/widgets-to-buttons-arrays/frontend/component",
+  () => ({
+    Component: (props: any) => {
+      if (props.variant === "find") {
+        const group = props.apiProps.params.filters.and.find(
+          (filter: { column: string }) => filter.column === "variant",
+        ).value;
+        return props.children({ data: [{ id: group, variant: group }] });
+      }
+      return props.variant === "additional" ? (
+        <button>Choose language</button>
+      ) : (
+        <a href="/saved">Saved navigation</a>
+      );
+    },
+  }),
+);
 jest.mock("./assets/logotype", () => ({
   Component: () => <span>Saved logo</span>,
 }));
@@ -40,6 +55,7 @@ it("passes rendered slots and display data across the client boundary without re
     />,
   );
   expect(screen.getByText("Account slot")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Choose language" })).toBeTruthy();
   expect(
     screen.getByRole("link", { name: "Saved navigation" }).getAttribute("href"),
   ).toBe("/saved");

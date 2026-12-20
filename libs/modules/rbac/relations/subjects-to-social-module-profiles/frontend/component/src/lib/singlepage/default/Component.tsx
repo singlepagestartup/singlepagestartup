@@ -8,7 +8,7 @@ export function Component(props: IComponentPropsExtended | IAssistantProps) {
     <div
       data-module="rbac"
       data-relation="subjects-to-social-module-profiles"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn(
         "w-full flex flex-col",

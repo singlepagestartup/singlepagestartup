@@ -1,50 +1,169 @@
 "use client";
 
-import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api } from "@sps/host/relations/widgets-to-external-widgets/sdk/client";
-import { useForm } from "react-hook-form";
-import { FormField } from "@sps/ui-adapter";
+import { type ComponentType, useEffect, useId } from "react";
+import {
+  useController,
+  useForm,
+  useWatch,
+  type UseFormReturn,
+} from "react-hook-form";
+import { FormField, Select } from "@sps/ui-adapter";
+import { Label } from "@sps/shared-ui-shadcn/label";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { api as widgetsToExternalWidgetsApi } from "@sps/host/relations/widgets-to-external-widgets/sdk/client";
 import {
-  externalModules,
   variants,
   insertSchema,
 } from "@sps/host/relations/widgets-to-external-widgets/sdk/model";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
-import { Component as WidgetSelectInput } from "@sps/host/models/widget/frontend/component";
-import { Component as WebsiteBuilder } from "@sps/website-builder/models/widget/frontend/component";
-import { Component as Startup } from "@sps/startup/models/widget/frontend/component";
-import { Component as Rbac } from "@sps/rbac/models/widget/frontend/component";
-import { Component as Billing } from "@sps/billing/models/widget/frontend/component";
-import { Component as Ecommerce } from "@sps/ecommerce/models/widget/frontend/component";
-import { Component as Blog } from "@sps/blog/models/widget/frontend/component";
-import { Component as Crm } from "@sps/crm/models/widget/frontend/component";
-import { Component as Social } from "@sps/social/models/widget/frontend/component";
+import type { IComponentProps as ISelectInputProps } from "@sps/shared-frontend-components/singlepage/admin-v2/select-input/interface";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
+import { Component as Widget } from "@sps/host/models/widget/frontend/component";
+import { Component as AnalyticModuleWidget } from "@sps/analytic/models/widget/frontend/component";
+import { Component as BillingModuleWidget } from "@sps/billing/models/widget/frontend/component";
+import { Component as BlogModuleWidget } from "@sps/blog/models/widget/frontend/component";
+import { Component as CrmModuleWidget } from "@sps/crm/models/widget/frontend/component";
+import { Component as EcommerceModuleWidget } from "@sps/ecommerce/models/widget/frontend/component";
+import { Component as FileStorageModuleWidget } from "@sps/file-storage/models/widget/frontend/component";
+import { Component as NotificationModuleWidget } from "@sps/notification/models/widget/frontend/component";
+import { Component as RbacModuleWidget } from "@sps/rbac/models/widget/frontend/component";
+import { Component as SocialModuleWidget } from "@sps/social/models/widget/frontend/component";
+import { Component as StartupModuleWidget } from "@sps/startup/models/widget/frontend/component";
+import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
+import { IComponentPropsExtended, variant, IModel } from "./interface";
+
+const externalWidgets = new Map<
+  string,
+  ComponentType<ISelectInputProps<{ id: string }, "admin-v2-select-input">>
+>([
+  ["analytic", AnalyticModuleWidget],
+  ["billing", BillingModuleWidget],
+  ["blog", BlogModuleWidget],
+  ["crm", CrmModuleWidget],
+  ["ecommerce", EcommerceModuleWidget],
+  ["file-storage", FileStorageModuleWidget],
+  ["notification", NotificationModuleWidget],
+  ["rbac", RbacModuleWidget],
+  ["social", SocialModuleWidget],
+  ["startup", StartupModuleWidget],
+  ["website-builder", WebsiteBuilderModuleWidget],
+]);
+const moduleOptions = Array.from(externalWidgets.keys(), (value) => ({
+  value,
+  label: value,
+}));
+
+const formSchema = insertSchema.refine(
+  ({ externalWidgetId }) => externalWidgetId.trim().length > 0,
+  {
+    path: ["externalWidgetId"],
+    message: "Select a widget from this module.",
+  },
+);
+
+interface IExternalWidgetFieldsProps {
+  form: UseFormReturn<z.infer<typeof formSchema>>;
+  language: string;
+}
+
+function ExternalWidgetFields({ form, language }: IExternalWidgetFieldsProps) {
+  const moduleId = useId();
+  const { field } = useController({
+    control: form.control,
+    name: "externalModule",
+  });
+  const externalModule = field.value ?? "";
+  const ExternalWidget = externalWidgets.get(externalModule);
+  const externalWidgetId = useWatch({
+    control: form.control,
+    name: "externalWidgetId",
+  });
+
+  // The searchable selector uses setValue without requesting revalidation.
+  useEffect(() => {
+    if (externalWidgetId && form.getFieldState("externalWidgetId").error) {
+      void form.trigger("externalWidgetId");
+    }
+  }, [externalWidgetId, form]);
+
+  return (
+    <>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={moduleId}>External module</Label>
+        <Select
+          ui="shadcn"
+          id={moduleId}
+          ref={field.ref}
+          value={ExternalWidget ? externalModule : ""}
+          placeholder={externalModule || "Select external module"}
+          options={moduleOptions}
+          onValueChange={(value) => {
+            if (value === externalModule) {
+              return;
+            }
+            form.setValue("externalWidgetId", "", { shouldDirty: true });
+            field.onChange(value);
+          }}
+        />
+      </div>
+      {ExternalWidget ? (
+        <ExternalWidget
+          key={externalModule}
+          language={language}
+          isServer={false}
+          variant="admin-v2-select-input"
+          form={form}
+          formFieldName="externalWidgetId"
+        />
+      ) : (
+        <FormField
+          ui="shadcn"
+          type="text"
+          label="Saved widget ID"
+          name="externalWidgetId"
+          form={form}
+          disabled
+        />
+      )}
+    </>
+  );
+}
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = api.update();
-  const createEntity = api.create();
+  const updateEntity = widgetsToExternalWidgetsApi.update();
+  const createEntity = widgetsToExternalWidgetsApi.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
     createEntity,
   });
 
-  const form = useForm<z.infer<typeof insertSchema>>({
-    resolver: zodResolver(insertSchema),
+  const form = useForm<z.infer<typeof formSchema>>({
+    resolver: zodResolver(formSchema),
     defaultValues: {
       variant: props.data?.variant || "default",
       orderIndex: props.data?.orderIndex || 0,
       className: props.data?.className || "",
       widgetId: props.data?.widgetId || "",
-      externalModule: props.data?.externalModule || "website-builder",
+      externalModule: props.data?.externalModule ?? "website-builder",
       externalWidgetId: props.data?.externalWidgetId || "",
     },
   });
 
-  async function onSubmit(data: z.infer<typeof insertSchema>) {
+  if (
+    !props.data?.id &&
+    props.data?.externalModule !== undefined &&
+    !externalWidgets.has(props.data.externalModule)
+  ) {
+    return (
+      <p role="alert" className="p-6 text-muted-foreground">
+        Host cannot display widgets from {props.data.externalModule}.
+      </p>
+    );
+  }
+
+  async function onSubmit(data: z.infer<typeof formSchema>) {
     if (props.data?.id) {
       updateEntity.mutate({ id: props.data?.id, data });
       return;
@@ -54,8 +173,6 @@ export function Component(props: IComponentPropsExtended) {
       data,
     });
   }
-
-  const watchData = form.watch();
 
   return (
     <ParentAdminForm<IModel, typeof variant>
@@ -99,7 +216,7 @@ export function Component(props: IComponentPropsExtended) {
           options={variants.map((variant) => [variant, variant])}
         />
 
-        <WidgetSelectInput
+        <Widget
           language={props.language}
           isServer={false}
           variant="admin-v2-select-input"
@@ -107,95 +224,7 @@ export function Component(props: IComponentPropsExtended) {
           form={form}
         />
 
-        <FormField
-          ui="shadcn"
-          type="select"
-          label="External module"
-          name="externalModule"
-          form={form}
-          placeholder="Select external module"
-          options={externalModules.map((module) => [module, module])}
-        />
-
-        {watchData.externalModule === "website-builder" ? (
-          <WebsiteBuilder
-            language={props.language}
-            isServer={false}
-            variant="admin-v2-select-input"
-            form={form}
-            formFieldName="externalWidgetId"
-          />
-        ) : null}
-
-        {watchData.externalModule === "startup" ? (
-          <Startup
-            language={props.language}
-            isServer={false}
-            variant="admin-v2-select-input"
-            form={form}
-            formFieldName="externalWidgetId"
-          />
-        ) : null}
-
-        {watchData.externalModule === "rbac" ? (
-          <Rbac
-            language={props.language}
-            isServer={false}
-            variant="admin-v2-select-input"
-            form={form}
-            formFieldName="externalWidgetId"
-          />
-        ) : null}
-
-        {watchData.externalModule === "billing" ? (
-          <Billing
-            language={props.language}
-            isServer={false}
-            variant="admin-v2-select-input"
-            form={form}
-            formFieldName="externalWidgetId"
-          />
-        ) : null}
-
-        {watchData.externalModule === "ecommerce" ? (
-          <Ecommerce
-            language={props.language}
-            isServer={false}
-            variant="admin-v2-select-input"
-            form={form}
-            formFieldName="externalWidgetId"
-          />
-        ) : null}
-
-        {watchData.externalModule === "blog" ? (
-          <Blog
-            language={props.language}
-            isServer={false}
-            variant="admin-v2-select-input"
-            form={form}
-            formFieldName="externalWidgetId"
-          />
-        ) : null}
-
-        {watchData.externalModule === "crm" ? (
-          <Crm
-            language={props.language}
-            isServer={false}
-            variant="admin-v2-select-input"
-            form={form}
-            formFieldName="externalWidgetId"
-          />
-        ) : null}
-
-        {watchData.externalModule === "social" ? (
-          <Social
-            language={props.language}
-            isServer={false}
-            variant="admin-v2-select-input"
-            form={form}
-            formFieldName="externalWidgetId"
-          />
-        ) : null}
+        <ExternalWidgetFields form={form} language={props.language} />
       </div>
     </ParentAdminForm>
   );

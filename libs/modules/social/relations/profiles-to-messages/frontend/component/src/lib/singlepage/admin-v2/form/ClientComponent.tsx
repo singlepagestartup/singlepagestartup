@@ -5,7 +5,7 @@ import {
   variants,
   insertSchema,
 } from "@sps/social/relations/profiles-to-messages/sdk/model";
-import { api } from "@sps/social/relations/profiles-to-messages/sdk/client";
+import { api as profilesToMessagesApi } from "@sps/social/relations/profiles-to-messages/sdk/client";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
@@ -16,8 +16,8 @@ import { Component as ParentAdminForm } from "@sps/shared-frontend-components/si
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = api.update();
-  const createEntity = api.create();
+  const updateEntity = profilesToMessagesApi.update();
+  const createEntity = profilesToMessagesApi.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -55,7 +55,7 @@ export function Component(props: IComponentPropsExtended) {
       id={props.data?.id}
       onSubmit={onSubmit}
       variant={props.variant}
-      name="profiles-to-attributes"
+      name="profiles-to-messages"
       type="relation"
       status={status}
     >

@@ -9,6 +9,7 @@ export function Component(props: IComponentPropsExtended) {
       {...props}
       module="blog"
       name="widgets-to-website-builder-module-widgets"
+      type="relation"
       variant={props.variant}
       adminForm={() => (
         <AdminForm

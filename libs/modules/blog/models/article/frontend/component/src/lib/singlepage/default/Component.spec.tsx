@@ -6,7 +6,12 @@ import { Component as CategoryCard } from "../../../../../../../category/fronten
 const mockReads = jest.fn();
 const mockCategories = [
   { id: "category-a", slug: "guides", title: { ru: "Руководства" } },
-  { id: "category-b", slug: "systems", title: { ru: "Системы" } },
+  {
+    id: "category-b",
+    slug: "systems",
+    title: { ru: "Системы" },
+    variant: "default",
+  },
 ];
 jest.mock("@sps/shared-ui-shadcn", () => ({
   TipTap: ({ value, className }: any) => (
@@ -31,6 +36,7 @@ jest.mock(
             ? [
                 {
                   id: "ca-b",
+                  variant: "default",
                   articleId: filter.value,
                   categoryId: "category-b",
                 },
@@ -115,10 +121,14 @@ it.each([true, false])(
             link.getAttribute("href") === "/ru/blog/articles/architecture",
         ),
     ).toHaveLength(1);
-    expect(screen.getByRole("link", { name: "Системы" })).toHaveAttribute(
-      "href",
-      "/ru/blog/categories/systems",
-    );
+    const category = screen.getByRole("link", { name: "Системы" });
+    expect(category).toHaveAttribute("href", "/ru/blog/categories/systems");
+    expect(category).toHaveAttribute("data-id", "category-b");
+    expect(
+      category.closest(
+        '[data-module="blog"][data-relation="categories-to-articles"][data-variant="default"]',
+      ),
+    ).toHaveAttribute("data-id", "ca-b");
     expect(screen.getByRole("link", { name: "Руководства" })).toHaveClass(
       "relative",
       "z-10",

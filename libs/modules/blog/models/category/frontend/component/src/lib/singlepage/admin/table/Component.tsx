@@ -10,7 +10,7 @@ export function Component(props: IComponentPropsExtended) {
           <AdminTableRow
             language={props.language}
             key={index}
-            module="startup"
+            module="blog"
             name="category"
             isServer={props.isServer}
             variant="admin-table-row"

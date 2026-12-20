@@ -39,6 +39,24 @@ The Host module serves as the core of the project, acting as the central hub tha
 
 ---
 
+## Editing a public page
+
+Sign in as an admin. The floating control opens the embedded Admin V1 panel
+or the localized Admin V2 route. Edit mode starts off. Turn it on and select
+a component. The picker shows the selected branch first. Use the record name,
+visible text or ID to find another placement. The existing Admin V2 form opens
+beside the page. Deleting a model affects every use of it. Deleting a relation
+removes only that row, which can itself appear in several places.
+
+The toolbar starts at the bottom center. On small screens it sits above
+the corner buttons. Drag the dotted handle or focus it and use the arrow
+keys. Hold Shift for larger steps. Double-click the handle or press Home
+to reset. Host keeps the position in this tab across navigation and reloads
+for the current sign-in. A new session starts at the default position.
+
+See [Visual editor](../../shared/frontend/components/src/lib/singlepage/admin-v2/visual-editor/README.md)
+for the wrapper contract, module registration and Startup overrides.
+
 ## Use cases
 
 - Creating and managing project pages
@@ -58,7 +76,7 @@ Step-by-step:
    (for example, `website-builder` -> `widget`).
 2. Create a `host` -> `widget` (container/slot).
 3. Link them via `widgets-to-external-widgets`:
-   - `hostWidgetId` = id of the host widget
+   - `widgetId` = id of the host widget
    - `externalModule` = "website-builder" (or other module)
    - `externalWidgetId` = id of the content widget
 4. Attach the host widget to a page via `pages-to-widgets`.
@@ -81,7 +99,6 @@ You can connect host widgets to content widgets from these modules:
 - `analytic`
 - `billing`
 - `blog`
-- `broadcast`
 - `crm`
 - `ecommerce`
 - `file-storage`
