@@ -75,6 +75,8 @@ Before accepting a merge or deletion of cases, locate the surviving assertions
 for each material refusal, identity, transport and transaction boundary.
 
 Check that Startup can change steps without changing shared expectations.
+Review existing project overrides when a shared step gains a caller.
+The new caller must accept the same result or use a separate step.
 A missing observation, failed override or empty selection must never count as
 success. Look for an independent read of effects, an actual denial of private
 data, and a regression that fails on the broken behavior. Flag source-text
@@ -85,6 +87,10 @@ or refusal and that no unexpected request can escape to a live service. For
 generated code, verify the project can still use its own extensions after
 regeneration. If a child process prints a report, check that a timeout fails
 the test even after output and that the report contains observed results.
+Check the claimed scope against the setup. A browser rendering a test
+consumer cannot establish live transport delivery. A hidden download link
+leaves direct access untested. For a renewal, locate both paid periods and
+check what the buyer sees after duplicate callbacks on different processes.
 See the [examples by boundary](../../contracts/engineering/testing.md#choose-a-boundary-for-each-failure).
 
 ## Scope and evidence

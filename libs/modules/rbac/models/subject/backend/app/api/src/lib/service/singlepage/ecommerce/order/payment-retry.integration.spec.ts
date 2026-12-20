@@ -1,11 +1,13 @@
+/**
+ * BDD Suite: order retries and access to purchased products.
+ * Given a buyer with an open, failed or paid order.
+ * When the buyer retries checkout or the provider confirms payment again.
+ * Then the buyer sees the right cart, charges and access for that purchase.
+ */
 import { Table as AssignmentCurrency } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/backend/repository/database";
 import { api as billingModuleInvoiceApi } from "@sps/billing/models/invoice/sdk/server";
 import { api as billingModulePaymentIntentsToInvoicesApi } from "@sps/billing/relations/payment-intents-to-invoices/sdk/server";
 import { Service as OrderLifecycleService } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/startup/lifecycle";
-/**
- * PostgreSQL coverage for failed purchases, repeated carts and Subject Roles.
- * Payment confirmation, order reads and fulfillment use the owning services.
- */
 import { Table as BroadcastChannel } from "@sps/broadcast/models/channel/backend/repository/database";
 import { OrderReceipts } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/receipts";
 import { Table as BroadcastMessage } from "@sps/broadcast/models/message/backend/repository/database";
@@ -187,7 +189,15 @@ function trackPurchase(input: {
   return id;
 }
 
-async function fixture(type = "one_off", walletDeposit = false) {
+interface IFixtureOptions {
+  walletDeposit?: boolean;
+  period?: "minute" | "day" | "month";
+}
+
+async function fixture(
+  type = "one_off",
+  { walletDeposit = false, period = "day" }: IFixtureOptions = {},
+) {
   const suffix = randomUUID();
   const subjectRepository = new SubjectRepository(new SubjectConfiguration());
   const subjects = track(new CRUDService(subjectRepository));
@@ -404,7 +414,7 @@ async function fixture(type = "one_off", walletDeposit = false) {
       data: { slug: `retry-interval-${suffix}`, type: "interval" },
     });
     const interval = await attribute.create({
-      data: { string: { en: "day", ru: "day" } },
+      data: { string: { en: period, ru: period } },
     });
     await productAttributes.create({
       data: { productId: item.id, attributeId: interval.id },
@@ -524,7 +534,7 @@ async function fixture(type = "one_off", walletDeposit = false) {
         amount,
         status,
         type: "one_off",
-        interval: type === "subscription" ? "day" : null,
+        interval: type === "subscription" ? period : null,
       },
     });
     const invoice = await invoices.create({
@@ -557,7 +567,7 @@ async function fixture(type = "one_off", walletDeposit = false) {
             amount: charge.amount,
             orderAmount: prepared.amount,
             purchaseType: type,
-            interval: type === "subscription" ? "day" : undefined,
+            interval: type === "subscription" ? period : undefined,
             parentLineId: line.parentLineId,
             quoteVersion: prepared.version,
             quoteExpiresAt: prepared.expiresAt,
@@ -1090,7 +1100,7 @@ it.each([
 ])(
   "records one external purchase after repeated $provider webhooks (wallet deposit $deposit)",
   async ({ provider, deposit }) => {
-    const f = await fixture("one_off", deposit);
+    const f = await fixture("one_off", { walletDeposit: deposit });
     const amount = deposit ? 100.25 : 100;
     const cents = deposit ? 10025 : 10000;
     const order = await f.createCart();
@@ -1934,6 +1944,99 @@ async function privateArticleForProduct(
   await verify(false);
   return verify;
 }
+
+/**
+ * BDD Scenario: access to a paid article after the buyer stops renewal.
+ * Given: a reader paid for one interval and canceled the next charge.
+ * When: the order is checked one millisecond before its deadline and at it.
+ * Then: the buyer keeps access until the deadline. The stranger never has it.
+ */
+it.each([
+  ["minute", "2027-12-31T23:59:00", "2028-01-01T00:00:00"],
+  ["month", "2028-02-01T10:00:00", "2028-03-01T10:00:00"],
+] as const)(
+  "preserves the buyer's private article until the exact %s subscription deadline",
+  async (interval, start, end) => {
+    const rollback = new Error("Rollback subscription deadline");
+    let orderId: string | undefined;
+    try {
+      await withConsistencyTransaction(db, async () => {
+        const f = await fixture("subscription", { period: interval });
+        const verifyAccess = await privateArticleForProduct(f);
+        const cart = await f.createCart();
+        orderId = cart.id;
+        const { invoice } = await f.attachPayment(cart.id);
+        await f.settle(invoice.id);
+        await f.check(cart.id);
+
+        // Only the business clock moves. Database I/O and timeouts stay live.
+        jest.useFakeTimers({
+          now: new Date(start),
+          doNotFake: [
+            "clearImmediate",
+            "clearInterval",
+            "clearTimeout",
+            "hrtime",
+            "nextTick",
+            "performance",
+            "queueMicrotask",
+            "setImmediate",
+            "setInterval",
+            "setTimeout",
+          ],
+        });
+        const subjectId = f.buyer.id;
+        const read = () => f.order.findById({ id: cart.id });
+        const period = {
+          subscriptionPeriodInvoiceId: invoice.id,
+          subscriptionPeriodStartsAt: new Date(start),
+          subscriptionPeriodEndsAt: new Date(end),
+        };
+        await f.proceed.execute({ subjectId });
+        await expect(read()).resolves.toMatchObject({
+          ...period,
+          status: "delivering",
+        });
+        await f.subject.ecommerceModuleOrderCancelSubscriptionRenewal({
+          subjectId,
+          orderId: cart.id,
+        });
+        const check = async () => {
+          await f.check(cart.id);
+          await f.proceed.execute({ subjectId });
+        };
+        jest.setSystemTime(new Date(end).getTime() - 1);
+        await check();
+        await expect(read()).resolves.toMatchObject({
+          ...period,
+          status: "requested_cancelation",
+        });
+        await verifyAccess(true);
+        await expect(f.grantRows()).resolves.toMatchObject([
+          { roleId: f.role.id },
+        ]);
+
+        jest.setSystemTime(new Date(end));
+        await check();
+        await verifyAccess(false);
+        await expect(f.grantRows()).resolves.toEqual([]);
+        await expect(read()).resolves.toMatchObject({
+          ...period,
+          status: "canceled",
+          subscriptionRevokedAt: expect.any(Date),
+        });
+        throw rollback;
+      });
+      throw new Error("Subscription deadline fixture unexpectedly committed");
+    } catch (error) {
+      if (error !== rollback) throw error;
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(orderId).toBeDefined();
+    expect(await db.$count(Order, eq(Order.id, orderId!))).toBe(0);
+  },
+);
 
 it("renews paid subscriptions once from the original wallet, respects cancellation and rolls back its synthetic records", async () => {
   const rollback = new Error("rollback wallet subscription fixture");
@@ -3312,31 +3415,21 @@ it.each([false, true])(
   },
 );
 
-it.each(["one_off", "subscription"])(
-  "retains the supported Role cleanup for fulfilled %s delivery",
-  async (type) => {
-    const f = await fixture(type);
-    const cart = await f.createCart();
-    const payment = await f.attachPayment(cart.id);
-    await f.settle(payment.invoice.id);
-    await f.check(cart.id);
-    await f.proceed.execute({ subjectId: f.buyer.id });
-    expect(await f.grantRows()).toHaveLength(1);
-    await f.order.update({
-      id: cart.id,
-      data: { status: type === "subscription" ? "canceling" : "delivered" },
-    });
-    await f.proceed.execute({ subjectId: f.buyer.id });
-    expect(await f.grantRows()).toHaveLength(0);
-    const completed = await f.order.findById({ id: cart.id });
-    expect(completed.status).toBe(
-      type === "subscription" ? "canceled" : "completed",
-    );
-    if (type === "subscription") {
-      expect(completed.subscriptionRevokedAt).toBeTruthy();
-    }
-  },
-);
+it("removes the buyer's temporary role when one-off delivery completes", async () => {
+  const f = await fixture();
+  const cart = await f.createCart();
+  const payment = await f.attachPayment(cart.id);
+  await f.settle(payment.invoice.id);
+  await f.check(cart.id);
+  await f.proceed.execute({ subjectId: f.buyer.id });
+  await expect(f.grantRows()).resolves.toMatchObject([{ roleId: f.role.id }]);
+  await f.order.update({ id: cart.id, data: { status: "delivered" } });
+  await f.proceed.execute({ subjectId: f.buyer.id });
+  await expect(f.grantRows()).resolves.toEqual([]);
+  await expect(f.order.findById({ id: cart.id })).resolves.toMatchObject({
+    status: "completed",
+  });
+});
 
 it("serializes simultaneous repeats into one complete cart and leaves the other Subject untouched", async () => {
   const f = await fixture();

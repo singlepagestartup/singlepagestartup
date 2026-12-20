@@ -290,13 +290,30 @@ export async function publish(page, { title, introduction, attachment }) {
   return path;
 }
 
-export async function saveAttachment(page, name) {
+async function openAttachment(page, name) {
   await button(page, "Открыть " + name).click();
+  return page.getByRole("dialog");
+}
+
+async function downloadAttachment(page, dialog) {
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    button(page.getByRole("dialog"), "Скачать").click(),
+    button(dialog, "Скачать").click(),
   ]);
   return download;
+}
+
+export async function saveAttachment(page, name) {
+  const dialog = await openAttachment(page, name);
+  return downloadAttachment(page, dialog);
+}
+
+export async function saveChatAttachment(page, name) {
+  const dialog = await openAttachment(page, name);
+  const text = dialog.locator("pre");
+  await text.waitFor();
+  const preview = await text.innerText();
+  return { preview, download: await downloadAttachment(page, dialog) };
 }
 
 export async function removePublication(page, title) {
@@ -307,3 +324,5 @@ export async function removePublication(page, title) {
     .getByText("У этого профиля пока нет публикаций.", { exact: true })
     .waitFor();
 }
+
+export * from "../chat-history-steps.mjs";

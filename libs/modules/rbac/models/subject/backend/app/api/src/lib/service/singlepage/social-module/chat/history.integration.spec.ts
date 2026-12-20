@@ -6,16 +6,13 @@
  */
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
-import { Table as Permission } from "@sps/rbac/models/permission/backend/repository/database";
 import { Table as SubjectRole } from "@sps/rbac/relations/subjects-to-roles/backend/repository/database";
 import { Table as SubjectProfile } from "@sps/rbac/relations/subjects-to-social-module-profiles/backend/repository/database";
 import {
   consistencyContext,
   createAppAssembly,
-  resourceIdentity,
-  scopeDependencyKey,
   withConsistencyDatabase,
 } from "@sps/shared-backend-api";
 import {
@@ -23,11 +20,11 @@ import {
   getPostgresClient,
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
+import { ConsistencyStore } from "@sps/providers-db";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { DATABASE_OPTIONS, KV_PROVIDER } from "@sps/shared-utils";
 import { Table as File } from "@sps/file-storage/models/file/backend/repository/database";
 import { Table as Profile } from "@sps/social/models/profile/backend/repository/database";
-import { Table as ProfileChat } from "@sps/social/relations/profiles-to-chats/backend/repository/database";
 import { route as membershipRoute } from "@sps/social/relations/profiles-to-chats/sdk/model";
 import { createService } from "../../../../bootstrap";
 import { Handler } from "../../../../controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/find";
@@ -43,7 +40,7 @@ afterAll(async () => {
   if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
 });
 
-it("isolates old messages, attachment metadata and bytes, previews and receipts across invitations", async () => {
+it("updates access to past messages, attachments, previews and receipts across invitations", async () => {
   expect(["localhost", "127.0.0.1", "::1"]).toContain(DATABASE_OPTIONS.host);
   const subject = createService(createAppAssembly());
   const { social } = subject.modules;
@@ -161,59 +158,51 @@ it("isolates old messages, attachment metadata and bytes, previews and receipts 
           page("/" + thread.id + "?populate=attachment-index");
         const preview = () =>
           activity.forThreads(reader.id, chat.id, [thread], guest.id);
-        const historyKeys = async (input: typeof scope) => {
+        // A request can reuse a previous result only while its read versions
+        // are current. Compare in the same transaction so the whole test rolls
+        // back, including changes to profile visibility and permissions.
+        const store = new ConsistencyStore();
+        const observeAccess = async (input: typeof scope) => {
           const context = {
             database: tx,
             complete: true,
             resources: new Set<string>(),
             dependencies: new Map<string, string>(),
-            isCovered: async () => true,
+            isCovered: (name: string) => store.covered(name),
           };
-          await consistencyContext.run(context, () =>
+          const access = await consistencyContext.run(context, () =>
             subject.repository.chatHistory(input),
           );
           expect(context.complete).toBe(true);
-          return [...context.dependencies.keys()];
+          const versions = JSON.stringify(
+            Object.fromEntries(context.dependencies),
+          );
+          async function stale() {
+            const [result] = await tx.execute(sql`
+              SELECT EXISTS (
+                SELECT 1 FROM jsonb_each_text(${versions}::jsonb) observed
+                LEFT JOIN sps_consistency.generation current_version USING (key)
+                WHERE observed.value <> coalesce(current_version.version::text, '0')
+              ) AS stale
+            `);
+            return result.stale;
+          }
+          await expect(stale()).resolves.toBe(false);
+          return { access, stale };
         };
-        const ordinary = await historyKeys(authorScope);
-        expect(ordinary).toContain(
-          scopeDependencyKey(
-            resourceIdentity(Profile),
-            Profile.id.name,
-            author.id,
-          ),
-        );
-        expect(ordinary).toContain(
-          scopeDependencyKey(
-            resourceIdentity(ProfileChat),
-            ProfileChat.chatId.name,
-            chat.id,
-          ),
-        );
-        expect(ordinary).toContain(
-          scopeDependencyKey(
-            resourceIdentity(SubjectProfile),
-            SubjectProfile.subjectId.name,
-            owner.id,
-          ),
-        );
-        expect(ordinary).not.toContain(
-          scopeDependencyKey(
-            resourceIdentity(Profile),
-            Profile.id.name,
-            guest.id,
-          ),
-        );
-        expect(ordinary.some((key) => key.includes("|*|"))).toBe(false);
-        const invited = await historyKeys(scope);
-        expect(invited).toContain(
-          scopeDependencyKey(
-            resourceIdentity(SubjectRole),
-            SubjectRole.subjectId.name,
-            reader.id,
-          ),
-        );
-        expect(invited).toContain(resourceIdentity(Permission) + "|*|0");
+        const ordinary = await observeAccess(authorScope);
+        const invited = await observeAccess(scope);
+        await tx
+          .update(Profile)
+          .set({ variant: "hidden" })
+          .where(eq(Profile.id, guest.id));
+        await expect(invited.stale()).resolves.toBe(true);
+        await expect(ordinary.stale()).resolves.toBe(false);
+        await expect(history.start(scope)).rejects.toThrow("unavailable");
+        await tx
+          .update(Profile)
+          .set({ variant: guest.variant })
+          .where(eq(Profile.id, guest.id));
         await expect(history.start(authorScope)).resolves.toBeUndefined();
         await expect(history.start(scope)).resolves.toEqual(first.createdAt);
         await expect(page()).resolves.toEqual([]);
@@ -252,18 +241,15 @@ it("isolates old messages, attachment metadata and bytes, previews and receipts 
         ).resolves.toEqual([]);
         expect((await invite("all")).id).toBe(first.id);
         await expect(files.canRead(reader.id, file.id)).resolves.toBe(false);
+        const limited = await observeAccess(scope);
         await remove();
-        const removed = await historyKeys(scope);
-        expect(removed).toContain(
-          scopeDependencyKey(
-            resourceIdentity(ProfileChat),
-            ProfileChat.chatId.name,
-            chat.id,
-          ),
-        );
+        await expect(limited.stale()).resolves.toBe(true);
+        const removed = await observeAccess(scope);
+        expect(removed.access).toBeNull();
         await expect(history.start(scope)).rejects.toThrow("unavailable");
         const second = await invite("all");
         expect(second.id).not.toBe(first.id);
+        await expect(removed.stale()).resolves.toBe(true);
         await expect(history.start(scope)).resolves.toBeUndefined();
         await expect(page()).resolves.toMatchObject([{ id: earlier.id }]);
         await expect(preview()).resolves.toMatchObject([
@@ -275,12 +261,33 @@ it("isolates old messages, attachment metadata and bytes, previews and receipts 
         await expect(files.canRead(reader.id, file.id)).resolves.toBe(true);
         const roleId = await subject.protectedContent.personalRoleId(reader.id);
         const path = membershipRoute + "/" + second.id;
+        // A permission on its own cannot unlock history for a former role holder.
+        const member = await observeAccess(scope);
+        const [grant] = await tx
+          .delete(SubjectRole)
+          .where(
+            and(
+              eq(SubjectRole.subjectId, reader.id),
+              eq(SubjectRole.roleId, roleId),
+            ),
+          )
+          .returning();
+        await expect(member.stale()).resolves.toBe(true);
+        await expect(attachments()).resolves.toEqual([]);
+        await tx.insert(SubjectRole).values(grant);
+        await expect(files.canRead(reader.id, file.id)).resolves.toBe(true);
+        const full = await observeAccess(scope);
         await subject.protectedContent.setRole(path, ["GET"], roleId, false);
+        await expect(full.stale()).resolves.toBe(true);
+        await expect(attachments()).resolves.toEqual([]);
         await expect(files.canRead(reader.id, file.id)).resolves.toBe(false);
         await expect(preview()).resolves.toMatchObject([
           { lastMessagePreview: null },
         ]);
+        const denied = await observeAccess(scope);
         await subject.protectedContent.setRole(path, ["GET"], roleId, true);
+        await expect(denied.stale()).resolves.toBe(true);
+        await expect(files.canRead(reader.id, file.id)).resolves.toBe(true);
         await remove();
         await expect(
           subject.protectedContent.hasGrant(reader.id, path, "GET"),
@@ -288,6 +295,12 @@ it("isolates old messages, attachment metadata and bytes, previews and receipts 
         await invite("future");
         await expect(files.canRead(reader.id, file.id)).resolves.toBe(false);
         await expect(page()).resolves.toEqual([]);
+        const own = await observeAccess(authorScope);
+        await tx
+          .delete(SubjectProfile)
+          .where(eq(SubjectProfile.subjectId, owner.id));
+        await expect(own.stale()).resolves.toBe(true);
+        await expect(history.start(authorScope)).rejects.toThrow("unavailable");
         throw rollback;
       }),
     ),

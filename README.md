@@ -727,6 +727,9 @@ test. Set `SPS_HEADED=1` to watch Chromium.
   and that the same cart survives a new code, verification and a fresh login.
   It also covers password recovery, item removal, order and receipt
   privacy, duplicate registration and chat sign-in.
+- `npm run test:browser:chat-history` follows a reader through an invitation
+  for new messages, a second invitation with full history and removal.
+  The reader tries the same private attachment link at each stage.
 - `npm run test:browser:publications` covers subscription pricing, access to
   private attachments and playback after cancellation of automatic renewal.
 - `npm run test:browser:consultant` compares the chat offer with the store
@@ -742,6 +745,14 @@ test. Set `SPS_HEADED=1` to watch Chromium.
 - `npm run test:browser:store-service:edges:live` reuses a [published offer](tools/testing/authentication/README.md#граничные-случаи-при-заказе)
   to test insufficient funds, a second payment from another tab, private file
   access and recovery after a GitHub outage. The model calls are billable.
+
+#### Broadcast component in Chromium
+
+`npm run test:browser:broadcast` renders a small [project consumer](tools/testing/broadcast-feed.tsx)
+with the Host revalidation listener and the Broadcast SDK. The first message
+stays visible during a slow refresh. The next message and one sent during
+disconnection appear once each. Playwright controls HTTP and WebSocket traffic.
+This command runs independently of the local Host and API servers.
 
 #### Wallet deposit in Chromium (local development only)
 

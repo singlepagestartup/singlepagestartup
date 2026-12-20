@@ -91,6 +91,10 @@ The second command requires an existing API on that exact port with
 `MIDDLEWARE_HTTP_CACHE=true`. The runner leaves external servers running.
 For #213, follow [Testing retries across API processes](../../README.md#testing-retries-across-api-processes)
 to set `SCENARIO_SECOND_API_URL` and enable the optional Knowledge examples.
+The [subscription case](singlepagestartup/issue-213/subscription.scenario.spec.ts)
+uses both instances for the first payment and a separate renewal at a new
+price. It reads purchase history as the buyer and verifies postings as the
+operator before and after replay.
 
 The default `SCENARIO_TIMEOUT_SECONDS` is 1800 per issue. A successful run
 requires a Jest report with at least one passing test and process exit

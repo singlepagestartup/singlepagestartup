@@ -48,6 +48,11 @@ mounting, match the public origin and the caller's permissions, and reject
 unexpected requests. Hold a save response to test a second edit or a change
 of account. Reopen the view to check the saved value after success or refusal.
 Keep existing readers mounted when testing whether an update reaches them.
+For a live feed, pause the response long enough to inspect the previous
+items. After the update, compare the complete list, including duplicates.
+If the Host has no visible screen for a public component, a small project
+consumer in Chromium can exercise it. Report this as component integration
+and name the controlled transports. It leaves the deployed journey unverified.
 
 For a generator, run a consumer of the generated project. Exercise a second
 generation with a project-owned change, then remove the generated feature
@@ -71,6 +76,10 @@ risk it prevents and why a public denial alone cannot expose it.
   registry. An omitted operation inherits. Unknown names, incompatible
   versions and failed steps must be visible. Never retry a failed override
   through the default UI.
+- Keep each step's inputs and result compatible with existing overrides.
+  If a new journey needs a preview as well as a downloaded file, give it
+  its own reader. A project that already supplies a download must be able
+  to inherit the new reader without changing its existing step.
 - Give readers only the context they need to observe the result. Shared tests
   own the expected values, comparison and compulsory checkpoints. Changing a
   URL, language, selector or checkout layout must preserve amounts, ownership,
@@ -89,6 +98,18 @@ file metadata as well as UI visibility. For money, compare the ledger and
 balance before and after refusal, retry or competing requests. Verify which
 version the buyer receives. For a remote dependency, check the visible refusal,
 local effects and recovery.
+
+When access changes, reuse the same resource URL through denial, grant and
+revocation. Check the original bytes while allowed and verify that a direct
+read after revocation reveals neither content nor private metadata. For
+expiry, say which action enforces it. Check just before the deadline and
+at the deadline, keeping the same buyer and resource.
+
+For competing payment confirmations, read the unpaid state first. Send
+both requests before awaiting either one. Wait for both to settle before
+cleanup. Read the buyer's order and the actual postings from both instances
+after confirmation and after replay. A first payment proves activation.
+To prove renewal, check the next paid order against the previous deadline.
 
 For example, a buyer reviews a PDF priced at 5 RUB with 10 RUB available.
 The employee replaces it before confirmation. The old confirmation must fail
