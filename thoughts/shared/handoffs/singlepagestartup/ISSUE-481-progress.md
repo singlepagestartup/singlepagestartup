@@ -3,7 +3,8 @@ issue_number: 481
 issue_title: "Согласовать основную область страницы и структуру frontend-компонентов SPS"
 start_date: 2026-12-20T19:18:44Z
 plan_file: thoughts/shared/plans/singlepagestartup/ISSUE-481.md
-status: in_progress
+status: complete
+completed_date: 2026-12-20
 ---
 
 # Implementation Progress: ISSUE-481
@@ -218,15 +219,19 @@ status: in_progress
 
 ### Pull Request
 
-- [ ] PR created: —
-- [ ] PR number: —
+- [x] PR created: [#555](https://github.com/singlepagestartup/singlepagestartup/pull/555)
+- [x] PR number: 555
+- Implementation commit: `fd077e42f316092e8a06a47c6ab6067b3497835d`
+- Base: `7948db7c97c01f6ec48398fe39a2fd0e7ec93ebe`
+- [x] PR marked ready for review, mergeable.
+- [x] Project status `Code Review` verified by the standard submission helper.
 
 ### Final Status
 
 - [x] All phases completed
 - [ ] All automated verification passed — inherited failures in three combined commands and the additional DB-scenario rerun blocked by the shared development schema, detailed above.
-- [ ] Issue submitted for Code Review
+- [x] Issue submitted for Code Review: [comment](https://github.com/singlepagestartup/singlepagestartup/issues/481#issuecomment-7896255301)
 
 ---
 
-**Last updated**: 2026-12-20T22:57:37Z
+**Last updated**: 2026-12-20T22:59:40Z

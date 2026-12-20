@@ -3,9 +3,9 @@ issue_number: 481
 issue_title: "Согласовать основную область страницы между Layout и виджетами"
 repository: singlepagestartup
 created_at: 2026-12-12T00:27:44Z
-last_updated: 2026-12-20T22:57:37Z
+last_updated: 2026-12-20T22:59:40Z
 status: active
-current_phase: implement
+current_phase: complete
 ---
 
 # Process Log: ISSUE-481 - Согласовать основную область страницы между Layout и виджетами
@@ -19,9 +19,9 @@ current_phase: implement
 - Create: completed
 - Research: completed
 - Plan: completed
-- Implement: in_progress
-- Current phase: implement
-- Next step: complete implementation and submit PR
+- Implement: completed
+- Current phase: complete
+- Next step: code review / merge
 
 ## Phase Notes
 
@@ -74,12 +74,14 @@ Research complete: `thoughts/shared/research/singlepagestartup/ISSUE-481.md`
 
 - Summary: Все семь этапов реализованы. Layout создаёт центральный `main`; Widget сохраняет собственную семантику. Разделены интерактивные представления и readers, приведены реестры, генератор и SDK aliases. Удалён неиспользуемый блок `content-project-context` вместе с 22 принадлежащими ему записями. Две действующие карточки получили существующие ключи, scoped dump/seed и readback выполнены.
 - Outputs: `thoughts/shared/handoffs/singlepagestartup/ISSUE-481-progress.md`, `thoughts/shared/research/singlepagestartup/ISSUE-481-read-closure.tsv`, обновлённый план, исходный код и тесты.
-- Notes: Штатный статус `In Dev`. Chromium 5/5 authentication/landmarks, 1/1 wallet deposit и 1/1 admin order table, Storybook build и 14 stories успешно. Lighthouse на главной RU/EN 100/100; сравнение с исходным тегом Layout — 98/100, отсутствует main audit. Текущее содержимое Layout восстановлено. Все 17 из 18 интеграционных сбоев восстановлены в последовательных прогонах; последний сбой checkout подтверждён в исходном коде. Пять прежних backend dependency findings и 11 дублированных правил Studio подтверждены baseline. Финальные Host/API typechecks и production Host build успешно завершены; останется публикация PR и штатный переход в Code Review.
+- Notes: Во время реализации подтверждён статус `In Dev`. Chromium 5/5 authentication/landmarks, 1/1 wallet deposit и 1/1 admin order table, Storybook build и 14 stories успешно. Lighthouse на главной RU/EN 100/100; сравнение с исходным тегом Layout — 98/100, отсутствует main audit. Текущее содержимое Layout восстановлено. Все 17 из 18 интеграционных сбоев восстановлены в последовательных прогонах; последний сбой checkout подтверждён в исходном коде. Пять прежних backend dependency findings и 11 дублированных правил Studio подтверждены baseline. Финальные Host/API typechecks и production Host build успешно завершены; публикация выполнена после повторной проверки объединённой ревизии.
 
 - Интеграция актуального main: После сборки исходной ревизии в `origin/main` вошёл #196 (`7948db7c97`, PR #553). Коммиты #481 перенесены на новую базу без пяти несвязанных документов из локального main. Разрешены 85 пересечений, объединены метаданные редактируемых записей, административные readers и разделённые ClientComponent. Проверены все конфликтные изменения и автоматически объединённые пересечения. Общие аудиты: frontend — 12 617 источников, 2 590 вариантов, 0 нарушений и кандидатов на трассировку; record attributes — 7 254 файла, 1 239 размеченных элементов, 1 734 admin bindings, 0 нарушений; SDK — 25 686 источников, 0 нарушений. Проверка размещения, 35 engineering tool tests, typecheck Host/API/Studio, 44 Host tests, 26 shared editor tests, 89 RBAC tests, 8 generator tests и 102 Studio/Framework tests прошли.
 - Ограничение повторной проверки: Повтор DB-backed сценария #196 с собственным API остановлен проверкой Consistency на `public.sps_f_s_file`. Read-only диагностика подключённой БД `sps-lite-7` показала дополнительное зарегистрированное поле `title` у модели File из параллельной работы, отсутствующее в схеме текущего `origin/main`. API на порту 4000 работает, но стандартный scenario helper отказался от его использования, поскольку `/api/http-cache/clear` возвращает 404. Регистрация, общая БД и чужие процессы оставлены без изменений. Это ограничивает повтор DB-backed проверок после rebase. Успешные браузерные результаты исходной реализации зафиксированы отдельно.
 
 - Итоговая проверка объединённого кода: После переноса на актуальный `origin/main` повторные Host production build (3m39s, Webpack 86s, TypeScript 2.1min, 8/8 static pages), Storybook production build (17s) и ESLint на 231 пересекающемся исходнике завершились успешно. Отдельная браузерная проверка собранного Host на 3100 с доступным dev API на 4000 прошла (24 assertions): RU mobile и EN desktop имеют ровно один `main`, `data-sps-page`, фактический ID Layout совпадает с записью owning SDK, отсутствуют вложенные main, 404 имеет собственный landmark. Новых тестовых Subject по наблюдаемым ответам сессии не создано. Все семь браузерных сценариев #481 ранее прошли с парой Host/API исходной реализации. Повтор DB-backed сценария #196 с собственным API остаётся заблокирован расхождением локальной регистрации File.
+
+- Итоговая публикация: [PR #555](https://github.com/singlepagestartup/singlepagestartup/pull/555), код `fd077e42f316092e8a06a47c6ab6067b3497835d` на базе `7948db7c97`, PR открыт и готов к ревью. [Комментарий о передаче](https://github.com/singlepagestartup/singlepagestartup/issues/481#issuecomment-7896255301) опубликован штатным helper; статус `Code Review` прочитан после обновления. Известные ограничения проверок приведены в `thoughts/shared/prs/555_description.md`.
 
 ## Incident Log
 
