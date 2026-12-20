@@ -1,7 +1,6 @@
 import { IComponentPropsExtended, IModel, variant } from "./interface";
 import { Component as AdminTableRow } from "../table-row";
 import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin/table/Component";
-import { Component as AdminForm } from "../form";
 
 export function Component(props: IComponentPropsExtended) {
   return (
@@ -10,23 +9,13 @@ export function Component(props: IComponentPropsExtended) {
       module="social"
       name="profiles-to-skills"
       variant={props.variant}
-      adminForm={(adminFormProps) => {
-        return (
-          <AdminForm
-            language={props.language}
-            isServer={adminFormProps.isServer}
-            variant="admin-form"
-            data={adminFormProps.data}
-          />
-        );
-      }}
     >
       <div className="flex flex-col gap-6 pt-8 p-4">
-        {props.data.map((entity, index) => {
+        {props.data.map((entity) => {
           return (
             <AdminTableRow
               language={props.language}
-              key={index}
+              key={entity.id}
               module="social"
               name="profiles-to-skills"
               isServer={props.isServer}

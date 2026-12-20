@@ -43,28 +43,24 @@ Both admin forms accept custom values.
 - `admin-table`: admin table listing products.
 - `admin-table-row`: admin row showing product fields.
 
-## SEO metadata and publication
+## Record metadata and publication
 
-`metadata` is a JSONB object, default `{}`. Its optional `seo` section contains
-localized `title`, `description` and `keywords`; other named JSON sections are
-preserved. Example:
+`metadata` is a general JSONB object, default `{}`, with a limit of 64 KiB
+and ten levels of nesting. Both admin forms provide a JSON editor. Arbitrary
+JSON sections are public model data and must contain only public information.
+Prices, permissions, relations and publication state retain their own fields.
 
-```json
-{ "seo": { "title": { "ru": "Заголовок" }, "keywords": { "ru": ["тема", "категория"] } }, "campaign": { "name": "spring" } }
-```
+[Host Page](../../../host/models/page/README.md#seo-operations) owns SEO settings.
+The linked Metadata template can use `[ecommerce.products.title]` and `[ecommerce.products.shortDescription]` to
+read the Product's localized content fields. Existing arbitrary JSON sections
+are preserved. SEO masks for `metadata.seo` and `metadata.seoDisplay` are
+reserved for Host Page.
 
-Known SEO fields are validated; the full object is limited to 64 KiB and ten
-levels of nesting. Arbitrary JSON sections are public model data: do not store
-secrets here. Prices, permissions, relations and publication state retain their
-own fields. Host masks may read only the allowlisted SEO paths. A missing locale
-does not fall back to another language.
-
-Both admin forms provide localized fields and an advanced JSON editor. Updates
-send the entire preserved object plus `_expectedMetadata` containing the previous
+Updates send the entire preserved object plus `_expectedMetadata` containing the previous
 object. The API performs an atomic compare-and-update and returns 409 if another
 editor changed it. Reload before retrying. API/SDK/MCP callers should read the
-current object, merge their intended section and supply `_expectedMetadata`;
-updates without this guard retain the ordinary full-field replacement behavior.
+current object, merge their intended section and supply `_expectedMetadata`.
+Updates without this guard retain the ordinary full-field replacement behavior.
 
 The `hidden` variant makes a primary public route return 404 and removes the
 record from public lists/counts and sitemap. Admin access remains subject to

@@ -243,7 +243,7 @@ it("keeps archived avatars and other attachments out of the public avatar projec
   expect(dependencies.file.findById).not.toHaveBeenCalled();
 });
 
-it("publishes only the validated SEO section from Profile JSON", async () => {
+it("omits Profile metadata from the public author summary", async () => {
   const { service, dependencies } = fixture();
   const profiles = await dependencies.profile.find();
   (profiles[0] as any).metadata = {
@@ -251,6 +251,6 @@ it("publishes only the validated SEO section from Profile JSON", async () => {
     campaign: { internalNote: "not-public" },
   };
   const author = (await service.authorFind())[0];
-  expect(author.metadata).toEqual({ seo: { keywords: { en: ["author"] } } });
+  expect(author).not.toHaveProperty("metadata");
   expect(JSON.stringify(author)).not.toContain("not-public");
 });

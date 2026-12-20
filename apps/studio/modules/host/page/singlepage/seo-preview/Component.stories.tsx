@@ -9,7 +9,7 @@ const meta = {
     templates: {
       title: "[blog.articles.title] — SinglePageStartup",
       description: "[blog.articles.description]",
-      keywords: "[blog.articles.metadata.seo.keywords]",
+      keywords: "[host.pages.metadata.seo.keywords]",
     },
     values: {
       "blog.articles.title": {
@@ -20,7 +20,7 @@ const meta = {
         ru: "Как разделить загрузку данных и интерактивный интерфейс в приложении на Next.js и React.",
         en: "How to separate data fetching from interactive UI in a Next.js and React application.",
       },
-      "blog.articles.metadata.seo.keywords": {
+      "host.pages.metadata.seo.keywords": {
         ru: ["Next.js", "React", "серверные компоненты", "веб-разработка"],
         en: ["Next.js", "React", "Server Components", "web development"],
       },

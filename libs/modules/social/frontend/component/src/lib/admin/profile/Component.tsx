@@ -56,6 +56,7 @@ export function Component({ language }: { language: string }) {
                   language={props.language}
                   isServer={isServer}
                   variant="admin-table"
+                  defaultProfileId={data.id}
                   apiProps={{
                     params: {
                       filters: {

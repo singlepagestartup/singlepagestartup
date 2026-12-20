@@ -175,6 +175,7 @@ export function Component(props: IComponentPropsExtended) {
           placeholder="Select variant"
           options={variants.map((variant) => [variant, variant])}
         />
+        <MetadataField form={form} />
         {props.productsToAttributes
           ? props.productsToAttributes({
               language: props.language,
@@ -231,7 +232,6 @@ export function Component(props: IComponentPropsExtended) {
               isServer: props.isServer,
             })
           : null}
-        <MetadataField form={form} />
       </div>
     </ParentAdminForm>
   );

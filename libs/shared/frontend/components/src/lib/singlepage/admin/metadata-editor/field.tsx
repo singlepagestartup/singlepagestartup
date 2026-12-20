@@ -1,6 +1,5 @@
 "use client";
 import { useRef } from "react";
-import type { IEntityMetadata } from "@sps/shared-utils/metadata";
 import {
   useController,
   type FieldValues,
@@ -11,17 +10,20 @@ import { Component } from "./Component";
 import { internationalization } from "@sps/shared-configuration";
 export function MetadataField<T extends FieldValues>({
   form,
+  showSeo,
 }: {
   form: UseFormReturn<T>;
+  showSeo?: boolean;
 }) {
   const name = "metadata" as FieldPath<T>;
   const { field } = useController({ control: form.control, name });
-  const lastValid = useRef<IEntityMetadata>({});
+  const lastValid = useRef<Record<string, unknown>>({});
   if (field.value && typeof field.value === "object")
     lastValid.current = field.value;
   return (
     <Component
       value={lastValid.current}
+      showSeo={showSeo}
       language={internationalization.defaultLanguage.code}
       onChange={field.onChange}
       onValidityChange={(valid) => {

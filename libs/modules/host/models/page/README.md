@@ -170,6 +170,10 @@ explicitly read the current language's Page SEO fields. A valid mask such as
 `[blog.articles.title]` keeps precedence over the Page fields. Pagination
 adds a page number. Hidden and draft Pages return 404.
 
+SEO metadata is available on Host Page. Dynamic Metadata templates read
+ordinary localized fields of Blog Article, Ecommerce Product and Social
+Profile. The mask resolver rejects SEO metadata paths from other models.
+
 An accessible noindex Page or a noindex route record emits noindex, omits
 language alternates and has no WebPage structured data. Source failures
 propagate. Invalid or missing mask values use fallback text and produce

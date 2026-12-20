@@ -224,9 +224,6 @@ export class Service {
     return {
       ...presentation,
       description: profile.description,
-      ...(profile.metadata?.seo
-        ? { metadata: { seo: profile.metadata.seo } }
-        : {}),
       articleCount: new Set(
         selected.articleLinks
           .filter((link) => link.profileId === profile.id)

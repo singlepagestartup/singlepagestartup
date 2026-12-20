@@ -734,6 +734,16 @@ cover guest cart continuity, order privacy, duplicate email registration and
 password recovery. They share ports 3100 and 4100 with the wallet test.
 Run the two commands separately. Set `SPS_HEADED=1` to watch Chromium.
 
+#### Admin metadata and Profile Skills in Chromium
+
+Run `npm run test:browser:admin-metadata` with the connected development
+database, Redis and SPS demo data. The scenarios open legacy Admin and Admin
+V2, save and reread Article JSON, preview localized Page SEO, and create
+Profile–Skill relations with the current Profile selected. The test removes
+its own records and temporary administrator during teardown. It uses ports
+3100 and 4100. To reuse a running local installation, set both
+`SPS_BROWSER_REUSE_HOST` and `SPS_BROWSER_REUSE_API` to its loopback origins.
+
 #### Wallet deposit in Chromium (local development only)
 
 Run `bash tools/testing/wallet-deposit.sh` from the repository root with the

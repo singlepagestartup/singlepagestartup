@@ -122,6 +122,7 @@ export function Component(props: IComponentPropsExtended) {
           options={variants.map((variant) => [variant, variant])}
         />
 
+        <MetadataField form={form} showSeo />
         {props.pagesToFileStorageModuleFiles
           ? props.pagesToFileStorageModuleFiles({
               language: props.language,
@@ -156,7 +157,6 @@ export function Component(props: IComponentPropsExtended) {
               isServer: props.isServer,
             })
           : null}
-        <MetadataField form={form} />
       </div>
     </ParentAdminForm>
   );
