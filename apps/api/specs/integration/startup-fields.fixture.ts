@@ -15,7 +15,7 @@ import {
   type FindServiceProps,
 } from "@sps/shared-backend-api";
 import type { Hono } from "hono";
-import type { ZodType } from "zod";
+import { z, type ZodType } from "zod";
 import { ConsistencyStore } from "@sps/providers-db/consistency";
 import { readCaptureResource } from "../../../../libs/shared/backend/database/config/src/lib/migrate/capture";
 import {
@@ -247,6 +247,12 @@ async function request(
   return app.hono.request(path, { method, body: form });
 }
 
+async function responseData(response: Response): Promise<Row> {
+  return z
+    .object({ data: z.record(z.string(), z.unknown()) })
+    .parse(await response.json()).data;
+}
+
 async function track(
   service: EntityService,
   descriptor: ICaptureResource,
@@ -367,7 +373,7 @@ async function verify({ entities, legacy, auth, claim }: IVerification) {
       projectReference: reference,
     });
     assert.equal(response.status, 200, await response.clone().text());
-    assert.equal((await response.json()).data.projectReference, reference);
+    assert.equal((await responseData(response)).projectReference, reference);
   }
   const left = await modelApi.service.findById({ id: legacy.modelId });
   const linked = await relationApi.service.findById({ id: legacy.relationId });
@@ -406,14 +412,13 @@ async function verify({ entities, legacy, auth, claim }: IVerification) {
     201,
     await createdResponse.clone().text(),
   );
-  const createdModel = (await createdResponse.json()).data;
+  const createdModelId = idOf(await responseData(createdResponse));
   assert.equal(
-    (await modelApi.service.findById({ id: createdModel.id }))
-      ?.projectReference,
+    (await modelApi.service.findById({ id: createdModelId }))?.projectReference,
     modelReference,
   );
   const relationData = {
-    [keys.left]: createdModel.id,
+    [keys.left]: createdModelId,
     [keys.right]: legacy.endpointId,
     projectReference: relationReference,
   };
@@ -424,9 +429,9 @@ async function verify({ entities, legacy, auth, claim }: IVerification) {
     relationData,
   );
   assert.equal(linkedResponse.status, 201, await linkedResponse.clone().text());
-  const createdRelation = (await linkedResponse.json()).data;
+  const createdRelationId = idOf(await responseData(linkedResponse));
   assert.equal(
-    (await relationApi.service.findById({ id: createdRelation.id }))
+    (await relationApi.service.findById({ id: createdRelationId }))
       ?.projectReference,
     relationReference,
   );

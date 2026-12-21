@@ -45,9 +45,8 @@ async function telegramApiRequest<T>(props: {
       body: JSON.stringify(props.body),
     },
   );
-  const payload: ITelegramApiResponse<T> | undefined = await response
-    .json()
-    .catch(() => undefined);
+  const payload = (await response.json().catch(() => undefined)) as
+    ITelegramApiResponse<T> | undefined;
   const hint = payload?.description || response.statusText || response.status;
   if (
     [401, 403, 429].includes(response.status) ||
