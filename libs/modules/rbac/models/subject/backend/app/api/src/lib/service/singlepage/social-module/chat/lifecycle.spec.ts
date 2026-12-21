@@ -52,6 +52,7 @@ it("creates one default thread without document metadata for a new AI Chat", asy
   mockSocialModuleThreadCreate.mockResolvedValueOnce(thread);
   const lifecycle = new ChatLifecycleService({
     repository: { withChatSettingsLock },
+    protectedContent: { grants: jest.fn().mockResolvedValue({ links: [] }) },
     modules: {
       social: {
         chat: {
@@ -61,8 +62,15 @@ it("creates one default thread without document metadata for a new AI Chat", asy
         },
         thread: { create: mockSocialModuleThreadCreate },
         chatsToThreads: {
-          find: jest.fn().mockResolvedValue([]),
-          create: mockSocialModuleChatsToThreadsCreate,
+          find: jest
+            .fn()
+            .mockResolvedValueOnce([])
+            .mockResolvedValue([
+              { id: "placement", chatId: "chat-1", threadId: thread.id },
+            ]),
+          create: mockSocialModuleChatsToThreadsCreate.mockResolvedValueOnce({
+            id: "placement",
+          }),
         },
       },
     },
@@ -95,9 +103,17 @@ it("reuses the primary thread after another request records it first", async () 
   const find = jest
     .fn()
     .mockResolvedValueOnce([])
-    .mockResolvedValue([{ threadId: "primary", variant: "default" }]);
+    .mockResolvedValue([
+      {
+        id: "placement",
+        chatId: "chat",
+        threadId: "primary",
+        variant: "default",
+      },
+    ]);
   let tail = Promise.resolve();
   const lifecycle = new ChatLifecycleService({
+    protectedContent: { grants: jest.fn().mockResolvedValue({ links: [] }) },
     repository: {
       withChatSettingsLock: (
         _id: string,
@@ -115,7 +131,10 @@ it("reuses the primary thread after another request records it first", async () 
       social: {
         chat: { findById: jest.fn().mockResolvedValue({ id: "chat" }) },
         thread: { create, find: jest.fn().mockResolvedValue([thread]) },
-        chatsToThreads: { find, create: jest.fn() },
+        chatsToThreads: {
+          find,
+          create: jest.fn().mockResolvedValue({ id: "placement" }),
+        },
       },
     },
   } as never);

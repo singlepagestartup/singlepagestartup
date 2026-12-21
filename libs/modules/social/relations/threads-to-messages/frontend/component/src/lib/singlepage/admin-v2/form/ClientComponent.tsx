@@ -55,7 +55,7 @@ export function Component(props: IComponentPropsExtended) {
       id={props.data?.id}
       onSubmit={onSubmit}
       variant={props.variant}
-      name="profiles-to-attributes"
+      name="threads-to-messages"
       type="relation"
       status={status}
     >

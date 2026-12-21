@@ -1,0 +1,9 @@
+{
+  "id": "9e184b26-5a47-45ff-b9d9-b6d9d07d0e38",
+  "createdAt": "2026-12-21T08:42:40.320Z",
+  "updatedAt": "2026-12-21T08:42:40.320Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/directories/categories/[ecommerce.categories.id]"
+}

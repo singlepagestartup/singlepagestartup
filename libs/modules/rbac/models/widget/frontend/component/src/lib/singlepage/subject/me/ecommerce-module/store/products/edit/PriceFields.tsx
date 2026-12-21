@@ -1,3 +1,4 @@
+import { variant as widgetVariant } from "./interface";
 import type {
   IStoreProductOffer,
   IStoreProductPrice,
@@ -310,6 +311,10 @@ const PriceRow = memo(function PriceRow({
       : "Remove price";
   return (
     <div
+      data-module="ecommerce"
+      data-model="attribute"
+      data-id={price.attributeId}
+      data-variant={widgetVariant}
       className={`${rowClass} ${removed ? "text-muted-foreground line-through" : ""}`}
     >
       <PriceInput

@@ -14,7 +14,7 @@ import { Component as ParentAdminForm } from "@sps/shared-frontend-components/si
 import { Component as AgregatedInput } from "@sps/shared-frontend-components/singlepage/admin/agregated-input/Component";
 import { internationalization } from "@sps/shared-configuration";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
-import { WidgetSelectInput } from "@sps/rbac/models/widget/frontend/component/src/lib/select-inputs";
+import { Component as WidgetSelectInput } from "@sps/rbac/models/widget/frontend/component";
 import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
@@ -58,6 +58,7 @@ export function Component(props: IComponentPropsExtended) {
       onSubmit={onSubmit}
       variant={props.variant}
       name="widgets-to-website-builder-module-widgets"
+      type="relation"
       status={status}
     >
       <div className="flex flex-col gap-6">

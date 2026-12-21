@@ -1,7 +1,7 @@
-import { variants as spsLiteVariants } from "./singlepage/variants";
-import { variants as startupVariants } from "./startup/variants";
+import { variants as singlepage } from "./singlepage/variants";
+import { variants as startup } from "./startup/variants";
 
 export const variants = {
-  ...spsLiteVariants,
-  ...startupVariants,
+  ...singlepage,
+  ...startup,
 };

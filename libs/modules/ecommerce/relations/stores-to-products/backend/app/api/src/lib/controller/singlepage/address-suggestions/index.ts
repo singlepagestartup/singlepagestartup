@@ -1,3 +1,5 @@
+import { withRecordReadScope } from "@sps/shared-backend-api";
+import { route } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -25,9 +27,16 @@ export class Handler {
       });
     }
     try {
-      const data = await this.service.addressSuggestions(
-        { ...input.data, offerId: id.data },
-        c.req.raw.signal,
+      const data = await withRecordReadScope(
+        route,
+        c,
+        () =>
+          this.service.addressSuggestions(
+            { ...input.data, offerId: id.data },
+            c.req.raw.signal,
+          ),
+        true,
+        this.service.repository.appAssembly,
       );
       return c.json({ data });
     } catch (error) {

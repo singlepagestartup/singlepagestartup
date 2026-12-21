@@ -14,6 +14,7 @@ import {
   consistencyContext,
   createAppAssembly,
   withConsistencyDatabase,
+  registerRecordRoute,
 } from "@sps/shared-backend-api";
 import {
   getDrizzle,
@@ -27,11 +28,14 @@ import { Table as File } from "@sps/file-storage/models/file/backend/repository/
 import { Table as Profile } from "@sps/social/models/profile/backend/repository/database";
 import { route as membershipRoute } from "@sps/social/relations/profiles-to-chats/sdk/model";
 import { createService } from "../../../../bootstrap";
-import { Handler } from "../../../../controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/find";
-import { Service as Activity } from "./activity";
-import { Service as Attachments } from "./attachments";
-import { Service as History } from "./history";
-import { Service as Membership } from "./membership";
+import { Handler } from "../../../../controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/find";
+import { Service as Activity } from "../../../startup/social-module/chat/activity";
+import { Service as Attachments } from "../../../startup/social-module/chat/attachments";
+import { Service as History } from "../../../startup/social-module/chat/history";
+import { Service as Membership } from "../../../startup/social-module/chat/membership";
+import { Service as Grants } from "../../../startup/social-module/chat/grants";
+import { route as chatRoute } from "@sps/social/models/chat/sdk/model";
+import { route as messageRoute } from "@sps/social/models/message/sdk/model";
 
 afterAll(async () => {
   await getPostgresClient().end();
@@ -43,6 +47,8 @@ afterAll(async () => {
 it("updates access to past messages, attachments, previews and receipts across invitations", async () => {
   expect(["localhost", "127.0.0.1", "::1"]).toContain(DATABASE_OPTIONS.host);
   const subject = createService(createAppAssembly());
+  registerRecordRoute(chatRoute);
+  registerRecordRoute(messageRoute);
   const { social } = subject.modules;
   const membership = new Membership(subject);
   const files = new Attachments(subject);
@@ -79,9 +85,10 @@ it("updates access to past messages, attachments, previews and receipts across i
         const thread = await social.thread.create({
           data: { slug: randomUUID() },
         });
-        await social.chatsToThreads.create({
+        const placement = await social.chatsToThreads.create({
           data: { chatId: chat.id, threadId: thread.id },
         });
+        await new Grants(subject).newThread(chat.id, thread.id, placement.id);
         await social.profilesToChats.create({
           data: { chatId: chat.id, profileId: author.id },
         });
@@ -117,6 +124,24 @@ it("updates access to past messages, attachments, previews and receipts across i
         const old = { ...scope, messageId: earlier.id };
         const first = await invite("future");
         expect(first.variant).toBe("invited");
+        await expect(
+          subject.isAuthorizedService.canReadRecord(
+            reader.id,
+            `${chatRoute}/${chat.id}`,
+          ),
+        ).resolves.toBe(true);
+        await expect(
+          subject.isAuthorizedService.canReadRecord(
+            undefined,
+            `${chatRoute}/${chat.id}`,
+          ),
+        ).resolves.toBe(false);
+        await expect(
+          subject.isAuthorizedService.canReadRecord(
+            reader.id,
+            `${messageRoute}/${earlier.id}`,
+          ),
+        ).resolves.toBe(false);
         const [file] = await tx
           .insert(File)
           .values({
@@ -147,10 +172,10 @@ it("updates access to past messages, attachments, previews and receipts across i
             return list.execute(c, undefined);
           },
         );
+        const requestPage = (suffix = "/" + thread.id) =>
+          api.request("/" + reader.id + "/" + guest.id + "/" + chat.id + suffix);
         const page = async (suffix = "/" + thread.id) => {
-          const response = await api.request(
-            "/" + reader.id + "/" + guest.id + "/" + chat.id + suffix,
-          );
+          const response = await requestPage(suffix);
           expect(response.status).toBe(200);
           return ((await response.json()) as { data: { id: string }[] }).data;
         };
@@ -222,6 +247,12 @@ it("updates access to past messages, attachments, previews and receipts across i
           }),
         ).resolves.toBe(false);
         const next = await send("New message", new Date("2025-01-01"));
+        await expect(
+          subject.isAuthorizedService.canReadRecord(
+            reader.id,
+            `${messageRoute}/${next.id}`,
+          ),
+        ).resolves.toBe(true);
         await expect(preview()).resolves.toMatchObject([
           { lastMessagePreview: "New message", unreadCount: 1 },
         ]);
@@ -244,6 +275,8 @@ it("updates access to past messages, attachments, previews and receipts across i
         const limited = await observeAccess(scope);
         await remove();
         await expect(limited.stale()).resolves.toBe(true);
+        await expect(subject.isAuthorizedService.canReadRecord(reader.id, `${chatRoute}/${chat.id}`)).resolves.toBe(false);
+        await expect(subject.isAuthorizedService.canReadRecord(reader.id, `${messageRoute}/${next.id}`)).resolves.toBe(false);
         const removed = await observeAccess(scope);
         expect(removed.access).toBeNull();
         await expect(history.start(scope)).rejects.toThrow("unavailable");
@@ -259,7 +292,7 @@ it("updates access to past messages, attachments, previews and receipts across i
           { id: earlier.id, privateAttachments: [{ id: file.id }] },
         ]);
         await expect(files.canRead(reader.id, file.id)).resolves.toBe(true);
-        const roleId = await subject.protectedContent.personalRoleId(reader.id);
+        const roleId = await subject.protectedContent.existingPersonalRoleId(reader.id);
         const path = membershipRoute + "/" + second.id;
         // A permission on its own cannot unlock history for a former role holder.
         const member = await observeAccess(scope);
@@ -273,7 +306,11 @@ it("updates access to past messages, attachments, previews and receipts across i
           )
           .returning();
         await expect(member.stale()).resolves.toBe(true);
-        await expect(attachments()).resolves.toEqual([]);
+        const deniedDirectory = await requestPage(
+          "/" + thread.id + "?populate=attachment-index",
+        );
+        expect(deniedDirectory.status).toBe(404);
+        await expect(files.canRead(reader.id, file.id)).rejects.toThrow("unavailable");
         await tx.insert(SubjectRole).values(grant);
         await expect(files.canRead(reader.id, file.id)).resolves.toBe(true);
         const full = await observeAccess(scope);
@@ -288,6 +325,8 @@ it("updates access to past messages, attachments, previews and receipts across i
         await subject.protectedContent.setRole(path, ["GET"], roleId, true);
         await expect(denied.stale()).resolves.toBe(true);
         await expect(files.canRead(reader.id, file.id)).resolves.toBe(true);
+        await membership.revokeHistory(owner.id, chat.id, second.id);
+        await expect(subject.isAuthorizedService.canReadRecord(reader.id, `${messageRoute}/${earlier.id}`)).resolves.toBe(false);
         await remove();
         await expect(
           subject.protectedContent.hasGrant(reader.id, path, "GET"),

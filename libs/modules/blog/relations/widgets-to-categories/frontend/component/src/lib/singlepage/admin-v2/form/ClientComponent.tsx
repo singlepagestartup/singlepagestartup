@@ -58,6 +58,7 @@ export function Component(props: IComponentPropsExtended) {
       onSubmit={onSubmit}
       variant={props.variant}
       name="widgets-to-categories"
+      type="relation"
       status={status}
     >
       <div className="flex flex-col gap-6">
@@ -91,7 +92,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Widget
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="widgetId"
           form={form}
@@ -99,7 +100,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Category
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="categoryId"
           form={form}

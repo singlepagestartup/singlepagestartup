@@ -69,7 +69,7 @@ export class Service {
       throw new Error("Configuration error. RBAC_SECRET_KEY is not defined");
     }
 
-    const orderToProducts = await this.ordersToProducts.find({
+    const orderToProducts = await this.ordersToProducts.findSelection({
       params: {
         filters: {
           and: [

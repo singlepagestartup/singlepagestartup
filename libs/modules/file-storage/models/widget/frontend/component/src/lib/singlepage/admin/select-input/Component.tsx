@@ -6,7 +6,7 @@ export function Component(props: IComponentPropsExtended) {
   return (
     <ParentComponent<IModel, typeof variant>
       {...props}
-      module="host"
+      module="file-storage"
       name="widget"
       label="widget"
       formFieldName={props.formFieldName}

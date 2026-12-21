@@ -11,7 +11,7 @@ export function Component(
     <div
       data-module="ecommerce"
       data-relation="stores-to-products-to-stores-to-products"
-      data-id={props.data?.id || ""}
+      data-id={props.data?.id}
       data-variant={props.variant}
       className={cn("w-full flex", props.data.className, props.className)}
     >

@@ -1,0 +1,56 @@
+paths:
+  /rbac/subjects-to-billing-module-transactions/participants:
+    get:
+      operationId: rbacListSubjectTransactionParticipants
+      tags: [rbac-subjects-to-billing-module-transactions]
+      summary: Read the participants of subject transactions
+      description: Requires read permission for this route and each returned association, or the operator key.
+      security:
+        - bearerAuth: []
+        - rbacServiceKey: []
+      parameters:
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/offset.yaml"
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/limit.yaml"
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/order-by.yaml"
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/filters.yaml"
+      responses:
+        "200":
+          description: The public association records and their derived participants.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        [
+                          id,
+                          variant,
+                          transactionId,
+                          createdAt,
+                          updatedAt,
+                          subjectId,
+                          storeId,
+                          senderId,
+                          recipientId,
+                          advanceRecipientId,
+                        ]
+                      properties:
+                        id: { type: string, format: uuid }
+                        variant: { type: string }
+                        transactionId: { type: string, format: uuid }
+                        createdAt: { type: string, format: date-time }
+                        updatedAt: { type: string, format: date-time }
+                        subjectId: { type: string, format: uuid }
+                        storeId: { type: string, format: uuid, nullable: true }
+                        senderId: { type: string, format: uuid, nullable: true }
+                        recipientId:
+                          { type: string, format: uuid, nullable: true }
+                        advanceRecipientId:
+                          { type: string, format: uuid, nullable: true }
+        "403":
+          description: The caller has no permission to read the participants route.

@@ -6,6 +6,80 @@ its client/server composition. It governs model and relation variants under
 and naming rules also apply to presentation variants in `apps/studio/modules`;
 Studio remains independent of production SDKs and database loading.
 
+## Framework and project ownership
+
+Singlepage owns the framework implementation. Startup belongs to the project.
+The framework ships empty variant registries, type declarations and inherited
+exports where the public contract needs them. Keep default components,
+readers, SDK methods, labels, Markdown policies, tests and examples out of
+Startup. Apply the same rule to Studio and generator output. Only backend
+controllers, handlers and services need empty subclasses or dependency
+injection bindings in Startup.
+
+Each model and relation exposes one component through `frontend/component/index.ts`.
+Keep the package root limited to `index.ts` and `src/`. Import the component
+from `@sps/<module>/<models|relations>/<entity>/frontend/component` and
+select the view with `variant`. Keep the choice of reader inside the variant.
+Do not add a per-variant entrypoint, import another entity's internal reader
+or build a second registry for a caller. The public component uses
+`src/lib/variants.ts` to combine the Singlepage and Startup registrations.
+Import each registry as its layer name and spread Startup last so a project
+can replace a component under the same key.
+
+```ts
+import { variants as singlepage } from "./singlepage/variants";
+import { variants as startup } from "./startup/variants";
+
+export const variants = {
+  ...singlepage,
+  ...startup,
+};
+```
+
+Use the same names in Host, Studio and the generators. Alias the layers'
+`IComponentProps` types as `ISinglepageComponentProps` and
+`IStartupComponentProps`. Preserve project files and registrations on regeneration.
+
+Use the Currency component and the model and relation templates as the
+reference for dispatch. Look up `variants[props.variant]` once, return an
+empty fragment for a missing key and pass the original props to the selected
+component. Keep the discriminated union on the public props. Exercise an
+unknown key, a registered view and a project replacement through that entry.
+In an Admin V2 picker the client reader and the server reader both supply
+the same local view to their shared reader. Only the selected branch runs.
+
+For framework changes, run `npm run check:framework-startup` and exercise a
+project override separately. The source check applies to the clean framework
+distribution. Downstream installations can populate their own Startup layer.
+
+## Admin form layout
+
+In legacy Admin, render the model's own fields first, then its SEO section
+when supported, then the relation sections. In Admin V2, use Details for
+the model fields, an optional SEO tab, then Relations. Keep the shared Save
+action available after the sections. For each relation, use a visible label
+with the related endpoint model's name, such as Files, Attributes or Skills.
+Keep the label and an empty-state message visible when the collection is empty.
+When creating an editable association from either endpoint form, initialize
+the matching foreign key with the open record's ID and let the editor select
+the other endpoint. Forward the defaults explicitly to the owning relation
+form. Editing an existing relation uses the two IDs stored on that row.
+Selecting a different endpoint must mark the field as changed. Verify the
+new ID in the PATCH payload and reopen the saved relation to check it.
+
+Page SEO settings belong to Host Page. Dynamic Metadata masks use localized
+fields such as Article, Product and Profile titles and descriptions. Keep
+their ordinary JSON metadata in the model fields. File Storage File has its
+own SEO section for the localized public `title` and `alt`. File renderers
+resolve these fields in the current locale and preserve explicitly decorative
+alternative text.
+
+For File edit forms, show the persisted file as a preview and keep the
+replacement input separate. Send the file part only when the user selects a
+replacement upload. A metadata-only save must retain the saved file URL and
+bytes. Exercise both cases through the real multipart SDK request in browser
+BDD, and read the record back after each save.
+
 ## Admin V2 relation tables
 
 Open the same relation from each endpoint model. Both forms use the owning
@@ -15,10 +89,18 @@ saved relation ID for row keys, editing, selection and removal. Search, field
 selection, pagination and totals must use the same parent filter as the rows.
 Name the tab after the related model and show the relation's variant on the row.
 
-Keep the table variant in the relation's `frontend/component` package even
-when the owning API exposes a list reader only. Bind that reader to the shared
-Admin V2 table. Host composes endpoint actions and supplies the parent filter
-through the relation's public entrypoint.
+Keep the table and form variants in the relation's `frontend/component`
+package. Bind reads and mutations to the public client SDK's factory.
+Use `api.find` for collections and `api.findById` for one stored ID.
+The form uses `api.create` and `api.update`. The table calls `api.delete`
+with the saved ID. Keep the same operations across screens. Use
+`api.findByIdPopulate` when the screen needs a record and its relations.
+Import the full `IModelPopulate` from the owner, for example as
+`ITransactionPopulate`. Read the base fields directly from that record.
+Check permission for the entire graph. A receipt or a statement uses its
+own SDK reader and result type. See the [service and SDK contract](backend-code-style.md#operation-names-and-ownership).
+Host composes endpoint actions and supplies the parent filter through the
+relation's public entrypoint.
 Show models in the module overview and sidebar. Open relation tables from
 the Relations tab on their endpoint records.
 
@@ -31,10 +113,10 @@ that row's foreign key, including when a secondary role matched the parent
 filter. Mount nested forms when opened. Keep cross-module imports in the
 composition layer.
 
-For editable associations, expose Add, Edit, both endpoint actions, Delete,
+For administrators with write permission, expose Add, Edit, both endpoint actions, Delete,
 per-row selection and confirmed deletion of selected rows. Delete removes the
-selected relation by its stored ID. The owning API enforces the administrative
-DELETE permission and reports any dependencies that prevent removal. Use the
+selected relation by its stored ID. RBAC checks the standard DELETE path.
+The owning service reports any dependencies that prevent removal. Use the
 same delete action for a row reached from either endpoint. Expose domain
 commands such as revoking a provider connection under their own names. A
 revoked connection remains eligible for explicit deletion. Keep endpoint
@@ -42,11 +124,13 @@ navigation, search and pagination available on historical and protected rows.
 Use the authorized details reader for an endpoint whose ordinary form cannot
 read that kind of record.
 
-Verify a populated tab in the browser. Open both arrows and check the actual
-record IDs. In a tab that mixes variants, check each variant, select a single
-row and a page, then check the bulk action's scope. Verify search and page
-changes retain the parent filter. Exercise a write on disposable data when
-testing a mutation, and verify both endpoints after the change.
+Verify a populated and empty tab in the browser. Check Add new and the
+preselected endpoint in both legacy Admin and Admin V2. Open both arrows and
+check the actual record IDs. In a tab that mixes variants, check each variant,
+select a single row and a page, then check the bulk action's scope. Verify
+search and page changes retain the parent filter. Exercise a write on
+disposable data when testing a mutation, and verify both endpoints after the
+change.
 
 ## Admin routing and reuse
 
@@ -148,6 +232,58 @@ A session server reader requires a request-rendered route: reading cookies
 inside an ISR fallback can fail with `DYNAMIC_SERVER_USAGE`. Test the built
 Host as well as dev when changing this boundary.
 
+## Record attributes in the rendered DOM
+
+Give each rendered model or relation record a DOM element of its own. Use
+the existing root, including a button, link, field, card or table row. Set all
+four attributes on the same element in both Singlepage and Startup.
+
+| Attribute                           | Value                                                                                       |
+| ----------------------------------- | ------------------------------------------------------------------------------------------- |
+| `data-module`                       | Owning module slug, such as `website-builder`.                                              |
+| `data-model` **or** `data-relation` | Exactly one. Use the model slug or the full relation slug.                                  |
+| `data-id`                           | ID of the rendered record. A relation uses its own row ID.                                  |
+| `data-variant`                      | Variant selected for this render. Forward it through reused presentations and client views. |
+
+Keep the relation around its child even when both occupy the same space.
+For example, two placements of the same Button have different
+`buttons-arrays-to-buttons` IDs and the same Button ID. A `find` callback
+that renders the child directly must still preserve the placement. Prefer
+the owning relation renderer. If a separate root is necessary, preserve
+valid HTML, direct-child selectors, focus, layout and hit testing.
+
+An article card with a linked cover exposes three records. Mark the Article,
+the link to File Storage and the File with their respective IDs. Leave
+fields such as title and description on the Article. When several links
+contribute to one visible result, use `Placements` from
+`@sps/shared-frontend-components/singlepage/default/Placements` to retain
+each link ID while rendering the child once.
+
+Mark each saved row in a list. A list container, count, loading state,
+authentication action or create form has no individual record ID. Omit
+`data-id` there. Never substitute a foreign key, index, slug, generated DOM
+ID or empty string. Use the ID from the authorized data already being
+rendered. Studio uses its own fixture IDs where available. Keep presentation
+examples independent of production data.
+
+Check that adapters, slots and portals put the attributes on the actual
+element. A React prop on a provider or fragment is insufficient. Verify the
+public entrypoint with a rendered DOM test, including repeated placements and
+any alternate root. For a changed admin view, check a saved row and its form
+in both versions. Verify that creating a record exposes no saved ID.
+
+Run `npm run check:record-attributes` and the relevant rendering tests.
+The static check covers explicit JSX attributes, common saved-record roots
+and admin bindings. Inspect delegated views, dynamic spreads and the source
+of each ID in the rendered path.
+
+The [visual editor](../../../libs/shared/frontend/components/src/lib/singlepage/admin-v2/visual-editor/README.md)
+uses each module’s effective Admin V2 forms automatically. Register forms
+only in Admin V2. Preserve read-only bindings, per-record rules and Startup
+overrides. Use the shared form and `useGetAdminFormState` for saves. Verify
+that selecting either a model or its placement opens the correct form and
+updates only that record through its client SDK. The API authorizes writes.
+
 ## Public reads and changing permissions
 
 For guest rendering, use the owning server SDK without credentials. A model,
@@ -198,13 +334,18 @@ Every model and relation exports the effective Markdown policy from
   The renderer does not create a view. An explicit `false` policy disables
   the matching key.
 
-Singlepage provides `default`, `hidden` and the saved variant keys in the
-entity's SDK model. Keep the saved keys statically resolvable from literals
-and constants. Startup starts with
-`content = { variants: {} }` and can replace a renderer independently of
-the public policy it inherits. Set a policy key to `false` to disable the
-inherited variant. Remove an override key to restore inheritance. Editing
-registered modules and keys requires no regeneration.
+Singlepage provides `default`, `hidden` and the saved variant keys in
+`sdk/model/src/lib/variants/singlepage.ts`. A legacy flat SDK Model list
+provides its saved keys to Singlepage. Keep the saved keys statically
+resolvable from literals and constants. `--publicMarkdown` opts in to
+inherited public policies for eligible Singlepage keys. Register new saved
+keys added by `sdk/model/src/lib/variants/startup.ts` in the Startup
+Markdown registry. Publishing a new Startup key requires an explicit policy
+in that layer, even when the entity was generated with `--publicMarkdown`.
+Startup starts with `content = { variants: {} }` and can replace a renderer
+independently of the public policy it inherits. Set a policy key to `false`
+to disable the inherited variant. Remove an override key to restore inheritance.
+Editing registered modules and keys requires no regeneration.
 
 Use the owning server SDK and scoped public readers. Read collections through
 the traversal's bounded guest context. Markdown policies run on the server
@@ -255,8 +396,10 @@ its types. A startup override replaces the matching base registry entry and its
 props contract. Type-check two variants with different required props and an
 override that changes those props.
 
-Name a same-module component after the model, such as `Identity`, and its SDK
-`identityApi`. Name a foreign component with
+Name a same-module component after the model, such as `Identity`. In an
+entity's own files, use `api` for its SDK or `clientApi` and `serverApi` when
+both runtimes are imported. For another entity in the same module use an alias
+such as `identityApi`. Name a foreign component with
 module and model, such as `FileStorageModuleFile`; a foreign SDK alias includes
 module and model, such as `fileStorageModuleFileApi`. Follow the
 [SDK naming rules](../../workflows/engineering/review_pr.md#sdk-import-names)
@@ -323,6 +466,13 @@ as untyped objects.
   reader in another copy of its Provider or duplicate its requests. A visual
   component must not repeat a reader query or use a constant query function
   that prevents subsequent refetch from loading current data.
+- In an Admin V2 relation form, import each endpoint from its standard
+  `frontend/component` package and pass `variant="admin-v2-select-input"`,
+  `isServer={false}`, `form` and `formFieldName`. Register a custom picker
+  once in the project's `startup/variants.ts` with its matching props in
+  `startup/interface.ts`. Check the default and override through the public
+  component in a client render. Verify the browser calls the client SDK on
+  the public API origin and the server reader stays on the server.
 - Preserve the module dependency order, explicit client-boundary props, query
   subscriptions and mutation cache handling. Specialization changes which SDK
   operations run, not those contracts.
@@ -537,6 +687,8 @@ cache ordering.
 
 ## Implementation and review checks
 
+- Verify [record attributes](#record-attributes-in-the-rendered-dom) on the
+  rendered model, relation and nested rows, including Startup overrides.
 - Check the required file roles, literal variant name, owning layer registry,
   public props union and public component route. Exercise the variant through
   that entrypoint so a missing registration cannot pass as a working view.

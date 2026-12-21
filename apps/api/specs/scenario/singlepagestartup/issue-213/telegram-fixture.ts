@@ -4,6 +4,7 @@ import type { FindServiceProps } from "@sps/shared-backend-api";
 import { createScenarioAssembly } from "../../test-utils/assembly";
 import { getDrizzle } from "@sps/shared-backend-database-config";
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { Service as ChatGrants } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/grants";
 import { Table as Message } from "@sps/broadcast/models/message/backend/repository/database";
 import { Table as Delivery } from "@sps/broadcast/relations/channels-to-messages/backend/repository/database";
 import { apiPair, request } from "./api";
@@ -90,6 +91,42 @@ export async function telegramFixture() {
       if ((await rows()).length)
         throw new Error("Temporary chat still has messages");
     });
+    // Telegram bootstrap normally grants the participant access to the exact
+    // chat, thread and membership records. This fixture has no external bot.
+    const roleId = await subject.protectedContent.personalRoleId(actor.id);
+    removals.push(async () => {
+      const { role } = subject.module;
+      const { permission, rolesToPermissions } = role.module;
+      const links = await rolesToPermissions.find(only("roleId", roleId));
+      for (const { permissionId } of links) {
+        const grant = await permission.findById({ id: permissionId });
+        if (
+          !grant ||
+          grant.type !== "HTTP" ||
+          (grant.method !== "GET" && grant.method !== "HEAD")
+        ) {
+          throw new Error("Unexpected Telegram fixture permission");
+        }
+        await subject.protectedContent.setRole(
+          grant.path,
+          [grant.method],
+          roleId,
+          false,
+        );
+      }
+      if ((await rolesToPermissions.find(only("roleId", roleId))).length) {
+        throw new Error("Temporary Telegram role still has permission links");
+      }
+      await role.delete({ id: roleId });
+      if (await role.findById({ id: roleId })) {
+        throw new Error("Temporary Telegram personal role still exists");
+      }
+    });
+    await new ChatGrants(subject).telegramMember(
+      chat.id,
+      actor.id,
+      membership.id,
+    );
     const send = async (
       server: 0 | 1,
       offset = 0,

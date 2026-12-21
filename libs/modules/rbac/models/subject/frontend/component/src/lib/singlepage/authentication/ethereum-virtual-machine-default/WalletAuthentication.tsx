@@ -1,5 +1,6 @@
 "use client";
 
+import { providerIdentityRelationVariants } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import { useEffect, useEffectEvent, useState } from "react";
 import type {
   IAuthenticationFormProps,
@@ -60,7 +61,14 @@ function AuthenticationForm(props: IAuthenticationFormProps) {
   const { refetch: readIdentities } = subjectsToIdentitiesApi.find({
     params: {
       filters: {
-        and: [{ column: "subjectId", method: "eq", value: subjectId }],
+        and: [
+          { column: "subjectId", method: "eq", value: subjectId },
+          {
+            column: "variant",
+            method: "notInArray",
+            value: [...providerIdentityRelationVariants],
+          },
+        ],
       },
     },
     silent: true,
@@ -212,8 +220,6 @@ function AuthenticationForm(props: IAuthenticationFormProps) {
 
   return (
     <div
-      data-module="rbac"
-      data-model="subject"
       data-variant={props.variant}
       className={cn("w-full flex flex-col", props.className)}
     >

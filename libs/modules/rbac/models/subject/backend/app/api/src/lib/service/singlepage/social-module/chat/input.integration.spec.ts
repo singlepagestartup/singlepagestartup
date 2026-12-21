@@ -225,7 +225,7 @@ it.each(["execution", "attempt"])(
               [orderId],
             );
             expect(
-              await subject.modules.ecommerce.ordersToProducts.find(
+              await subject.modules.ecommerce.ordersToProducts.findSelection(
                 criteria({ orderId }),
               ),
             ).toMatchObject([

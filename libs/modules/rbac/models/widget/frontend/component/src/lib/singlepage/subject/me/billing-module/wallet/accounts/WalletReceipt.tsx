@@ -1,5 +1,7 @@
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import type { IAccountReceipt } from "@sps/rbac/models/subject/sdk/model";
+import { variant } from "./interface";
+
 export function WalletReceipt({
   receipt,
   walletId,
@@ -33,7 +35,13 @@ export function WalletReceipt({
   const purpose =
     receipt.purpose && (purposeLabels[receipt.purpose] ?? receipt.purpose);
   return (
-    <article className="space-y-2 break-words">
+    <article
+      data-module="billing"
+      data-model="transaction"
+      data-id={receipt.id}
+      data-variant={variant}
+      className="space-y-2 break-words"
+    >
       <h3 className="break-all text-xl font-semibold">
         {ru ? "Квитанция" : "Receipt"} № {receipt.id}
       </h3>

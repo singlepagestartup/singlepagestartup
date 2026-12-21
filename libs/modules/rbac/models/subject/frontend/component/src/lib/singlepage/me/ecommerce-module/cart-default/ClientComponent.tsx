@@ -74,6 +74,10 @@ function Cart(props: IComponentPropsExtended) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetTrigger
+        data-module="rbac"
+        data-model="subject"
+        data-id={props.data.id}
+        data-variant={props.variant}
         aria-label={ru ? "Открыть корзину" : "Open cart"}
         className={cn(
           "relative inline-flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",

@@ -7,7 +7,7 @@ import { Table as TaskStage } from "@sps/crm/relations/tasks-to-stages/backend/r
 import { Hono } from "hono";
 import { signJwt } from "@sps/backend-utils";
 import { RequestSignedInSubject } from "@sps/rbac/models/subject/backend/app/middlewares";
-import { Handler as WorkspaceHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/crm-module/workspace";
+import { Handler as WorkspaceHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/crm-module/workspace";
 import type {
   TCrmWorkspaceCommand,
   TCrmWorkspaceCommandResult,
@@ -28,13 +28,15 @@ import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/da
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { createService as createAgent } from "@sps/agent/models/agent/backend/app/api/src/lib/bootstrap";
-import { TelegramMessage } from "@sps/agent/models/agent/backend/app/api/src/lib/service/singlepage/telegram-message";
-import { TelegramMessageDelivery } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/telegram/message-delivery";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { TelegramMessage } from "@sps/agent/models/agent/backend/app/api/src/lib/service/startup/telegram-message";
+import { TelegramMessageDelivery } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/telegram/message-delivery";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { readOrderCheckoutButtons } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { bindTelegramCustomerWorkThread } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/delivery";
-import { Handler as MessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
-import { MessageNotification } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/chat/message-notification";
+import { Handler as MessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/create";
+import { MessageNotification } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/message-notification";
+import { Service as ChatMembership } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/membership";
+import { Service as ChatGrants } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/grants";
 import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
 import { workAccounts } from "../../test-utils/work-accounts";
 
@@ -97,30 +99,38 @@ it("replays only the reader's still-unread messages when an offline participant 
           const personalAgent = await subject.create({
             data: { variant: "agent" },
           });
-          const chat = await social.chat.create({
-            data: { slug: randomUUID() },
-          });
-          const thread = await social.thread.create({
-            data: { slug: randomUUID() },
-          });
-          await social.chatsToThreads.create({
-            data: { chatId: chat.id, threadId: thread.id },
-          });
-          const join = async (subjectId: string, variant = "default") => {
+          const profileFor = async (subjectId: string, variant = "default") => {
             const profile = await social.profile.create({
               data: { slug: randomUUID(), variant },
             });
             await subject.module.subjectsToSocialModuleProfiles.create({
               data: { subjectId, socialModuleProfileId: profile.id },
             });
-            const membership = await social.profilesToChats.create({
-              data: { profileId: profile.id, chatId: chat.id },
-            });
-            return { profile, membership };
+            return profile;
           };
-          const sender = await join(author.id);
-          const participant = await join(reader.id);
-          await join(personalAgent.id, "artificial-intelligence");
+          const sender = await profileFor(author.id);
+          const participant = await profileFor(reader.id);
+          const automated = await profileFor(
+            personalAgent.id,
+            "artificial-intelligence",
+          );
+          const { socialModuleChat: chat, socialModuleDefaultThread: thread } =
+            await subject.socialModuleChatLifecycleCreateChatWithDefaultThread({
+              subjectId: author.id,
+              data: { slug: randomUUID(), variant: "default" },
+              requestedSocialModuleProfileId: sender.id,
+              autoBootstrapProfile: false,
+            });
+          const membership = new ChatMembership(subject);
+          for (const profile of [participant, automated]) {
+            await membership.invite({
+              subjectId: author.id,
+              chatId: chat.id,
+              profileId: profile.id,
+              history: "all",
+            });
+          }
+          const grants = new ChatGrants(subject);
           const post = async () => {
             const message = await social.message.create({
               data: { description: "Offline fixture" },
@@ -132,12 +142,13 @@ it("replays only the reader's still-unread messages when an offline participant 
               data: { threadId: thread.id, messageId: message.id },
             });
             await social.profilesToMessages.create({
-              data: { profileId: sender.profile.id, messageId: message.id },
+              data: { profileId: sender.id, messageId: message.id },
             });
+            await grants.newMessage(chat.id, message.id);
             expect(
               await delivery.canNotifyHuman({
                 subjectId: reader.id,
-                profileId: participant.profile.id,
+                profileId: participant.id,
                 messageId: message.id,
                 chatId: chat.id,
                 threadId: thread.id,
@@ -161,7 +172,7 @@ it("replays only the reader's still-unread messages when an offline participant 
               data: {
                 chatId: chat.id,
                 threadId: thread.id,
-                profileId: participant.profile.id,
+                profileId: participant.id,
               },
             });
             const authorNoticeId = uuidV5(
@@ -177,7 +188,7 @@ it("replays only the reader's still-unread messages when an offline participant 
           const seen = await post();
           savedNoticeId = first.noticeId;
           await social.profilesToMessages.markRead({
-            profileId: participant.profile.id,
+            profileId: participant.id,
             messageId: seen.messageId,
           });
           const replay = new MessageNotification(subject);
@@ -204,9 +215,7 @@ it("replays only the reader's still-unread messages when an offline participant 
           ).toBe("cancelled");
           socket.mockResolvedValue(false);
           const lost = await post();
-          await social.profilesToChats.delete({
-            id: participant.membership.id,
-          });
+          await membership.remove(author.id, chat.id, participant.id);
           socket.mockClear().mockResolvedValue(true);
           await replay.resume(reader.id);
           expect(socket).not.toHaveBeenCalled();
@@ -267,13 +276,13 @@ it("applies the Telegram subscription guard to a Social post without an HTTP Act
   const paidWork = jest.spyOn(rbac.subject, "executeAssignedMessage");
   const createReply = jest
     .spyOn(
-      subjectApi,
+      rbacModuleSubjectApi,
       "socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate",
     )
     .mockResolvedValue(
       {} as Awaited<
         ReturnType<
-          typeof subjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate
+          typeof rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate
         >
       >,
     );
@@ -784,7 +793,7 @@ it.each([
                 );
               }
               expect(
-                await crm.tasksToStages.findById({ id: request.eventId }),
+                await crm.tasksToStages.findByIdEvent({ id: request.eventId }),
               ).toMatchObject({ kind: "stage-entry" });
               return request;
             };
@@ -1066,7 +1075,7 @@ it.each([
             });
             expect(handbackWork).toHaveLength(1);
             const [assessment] = handbackWork;
-            const event = await crm.tasksToStages.findById({
+            const event = await crm.tasksToStages.findByIdEvent({
               id: assessment.eventId,
             });
             expect(event).toMatchObject({
@@ -1390,7 +1399,7 @@ it.each([
             const pendingAssessment =
               await subject.customerWork.listPendingWork(scope);
             expect(pendingAssessment).toHaveLength(1);
-            const returnEvent = await crm.tasksToStages.findById({
+            const returnEvent = await crm.tasksToStages.findByIdEvent({
               id: pendingAssessment[0].eventId,
             });
             expect(returnEvent?.kind).toBe("customer-work-resumed");
@@ -1524,7 +1533,7 @@ it.each([
               if (handBackBeforeArrival)
                 expect(
                   (
-                    await crm.tasksToStages.findById({
+                    await crm.tasksToStages.findByIdEvent({
                       id: handbackWork[0].eventId,
                     })
                   )?.kind,
@@ -1553,7 +1562,7 @@ it.each([
               const [charge] = await payments();
               expect(
                 new Decimal(
-                  (await billing.transaction.findById({
+                  (await billing.transaction.findByIdReceipt({
                     id: charge.billingModuleTransactionId,
                   }))!.amount,
                 ).isZero(),
@@ -1637,7 +1646,7 @@ it.each([
             });
             await waitForDue();
             const timerEvents = () =>
-              crm.tasksToStages.find({
+              crm.tasksToStages.findEvents({
                 params: {
                   filters: {
                     and: [
@@ -1727,7 +1736,7 @@ it.each([
               );
               const transactions = await worker.transactionIds(execution.id);
               expect(transactions.get("reservation")).toBeTruthy();
-              const charge = await billing.transaction.findById({
+              const charge = await billing.transaction.findByIdReceipt({
                 id: transactions.get("customer-payment")!,
               });
               expect(new Decimal(charge!.amount).isZero()).toBe(true);
@@ -2129,7 +2138,7 @@ it.each([
                 (await actorLinks(telegramAction)).map((row) => row.profileId),
               ).toEqual([discussion.buyerProfileId]);
               expect(await buyerFields()).toEqual(beforeClick);
-              const lines = await ecommerce.ordersToProducts.find({
+              const lines = await ecommerce.ordersToProducts.findSelection({
                 params: {
                   filters: {
                     and: [{ column: "orderId", method: "eq", value: orderId }],

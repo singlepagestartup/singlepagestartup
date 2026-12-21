@@ -6,19 +6,26 @@ import { FormField } from "@sps/ui-adapter";
 
 export function Component(props: IClientComponentProps) {
   return (
-    <div
-      data-module="billing"
-      data-model="currency"
-      data-variant={props.variant}
-      className={cn("w-full flex flex-col", props.className)}
-    >
+    <div className={cn("w-full flex flex-col", props.className)}>
       <FormField
         ui="shadcn"
         type="toggle-group"
         label={props.label}
         name={props.formFieldName}
         form={props.form}
-        options={props.data.map((entity) => [entity.id, entity.symbol])}
+        options={props.data.map((currency) => [
+          currency.id,
+          currency.symbol,
+          <span
+            key={currency.id}
+            data-module="billing"
+            data-model="currency"
+            data-id={currency.id}
+            data-variant={props.variant}
+          >
+            {currency.symbol}
+          </span>,
+        ])}
       />
     </div>
   );

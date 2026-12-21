@@ -56,6 +56,7 @@ export function Component(props: IComponentPropsExtended) {
       onSubmit={onSubmit}
       variant={props.variant}
       name="messages-to-knowledge-module-sources"
+      type="relation"
       status={status}
     >
       <div className="flex flex-col gap-6">
@@ -86,14 +87,14 @@ export function Component(props: IComponentPropsExtended) {
         />
         <Message
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="messageId"
           form={form}
         />
         <KnowledgeModuleSource
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="knowledgeModuleSourceId"
           form={form}

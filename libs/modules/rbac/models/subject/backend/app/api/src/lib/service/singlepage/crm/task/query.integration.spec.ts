@@ -20,6 +20,7 @@ import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
 import { Table as SubjectTask } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/repository/database";
+import { createService as createCrmTask } from "@sps/crm/models/task/backend/app/api/src/lib/bootstrap";
 import { createService as createStoreFunnels } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/app/api/src/lib/bootstrap";
 import { configureSubjectRecordAccess } from "../../../../bootstrap";
 
@@ -128,7 +129,7 @@ it("keeps workspace pages full when a historical task loses its customer", async
             eq(SubjectTask.variant, "customer"),
           ),
         );
-      const adminRecords = await tasks.findAdminRecords({
+      const adminRecords = await createCrmTask(createAppAssembly()).find({
         params: {
           filters: {
             and: [{ column: "id", method: "eq", value: incomplete.id }],
@@ -138,8 +139,7 @@ it("keeps workspace pages full when a historical task loses its customer", async
       expect(adminRecords).toEqual([
         expect.objectContaining({
           id: incomplete.id,
-          storeId: store.id,
-          customerId: null,
+          status: incomplete.status,
         }),
       ]);
 

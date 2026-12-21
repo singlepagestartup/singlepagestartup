@@ -3,6 +3,10 @@ import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { authorDirectoryPath } from "@sps/social/models/profile/sdk/model";
 import { getLocalizedPlainText } from "../plain-text";
+import {
+  getLocalizedAlternativeText,
+  getLocalizedText,
+} from "@sps/shared-utils/localized-text";
 import type { IComponentPropsExtended } from "./interface";
 export function Component(props: IComponentPropsExtended) {
   const ru = props.language === "ru";
@@ -16,6 +20,8 @@ export function Component(props: IComponentPropsExtended) {
     props.language,
   );
   const avatar = props.data.avatar;
+  const alt = getLocalizedAlternativeText(avatar?.alt, props.language);
+  const title = getLocalizedText(avatar?.title, props.language, "");
   const src = avatar?.file
     ? /^https?:\/\//.test(avatar.file)
       ? avatar.file
@@ -36,14 +42,23 @@ export function Component(props: IComponentPropsExtended) {
     >
       <div className="flex min-w-0 items-center gap-3">
         <span
-          aria-hidden="true"
+          aria-hidden={src ? undefined : true}
           className={cn(
             "grid shrink-0 place-items-center overflow-hidden rounded-full bg-muted font-semibold text-muted-foreground",
             props.size === "xs" ? "size-6 text-xs" : "size-11 text-sm",
           )}
         >
-          {src ? (
-            <img src={src} alt="" className="size-full object-cover" />
+          {src && avatar ? (
+            <img
+              data-module="file-storage"
+              data-model="file"
+              data-id={avatar.id}
+              data-variant={props.variant}
+              src={src}
+              alt={alt ?? ""}
+              title={alt === "" ? undefined : title || undefined}
+              className="size-full object-cover"
+            />
           ) : (
             name
               .split(/\s+/)

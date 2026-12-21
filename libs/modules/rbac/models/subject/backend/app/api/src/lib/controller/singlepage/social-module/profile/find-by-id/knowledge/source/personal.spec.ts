@@ -106,7 +106,7 @@ const sourceLinks = jest.fn(({ params }) =>
 const handler = new Handler({
   modules: {
     social: {
-      profilesToKnowledgeModuleSources: { find: sourceLinks },
+      profilesToKnowledgeModuleSources: { findWithScopes: sourceLinks },
       skillsToKnowledgeModuleSources: { find: async () => [] },
       messagesToKnowledgeModuleSources: { find: async () => [] },
     },

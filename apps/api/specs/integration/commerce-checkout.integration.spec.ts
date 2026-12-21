@@ -3,6 +3,7 @@
  * Given an offer with stock and prices in two currencies
  * When a buyer retries cart creation, checkout or payment after an interruption
  * Then each order has one invoice and reduces stock only once.
+ * Product, offer and tariff grants also govern whether checkout is available.
  * Nested fixture transactions use real savepoints and always roll back. The
  * observer queue is captured. The fixture defers dummy settlement until the HTTP webhook.
  * The owning HTTP modules are mounted in isolation. Background workers and listeners stay stopped.
@@ -10,8 +11,16 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
-it("keeps the accepted cart prices and deducts stock once when the buyer retries checkout", () => {
-  const script = String.raw`
+it.each([
+  ["checks exact Product and offer permission changes", "permissions"],
+  [
+    "keeps the accepted cart prices and deducts stock once when the buyer retries checkout",
+    "commerce",
+  ],
+] as const)(
+  "%s",
+  (_description, scope) => {
+    const script = String.raw`
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import { spyOn } from "bun:test";
@@ -63,11 +72,19 @@ let failObserver = false;
 let failedObserverRequests = 0;
 const db=getDrizzle({}),pg=getPostgresClient(),transaction=db.transaction;
 const rollback=Error("ROLLBACK_COMMERCE_FIXTURE");
-let recoveredPayment;
+let report;
 const app=new Hono(),exception=new ExceptionFilter();
 app.onError(exception.catch.bind(exception));
 app.use(new ParseQueryMiddleware().init());
-app.on("PATCH","/api/ecommerce/attributes/:uuid",new IsAuthorizedMiddleware().init());
+const authorize=new IsAuthorizedMiddleware({
+ dispatchAuthorizationRequest: modules.rbac.dispatchAuthorizationRequest,
+}).init();
+app.on("PATCH","/api/ecommerce/attributes/:uuid",authorize);
+if(process.env.SPS_COMMERCE_TEST_SCOPE === "permissions"){
+ app.on("POST","/api/ecommerce/stores-to-products/:uuid/quote",authorize);
+ app.on("GET","/api/ecommerce/stores-to-products-to-attributes/:uuid",authorize);
+ app.on("GET","/api/ecommerce/stores-to-products-to-stores-to-products/:uuid",authorize);
+}
 for(const [module,owner] of Object.entries(modules))app.route("/api/"+module,owner.hono);
 for (const action of ["check", "providers/dummy"]) {
  const path = "/api/rbac/subjects/ecommerce-module/orders/payment-intents/" + randomUUID() + "/" + action;
@@ -219,10 +236,102 @@ try{
   const foreignProps={id:foreign.id,options:{headers:{Authorization:"Bearer "+foreignToken,"Cache-Control":"no-store"}}};
   const carts=(props=ownerProps)=>subjectApi.ecommerceModuleOrderList({...props,params:{includeCartDetails:true}});
   const createCart=(props=ownerProps)=>subjectApi.ecommerceModuleOrderCreate({...props,data:{productId:product.id,offerId:offer.id,storeId:store.id,quantity:2,billingModule:{currency:{id:currencies[0].id}}}});
+  if(process.env.SPS_COMMERCE_TEST_SCOPE === "permissions"){
+   await create("rbac/permissions",{type:"HTTP",method:"POST",path:"/api/ecommerce/stores-to-products/"+offer.id+"/quote"});
+  }
   const storefrontQuote=await offerApi.quote({data:{offerId:offer.id,quantity:2,currencyId:currencies[1].id},options});
   assert.equal(storefrontQuote.amount,"350.00");
   assert.deepEqual(storefrontQuote.issues,[]);
   assert.deepEqual(storefrontQuote.currencyIds,[...currencies.map(({id})=>id)].sort());
+  if(process.env.SPS_COMMERCE_TEST_SCOPE === "permissions") {
+  // Visible retail records also require permission on their pricing links.
+  // Granting or revoking these links controls both GET and the calculated tariff.
+  const [existingRub]=await find("billing/currencies",[eq("slug","rub")]);
+  const rub=existingRub||
+   remember("billing/currencies",await create("billing/currencies",{slug:"rub",title:"Russian ruble",symbol:"₽"}));
+  if(!existingRub)await subjectService.repository.issueRecordPermissions(["/api/billing/currencies/"+rub.id]);
+  const [formulaKey]=await find("ecommerce/attribute-keys",[eq("slug","price_formula")]);
+  assert.equal(formulaKey.field,"formula");
+  const quoteStore=remember("ecommerce/stores",await create("ecommerce/stores",{slug:prefix+"-private-tariff-store"}));
+  const tariffOffer=async({slug,kind,settings,price,quantity,expected})=>{
+   const product=remember("ecommerce/products",await create("ecommerce/products",{slug:prefix+"-"+slug,kind,type:"one_off",...(kind==="service"&&{singleUnitPerOrder:true})}));
+   const offer=remember("ecommerce/stores-to-products",await create("ecommerce/stores-to-products",{productId:product.id,storeId:quoteStore.id,sku:product.slug,settings}));
+   const productPath="/api/ecommerce/products/"+product.id;
+   const offerPath="/api/ecommerce/stores-to-products/"+offer.id;
+   await subjectService.repository.issueRecordPermissions([productPath,offerPath]);
+   await create("rbac/permissions",{type:"HTTP",method:"POST",path:offerPath+"/quote"});
+   const linkPaths=[];
+   for(const [key,value] of [[formulaKey,{formula:"unit_price * quantity"}],[priceKey,{number:price}]]){
+    const attribute=remember("ecommerce/attributes",await create("ecommerce/attributes",value));
+    await create("ecommerce/attribute-keys-to-attributes",{attributeKeyId:key.id,attributeId:attribute.id});
+    if(key.id===priceKey.id)await create("ecommerce/attributes-to-billing-module-currencies",{attributeId:attribute.id,billingModuleCurrencyId:rub.id});
+    const link=remember("ecommerce/stores-to-products-to-attributes",await create("ecommerce/stores-to-products-to-attributes",{storesToProductsId:offer.id,attributeId:attribute.id}));
+    linkPaths.push("/api/ecommerce/stores-to-products-to-attributes/"+link.id);
+   }
+   const data={offerId:offer.id,quantity,currencyId:rub.id};
+   const internal=await service("ecommerce/stores-to-products").quote(data);
+   assert.equal(internal.amount,expected,"The stored native tariff must be valid");
+   const expectTariff=async(available)=>{
+    for(const path of linkPaths)assert.equal((await app.request(path,options)).status,available?200:403,slug+" tariff link access");
+    const discovery=await offerApi.quote({data:{...data,currencyId:""},options});
+    assert.deepEqual(discovery.currencyIds,available?[rub.id]:[],slug+" available currencies follow its tariff grants");
+    const priced=await offerApi.quote({data,options});
+    assert.equal(priced.amount,available?expected:null,slug+" price follows its tariff grants");
+    if(available)assert.deepEqual(priced.issues,[]);
+    else assert(priced.issues.length>0,slug+" must report an unavailable tariff");
+   };
+   await subjectService.repository.removeRecordPermissions(linkPaths);
+   await expectTariff(false);
+   await subjectService.repository.issueRecordPermissions(linkPaths);
+   await expectTariff(true);
+   await subjectService.repository.removeRecordPermissions(linkPaths);
+   await expectTariff(false);
+   await subjectService.repository.issueRecordPermissions(linkPaths);
+   await expectTariff(true);
+   return {offer,product,offerPath,data};
+  };
+  const deposit=await tariffOffer({slug:"deposit",kind:"digital",settings:{walletDeposit:true},price:"0.01",quantity:10000,expected:"100.00"});
+  const fixed=await tariffOffer({slug:"fixed-result",kind:"service",settings:{standalone:true,workPaymentMode:"fixed-result"},price:"500",quantity:1,expected:"500.00"});
+
+  // A linked service option still needs its own visible offer and product.
+  const optionLink=remember("ecommerce/stores-to-products-to-stores-to-products",await create("ecommerce/stores-to-products-to-stores-to-products",{sourceStoresToProductsId:deposit.offer.id,targetStoresToProductsId:fixed.offer.id,variant:"add-on"}));
+  const optionPath="/api/ecommerce/stores-to-products-to-stores-to-products/"+optionLink.id;
+  await subjectService.repository.issueRecordPermissions([optionPath]);
+  assert.equal((await app.request(optionPath,options)).status,200);
+  const internalOptions=await service("ecommerce/stores-to-products").quote(deposit.data);
+  assert(internalOptions.serviceOptions.some(option=>option.offerId===fixed.offer.id),"The saved option must be eligible for the selected currency");
+  const withOption=await offerApi.quote({data:deposit.data,options});
+  assert(withOption.serviceOptions.some(option=>option.offerId===fixed.offer.id),"A visible linked option should be available");
+  await subjectService.repository.removeRecordPermissions([fixed.offerPath]);
+  const withoutOption=await offerApi.quote({data:deposit.data,options});
+  assert.equal(withoutOption.amount,"100.00");
+  assert(!withoutOption.serviceOptions.some(option=>option.offerId===fixed.offer.id),"A closed option must not appear in the quote");
+  await assert.rejects(offerApi.quote({data:fixed.data,options}));
+
+  const productPath="/api/ecommerce/products/"+product.id;
+  const offerPath="/api/ecommerce/stores-to-products/"+offer.id;
+  const readExtended=async(requestOptions)=>app.request(productPath+"/extended",requestOptions);
+  assert.equal((await readExtended(options)).status,200);
+  await subjectService.repository.removeRecordPermissions([productPath]);
+  assert.equal((await readExtended(options)).status,404);
+  await assert.rejects(offerApi.quote({data:{offerId:offer.id, quantity:1, currencyId:currencies[0].id},options}));
+  await assert.rejects(createCart());
+  const accessRole=remember("rbac/roles",await create("rbac/roles",{title:prefix+"-checkout-role",slug:prefix+"-checkout-role"}));
+  remember("rbac/subjects-to-roles",await create("rbac/subjects-to-roles",{subjectId:subject.id,roleId:accessRole.id}));
+  await subjectService.repository.issueRecordPermissions([productPath,offerPath],[accessRole.id]);
+  assert.equal((await readExtended(options)).status,200);
+  assert.equal((await readExtended(foreignProps.options)).status,404);
+  assert.equal((await offerApi.quote({data:{offerId:offer.id,quantity:1,currencyId:currencies[0].id},options})).amount,"100.00");
+  await assert.rejects(createCart(foreignProps));
+  await subjectService.repository.removeRecordPermissions([offerPath]);
+  await assert.rejects(offerApi.quote({data:{offerId:offer.id,quantity:1,currencyId:currencies[0].id},options}));
+  await assert.rejects(createCart());
+  await subjectService.repository.removeRecordPermissions([productPath]);
+  await subjectService.repository.issueRecordPermissions([productPath,offerPath]);
+  const restored=await offerApi.quote({data:{offerId:offer.id,quantity:1,currencyId:currencies[0].id},options});
+  report={restoredAmount:restored.amount};
+  throw rollback;
+  }
   await createCart();
   await assert.rejects(createCart(),/Product is already in the cart/);
   let cartList=await carts();assert.equal(cartList.length,1);
@@ -343,7 +452,7 @@ try{
    assert.equal(invoice.provider,"dummy");assert.equal(invoice.status,"open");assert.equal(Number(invoice.amount),amount);assert(invoice.providerId);assert.equal(invoice.paymentUrl,NEXT_PUBLIC_HOST_SERVICE_URL);
    const savedInvoice=await byId("billing/invoices",invoice.id);assert.equal(Number(savedInvoice.amount),amount);assert.equal(savedInvoice.paymentUrl,NEXT_PUBLIC_HOST_SERVICE_URL);
    const order=await byId("ecommerce/orders",orderId);assert.equal(order.type,"history");assert.equal(order.status,"paying");assert.equal(order.comment,comment);
-   const lines=await find("ecommerce/orders-to-products",[eq("orderId",orderId)]);assert.equal(lines.length,1);assert.equal(lines[0].offerId,offer.id);assert.equal(lines[0].productId,product.id);assert.equal(lines[0].quantity,quantity);if(lineId)assert.equal(lines[0].id,lineId);
+   const lines=await find("ecommerce/orders-to-products",[eq("orderId",orderId)]);assert.equal(lines.length,1);assert.equal((await find("ecommerce/orders-to-products-to-stores-to-products",[eq("orderLineId",lines[0].id),eq("variant","selected")]))[0].offerId,offer.id);assert.equal(lines[0].productId,product.id);assert.equal(lines[0].quantity,quantity);if(lineId)assert.equal(lines[0].id,lineId);
    assert.equal((await find("ecommerce/stores-to-orders",[eq("orderId",orderId)]))[0].storeId,store.id);
    assert.equal((await find("ecommerce/orders-to-billing-module-currencies",[eq("orderId",orderId)]))[0].billingModuleCurrencyId,currencyId);
    assert.equal((await find("rbac/subjects-to-ecommerce-module-orders",[eq("ecommerceModuleOrderId",orderId)]))[0].subjectId,subject.id);
@@ -361,8 +470,10 @@ try{
     assert.equal(index?price.string.ru:price.number,index?"225":"125");
    }
    const snapshot=orderIntent[0].purchaseSnapshot;
-   assert.equal(snapshot.currencyId,currencyId);
-   assert.equal(snapshot.amount,amount.toFixed(2));
+   assert(!Object.hasOwn(snapshot,"currencyId"));
+   assert.equal(snapshot.charge.amount,amount.toFixed(2));
+   assert.equal((await find("ecommerce/orders-to-billing-module-payment-intents-to-stores-to-products",[eq("orderPaymentAllocationId",orderIntent[0].id),eq("variant","accepted")]))[0].offerId,offer.id);
+   assert.equal((await find("ecommerce/orders-to-billing-module-payment-intents-to-orders-to-products",[eq("orderPaymentAllocationId",orderIntent[0].id),eq("variant","accepted")]))[0].orderLineId,lines[0].id);
    assert.equal(snapshot.charge.formula,"unit_price * quantity");
    assert.equal(snapshot.charge.formulaVersion,"1");
    assert.deepEqual(snapshot.charge.inputs,{quantity:String(quantity),unit_price:String(amount/quantity)});
@@ -488,7 +599,7 @@ try{
   assert.equal((await byId("billing/payment-intents",failedIntent.id)).status,"succeeded");
   assert.equal(providers.length,3,"Only the retry may reach the provider");
   const invoice = remember("billing/invoices", await byId("billing/invoices", recoveredInvoices[0].id));
-  recoveredPayment = {
+  report = {
    invoiceStatus: invoice.status,
    remainingStock: Number((await byId("ecommerce/attributes", stock.id)).number),
   };
@@ -505,51 +616,58 @@ finally{
   await pg.end();
  }
 }
-console.log(JSON.stringify(recoveredPayment));
+console.log(JSON.stringify(report));
 process.exit(0);
 `;
-  const result = spawnSync(
-    "bun",
-    [
-      "--tsconfig-override",
-      "tsconfig.base.json",
-      "--env-file=apps/api/.env",
-      "--eval",
-      script,
-    ],
-    {
-      cwd: resolve(__dirname, "../../../.."),
-      encoding: "utf8",
-      timeout: 90000,
-      maxBuffer: 10 * 1024 * 1024,
-      env: {
-        ...process.env,
-        API_SERVICE_URL: "http://commerce-integration.test",
-        NEXT_PUBLIC_API_SERVICE_URL: "http://commerce-integration.test",
-        NEXT_PUBLIC_HOST_SERVICE_URL: "http://commerce-return.test",
-        ALLOWED_BILLING_SERVICE_PROVIDERS: "dummy",
-        RBAC_JWT_SECRET: "issue376-isolated-commerce-jwt",
-        RBAC_SECRET_KEY: "issue376-isolated-commerce-operator",
-        BUG_SERVICE_TELEGRAM_BOT_TOKEN: "",
-        BUG_SERVICE_TELEGRAM_CHAT_ID: "",
-        BUG_SERVICE_PROJECT: "",
+    const result = spawnSync(
+      "bun",
+      [
+        "--tsconfig-override",
+        "tsconfig.base.json",
+        "--env-file=apps/api/.env",
+        "--eval",
+        script,
+      ],
+      {
+        cwd: resolve(__dirname, "../../../.."),
+        encoding: "utf8",
+        timeout: 90000,
+        maxBuffer: 10 * 1024 * 1024,
+        env: {
+          ...process.env,
+          SPS_COMMERCE_TEST_SCOPE: scope,
+          API_SERVICE_URL: "http://commerce-integration.test",
+          NEXT_PUBLIC_API_SERVICE_URL: "http://commerce-integration.test",
+          NEXT_PUBLIC_HOST_SERVICE_URL: "http://commerce-return.test",
+          ALLOWED_BILLING_SERVICE_PROVIDERS: "dummy",
+          RBAC_JWT_SECRET: "issue376-isolated-commerce-jwt",
+          RBAC_SECRET_KEY: "issue376-isolated-commerce-operator",
+          BUG_SERVICE_TELEGRAM_BOT_TOKEN: "",
+          BUG_SERVICE_TELEGRAM_CHAT_ID: "",
+          BUG_SERVICE_PROJECT: "",
+        },
       },
-    },
-  );
-  if (result.error) {
-    throw result.error;
-  }
-  if (result.status !== 0) {
-    throw new Error(
-      result.stderr ||
-        result.stdout ||
-        `Bun exited with ${result.signal || result.status}`,
     );
-  }
-  const report = result.stdout.trim().split(/\r?\n/).at(-1);
-  if (!report) throw new Error("Missing checkout result after rollback");
-  expect(JSON.parse(report)).toEqual({
-    invoiceStatus: "paid",
-    remainingStock: 11,
-  });
-}, 100000);
+    if (result.error) {
+      throw result.error;
+    }
+    if (result.status !== 0) {
+      throw new Error(
+        result.stderr ||
+          result.stdout ||
+          `Bun exited with ${result.signal || result.status}`,
+      );
+    }
+    const report = result.stdout.trim().split(/\r?\n/).at(-1);
+    if (!report) throw new Error("Missing result after rollback");
+    if (scope === "permissions") {
+      expect(JSON.parse(report)).toEqual({ restoredAmount: "100.00" });
+    } else {
+      expect(JSON.parse(report)).toEqual({
+        invoiceStatus: "paid",
+        remainingStock: 11,
+      });
+    }
+  },
+  100000,
+);

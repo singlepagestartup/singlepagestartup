@@ -151,7 +151,14 @@ describe("Given: order checkout-default action component", () => {
       />,
     );
 
-    expect(screen.getByTestId("field-comment")).toBeTruthy();
+    expect(
+      screen
+        .getByTestId("field-comment")
+        .closest(
+          '[data-module="rbac"][data-model="subject"][data-variant="ecommerce-module-order-checkout-default"]',
+        )
+        ?.getAttribute("data-id"),
+    ).toBe("subject-1");
     fireEvent.click(
       screen.getByRole("button", { name: "Continue to payment" }),
     );

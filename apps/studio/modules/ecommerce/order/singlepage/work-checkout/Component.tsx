@@ -23,6 +23,7 @@ export function Component({
       data-ds-layer="singlepage"
       data-module="ecommerce"
       data-model="order"
+      data-id={order.id}
       data-variant="work-checkout"
       className="min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-7"
     >

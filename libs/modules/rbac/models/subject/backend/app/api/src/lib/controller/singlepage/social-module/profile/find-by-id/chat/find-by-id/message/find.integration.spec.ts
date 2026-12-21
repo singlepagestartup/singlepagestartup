@@ -18,6 +18,13 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { route as chatRoute } from "@sps/social/models/chat/sdk/model";
+import { route as threadRoute } from "@sps/social/models/thread/sdk/model";
+import { route as chatThreadRoute } from "@sps/social/relations/chats-to-threads/sdk/model";
+import { route as chatMessageRoute } from "@sps/social/relations/chats-to-messages/sdk/model";
+import { route as threadMessageRoute } from "@sps/social/relations/threads-to-messages/sdk/model";
+import { route as messageRoute } from "@sps/social/models/message/sdk/model";
+import { Table as ChatMessage } from "@sps/social/relations/chats-to-messages/backend/repository/database";
 import { Table as Message } from "@sps/social/models/message/backend/repository/database";
 import { Table as Placement } from "@sps/social/relations/threads-to-messages/backend/repository/database";
 import { Table as Attachment } from "@sps/social/relations/messages-to-file-storage-module-files/backend/repository/database";
@@ -60,13 +67,17 @@ async function scenario(
         const chat = await social.chat.create({
           data: { variant: mode === "member" ? "ai-chat" : "default" },
         });
-        if (mode === "member")
+        if (mode === "member") {
+          await subject.module.subjectsToSocialModuleProfiles.create({
+            data: { subjectId: actor.id, socialModuleProfileId: profile.id },
+          });
           await social.profilesToChats.create({
             data: { profileId: profile.id, chatId: chat.id },
           });
+        }
         const thread = await social.thread.create({ data: {} });
         const other = await social.thread.create({ data: {} });
-        await social.chatsToThreads.create({
+        const chatThread = await social.chatsToThreads.create({
           data: { chatId: chat.id, threadId: thread.id },
         });
         const ids = Array.from({ length: 106 }, () => randomUUID()).sort();
@@ -85,6 +96,18 @@ async function scenario(
             threadId: i === 105 ? other.id : thread.id,
           })),
         );
+        const chatMessages = await tx.insert(ChatMessage).values(
+          ids.slice(0, 105).map((messageId) => ({ chatId: chat.id, messageId })),
+        ).returning();
+        const role = await subject.protectedContent.personalRoleId(actor.id);
+        await subject.protectedContent.issueRecordPermissions([
+          `${chatRoute}/${chat.id}`,
+          `${threadRoute}/${thread.id}`,
+          `${chatThreadRoute}/${chatThread.id}`,
+          ...ids.slice(0, 105).map((messageId) => `${messageRoute}/${messageId}`),
+          ...placements.slice(0, 105).map((id) => `${threadMessageRoute}/${id}`),
+          ...chatMessages.map(({id}) => `${chatMessageRoute}/${id}`),
+        ], [role]);
         const files = new Map(
           [0, 101, 104, 105].map((i) => [
             ids[i],

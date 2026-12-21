@@ -10,9 +10,9 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
-import { Service as PersonalSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/knowledge/personal";
-import { Service as ProfileSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/knowledge/sources";
-import { Service as Training } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/workspace/training";
+import { Service as PersonalSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/knowledge/personal";
+import { Service as ProfileSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/knowledge/sources";
+import { Service as Training } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/crm/workspace/training";
 import {
   embeddingResponse,
   useFixtureEmbeddings,
@@ -471,8 +471,15 @@ it("creates and reindexes the owner's note, rejects shared sources, and preserve
         expectedContentHash: order.contentHash,
         expectedTitle: order.title,
       });
+      const rawLink = await social.profilesToKnowledgeModuleSources.findById({
+        id: link.id,
+      });
+      expect(rawLink).not.toHaveProperty("storeId");
+      expect(rawLink).not.toHaveProperty("projectId");
       expect(
-        await social.profilesToKnowledgeModuleSources.findById({ id: link.id }),
+        await social.profilesToKnowledgeModuleSources.findByIdWithScopes({
+          id: link.id,
+        }),
       ).toMatchObject({
         storeId: store.id,
         projectId: project.id,

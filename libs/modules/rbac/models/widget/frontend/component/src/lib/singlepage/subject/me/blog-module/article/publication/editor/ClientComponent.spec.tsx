@@ -166,7 +166,11 @@ it("previews saved private videos through the authorized stream without a downlo
       onRemove={jest.fn()}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Preview lesson.webm" }));
+  const preview = screen.getByRole("button", { name: "Preview lesson.webm" });
+  expect(
+    preview.closest('[data-module="file-storage"][data-model="file"]'),
+  ).toHaveAttribute("data-id", file.id);
+  fireEvent.click(preview);
   const video = screen.getByLabelText(file.name, { selector: "video" });
   expect(video).toHaveAttribute("src", `/api/private-media/files/${file.id}`);
   expect(video).toHaveAttribute("controlslist", "nodownload");
@@ -252,10 +256,14 @@ it("keeps the protected body out of public article data and retries an interrupt
   const appendix = new File(["Additional notes"], "appendix.txt", {
     type: "text/plain",
   });
-  fireEvent.drop(screen.getByText("Drag files here"), {
-    dataTransfer: { files: [file] },
-  });
-  expect(screen.getByText("notes.txt")).toBeVisible();
+  const dropzone = screen
+    .getByText("Drag files here")
+    .closest("[data-dragging]")!;
+  fireEvent.drop(dropzone, { dataTransfer: { files: [file] } });
+  const queued = screen.getByText("notes.txt");
+  expect(queued).toBeVisible();
+  expect(queued.closest('[data-model="file"]')).toBeNull();
+  expect(queued.closest('[data-model="article"]')).toBeNull();
   fireEvent.click(
     screen.getByRole("button", { name: /Remove from upload.*notes.txt/ }),
   );
@@ -284,6 +292,7 @@ it("keeps the protected body out of public article data and retries an interrupt
     screen.queryByRole("button", { name: /Remove from upload.*notes.txt/ }),
   ).toBeNull();
   expect(screen.getByText("appendix.txt")).toBeVisible();
+  expect(subjectApi.savePublicationWidget).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
   expect(await screen.findByText("Changes saved.")).toBeVisible();
@@ -470,9 +479,15 @@ it("loads saved protected titles and edits their text without requiring the titl
   ).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Доступ к статье" }));
   expect(screen.getByRole("radio", { name: "Открытая статья" })).toBeDisabled();
+  const heading = screen.getByRole("textbox", { name: "Заголовок раздела" });
+  expect(heading).toHaveValue("Saved heading");
+  const section = heading.closest(
+    '[data-module="blog"][data-relation="articles-to-website-builder-module-widgets"]',
+  );
+  expect(section).toHaveAttribute("data-id", placementId);
   expect(
-    screen.getByRole("textbox", { name: "Заголовок раздела" }),
-  ).toHaveValue("Saved heading");
+    section?.closest('[data-module="blog"][data-model="article"]'),
+  ).toHaveAttribute("data-id", articleId);
   fireEvent.change(
     screen.getByRole("textbox", { name: "Продолжение статьи" }),
     { target: { value: "Updated protected content" } },
@@ -894,6 +909,7 @@ it("publishes only photos still in the article and retries with the same draft i
   expect(subjectApi.createPublication).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Publish article" }));
   const retry = await screen.findByRole("button", { name: "Retry" });
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   const first = jest.mocked(subjectApi.createPublication).mock.calls[0][0];
   expect(first.data.requestId).toEqual(expect.stringMatching(/\S/));
   expect(first.inlineImages).toHaveLength(1);
@@ -910,6 +926,7 @@ it("publishes only photos still in the article and retries with the same draft i
   expect(JSON.stringify(first.data)).not.toContain("blob:");
   fireEvent.click(retry);
   expect(await screen.findByText("Changes saved.")).toBeVisible();
+  await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2));
   expect(mockReplace).toHaveBeenCalledWith(
     "/en/rbac/subjects/publications/" + profileId + "/edit/" + articleId,
   );
@@ -963,6 +980,9 @@ it("keeps the body photo picker out of private sections and the summary", async 
   fireEvent.click(
     screen.getByRole("button", { name: "Insert protected media" }),
   );
+  expect(
+    screen.getByRole("button", { name: "Change block type" }),
+  ).toHaveTextContent("Image, video, or file");
   await user.upload(screen.getByLabelText("Upload file"), protectedPhoto);
   expect(subjectApi.createPublication).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Publish article" }));

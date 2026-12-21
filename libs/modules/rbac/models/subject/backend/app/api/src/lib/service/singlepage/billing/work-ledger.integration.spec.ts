@@ -1,8 +1,8 @@
 import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
 import { Table as StoreFunnel } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/repository/database";
 import { randomUUID } from "node:crypto";
-import { AccountOverview } from "./accounts/overview";
-import { WorkRate } from "./work-rate";
+import { AccountOverview } from "../../startup/billing/accounts/overview";
+import { WorkRate } from "../../startup/billing/work-rate";
 import { inArray, eq, and } from "drizzle-orm";
 import type { TTaskEventKind } from "@sps/crm/relations/tasks-to-stages/sdk/model";
 import { signJwt } from "@sps/backend-utils";
@@ -1453,7 +1453,7 @@ it("posts each action against one customer hold and keeps fixed-price expenses s
       await service.customerWork.ack({ eventId: completedCheck });
       await service.customerWork.ack({ eventId: completedCheck });
       expect(
-        await crm.tasksToStages.findById({ id: completedCheck }),
+        await crm.tasksToStages.findByIdEvent({ id: completedCheck }),
       ).toMatchObject({ pending: false });
       expect((await ledger.reservationById(storeId, hold.id)).state).toBe(
         "held",
@@ -1545,9 +1545,9 @@ it("posts each action against one customer hold and keeps fixed-price expenses s
       expect(await service.customerWork.ack({ eventId, stale: true })).toBe(
         false,
       );
-      expect((await crm.tasksToStages.findById({ id: eventId }))?.pending).toBe(
-        true,
-      );
+      expect(
+        (await crm.tasksToStages.findByIdEvent({ id: eventId }))?.pending,
+      ).toBe(true);
       expect((await ledger.customerRequest(storeId, eventId))?.state).toBe(
         "held",
       );
@@ -1589,7 +1589,7 @@ it("posts each action against one customer hold and keeps fixed-price expenses s
       await service.customerWork.ack({ eventId: continuationId });
       await service.customerWork.ack({ eventId: stageCheckId, stale: true });
       expect(
-        (await crm.tasksToStages.findById({ id: stageCheckId }))?.pending,
+        (await crm.tasksToStages.findByIdEvent({ id: stageCheckId }))?.pending,
       ).toBe(true);
       await ledger.releaseByReservationId(storeId, failed.id);
       await service.customerWork.ack({ eventId: stageCheckId, stale: true });
@@ -1701,7 +1701,9 @@ it("posts each action against one customer hold and keeps fixed-price expenses s
         eventId: replied,
       });
       await crm.tasksToStages.completeWorkReply(replied);
-      expect(await crm.tasksToStages.findById({ id: replied })).toMatchObject({
+      expect(
+        await crm.tasksToStages.findByIdEvent({ id: replied }),
+      ).toMatchObject({
         pending: true,
         detail: { workReplyCompleted: true },
       });
@@ -2154,7 +2156,7 @@ it("shows the seller 8 spent from a reservation of 12 separately from the buyer 
       };
       await ledger.settle(settlement);
       await ledger.settle(settlement);
-      const posted = await service.modules.billing.transaction.findById({
+      const posted = await service.modules.billing.transaction.findByIdReceipt({
         id: held.id,
       });
       expect(posted?.state).toBe("settled");

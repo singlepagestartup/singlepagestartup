@@ -68,5 +68,6 @@ export async function offerExpert(page, store, { run, key, price }) {
   });
   await steps.setResultPrice(page, product, 0.75);
   await steps.assignFunnel(page, product, workflow);
+  await steps.publishServiceTariff(page, product);
   return product;
 }

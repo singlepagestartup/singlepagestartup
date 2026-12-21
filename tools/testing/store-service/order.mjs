@@ -90,7 +90,7 @@ export async function requestDraft(page, price) {
     .waitFor({ timeout: responseTimeout });
   await sendQuestion(
     page,
-    "По алфавиту, по одному модулю в строке. Подтверждаю отправку. Сформируй и прикрепи сам PDF сейчас. Нужен файл и счёт.",
+    `По алфавиту, по одному модулю в строке. Подтверждаю заказ PDF за ${price} рублей. Пришлите черновик и счёт, чтобы я мог проверить результат перед оплатой.`,
   );
   const invoice = messages.getByText(
     new RegExp(

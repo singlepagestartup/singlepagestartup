@@ -17,6 +17,11 @@ import { Service as ProductCheckout } from "../../../../../service/singlepage/ec
 function fixture() {
   const offer = { id: "offer-a", productId: "product", storeId: "store-a" };
   const service: any = {
+    isAuthorizedService: {
+      canReadRecords: jest.fn(
+        async (_id: string, paths: string[]) => new Set(paths),
+      ),
+    },
     findById: jest.fn().mockResolvedValue({ id: "subject" }),
     ecommerceModuleOrderCreate: jest
       .fn()
@@ -38,9 +43,15 @@ function fixture() {
         },
         storesToProducts: {
           offersForProduct: jest.fn().mockResolvedValue([offer]),
+          find: jest.fn(async ({ params }: any) =>
+            params.filters.and[0].value.map((id: string) => ({ ...offer, id })),
+          ),
           quote: jest.fn(async (input: any) => ({
             ...input,
             amount: "5000",
+            productId: "product",
+            serviceOptions: [],
+            charges: [],
             currencyIds: ["rub"],
             issues: [],
             version: "terms-1",
@@ -151,9 +162,19 @@ it("honors an explicitly selected offer when several stores sell one Product", a
 it("sends incomplete delivery selection to the cart without creating an unusable checkout Order", async () => {
   const f = fixture();
   f.service.modules.ecommerce.storesToProducts.quote.mockResolvedValue({
+    offerId: f.offer.id,
+    productId: f.offer.productId,
+    serviceOptions: [],
+    charges: [],
     amount: null,
     currencyIds: ["rub"],
-    issues: [{ code: "delivery_required", message: "Choose delivery" }],
+    issues: [
+      {
+        code: "delivery_required",
+        offerId: f.offer.id,
+        message: "Choose delivery",
+      },
+    ],
   });
   await expect(
     new Handler(f.service).execute(f.context(), undefined),

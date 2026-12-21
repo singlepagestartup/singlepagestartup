@@ -45,7 +45,7 @@ export class WalletAccess {
     operationType: "exchange" | "transfer" | "payout" | "checkout",
     operationKey: string,
   ) {
-    const receipts = await this.subject.modules.billing.transaction.find(
+    const receipts = await this.subject.modules.billing.transaction.findReceipt(
       criteria({ operationType, operationKey }),
     );
     if (

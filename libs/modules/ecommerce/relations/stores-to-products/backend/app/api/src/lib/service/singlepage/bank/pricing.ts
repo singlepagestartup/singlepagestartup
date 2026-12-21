@@ -43,9 +43,10 @@ export class BankPricing {
   constructor(private readonly terms: IBankPricing) {}
   calculate(quantity: string, mode: "debit" | "credit" | "principal") {
     const terms = this.terms;
+    const pricing = this.constructor as typeof BankPricing;
     const sourceUnit = new Money(10).pow(-terms.sourcePrecision);
     const targetUnit = new Money(10).pow(-terms.targetPrecision);
-    const wanted = BankPricing.amount(
+    const wanted = pricing.amount(
       quantity,
       mode === "credit" ? terms.targetPrecision : terms.sourcePrecision,
     );
@@ -54,7 +55,7 @@ export class BankPricing {
       .filter((fee) => !fee.side || fee.side === terms.side)
       .map((fee) => {
         if (fee.kind === "fixed") {
-          BankPricing.amount(
+          pricing.amount(
             fee.value,
             fee.basis === "source"
               ? terms.sourcePrecision

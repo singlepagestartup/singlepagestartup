@@ -1,3 +1,4 @@
+import type { IOrderLineSelection } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 import { Service } from "./total";
 import { Service as OrdersToProductsService } from "@sps/ecommerce/relations/orders-to-products/backend/app/api/src/lib/service/singlepage";
 import { Service as StoresToProductsService } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage";
@@ -6,6 +7,31 @@ jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
   RBAC_SECRET_KEY: "test-secret",
 }));
+function selectedLine(
+  overrides: Partial<IOrderLineSelection> = {},
+): IOrderLineSelection {
+  const now = new Date("2026-01-01T00:00:00Z");
+  return {
+    id: "line",
+    orderId: "order",
+    productId: "product",
+    createdAt: now,
+    updatedAt: now,
+    orderIndex: 0,
+    variant: "default",
+    quantity: 1,
+    destination: {},
+    recurrence: "each",
+    selectionUpdatedAt: now,
+    quoteVersion: null,
+    quoteExpiresAt: null,
+    className: null,
+    offerId: null,
+    parentLineId: null,
+    ...overrides,
+  };
+}
+
 function fixture(
   results: Record<
     string,
@@ -18,7 +44,8 @@ function fixture(
   return new Service(
     { find: async () => [{ id: "price" }] } as any,
     {
-      find: async () => Object.keys(results).map((id) => ({ id })),
+      findSelection: async () =>
+        Object.keys(results).map((id) => selectedLine({ id })),
       getTotal: async ({ id }: { id: string }) => results[id],
     } as any,
   );
@@ -99,13 +126,15 @@ it("excludes first-only delivery from the order total after verified fulfillment
     { reservedQuantities: async () => ({}) },
   );
   const lines = new OrdersToProductsService({} as any, {} as any, offers);
-  lines.find = async () => [{
-    id: "main",
-    offerId: "offer",
-    productId: "product",
-    quantity: 1,
-    destination: { address: "Test address" },
-  }] as any;
+  lines.findSelection = async () => [
+    selectedLine({
+      id: "main",
+      offerId: "offer",
+      productId: "product",
+      quantity: 1,
+      destination: { address: "Test address" },
+    }),
+  ];
   const service = new Service({} as any, lines);
   const order = { id: "renewal-cart" };
 

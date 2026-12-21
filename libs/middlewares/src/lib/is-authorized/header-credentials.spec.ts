@@ -69,10 +69,14 @@ describe("Given: a protected route behind the is-authorized middleware", () => {
    *
    * Given: a request carries the configured secret in X-RBAC-SECRET-KEY.
    * When: the middleware evaluates it.
-   * Then: the handler runs with the request marked as the operator, without a
-   *       permission check.
+   * Then: the permission check receives the key and the successful request
+   *       runs with the operator marker.
    */
   it("marks a request with the X-RBAC-SECRET-KEY header as the operator", async () => {
+    mockAuthenticationIsAuthorized.mockResolvedValue({
+      ok: true,
+      public: false,
+    });
     const { handler, hono } = createProtectedRoute();
 
     const response = await hono.request("/api/ecommerce/orders/secret-header", {
@@ -82,6 +86,35 @@ describe("Given: a protected route behind the is-authorized middleware", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ privileged: true });
     expect(handler).toHaveBeenCalledTimes(1);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(mockAuthenticationIsAuthorized).toHaveBeenCalledTimes(1);
+    expect(forwardedHeaders()["X-RBAC-SECRET-KEY"]).toBe(CONFIGURED_SECRET);
+  });
+
+  it("does not bypass a denied authorization decision even with a verified operator key", async () => {
+    const { handler, hono } = createProtectedRoute();
+    const response = await hono.request("/api/ecommerce/orders/secret-header", {
+      headers: { "X-RBAC-SECRET-KEY": CONFIGURED_SECRET },
+    });
+    expect(response.status).toBe(403);
+    expect(handler).not.toHaveBeenCalled();
+    expect(mockAuthenticationIsAuthorized).toHaveBeenCalledTimes(1);
+  });
+
+  it("retains the operator marker on an exempt route without consulting the Subject SDK", async () => {
+    const app = new Hono<{
+      Variables: Record<typeof RBAC_PRIVILEGED_CONTEXT_KEY, boolean>;
+    }>();
+    app.use(new Middleware().init());
+    const route = "/api/rbac/subjects/authentication/is-authorized";
+    app.get(route, (c) =>
+      c.json({ privileged: Boolean(c.get(RBAC_PRIVILEGED_CONTEXT_KEY)) }),
+    );
+    const response = await app.request(route, {
+      headers: { "X-RBAC-SECRET-KEY": CONFIGURED_SECRET },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ privileged: true });
     expect(mockAuthenticationIsAuthorized).not.toHaveBeenCalled();
   });
 
@@ -185,11 +218,7 @@ describe("Given: a protected route behind the is-authorized middleware", () => {
 
 it("keeps raw catalogue writes available to the operator credential", async () => {
   mockAuthenticationIsAuthorized.mockReset();
-  mockAuthenticationIsAuthorized.mockRejectedValue(
-    new Error(
-      "Permission error. This operation requires the operator credential",
-    ),
-  );
+  mockAuthenticationIsAuthorized.mockResolvedValue({ ok: true, public: false });
   const handler = jest.fn((c: any) =>
     c.json({ privileged: Boolean(c.get(RBAC_PRIVILEGED_CONTEXT_KEY)) }),
   );
@@ -202,5 +231,6 @@ it("keeps raw catalogue writes available to the operator credential", async () =
   );
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ privileged: true });
-  expect(mockAuthenticationIsAuthorized).not.toHaveBeenCalled();
+  expect(mockAuthenticationIsAuthorized).toHaveBeenCalledTimes(1);
+  expect(forwardedHeaders()["X-RBAC-SECRET-KEY"]).toBe(CONFIGURED_SECRET);
 });

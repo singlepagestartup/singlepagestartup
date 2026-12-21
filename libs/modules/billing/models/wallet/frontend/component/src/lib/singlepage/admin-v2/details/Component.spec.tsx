@@ -1,12 +1,12 @@
 /** @jest-environment jsdom */
-import { useAdminRecord } from "@sps/billing/models/wallet/sdk/client";
+import { api } from "@sps/billing/models/wallet/sdk/client";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Component } from "./Component";
 import { Component as ClientComponent } from "./client";
 import type { IComponentPropsExtended } from "./interface";
 
 jest.mock("@sps/billing/models/wallet/sdk/client", () => ({
-  useAdminRecord: jest.fn(),
+  api: { findByIdStatement: jest.fn() },
 }));
 
 const props: IComponentPropsExtended = {
@@ -28,7 +28,20 @@ const props: IComponentPropsExtended = {
       currencyMode: "single",
       allowedCurrencyIds: ["usd"],
     },
-    currencies: [{ id: "usd", slug: "usd", title: "US Dollar", symbol: "$" }],
+    currencies: [
+      {
+        id: "usd",
+        variant: "default",
+        isDefault: false,
+        createdAt: new Date("2026-01-01"),
+        updatedAt: new Date("2026-01-01"),
+        adminTitle: "US Dollar",
+        slug: "usd",
+        title: "US Dollar",
+        symbol: "$",
+        minorUnitDigits: 2,
+      },
+    ],
     balances: [
       {
         currencyId: "usd",
@@ -49,6 +62,7 @@ const props: IComponentPropsExtended = {
         createdAt: "2026-01-01T12:00:00Z",
         movements: [
           {
+            transactionId: "posted-transfer",
             amount: "1.23456789",
             currencyId: "usd",
             direction: "credit",
@@ -72,7 +86,12 @@ it("links to the transaction and its counterparty, and suppresses cached movemen
   const balances = within(
     screen.getByRole("region", { name: "Currency balances" }),
   );
-  expect(balances.getByText("USD")).toBeTruthy();
+  expect(
+    balances
+      .getByText("USD")
+      .closest('[data-module="billing"][data-model="currency"]')
+      ?.getAttribute("data-id"),
+  ).toBe("usd");
   expect(balances.getByText("1,23456789")).toBeTruthy();
   expect(balances.getByText("2")).toBeTruthy();
   expect(balances.getByText("-0,76543211")).toBeTruthy();
@@ -96,7 +115,7 @@ it("displays the wallet history for the selected page in both directions", () =>
     })),
     nextCursor: null,
   };
-  jest.mocked(useAdminRecord).mockImplementation(({ params }) => {
+  jest.mocked(api.findByIdStatement).mockImplementation(({ params }) => {
     const data = params?.before === firstPage.nextCursor
       ? secondPage
       : params?.before === undefined
@@ -107,7 +126,7 @@ it("displays the wallet history for the selected page in both directions", () =>
       isSuccess: Boolean(data),
       isError: !data,
       isFetching: false,
-    } as ReturnType<typeof useAdminRecord>;
+    } as ReturnType<typeof api.findByIdStatement>;
   });
 
   render(<ClientComponent {...props} />);
@@ -122,4 +141,14 @@ it("displays the wallet history for the selected page in both directions", () =>
   expect(screen.getByText("Page 1")).toBeTruthy();
   expect(screen.getByRole("link", { name: "posted-transfer" })).toBeTruthy();
   expect(screen.queryByRole("link", { name: "older-transfer" })).toBeNull();
+});
+
+it("displays a fee movement when the operation principal is unavailable to the wallet", () => {
+  const source = props.record!;
+  const operation = { ...source.operations[0], amount: null, currencyId: null };
+  render(
+    <Component {...props} record={{ ...source, operations: [operation] }} />,
+  );
+  expect(screen.getByText("+1,23456789 USD")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "store-wallet" })).toBeTruthy();
 });

@@ -2,8 +2,8 @@ import { connectAgentProvider } from "../../test-utils/agent-provider";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { Service as FileService } from "@sps/file-storage/models/file/backend/app/api/src/lib/service/singlepage";
-import { Handler as SocialMessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
-import { Handler as Artifact } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/ecommerce-module/order/id/work";
+import { Handler as SocialMessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/create";
+import { Handler as Artifact } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/ecommerce-module/order/id/work";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq, inArray } from "drizzle-orm";
@@ -714,7 +714,9 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
             await social.threadsToMessages.find(
               by("threadId", discussion.threadId),
             )
-          ).map((placement) => placement.messageId).sort();
+          )
+            .map((placement) => placement.messageId)
+            .sort();
         const fileMessage = async (fileId: string) => {
           const entries = await social.message.find({
             params: {
@@ -787,7 +789,7 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
               fileId: draft.id,
             }),
           ).toBe(invoiceId);
-          const lines = await ecommerce.ordersToProducts.find(
+          const lines = await ecommerce.ordersToProducts.findSelection(
             by("orderId", orderId),
           );
           const issued = (await work.invoiceCheckout({
@@ -822,7 +824,26 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
           });
           const payment = (await work.confirmPayment(orderId))!;
           const event = { orderId, eventId: payment.id };
+          // A receipt outage must not keep the paid original behind the paywall.
+          jest
+            .mocked(FileService.prototype.renderOrderReceipt)
+            .mockRejectedValueOnce(new Error("Receipt renderer unavailable"));
+          await expect(
+            subjects.orderWork.consumePayment(event),
+          ).rejects.toThrow("Receipt renderer unavailable");
+          expect(await fileMessage(draft.originalFileId)).toHaveLength(1);
+          expect(
+            (await read(buyer.id, draft.originalFileId, "GET")).status,
+          ).toBe(200);
+          expect(
+            (await read(stranger.id, draft.originalFileId, "GET")).ok,
+          ).toBe(false);
+          const beforeReceipt = await threadMessageIds();
           const paid = await subjects.orderWork.consumePayment(event);
+          expect(paid.receipt?.id).toBeTruthy();
+          expect(await threadMessageIds()).toHaveLength(
+            beforeReceipt.length + 1,
+          );
           expect(paid.result?.id).toBe(draft.originalFileId);
           if (paid.receipt) fileIds.push(paid.receipt.id);
           const paidMessages = await threadMessageIds();
@@ -848,7 +869,9 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
             ).toBe(false);
           }
           const original = Buffer.from(
-            await (await read(buyer.id, draft.originalFileId, "GET")).arrayBuffer(),
+            await (
+              await read(buyer.id, draft.originalFileId, "GET")
+            ).arrayBuffer(),
           );
           expect(original.toString("ascii", 0, 4)).toBe("%PDF");
           const assign = async (target: string) =>
@@ -865,7 +888,7 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
             taskId: scope.taskId,
           });
           expect(
-            await crm.tasksToStages.findById({ id: noticeWork.eventId }),
+            await crm.tasksToStages.findByIdEvent({ id: noticeWork.eventId }),
           ).toMatchObject({
             kind: "customer-work-resumed",
             actorKind: "system",
@@ -894,7 +917,7 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
             assigneeId: owner.id,
           });
           expect(
-            await crm.tasksToStages.findById({ id: noticeWork.eventId }),
+            await crm.tasksToStages.findByIdEvent({ id: noticeWork.eventId }),
           ).toMatchObject({ pending: false });
           const calls = jest.mocked(fetch).mock.calls.length;
           const otherWorker = createWorker(createScenarioAssembly());
@@ -938,7 +961,7 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
             assignmentRevision: returned.assignmentRevision,
           });
           expect(
-            await crm.tasksToStages.findById({ id: handback.eventId }),
+            await crm.tasksToStages.findByIdEvent({ id: handback.eventId }),
           ).toMatchObject({
             kind: "customer-work-resumed",
             actorKind: "system",

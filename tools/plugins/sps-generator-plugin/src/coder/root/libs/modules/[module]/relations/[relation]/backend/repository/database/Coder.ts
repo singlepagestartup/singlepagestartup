@@ -1,4 +1,7 @@
-import { util as getRelationModelNames } from "../../../../../../../../../utils/get-relation-model-names";
+import {
+  relationIdColumns,
+  util as getRelationModelNames,
+} from "../../../../../../../../../utils/get-relation-model-names";
 import {
   ProjectConfiguration,
   Tree,
@@ -54,7 +57,7 @@ export class Coder {
   }
 
   async create() {
-    if (this.project) {
+    if (this.project || this.tree.isFile(`${this.baseDirectory}/index.ts`)) {
       return;
     }
 
@@ -74,7 +77,6 @@ export class Coder {
 
     const leftModelBackendRepositoryDatabaseImportPath = `@sps/${leftModelModuleName}/models/${leftModelName}/backend/repository/database`;
     const leftModelNamePascalCased = leftModelNameStyles.pascalCased.base;
-    const leftModelIdColumnName = `${leftModelNameStyles.snakeCased.baseCutted}_id`;
     const leftModelIdFieldName = `${leftModelNameStyles.propertyCased.base}Id`;
 
     const rightModel =
@@ -90,8 +92,16 @@ export class Coder {
 
     const rightModelBackendRepositoryDatabaseImportPath = `@sps/${rightModelModuleName}/models/${rightModelName}/backend/repository/database`;
     const rightModelNamePascalCased = rightModelNameStyles.pascalCased.base;
-    const rightModelIdColumnName = `${rightModelNameStyles.snakeCased.baseCutted}_id`;
     const rightModelIdFieldName = `${rightModelNameStyles.propertyCased.base}Id`;
+    if (leftModelIdFieldName === rightModelIdFieldName) {
+      throw new Error(
+        `Relation ${relationName} needs distinct endpoint field names. Define explicit endpoint roles for this relation.`,
+      );
+    }
+    const [leftModelIdColumnName, rightModelIdColumnName] = relationIdColumns(
+      leftModelNameStyles,
+      rightModelNameStyles,
+    );
 
     const relationNameStyles = getNameStyles({ name: relationName });
     const tableName = relationNameStyles.base;

@@ -5,7 +5,7 @@
  * Then the customer sees one message and the saved action resumes with a new start time.
  */
 import { randomUUID } from "node:crypto";
-import type { IModel as CrmTaskEvent } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
+import type { ITaskHistoryEvent as CrmTaskEvent } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
 import {
   AI_EXECUTION_ACTION_VARIANT,
   AI_EXECUTION_ACTION_VERSION,
@@ -110,7 +110,7 @@ it.each(["fixed", "metered"])(
                     },
                   }),
                 },
-                tasksToStages: { findById: async () => event },
+                tasksToStages: { findByIdEvent: async () => event },
               },
               ecommerce: {
                 order: {

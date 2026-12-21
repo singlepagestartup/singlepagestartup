@@ -162,7 +162,7 @@ function fixture() {
           getWork,
         },
         tasksToStages: {
-          find: findEvents,
+          findEvents: findEvents,
           forMessages: jest.fn(async (taskId: string, messageIds: string[]) =>
             buyerInputs
               .filter(
@@ -171,7 +171,7 @@ function fixture() {
               )
               .map(({ event }) => event),
           ),
-          findById: findEvent,
+          findByIdEvent: findEvent,
         },
       },
       social: {
@@ -494,6 +494,7 @@ it("delivers a zero-price settled reply only for its original buyer, order, mess
   const createChatMessage = jest.fn();
   const appendThreadMessage = jest.fn();
   const queueConversationReply = jest.fn();
+  const stores = async () => [{ variant: "crm-agent" }];
   const service = new Service({
     findWorkExecution,
     executionMessages: { find: findInput, link: linkExecutionMessage },
@@ -505,7 +506,8 @@ it("delivers a zero-price settled reply only for its original buyer, order, mess
             : findMessageOwner(),
       },
       subjectsToEcommerceModuleStores: {
-        find: async () => [{ variant: "crm-agent" }],
+        findWithCustomers: stores,
+        find: stores,
       },
       identity: { find: async () => [{ id: "identity" }] },
       subjectsToIdentities: {
@@ -515,8 +517,8 @@ it("delivers a zero-price settled reply only for its original buyer, order, mess
     modules: {
       crm: {
         tasksToStages: {
-          find: transitions,
-          findById: async () => ({
+          findEvents: transitions,
+          findByIdEvent: async () => ({
             id: execution.eventId,
             taskId: task.id,
             revision: 7,

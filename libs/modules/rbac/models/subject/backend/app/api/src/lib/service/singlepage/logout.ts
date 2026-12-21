@@ -4,7 +4,6 @@ import { IExecuteProps as IMeExecuteProps } from "./me";
 export interface IConstructorProps {
   me: (props: IMeExecuteProps) => Promise<IModel | null>;
   update: (props: { id: string; data: any }) => Promise<any>;
-  invalidateSubjectRevocationCache: (subjectId: string) => void;
 }
 
 export interface IExecuteProps {
@@ -28,13 +27,10 @@ export interface IResult {
 export class Service {
   me: IConstructorProps["me"];
   update: IConstructorProps["update"];
-  invalidateSubjectRevocationCache: IConstructorProps["invalidateSubjectRevocationCache"];
 
   constructor(props: IConstructorProps) {
     this.me = props.me;
     this.update = props.update;
-    this.invalidateSubjectRevocationCache =
-      props.invalidateSubjectRevocationCache;
   }
 
   async execute(props: IExecuteProps): Promise<IResult> {
@@ -54,8 +50,6 @@ export class Service {
         tokensValidAfter: new Date(),
       },
     });
-
-    this.invalidateSubjectRevocationCache(subject.id);
 
     return { subject };
   }

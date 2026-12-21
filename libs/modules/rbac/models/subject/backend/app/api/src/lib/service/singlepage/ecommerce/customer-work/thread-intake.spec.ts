@@ -218,7 +218,7 @@ function resumptionFixture(wake?: (taskId: string) => void) {
           ...queue,
           stateForTask: async () => ({ variant: "current" }),
           hasEarlierStageWork: jest.fn().mockResolvedValue(false),
-          find: jest.fn(async ({ params }) =>
+          findEvents: jest.fn(async ({ params }) =>
             params.filters.and.some(
               (filter: { column: string; method: string }) =>
                 filter.column === "id" && filter.method === "inArray",
@@ -226,7 +226,7 @@ function resumptionFixture(wake?: (taskId: string) => void) {
               ? [await findEvent()]
               : [source],
           ),
-          findById: findEvent,
+          findByIdEvent: findEvent,
         },
       },
       ecommerce: {
@@ -705,17 +705,26 @@ function assignmentFixture() {
   ]);
   const grants = jest.fn().mockResolvedValue([{ variant: "crm-agent" }]);
   const subject = {
+    protectedContent: {
+      personalRoleId: async (id: string) => `role-${id}`,
+      issueRecordPermissions: jest.fn(),
+    },
     findById: jest
       .fn()
       .mockResolvedValue({ id: assigned.assigneeId, variant: "agent" }),
-    module: { subjectsToEcommerceModuleStores: { find: grants } },
+    module: {
+      subjectsToEcommerceModuleStores: {
+        find: grants,
+        findWithCustomers: grants,
+      },
+    },
     modules: {
       crm: {
         task: {
           assign: assignment,
           getFunnel: jest.fn().mockResolvedValue({ kind: "consultation" }),
         },
-        tasksToStages: { find: events },
+        tasksToStages: { findEvents: events },
       },
     },
   };
@@ -1055,7 +1064,7 @@ function workspaceOrder() {
         },
         storesToOrders: { find: findsStores },
         ordersToProducts: {
-          find: jest.fn(async () => [{ productId, offerId }]),
+          findSelection: jest.fn(async () => [{ productId, offerId }]),
         },
       },
       crm: { task: { find: findTasks, get: jest.fn(async () => task) } },
@@ -1096,13 +1105,22 @@ it("resolves the buyer and offer from the existing order when opening a conversa
     operationKey: string;
   })[] = [];
   const service = new Service({
+    protectedContent: {
+      personalRoleId: async (id: string) => `role-${id}`,
+      issueRecordPermissions: jest.fn(),
+    },
     findById: async () => ({ id: customerId, variant: "default" }),
     repository: { withSubjectLock: jest.fn(async (_, run) => run()) },
     providerConnections: { activeAgentConnection: jest.fn() },
     chatOwnership: { create: async () => ({ id: "chat" }) },
     module: {
       subjectsToEcommerceModuleOrders: { find: findOwners },
-      subjectsToEcommerceModuleStores: { find: async () => [] },
+      subjectsToEcommerceModuleStores: {
+        get findWithCustomers() {
+          return this.find;
+        },
+        find: async () => [],
+      },
       subjectsToSocialModuleProfiles: {
         find: async () => [{ socialModuleProfileId: "buyer-profile" }],
       },
@@ -1112,7 +1130,7 @@ it("resolves the buyer and offer from the existing order when opening a conversa
         order: {
           findById: async () => ({ id: orderId, type: "cart", status: "new" }),
           lockForLifecycle: jest.fn(),
-          ordersToBillingModulePaymentIntents: { find: async () => [] },
+          ordersToBillingModulePaymentIntents: { findSelection: async () => [] },
           work: {
             findByOrder: async () => undefined,
             register: jest.fn(),
@@ -1121,7 +1139,7 @@ it("resolves the buyer and offer from the existing order when opening a conversa
         },
         storesToOrders: { find: findsStores },
         ordersToProducts: {
-          find: async () => [{ productId, offerId, quantity: 1 }],
+          findSelection: async () => [{ productId, offerId, quantity: 1 }],
         },
         product: {
           findById: async () => ({
@@ -1253,7 +1271,7 @@ it("opens a closed offer only for the order that already has the exact saved off
             price: "500",
           }),
         },
-        ordersToProducts: { find: lines },
+        ordersToProducts: { findSelection: lines },
         storesToOrders: { find: jest.fn().mockResolvedValue([{ storeId }]) },
         order: {
           lockForLifecycle: jest.fn(),
@@ -1274,7 +1292,7 @@ it("opens a closed offer only for the order that already has the exact saved off
             },
           },
           ordersToBillingModulePaymentIntents: {
-            find: jest.fn().mockResolvedValue([]),
+            findSelection: jest.fn().mockResolvedValue([]),
           },
         },
       },
@@ -1368,6 +1386,7 @@ it("accepts buyer handoffs only while a store manager can take an AI-owned task"
   }[] = [];
   let managerAvailable = false;
   const service = new Service({
+    protectedContent: { hasGrant: jest.fn().mockResolvedValue(true) },
     crmWorkspace: {
       hasHandoffManager: async (storeId: string, customerId: string) =>
         managerAvailable &&
@@ -1545,6 +1564,7 @@ it("compares product references on message replay without rechecking today's pri
   });
   const wakeMessage = jest.fn();
   const service = new Service({
+    protectedContent: { hasGrant: jest.fn().mockResolvedValue(true) },
     wakeMessage,
     storefront: { snapshotForAttachment },
     module: {
@@ -1753,10 +1773,14 @@ it("resolves the exact product on each question independently of other cards, re
       : [],
   );
   const service = new Service({
+    protectedContent: { hasGrant: jest.fn().mockResolvedValue(true) },
     authenticationMe: jest.fn().mockResolvedValue({ authenticated: true }),
     module: {
       subjectsToSocialModuleProfiles: { find: findProfiles },
       subjectsToEcommerceModuleStores: {
+        get findWithCustomers() {
+          return this.find;
+        },
         find: async () => [{ variant: "crm-agent" }],
       },
       identity: { find: async () => [{ id: "telegram-account" }] },
@@ -1873,7 +1897,7 @@ it("resolves the exact product on each question independently of other cards, re
         },
         tasksToTasks: { find: async () => [] },
         tasksToStages: {
-          findById: async ({ id }) =>
+          findByIdEvent: async ({ id }) =>
             id === stageVisit.id
               ? { ...stageVisit, taskId: runEvent.taskId }
               : runEvent,
@@ -1952,7 +1976,7 @@ it("resolves the exact product on each question independently of other cards, re
               )
               .reverse(),
         },
-        profilesToKnowledgeModuleSources: { find: sources },
+        profilesToKnowledgeModuleSources: { findWithScopes: sources },
         profilesToSkills: { linkedSkills },
         skillsToKnowledgeModuleSources: {
           find: jest.fn().mockResolvedValue([]),
@@ -2343,10 +2367,14 @@ it("reuses a cart with the delivery in the approved quote and rejects changed te
     { kind: string; detail: { orderId: string } }
   >();
   const service = new Service({
+    protectedContent: { hasGrant: jest.fn().mockResolvedValue(true) },
     repository: { withSubjectLock: jest.fn(async (_, run) => run()) },
     crmWorkspace: { hasHandoffManager: async () => false },
     module: {
       subjectsToEcommerceModuleStores: {
+        get findWithCustomers() {
+          return this.find;
+        },
         find: async () => [{ variant: "crm-agent" }],
       },
       subjectsToSocialModuleProfiles: { find: async () => [] },
@@ -2395,7 +2423,7 @@ it("reuses a cart with the delivery in the approved quote and rejects changed te
           },
         },
         tasksToStages: {
-          findById: async () => event,
+          findByIdEvent: async () => event,
           byOperation: async (_: string, operationKey: string) =>
             approvals.get(operationKey),
         },
@@ -2526,7 +2554,7 @@ it.each([true, false])(
           },
 
           ordersToProducts: {
-            find: async () => [{ productId, offerId, quantity: 1 }],
+            findSelection: async () => [{ productId, offerId, quantity: 1 }],
           },
           storesToOrders: { find: async () => [{ storeId }] },
           order: {
@@ -2536,7 +2564,7 @@ it.each([true, false])(
               type: "cart",
               status: "new",
             }),
-            ordersToBillingModulePaymentIntents: { find: async () => [] },
+            ordersToBillingModulePaymentIntents: { findSelection: async () => [] },
             work: {
               findByOrder: async () => undefined,
               register,

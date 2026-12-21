@@ -1,4 +1,4 @@
-import { Service as SocialProfileJevService } from "./jev";
+import { Service as SocialProfileJevService } from "../../../../startup/social-module/profile/ai/jev";
 import type { ISocialProfileAiTool } from "./tool-loop";
 
 describe("JEV profile routing", () => {

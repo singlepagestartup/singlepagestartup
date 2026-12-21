@@ -22,14 +22,13 @@ import {
 } from "@sps/shared-backend-database-config";
 import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { isStoreEmployeeTraining } from "@sps/crm/models/task/sdk/model";
-import { Handler as CreateMessage } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
-import { Handler as FindChatActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/action/find";
+import { Handler as CreateMessage } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/create";
+import { Handler as FindChatActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/action/find";
 import { Controller as SubjectController } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller";
-import { Service as EmployeeTraining } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/workspace/training";
-import {
-  McpCatalogUnavailable,
-  Service as ProfileMcpCatalog,
-} from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/mcp/catalog";
+import { Service as EmployeeTraining } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/crm/workspace/training";
+import { Service as ChatGrants } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/grants";
+import { Service as ProfileMcpCatalog } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/mcp/catalog";
+import { McpCatalogUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/mcp/catalog";
 import { Service as ProfileMcpClient } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/mcp/singlepagestartup-client";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -1096,10 +1095,16 @@ it("manages the employee profile and keeps training attachments in its private S
       await social.chatsToCrmModuleTasks.create({
         data: { chatId: shopperChat.id, crmModuleTaskId: task.id },
       });
-      for (const memberId of [buyerProfile.id, actorProfile.id, profileId]) {
+      const grants = new ChatGrants(subject);
+      for (const [memberId, memberSubjectId] of [
+        [buyerProfile.id, buyer.id],
+        [actorProfile.id, owner.id],
+        [profileId, id],
+      ]) {
         await social.profilesToChats.create({
           data: { chatId: shopperChat.id, profileId: memberId },
         });
+        await grants.grantScoped(memberSubjectId, shopperChat.id);
       }
       const tasks = await subject.crmWorkspace.tasks(owner.id, {
         storeId: store.id,

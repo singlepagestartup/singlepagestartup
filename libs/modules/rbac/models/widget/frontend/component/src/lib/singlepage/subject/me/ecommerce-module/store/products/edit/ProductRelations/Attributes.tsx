@@ -1,3 +1,4 @@
+import { variant as widgetVariant } from "../interface";
 import type {
   IStoreProductOffer,
   IStoreProductRelations,
@@ -101,6 +102,14 @@ const AttributeRow = memo(function AttributeRow({
 
   return (
     <li
+      data-module="ecommerce"
+      data-relation={
+        attribute.offerId
+          ? "stores-to-products-to-attributes"
+          : "products-to-attributes"
+      }
+      data-id={attribute.id}
+      data-variant={widgetVariant}
       className="grid min-w-0 gap-2 rounded-lg border border-border p-3"
       aria-busy={busy}
     >
@@ -109,6 +118,10 @@ const AttributeRow = memo(function AttributeRow({
       </h3>
       {editable && attribute.editable ? (
         <form
+          data-module="ecommerce"
+          data-model="attribute"
+          data-id={attribute.attributeId}
+          data-variant={widgetVariant}
           className="grid min-w-0 gap-2"
           onSubmit={save}
           aria-labelledby={id}
@@ -178,7 +191,13 @@ const AttributeRow = memo(function AttributeRow({
           </div>
         </form>
       ) : (
-        <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
+        <p
+          data-module="ecommerce"
+          data-model="attribute"
+          data-id={attribute.attributeId}
+          data-variant={widgetVariant}
+          className="whitespace-pre-wrap break-words text-sm text-muted-foreground"
+        >
           {(typeof value === "string"
             ? value
             : localizedText(value, language)) || "—"}

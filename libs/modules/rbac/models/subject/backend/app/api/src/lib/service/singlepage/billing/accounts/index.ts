@@ -5,9 +5,12 @@ import type {
 import type { IBankQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import { withConsistencySnapshot } from "@sps/shared-backend-api";
 import type { Service as Proceed } from "../../ecommerce/order/proceed";
-import { AccountOverview } from "./overview";
-import { WalletAccess, type AccountServices } from "./access";
-import { AccountOrders } from "./orders";
+import { AccountOverview } from "../../../startup/billing/accounts/overview";
+import {
+  WalletAccess,
+  type AccountServices,
+} from "../../../startup/billing/accounts/access";
+import { AccountOrders } from "../../../startup/billing/accounts/orders";
 
 export class WalletAccounts {
   private readonly access: WalletAccess;

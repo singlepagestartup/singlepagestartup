@@ -55,7 +55,6 @@ jest.mock("../../../ecommerce-module/store/StoreSection", () => ({
           variant: "default",
           createdAt: new Date(createdAt),
           updatedAt: new Date(createdAt),
-          tokensValidAfter: null,
         },
         store: {
           id: "store-1",
@@ -184,7 +183,13 @@ it("assigns an AI employee to an unassigned task and preserves the operation key
     new Error("Не удалось назначить исполнителя"),
   );
   expect(screen.getByText("Анна")).toBeInTheDocument();
-  expect(screen.getByText("Подготовка")).toBeInTheDocument();
+  const funnel = screen
+    .getByText("Подготовка")
+    .closest('[data-module="crm"][data-model="funnel"]');
+  expect(funnel).toHaveAttribute("data-id", "funnel-1");
+  expect(
+    funnel?.closest('[data-module="crm"][data-model="task"]'),
+  ).toHaveAttribute("data-id", "task-1");
   expect(screen.getByText("Без исполнителя")).toBeInTheDocument();
   const submit = screen.getByRole("button", { name: "Назначить" });
   expect(submit).toBeDisabled();
@@ -193,6 +198,9 @@ it("assigns an AI employee to an unassigned task and preserves the operation key
     screen.getByRole("radiogroup", { name: "Исполнитель задачи" }),
   );
   const radio = group.getByRole("radio", { name: employee.name });
+  expect(
+    radio.closest('[data-module="rbac"][data-model="subject"]'),
+  ).toHaveAttribute("data-id", employee.id);
   await userEvent.tab();
   await userEvent.click(radio);
   expect(radio).toBeChecked();
@@ -545,6 +553,11 @@ it("assigns only on submit and selects the current participant after the task is
     },
   });
   rerender(view());
+  expect(
+    screen
+      .getByRole("link", { name: "order-1" })
+      .closest('[data-module="ecommerce"][data-model="order"]'),
+  ).toHaveAttribute("data-id", "order-1");
   expect(screen.getByRole("link", { name: "order-1" })).toHaveAttribute(
     "href",
     "/ru/ecommerce/stores/shop/orders/order-1",

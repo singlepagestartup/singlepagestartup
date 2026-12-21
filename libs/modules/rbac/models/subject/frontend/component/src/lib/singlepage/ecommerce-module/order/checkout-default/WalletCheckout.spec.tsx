@@ -408,7 +408,6 @@ it.each(["accepted work result", "prepaid offer"])(
             variant: "default",
             createdAt: new Date("2026-12-01"),
             updatedAt: new Date("2026-12-01"),
-            tokensValidAfter: null,
           }}
           language="en"
         />

@@ -40,6 +40,7 @@ export const relationBindings = {
   }),
   "categories-to-website-builder-module-widgets": relationTable(
     CategoriesToWebsiteBuilderModuleWidgets,
+    { renderForm: relationForm(CategoriesToWebsiteBuilderModuleWidgets) },
   ),
   "widgets-to-articles": relationTable(WidgetsToArticles, {
     renderForm: relationForm(WidgetsToArticles),

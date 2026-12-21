@@ -1,6 +1,8 @@
 import type { Service as Subject } from "./index";
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src/lib/protected-file";
 import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
+import { publicationArticleOwnerVariant } from "@sps/rbac/relations/subjects-to-blog-module-articles/sdk/model";
+import { publicationFileOwnerVariant } from "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/model";
 import { withConsistencySnapshot } from "@sps/shared-backend-api";
 import { Service as ChatAttachments } from "../startup/social-module/chat/attachments";
 
@@ -18,15 +20,143 @@ export interface IFileAccess extends Omit<IContentRequest, "request"> {
 export class Service {
   constructor(protected readonly subject: Subject) {}
 
-  protected async isOwner(subjectId: string, id: string) {
+  private async issueOwnerGrant(subjectId: string, fileId: string) {
+    const roleId =
+      await this.subject.protectedContent.personalRoleId(subjectId);
+    await this.subject.protectedContent.setRole(
+      protectedFileContentPath(subjectId, fileId),
+      ["GET", "HEAD"],
+      roleId,
+      true,
+    );
+  }
+
+  private async personalFileCandidates(fileId: string) {
+    const [owners, files, articlePlacements, messagePlacements] =
+      await Promise.all([
+        this.subject.module.subjectsToFileStorageModuleFiles.find({
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "fileStorageModuleFileId",
+                  method: "eq",
+                  value: fileId,
+                },
+              ],
+            },
+            limit: 2,
+          },
+        }),
+        this.subject.modules.fileStorage.file.privateContent.metadataByIds(
+          [fileId],
+          { lock: true },
+        ),
+        this.subject.modules.blog.articlesToFileStorageModuleFiles.placementsForFiles(
+          [fileId],
+        ),
+        this.subject.modules.social.messagesToFileStorageModuleFiles.find({
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "fileStorageModuleFileId",
+                  method: "eq",
+                  value: fileId,
+                },
+              ],
+            },
+            limit: 1,
+          },
+        }),
+      ]);
+    const file = files[0];
+    const eligible = Boolean(
+      file?.privateDigest &&
+      ["default", "protected"].includes(file.variant) &&
+      !articlePlacements.length &&
+      !messagePlacements.length,
+    );
+    return { owners, eligible };
+  }
+
+  async grantNewPersonalFile(subjectId: string, fileId: string) {
+    return this.subject.repository.withArticleFileLock(
+      [`file:${fileId}`],
+      async () => {
+        const { owners, eligible } = await this.personalFileCandidates(fileId);
+        if (owners.length || !eligible) {
+          throw new Error(
+            "Conflict error. Personal file grant already initialized or shared",
+          );
+        }
+        await this.subject.module.subjectsToFileStorageModuleFiles.create({
+          data: {
+            subjectId,
+            fileStorageModuleFileId: fileId,
+            variant: "owner",
+          },
+        });
+        await this.issueOwnerGrant(subjectId, fileId);
+      },
+    );
+  }
+
+  protected async isPublicationAttachment(fileId: string) {
+    const placements =
+      await this.subject.modules.blog.articlesToFileStorageModuleFiles.placementsForFiles(
+        [fileId],
+      );
+    const articleIds = [
+      ...new Set(
+        placements
+          .filter(({ variant }) => variant === "private")
+          .map(({ articleId }) => articleId),
+      ),
+    ];
+    if (!articleIds.length) {
+      return false;
+    }
+    const [owner] = await this.subject.module.subjectsToBlogModuleArticles.find(
+      {
+        params: {
+          filters: {
+            and: [
+              {
+                column: "blogModuleArticleId",
+                method: "inArray",
+                value: articleIds,
+              },
+              {
+                column: "variant",
+                method: "eq",
+                value: publicationArticleOwnerVariant,
+              },
+            ],
+          },
+          limit: 1,
+        },
+      },
+    );
+    return Boolean(owner);
+  }
+
+  protected async hasPublicationOwner(fileId: string) {
     const [owner] =
       await this.subject.module.subjectsToFileStorageModuleFiles.find({
         params: {
           filters: {
             and: [
-              { column: "subjectId", method: "eq", value: subjectId },
-              { column: "fileStorageModuleFileId", method: "eq", value: id },
-              { column: "variant", method: "eq", value: "owner" },
+              {
+                column: "fileStorageModuleFileId",
+                method: "eq",
+                value: fileId,
+              },
+              {
+                column: "variant",
+                method: "eq",
+                value: publicationFileOwnerVariant,
+              },
             ],
           },
           limit: 1,
@@ -37,46 +167,23 @@ export class Service {
 
   protected async canRead(input: IFileAccess, variant: string) {
     const { subjectId, fileId, current, method } = input;
-    if (variant === "chat-attachment") {
-      if (!current) {
-        return false;
-      }
-      return new ChatAttachments(this.subject).canRead(subjectId, fileId);
-    }
-    if (current) {
-      if (
-        variant !== privatePublicationFileVariant &&
-        variant !== "protected"
-      ) {
-        return false;
-      }
-      return withConsistencySnapshot(async () => {
-        const path = protectedFileContentPath("me", fileId);
-        const granted = await this.subject.isAuthorizedService.canReadExact(
-          subjectId,
-          path,
-          method,
-          true,
+    return withConsistencySnapshot(async () => {
+      const path = protectedFileContentPath(current ? "me" : subjectId, fileId);
+      const granted = await this.subject.isAuthorizedService.canReadExact(
+        subjectId,
+        path,
+        method,
+        current,
+      );
+      if (variant === "chat-attachment") {
+        return (
+          current &&
+          granted &&
+          new ChatAttachments(this.subject).canRead(subjectId, fileId)
         );
-        if (!granted || variant === privatePublicationFileVariant) {
-          return granted;
-        }
-        return !(await this.subject.modules.blog.articlesToFileStorageModuleFiles.isPublicationAttachment(
-          fileId,
-        ));
-      });
-    }
-    if (variant === privatePublicationFileVariant) {
-      return false;
-    }
-    if (await this.isOwner(subjectId, fileId)) {
-      return true;
-    }
-    return this.subject.protectedContent.hasGrant(
-      subjectId,
-      protectedFileContentPath(subjectId, fileId),
-      method,
-    );
+      }
+      return granted;
+    });
   }
 
   async content(input: IContentRequest) {
@@ -96,10 +203,12 @@ export class Service {
     const destination = input.request.headers.get("Sec-Fetch-Dest");
     if (
       input.request.method === "GET" &&
-      file.variant === privatePublicationFileVariant &&
       file.mimeType?.toLowerCase().startsWith("video/") &&
       destination &&
-      destination !== "video"
+      destination !== "video" &&
+      (file.variant === privatePublicationFileVariant ||
+        (await this.hasPublicationOwner(file.id)) ||
+        (await this.isPublicationAttachment(file.id)))
     ) {
       throw new Error("Not Found error. File not found");
     }

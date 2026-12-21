@@ -88,7 +88,7 @@ it.each(["paid", "late-payment", "abandoned"])(
         });
         const { order } = commerce;
         const entity = await order.create({ data: {} });
-        const line = await commerce.ordersToProducts.create({
+        const line = await commerce.ordersToProducts.createSelection({
           data: {
             orderId: entity.id,
             productId: product.id,
@@ -462,7 +462,7 @@ it("reads the current offer formula and Store reserve for an open metered order"
         "store",
       );
       const order = await commerce.order.create({ data: {} });
-      await commerce.ordersToProducts.create({
+      await commerce.ordersToProducts.createSelection({
         data: { orderId: order.id, offerId: offer.id, productId: product.id },
       });
       const scope = {

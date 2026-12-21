@@ -5,15 +5,16 @@
  * Then the shopper pays each price once and the second day starts when the first ends.
  */
 import Decimal from "decimal.js";
-import qs from "qs";
-import { adminRecordsRoute as billingInvoicesToTransactions } from "@sps/billing/relations/invoices-to-transactions/sdk/model";
-import { adminRecordsRoute as billingTransactionsToCurrencies } from "@sps/billing/relations/transactions-to-currencies/sdk/model";
+import { factory } from "@sps/shared-frontend-server-api";
+import { route as billingInvoicesToTransactions } from "@sps/billing/relations/invoices-to-transactions/sdk/model";
+import { route as billingTransactionsToCurrencies } from "@sps/billing/relations/transactions-to-currencies/sdk/model";
 import {
-  adminRecordsRoute as billingTransactions,
+  route as billingTransactions,
   type IModel as IBillingTransaction,
 } from "@sps/billing/models/transaction/sdk/model";
 import type { IPurchaseDetails } from "@sps/ecommerce/models/order/sdk/model";
 import { getPostgresClient } from "@sps/shared-backend-database-config";
+import { getRequiredEnv } from "../issue-152/test-utils/env";
 import { apiPair, concurrentRequests, ok, purchaseHistory } from "./api";
 import { createDailySubscription } from "./subscription-fixture";
 
@@ -59,19 +60,24 @@ async function operatorRecords<T>(
   path: string,
   filter: Record<string, string>,
 ) {
-  const params = qs.stringify({
-    filters: {
-      and: Object.entries(filter).map(([column, value]) => ({
-        column,
-        method: "eq",
-        value,
-      })),
+  // Construct the normal CRUD SDK for each of the two test API origins.
+  const api = factory<T>({ route: path, host: host.origin });
+  const data = await api.find({
+    params: {
+      filters: {
+        and: Object.entries(filter).map(([column, value]) => ({
+          column,
+          method: "eq",
+          value,
+        })),
+      },
+    },
+    options: {
+      cache: "no-store",
+      headers: { "X-RBAC-SECRET-KEY": getRequiredEnv("RBAC_SECRET_KEY") },
     },
   });
-  const { data } = await ok<{ data: T[] }>(host, {
-    path: path + "?" + params,
-    operator: true,
-  });
+  if (!data) throw new Error(`Missing records for ${path} on ${host.origin}`);
   return data;
 }
 

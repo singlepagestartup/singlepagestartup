@@ -147,7 +147,7 @@ async function withSvg(
   }
 }
 
-it.each(["protected", "publication-protected"])(
+it.each(["protected", "publication-protected", "default"])(
   "returns presentation metadata only for a granted %s upload",
   async (variant) => {
     await withFiles(async ({ member, repository, read }) => {
@@ -159,11 +159,11 @@ it.each(["protected", "publication-protected"])(
           privateDigest: "checksum",
           file: `private:${row.id}`,
           legacyOriginId: randomUUID(),
-          variant: row === file ? variant : "default",
+          variant,
         })),
       );
       member.add(file.id);
-      member.add(other.id);
+
       const response = await read("/" + file.id);
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({
@@ -177,6 +177,8 @@ it.each(["protected", "publication-protected"])(
         },
       });
       expect((await read("/" + other.id)).status).toBe(404);
+      expect((await read("/" + file.id, "GET", false)).status).toBe(404);
+      expect((await read("/" + file.id + "/content")).status).toBe(404);
       expect((await read("/" + randomUUID())).status).toBe(404);
       member.clear();
       expect((await read("/" + file.id)).status).toBe(404);

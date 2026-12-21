@@ -2,7 +2,7 @@ import { getLocalizedText } from "@sps/shared-utils/localized-text";
 import type { Service as SubjectService } from "../../index";
 import { Service as Participants } from "../../../startup/social-module/chat/participants";
 import { Service as Presentations } from "../../../startup/social-module/chat/presentations";
-import { Service as ChatActivity } from "./activity";
+import { Service as ChatActivity } from "../../../startup/social-module/chat/activity";
 
 export interface IFindProps {
   subjectId: string;

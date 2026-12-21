@@ -2,7 +2,7 @@ import { createService as createExecutionMessages } from "@sps/rbac/relations/ex
 import { createService as createExecutionStages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
 import { createService as createExecutionTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import { createService as createWorkParticipants } from "@sps/rbac/relations/subjects-to-executions/backend/app/api/src/lib/bootstrap";
-import { WorkPayment } from "./billing/work-payment";
+import { WorkPayment } from "../startup/billing/work-payment";
 import { Service as ProtectedContent } from "../startup/protected-content";
 import { Service as RecordAccess } from "../startup/record-access";
 import { Service as RecordPermissionsMigration } from "../startup/record-permissions-migration";
@@ -42,8 +42,8 @@ import { Service as SetOrderCurrency } from "../startup/ecommerce/order/set-curr
 import type { IExecuteProps as ISetOrderCurrencyProps } from "./ecommerce/order/set-currency";
 import { Service as ResolveOrderCurrency } from "../startup/ecommerce/order/resolve-currency";
 import type { IExecuteProps as IResolveOrderCurrencyProps } from "./ecommerce/order/resolve-currency";
-import { PurchaseRetention } from "./ecommerce/order/purchase-retention";
-import { PurchaseAttempts } from "./ecommerce/order/purchase-attempt";
+import { PurchaseRetention } from "../startup/ecommerce/order/purchase-retention";
+import { PurchaseAttempts } from "../startup/ecommerce/order/purchase-attempt";
 import { Service as OrderPurchaseDetails } from "../startup/ecommerce/order/purchase-details";
 import type { IExecuteProps as IOrderPurchaseDetailsProps } from "./ecommerce/order/purchase-details";
 import { Service as RetryableOrderIds } from "../startup/ecommerce/order/retryable-ids";
@@ -56,14 +56,18 @@ import { Service as EcommerceOrderAccess } from "../startup/ecommerce/order/acce
 import type { IExecuteProps as IEcommerceOrderAccessProps } from "./ecommerce/order/access";
 import { Service as CrmFormRequestCreate } from "../startup/crm/form/request";
 import type { IExecuteProps as ICrmFormRequestCreateProps } from "./crm/form/request";
-import { Service as OrderWork } from "./ecommerce/order/work";
+import { Service as OrderWork } from "../startup/ecommerce/order/work";
 import { Service as PlacedOrderSupport } from "../startup/ecommerce/order/support";
-import { Service as CrmWorkspace } from "./crm/workspace";
-import { Service as StoreCatalogDirectories } from "./ecommerce/catalog/directories";
-import { Service as StoreProducts } from "./ecommerce/product/store-management";
+import { Service as CrmWorkspace } from "../startup/crm/workspace";
+import { Service as StoreCatalogDirectories } from "../startup/ecommerce/catalog/directories";
+import { Service as StoreProducts } from "../startup/ecommerce/product/store-management";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
-import { CRUDService, DI } from "@sps/shared-backend-api";
+import {
+  CRUDService,
+  DI,
+  withConsistencySnapshot,
+} from "@sps/shared-backend-api";
 import { Repository } from "../../repository";
 import { verify } from "hono/jwt";
 import { requestHostRevalidation } from "@sps/backend-utils";
@@ -150,6 +154,7 @@ import type {
 } from "./telegram/sync-membership";
 import { Service as ChatSettings } from "../startup/social-module/chat/settings";
 import { Service as ChatOwnership } from "../startup/social-module/chat/ownership";
+import { Service as ChatGrants } from "../startup/social-module/chat/grants";
 import { Service as ChatLifecycleService } from "../startup/social-module/chat/lifecycle";
 import { Service as ProfileMcpCatalogService } from "../startup/social-module/profile/mcp/catalog";
 import type {
@@ -178,15 +183,15 @@ import type { IExecuteProps as ISocialModuleProfileAvatarUpdateProps } from "./s
 import {
   ProviderConnections,
   type IProviderConnectionOperations,
-} from "./provider-connections";
-import { WalletAccounts } from "./billing/accounts";
-import { Service as CustomerWork } from "./ecommerce/customer-work";
-import { Service as Storefront } from "./ecommerce/customer-work/storefront";
-import { WorkLedger } from "./billing/work-ledger";
-import { TelegramButtons } from "./telegram/buttons";
-import { ChatInput } from "./social-module/chat/input";
+} from "../startup/provider-connections";
+import { WalletAccounts } from "../startup/billing/accounts";
+import { Service as CustomerWork } from "../startup/ecommerce/customer-work";
+import { Service as Storefront } from "../startup/ecommerce/customer-work/storefront";
+import { WorkLedger } from "../startup/billing/work-ledger";
+import { TelegramButtons } from "../startup/telegram/buttons";
+import { ChatInput } from "../startup/social-module/chat/input";
 import type { IStorefrontResult } from "@sps/rbac/models/subject/sdk/model";
-import { MessageDelivery } from "./social-module/chat/message-delivery";
+import { MessageDelivery } from "../startup/social-module/chat/message-delivery";
 import { Service as PermissionDefaults } from "../startup/permission-defaults";
 import { Service as FirstAdministrator } from "../startup/authentication/first-administrator";
 import type {
@@ -557,7 +562,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   async isAuthorized(props: IIsAuthorizedExecuteProps): Promise<any> {
-    return this.isAuthorizedService.execute(props);
+    return withConsistencySnapshot(() =>
+      this.isAuthorizedService.execute(props),
+    );
   }
 
   async socialModuleProfileAvatarUpdate(
@@ -666,8 +673,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     const logout = new Logout({
       me: (meProps) => this.me(meProps),
       update: ({ id, data }) => this.update({ id, data }),
-      invalidateSubjectRevocationCache: (subjectId) =>
-        this.isAuthorizedService.invalidateSubjectRevocationCache(subjectId),
     });
     const result = await logout.execute(props);
 
@@ -1056,6 +1061,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.getChatLifecycleService().ensureDefaultThreadForChat(props);
   }
 
+  async socialModuleChatNormalizeMessageThreadPlacement(props: {
+    chatId: string;
+    threadId: string;
+    messageId: string;
+  }) {
+    return new ChatGrants(this).normalizeMessageThread(
+      props.chatId,
+      props.threadId,
+      props.messageId,
+    );
+  }
+
   async ecommerceOrderProceed(props: IEcommerceOrderProceedProps) {
     return this.ecommerceOrderProceedService.execute(props);
   }
@@ -1078,11 +1095,16 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   private telegramBootstrapService() {
+    const grants = new ChatGrants(this);
     return new TelegramBootstrap({
       createOwnedChat: (subjectId, data) =>
         this.chatOwnership.create(subjectId, data),
       withThreadPlacementLock: (chatId, operation) =>
         this.repository.withChatSettingsLock(chatId, operation),
+      grantMember: (chatId, subjectId, membershipId) =>
+        grants.telegramMember(chatId, subjectId, membershipId),
+      grantThread: (chatId, threadId, placementId) =>
+        grants.newThread(chatId, threadId, placementId),
       findById: ({ id }) => this.findById({ id }),
       identity: this.module.identity,
       social: this.modules.social,
@@ -1100,6 +1122,30 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     props: ITelegramPersonalAiAgentExecuteProps,
   ): Promise<ITelegramPersonalAiAgentResult> {
     return new TelegramPersonalAiAgent({
+      connectProfile: ({ subjectId, profileId, chatId, variant }) =>
+        this.repository.withChatSettingsLock(chatId, async () => {
+          const relation = this.modules.social.profilesToChats;
+          const existing = await relation.find({
+            params: {
+              filters: {
+                and: [
+                  { column: "chatId", method: "eq", value: chatId },
+                  { column: "profileId", method: "eq", value: profileId },
+                ],
+              },
+            },
+          });
+          if (!existing.length) {
+            const membership = await relation.create({
+              data: { chatId, profileId, variant },
+            });
+            await new ChatGrants(this).telegramMember(
+              chatId,
+              subjectId,
+              membership.id,
+            );
+          }
+        }),
       findSubjects: (findProps) => this.find(findProps),
       social: this.modules.social,
       subjectsToSocialModuleProfiles:
@@ -1118,10 +1164,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       rolesToPermissions: this.module.role.module.rolesToPermissions,
       subjectsToRoles: this.module.subjectsToRoles,
     }).ensure(props);
-
-    this.isAuthorizedService.invalidateSubjectRoleCache(
-      props.ownerRbacSubjectId,
-    );
 
     return result;
   }

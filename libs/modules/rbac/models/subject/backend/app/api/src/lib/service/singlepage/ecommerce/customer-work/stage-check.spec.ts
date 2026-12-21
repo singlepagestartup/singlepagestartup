@@ -94,6 +94,9 @@ it("requires a verified payment from the same order before the assigned agent ad
     },
     module: {
       subjectsToEcommerceModuleStores: {
+        get findWithCustomers() {
+          return this.find;
+        },
         find: async () => [{ variant: "crm-agent" }],
       },
       subjectsToSocialModuleProfiles: { find: async () => [] },
@@ -143,8 +146,8 @@ it("requires a verified payment from the same order before the assigned agent ad
           applyStageDecision: transition,
         },
         tasksToStages: {
-          findById: async () => event,
-          find: async () => [],
+          findByIdEvent: async () => event,
+          findEvents: async () => [],
           stateForTask: async () => ({
             id: "entered",
             variant: "current",
@@ -164,7 +167,7 @@ it("requires a verified payment from the same order before the assigned agent ad
           findById: async () => ({ status: "new" }),
         },
         ordersToProducts: {
-          find: async () => [
+          findSelection: async () => [
             {
               orderId: task.orderId,
               productId: "lamp",
@@ -947,7 +950,7 @@ it.each([
             queueStageEntry: queueEntry,
           },
           tasksToStages: {
-            findById: async () => event,
+            findByIdEvent: async () => event,
             stateForTask: async (_taskId: string, stageId: string) => ({
               id:
                 stageId === stage.id
@@ -1151,6 +1154,9 @@ it.each(["metered", "fixed-result"])(
       workParticipants: { find: executors },
       module: {
         subjectsToEcommerceModuleStores: {
+          get findWithCustomers() {
+            return this.find;
+          },
           find: async () => [{ variant: "crm-agent" }],
         },
         subjectsToSocialModuleProfiles: { find: async () => [] },
@@ -1181,7 +1187,7 @@ it.each(["metered", "fixed-result"])(
             }),
           },
           tasksToStages: {
-            findById: async () => event,
+            findByIdEvent: async () => event,
             stateForTask: async () => ({
               id: stageStateId,
               variant: "current",
@@ -1382,6 +1388,9 @@ it("reads the previous published PDF only when the execution and message prove t
     ecommerceModuleOrderAssertAccess: jest.fn(),
     module: {
       subjectsToEcommerceModuleStores: {
+        get findWithCustomers() {
+          return this.find;
+        },
         find: async () => [{ variant: "crm-agent" }],
       },
       subjectsToSocialModuleProfiles: {
@@ -1417,7 +1426,7 @@ it("reads the previous published PDF only when the execution and message prove t
           openingSubjectId: async () => task.customerId,
         },
         tasksToStages: {
-          findById: async () => event,
+          findByIdEvent: async () => event,
           stateForTask: async () => ({
             id: previousStageStateId,
             variant: "completed",
@@ -1476,7 +1485,7 @@ it("reads the previous published PDF only when the execution and message prove t
             variant: "customer-work",
           }),
         },
-        profilesToKnowledgeModuleSources: { find: async () => [] },
+        profilesToKnowledgeModuleSources: { findWithScopes: async () => [] },
       },
       fileStorage: { file: { privateContent: { findById: openFile } } },
     },

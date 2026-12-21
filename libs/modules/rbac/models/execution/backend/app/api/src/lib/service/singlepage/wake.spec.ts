@@ -61,7 +61,9 @@ function fixture() {
     },
   };
   jest.spyOn(service, "modules", "get").mockReturnValue({
-    crm: { tasksToStages: { findById: jest.fn().mockResolvedValue(null) } },
+    crm: {
+      tasksToStages: { findByIdEvent: jest.fn().mockResolvedValue(null) },
+    },
     rbac: { subject: { customerWork: intake } },
   } as never);
   const dispatch = jest
@@ -184,7 +186,7 @@ it("replays a recorded refusal without preparing new paid work", async () => {
     metadata: { customerWorkReplyFailure: "wallet-balance" },
   };
   const stages = service.modules.crm.tasksToStages;
-  jest.mocked(stages.findById).mockResolvedValue(event as never);
+  jest.mocked(stages.findByIdEvent).mockResolvedValue(event as never);
   jest.spyOn(service, "stageLinks", "get").mockReturnValue({
     find: jest.fn().mockResolvedValue([]),
   } as never);
@@ -243,7 +245,7 @@ it("keeps a store funding delay pending without a second buyer refusal", async (
     },
   };
   const stages = service.modules.crm.tasksToStages;
-  jest.mocked(stages.findById).mockImplementation(
+  jest.mocked(stages.findByIdEvent).mockImplementation(
     async () =>
       ({
         ...item,

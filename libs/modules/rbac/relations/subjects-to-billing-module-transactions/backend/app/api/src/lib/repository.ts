@@ -166,7 +166,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .as("work_task_context");
   }
 
-  async adminAssociations(transactionIds: string[]) {
+  async transactionParticipants(transactionIds: string[]) {
     if (!transactionIds.length) {
       return [];
     }

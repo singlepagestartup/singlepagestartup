@@ -1,6 +1,6 @@
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src/lib/protected-file";
 import { randomUUID } from "node:crypto";
-import type { IModel as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import type { ITaskWorkflow as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { IFunnelStage } from "@sps/crm/models/stage/sdk/model";
 import {
   isMeteredPaymentMode,
@@ -27,9 +27,9 @@ import {
   type IOrderWorkView,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import type { Service as Subject } from "../../../index";
-import { Service as PersonalSources } from "../../../social-module/profile/knowledge/personal";
+import { Service as PersonalSources } from "../../../../startup/social-module/profile/knowledge/personal";
 import { imageOrderResult, pdfOrderResult } from "./utils";
-import { LegacyReceipts } from "./receipts";
+import { LegacyReceipts } from "../../../../startup/ecommerce/order/work/receipts";
 
 interface IPurchase extends IOrderWorkScope {
   orderId: string;
@@ -380,18 +380,13 @@ export class Service {
     }
     const tasks = this.subject.modules.crm.task;
     let queuedReply = false;
-    const result = await tasks.withTask(record, async (task) => {
+    const outcome = await tasks.withTask(record, async (task) => {
       const work = await this.work.read(record);
       const payment = work.paid;
       if (!payment || payment.id !== input.eventId) {
         throw new Error("Not Found error. Order payment event does not exist");
       }
-      if (
-        task.orderId !== work.orderId ||
-        task.customerId !== work.customerId
-      ) {
-        throw new Error("Conflict error. Payment does not match its task");
-      }
+      this.assertPaymentTask(task, work);
       const funnel = await tasks.getFunnel(work);
       const stages = funnel.definition.stages;
       const conversation = this.subject.customerWork;
@@ -440,6 +435,11 @@ export class Service {
             );
           }
         }
+        // releaseOrderFile has verified this fixed-price payment. Commit the
+        // original now, independently of the Host rendering the receipt.
+        if (!isMeteredPaymentMode(work.paymentMode) && !work.receiptFileId) {
+          return { needsReceipt: true as const, work, payment };
+        }
       } else if (work.kind === "physical-order") {
         const moved = await this.recordPayment(work, task, stages, payment);
         const target = moved ?? (!work.receiptFileId ? task : undefined);
@@ -451,24 +451,51 @@ export class Service {
           );
         }
       }
-      const recorded = await this.work.issueReceipt(
-        { ...work, eventId: payment.id },
-        (snapshot, ids) => this.grantFiles(snapshot, ids),
-      );
-      if (recorded.receiptFileId) {
-        await conversation.postOrderNotice(task, {
-          key: `order-receipt:${payment.id}`,
-          text: "Чек об оплате заказа.",
-          source: "order-receipt",
-          documentId: recorded.receiptFileId,
-        });
-      }
-      return this.describe(recorded.customerId, recorded);
+      return {
+        needsReceipt: false as const,
+        result: await this.issuePaymentReceipt(task, work, payment),
+      };
     });
     if (queuedReply) {
       this.subject.customerWork.wakePendingWork(record.taskId);
     }
-    return result;
+
+    if (!outcome.needsReceipt) return outcome.result;
+    const { work, payment } = outcome;
+    const receipt =
+      await this.subject.modules.ecommerce.order.receipts.forPayment(payment);
+    return tasks.withTask(record, async (task) => {
+      this.assertPaymentTask(task, work);
+      return this.issuePaymentReceipt(task, work, payment, async () => receipt);
+    });
+  }
+
+  private async issuePaymentReceipt(
+    task: ITask,
+    work: IOrderWork,
+    payment: IOrderWorkPayment,
+    render?: () => Promise<IOrderWorkArtifact>,
+  ) {
+    const recorded = await this.work.issueReceipt(
+      { ...work, eventId: payment.id },
+      (snapshot, ids) => this.grantFiles(snapshot, ids),
+      render,
+    );
+    if (recorded.receiptFileId) {
+      await this.subject.customerWork.postOrderNotice(task, {
+        key: `order-receipt:${payment.id}`,
+        text: "Чек об оплате заказа.",
+        source: "order-receipt",
+        documentId: recorded.receiptFileId,
+      });
+    }
+    return this.describe(recorded.customerId, recorded);
+  }
+
+  private assertPaymentTask(task: ITask, work: IOrderWork) {
+    if (task.orderId !== work.orderId || task.customerId !== work.customerId) {
+      throw new Error("Conflict error. Payment does not match its task");
+    }
   }
 
   private postDeliveredFile(task: ITask, fileId: string) {

@@ -59,6 +59,10 @@ function fixture() {
   const wakePendingWork = jest.fn();
   let inTaskTransaction = false;
   const service = new Service({
+    protectedContent: {
+      personalRoleId: async (id: string) => `role-${id}`,
+      issueRecordPermissions: jest.fn(),
+    },
     isAdmin: jest.fn(async () => true),
     findById: jest.fn(async ({ id }: { id: string }) => ({ id, slug: id })),
     module: {
@@ -498,7 +502,7 @@ it("offers a buyer handoff only to a real manager of the exact store", async () 
   const service = new Service({
     findById: async ({ id }: { id: string }) =>
       [buyer, automated, manager].find((person) => person.id === id),
-    module: { subjectsToEcommerceModuleStores: { find: async () => grants } },
+    module: { subjectsToEcommerceModuleStores: { find: async () => grants, findWithCustomers: async () => grants } },
   } as unknown as ConstructorParameters<typeof Service>[0]);
   await expect(service.hasHandoffManager(storeId, buyer.id)).resolves.toBe(
     false,
@@ -876,8 +880,10 @@ function conversation(variant: "crm-manager" | "crm-worker" | "owner") {
   };
   const orderWork = { findByOrder: jest.fn() };
   const privateFiles = { findById: jest.fn() };
+  const hasGrant = jest.fn().mockResolvedValue(true);
   const service = new Service({
     repository: { withSubjectLock: jest.fn(async (_, action) => action()) },
+    protectedContent: { hasGrant },
     isAdmin: jest.fn(async () => false),
     module: {
       subjectsToSocialModuleProfiles: {
@@ -913,8 +919,16 @@ function conversation(variant: "crm-manager" | "crm-worker" | "owner") {
     customerWork,
     orderWork,
     privateFiles,
+    hasGrant,
   };
 }
+
+it("denies the current manager's conversation after its exact scope is revoked", async () => {
+  const { service, actorId, scope, hasGrant } = conversation("crm-manager");
+  await expect(service.thread(actorId, scope)).resolves.toBeDefined();
+  hasGrant.mockResolvedValue(false);
+  await expect(service.thread(actorId, scope)).rejects.toThrow("unavailable");
+});
 
 it("lets managers read and reply in the task chat while another employee is assigned", async () => {
   const {

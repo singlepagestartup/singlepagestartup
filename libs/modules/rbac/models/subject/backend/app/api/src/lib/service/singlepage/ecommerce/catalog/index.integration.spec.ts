@@ -14,9 +14,10 @@ import { Repository as SubjectRepository } from "../../../../repository";
 import { Configuration as SubjectConfiguration } from "../../../../configuration";
 import { configureSubjectRecordAccess } from "../../../../bootstrap";
 import { Service as Reservations } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/app/api/src/lib/service";
-import { Handler as CatalogHandler } from "../../../../controller/singlepage/ecommerce-module/catalog";
+import { Handler as CatalogHandler } from "../../../../controller/startup/ecommerce-module/catalog";
 import type { Service as SubjectService } from "../../../../service";
-import { Service, type IConstructorProps } from "./index";
+import { Service } from "../../../startup/ecommerce/catalog";
+import type { IConstructorProps } from "./index";
 
 const paths: Record<string, string> = {
   stores: "@sps/ecommerce/models/store",

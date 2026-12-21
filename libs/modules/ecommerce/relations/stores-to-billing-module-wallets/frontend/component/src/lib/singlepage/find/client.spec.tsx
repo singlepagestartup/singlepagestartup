@@ -5,9 +5,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StoreWallets } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/frontend/component";
 import QueryString from "qs";
 
+jest.mock("server-only", () => ({}), { virtual: true });
+jest.mock("client-only", () => ({}), { virtual: true });
+
 it("shows active and historical wallet purposes with their currencies and endpoints", async () => {
   const user = userEvent.setup();
-  const assignmentsRoute = "/api/ecommerce/stores-to-billing-module-wallets/admin-records";
+  const assignmentsRoute = "/api/ecommerce/stores-to-billing-module-wallets";
   const responses: Record<string, unknown> = {
     [assignmentsRoute]: [
       {
@@ -27,8 +30,10 @@ it("shows active and historical wallet purposes with their currencies and endpoi
         endsAt: "2025-12-31",
       },
     ],
-    "/api/ecommerce/stores-to-billing-module-wallets-to-billing-module-currencies/admin-records": [
+    "/api/ecommerce/stores-to-billing-module-wallets-to-billing-module-currencies": [
       {
+        id: "currency-link",
+        variant: "settlement",
         storesToBillingModuleWalletsId: "first",
         billingModuleCurrencyId: "usd",
       },
@@ -77,6 +82,8 @@ it("shows active and historical wallet purposes with their currencies and endpoi
     const work = screen.getByRole("link", { name: "work" });
     const old = screen.getByRole("link", { name: "old" });
     expect(work.getAttribute("href")).toBe("/finance/accounts/work");
+    expect(work.closest('[data-relation="stores-to-billing-module-wallets"]')?.getAttribute("data-id")).toBe("first");
+    expect(old.closest('[data-relation="stores-to-billing-module-wallets"]')?.getAttribute("data-id")).toBe("prior");
     expect(
       screen
         .getByRole("link", { name: "Manage wallet assignments" })

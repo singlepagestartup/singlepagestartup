@@ -7,6 +7,8 @@ import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import {
   ParseQueryMiddleware,
+  createAppAssembly,
+  registerRecordRoute,
   consistencyContext,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
@@ -16,7 +18,9 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { Provider as KvProvider } from "@sps/providers-kv";
-import { KV_PROVIDER } from "@sps/shared-utils";
+import { KV_PROVIDER, RBAC_PRIVILEGED_CONTEXT_KEY } from "@sps/shared-utils";
+import { configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { route } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
 import { Table as RecordLink } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database";
 import { Table as WalletOwner } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/repository/database";
@@ -35,10 +39,17 @@ import { Controller } from "./controller";
 import { Repository } from "./repository";
 import { Service } from "./service";
 
-const controller = new Controller(
-  new Service(new Repository(new Configuration())),
-);
-const app = new Hono();
+const assembly = createAppAssembly();
+configureSubjectRecordAccess(assembly);
+const repository = new Repository(new Configuration());
+const service = new Service(repository).withAppAssembly(assembly);
+registerRecordRoute(route, repository.configuration.repository);
+const controller = new Controller(service);
+const app = new Hono<{ Variables: { [RBAC_PRIVILEGED_CONTEXT_KEY]: boolean } }>();
+app.use(async (context, next) => {
+  context.set(RBAC_PRIVILEGED_CONTEXT_KEY, true);
+  await next();
+});
 app.use(new ParseQueryMiddleware().init());
 for (const { method, path, handler } of controller.httpRoutes)
   app.on(method, path, handler);
@@ -59,7 +70,7 @@ async function list(subjectId: string, offset = 0) {
     limit: "11",
     offset: String(offset),
   });
-  const result = await app.request("/admin-records?" + params);
+  const result = await app.request("/participants?" + params);
   expect(result.status).toBe(200);
   return (await result.json()).data;
 }
@@ -246,6 +257,6 @@ it("rejects a grouped filter on a work receipt field outside the projection", as
       { column: "operationKey", method: "eq", value: randomUUID() },
     ]),
   });
-  const response = await app.request("/admin-records?" + params);
+  const response = await app.request("/?" + params);
   expect(response.status).toBe(400);
 });

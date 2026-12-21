@@ -4,7 +4,7 @@ import {
   saveFunnelSchema as configurationSchema,
   funnelKindSchema,
   pageInputSchema,
-  type IModel as IFunnel,
+  type IFunnelConfiguration as IFunnel,
 } from "@sps/crm/models/funnel/sdk/model";
 
 export interface IStoreFunnel extends IFunnel {

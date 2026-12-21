@@ -92,7 +92,7 @@ function fixture() {
           repository: { lockOperation: async () => undefined },
           walletOperationByKey: async () => undefined,
           postWalletOperation,
-          findById: async ({id}:{id:string}) => ledger.find((row) => row.id === id),
+          findByIdReceipt: async ({id}:{id:string}) => ledger.find((row) => row.id === id),
         },
       },
     },

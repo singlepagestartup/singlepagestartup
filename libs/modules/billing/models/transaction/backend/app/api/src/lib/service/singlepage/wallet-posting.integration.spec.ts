@@ -16,7 +16,6 @@ import { Table as Wallet } from "@sps/billing/models/wallet/backend/repository/d
 import { Table as Intent } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { Table as Invoice } from "@sps/billing/models/invoice/backend/repository/database";
 import { Table as IntentInvoices } from "@sps/billing/relations/payment-intents-to-invoices/backend/repository/database";
-import { Table as InvoiceTransactions } from "@sps/billing/relations/invoices-to-transactions/backend/repository/database";
 import { Table as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
 import { Table as Denomination } from "@sps/billing/relations/transactions-to-currencies/backend/repository/database";
 import { Table as TransactionLinks } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
@@ -52,7 +51,20 @@ async function wallet(currencyIds: string[]) {
   );
   return row.id;
 }
+async function invoiceLinks(transactionIds: string[]) {
+  if (!transactionIds.length) return [];
+  return billing.invoicesToTransactions.find({
+    params: {
+      filters: {
+        and: [
+          { column: "transactionId", method: "inArray", value: transactionIds },
+        ],
+      },
+    },
+  });
+}
 async function documents(transactionId: string) {
+  const links = await invoiceLinks([transactionId]);
   return db
     .select({
       intentId: Intent.id,
@@ -63,11 +75,15 @@ async function documents(transactionId: string) {
       provider: Invoice.provider,
       paymentUrl: Invoice.paymentUrl,
     })
-    .from(InvoiceTransactions)
-    .innerJoin(Invoice, eq(Invoice.id, InvoiceTransactions.invoiceId))
+    .from(Invoice)
     .innerJoin(IntentInvoices, eq(IntentInvoices.invoiceId, Invoice.id))
     .innerJoin(Intent, eq(Intent.id, IntentInvoices.paymentIntentId))
-    .where(eq(InvoiceTransactions.transactionId, transactionId));
+    .where(
+      inArray(
+        Invoice.id,
+        links.map((link) => link.invoiceId),
+      ),
+    );
 }
 function transfer(
   senderWalletId: string,
@@ -108,10 +124,7 @@ afterEach(async () => {
         inArray(TransactionLinks.targetTransactionId, ids),
       ),
     );
-  const invoices = db
-    .select({ id: InvoiceTransactions.invoiceId })
-    .from(InvoiceTransactions)
-    .where(inArray(InvoiceTransactions.transactionId, ids));
+  const invoices = (await invoiceLinks(ids)).map((link) => link.invoiceId);
   await db
     .delete(Intent)
     .where(
@@ -299,6 +312,88 @@ it("counts held work and serializes concurrent debits of an explicitly selected 
     available: "10",
   });
   expect(await billing.walletsToCurrencies.total(b, rub)).toBe("50");
+  const [posted] = results.filter((result) => result.status === "fulfilled");
+  if (posted.status !== "fulfilled") {
+    throw new Error("Expected a posted wallet operation");
+  }
+  await billing.transaction.updateReservation({
+    id: hold.id,
+    data: { state: "settled" },
+  });
+  const foreignHold = await billing.transaction.createFinancialRecord({
+    data: {
+      currencyId: usd,
+      kind: "reserve",
+      state: "settled",
+      purpose: "work",
+      amount: "10",
+    },
+    precision: 2,
+  });
+  await db.insert(Parties).values([
+    { transactionId: foreignHold.id, walletId: c, variant: "sender" },
+    { transactionId: foreignHold.id, walletId: b, variant: "recipient" },
+  ]);
+  const [settlement, requestHold] = await db
+    .insert(TransactionLinks)
+    .values([
+      {
+        sourceTransactionId: posted.value.id,
+        targetTransactionId: hold.id,
+        variant: "settlement",
+      },
+      {
+        sourceTransactionId: posted.value.id,
+        targetTransactionId: foreignHold.id,
+        variant: "request-hold",
+      },
+    ])
+    .returning();
+  const scope = await billing.wallet.findByIdStatement({ id: a });
+  expect(JSON.stringify(scope)).not.toContain(foreignHold.id);
+  expect(scope.operations.map(({ id }) => id).sort()).toEqual(
+    [hold.id, posted.value.id].sort(),
+  );
+  const counterparty = await billing.wallet.findByIdStatement({ id: b });
+  expect(counterparty.operations.map(({ id }) => id)).toContain(foreignHold.id);
+
+  const graph = await billing.transaction.findByIdPopulate({
+    id: posted.value.id,
+  });
+  expect(graph?.transactionsToTransactions).toEqual(
+    expect.arrayContaining([settlement, requestHold]),
+  );
+  expect(graph?.transactions).toEqual(
+    expect.arrayContaining([
+      await billing.transaction.findById({ id: hold.id }),
+      await billing.transaction.findById({ id: foreignHold.id }),
+    ]),
+  );
+  const [populated] = await billing.transaction.findPopulate({
+    params: {
+      filters: {
+        and: [{ column: "id", method: "eq", value: posted.value.id }],
+      },
+    },
+  });
+  expect(populated).toEqual(graph);
+  expect(
+    await billing.transaction.findByIdPopulate({ id: randomUUID() }),
+  ).toBeNull();
+  const firstPage = await billing.transaction.listWalletTransactionsPopulate(
+    a,
+    { limit: 1 },
+  );
+  expect(firstPage.items[0].transactionsToTransactions).toContainEqual(
+    settlement,
+  );
+  const nextPage = await billing.transaction.listWalletTransactionsPopulate(a, {
+    limit: 1,
+    before: firstPage.nextCursor!,
+  });
+  expect(nextPage.items[0].transactionsToTransactions).toContainEqual(
+    settlement,
+  );
 });
 
 it("requires the full transfer and fee, then posts both exactly once", async () => {
@@ -340,9 +435,11 @@ it("requires the full transfer and fee, then posts both exactly once", async () 
   const retry = await billing.transaction.postWalletOperation(input);
   expect(retry.id).toBe(receipt.id);
   const originalDocuments = await documents(receipt.id);
-  await db
-    .delete(InvoiceTransactions)
-    .where(eq(InvoiceTransactions.transactionId, receipt.id));
+  expect(originalDocuments).toMatchObject([{ invoiceStatus: "paid" }]);
+  for (const { id } of await invoiceLinks([receipt.id])) {
+    await billing.invoicesToTransactions.delete({ id });
+  }
+  expect(await documents(receipt.id)).toEqual([]);
   const recovered = await billing.transaction.postWalletOperation(input);
   expect(recovered.id).toBe(receipt.id);
   expect(await documents(receipt.id)).toEqual(originalDocuments);
@@ -534,7 +631,98 @@ it("reconstructs the accepted movement and charge order in wallet operation rece
       ({ id }) => id,
     ),
   ).toEqual([first.id]);
-  expect(await billing.transaction.findById({ id: first.id })).toEqual(first);
+  const feeDetails = await billing.wallet.findByIdStatement({ id: feeWallet });
+  expect(feeDetails.balances).toEqual([
+    { currencyId: rub, total: "2", held: "0", available: "2" },
+  ]);
+  const feeGraph = await billing.wallet.findByIdPopulate({ id: feeWallet });
+  expect(feeGraph?.walletsToCurrencies).toMatchObject([
+    { walletId: feeWallet, currencyId: rub },
+  ]);
+  expect(feeDetails.operations).toHaveLength(1);
+  const feeOperation = feeDetails.operations[0];
+  expect(feeOperation).toMatchObject({
+    id: first.id,
+    currencyId: null,
+    amount: null,
+    movements: [
+      {
+        currencyId: rub,
+        amount: "2",
+        direction: "credit",
+        counterpartyWalletId: a,
+      },
+    ],
+  });
+  const [feeMovement] = feeOperation.movements;
+  const graph = await billing.transaction.findByIdPopulate({ id: first.id });
+  expect(graph?.transactionsToWallets).toEqual(
+    expect.arrayContaining(
+      await db
+        .select()
+        .from(Parties)
+        .where(eq(Parties.transactionId, feeMovement.transactionId)),
+    ),
+  );
+  expect(graph?.transactionsToCurrencies).toEqual(
+    expect.arrayContaining(
+      await db
+        .select()
+        .from(Denomination)
+        .where(eq(Denomination.transactionId, feeMovement.transactionId)),
+    ),
+  );
+  expect(graph?.transactionsToTransactions).toEqual(
+    expect.arrayContaining(
+      await db
+        .select()
+        .from(TransactionLinks)
+        .where(eq(TransactionLinks.sourceTransactionId, first.id)),
+    ),
+  );
+  expect(graph?.currencies).toEqual(
+    await db.select().from(Currency).where(eq(Currency.id, rub)),
+  );
+  expect(graph?.transactions).toContainEqual(
+    await billing.transaction.findById({ id: feeMovement.transactionId }),
+  );
+  expect(feeOperation).not.toHaveProperty("transactionsToWallets");
+  expect(feeOperation).not.toHaveProperty("transactionsToCurrencies");
+  expect(feeOperation).not.toHaveProperty("transactionsToTransactions");
+  expect(JSON.stringify(feeDetails)).not.toContain("paid-outside");
+  expect(JSON.stringify(feeDetails)).not.toContain(processor);
+  expect(JSON.stringify(feeDetails)).not.toContain(b);
+
+  const payerDetails = await billing.wallet.findByIdStatement({ id: a });
+  expect(payerDetails.operations[0]).toMatchObject({
+    id: first.id,
+    currencyId: rub,
+    amount: first.amount,
+    movements: [
+      {
+        transactionId: feeMovement.transactionId,
+        currencyId: rub,
+        amount: "2",
+        direction: "debit",
+        counterpartyWalletId: feeWallet,
+      },
+      {
+        transactionId: first.id,
+        currencyId: rub,
+        amount: "10",
+        direction: "debit",
+        counterpartyWalletId: b,
+      },
+    ],
+  });
+  expect(JSON.stringify(payerDetails)).not.toContain("paid-outside");
+  expect(JSON.stringify(payerDetails)).not.toContain(processor);
+  expect(
+    (await billing.wallet.findByIdStatement({ id: processor })).operations,
+  ).toEqual([]);
+  expect(await billing.transaction.findByIdReceipt({ id: first.id })).toEqual(
+    first,
+  );
   await billing.currency.update({ id: rub, data: { minorUnitDigits: 3 } });
   expect(await billing.transaction.postWalletOperation(input)).toEqual(first);
   await expect(
@@ -544,16 +732,19 @@ it("reconstructs the accepted movement and charge order in wallet operation rece
     }),
   ).rejects.toThrow("different terms");
   await expect(
-    billing.transaction.update({ id: first.id, data: { advanceAmount: "1" } }),
+    billing.transaction.updateReservation({
+      id: first.id,
+      data: { advanceAmount: "1" },
+    }),
   ).rejects.toThrow("Only held Billing reservations");
   await db.insert(Parties).values({
     transactionId: first.id,
     walletId: feeWallet,
     variant: "sender",
   });
-  await expect(billing.transaction.findById({ id: first.id })).rejects.toThrow(
-    "conflicting sender wallets",
-  );
+  await expect(
+    billing.transaction.findByIdReceipt({ id: first.id }),
+  ).rejects.toThrow("conflicting sender wallets");
 });
 
 it("stores the deposit recipient, returns one credit and rejects different replay terms", async () => {
@@ -579,7 +770,7 @@ it("stores the deposit recipient, returns one credit and rejects different repla
     { walletId: a, currencyId: rub, debited: "0", credited: "10", net: "10" },
   ]);
   expect(
-    (await billing.wallet.adminRecord(a)).operations[0].movements,
+    (await billing.wallet.findByIdStatement({ id: a })).operations[0].movements,
   ).toMatchObject([
     {
       currencyId: rub,
@@ -594,6 +785,57 @@ it("stores the deposit recipient, returns one credit and rejects different repla
   await expect(
     billing.transaction.creditExternal({ ...input, walletId: b }),
   ).rejects.toThrow("different terms");
+});
+
+it("paginates only the selected wallet history and treats foreign and missing cursors identically", async () => {
+  const rub = await currency(2);
+  const ownWallet = await wallet([rub]);
+  const otherWallet = await wallet([rub]);
+  const ownDepositIds: string[] = [];
+  for (const amount of ["2", "3"]) {
+    const deposit = await billing.transaction.creditExternal({
+      walletId: ownWallet,
+      currencyId: rub,
+      amount,
+      operationKey: randomUUID(),
+      purpose: "test-deposit",
+    });
+    ownDepositIds.push(deposit.id);
+  }
+  const foreign = await billing.transaction.creditExternal({
+    walletId: otherWallet,
+    currencyId: rub,
+    amount: "100",
+    operationKey: randomUUID(),
+    purpose: "test-deposit",
+  });
+  const first = await billing.transaction.listWalletHistory(ownWallet, {
+    limit: 1,
+  });
+  expect(first.nextCursor).toBe(first.items[0].id);
+  const second = await billing.transaction.listWalletHistory(ownWallet, {
+    limit: 1,
+    before: first.nextCursor!,
+  });
+  expect(second.nextCursor).toBeNull();
+  expect([first.items[0].id, second.items[0].id].sort()).toEqual(
+    ownDepositIds.sort(),
+  );
+  const missing = await billing.wallet.findByIdStatement({
+    id: ownWallet,
+    before: randomUUID(),
+  });
+  expect(missing.operations).toEqual([]);
+  expect(missing.nextCursor).toBeNull();
+  expect(
+    await billing.wallet.findByIdStatement({
+      id: ownWallet,
+      before: foreign.id,
+    }),
+  ).toEqual(missing);
+  expect(missing.balances).toEqual([
+    { currencyId: rub, total: "5", held: "0", available: "5" },
+  ]);
 });
 
 it("records a completed zero-price execution without a wallet movement and skips held and allocated amounts", async () => {

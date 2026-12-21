@@ -162,7 +162,7 @@ it("settles through Attribute's service after removing its active hold", async (
     reservationStatus: "held",
     purchaseSnapshot: f.line.snapshot,
   };
-  expect(await f.service.find()).toMatchObject([held]);
+  expect(await f.service.findSelection()).toMatchObject([held]);
   expect(stock.number).toBe("2");
   expect(
     await f.service.reservedQuantities({ offerIds: ["offer", "other"] }),
@@ -171,13 +171,13 @@ it("settles through Attribute's service after removing its active hold", async (
     f.service.settleReservations({ paymentIntentIds: ["intent"] }),
   ).resolves.toEqual({ reconciliationPaymentIntentIds: [] });
   const consumed = { ...held, reservationStatus: "consumed" };
-  expect(await f.service.find()).toMatchObject([consumed]);
+  expect(await f.service.findSelection()).toMatchObject([consumed]);
   expect(holdsAtStockWrite).toEqual({ offer: 0 });
   expect(stock.number).toBe("1");
   await expect(
     f.service.settleReservations({ paymentIntentIds: ["intent"] }),
   ).resolves.toEqual({ reconciliationPaymentIntentIds: [] });
-  expect(await f.service.find()).toMatchObject([consumed]);
+  expect(await f.service.findSelection()).toMatchObject([consumed]);
   expect(stock.number).toBe("1");
   expect(await f.service.reservedQuantities({ offerIds: ["offer"] })).toEqual({
     offer: 0,

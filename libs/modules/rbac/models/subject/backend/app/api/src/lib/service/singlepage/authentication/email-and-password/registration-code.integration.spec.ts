@@ -16,10 +16,11 @@ import {
 } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { KV_PROVIDER, prepareFormDataToSend } from "@sps/shared-utils";
 import { Provider as KvProvider } from "@sps/providers-kv";
-import { type ICodeRequest, Service as Registration } from "./registration";
-import { Service as ChangeEmail } from "./change-email";
-import { Service as GoogleAccount } from "../oauth/google-account";
-import { Service } from "./registration-code";
+import { Service as Registration } from "../../../startup/authentication/email-and-password/registration";
+import type { ICodeRequest } from "./registration";
+import { Service as ChangeEmail } from "../../../startup/authentication/email-and-password/change-email";
+import { Service as GoogleAccount } from "../../../startup/authentication/oauth/google-account";
+import { Service } from "../../../startup/authentication/email-and-password/registration-code";
 
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),

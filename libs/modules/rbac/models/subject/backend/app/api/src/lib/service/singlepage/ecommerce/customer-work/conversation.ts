@@ -1,4 +1,4 @@
-import type { IModel as TaskHistory } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
+import type { ITaskHistoryEvent as TaskHistory } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
 import { readOrderPaymentNotice } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { taskChatStaffAuthor } from "@sps/rbac/models/subject/sdk/model";
 import {

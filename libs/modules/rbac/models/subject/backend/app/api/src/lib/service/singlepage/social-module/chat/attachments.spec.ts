@@ -38,7 +38,7 @@ function fixture() {
     mimeType: "application/octet-stream",
     digest: "unreturned-digest",
   });
-  const linkFile = jest.fn();
+  const linkFile = jest.fn().mockResolvedValue({ id: "file-placement" });
   const owners = jest
     .fn()
     .mockResolvedValue([
@@ -62,6 +62,7 @@ function fixture() {
   const subject = {
     socialModuleChatLifecycleIsSubjectAdmin: isAdmin,
     isAuthorizedService: { hasRootPermission },
+    protectedContent: { grants: jest.fn().mockResolvedValue({ links: [] }) },
     customerWork: { chatAccess },
     placedOrderSupport: { canRead: jest.fn().mockResolvedValue(false) },
     module: { subjectsToSocialModuleProfiles: { find: owners } },
@@ -128,6 +129,10 @@ function fixture() {
       withChatSettingsLock: inChat,
       chatPlacementTime: async () => new Date(),
       chatHistory,
+      readableChatMessageIds: jest.fn(
+        async (_scope, ids, after) =>
+          new Set<string>(!after || after < new Date(100) ? ids : []),
+      ),
     },
   };
   const service = new Service(
@@ -182,8 +187,8 @@ it("rechecks the root grant for observation and leaves uploads and edits to memb
   await expect(describe()).resolves.toEqual(new Map());
   hasRootPermission.mockResolvedValue(true);
   isAdmin.mockResolvedValue(false);
-  await expect(read()).resolves.toBe(false);
-  await expect(describe()).resolves.toEqual(new Map());
+  await expect(read()).resolves.toBe(true);
+  expect((await describe()).get(message.id)).toHaveLength(1);
   isAdmin.mockResolvedValue(true);
   files.mockResolvedValue([]);
   await expect(read()).resolves.toBe(false);
@@ -284,7 +289,9 @@ it("links only a newly written multipart file and keeps the response free of sto
   createMessage.mockImplementation(async ({ data }) => ({ ...message, ...data }));
   files.mockResolvedValue(savedLinks);
   linkFile.mockImplementation(async ({ data }) => {
-    savedLinks.push(data);
+    const stored = { ...data, id: "file-placement" };
+    savedLinks.push(stored);
+    return stored;
   });
   const file = new File(["notes"], "notes.txt", { type: "image/jpeg" });
   await expect(service.canRead(scope.subjectId, "stored-file")).resolves.toBe(
@@ -301,6 +308,7 @@ it("links only a newly written multipart file and keeps the response free of sto
     {
       messageId: "message",
       fileStorageModuleFileId: "stored-file",
+      id: "file-placement",
       orderIndex: 0,
       variant: "chat-attachment",
     },
@@ -331,7 +339,9 @@ it("allows only the current author to append a private attachment after existing
   });
   files.mockResolvedValue(savedLinks);
   linkFile.mockImplementation(async ({ data }) => {
-    savedLinks.push(data);
+    const stored = { ...data, id: "file-placement" };
+    savedLinks.push(stored);
+    return stored;
   });
   const input = {
     ...scope,
@@ -357,6 +367,7 @@ it("allows only the current author to append a private attachment after existing
     {
       messageId: "message",
       fileStorageModuleFileId: "stored-file",
+      id: "file-placement",
       orderIndex: 5,
       variant: "chat-attachment",
     },

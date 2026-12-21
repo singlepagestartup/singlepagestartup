@@ -27,13 +27,21 @@ export async function createService(page, { storeSlug, title, price }) {
   ]);
   expect(created.ok()).toBe(true);
   const {
-    data: { product },
+    data: { product, offer },
   } = await created.json();
   expect(product.slug).toBeTruthy();
   await link(page, "Редактировать").waitFor();
   const path = new URL(page.url()).pathname;
   expect(path.endsWith("/products/" + product.id)).toBe(true);
-  return { path, title, slug: product.slug, price };
+  expect(offer.productId).toBe(product.id);
+  return {
+    path,
+    title,
+    slug: product.slug,
+    price,
+    productId: product.id,
+    offerId: offer.id,
+  };
 }
 
 export async function setResultPrice(page, product, reserveUsd) {

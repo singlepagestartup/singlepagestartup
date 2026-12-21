@@ -79,7 +79,10 @@ function fixture() {
     messageDelivery: { scope: messageScope },
     findById: async () => ({ variant: "agent" }),
     module: {
-      subjectsToEcommerceModuleStores: { find: grants },
+      subjectsToEcommerceModuleStores: {
+        find: grants,
+        findWithCustomers: grants,
+      },
       subjectsToSocialModuleProfiles: {
         find: async ({
           params,
@@ -119,7 +122,7 @@ function fixture() {
           openingSubjectId: async () => task.customerId,
         },
         tasksToStages: {
-          findById: async () => ({
+          findByIdEvent: async () => ({
             taskId: "task",
             kind: "customer-message",
             pending: true,
@@ -344,6 +347,7 @@ function senderMessage(assigneeKind: "ai" | "human") {
   });
   const wakeMessage = jest.fn();
   const service = new Service({
+    protectedContent: { hasGrant: jest.fn().mockResolvedValue(true) },
     wakeMessage,
     authenticationMe: async () => undefined,
     module: {
@@ -372,7 +376,7 @@ function senderMessage(assigneeKind: "ai" | "human") {
         },
         tasksToTasks: { find: async () => [] },
         tasksToStages: {
-          find: async () => [],
+          findEvents: async () => [],
           byOperation: jest
             .fn()
             .mockResolvedValueOnce(undefined)

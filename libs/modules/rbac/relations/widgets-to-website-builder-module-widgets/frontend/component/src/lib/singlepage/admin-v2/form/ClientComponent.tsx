@@ -12,7 +12,7 @@ import {
 import { FormField } from "@sps/ui-adapter";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
-import { WidgetV2SelectInput } from "@sps/rbac/models/widget/frontend/component/src/lib/select-inputs";
+import { Component as WidgetV2SelectInput } from "@sps/rbac/models/widget/frontend/component";
 import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
@@ -57,6 +57,7 @@ export function Component(props: IComponentPropsExtended) {
       onSubmit={onSubmit}
       variant={props.variant}
       name="widgets-to-website-builder-module-widgets"
+      type="relation"
       status={status}
     >
       <div className="flex flex-col gap-6">
@@ -87,14 +88,14 @@ export function Component(props: IComponentPropsExtended) {
         />
         <WidgetV2SelectInput
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="widgetId"
           form={form}
         />
         <WebsiteBuilderModuleWidget
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="websiteBuilderModuleWidgetId"
           form={form}

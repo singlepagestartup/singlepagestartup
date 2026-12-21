@@ -14,7 +14,7 @@ import { Configuration as ChannelsConfiguration } from "@sps/broadcast/models/ch
 import { Configuration } from "@sps/broadcast/models/message/backend/app/api/src/lib/configuration";
 import { Repository } from "@sps/broadcast/models/message/backend/app/api/src/lib/repository";
 import { DeliveryRepository } from "../../../repository/delivery";
-import { Service as DeliveryQueue } from ".";
+import { Service as DeliveryQueue } from "../../startup/delivery-queue";
 import { Service } from "@sps/broadcast/models/message/backend/app/api/src/lib/service";
 import { Service as Channel } from "../index";
 

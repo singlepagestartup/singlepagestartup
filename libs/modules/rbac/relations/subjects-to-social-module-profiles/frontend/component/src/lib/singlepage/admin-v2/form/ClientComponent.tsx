@@ -58,6 +58,7 @@ export function Component(props: IComponentPropsExtended) {
       onSubmit={onSubmit}
       variant={props.variant}
       name="subjects-to-social-module-profiles"
+      type="relation"
       status={status}
     >
       <div className="flex flex-col gap-6">
@@ -86,7 +87,13 @@ export function Component(props: IComponentPropsExtended) {
           name="variant"
           form={form}
           placeholder="Type title"
-          options={variants.map((variant) => [variant, variant])}
+          options={Array.from(
+            new Set<string>([
+              ...variants,
+              ...(props.data?.variant ? [props.data.variant] : []),
+            ]),
+            (value) => [value, value],
+          )}
         />
 
         <Subject

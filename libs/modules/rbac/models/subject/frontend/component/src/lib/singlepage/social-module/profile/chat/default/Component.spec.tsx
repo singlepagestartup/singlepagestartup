@@ -22,6 +22,8 @@ it("renders participants from the authorized parent response without relation/pr
     />,
   );
   expect(html).toContain("Shared QA");
+  expect(html).toContain('data-id="subject"');
+  expect(html).toContain('data-id="chat"');
   expect(html).toContain("Bob");
   expect(html).not.toContain("Alice");
 });

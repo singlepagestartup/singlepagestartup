@@ -100,6 +100,7 @@ export const Component = memo(function Component(
       className={props.className}
       data-module="rbac"
       data-model="subject"
+      data-id={props.data.id}
       data-variant={props.variant}
       data-subject-id={props.data.id}
       data-identity-id={props.identity.id}

@@ -91,8 +91,8 @@ function fixture() {
         },
         store: { findById: jest.fn().mockResolvedValue({ id: "store" }) },
         ordersToProducts: {
-          find: jest.fn().mockResolvedValue(lines),
-          create: append(saved.lines),
+          findSelection: jest.fn().mockResolvedValue(lines),
+          createSelection: append(saved.lines),
         },
         storesToOrders: {
           find: jest
@@ -137,7 +137,7 @@ function fixture() {
             type: "one_off",
           }),
           ordersToBillingModulePaymentIntents: {
-            find: jest.fn().mockResolvedValue([]),
+            findSelection: jest.fn().mockResolvedValue([]),
             create: append(saved.payments),
             lockOffers: jest.fn(),
           },
@@ -167,7 +167,7 @@ function fixture() {
 it("rejects copying a closed offer into a new cart before changing the existing cart", async () => {
   const f = fixture();
   const ecommerce = f.service.modules.ecommerce;
-  ecommerce.ordersToProducts.find.mockResolvedValue([
+  ecommerce.ordersToProducts.findSelection.mockResolvedValue([
     { ...f.lines[0], offerId: "closed-offer" },
   ]);
   ecommerce.storesToProducts.find.mockResolvedValue([
@@ -234,7 +234,7 @@ it.each([
     await f.expectRefusal("Permission error", request);
     const ecommerce = f.service.modules.ecommerce;
     expect(ecommerce.order.find).not.toHaveBeenCalled();
-    expect(ecommerce.ordersToProducts.find).not.toHaveBeenCalled();
+    expect(ecommerce.ordersToProducts.findSelection).not.toHaveBeenCalled();
   },
 );
 
@@ -307,7 +307,9 @@ it.each([
   async (missing, message) => {
     const f = fixture();
     if (missing === "products") {
-      f.service.modules.ecommerce.ordersToProducts.find.mockResolvedValue([]);
+      f.service.modules.ecommerce.ordersToProducts.findSelection.mockResolvedValue(
+        [],
+      );
     }
     if (missing === "product") {
       f.service.modules.ecommerce.product.findById.mockResolvedValueOnce(null);
@@ -371,7 +373,7 @@ it("preserves the complete cart even when its payment intent failed without an i
   const f = fixture();
   const { order } = f.service.modules.ecommerce;
   const protectedCartId = f.carts[1].id;
-  order.ordersToBillingModulePaymentIntents.find.mockImplementation(
+  order.ordersToBillingModulePaymentIntents.findSelection.mockImplementation(
     async ({ params }) =>
       params.filters.and.some(
         (filter: { column: string; value: unknown }) =>
@@ -448,7 +450,7 @@ it("strips a retired pickup point from the new cart without changing the histori
     quoteVersion: "accepted-old-version",
   };
   const originalLine = structuredClone(source);
-  f.service.modules.ecommerce.ordersToProducts.find.mockResolvedValue([source]);
+  f.service.modules.ecommerce.ordersToProducts.findSelection.mockResolvedValue([source]);
   await expect(f.operation.execute(props)).resolves.toEqual({
     orderIds: ["new-order"],
   });

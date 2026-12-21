@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
-import { useAdminRecords } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client";
+import { api as subjectsToBillingModuleWalletsApi } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client";
 import { Wallets } from "./Wallets";
 
 let mockActorId = "owner";
@@ -20,9 +20,12 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: { walletAccounts: jest.fn(), walletCommand: jest.fn() },
 }));
 
-jest.mock("@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client", () => ({
-  useAdminRecords: jest.fn(),
-}));
+jest.mock(
+  "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client",
+  () => ({
+    api: { find: jest.fn() },
+  }),
+);
 
 jest.mock("@sps/billing/models/wallet/frontend/component", () => ({
   AdminV2Wallet: ({ walletId }: { walletId: string }) => (
@@ -31,6 +34,7 @@ jest.mock("@sps/billing/models/wallet/frontend/component", () => ({
 }));
 
 jest.mock("@sps/shared-frontend-client-api", () => ({
+  ...jest.requireActual("@sps/shared-frontend-client-api"),
   invalidateRouteQueries: jest.fn(),
 }));
 
@@ -62,8 +66,10 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockActorId = "owner";
   (subjectApi.walletAccounts as jest.Mock).mockReturnValue({ data: overview });
-  (subjectApi.walletCommand as jest.Mock).mockResolvedValue({ id: "new-wallet" });
-  (useAdminRecords as jest.Mock).mockReturnValue({
+  (subjectApi.walletCommand as jest.Mock).mockResolvedValue({
+    id: "new-wallet",
+  });
+  (subjectsToBillingModuleWalletsApi.find as jest.Mock).mockReturnValue({
     status: "success",
     data: [
       {

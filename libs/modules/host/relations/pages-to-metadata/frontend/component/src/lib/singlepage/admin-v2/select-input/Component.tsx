@@ -7,6 +7,7 @@ export function Component(props: IComponentPropsExtended) {
       {...props}
       module="host"
       name="pages-to-metadata"
+      type="relation"
       label="pages-to-metadata"
       formFieldName={props.formFieldName}
       data={props.data}

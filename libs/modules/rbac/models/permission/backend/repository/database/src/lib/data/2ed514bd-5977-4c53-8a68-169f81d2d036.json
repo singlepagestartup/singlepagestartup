@@ -1,0 +1,9 @@
+{
+  "id": "2ed514bd-5977-4c53-8a68-169f81d2d036",
+  "createdAt": "2026-12-21T08:42:40.276Z",
+  "updatedAt": "2026-12-21T08:42:40.276Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "PATCH",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/chats/[social.chats.id]/openrouter/model-favorites"
+}

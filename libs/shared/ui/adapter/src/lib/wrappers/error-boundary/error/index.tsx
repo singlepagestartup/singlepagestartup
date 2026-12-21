@@ -1,5 +1,5 @@
-import { variants as singlepageVariants } from "./singlepage";
-import { variants as startupVariants } from "./startup";
+import { variants as singlepage } from "./singlepage";
+import { variants as startup } from "./startup";
 import { ErrorBoundaryState } from "..";
 
 export interface IError extends ErrorBoundaryState {
@@ -7,8 +7,8 @@ export interface IError extends ErrorBoundaryState {
 }
 
 const variants = {
-  ...singlepageVariants,
-  ...startupVariants,
+  ...singlepage,
+  ...startup,
 };
 
 export default function Error(props: IError) {

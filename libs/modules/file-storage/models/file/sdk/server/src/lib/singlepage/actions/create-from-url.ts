@@ -26,6 +26,7 @@ export interface IProps {
     adminTitle?: string;
     className?: string;
     alt?: IInsertSchema["alt"];
+    title?: IInsertSchema["title"];
   };
 }
 

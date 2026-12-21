@@ -1,6 +1,6 @@
 # Transaction
 
-A Billing Transaction records its monetary amount, purpose and state. Wallet roles are rows in Transactions to Wallets. Its denomination and the precision agreed for the operation come from Transactions to Currencies. The transaction service loads those relations to build the receipt returned by the API.
+A Billing Transaction records its monetary amount, purpose and state. Wallet roles are rows in Transactions to Wallets. Its denomination and the precision agreed for the operation come from Transactions to Currencies. The transaction service loads those relations when constructing a financial receipt. Standard reads return the stored transaction.
 
 ## Invoice payments
 
@@ -30,7 +30,9 @@ Ecommerce allocates each payout and the customer payment to the order. A fixed-p
 
 Open **Billing → Transaction** to inspect posted movements and reservations. Select a transaction ID to see its amount, currency, state and participating wallets. Each wallet link opens its balances and operation history.
 
-The client and server SDKs read the list through `GET /api/billing/transactions/admin-records`. The operator or a role with permission for that route can read it. Wallet roles in the detail view use the separate [transaction–wallet relation](../../relations/transactions-to-wallets/README.md).
+The client and server SDKs expose `api.findPopulate()` and `api.findByIdPopulate({ id })` to retrieve full transaction rows, adjacent transaction rows, and their wallet and currency relations, including the related currency records. Wallet IDs are the traversal boundary. Each operation requires permission for the entire graph.
+
+The SDKs expose `api.findByIdReceipt({ id })` to read one reconstructed receipt through `GET /api/billing/transactions/receipts/{id}`. This projection requires an exact receipt grant assigned to a role or the operator credential. The standard CRUD routes operate on the stored transaction fields and support administrative corrections, including records that still require their related currency or wallet links. The standard authorization policy applies to each stored-record operation. Wallet roles in the receipt view use the separate [transaction–wallet relation](../../relations/transactions-to-wallets/README.md). The posting services coordinate balances, allocations and receipts. Editing the stored records directly does not replay those posting operations.
 
 ## Installation
 

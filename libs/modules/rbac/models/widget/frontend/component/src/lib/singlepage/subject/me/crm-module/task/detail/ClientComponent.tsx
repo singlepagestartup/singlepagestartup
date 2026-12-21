@@ -1,9 +1,10 @@
 "use client";
 
+import { variant } from "./interface";
 import { MoveRight } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { type ICrmWorkspaceStore } from "@sps/rbac/models/subject/sdk/model";
 import {
   StoreSection,
@@ -42,11 +43,11 @@ export function TaskForStore({
   const [moveOpen, setMoveOpen] = useState(false);
   const moveButton = useRef<HTMLButtonElement>(null);
   const [moveFailure, setMoveFailure] = useState("");
-  const detail = api.crmWorkspace.useDetail({
+  const detail = subjectApi.crmWorkspace.useDetail({
     id: subjectId,
     params: { storeId: store.id, taskId },
   });
-  const command = api.crmWorkspace.useCommand(subjectId);
+  const command = subjectApi.crmWorkspace.useCommand(subjectId);
   const ru = language === "ru";
 
   if (hasStatus(detail.error, 401, 403, 404)) {
@@ -153,6 +154,7 @@ export function TaskForStore({
       />
       {moveOpen && (
         <MoveDialog
+          variant={variant}
           task={task}
           stages={stages}
           serviceAdvance={

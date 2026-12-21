@@ -150,7 +150,7 @@ it.each(["unassigned", "manager"] as const)(
             revision: saved.revision,
             assignmentRevision: saved.assignmentRevision,
           });
-          const replies = await crm.tasksToStages.find(
+          const replies = await crm.tasksToStages.findEvents(
             criteria({
               taskId: task.id,
               kind: "customer-work-resumed",

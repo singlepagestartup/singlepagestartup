@@ -99,15 +99,16 @@ checks exact permissions and manages Role grants for files and Article text.
   last role from a stream grant closes the stream.
   See [article setup](../../../blog/relations/articles-to-file-storage-module-files/README.md#private-article-attachments).
 - For a `chat-attachment`, a member needs an active Profile and access to
-  the Message in the chat history. An observer with the `admin` role and
+  the Message in the chat history. An observer with a role granting
   the HTTP wildcard permission (method `*`, path `*`) can read an ordinary
   chat, its attachment index and its files without joining. This grants no
   editing rights. A grant for one file alone does not grant chat access.
   The File must belong to one Message in exactly one Chat and Thread. The
   server checks these links again when returning the filename and media type.
   The personal Subject route rejects group files.
-- The personal URL with a Subject UUID still checks that Subject's ownership
-  or a role grant on its exact personal path. Customer support, training and
+- The personal URL with a Subject UUID checks the role grant for the exact
+  path and method. New uploads grant the owner's personal role both GET
+  and HEAD. Customer support, training and
   task conversations keep their own access checks before opening the same stream.
 
 Remove the relevant role assignment, grant or chat membership to stop the
@@ -139,8 +140,9 @@ and membership, placement or upload rules in
 [`service/startup/social-module/chat/attachments.ts`](backend/app/api/src/lib/service/startup/social-module/chat/attachments.ts).
 Apply narrower rules to both metadata and bytes. Use the effective File
 service's `createPrivateFile` and `privateContentResponse` for storage and
-delivery. Client code should call the scoped message operations. Direct
-writes to the links that confer access require the operator credential.
+delivery. Client code should call the scoped message operations. Standard
+CRUD permissions control direct edits to the links. The Subject operation
+also maintains the corresponding record and content grants.
 
 ### Attachments in customer conversations
 
@@ -316,16 +318,17 @@ to calculate against the saved Order currency and current server offer quotes.
 
 ### Reading the current Subject
 
-`GET /api/rbac/subjects/:id` goes through `Subject.isAuthorized`. The current
-Subject can read its own record with a valid access token, including a guest
-session without identities or roles. The service verifies the session holder
-still exists and checks token revocation before granting this access.
+Use `GET /api/rbac/subjects/authentication/me` for the current session.
+It checks the token itself and returns the current Subject or null when
+there is no session. The global list of allowed routes includes this
+endpoint and `GET /api/rbac/subjects/authentication/is-authorized`.
 
-An exact GET permission without roles publishes one Subject. With role
-bindings the caller needs one of those roles. The HTTP wildcard and verified
-operator credential retain access. The response omits token revocation state,
-agent preferences and thread read cursors and bypasses HTTP response caches.
-The collection, count and nested operations keep their own access rules.
+Reading `GET /api/rbac/subjects/:id` requires a matching HTTP permission,
+even for the session holder. Use a specific UUID to publish one Subject or
+attach the intended roles to that permission. The wildcard administrator
+role and the verified operator credential retain access. The response omits
+token revocation state, agent preferences and thread read cursors. The list,
+count and nested operations have separate paths.
 
 ### Social Thread Permission Routes
 
@@ -912,12 +915,14 @@ nothing and still answers `{ ok: true }`. An already revoked token revokes
 nothing either, so an old token cannot end sessions started after the logout
 that revoked it.
 
-The API process that handles the logout refuses every token of the subject at
-once: logout drops the is-authorized service's cached mark for the subject and
-names the subject in the `RBAC_REVOKED_SUBJECT_CONTEXT_KEY` request variable,
-after which the is-authorized middleware answers none of that subject's tokens
-from its decision cache for as long as those decisions can live. Other API
-instances refuse them once their 30-second cache entries expire.
+After logout commits, each API instance checks the current `tokensValidAfter`
+when authorizing the next request. The middleware keeps no token or decision
+cache. Logout has no per-process invalidation step.
+
+The public Subject SDK exposes the public fields in `IModel`. Both ordinary
+record responses and `authentication/me` omit the revocation mark. Session
+services use the stored Subject schema when validating access and refresh
+tokens.
 
 ## OAuth Configuration
 
@@ -1542,10 +1547,11 @@ Store offer operation, which saves the Product, offer, prices and ownership
 links in one transaction.
 
 Admin v2 uses the SDK of the model or relation being edited. The API checks
-the role's permission for the HTTP method and path. A catalogue or ownership
-write requires a role grant, including when the resolved permission has no
-roles attached. In the default configuration the admin role holds the wildcard
-grant. Saving the Product form creates one Product. An administrator can assign
+the permission for the HTTP method and path. An exact CRUD permission with
+no roles makes that operation public, including catalogue and ownership
+writes. Assign a role to restrict the operation. In the default configuration
+the admin role holds the wildcard grant. Saving the Product form creates one
+Product. An administrator can assign
 its owner later through the Subject–Product relation form. Direct Attribute
 edits use the model’s validation. The seller’s stock operation also checks
 outstanding reservations.

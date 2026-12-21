@@ -5,6 +5,9 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { Component } from "@sps/billing/models/wallet/frontend/component";
 import QueryString from "qs";
 
+jest.mock("server-only", () => ({}), { virtual: true });
+jest.mock("client-only", () => ({}), { virtual: true });
+
 it("reads allowed currency labels on the current page and hides cached wallet records after an error", async () => {
   const wallet = {
     id: "wallet-a",
@@ -18,7 +21,7 @@ it("reads allowed currency labels on the current page and hides cached wallet re
     { id: "usd-id", slug: "usd" },
     { id: "rub-id", slug: "rub" },
   ];
-  const walletRoute = "/api/billing/wallets/admin-records";
+  const walletRoute = "/api/billing/wallets";
   const currencyRoute = "/api/billing/currencies";
   const denied = new Set<string>();
   const requests: URL[] = [];

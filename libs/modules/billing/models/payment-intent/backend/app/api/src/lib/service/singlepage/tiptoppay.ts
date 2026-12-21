@@ -3,7 +3,7 @@ import "reflect-metadata";
 import {
   ProviderCheckoutRejected,
   type ProviderCheckout,
-} from "./provider-checkout";
+} from "../startup/provider-checkout";
 import type { IExecuteProps as ISettlementProps } from "./settlement";
 import { injectable, unmanaged } from "inversify";
 import { Table } from "@sps/billing/models/payment-intent/backend/repository/database";

@@ -10,6 +10,7 @@ export interface IComponentProps extends ISpsComponentBase {
   isServer: false;
 }
 export interface IComponentPropsExtended extends IComponentProps {
+  subjectId: string;
   ecommerceModuleOrders: IResult["IEcommerceModuleOrderListResult"];
   pagination?: ReactNode;
 }

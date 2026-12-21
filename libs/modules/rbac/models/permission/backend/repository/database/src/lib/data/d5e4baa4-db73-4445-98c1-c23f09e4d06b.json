@@ -1,0 +1,9 @@
+{
+  "id": "d5e4baa4-db73-4445-98c1-c23f09e4d06b",
+  "createdAt": "2026-12-21T08:42:40.230Z",
+  "updatedAt": "2026-12-21T08:42:40.230Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/crm-module/workspace/orders"
+}

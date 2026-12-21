@@ -122,6 +122,7 @@ export function EcommerceProductAdminV2Form({
       data-ds-layer="singlepage"
       data-module="ecommerce"
       data-model="product"
+      data-id={product.id || undefined}
       data-variant={variant}
     >
       {!embedded && (

@@ -124,6 +124,32 @@ beforeEach(() => {
   window.history.replaceState({}, "", "/ru/ecommerce/stores/shop/crm");
 });
 
+it.each(["kanban", "table"])(
+  "keeps the task and funnel IDs separate in %s view",
+  (view) => {
+    window.history.replaceState({}, "", "?view=" + view);
+    render(
+      <Workspace
+        widgetId="workspace-widget"
+        subjectId="owner-1"
+        storeSlug="shop"
+        language="ru"
+      />,
+    );
+
+    const link = screen.getByRole("link", { name: "Текущая задача" });
+    const task = link.closest('[data-module="crm"][data-model="task"]');
+    expect(task).toHaveAttribute("data-id", "current");
+    expect(task).toHaveAttribute(
+      "data-variant",
+      "subject-me-crm-module-store-workspace",
+    );
+    expect(
+      task?.closest('[data-module="crm"][data-model="funnel"]'),
+    ).toHaveAttribute("data-id", funnel.id);
+  },
+);
+
 it("shows current and historical tasks on the same board when opening a legacy link", () => {
   window.history.replaceState(
     {},

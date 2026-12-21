@@ -1,4 +1,4 @@
-import { entityMetadataSchema } from "@sps/shared-utils";
+import { metadataSchema } from "@sps/shared-utils/metadata";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 export * from "./schema";
 import { supportedMcpServerIdentifiers, Table } from "./schema";
@@ -9,7 +9,7 @@ const allowedMcpServerIdsSchema = z
   .default([]);
 
 export const insertSchema = createInsertSchema(Table, {
-  metadata: entityMetadataSchema.optional(),
+  metadata: metadataSchema.optional(),
 }).extend({
   title: z.record(z.string(), z.any()).default({}),
   subtitle: z.record(z.string(), z.any()).default({}),
@@ -17,7 +17,7 @@ export const insertSchema = createInsertSchema(Table, {
   allowedMcpServerIds: allowedMcpServerIdsSchema,
 });
 export const selectSchema = createSelectSchema(Table, {
-  metadata: entityMetadataSchema,
+  metadata: metadataSchema,
 }).extend({
   title: z.record(z.string(), z.any()).default({}),
   subtitle: z.record(z.string(), z.any()).default({}),

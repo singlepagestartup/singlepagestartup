@@ -36,7 +36,7 @@ export function Component(props: IClientComponentProps) {
       type="button"
       data-module="knowledge"
       data-model="source"
-      data-id={props.data?.id || ""}
+      data-id={props.data?.id}
       data-variant="chat-sidebar-item"
       onClick={() => {
         props.onSelect?.(props.data);

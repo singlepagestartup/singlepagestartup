@@ -9,7 +9,7 @@
  */
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import {
-  api as subjectApi,
+  api as api,
   clearAuthenticationTokens,
   persistAuthenticationTokens,
   Provider,
@@ -72,9 +72,9 @@ function mountForm(
   });
   return renderHook(
     () => ({
-      request: subjectApi.authenticationEmailAndPasswordRegistrationCode({})
+      request: api.authenticationEmailAndPasswordRegistrationCode({})
         .mutateAsync,
-      confirm: subjectApi.authenticationEmailAndPasswordRegistration({})
+      confirm: api.authenticationEmailAndPasswordRegistration({})
         .mutateAsync,
     }),
     { wrapper: Provider },
@@ -123,7 +123,7 @@ it.each([guest.jwt, issued.jwt])(
         return json(200, { data: { ...visitor, authenticated: confirmed } });
       },
     );
-    const reader = renderHook(() => subjectApi.authenticationMe({}), {
+    const reader = renderHook(() => api.authenticationMe({}), {
       wrapper: Provider,
     }).result;
     await waitFor(() => expect(reader.current.data).toEqual(visitor));

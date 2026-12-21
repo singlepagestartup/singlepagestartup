@@ -11,7 +11,7 @@ import { Hono } from "hono";
 import { sign } from "hono/jwt";
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { Middleware } from "..";
-import { createAllowedRoutesMatcher } from "./index";
+import { createAllowedRoutesMatcher, startupAllowedRoutes } from "./index";
 
 jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
   api: { authenticationIsAuthorized: jest.fn() },
@@ -104,16 +104,12 @@ describe("is-authorized allowed routes", () => {
         throw new Error("Permission error. Access denied");
       });
 
-      const clock = jest.spyOn(Date, "now");
       try {
         expect((await request(owner)).status).toBe(200);
         expect((await request(other)).status).toBe(403);
         granted = false;
-        // Repeat the request after any cached grant has expired.
-        clock.mockReturnValue(Date.now() + 60_000);
         expect((await request(owner)).status).toBe(403);
       } finally {
-        clock.mockRestore();
         authorize.mockReset();
       }
     },
@@ -179,23 +175,23 @@ describe("is-authorized allowed routes", () => {
     }
   });
 
-  it("delegates the buyer's model favorites to the controller for GET and PATCH", () => {
+  it("requires RBAC permission for the buyer's model favorites", () => {
     const path = `/api/rbac/subjects/${uuid}/social-module/profiles/${uuid}/chats/${uuid}/openrouter/model-favorites`;
-    expect(matcher.matches(path, "GET")).toBe(true);
-    expect(matcher.matches(path, "PATCH")).toBe(true);
+    expect(matcher.matches(path, "GET")).toBe(false);
+    expect(matcher.matches(path, "PATCH")).toBe(false);
     expect(matcher.matches(path, "POST")).toBe(false);
     expect(matcher.matches(`${path}/other`, "GET")).toBe(false);
   });
 
-  it("checks Host records through permissions and leaves URL resolution available", () => {
+  it("checks Host records and URL resolution through permissions", () => {
     for (const suffix of ["", "/", "/count", `/${uuid}`]) {
       expect(matcher.matches(`/api/host/widgets${suffix}`, "GET")).toBe(false);
     }
     expect(matcher.matches("/api/host/widgets/dump", "GET")).toBe(false);
-    expect(matcher.matches("/api/host/pages/find-by-url", "GET")).toBe(true);
-    expect(matcher.matches("/api/host/pages/urls", "GET")).toBe(true);
+    expect(matcher.matches("/api/host/pages/find-by-url", "GET")).toBe(false);
+    expect(matcher.matches("/api/host/pages/urls", "GET")).toBe(false);
     expect(matcher.matches("/api/host/pages/url-segment-value", "GET")).toBe(
-      true,
+      false,
     );
     expect(
       matcher.matches("/api/website-builder/widgets-to-sliders/dump", "GET"),
@@ -383,17 +379,7 @@ describe("is-authorized allowed routes", () => {
     expect(matcher.matches("/api/revalidation/revalidate", "GET")).toBe(false);
   });
 
-  /**
-   * BDD Scenario: the allow-list no longer claims to govern the clear route.
-   *
-   * Given: the composed allow-list matcher.
-   * When: /api/http-cache/clear is tested for GET.
-   * Then: it is not allowed — and that answer decides nothing, because the
-   *       route is registered before this middleware and carries its own
-   *       guard (issue #277). The rule was removed so the table stops
-   *       claiming an authority it never had here.
-   */
-  it("does not allow the cache-clear route the rule table cannot reach", () => {
+  it("does not exempt the cache-clear route from RBAC", () => {
     expect(matcher.matches("/api/http-cache/clear", "GET")).toBe(false);
   });
 
@@ -413,52 +399,63 @@ describe("is-authorized allowed routes", () => {
     );
   });
 
-  /**
-   * BDD Scenario: Project/option extensions are honored.
-   */
-  it("honors project/option allowed-route extensions", () => {
+  it("ignores constructor rules that try to bypass permissions on new routes", () => {
     const extended = createAllowedRoutesMatcher([
       { regexPath: /\/api\/crm\/public-webhooks\/.*/, methods: ["POST"] },
     ]);
 
     expect(extended.matches("/api/crm/public-webhooks/stripe", "POST")).toBe(
-      true,
+      false,
     );
     expect(extended.matches("/api/crm/public-webhooks/stripe", "GET")).toBe(
       false,
     );
   });
 
-  /**
-   * BDD Scenario: a project reopens a route the framework list closed.
-   *
-   * Given: a project rule that names one route the framework rules no longer
-   *        allow.
-   * When: that route and its neighbours are tested.
-   * Then: only the named route is allowed, so a project that needs an
-   *       anonymous read declares it without widening the framework list.
-   */
-  it("lets a project reopen a closed route through its own rule", () => {
+  it("lets constructor deny rules narrow the framework exceptions", () => {
     const extended = createAllowedRoutesMatcher([
-      { regexPath: /^\/api\/rbac\/roles-to-permissions$/, methods: ["GET"] },
+      {
+        regexPath: /^\/api\/host\/pages\/seo\/?$/,
+        methods: ["GET"],
+        deny: true,
+      },
     ]);
 
-    expect(extended.matches("/api/rbac/roles-to-permissions", "GET")).toBe(
-      true,
+    expect(extended.matches("/api/host/pages/seo", "GET")).toBe(false);
+    expect(extended.matches("/favicon.ico", "GET")).toBe(true);
+  });
+
+  it("applies Startup restrictions while ignoring additive Startup rules", () => {
+    const originalRules = [...startupAllowedRoutes];
+    startupAllowedRoutes.push(
+      { regexPath: /^\/api\/project\/data$/, methods: ["GET"] },
+      { regexPath: /^\/favicon\.ico$/, methods: ["GET"], deny: true },
     );
-    expect(
-      extended.matches(`/api/rbac/roles-to-permissions/${uuid}`, "GET"),
-    ).toBe(false);
-    expect(extended.matches("/api/rbac/subjects-to-roles", "GET")).toBe(false);
+
+    try {
+      const extended = createAllowedRoutesMatcher();
+      expect(extended.matches("/api/project/data", "GET")).toBe(false);
+      expect(extended.matches("/favicon.ico", "GET")).toBe(false);
+      expect(extended.matches("/api/host/pages/seo", "GET")).toBe(true);
+    } finally {
+      startupAllowedRoutes.splice(
+        0,
+        startupAllowedRoutes.length,
+        ...originalRules,
+      );
+    }
   });
 });
 
-it("routes Page SEO reads to their own access policy", () => {
+it("exempts only GET Page SEO while protecting preview operations", () => {
   const matcher = createAllowedRoutesMatcher();
   expect(matcher.matches("/api/host/pages/seo", "GET")).toBe(true);
-  expect(matcher.matches("/api/host/pages/seo-preview", "POST")).toBe(true);
+  expect(matcher.matches("/api/host/pages/seo/", "GET")).toBe(true);
+  expect(matcher.matches("/api/host/pages/seo", "POST")).toBe(false);
+  expect(matcher.matches("/api/host/pages/seo/other", "GET")).toBe(false);
+  expect(matcher.matches("/api/host/pages/seo-preview", "POST")).toBe(false);
   expect(matcher.matches("/api/host/pages/seo-preview/page", "POST")).toBe(
-    true,
+    false,
   );
   expect(
     matcher.matches("/api/host/pages/seo-preview/page/other", "POST"),
@@ -472,9 +469,9 @@ it("routes Page SEO reads to their own access policy", () => {
   expect(matcher.matches("/api/host/metadata/preview", "POST")).toBe(false);
 });
 
-it("opens only the exact anonymous Page content read", () => {
+it("checks Page content through permissions", () => {
   const matcher = createAllowedRoutesMatcher();
-  expect(matcher.matches("/api/host/pages/content", "GET")).toBe(true);
+  expect(matcher.matches("/api/host/pages/content", "GET")).toBe(false);
   expect(matcher.matches("/api/host/pages/content", "POST")).toBe(false);
   expect(matcher.matches("/api/host/pages/content", "PATCH")).toBe(false);
   expect(matcher.matches("/api/host/pages/content/anything", "GET")).toBe(
@@ -483,10 +480,10 @@ it("opens only the exact anonymous Page content read", () => {
   expect(matcher.matches("/api/host/metadata/content", "GET")).toBe(false);
 });
 
-it("delegates only the exact indexing POST to the Page admin guard", () => {
+it("requires RBAC permission before the Page indexing guard", () => {
   const matcher = createAllowedRoutesMatcher();
   const path = "/api/host/pages/indexing";
-  expect(matcher.matches(path, "POST")).toBe(true);
+  expect(matcher.matches(path, "POST")).toBe(false);
   expect(matcher.matches(path, "GET")).toBe(false);
   expect(matcher.matches(path + "/submit", "POST")).toBe(false);
 });

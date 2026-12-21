@@ -3,6 +3,7 @@
 import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
 import { Component as EcommerceModuleStoresToProducts } from "@sps/ecommerce/relations/stores-to-products/frontend/component";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
+import { Placements } from "@sps/shared-frontend-components/singlepage/default/Placements";
 import { useState } from "react";
 import {
   secondaryClass,
@@ -48,11 +49,8 @@ export function StorefrontProducts({
         }}
       >
         {({ data }) => {
-          const ids = [
-            ...new Set(
-              data?.slice(0, pageSize).map(({ productId }) => productId),
-            ),
-          ];
+          const offers = data?.slice(0, pageSize) ?? [];
+          const ids = [...new Set(offers.map(({ productId }) => productId))];
           const hasNext = (data?.length ?? 0) > pageSize;
           return (
             <>
@@ -75,14 +73,23 @@ export function StorefrontProducts({
                   >
                     {({ data: products }) =>
                       products?.map((product) => (
-                        <Subject
+                        <Placements
                           key={product.id}
-                          isServer={false}
-                          variant="me-ecommerce-module-product-card-default"
-                          ecommerceModuleProduct={product}
-                          ecommerceModuleStore={ecommerceModuleStore}
-                          language={language}
-                        />
+                          module="ecommerce"
+                          relation="stores-to-products"
+                          variant="default"
+                          ids={offers
+                            .filter((offer) => offer.productId === product.id)
+                            .map((offer) => offer.id)}
+                        >
+                          <Subject
+                            isServer={false}
+                            variant="me-ecommerce-module-product-card-default"
+                            ecommerceModuleProduct={product}
+                            ecommerceModuleStore={ecommerceModuleStore}
+                            language={language}
+                          />
+                        </Placements>
                       ))
                     }
                   </EcommerceModuleProduct>

@@ -6,7 +6,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="crm"
       data-model="form"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn(
         "flex w-full min-w-0 flex-col gap-5",

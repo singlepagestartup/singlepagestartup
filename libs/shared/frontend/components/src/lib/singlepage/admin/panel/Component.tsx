@@ -32,7 +32,8 @@ export function Component(props: IComponentProps) {
 
   return (
     <div
-      data-module="website-builder"
+      data-module={props.module}
+      data-variant="admin"
       data-component="admin"
       className="w-full flex flex-col lg:flex-row"
     >

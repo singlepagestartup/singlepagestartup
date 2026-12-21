@@ -4,9 +4,9 @@ import { cn } from "@sps/shared-frontend-client-utils";
 export function Component(props: IComponentPropsExtended) {
   return (
     <div
-      data-module="crm"
+      data-module="analytic"
       data-model="widget"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn(
         "w-full flex flex-col",

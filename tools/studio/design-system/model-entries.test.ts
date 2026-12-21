@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { createElement, isValidElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
@@ -147,39 +149,44 @@ test("cross-model Component imports use entity entries and native names", () => 
   expect(violations).toEqual([]);
 });
 
-test("entity registries overlay startup variants after singlepage variants", () => {
+test("entity registries expose the effective singlepage and startup variants", async () => {
   for (const entry of files(modules).filter((file) =>
     /\/modules\/[^/]+\/[^/]+\/Component\.tsx$/.test(file),
   )) {
-    const source = readFileSync(entry, "utf8");
-    expect(source).not.toMatch(/\bswitch\s*\(/);
     const registry = path.join(path.dirname(entry), "variants.ts");
+    const singlepageRegistry = path.join(
+      path.dirname(entry),
+      "singlepage/variants.ts",
+    );
+    const startupRegistry = path.join(
+      path.dirname(entry),
+      "startup/variants.ts",
+    );
     expect(runtimeImports(entry)).toEqual([registry]);
     expect(runtimeImports(registry)).toEqual([
-      path.join(path.dirname(entry), "singlepage/variants.ts"),
-      path.join(path.dirname(entry), "startup/variants.ts"),
+      singlepageRegistry,
+      startupRegistry,
     ]);
-    const tree = ts.createSourceFile(
-      registry,
-      readFileSync(registry, "utf8"),
-      ts.ScriptTarget.Latest,
-      true,
+    const { variants } = await import(registry);
+    const { variants: singlepage } = await import(singlepageRegistry);
+    const { variants: startup } = await import(startupRegistry);
+    expect(variants, registry).toEqual({ ...singlepage, ...startup });
+    const { Component: Model } = await import(
+      path.join(path.dirname(entry), "index.ts")
     );
-    const declaration = tree.statements
-      .filter(ts.isVariableStatement)
-      .flatMap((statement) => statement.declarationList.declarations)
-      .find((declaration) => declaration.name.getText(tree) === "variants");
-    expect(declaration?.initializer).toBeDefined();
-    const value = declaration!.initializer!;
-    expect(ts.isObjectLiteralExpression(value)).toBe(true);
-    if (ts.isObjectLiteralExpression(value))
-      expect(
-        value.properties.map((property) =>
-          ts.isSpreadAssignment(property)
-            ? property.expression.getText(tree)
-            : property.getText(tree),
-        ),
-      ).toEqual(["singlepageVariants", "startupVariants"]);
+    for (const [variant, View] of Object.entries(variants)) {
+      const props = { variant, className: "dispatcher-test" };
+      const result = Model(props);
+      expect(isValidElement(result), `${entry}: ${variant}`).toBe(true);
+      if (isValidElement(result)) {
+        expect(result.type, `${entry}: ${variant}`).toBe(View);
+        expect(result.props, `${entry}: ${variant}`).toEqual(props);
+      }
+    }
+    expect(
+      renderToStaticMarkup(createElement(Model, { variant: "unknown" })),
+      entry,
+    ).toBe("");
   }
 });
 

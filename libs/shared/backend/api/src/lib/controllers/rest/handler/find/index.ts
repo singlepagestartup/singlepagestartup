@@ -12,7 +12,6 @@ import {
   recordCollectionMetadata,
 } from "../../../../output-schema";
 import {
-  isAdminRecordCollection,
   isRecordCollection,
   recordRouteFor,
   withRecordReadScope,
@@ -38,21 +37,18 @@ export class Handler<
       const find = () => this.service.find({ params: c.var.parsedQuery });
       if (config && route) {
         c.header("Cache-Control", "private, no-store");
-        // Admin lists have their own permission and may have no detail endpoint.
-        if (!isAdminRecordCollection(c.req.path, route)) {
-          const rows = await withRecordReadScope(
-            route,
-            c,
-            find,
-            false,
-            this.service.repository?.appAssembly,
-          );
-          const result = recordCollectionMetadata(
-            rows,
-            config.seed.type === "relation",
-          );
-          return c.json(result);
-        }
+        const rows = await withRecordReadScope(
+          route,
+          c,
+          find,
+          false,
+          this.service.repository?.appAssembly,
+        );
+        const result = recordCollectionMetadata(
+          rows,
+          config.seed.type === "relation",
+        );
+        return c.json(result);
       }
       const data = await find();
 

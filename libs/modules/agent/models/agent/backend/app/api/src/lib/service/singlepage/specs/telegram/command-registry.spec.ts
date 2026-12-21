@@ -6,11 +6,12 @@
  * Then: system and AI commands are dispatched by an overrideable registry.
  */
 
-import { type ITelegramCommandDefinitionOverride, Service } from "../../index";
+import { type ITelegramCommandDefinitionOverride } from "../../index";
+import { Service } from "../../../index";
 
 class StartupService extends Service {
-  protected override getTelegramCommandDefinitions() {
-    const overrides: ITelegramCommandDefinitionOverride[] = [
+  protected override getStartupTelegramCommandDefinitions(): ITelegramCommandDefinitionOverride[] {
+    return [
       {
         command: "/help",
         description: "Startup help",
@@ -27,11 +28,6 @@ class StartupService extends Service {
         conversationId: "startup-assistant-profile-management",
       },
     ];
-
-    return this.mergeTelegramCommandDefinitions({
-      base: super.getTelegramCommandDefinitions(),
-      overrides,
-    });
   }
 }
 
@@ -193,20 +189,17 @@ describe("Agent Telegram command registry", () => {
    */
   it("supports partial startup menu overrides", () => {
     class PartialStartupService extends Service {
-      protected override getTelegramCommandDefinitions() {
-        return this.mergeTelegramCommandDefinitions({
-          base: super.getTelegramCommandDefinitions(),
-          overrides: [
-            {
-              command: "/learn",
-              description: "Запомнить материал",
-            },
-            {
-              command: "/assistant",
-              enabled: false,
-            },
-          ],
-        });
+      protected override getStartupTelegramCommandDefinitions(): ITelegramCommandDefinitionOverride[] {
+        return [
+          {
+            command: "/learn",
+            description: "Запомнить материал",
+          },
+          {
+            command: "/assistant",
+            enabled: false,
+          },
+        ];
       }
     }
 

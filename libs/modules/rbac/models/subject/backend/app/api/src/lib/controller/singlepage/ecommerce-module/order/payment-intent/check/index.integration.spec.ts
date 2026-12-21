@@ -173,7 +173,7 @@ async function fixture(date = createdAt) {
       return;
     }
     expect(payments).toHaveLength(1);
-    const payment = await reader.module.transaction.findById({
+    const payment = await reader.module.transaction.findByIdReceipt({
       id: payments[0].transactionId,
     });
     expect(payment).toMatchObject({

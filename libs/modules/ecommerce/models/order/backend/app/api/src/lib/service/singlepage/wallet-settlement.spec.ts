@@ -38,7 +38,7 @@ it("matches a purchased fee to its order line and charges the buyer once", async
   const order = {
     findById: async () => ({ type: "cart", status: "new" }),
     ordersToBillingModulePaymentIntents: {
-      find: async () => [],
+      findSelection: async () => [],
       walletCheckouts: async () => [],
     },
     repository: { fulfillmentForOrder: async () => undefined },
@@ -50,7 +50,7 @@ it("matches a purchased fee to its order line and charges the buyer once", async
     module: {
       ordersToBillingModuleTransactions: { findAllocations: async () => [] },
       ordersToProducts: {
-        find: async () => [],
+        findSelection: async () => [],
         offerSelection: () => ({ offerId: "goods-offer" }),
       },
       storeService: async () => ({
@@ -127,7 +127,9 @@ it("shows a seller only its bank payouts and the work receipts authorized for th
     currencyId: "rub",
   }));
   const order = {
-    modules: { billing: { transaction: { find: async () => receipts } } },
+    modules: {
+      billing: { transaction: { findReceipt: async () => receipts } },
+    },
     module: {
       storesToProducts: {
         bank: {
@@ -144,7 +146,7 @@ it("shows a seller only its bank payouts and the work receipts authorized for th
       },
     },
     ordersToBillingModulePaymentIntents: {
-      find: async () => [],
+      findSelection: async () => [],
       walletCheckouts: async () => [],
     },
   };
@@ -245,7 +247,7 @@ it("uses the invoice for the published draft and reuses its wallet attempt after
           status: "requires_confirmation",
           invoiceId: terms.work?.invoiceId,
         })),
-      find: async () => [],
+      findSelection: async () => [],
       bindWalletCheckout: async (terms: (typeof savedTerms)[number]) => {
         savedTerms.push(structuredClone(terms));
       },
@@ -269,7 +271,7 @@ it("uses the invoice for the published draft and reuses its wallet attempt after
     fulfillmentQuoteOptions: async () => ({}),
     module: {
       ordersToProducts: {
-        find: async () => [
+        findSelection: async () => [
           { id: "line", productId: "product", offerId: "offer", quantity: 1 },
         ],
         offerSelection: () => ({ lineId: "line", offerId: "offer" }),

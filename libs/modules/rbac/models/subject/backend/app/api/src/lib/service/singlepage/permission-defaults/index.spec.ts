@@ -35,21 +35,40 @@ describe("public permission defaults", () => {
     };
   }
 
-  function createService() {
+  interface IPermissionRow {
+    id: string;
+    method: string;
+    path: string;
+    type: string;
+  }
+
+  interface IPermissionLink {
+    permissionId: string;
+  }
+
+  function createService(
+    props: {
+      installed?: IPermissionRow[];
+      roleLinks?: IPermissionLink[];
+      billingLinks?: IPermissionLink[];
+    } = {},
+  ) {
     const permission = {
       repository: repository("permissions"),
       module: {
         permissionsToBillingModuleCurrencies: {
           repository: repository("billing"),
+          find: async () => props.billingLinks ?? [],
         },
       },
-      find: async () => [{ method: "GET", path: "/api/demo/installed" }],
-      isSensitiveRoute: async (route: string) =>
-        route.startsWith("/api/demo/private/"),
+      find: async () => props.installed ?? [],
     };
     return new Service(
       permission as unknown as Permission,
-      { repository: repository("roles") } as unknown as RolesToPermissions,
+      {
+        repository: repository("roles"),
+        find: async () => props.roleLinks ?? [],
+      } as unknown as RolesToPermissions,
     );
   }
 
@@ -60,9 +79,12 @@ describe("public permission defaults", () => {
       "/api/demo/paid",
       "/api/demo/restricted/:uuid",
       "/api/demo/restricted/[demo.id]",
-      "/api/demo/private/[demo.id]",
+      "/api/demo/linked-role/[demo.id]",
+      "/api/demo/linked-billing",
       "/api/demo/11111111-1111-4111-8111-111111111111",
       "*",
+      "/api/demo/*",
+      "/demo/legacy",
     ];
     for (const [id, path] of routes.entries()) {
       await write("permissions", String(id), {
@@ -72,9 +94,44 @@ describe("public permission defaults", () => {
         path,
       });
     }
+    await write("permissions", "method-wildcard", {
+      id: "method-wildcard",
+      type: "HTTP",
+      method: "*",
+      path: "/api/demo/any-method",
+    });
+    await write("permissions", "other-type", {
+      id: "other-type",
+      type: "OTHER",
+      method: "GET",
+      path: "/api/demo/other-type",
+    });
     await write("billing", "paid", { permissionId: "2" });
     await write("roles", "admin", { permissionId: "3" });
-    const result = await createService().execute();
+    const result = await createService({
+      installed: [
+        {
+          id: "installed-public",
+          type: "HTTP",
+          method: "GET",
+          path: "/api/demo/installed",
+        },
+        {
+          id: "installed-role",
+          type: "HTTP",
+          method: "GET",
+          path: "/api/demo/linked-role/:uuid",
+        },
+        {
+          id: "installed-paid",
+          type: "HTTP",
+          method: "GET",
+          path: "/api/demo/linked-billing",
+        },
+      ],
+      roleLinks: [{ permissionId: "installed-role" }],
+      billingLinks: [{ permissionId: "installed-paid" }],
+    }).execute();
     expect(result).toEqual([
       {
         type: "HTTP",
@@ -83,6 +140,44 @@ describe("public permission defaults", () => {
         configured: true,
       },
       { type: "HTTP", method: "GET", path: "/api/demo/new", configured: false },
+    ]);
+  });
+
+  it("selects defaults by their data and permission links regardless of business module", async () => {
+    const publicDefaults = [
+      ["GET", "/api/knowledge/chunks"],
+      ["GET", "/api/rbac/identities"],
+      ["HEAD", "/api/file-storage/files/private"],
+    ];
+    for (const [index, [method, path]] of publicDefaults.entries()) {
+      await write("permissions", String(index), {
+        id: String(index),
+        method,
+        path,
+        type: "HTTP",
+      });
+    }
+    expect(await createService().execute()).toEqual(
+      expect.arrayContaining(
+        publicDefaults.map(([method, path]) => ({
+          method,
+          path,
+          type: "HTTP",
+          configured: false,
+        })),
+      ),
+    );
+    expect(await createService().execute()).toHaveLength(publicDefaults.length);
+
+    await write("roles", "custom-role", { permissionId: "0" });
+    await write("billing", "custom-price", { permissionId: "2" });
+    expect(await createService().execute()).toEqual([
+      {
+        method: "GET",
+        path: "/api/rbac/identities",
+        type: "HTTP",
+        configured: false,
+      },
     ]);
   });
 

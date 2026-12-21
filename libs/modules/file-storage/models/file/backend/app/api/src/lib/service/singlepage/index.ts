@@ -1,7 +1,10 @@
 import { createModules } from "@sps/file-storage/backend/app/api/src/lib/modules";
 import "reflect-metadata";
-import { PrivateContent, type IPrivateContentRequest } from "./private-content";
-import { PublicUpload } from "./public-upload";
+import {
+  PrivateContent,
+  type IPrivateContentRequest,
+} from "../startup/private-content";
+import { PublicUpload } from "../startup/public-upload";
 import { injectFromBase, injectable } from "inversify";
 import {
   consistencyContext,
@@ -10,8 +13,9 @@ import {
   CRUDService,
   type FindServiceProps,
 } from "@sps/shared-backend-api";
-import { fetchOutboundUrl, logger } from "@sps/backend-utils";
+import { fetchOutboundUrl, getHttpErrorType, logger } from "@sps/backend-utils";
 import { createHash, randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { deflate } from "pako";
 import QueryString from "qs";
 import { Table } from "@sps/file-storage/models/file/backend/repository/database";
@@ -38,6 +42,12 @@ import {
   route,
 } from "@sps/file-storage/models/file/sdk/model";
 
+interface IBulkFileRecord {
+  id?: string;
+  data: Record<string, unknown>;
+  upload?: Parameters<PublicUpload["create"]>[0]["upload"];
+}
+
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
@@ -47,19 +57,36 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return new PrivateContent(this.repository);
   }
 
+  private assertPublicMetadata(data?: Record<string, unknown>) {
+    if (!data) {
+      return;
+    }
+    if (
+      Object.hasOwn(data, "privateDigest") ||
+      Object.hasOwn(data, "legacyOriginId") ||
+      data.variant === "protected" ||
+      data.variant === privatePublicationFileVariant
+    ) {
+      throw new Error("Permission error. Use the private file operation");
+    }
+  }
+
   private get publicUpload() {
     return new PublicUpload(this);
   }
 
   createUpload(input: Parameters<PublicUpload["create"]>[0]) {
+    this.assertPublicMetadata(input.metadata);
     return this.publicUpload.create(input);
   }
 
   replaceUpload(id: string, input: Parameters<PublicUpload["replace"]>[1]) {
+    this.assertPublicMetadata(input.metadata);
     return this.publicUpload.replace(id, input);
   }
 
   updatePublicMetadata(id: string, data: Record<string, unknown>) {
+    this.assertPublicMetadata(data);
     return this.withFileLock(id, async () => {
       const current = await this.findById({ id });
       if (!current || (await this.isProtectedPublicReceipt(current))) {
@@ -73,6 +100,112 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       }
       return this.update({ id, data: metadata });
     });
+  }
+
+  async findOrCreateUpload(input: {
+    metadata?: Record<string, unknown>;
+    upload?: Parameters<PublicUpload["create"]>[0]["upload"];
+  }) {
+    this.assertPublicMetadata(input.metadata);
+    const slug = input.metadata?.slug;
+    if (typeof slug !== "string" || !slug.trim()) {
+      throw new Error(
+        "Validation error. Specify a slug to find or create a file",
+      );
+    }
+    const lookup = async () => {
+      const [existing] = await this.publicMetadata({
+        params: {
+          filters: { and: [{ column: "slug", method: "eq", value: slug }] },
+        },
+      });
+      return existing;
+    };
+    const existing = await lookup();
+    if (existing) {
+      return { entity: existing, statusCode: 200 as const };
+    }
+    if (!input.upload) {
+      throw new Error("Validation error. File is required");
+    }
+    try {
+      const entity = await this.createUpload({
+        upload: input.upload,
+        metadata: input.metadata,
+        requestId: "find-or-create:" + slug,
+        recreateMissingRecord: true,
+      });
+      return { entity, statusCode: 201 as const };
+    } catch (error) {
+      if (getHttpErrorType(error).status !== 409) {
+        throw error;
+      }
+      // Another request can hold the durable upload reservation for this slug.
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const record = await lookup();
+        if (record) {
+          return { entity: record, statusCode: 200 as const };
+        }
+        await delay(50);
+      }
+      throw error;
+    }
+  }
+
+  async bulkUploadRecords(
+    operation: "create" | "update",
+    items: IBulkFileRecord[],
+  ) {
+    for (const item of items) {
+      this.assertPublicMetadata(item.data);
+    }
+    const completed: (typeof Table.$inferSelect)[] = [];
+    try {
+      for (const { id, data, upload } of items) {
+        let record;
+        if (operation === "create" && upload) {
+          record = await this.createUpload({ upload, metadata: data });
+        } else if (operation === "update" && id && upload) {
+          record = await this.replaceUpload(id, { upload, metadata: data });
+        } else if (operation === "update" && id) {
+          record = await this.updatePublicMetadata(id, data);
+        } else {
+          throw new Error("Validation error. File or record ID is required");
+        }
+        if (!record) {
+          throw new Error("Not Found error. File not found");
+        }
+        completed.push(record);
+      }
+    } catch (error) {
+      let retained = completed.map(({ id }) => id);
+      if (operation === "create") {
+        // Every successful upload owns one record and its stored object. The
+        // normal delete operation queues durable cleanup of that object.
+        for (const id of [...retained].reverse()) {
+          try {
+            await this.delete({ id });
+            retained = retained.filter((createdId) => createdId !== id);
+          } catch (cleanupError) {
+            logger.error(
+              "Failed to clean up a partial file upload",
+              cleanupError,
+            );
+          }
+        }
+      }
+      if (retained.length) {
+        logger.error("File batch stopped with completed records", error);
+        throw new Error(
+          "Conflict error. File batch stopped after " +
+            completed.length +
+            " records. Completed record IDs: " +
+            retained.join(", "),
+        );
+      }
+      throw error;
+    }
+    return completed;
   }
 
   drainObjectCleanup() {
@@ -127,10 +260,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     if (!UUID_VALUE_REGEX.test(id)) {
       return;
     }
-    const metadata = await this.repository.metadataById(id, [
-      "protected",
-      privatePublicationFileVariant,
-    ]);
+    const metadata = await this.repository.metadataById(id);
     if (
       metadata &&
       "file" in metadata &&

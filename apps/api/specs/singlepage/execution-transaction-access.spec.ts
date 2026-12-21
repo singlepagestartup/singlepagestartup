@@ -2,7 +2,7 @@
  * BDD Suite: Administrative access to execution transactions
  * Given an administrator and a regular account
  * When they request transaction assignments or try to change a record
- * Then only the administrator can read the assignments and neither can write.
+ * Then the root administrator can read the assignments and a regular account cannot read or change them.
  */
 import { Hono } from "hono";
 import { sign } from "hono/jwt";
@@ -27,7 +27,7 @@ jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
   api: { authenticationIsAuthorized: jest.fn() },
 }));
 
-it("exposes only the administrative read of transaction roles", async () => {
+it("restricts the ordinary transaction assignment routes to the root administrator", async () => {
   const collection = "/api/rbac/executions-to-billing-module-transactions";
   const records = [
     { id: "00000000-0000-4000-8000-000000000448", variant: "work" },
@@ -77,6 +77,8 @@ it("exposes only the administrative read of transaction roles", async () => {
 
   const controller = new Controller({
     find: jest.fn().mockResolvedValue(records),
+    findById: jest.fn().mockResolvedValue(records[0]),
+    count: jest.fn().mockResolvedValue(records.length),
   } as never);
   const app = new Hono();
   app.use(new IsAuthorizedMiddleware().init());
@@ -96,18 +98,18 @@ it("exposes only the administrative read of transaction roles", async () => {
   });
   const admin = await headersFor("admin-subject");
   const member = await headersFor("member-subject");
-  const path = collection + "/admin-records";
-
-  const read = await app.request(path, { headers: admin });
+  const read = await app.request(collection + "/", { headers: admin });
   expect(read.status).toBe(200);
   expect(await read.json()).toEqual({ data: records });
-  expect((await app.request(path, { headers: member })).status).toBe(403);
+  const detail = await app.request(collection + "/" + records[0].id, {
+    headers: admin,
+  });
+  expect(detail.status).toBe(200);
+  expect(await detail.json()).toEqual({ data: records[0] });
+  const count = await app.request(collection + "/count", { headers: admin });
+  expect(count.status).toBe(200);
+  expect(await count.json()).toEqual({ data: records.length });
 
-  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
-    expect((await app.request(path, { method, headers: admin })).status).toBe(
-      404,
-    );
-  }
   for (const [method, suffix] of [
     ["GET", "/"],
     ["GET", "/count"],
@@ -120,8 +122,8 @@ it("exposes only the administrative read of transaction roles", async () => {
     ["DELETE", "/" + records[0].id],
   ]) {
     expect(
-      (await app.request(collection + suffix, { method, headers: admin }))
+      (await app.request(collection + suffix, { method, headers: member }))
         .status,
-    ).toBe(404);
+    ).toBe(403);
   }
 });

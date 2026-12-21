@@ -55,6 +55,7 @@ export function Component({
           className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl px-2 py-2 text-left hover:bg-muted data-[state=open]:bg-muted ${kit.focus} ${page === "settings" || page === "tokens" ? "bg-muted" : ""}`}
           data-module="social"
           data-model="profile"
+          data-id={data.id}
           data-variant={variant}
         >
           <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-muted">

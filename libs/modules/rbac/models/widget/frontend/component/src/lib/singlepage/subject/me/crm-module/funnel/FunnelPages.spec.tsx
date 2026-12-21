@@ -270,6 +270,10 @@ it("uses the routed widget's presentation and links to the saved funnel slug", (
     },
   });
   const funnelLink = screen.getByRole("link", { name: funnel.name });
+  expect(
+    funnelLink.closest('[data-module="crm"][data-model="funnel"]'),
+  ).toHaveAttribute("data-id", funnel.id);
+  expect(funnelLink.closest("li")).toHaveAttribute("data-variant", listVariant);
   expect(funnelLink).toHaveAttribute("href", `${path}/${funnel.slug}`);
   expect(funnelLink).toHaveAccessibleDescription("Этапов: 1");
   expect(screen.getByRole("link", { name: "Новая воронка" })).toHaveAttribute(
@@ -306,6 +310,7 @@ it("saves the routed funnel revision without asking the owner to select products
 
   const nameInput = screen.getByRole("textbox", { name: "Название воронки" });
   expect(nameInput).toHaveValue(funnel.name);
+  expect(nameInput.closest('[data-model="funnel"]')).toHaveAttribute("data-id", funnel.id);
   expect(screen.queryByText("Товары воронки")).not.toBeInTheDocument();
   fireEvent.change(nameInput, {
     target: { value: name },
@@ -367,6 +372,11 @@ it("retries with the same creation key and opens the saved funnel route", async 
       data: { ...funnel, id: "funnel-2", name, slug },
     });
   render(<Create variant={createVariant} {...widgetProps} />);
+  expect(
+    screen
+      .getByRole("textbox", { name: "Название воронки" })
+      .closest('[data-model="funnel"]'),
+  ).toBeNull();
 
   fireEvent.change(screen.getByRole("textbox", { name: "Название воронки" }), {
     target: { value: name },

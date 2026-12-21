@@ -19,10 +19,10 @@ import { Table as RequestTaskStage } from "@sps/crm/relations/requests-to-tasks-
 import { Table as TaskStageOffer } from "@sps/ecommerce/relations/stores-to-products-to-crm-module-tasks-to-stages/backend/repository/database";
 import { Table as ExecutionTaskStage } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/repository/database";
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
-import { Service as ProfileSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/knowledge/sources";
-import { Handler as AttachmentHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/ecommerce-module/customer-work";
-import { Handler as MessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
-import { Handler as MessageUpdateHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/update";
+import { Service as ProfileSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/knowledge/sources";
+import { Handler as AttachmentHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/ecommerce-module/customer-work";
+import { Handler as MessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/create";
+import { Handler as MessageUpdateHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/update";
 import { customerWorkAttachmentPath } from "@sps/rbac/models/subject/sdk/model";
 import type { IChatMessage } from "@sps/social/models/message/sdk/model";
 import {
@@ -607,27 +607,35 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
           { deferProviderCheckout: true },
         );
         const paymentClaims =
-          await ecommerce.order.ordersToBillingModulePaymentIntents.find({
-            params: {
-              filters: {
-                and: [{ column: "orderId", method: "eq", value: orderId! }],
+          await ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
+            {
+              params: {
+                filters: {
+                  and: [{ column: "orderId", method: "eq", value: orderId! }],
+                },
               },
             },
-          });
+          );
         expect(paymentClaims).toHaveLength(1);
         expect(
           (await ecommerce.order.findById({ id: unrelated.orderId }))?.type,
         ).toBe("cart");
         expect(
-          await ecommerce.order.ordersToBillingModulePaymentIntents.find({
-            params: {
-              filters: {
-                and: [
-                  { column: "orderId", method: "eq", value: unrelated.orderId },
-                ],
+          await ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
+            {
+              params: {
+                filters: {
+                  and: [
+                    {
+                      column: "orderId",
+                      method: "eq",
+                      value: unrelated.orderId,
+                    },
+                  ],
+                },
               },
             },
-          }),
+          ),
         ).toHaveLength(0);
 
         const purchase = await ecommerce.order.work.findByOrder(orderId!);

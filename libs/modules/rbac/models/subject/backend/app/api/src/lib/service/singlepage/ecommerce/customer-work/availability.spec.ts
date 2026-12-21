@@ -11,11 +11,7 @@ import {
 import { ProviderConnections } from "../../provider-connections";
 import { WorkRate } from "../../billing/work-rate";
 import { Service } from "./index";
-import {
-  assertApprovedWorkRate,
-  catalogFixedPriceLabel,
-  catalogUsagePriceLabel,
-} from "./utils";
+import { assertApprovedWorkRate, catalogFixedPriceLabel, catalogUsagePriceLabel } from "./utils";
 
 const scope = { productId: "product", storeId: "store", offerId: "offer" };
 

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { IModel as Task } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import type { ITaskWorkflow as Task } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { IFunnelStage } from "@sps/crm/models/funnel/sdk/model";
 import type { IOrderWork } from "@sps/ecommerce/models/order/sdk/model";
 import type { IModel as Message } from "@sps/social/models/message/sdk/model";

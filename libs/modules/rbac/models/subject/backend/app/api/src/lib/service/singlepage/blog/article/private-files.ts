@@ -1,3 +1,4 @@
+import { withRecordCreationScope } from "@sps/shared-backend-api";
 import { route as placementsRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import type {
   IArticlePrivateFiles,
@@ -138,14 +139,16 @@ export class Service {
       input,
       variant,
     );
-    await this.subject.modules.blog.articlesToFileStorageModuleFiles.create({
-      data: {
-        articleId,
-        fileStorageModuleFileId: file.id,
-        variant: "private",
-        orderIndex,
-      },
-    });
+    await withRecordCreationScope(placementsRoute, false, () =>
+      this.subject.modules.blog.articlesToFileStorageModuleFiles.create({
+        data: {
+          articleId,
+          fileStorageModuleFileId: file.id,
+          variant: "private",
+          orderIndex,
+        },
+      }),
+    );
     return file;
   }
 

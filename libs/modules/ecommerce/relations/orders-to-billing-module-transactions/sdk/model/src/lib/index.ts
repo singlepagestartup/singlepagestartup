@@ -1,7 +1,3 @@
-import {
-  allocationVariants,
-  bankQuoteConfirmationVariant,
-} from "@sps/ecommerce/relations/orders-to-billing-module-transactions/backend/repository/database";
 export {
   type ISelectSchema as IModel,
   type IInsertSchema,
@@ -18,13 +14,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/ecommerce/orders-to-billing-module-transactions";
-export const adminRecordsRoute = `${route}/admin-records`;
-export const variants = [
-  "default",
-  "hidden",
-  bankQuoteConfirmationVariant,
-  ...allocationVariants,
-] as const;
+export * from "./variants";
 export const query = {};
 export const options = {
   next: {

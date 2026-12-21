@@ -3,10 +3,10 @@ import {
   type IStoreOrderRow,
 } from "@sps/ecommerce/models/order/sdk/model";
 import { currencyPrecision } from "@sps/shared-utils";
-import { Service as OrderSummary } from "../../ecommerce/customer-work/order-summary";
+import { Service as OrderSummary } from "../../../startup/ecommerce/customer-work/order-summary";
 import { moneyFromMinorUnits, moneyMinorUnits } from "@sps/backend-utils";
 import type { ICrmOrderContents } from "@sps/rbac/models/subject/sdk/model";
-import type { IModel as IPaymentLink } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
+import type { IPaymentAllocationSelection as IPaymentLink } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import type { Service as Subject } from "../../index";
 import { criteria, inIds } from "../../ecommerce/customer-work/utils";
 
@@ -17,7 +17,7 @@ export class Service {
     const { ecommerce } = this.subject.modules;
     const [stores, lines] = await Promise.all([
       ecommerce.storesToOrders.find(inIds("orderId", orderIds)),
-      ecommerce.ordersToProducts.find(inIds("orderId", orderIds)),
+      ecommerce.ordersToProducts.findSelection(inIds("orderId", orderIds)),
     ]);
     const offerIds = lines.flatMap((line) =>
       line.offerId ? [line.offerId] : [],
@@ -80,7 +80,7 @@ export class Service {
     const { ecommerce, billing } = this.subject.modules;
     const links =
       canReadCosts && sharedIds.length
-        ? await ecommerce.ordersToBillingModulePaymentIntents.find(
+        ? await ecommerce.ordersToBillingModulePaymentIntents.findSelection(
             inIds("orderId", sharedIds),
           )
         : [];
@@ -183,7 +183,7 @@ export class Service {
       ecommerce.order.findById({ id: orderId }),
       ecommerce.order.work.findByOrder(orderId),
       this.storeLines(storeId, [orderId]),
-      ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
         criteria({ orderId }),
       ),
     ]);
@@ -279,7 +279,7 @@ export class Service {
         ecommerce.order.paymentIntent.find(inIds("id", ids)),
         billing.paymentIntentsToInvoices.find(inIds("paymentIntentId", ids)),
         billing.paymentIntentsToCurrencies.find(inIds("paymentIntentId", ids)),
-        ecommerce.order.ordersToBillingModulePaymentIntents.find(
+        ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
           inIds("billingModulePaymentIntentId", ids),
         ),
       ],

@@ -6,7 +6,7 @@ const bankCurrencyVariants: ReadonlySet<unknown> = new Set([
   "bank-quote-currency",
 ]);
 
-const checkoutHistory = { editable: false, replaceConfigured: true } as const;
+const checkoutHistory = { replaceConfigured: true } as const;
 
 export const relationOptions: Readonly<
   Record<string, IAdminRelationOptions | undefined>

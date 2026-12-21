@@ -7,7 +7,7 @@ import type { IModel as ICurrency } from "@sps/billing/models/currency/sdk/model
 import type { IModel as IAttribute } from "@sps/ecommerce/models/attribute/sdk/model";
 import type { IModel as IProduct } from "@sps/ecommerce/models/product/sdk/model";
 import type { IOfferAttribute } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/catalog";
-import { Service as Quote } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/quote";
+import { Service as Quote } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/startup/quote";
 import type { IModel as IOffer } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import {
   storeProductCreateOfferSchema,
@@ -26,7 +26,7 @@ import { STORE_PRODUCT_CREATE_MAX_IMAGES } from "@sps/shared-utils";
 import { consistencyContext } from "@sps/shared-backend-api";
 import type { Service as Subject } from "../../../index";
 import { criteria } from "../../customer-work/utils";
-import { Relations } from "./relations";
+import { Relations } from "../../../../startup/ecommerce/product/store-management/relations";
 
 const pageSize = 20;
 

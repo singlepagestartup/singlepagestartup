@@ -1,0 +1,16 @@
+import * as pg from "drizzle-orm/pg-core";
+
+export const fields = {
+  id: pg.uuid("id").primaryKey().defaultRandom(),
+  createdAt: pg
+    .timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: pg
+    .timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  executionId: pg.uuid("execution_id").notNull(),
+  socialModuleMessageId: pg.uuid("social_module_message_id").notNull(),
+  variant: pg.text("variant").notNull().default("default"),
+};

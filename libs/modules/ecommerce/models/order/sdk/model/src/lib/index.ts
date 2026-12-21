@@ -1,6 +1,6 @@
 import type {
   IUnpricedOrderToProduct,
-  IModel as IOrdersToProducts,
+  IOrderLineSelection as IOrdersToProducts,
 } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 import type { IModel as IProduct } from "@sps/ecommerce/models/product/sdk/model";
 import type {
@@ -103,7 +103,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/ecommerce/orders";
-export const variants = ["hidden", "purchase-ai-chat", "default"];
+export * from "./variants";
 export const types = ["cart", "history"];
 export const statuses = [
   "new",

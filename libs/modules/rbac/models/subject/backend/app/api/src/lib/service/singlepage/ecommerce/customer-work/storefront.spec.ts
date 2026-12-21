@@ -64,6 +64,9 @@ function recommendation(prefix = "execution") {
   });
   const select = jest.fn();
   const subject = {
+    isAuthorizedService: {
+      canReadRecords: async (_id: string, paths: string[]) => new Set(paths),
+    },
     findById: jest.fn(async () => ({ variant: "default" })),
     repository: {
       withSubjectLock: jest.fn(async (_scope, run) => run()),
@@ -298,6 +301,8 @@ it("revalidates the specific recommended configuration even when another offer b
         : [{ productId: f.productId, offerId: f.offerId, order: true }],
   );
   await expect(f.click()).rejects.toThrow("cannot be ordered");
+  expect(f.catalog).toHaveBeenCalledWith(f.storeId, f.productId, false, alternativeId, f.customerId);
+  expect(f.openStorefrontOrder).not.toHaveBeenCalled();
   expect(f.source.status).toBe("active");
 });
 
@@ -340,6 +345,9 @@ it("captures only public product and offer facts for the buyer's message", async
     { id: "period", string: { en: "Monthly" } },
   ]);
   const subject = {
+    isAuthorizedService: {
+      canReadRecords: async (_id: string, paths: string[]) => new Set(paths),
+    },
     modules: {
       ecommerce: {
         productsToAttributes: {
@@ -493,6 +501,9 @@ it("rejects a thread from another store on an explicitly scoped route", async ()
   const threadId = randomUUID();
   const storeId = randomUUID();
   const subject = {
+    isAuthorizedService: {
+      canReadRecords: async (_id: string, paths: string[]) => new Set(paths),
+    },
     customerWork: {
       taskForThread: jest.fn(async () => ({ id: randomUUID(), storeId })),
     },

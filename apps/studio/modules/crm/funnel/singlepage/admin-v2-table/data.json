@@ -1,0 +1,90 @@
+{
+  "schema": {
+    "module": "crm",
+    "entity": "funnel",
+    "entityType": "model",
+    "fields": [
+      {
+        "key": "id",
+        "label": "Id",
+        "kind": "uuid",
+        "nullable": false
+      },
+      {
+        "key": "createdAt",
+        "label": "Created At",
+        "kind": "timestamp",
+        "nullable": false
+      },
+      {
+        "key": "updatedAt",
+        "label": "Updated At",
+        "kind": "timestamp",
+        "nullable": false
+      },
+      {
+        "key": "name",
+        "label": "Name",
+        "kind": "text",
+        "nullable": false
+      },
+      {
+        "key": "kind",
+        "label": "Kind",
+        "kind": "text",
+        "nullable": false
+      },
+      {
+        "key": "definition",
+        "label": "Definition",
+        "kind": "jsonb",
+        "nullable": false
+      },
+      {
+        "key": "bindings",
+        "label": "Bindings",
+        "kind": "jsonb",
+        "nullable": false
+      },
+      {
+        "key": "revision",
+        "label": "Revision",
+        "kind": "integer",
+        "nullable": false,
+        "default": 1
+      }
+    ]
+  },
+  "records": [
+    {
+      "id": "da66c492-8381-4b9b-a89c-2fe553854013",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "name": "Name example 1",
+      "kind": "Kind example 1",
+      "definition": {},
+      "bindings": {},
+      "revision": 1
+    },
+    {
+      "id": "b5fec31b-581c-42bc-ad5d-bbebc3461e3a",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "name": "Name example 2",
+      "kind": "Kind example 2",
+      "definition": {},
+      "bindings": {},
+      "revision": 1
+    },
+    {
+      "id": "38b3b168-1cba-4b01-a89b-5283349f1ab3",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "name": "Name example 3",
+      "kind": "Kind example 3",
+      "definition": {},
+      "bindings": {},
+      "revision": 1
+    }
+  ]
+}

@@ -33,6 +33,8 @@ import { Table as FileRecord } from "@sps/file-storage/models/file/backend/repos
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/server";
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { Service as ChatMembership } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/membership";
+import { Service as ChatGrants } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/grants";
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
 import { getApiUrl, getRequiredEnv } from "../issue-152/test-utils/env";
 
@@ -118,7 +120,7 @@ async function expectPrivate(
 
 async function expectPrivateDenial(
   path: string,
-  status: 401 | 404,
+  status: 401 | 403 | 404,
   headers?: HeadersInit,
   method = "GET",
 ) {
@@ -350,16 +352,16 @@ it("serves one protected File UUID to two members and applies each role and meth
   for (const member of [first, second]) {
     await expectPrivate(path, member.headers);
     await expectPrivateDenial(path, 404, member.headers, "HEAD");
-    await expectPrivateDenial(contentPath(other.id), 404, member.headers);
+    await expectPrivateDenial(contentPath(other.id), 403, member.headers);
   }
   const headGrant = await grant("HEAD", path, sharedRole.id);
   await expectPrivate(path, first.headers, "HEAD");
   await expectPrivate(path, second.headers, "HEAD");
   await expectPrivate(contentPath(other.id), outsider.headers);
-  await expectPrivateDenial(path, 404, outsider.headers);
-  await expectPrivateDenial(path, 404, outsider.headers, "HEAD");
+  await expectPrivateDenial(path, 403, outsider.headers);
+  await expectPrivateDenial(path, 403, outsider.headers, "HEAD");
   await expectPrivateDenial(path, 401, guest.headers);
-  await expectPrivateDenial(path, 401);
+  await expectPrivateDenial(path, 403);
   await expectPrivateDenial(path, 401, { Authorization: "Bearer" });
   await expectPrivateDenial(path, 401, bearer("malformed-token"));
   await expectPrivateDenial(path, 401, bearer(await tokenFor(first.id, -60)));
@@ -392,7 +394,7 @@ it("serves one protected File UUID to two members and applies each role and meth
   );
   expect(unsatisfiable.headers.get("cache-control")).toBe("private, no-store");
   expect(unsatisfiable.body).toBe("");
-  await expectPrivateDenial(path, 404, {
+  await expectPrivateDenial(path, 403, {
     ...outsider.headers,
     Range: "bytes=0-7",
   });
@@ -412,16 +414,16 @@ it("serves one protected File UUID to two members and applies each role and meth
 
   const { subjectsToRoles, subjectsToFileStorageModuleFiles } = subject.module;
   await removeRow(subjectsToRoles, firstGrant.id);
-  await expectPrivateDenial(path, 404, first.headers);
-  await expectPrivateDenial(path, 404, first.headers, "HEAD");
+  await expectPrivateDenial(path, 403, first.headers);
+  await expectPrivateDenial(path, 403, first.headers, "HEAD");
   await expectPrivate(path, second.headers);
   await expectPrivate(path, second.headers, "HEAD");
   await assignRole(first.id, sharedRole.id);
   await removeRow(subjectsToRoles, secondGrant.id);
   await expectPrivate(path, first.headers);
   await expectPrivate(path, first.headers, "HEAD");
-  await expectPrivateDenial(path, 404, second.headers);
-  await expectPrivateDenial(path, 404, second.headers, "HEAD");
+  await expectPrivateDenial(path, 403, second.headers);
+  await expectPrivateDenial(path, 403, second.headers, "HEAD");
   await assignRole(second.id, sharedRole.id);
   await expectPrivate(path, second.headers);
   await expectPrivate(path, second.headers, "HEAD");
@@ -434,22 +436,44 @@ it("serves one protected File UUID to two members and applies each role and meth
       }),
     );
   }
-  const personal = await linkFile(owner.id, target.id);
+  const ownerLink = await linkFile(owner.id, target.id);
   const oldPath = contentPath(target.id, owner.id);
-  await expectPrivateDenial(path, 404, owner.headers);
+  await expectPrivateDenial(path, 403, owner.headers);
+  // The ownership link does not grant the route at the middleware boundary.
+  await expectPrivateDenial(oldPath, 403, owner.headers);
+  const personal = await newRole();
+  await assignRole(owner.id, personal.id);
+  const ownerGet = await grant("GET", oldPath, personal.id);
+  const ownerHead = await grant("HEAD", oldPath, personal.id);
   await expectPrivate(oldPath, owner.headers);
+  await expectPrivate(oldPath, owner.headers, "HEAD");
+  await removeRow(rolesToPermissions, ownerGet.id);
+  await expectPrivateDenial(oldPath, 404, owner.headers);
   await expectPrivate(oldPath, owner.headers, "HEAD");
   await expectPrivateDenial(oldPath, 401, first.headers);
 
-  await removeRow(subjectsToFileStorageModuleFiles, personal.id);
+  await removeRow(rolesToPermissions, ownerHead.id);
+  await removeRow(subjectsToFileStorageModuleFiles, ownerLink.id);
   await linkFile(owner.id, other.id);
   const successor = await actor("new-owner");
   await linkFile(successor.id, target.id);
   await linkFile(owner.id, target.id, "default");
   await expectPrivateDenial(oldPath, 404, owner.headers);
   await expectPrivateDenial(oldPath, 404, owner.headers, "HEAD");
-  await expectPrivate(contentPath(other.id, owner.id), owner.headers);
-  await expectPrivate(contentPath(target.id, successor.id), successor.headers);
+  const otherPersonalPath = contentPath(other.id, owner.id);
+  const successorPath = contentPath(target.id, successor.id);
+  await expectPrivateDenial(otherPersonalPath, 404, owner.headers);
+  await expectPrivateDenial(successorPath, 403, successor.headers);
+  const successorRole = await newRole();
+  await assignRole(successor.id, successorRole.id);
+  await grant("GET", otherPersonalPath, personal.id);
+  await grant("HEAD", otherPersonalPath, personal.id);
+  await grant("GET", successorPath, successorRole.id);
+  await grant("HEAD", successorPath, successorRole.id);
+  await expectPrivate(otherPersonalPath, owner.headers);
+  await expectPrivate(otherPersonalPath, owner.headers, "HEAD");
+  await expectPrivate(successorPath, successor.headers);
+  await expectPrivate(successorPath, successor.headers, "HEAD");
   for (const member of [first, second]) {
     const personalPath = contentPath(target.id, member.id);
     await expectPrivateDenial(personalPath, 404, member.headers);
@@ -513,24 +537,6 @@ async function chatUpload() {
     fixtures();
   const { social, broadcast } = subject.modules;
   const author = await actor("chat-author");
-  const chat = trackRow(
-    social.chat,
-    await social.chat.create({
-      data: { slug: randomUUID(), variant: "default" },
-    }),
-  );
-  const thread = trackRow(
-    social.thread,
-    await social.thread.create({
-      data: { slug: randomUUID(), variant: "default" },
-    }),
-  );
-  trackRow(
-    social.chatsToThreads,
-    await social.chatsToThreads.create({
-      data: { chatId: chat.id, threadId: thread.id },
-    }),
-  );
   const profileFor = async (subjectId: string) => {
     const profile = trackRow(
       social.profile,
@@ -545,20 +551,84 @@ async function chatUpload() {
     );
     return profile.id;
   };
-  const join = async (profileId: string, chatId: string) =>
-    trackRow(
-      social.profilesToChats,
-      await social.profilesToChats.create({ data: { profileId, chatId } }),
-    );
+  const membership = new ChatMembership(subject);
+  const grants = new ChatGrants(subject);
+  const personalRoles = new Set<string>();
+  const trackPersonalRole = (subjectId: string) => {
+    if (personalRoles.has(subjectId)) return;
+    personalRoles.add(subjectId);
+    cleanups.push(async () => {
+      const [role] = await subject.module.role.find(
+        only("slug", `subject-${subjectId}`),
+      );
+      if (role) await removeRow(subject.module.role, role.id);
+    });
+  };
+  const createChat = async (ownerId: string, profileId: string) => {
+    trackPersonalRole(ownerId);
+    const { socialModuleChat: chat, socialModuleDefaultThread: thread } =
+      await subject.socialModuleChatLifecycleCreateChatWithDefaultThread({
+        subjectId: ownerId,
+        data: { slug: randomUUID(), variant: "default" },
+        requestedSocialModuleProfileId: profileId,
+        autoBootstrapProfile: false,
+      });
+    cleanups.push(async () => {
+      if (await social.chat.findById({ id: chat.id })) {
+        const members = await social.profilesToChats.find(
+          only("chatId", chat.id),
+        );
+        for (const member of members) {
+          if (member.profileId !== profileId)
+            await membership.remove(ownerId, chat.id, member.profileId);
+        }
+        await grants.remove(chat.id, ownerId);
+        await subject.socialChatSettings.deleteChat(chat.id);
+      }
+      await removeRow(social.thread, thread.id);
+      expect(await social.chat.findById({ id: chat.id })).toBeFalsy();
+    });
+    return { chat, thread };
+  };
   const authorProfile = await profileFor(author.id);
-  await join(authorProfile, chat.id);
+  const { chat, thread } = await createChat(author.id, authorProfile);
+  const join = async (subjectId: string, profileId: string) => {
+    trackPersonalRole(subjectId);
+    const invitation = await membership.invite({
+      subjectId: author.id,
+      chatId: chat.id,
+      profileId,
+      history: "all",
+    });
+    cleanups.push(async () => {
+      if (await social.profilesToChats.findById({ id: invitation.id }))
+        await membership.remove(author.id, chat.id, profileId);
+    });
+    return invitation;
+  };
+  const removeMember = (profileId: string) =>
+    membership.remove(author.id, chat.id, profileId);
 
   const postPath = `/api/rbac/subjects/${author.id}/social-module/profiles/${authorProfile}/chats/${chat.id}/threads/${thread.id}/messages`;
   const postingRole = await newRole();
   await grant("POST", postPath, postingRole.id);
   await assignRole(author.id, postingRole.id);
   const sourceSystemId = `issue-489-${randomUUID()}`;
-  const { name, file } = uploadFixture();
+  const { name, file } = uploadFixture(async (fileId) => {
+    const { permission, rolesToPermissions } = subject.module.role.module;
+    const permissions = await permission.find({
+      params: {
+        filters: { and: [{ column: "path", method: "like", value: fileId }] },
+      },
+    });
+    for (const entry of permissions) {
+      for (const link of await rolesToPermissions.find(
+        only("permissionId", entry.id),
+      ))
+        await removeRow(rolesToPermissions, link.id);
+      await removeRow(permission, entry.id);
+    }
+  });
   const deliveryChannel = only("slug", "rbac-social-message-delivery");
   const [existingChannel] = await broadcast.channel.find(deliveryChannel);
   cleanups.push(async () => {
@@ -718,6 +788,8 @@ async function chatUpload() {
     grant,
     profileFor,
     join,
+    createChat,
+    removeMember,
     social,
     author,
     chat,
@@ -741,12 +813,15 @@ async function expectPrivateRange(path: string, headers: HeadersInit) {
 
 it("stores a scoped Social message upload privately and checks current group membership on each request", async () => {
   const {
+    subject,
     actor,
     newRole,
     assignRole,
     grant,
     profileFor,
     join,
+    createChat,
+    removeMember,
     social,
     author,
     chat,
@@ -760,13 +835,7 @@ it("stores a scoped Social message upload privately and checks current group mem
   const reader = await actor("chat-reader");
   const outsider = await actor("chat-outsider");
   const readerProfile = await profileFor(reader.id);
-  const otherChat = trackRow(
-    social.chat,
-    await social.chat.create({
-      data: { slug: randomUUID(), variant: "default" },
-    }),
-  );
-  await join(await profileFor(outsider.id), otherChat.id);
+  await createChat(outsider.id, await profileFor(outsider.id));
   const readerPath = `/api/rbac/subjects/${reader.id}/social-module/profiles/${readerProfile}/chats/${chat.id}`;
   const timeline = `${readerPath}/threads/${thread.id}/messages`;
   const readingRole = await newRole();
@@ -775,30 +844,57 @@ it("stores a scoped Social message upload privately and checks current group mem
   await assignRole(reader.id, readingRole.id);
 
   const unrelatedRole = await newRole();
-  await grant("GET", path, unrelatedRole.id);
+  const { permission, rolesToPermissions } = subject.module.role.module;
+  const [fileGrant] = await permission.find({
+    params: {
+      filters: {
+        and: [
+          { column: "path", method: "eq", value: path },
+          { column: "method", method: "eq", value: "GET" },
+        ],
+      },
+    },
+  });
+  expect(fileGrant).toBeDefined();
+  trackRow(
+    rolesToPermissions,
+    await rolesToPermissions.create({
+      data: { permissionId: fileGrant.id, roleId: unrelatedRole.id },
+    }),
+  );
   await assignRole(outsider.id, unrelatedRole.id);
   await expectPrivateDenial(path, 404, outsider.headers);
   await expectPrivate(path, author.headers);
-  await expectPrivateDenial(path, 404, reader.headers);
-  const membership = await join(readerProfile, chat.id);
+  await expectPrivateDenial(path, 403, reader.headers);
+  await expectStatus(`${filesRoute}/${id}`, 403, { headers: reader.headers });
+  const membership = await join(reader.id, readerProfile);
   const routes = await expectHistory(readerPath, reader.headers);
   await expectPrivate(path, reader.headers);
   await expectPrivate(path, reader.headers, "HEAD");
   const seek = { ...reader.headers, Range: "bytes=0-7" };
   await expectPrivateRange(path, seek);
   await expectPrivateDenial(path, 404, outsider.headers);
-  await expectPrivateDenial(path, 401);
+  await expectPrivateDenial(path, 403);
   await expectPrivateDenial(contentPath(id, author.id), 404, author.headers);
-  await expectStatus(`${filesRoute}/${id}`, 404, {
-    headers: operatorHeaders(),
-  });
+  for (const headers of [operatorHeaders(), author.headers, reader.headers]) {
+    const result = await expectStatus(`${filesRoute}/${id}`, 200, { headers });
+    const metadata = JSON.parse(result.body).data;
+    expect(metadata.id).toBe(id);
+    expect(metadata).not.toHaveProperty("file");
+    expect(metadata).not.toHaveProperty("privateDigest");
+    expect(metadata).not.toHaveProperty("legacyOriginId");
+    expect(result.body).not.toContain(digest);
+    expect(result.body).not.toContain(`private:${id}`);
+  }
+  await expectStatus(`${filesRoute}/${id}`, 403, { headers: outsider.headers });
+  await expectStatus(`${filesRoute}/${id}`, 403);
   await expectStatus(`/public/${FILE_STORAGE_FOLDER}/${id}`, 404);
   await expectStatus(`/public/private:${id}`, 404);
   for (const method of ["GET", "HEAD"]) {
     await expectStatus(`${filesRoute}/${id}/content`, 404, { method });
   }
 
-  const expectMembershipDenial = async () => {
+  const expectMembershipDenial = async (status: 403 | 404) => {
     for (const route of routes) {
       const revoked = await request(route, { headers: reader.headers });
       expect([401, 403, 404]).toContain(revoked.status);
@@ -806,27 +902,28 @@ it("stores a scoped Social message upload privately and checks current group mem
       expect(body).not.toContain(name);
       expect(body).not.toContain(id);
     }
-    await expectPrivateDenial(path, 404, reader.headers);
-    await expectPrivateDenial(path, 404, reader.headers, "HEAD");
-    await expectPrivateDenial(path, 404, seek);
+    await expectPrivateDenial(path, status, reader.headers);
+    await expectPrivateDenial(path, status, reader.headers, "HEAD");
+    await expectPrivateDenial(path, status, seek);
   };
 
   await social.profilesToChats.update({
     id: membership.id,
     data: { variant: "hidden" },
   });
-  await expectMembershipDenial();
+  await expectMembershipDenial(404);
   await social.profilesToChats.update({
     id: membership.id,
-    data: { variant: "default" },
+    data: { variant: membership.variant },
   });
   await expectHistory(readerPath, reader.headers);
   await expectPrivate(path, reader.headers);
 
-  await removeRow(social.profilesToChats, membership.id);
-  await expectMembershipDenial();
+  await removeMember(readerProfile);
+  await expectMembershipDenial(403);
+  await expectStatus(`${filesRoute}/${id}`, 403, { headers: reader.headers });
   await expectPrivate(path, author.headers);
-  await join(readerProfile, chat.id);
+  await join(reader.id, readerProfile);
   await expectPrivate(path, reader.headers);
   await removeRow(social.messagesToFileStorageModuleFiles, placement.id);
   await expectPrivateDenial(path, 404, author.headers);
@@ -907,9 +1004,9 @@ it("lets a root administrator read an ordinary chat and its files without joinin
     expect(body).not.toContain(name);
     expect(body).not.toContain(message.id);
   }
-  await expectPrivateDenial(path, 404, admin.headers);
-  await expectPrivateDenial(path, 404, admin.headers, "HEAD");
-  await expectPrivateDenial(path, 404, seek);
+  await expectPrivateDenial(path, 403, admin.headers);
+  await expectPrivateDenial(path, 403, admin.headers, "HEAD");
+  await expectPrivateDenial(path, 403, seek);
 });
 
 it("lets an active Blog administrator manage private files and exact read permissions for each lesson", async () => {
@@ -1170,9 +1267,9 @@ it("lets an active Blog administrator manage private files and exact read permis
   for (const method of ["GET", "HEAD"] as const) {
     await expectPrivate(firstPath, firstReader.headers, method);
     await expectPrivate(secondPath, secondReader.headers, method);
-    await expectPrivateDenial(firstPath, 404, secondReader.headers, method);
-    await expectPrivateDenial(secondPath, 404, firstReader.headers, method);
-    await expectPrivateDenial(firstPath, 401, undefined, method);
+    await expectPrivateDenial(firstPath, 403, secondReader.headers, method);
+    await expectPrivateDenial(secondPath, 403, firstReader.headers, method);
+    await expectPrivateDenial(firstPath, 403, undefined, method);
   }
 
   const grantSecondRole = {
@@ -1195,7 +1292,7 @@ it("lets an active Blog administrator manage private files and exact read permis
       ...adminRequest,
     }),
   ).rejects.toMatchObject({ status: 404 });
-  await expectPrivateDenial(firstPath, 404, secondReader.headers);
+  await expectPrivateDenial(firstPath, 403, secondReader.headers);
   // Two editors can save the same role at once. Both should observe one
   // complete pair of grants, or no grants after a concurrent revoke.
   for (const action of ["grant", "revoke"] as const) {
@@ -1230,7 +1327,7 @@ it("lets an active Blog administrator manage private files and exact read permis
       if (action === "grant") {
         await expectPrivate(firstPath, secondReader.headers, method);
       } else {
-        await expectPrivateDenial(firstPath, 404, secondReader.headers, method);
+        await expectPrivateDenial(firstPath, 403, secondReader.headers, method);
       }
       await expectPrivate(firstPath, firstReader.headers, method);
       await expectPrivate(secondPath, secondReader.headers, method);
@@ -1271,7 +1368,9 @@ it("lets an active Blog administrator manage private files and exact read permis
     new PrivateDirectory().read(rolledBackFileId, digest, png.length),
   ).rejects.toMatchObject({ code: "ENOENT" });
 
-  await expect(rbacModuleSubjectApi.authenticationLogout(adminRequest)).resolves.toEqual({
+  await expect(
+    rbacModuleSubjectApi.authenticationLogout(adminRequest),
+  ).resolves.toEqual({
     ok: true,
   });
   expect(
@@ -1296,7 +1395,7 @@ it("lets an active Blog administrator manage private files and exact read permis
     );
     expect([401, 403]).toContain(status);
   }
-  await expectPrivateDenial(firstPath, 404, secondReader.headers);
+  await expectPrivateDenial(firstPath, 403, secondReader.headers);
 });
 
 it("checks exact widget and placement grants on every ordinary read, search and edit", async () => {
@@ -1483,10 +1582,11 @@ it("checks exact widget and placement grants on every ordinary read, search and 
   expect(ids(await read(b))).toEqual([introLink.id]);
   expect(ids(await read(a, second.id))).toEqual([]);
   expect(ids(await read(b, second.id))).toEqual([sibling.placement.id]);
-  const byWidget = await blogModuleArticlesToWebsiteBuilderModuleWidgetsApi.find({
-    ...only("websiteBuilderModuleWidgetId", widget.id),
-    metadataOnly: true,
-  });
+  const byWidget =
+    await blogModuleArticlesToWebsiteBuilderModuleWidgetsApi.find({
+      ...only("websiteBuilderModuleWidgetId", widget.id),
+      metadataOnly: true,
+    });
   expect(byWidget).toEqual([
     {
       id: placement.id,
@@ -1496,11 +1596,19 @@ it("checks exact widget and placement grants on every ordinary read, search and 
     },
   ]);
   const search = only("title->>en", title);
-  const adminRows = await websiteBuilderModuleWidgetApi.find({ ...search, options: adminOptions });
+  const adminRows = await websiteBuilderModuleWidgetApi.find({
+    ...search,
+    options: adminOptions,
+  });
   expect(ids(adminRows)?.sort()).toEqual(
     [intro.id, widget.id, sibling.widget.id, detached.id].sort(),
   );
-  expect(await websiteBuilderModuleWidgetApi.count({ ...search, options: adminOptions })).toBe(4);
+  expect(
+    await websiteBuilderModuleWidgetApi.count({
+      ...search,
+      options: adminOptions,
+    }),
+  ).toBe(4);
   expect(
     await websiteBuilderModuleWidgetApi.find({
       params: { ...search.params, offset: 1, limit: 1 },
@@ -1508,16 +1616,24 @@ it("checks exact widget and placement grants on every ordinary read, search and 
     }),
   ).toEqual(adminRows?.slice(1, 2));
   expect(await websiteBuilderModuleWidgetApi.count(search)).toBe(1);
-  expect(ids(await websiteBuilderModuleWidgetApi.find(search))).toEqual([intro.id]);
+  expect(ids(await websiteBuilderModuleWidgetApi.find(search))).toEqual([
+    intro.id,
+  ]);
   for (const [reader, allowed] of [
     [a, widget],
     [b, sibling.widget],
   ] as const) {
     const options = { headers: reader.headers };
-    expect(await websiteBuilderModuleWidgetApi.count({ ...search, options })).toBe(2);
+    expect(
+      await websiteBuilderModuleWidgetApi.count({ ...search, options }),
+    ).toBe(2);
     expect(
       ids(
-        await websiteBuilderModuleWidgetApi.find({ ...search, options, metadataOnly: true }),
+        await websiteBuilderModuleWidgetApi.find({
+          ...search,
+          options,
+          metadataOnly: true,
+        }),
       )?.sort(),
     ).toEqual([intro.id, allowed.id].sort());
     await denied(widgetRoute + "/" + detached.id, reader.headers);
@@ -1537,9 +1653,11 @@ it("checks exact widget and placement grants on every ordinary read, search and 
       orderBy: { and: [{ column: "adminTitle", method: "asc" }] },
     },
   };
-  expect(ids(await websiteBuilderModuleWidgetApi.find({ ...sort, metadataOnly: true }))).toEqual([
-    intro.id,
-  ]);
+  expect(
+    ids(
+      await websiteBuilderModuleWidgetApi.find({ ...sort, metadataOnly: true }),
+    ),
+  ).toEqual([intro.id]);
   expect(await websiteBuilderModuleWidgetApi.count(sort)).toBe(1);
   const saved = await websiteBuilderModuleWidgetApi.update({
     id: widget.id,
@@ -1570,7 +1688,10 @@ it("checks exact widget and placement grants on every ordinary read, search and 
     }),
   ).rejects.toMatchObject({ status: 403 });
   expect(
-    await websiteBuilderModuleWidgetApi.findById({ id: widget.id, options: adminOptions }),
+    await websiteBuilderModuleWidgetApi.findById({
+      id: widget.id,
+      options: adminOptions,
+    }),
   ).toEqual(updated);
 
   // The placement and its target have independent permissions.
@@ -1602,7 +1723,12 @@ it("checks exact widget and placement grants on every ordinary read, search and 
   await removeRow(subjectsToRoles, adminGrant.id);
   await denied(widgetPath, admin.headers);
   await denied(widgetRoute + "/" + detached.id, admin.headers);
-  expect(await websiteBuilderModuleWidgetApi.count({ ...search, options: adminOptions })).toBe(1);
+  expect(
+    await websiteBuilderModuleWidgetApi.count({
+      ...search,
+      options: adminOptions,
+    }),
+  ).toBe(1);
   await expect(
     websiteBuilderModuleWidgetApi.update({
       id: widget.id,

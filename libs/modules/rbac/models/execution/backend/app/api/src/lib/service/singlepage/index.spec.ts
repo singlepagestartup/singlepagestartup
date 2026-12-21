@@ -240,7 +240,7 @@ it.each([
         applyStageDecision,
       },
       tasksToStages: {
-        findById: async () => stageState,
+        findByIdEvent: async () => stageState,
         stateForTask: async () => stageState,
       },
     };
@@ -456,7 +456,7 @@ it("finishes a billed stage decision when the provider declined to choose", asyn
   jest.spyOn(service, "modules", "get").mockReturnValue({
     crm: {
       tasksToStages: {
-        findById: async () => ({
+        findByIdEvent: async () => ({
           taskId: "task",
           variant: "current",
           detail: { stageId: "draft" },
@@ -575,7 +575,7 @@ it("marks an outdated stage Decision stale and skips its reply or production", a
     crm: {
       task: { get: async () => ({ status: "active" }) },
       tasksToStages: {
-        findById: async () => ({
+        findByIdEvent: async () => ({
           taskId: input.taskId,
           variant: "current",
           detail: { stageId: check.stageId },
@@ -835,7 +835,7 @@ it("replays the recorded decision for a closed task after its output format chan
   jest.spyOn(service, "modules", "get").mockReturnValue({
     crm: {
       tasksToStages: {
-        findById: async ({ id }: { id: string }) =>
+        findByIdEvent: async ({ id }: { id: string }) =>
           [event, stageState].find((row) => row.id === id),
       },
       task: {
@@ -972,7 +972,7 @@ it("resumes a delivered stage entry without another reply or another customer re
   } as never);
   const crm = {
     tasksToStages: {
-      findById: async ({ id }: { id: string }) =>
+      findByIdEvent: async ({ id }: { id: string }) =>
         [event, stage].find((row) => row.id === id),
       hasOtherPendingWork: async () => false,
       finishPending: async (
@@ -1148,7 +1148,7 @@ it.each(["delivered", "stale"] as const)(
           }),
       },
       tasksToStages: {
-        findById: async ({ id }: { id: string }) =>
+        findByIdEvent: async ({ id }: { id: string }) =>
           [event, stage].find((row) => row.id === id),
         finishPending: async (
           id: string,
@@ -1242,7 +1242,7 @@ it.each(["message", "system"])(
     jest.spyOn(service, "modules", "get").mockReturnValue({
       crm: {
         tasksToStages: {
-          findById: jest.fn().mockImplementation(async ({ id }) => {
+          findByIdEvent: jest.fn().mockImplementation(async ({ id }) => {
             expect(id).toBe("work-stage-state");
             return {
               taskId: "task",
@@ -1385,7 +1385,7 @@ it.each([undefined, "finish"])(
       },
       crm: {
         tasksToStages: {
-          findById: async () => ({
+          findByIdEvent: async () => ({
             taskId: scope.taskId,
             variant: "current",
             detail: { stageId: task.stageId },
@@ -1556,7 +1556,7 @@ it.each([
       },
       tasksToStages: {
         stateForTask: async () => ({ id: "stage-state" }),
-        findById: async () => ({
+        findByIdEvent: async () => ({
           taskId: task.id,
           pending: true,
           variant: "current",
@@ -2000,7 +2000,7 @@ async function prepareStageWork(
           }),
       },
       tasksToStages: {
-        findById: async () => ({
+        findByIdEvent: async () => ({
           taskId: input.taskId,
           variant: "current",
           detail: { stageId: stage.id },
@@ -3526,7 +3526,7 @@ it("recovers a paid execution from the store's reservation ID", async () => {
   jest.spyOn(service, "modules", "get").mockReturnValue({
     crm: {
       tasksToStages: {
-        findById: async () => ({
+        findByIdEvent: async () => ({
           taskId: "task",
           variant: "current",
           detail: { stageId: "draft" },

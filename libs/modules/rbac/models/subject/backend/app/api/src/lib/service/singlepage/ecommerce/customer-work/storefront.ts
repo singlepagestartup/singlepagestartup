@@ -1,3 +1,10 @@
+import { route as categoryRoute } from "@sps/ecommerce/models/category/sdk/model";
+import { route as categoryProductRoute } from "@sps/ecommerce/relations/categories-to-products/sdk/model";
+import { route as productAttributeRoute } from "@sps/ecommerce/relations/products-to-attributes/sdk/model";
+import { route as attributeKeyLinkRoute } from "@sps/ecommerce/relations/attribute-keys-to-attributes/sdk/model";
+import { route as attributeKeyRoute } from "@sps/ecommerce/models/attribute-key/sdk/model";
+import { route as attributeRoute } from "@sps/ecommerce/models/attribute/sdk/model";
+import { Service as ProductAccess } from "../../../startup/ecommerce/product/access";
 import { v5 as uuidV5 } from "uuid";
 import {
   reservedCatalogKeySlugs,
@@ -26,7 +33,7 @@ import type { Service as SubjectService } from "../../index";
 import {
   Service as StorefrontDialog,
   type IStorefrontDialogContext,
-} from "./storefront-dialog";
+} from "../../../startup/ecommerce/customer-work/storefront-dialog";
 import {
   catalogFixedPriceLabel,
   catalogUsagePriceLabel,
@@ -38,7 +45,7 @@ import {
 
 import type { IPlacedChatButton } from "../../social-module/chat/input";
 import { telegramCustomerWorkDestination } from "./delivery";
-import { Service as TelegramStorefront } from "../../telegram/storefront";
+import { Service as TelegramStorefront } from "../../../startup/telegram/storefront";
 
 interface IChannelOptions {
   senderAccessToken?: string;
@@ -70,12 +77,21 @@ export class Service {
     productId?: string,
     includePricing = false,
     offerId?: string,
+    subjectId?: string,
   ): Promise<IStorefrontProduct[]> {
     const { ecommerce } = this.subject.modules;
-    const selections = await ecommerce.store.retailProducts(
+    const candidates = await ecommerce.store.retailProducts(
       storeId,
       productId,
       offerId,
+    );
+    const readable = await new ProductAccess(this.subject).readableOffers(
+      subjectId,
+      candidates.map(({ offer }) => offer),
+    );
+    const visibleIds = new Set(readable.map(({ id }) => id));
+    const selections = candidates.filter(({ offer }) =>
+      visibleIds.has(offer.id),
     );
     if (!selections.length) return [];
     const productIds = selections.map(({ product }) => product.id);
@@ -85,8 +101,21 @@ export class Service {
       ),
       this.subject.customerWork.storefrontConsultationFunnel(storeId),
     ]);
+    const allowedCategories =
+      await this.subject.isAuthorizedService.canReadRecords(
+        subjectId,
+        links.flatMap(({ id, categoryId }) => [
+          `${categoryProductRoute}/${id}`,
+          `${categoryRoute}/${categoryId}`,
+        ]),
+      );
     const categoriesByProduct = new Map<string, Set<string>>();
-    for (const { productId, categoryId } of links) {
+    for (const { id, productId, categoryId } of links) {
+      if (
+        !allowedCategories.has(`${categoryProductRoute}/${id}`) ||
+        !allowedCategories.has(`${categoryRoute}/${categoryId}`)
+      )
+        continue;
       const ids = categoriesByProduct.get(productId) ?? new Set<string>();
       ids.add(categoryId);
       categoriesByProduct.set(productId, ids);
@@ -144,7 +173,10 @@ export class Service {
     }
   }
 
-  async retailSelection(reference: IAttachedProductReference) {
+  async retailSelection(
+    reference: IAttachedProductReference,
+    subjectId?: string,
+  ) {
     const { store } = this.subject.modules.ecommerce;
     const owner = await store.findById({ id: reference.storeId });
     if (!owner || owner.variant === "hidden") return undefined;
@@ -153,11 +185,17 @@ export class Service {
       reference.productId,
       reference.offerId,
     );
-    return selected;
+    if (!selected) return undefined;
+    const readable = await new ProductAccess(this.subject).readableOffers(
+      subjectId,
+      [selected.offer],
+    );
+    return readable.length ? selected : undefined;
   }
 
   private async productFeatures(
     productId: string,
+    subjectId?: string,
   ): Promise<IAttachedProduct["attributes"]> {
     const { ecommerce } = this.subject.modules;
     const rows = await ecommerce.productsToAttributes.find(
@@ -204,9 +242,33 @@ export class Service {
         { variant: "default" },
       ),
     );
-    const byId = new Map(values.map((value) => [value.id, value]));
+    const allowed = await this.subject.isAuthorizedService.canReadRecords(
+      subjectId,
+      [
+        ...rows.map(({ id }) => `${productAttributeRoute}/${id}`),
+        ...links.map(({ id }) => `${attributeKeyLinkRoute}/${id}`),
+        ...keys.map(({ id }) => `${attributeKeyRoute}/${id}`),
+        ...values.map(({ id }) => `${attributeRoute}/${id}`),
+      ],
+    );
+    const allowedAttributeIds = new Set(
+      rows
+        .filter(({ id }) => allowed.has(`${productAttributeRoute}/${id}`))
+        .map(({ attributeId }) => attributeId),
+    );
+    const byId = new Map(
+      values
+        .filter(({ id }) => allowed.has(`${attributeRoute}/${id}`))
+        .map((value) => [value.id, value]),
+    );
     const features: NonNullable<IAttachedProduct["attributes"]> = [];
-    for (const { attributeId, attributeKeyId } of readable) {
+    for (const { id, attributeId, attributeKeyId } of readable) {
+      if (
+        !allowedAttributeIds.has(attributeId) ||
+        !allowed.has(`${attributeKeyLinkRoute}/${id}`) ||
+        !allowed.has(`${attributeKeyRoute}/${attributeKeyId}`)
+      )
+        continue;
       const key = visible.get(attributeKeyId)!;
       const attribute = byId.get(attributeId);
       if (!attribute) continue;
@@ -237,15 +299,16 @@ export class Service {
 
   async snapshotForAttachment(
     reference: IAttachedProductReference,
+    subjectId?: string,
   ): Promise<IAttachedProduct | undefined> {
-    const selection = await this.retailSelection(reference);
+    const selection = await this.retailSelection(reference, subjectId);
     if (!selection) return undefined;
     const { product, offer } = selection;
     const [work, attributes] = await Promise.all([
       this.subject.customerWork.availability(reference, {
         includeTariff: true,
       }),
-      this.productFeatures(product.id),
+      this.productFeatures(product.id, subjectId),
     ]);
     const pricingLabel = await this.pricingLabel(
       offer.id,
@@ -271,10 +334,13 @@ export class Service {
     };
   }
 
-  async catalogForStore(storeId: string): Promise<IStorefrontCatalog> {
+  async catalogForStore(
+    storeId: string,
+    subjectId?: string,
+  ): Promise<IStorefrontCatalog> {
     await this.subject.modules.ecommerce.store.storefront(storeId);
     const [products, funnel] = await Promise.all([
-      this.products(storeId, undefined, true),
+      this.products(storeId, undefined, true, undefined, subjectId),
       this.subject.customerWork.storefrontConsultationFunnel(storeId),
     ]);
     const ids = [
@@ -740,7 +806,13 @@ export class Service {
   ) {
     let product;
     if (command.productId) {
-      [product] = await this.products(storeId, command.productId);
+      [product] = await this.products(
+        storeId,
+        command.productId,
+        false,
+        undefined,
+        customerId,
+      );
       if (!product) {
         throw new Error(
           "Not Found error. The product is unavailable in this store",
@@ -869,6 +941,7 @@ export class Service {
       command.productId,
       false,
       offerId,
+      customerId,
     );
     if (!product?.order) {
       throw new Error(

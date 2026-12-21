@@ -1,0 +1,21 @@
+allOf:
+  - $ref: "billing-wallet.yaml"
+  - type: object
+    required: [walletsToCurrencies, currencies, transactions, nextCursor]
+    properties:
+      walletsToCurrencies:
+        type: array
+        items:
+          $ref: "../../../../../../relations/wallets-to-currencies/sdk/model/src/lib/billing-wallets-to-currencies.yaml"
+      currencies:
+        type: array
+        items:
+          $ref: "../../../../../currency/sdk/model/src/lib/billing-currency.yaml"
+      transactions:
+        type: array
+        items:
+          $ref: "../../../../../transaction/sdk/model/src/lib/billing-transaction-populate.yaml"
+      nextCursor:
+        type: string
+        format: uuid
+        nullable: true

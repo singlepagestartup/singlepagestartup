@@ -149,7 +149,7 @@ export class Handler {
 
         const messages = await reader.enrich(
           await history.visible(
-            socialModuleChatId,
+            { ...scope, threadId: socialModuleThreadId },
             after,
             socialModuleMessages,
           ),
@@ -225,7 +225,7 @@ export class Handler {
         });
 
       const messages = await new SocialModuleChatMessages(this.service).enrich(
-        await history.visible(socialModuleChatId, after, socialModuleMessages),
+        await history.visible(scope, after, socialModuleMessages),
         {
           subjectId: id,
           profileId: socialModuleProfileId,

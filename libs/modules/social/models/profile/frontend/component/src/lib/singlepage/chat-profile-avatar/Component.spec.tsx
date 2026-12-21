@@ -98,6 +98,15 @@ describe("GIVEN: social profile chat avatar", () => {
       "[data-testid='profile-avatar-image']",
     ) as HTMLImageElement | null;
 
+    expect(
+      image
+        ?.closest(
+          '[data-module="file-storage"][data-model="file"][data-id="file-1"]',
+        )
+        ?.closest(
+          '[data-module="social"][data-model="profile"][data-id="profile-1"]',
+        ),
+    ).toBeTruthy();
     expect(image?.getAttribute("alt")).toBe("AI Maksim Ivanov");
     expect(image?.getAttribute("src")).toContain("/public/avatars/maxim.png");
   });

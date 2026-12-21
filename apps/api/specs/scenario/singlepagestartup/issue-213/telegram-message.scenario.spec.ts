@@ -1,3 +1,9 @@
+/**
+ * BDD Scenario: a Telegram participant sends the same event to two API instances.
+ * Given a Telegram chat whose participant has access to its message history.
+ * When both processes receive the event, followed by changed input and a new event.
+ * Then the original event keeps one placement and the new event gets its own.
+ */
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
 import {
@@ -5,6 +11,7 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { telegramFixture } from "./telegram-fixture";
+import { concurrentRequests } from "./api";
 
 afterAll(async () => {
   await getPostgresClient().end();
@@ -16,11 +23,12 @@ afterAll(async () => {
 it("keeps one Social placement for the same Telegram event across API processes and accepts a new event with identical text", async () => {
   const fixture = await telegramFixture();
   try {
-    const replies = await Promise.all([fixture.send(0), fixture.send(1)]);
+    const replies = await concurrentRequests([fixture.send(0), fixture.send(1)]);
     for (const reply of replies) {
       expect(reply).toMatchObject({
         status: expect.any(Number),
         id: expect.any(String),
+        error: undefined,
       });
       expect([200, 201]).toContain(reply.status);
     }

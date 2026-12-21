@@ -12,7 +12,8 @@ import { renderLinkedSubject } from "./subject/admin-v2-form/ClientComponent";
 import { Component as Widget } from "./widget";
 import { Component as SubjectTransactions } from "../../admin/subjects-to-billing-module-transactions/Component";
 import { Component as Execution } from "@sps/rbac/models/execution/frontend/component";
-import { adminRecordsRoute as executionAdminRecordsRoute } from "@sps/rbac/models/execution/sdk/model";
+import { RecordSheet } from "@sps/shared-frontend-components/singlepage/admin-v2/form/RecordSheet";
+import { route as executionRoute } from "@sps/rbac/models/execution/sdk/model";
 import { Component as AdminCard } from "@sps/shared-frontend-components/singlepage/admin-v2/card/Component";
 
 export function Component(props: IComponentProps) {
@@ -46,7 +47,7 @@ export function Component(props: IComponentProps) {
                 type="model"
                 module="rbac"
                 name="execution"
-                apiRoute={executionAdminRecordsRoute}
+                apiRoute={executionRoute}
                 href={props.executionListHref}
                 showCount={false}
               />
@@ -74,18 +75,47 @@ export function Component(props: IComponentProps) {
           </div>
         ) : null}
 
-        {props.showExecutions && (
-          <Execution
-            language={props.language}
-            isServer={false}
-            variant="admin-v2-records"
-            executionId={props.executionId}
-            executionListHref={props.executionListHref}
-            executionHref={props.executionHref}
-            billingModuleTransactionHref={props.billingModuleTransactionHref}
-            subjectAdminForm={renderLinkedSubject}
-          />
-        )}
+        {props.showExecutions &&
+          (props.executionId && !props.executionListHref ? (
+            <Execution
+              language={props.language}
+              isServer={false}
+              variant="admin-v2-details"
+              executionId={props.executionId}
+              billingModuleTransactionHref={props.billingModuleTransactionHref}
+              subjectAdminForm={renderLinkedSubject}
+            />
+          ) : (
+            <>
+              <Execution
+                language={props.language}
+                isServer={false}
+                variant="admin-v2-table"
+                executionHref={props.executionHref}
+                billingModuleTransactionHref={
+                  props.billingModuleTransactionHref
+                }
+                subjectAdminForm={renderLinkedSubject}
+              />
+              {props.executionId && props.executionListHref && (
+                <RecordSheet
+                  listHref={props.executionListHref}
+                  title="Edit Execution"
+                >
+                  <Execution
+                    language={props.language}
+                    isServer={false}
+                    variant="admin-v2-form"
+                    data={{ id: props.executionId }}
+                    billingModuleTransactionHref={
+                      props.billingModuleTransactionHref
+                    }
+                    subjectAdminForm={renderLinkedSubject}
+                  />
+                </RecordSheet>
+              )}
+            </>
+          ))}
         {isAdminRoute(
           props.url,
           "rbac",

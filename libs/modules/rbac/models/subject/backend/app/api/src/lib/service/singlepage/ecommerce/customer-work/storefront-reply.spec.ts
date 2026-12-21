@@ -80,7 +80,7 @@ function fixture() {
           withWork: jest.fn(async (_, run) => run({ task, stage })),
         },
         tasksToStages: {
-          findById: jest.fn().mockResolvedValue(event),
+          findByIdEvent: jest.fn().mockResolvedValue(event),
           completeWorkReply,
         },
       },
@@ -176,7 +176,7 @@ it("publishes two distinct order buttons from the current catalog", async () => 
     ...input,
     text: [text, ...references].join("\n"),
   });
-  expect(catalogForStore).toHaveBeenCalledWith(task.storeId);
+  expect(catalogForStore).toHaveBeenCalledWith(task.storeId, task.customerId);
   expect(queue).toHaveBeenCalledTimes(1);
   const [{ message }] = queue.mock.calls[0];
   expect(result).toEqual({ messageId: message.id, queuedWork: false });

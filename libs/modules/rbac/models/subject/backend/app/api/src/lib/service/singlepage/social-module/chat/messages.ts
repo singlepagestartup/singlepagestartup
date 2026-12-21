@@ -188,7 +188,7 @@ export class Service {
         ]),
       );
       const eligible = scope
-        ? await new History(this.service).visible(scope.chatId, after, messages)
+        ? await new History(this.service).visible(scope, after, messages)
         : messages;
       const entries = await this.attachmentIndex(eligible, scope);
       for (const entry of entries) {

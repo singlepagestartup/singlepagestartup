@@ -7,7 +7,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="crm"
       data-relation="steps-to-inputs"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("w-full flex flex-col", props.className)}
     >
@@ -30,7 +30,7 @@ export function Component(props: IComponentPropsExtended) {
         }}
       >
         {({ data }) => {
-          return data?.map((entity, index) => {
+          return data?.map((entity) => {
             return (
               <Input
                 key={entity.id}

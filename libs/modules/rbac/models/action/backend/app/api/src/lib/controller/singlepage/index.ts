@@ -4,7 +4,7 @@ import { DI, RESTController } from "@sps/shared-backend-api";
 import type { ISelectSchema } from "@sps/rbac/models/action/backend/repository/database";
 import { Service } from "../../service";
 import { Context } from "hono";
-import { Handler as Consume } from "./consume";
+import { Handler as Consume } from "../startup/consume";
 
 @injectable()
 export class Controller extends RESTController<ISelectSchema> {

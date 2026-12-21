@@ -920,10 +920,10 @@ it.each([false, true])(
       },
     ];
     const originalLines = (
-      service.modules.ecommerce.ordersToProducts.find as jest.Mock
+      service.modules.ecommerce.ordersToProducts.findSelection as jest.Mock
     ).getMockImplementation()!;
     (
-      service.modules.ecommerce.ordersToProducts.find as jest.Mock
+      service.modules.ecommerce.ordersToProducts.findSelection as jest.Mock
     ).mockImplementation((props) => {
       const filters = props?.params?.filters?.and ?? [];
       if (
@@ -1118,8 +1118,16 @@ it("keeps the unsent currencies prepared after a multi-currency provider failure
   });
   (
     service.modules.ecommerce.order.ordersToBillingModulePaymentIntents
-      .find as jest.Mock
-  ).mockImplementation(async () => links);
+      .findSelection as jest.Mock
+  ).mockImplementation(async (query) => {
+    const intentIds = query.params.filters.and.find(
+      (filter) => filter.column === "billingModulePaymentIntentId",
+    )?.value;
+    return links.filter(
+      (link) =>
+        !intentIds || intentIds.includes(link.billingModulePaymentIntentId),
+    );
+  });
   const deleteLink = jest.fn().mockImplementation(async ({ id }) => {
     const deleted = links.find((link) => link.id === id);
     links = links.filter((link) => link.id !== id);
@@ -1201,7 +1209,7 @@ it("validates every requested order before claiming any cart", async () => {
   });
   const initialOrders = structuredClone(checkoutOrders);
   (
-    service.modules.ecommerce.ordersToProducts.find as jest.Mock
+    service.modules.ecommerce.ordersToProducts.findSelection as jest.Mock
   ).mockResolvedValue([
     {
       id: "line-first",
@@ -1239,7 +1247,7 @@ it.each([[2], [1, 1]])(
       { id: "product-target", type: "one_off", singleUnitPerOrder: true },
     ]);
     (
-      service.modules.ecommerce.ordersToProducts.find as jest.Mock
+      service.modules.ecommerce.ordersToProducts.findSelection as jest.Mock
     ).mockResolvedValue(
       quantities.map((quantity, index) => ({
         id: `legacy-line-${index}`,
@@ -1274,7 +1282,7 @@ it.each([["first"], ["first", "child"], ["first", "foreign"]])(
     const initialOrders = structuredClone(checkoutOrders);
     const [{ id: orderId }] = checkoutOrders;
     (
-      service.modules.ecommerce.ordersToProducts.find as jest.Mock
+      service.modules.ecommerce.ordersToProducts.findSelection as jest.Mock
     ).mockResolvedValue([
       { id: "first", orderId, parentLineId: null },
       { id: "second", orderId, parentLineId: null },

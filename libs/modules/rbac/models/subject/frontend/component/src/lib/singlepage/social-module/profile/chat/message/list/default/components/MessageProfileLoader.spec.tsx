@@ -17,6 +17,7 @@ const presentation: IProfilePresentation = {
     mimeType: "image/png",
     extension: "png",
     alt: { en: "Saved sender" },
+    title: null,
     width: 80,
     height: 80,
   },

@@ -169,6 +169,14 @@ it("loads the wallet on render and looks up identities with session headers afte
   expect(searchParams.get("filters[and][0][column]")).toBe("subjectId");
   expect(searchParams.get("filters[and][0][method]")).toBe("eq");
   expect(searchParams.get("filters[and][0][value]")).toBe("subject-id");
+  expect(searchParams.get("filters[and][1][column]")).toBe("variant");
+  expect(searchParams.get("filters[and][1][method]")).toBe("notInArray");
+  expect(searchParams.get("filters[and][1][value][0]")).toBe(
+    "provider-connection",
+  );
+  expect(searchParams.get("filters[and][1][value][1]")).toBe(
+    "provider-connection-history",
+  );
   expect(new Headers(options.headers).get("Authorization")).toBe(
     `Bearer ${sessionJwt}`,
   );

@@ -70,95 +70,113 @@ export function Component(props: IContentProps) {
                   links?.length ? (
                     <div className="grid items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-3">
                       {links.map((link) => (
-                        <EcommerceModuleProduct
-                          language={props.language}
+                        <div
                           key={link.id}
-                          isServer={props.isServer}
-                          variant="find"
-                          apiProps={{
-                            params: {
-                              filters: {
-                                and: [
-                                  {
-                                    column: "id",
-                                    method: "eq",
-                                    value: link.productId,
-                                  },
-                                ],
-                              },
-                            },
-                          }}
+                          data-module="ecommerce"
+                          data-relation="categories-to-products"
+                          data-id={link.id}
+                          data-variant={link.variant}
+                          className="contents"
                         >
-                          {({ data: products }) =>
-                            products?.map((product) => (
-                              <StoresToProducts
-                                language={props.language}
-                                key={product.id}
-                                isServer={props.isServer}
-                                variant="find"
-                                apiProps={{
-                                  params: {
-                                    filters: {
-                                      and: [
-                                        {
-                                          column: "productId",
-                                          method: "eq",
-                                          value: product.id,
-                                        },
-                                      ],
+                          <EcommerceModuleProduct
+                            language={props.language}
+                            isServer={props.isServer}
+                            variant="find"
+                            apiProps={{
+                              params: {
+                                filters: {
+                                  and: [
+                                    {
+                                      column: "id",
+                                      method: "eq",
+                                      value: link.productId,
                                     },
-                                  },
-                                }}
-                              >
-                                {({ data: storeLinks }) =>
-                                  storeLinks?.length ? (
-                                    storeLinks.map((storeLink) => (
-                                      <EcommerceModuleStore
-                                        language={props.language}
-                                        key={storeLink.id}
-                                        isServer={props.isServer}
-                                        variant="find"
-                                        apiProps={{
-                                          params: {
-                                            filters: {
-                                              and: [
-                                                {
-                                                  column: "id",
-                                                  method: "eq",
-                                                  value: storeLink.storeId,
-                                                },
-                                              ],
-                                            },
+                                  ],
+                                },
+                              },
+                            }}
+                          >
+                            {({ data: products }) =>
+                              products?.map((product) => (
+                                <StoresToProducts
+                                  language={props.language}
+                                  key={product.id}
+                                  isServer={props.isServer}
+                                  variant="find"
+                                  apiProps={{
+                                    params: {
+                                      filters: {
+                                        and: [
+                                          {
+                                            column: "productId",
+                                            method: "eq",
+                                            value: product.id,
                                           },
-                                        }}
-                                      >
-                                        {({ data: stores }) =>
-                                          stores?.map((store) => (
-                                            <Subject
-                                              key={store.id}
-                                              isServer={false}
-                                              variant="me-ecommerce-module-product-card-default"
-                                              ecommerceModuleProduct={product}
-                                              ecommerceModuleStore={store}
-                                              language={props.language}
-                                            />
-                                          ))
-                                        }
-                                      </EcommerceModuleStore>
-                                    ))
-                                  ) : (
-                                    <Subject
-                                      isServer={false}
-                                      variant="me-ecommerce-module-product-card-default"
-                                      ecommerceModuleProduct={product}
-                                      language={props.language}
-                                    />
-                                  )
-                                }
-                              </StoresToProducts>
-                            ))
-                          }
-                        </EcommerceModuleProduct>
+                                        ],
+                                      },
+                                    },
+                                  }}
+                                >
+                                  {({ data: storeLinks }) =>
+                                    storeLinks?.length ? (
+                                      storeLinks.map((storeLink) => (
+                                        <div
+                                          key={storeLink.id}
+                                          data-module="ecommerce"
+                                          data-relation="stores-to-products"
+                                          data-id={storeLink.id}
+                                          data-variant={storeLink.variant}
+                                          className="contents"
+                                        >
+                                          <EcommerceModuleStore
+                                            language={props.language}
+                                            isServer={props.isServer}
+                                            variant="find"
+                                            apiProps={{
+                                              params: {
+                                                filters: {
+                                                  and: [
+                                                    {
+                                                      column: "id",
+                                                      method: "eq",
+                                                      value: storeLink.storeId,
+                                                    },
+                                                  ],
+                                                },
+                                              },
+                                            }}
+                                          >
+                                            {({ data: stores }) =>
+                                              stores?.map((store) => (
+                                                <Subject
+                                                  key={store.id}
+                                                  isServer={false}
+                                                  variant="me-ecommerce-module-product-card-default"
+                                                  ecommerceModuleProduct={
+                                                    product
+                                                  }
+                                                  ecommerceModuleStore={store}
+                                                  language={props.language}
+                                                />
+                                              ))
+                                            }
+                                          </EcommerceModuleStore>
+                                        </div>
+                                      ))
+                                    ) : (
+                                      <Subject
+                                        isServer={false}
+                                        variant="me-ecommerce-module-product-card-default"
+                                        ecommerceModuleProduct={product}
+                                        language={props.language}
+                                      />
+                                    )
+                                  }
+                                </StoresToProducts>
+                              ))
+                            }
+                          </EcommerceModuleProduct>
+                        </div>
                       ))}
                     </div>
                   ) : (

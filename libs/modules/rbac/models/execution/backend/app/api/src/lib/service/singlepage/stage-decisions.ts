@@ -122,7 +122,7 @@ export class StageDecisions {
     ) {
       return;
     }
-    const event = await this.service.modules.crm.tasksToStages.findById({
+    const event = await this.service.modules.crm.tasksToStages.findByIdEvent({
       id: check.eventId,
     });
     const evidence = event?.detail.evidence;

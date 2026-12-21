@@ -45,8 +45,12 @@ export const relationBindings = {
   "forms-to-steps": relationTable(FormsToSteps, {
     renderForm: relationForm(FormsToSteps),
   }),
-  "funnels-to-stages": relationTable(FunnelsToStages),
-  "funnels-to-tasks": relationTable(FunnelsToTasks),
+  "funnels-to-stages": relationTable(FunnelsToStages, {
+    renderForm: relationForm(FunnelsToStages),
+  }),
+  "funnels-to-tasks": relationTable(FunnelsToTasks, {
+    renderForm: relationForm(FunnelsToTasks),
+  }),
   "inputs-to-options": relationTable(InputsToOptions, {
     renderForm: relationForm(InputsToOptions),
   }),
@@ -54,10 +58,18 @@ export const relationBindings = {
     OptionsToFileStorageModuleFiles,
     { renderForm: relationForm(OptionsToFileStorageModuleFiles) },
   ),
-  "requests-to-tasks-to-stages": relationTable(RequestsToTasksToStages),
-  "steps-to-inputs": relationTable(StepsToInputs),
-  "tasks-to-stages": relationTable(TasksToStages),
-  "tasks-to-tasks": relationTable(TasksToTasks),
+  "requests-to-tasks-to-stages": relationTable(RequestsToTasksToStages, {
+    renderForm: relationForm(RequestsToTasksToStages),
+  }),
+  "steps-to-inputs": relationTable(StepsToInputs, {
+    renderForm: relationForm(StepsToInputs),
+  }),
+  "tasks-to-stages": relationTable(TasksToStages, {
+    renderForm: relationForm(TasksToStages),
+  }),
+  "tasks-to-tasks": relationTable(TasksToTasks, {
+    renderForm: relationForm(TasksToTasks),
+  }),
   "widgets-to-forms": relationTable(WidgetsToForms, {
     renderForm: relationForm(WidgetsToForms),
   }),

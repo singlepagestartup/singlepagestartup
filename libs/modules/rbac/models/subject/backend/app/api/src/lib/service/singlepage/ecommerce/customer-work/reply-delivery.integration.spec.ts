@@ -155,7 +155,7 @@ it("rolls back a failed notification and completes the same reply once after rec
     const finish = () =>
       subject.customerWork.ack({ eventId: event.id, failed: true });
     const pending = async () =>
-      (await crm.tasksToStages.findById({ id: event.id }))?.pending;
+      (await crm.tasksToStages.findByIdEvent({ id: event.id }))?.pending;
     const notices = () =>
       social.threadsToMessages.find(criteria({ threadId: thread.id }));
     await expect(finish()).rejects.toThrow("queue offline");

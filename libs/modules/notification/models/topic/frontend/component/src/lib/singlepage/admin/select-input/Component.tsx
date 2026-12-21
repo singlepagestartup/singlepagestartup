@@ -6,8 +6,8 @@ export function Component(props: IComponentPropsExtended) {
     <ParentComponent<IModel, typeof variant>
       {...props}
       module="notification"
-      name="notification"
-      label="notification"
+      name="topic"
+      label="topic"
       formFieldName={props.formFieldName}
       data={props.data}
       form={props.form}

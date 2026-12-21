@@ -23,16 +23,18 @@ Apply the [shared testing contract](../contracts/engineering/testing.md) to brow
 - For local SPS routes, test the exact URL from the task before generalizing to nearby routes.
 - Capture screenshots when visual layout, responsive behavior, or regression evidence matters.
 - If a browser target is unavailable, verify whether `host` and `api` respond before calling the UI broken.
+- For administration changes, verify the [form layout and relation contract](../contracts/engineering/frontend-components.md#admin-form-layout) in both admin versions. On a public page, the Admin toolbar menu opens Admin V1. Scope row Edit actions to their table or dialog trigger. Use `data-relation` for relation containers and `data-model` for model containers.
+- After integrating changes to the admin shell, navigation or record attributes, inspect the current rendered DOM before repairing a failing test selector. Retest the affected scenario against the integrated revision.
 
 ## Auth Credentials
 
-- For an existing administrator login, use credentials from `.agents/.env`. Guest registration and buyer scenarios use their own disposable identities.
-- Read these keys only:
+- For an existing administrator login, use credentials the operator supplied for the target installation or credentials from `.agents/.env`. Use disposable identities for guest registration and buyer scenarios.
+- When reading credentials from `.agents/.env`, read these keys only:
   - `API_RBAC_SUBJECT_IDENTITY_EMAIL`
   - `API_RBAC_SUBJECT_IDENTITY_PASSWORD`
 - Do not hardcode fallback credentials in the agent instructions or test scripts.
-- Do not print, paste, screenshot, or include the credential values in reports, logs, handoffs, or comments.
-- When the scenario requires this administrator, report missing keys by name only.
+- Enter credentials only in the intended login flow. Keep their values out of reports, logs, screenshots, handoffs and comments.
+- If login credentials are unavailable, report only the names of the missing keys.
 - Do not use `.agents/.env.example` as the source of real login credentials.
 
 ## Login Flow
@@ -48,6 +50,7 @@ Apply the [shared testing contract](../contracts/engineering/testing.md) to brow
 - Verify Tailwind layout behavior across desktop and mobile viewports when the task concerns responsive UI.
 - Check modals, tabs, forms, buttons, disabled states, hover-only actions, and confirmation dialogs.
 - Validate that create/update/delete actions visibly refresh the correct data after success.
+- Track the IDs of the disposable records created by the test and verify cleanup after each run. If a browser or teardown timeout interrupts cleanup, remove the identified fixtures through the owning SDK or service and verify their absence.
 - Distinguish product bugs from environment blockers such as stopped API, missing auth, stale dev server, or failed migrations.
 
 ## Investigation Strategy

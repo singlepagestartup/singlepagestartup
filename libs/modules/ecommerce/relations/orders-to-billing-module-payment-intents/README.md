@@ -17,13 +17,19 @@ without a line or snapshot remain readable.
 - `className`: optional CSS class name.
 - `orderId`: linked order ID.
 - `billingModulePaymentIntentId`: linked payment intent ID.
-- `orderLineId`, `offerId`: purchased line and exact seller offer.
 - `reservationQuantity`: held stock units, including attempts created while an offer has no stock limit.
 - `reservationStatus`: `none`, `held`, `consumed`, `released`, or `reconciliation`.
-- `purchaseSnapshot`: saved currency, amount, order share, seller and fulfiller,
+- `depositCreditedAt`: time the accepted deposit was credited.
+- `purchaseSnapshot`: stored accepted purchase terms, including order share, charge amount,
   destination, service schedule, and formula version and inputs.
 
-The relation service reads held and reconciliation rows in one `find` call and
+The CRUD routes return these stored fields. The private wallet checkout terms remain
+internal to Billing and Ecommerce services. `findSelection` and `findByIdSelection`
+reconstruct an accepted purchase with its line, offer, currency, seller and fulfiller
+through the owning relations. `createSelection` and `updateSelection` coordinate the
+terms and associations in one transaction.
+
+The relation service reads held and reconciliation rows in one `findSelection` call and
 sums their quantities per offer in the current Consistency transaction.
 `withOfferLocks` opens or reuses a transaction. Within it, `lockOffers` locks
 the offers in UUID order.

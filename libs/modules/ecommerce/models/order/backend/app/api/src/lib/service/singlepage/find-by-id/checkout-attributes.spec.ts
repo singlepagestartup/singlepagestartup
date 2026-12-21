@@ -6,6 +6,7 @@
  * Then: hourly billing is accepted and unknown values remain rejected.
  */
 
+import type { IOrderLineSelection } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 import {
   isSupportedOrderInterval,
   isSupportedOrderType,
@@ -58,6 +59,31 @@ describe("ecommerce order checkout intervals", () => {
   });
 });
 
+function selectedLine(
+  overrides: Partial<IOrderLineSelection> = {},
+): IOrderLineSelection {
+  const now = new Date("2026-01-01T00:00:00Z");
+  return {
+    id: "line",
+    orderId: "order",
+    productId: "product",
+    createdAt: now,
+    updatedAt: now,
+    orderIndex: 0,
+    variant: "default",
+    quantity: 1,
+    destination: {},
+    recurrence: "each",
+    selectionUpdatedAt: now,
+    quoteVersion: null,
+    quoteExpiresAt: null,
+    className: null,
+    offerId: null,
+    parentLineId: null,
+    ...overrides,
+  };
+}
+
 function legacyIntervalsFixture(intervals: string[] = ["day"]) {
   const intervalIds = intervals.map((_value, index) => `interval-${index}`);
   const links = [
@@ -78,9 +104,7 @@ function legacyIntervalsFixture(intervals: string[] = ["day"]) {
     ),
   };
   const orderLines = {
-    find: jest
-      .fn()
-      .mockResolvedValue([{ id: "line", productId: "product", quantity: 1 }]),
+    findSelection: jest.fn().mockResolvedValue([selectedLine()]),
   };
   const products = {
     findById: jest

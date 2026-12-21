@@ -54,7 +54,7 @@ it("sends the project template and settled currency to the receipt renderer and 
       fulfillmentWork: { expertArchive: [] },
     }),
     module: {
-      ordersToProducts: { find: jest.fn().mockResolvedValue([line]) },
+      ordersToProducts: { findSelection: jest.fn().mockResolvedValue([line]) },
       ordersToBillingModuleCurrencies: {
         find: jest
           .fn()

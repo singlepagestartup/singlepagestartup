@@ -89,12 +89,12 @@ test("publication.private-file · Автор скачивает вложение
           filename: response.headers.get("content-disposition"),
         };
       }, file.href);
-    expect(await readFile()).toEqual({ status: 401, bytes: 0, filename: null });
+    expect(await readFile()).toEqual({ status: 403, bytes: 0, filename: null });
     expect(await session(guest.page, false)).toBe(guest.id);
     await register(guest.page, visitors.servers, visitors.account());
     expect(await session(guest.page, true)).toBe(guest.id);
     expect(guest.id).not.toBe(author.id);
-    expect(await readFile()).toEqual({ status: 404, bytes: 0, filename: null });
+    expect(await readFile()).toEqual({ status: 403, bytes: 0, filename: null });
     await steps.removePublication(page, title);
   } finally {
     await cleanPublication(author.id, title, attachment.name);

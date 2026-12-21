@@ -2,9 +2,9 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { api as currencyApi } from "@sps/billing/models/currency/sdk/client";
-import { useAdminRecords } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/client";
-import { useAdminRecords as useAssignmentCurrencies } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/sdk/client";
+import { api as billingModuleCurrencyApi } from "@sps/billing/models/currency/sdk/client";
+import { api } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/client";
+import { api as storesToBillingModuleWalletsToBillingModuleCurrenciesApi } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/sdk/client";
 import type { IModel } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/model";
 import {
   ReadOnlyTable,
@@ -67,11 +67,11 @@ function columnsFor(
 }
 
 function useStoreWallets(props: IReadOnlyTableQueryProps) {
-  const query = useAdminRecords(props);
+  const query = api.find(props);
   const assignments = query.status === "success" ? query.data : undefined;
   const visible = assignments?.slice(0, Number(props.params?.limit) - 1) ?? [];
   const ids = visible.map(({ id }) => id);
-  const links = useAssignmentCurrencies({
+  const links = storesToBillingModuleWalletsToBillingModuleCurrenciesApi.find({
     params: {
       filters: {
         and: [
@@ -91,7 +91,7 @@ function useStoreWallets(props: IReadOnlyTableQueryProps) {
   const currencyIds = [
     ...new Set(links.data?.map((row) => row.billingModuleCurrencyId)),
   ];
-  const currencies = currencyApi.find({
+  const currencies = billingModuleCurrencyApi.find({
     params: {
       filters: {
         and: [{ column: "id", method: "inArray", value: currencyIds }],

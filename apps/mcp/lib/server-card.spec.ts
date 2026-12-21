@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: MCP server card
+ * Given the Singlepage catalog and configured MCP identity
+ * When a client discovers the server and initializes a session
+ * Then both public surfaces agree on the identity and capabilities
+ */
 import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -6,14 +12,16 @@ import { createMcpServer } from "../actions";
 import packageJson from "../package.json";
 import { sendMcpServerCard } from "./server-card";
 
-function requestServerCard(method: string) {
+jest.mock("../content-management/startup", () => ({ startup: {} }));
+
+function requestServerCard(method: string, send = sendMcpServerCard) {
   const request = new IncomingMessage(new Socket());
   request.method = method;
   request.headers.origin = "https://discovery.example.com";
   const response = new ServerResponse(request);
   const end = jest.spyOn(response, "end");
 
-  sendMcpServerCard(request, response);
+  send(request, response);
 
   return { response, body: end.mock.calls[0]?.[0] };
 }
@@ -74,9 +82,12 @@ describe("MCP server card", () => {
   ])(
     "withholds the production card for discovery setting %s",
     (advertisedUrl) => {
-      process.env["NODE_ENV"] = "production";
-      process.env["MCP_SERVICE_PUBLIC_URL"] = "https://mcp.example.com/mcp";
-      process.env["HOST_PUBLIC_MCP_URL"] = advertisedUrl;
+      jest.replaceProperty(process, "env", {
+        ...process.env,
+        NODE_ENV: "production",
+        MCP_SERVICE_PUBLIC_URL: "https://mcp.example.com/mcp",
+        HOST_PUBLIC_MCP_URL: advertisedUrl,
+      });
 
       const { response, body } = requestServerCard("GET");
 
@@ -87,11 +98,14 @@ describe("MCP server card", () => {
   );
 
   it("publishes the configured MCP identity and the initialized capabilities", async () => {
-    process.env["NODE_ENV"] = "production";
-    process.env["MCP_SERVICE_PUBLIC_URL"] = "https://mcp.example.com/mcp";
-    process.env["HOST_PUBLIC_MCP_URL"] = "https://MCP.EXAMPLE.COM:443/mcp/";
-    process.env["MCP_SERVER_NAME"] = "project-mcp";
-    process.env["MCP_SERVER_VERSION"] = "2.1.0";
+    jest.replaceProperty(process, "env", {
+      ...process.env,
+      NODE_ENV: "production",
+      MCP_SERVICE_PUBLIC_URL: "https://mcp.example.com/mcp",
+      HOST_PUBLIC_MCP_URL: "https://MCP.EXAMPLE.COM:443/mcp/",
+      MCP_SERVER_NAME: "project-mcp",
+      MCP_SERVER_VERSION: "2.1.0",
+    });
 
     const server = createMcpServer();
     const client = new Client({ name: "server-card-test", version: "1.0.0" });
@@ -123,6 +137,46 @@ describe("MCP server card", () => {
     } finally {
       await client.close();
       await server.close();
+    }
+  });
+
+  it("advertises Startup completions consistently with the initialized server", async () => {
+    jest.resetModules();
+    try {
+      const { fixtureStartup } = jest.requireActual<
+        typeof import("../content-management/fixtures/definitions")
+      >("../content-management/fixtures/definitions");
+      jest.doMock("../content-management/startup", () => ({
+        startup: { add: fixtureStartup.add },
+      }));
+      const { createMcpServer: createExtendedServer } =
+        jest.requireActual<typeof import("../actions")>("../actions");
+      const { sendMcpServerCard: sendExtendedCard } =
+        jest.requireActual<typeof import("./server-card")>("./server-card");
+      const server = createExtendedServer();
+      const client = new Client({ name: "startup-card-test", version: "1" });
+      const [clientTransport, serverTransport] =
+        InMemoryTransport.createLinkedPair();
+      await server.connect(serverTransport);
+      try {
+        await client.connect(clientTransport);
+        const { response, body } = requestServerCard("GET", sendExtendedCard);
+        expect(response.statusCode).toBe(200);
+        expect(client.getServerCapabilities()?.completions).toBeDefined();
+        expect(JSON.parse(String(body)).capabilities).toEqual(
+          Object.fromEntries(
+            Object.keys(client.getServerCapabilities() ?? {}).map(
+              (capability) => [capability, true],
+            ),
+          ),
+        );
+      } finally {
+        await client.close();
+        await server.close();
+      }
+    } finally {
+      jest.doMock("../content-management/startup", () => ({ startup: {} }));
+      jest.resetModules();
     }
   });
 });

@@ -215,7 +215,9 @@ describe("Given: an ai-execution action in the message timeline", () => {
     );
     expect(
       container
-        .querySelector('[data-variant="ai-execution"]')
+        .querySelector(
+          '[data-module="social"][data-model="action"][data-id="action-1"][data-variant="ai-execution"]',
+        )
         ?.getAttribute("data-status"),
     ).toBe("completed");
     await act(async () => {

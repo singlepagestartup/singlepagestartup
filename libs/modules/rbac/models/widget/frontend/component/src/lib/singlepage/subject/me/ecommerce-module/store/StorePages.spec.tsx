@@ -188,7 +188,9 @@ jest.mock(
       apiProps: object;
     }) => {
       mockFindOffers(props.apiProps);
-      return props.children({ data: [{ productId: "product-1" }] });
+      return props.children({
+        data: [{ id: "offer-public", productId: "product-1" }],
+      });
     },
   }),
 );
@@ -1150,7 +1152,14 @@ it("shows the public catalog anonymously and product creation to the store manag
   const { unmount } = render(<Products variant={productsVariant} {...props} />);
 
   expect(workspace.useStores).not.toHaveBeenCalled();
-  expect(screen.getByText("Каталог товара")).toBeInTheDocument();
+  const offer = screen
+    .getByText("Каталог товара")
+    .closest('[data-relation="stores-to-products"]');
+  expect(offer).toHaveAttribute("data-id", "offer-public");
+  expect(offer?.closest('[data-model="store"]')).toHaveAttribute(
+    "data-id",
+    "store-1",
+  );
   expect(screen.getByRole("link", { name: "Товары" })).toHaveAttribute(
     "aria-current",
     "page",
@@ -1225,6 +1234,13 @@ it("localizes a product kind and shows each distinct offer price with its curren
   } as unknown as ReturnType<typeof catalog.useList>);
   render(<Products variant={productsVariant} {...props} language="en" />);
   const row = screen.getByRole("link", { name: "Обложка" });
+  expect(
+    row.closest(
+      '[data-module="ecommerce"][data-model="product"][data-variant="' +
+        productsVariant +
+        '"]',
+    ),
+  ).toHaveAttribute("data-id", "product-1");
   expect(within(row).getByText("Service")).toBeVisible();
   expect(within(row).getByText("Standard")).toBeVisible();
   expect(within(row).getAllByText("500 ₽")).toHaveLength(1);
@@ -1688,6 +1704,15 @@ it("opens the management product, its editor, linked funnel and its order", () =
   );
   expect(screen.getByRole("heading", { name: "Обложка" })).toBeInTheDocument();
   expect(screen.getByText("Твёрдая обложка").tagName).toBe("STRONG");
+  const offer = screen
+    .getByText("COVER-01")
+    .closest('[data-relation="stores-to-products"]');
+  expect(offer).toHaveAttribute("data-id", "offer-1");
+  expect(offer).toHaveAttribute("data-variant", productDetailVariant);
+  expect(offer?.closest('[data-model="product"]')).toHaveAttribute(
+    "data-id",
+    "product-1",
+  );
   expect(screen.getByRole("link", { name: /Редактировать/ })).toHaveAttribute(
     "href",
     `${path}/products/product-1/edit`,

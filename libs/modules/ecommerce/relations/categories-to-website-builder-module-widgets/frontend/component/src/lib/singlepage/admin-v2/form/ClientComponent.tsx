@@ -59,6 +59,7 @@ export function Component(props: IComponentPropsExtended) {
       onSubmit={onSubmit}
       variant={props.variant}
       name="categories-to-website-builder-module-widgets"
+      type="relation"
       status={status}
     >
       <div className="flex flex-col gap-6">
@@ -92,7 +93,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Category
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="categoryId"
           form={form}
@@ -100,8 +101,8 @@ export function Component(props: IComponentPropsExtended) {
 
         <WebsiteBuilderModuleWidget
           language={props.language}
-          isServer={props.isServer}
-          variant="admin-select-input"
+          isServer={false}
+          variant="admin-v2-select-input"
           formFieldName="websiteBuilderModuleWidgetId"
           form={form}
         />

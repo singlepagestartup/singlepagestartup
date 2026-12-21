@@ -3,7 +3,7 @@ import { Button } from "@sps/shared-ui-shadcn/button";
 import { Checkbox } from "@sps/shared-ui-shadcn/checkbox";
 import { RadioGroup, RadioGroupItem } from "@sps/shared-ui-shadcn/radio-group";
 import { useId, useState } from "react";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IAccountWallet,
   IWalletCommand,
@@ -12,6 +12,7 @@ import type {
 import { Select } from "@sps/ui-adapter";
 
 export function AccountPolicy({
+  variant,
   wallet,
   subjectId,
   currencies,
@@ -20,6 +21,7 @@ export function AccountPolicy({
   onSuccess,
   allowAdditionalAccount = true,
 }: {
+  variant: string;
   wallet?: IAccountWallet;
   subjectId: string;
   currencies: IWalletOverview["currencies"];
@@ -66,7 +68,10 @@ export function AccountPolicy({
     setBusy(true);
     setMessage("");
     try {
-      const result = await api.walletCommand({ id: subjectId, data: command });
+      const result = await subjectApi.walletCommand({
+        id: subjectId,
+        data: command,
+      });
       setMessage(ru ? "Сохранено." : "Saved.");
       if (command.operation === "create") setCreating(false);
       onSuccess(command.operation === "create" ? result.id : undefined);
@@ -88,6 +93,10 @@ export function AccountPolicy({
     return (
       <label
         key={id}
+        data-module="billing"
+        data-model="currency"
+        data-id={id}
+        data-variant={variant}
         htmlFor={controlId}
         data-selected={selected}
         className="inline-flex min-h-11 max-w-full cursor-pointer items-center gap-2 rounded-md border border-[#a6b0a7] px-3 py-2 has-focus-visible:ring-2 has-focus-visible:ring-[#476341] data-[selected=true]:border-[#476341] data-[selected=true]:bg-[#eef4e8]"
@@ -126,7 +135,13 @@ export function AccountPolicy({
             : "Open an account"}
       </summary>
       {wallet && (
-        <dl className="my-4 space-y-1 break-all text-sm">
+        <dl
+          data-module="billing"
+          data-model="wallet"
+          data-id={wallet.id}
+          data-variant={variant}
+          className="my-4 space-y-1 break-all text-sm"
+        >
           <div>
             {ru ? "Владелец" : "Owner"} · {wallet.ownerId}
           </div>

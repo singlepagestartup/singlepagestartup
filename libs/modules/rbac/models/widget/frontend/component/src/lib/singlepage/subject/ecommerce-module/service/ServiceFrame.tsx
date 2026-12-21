@@ -1,8 +1,5 @@
 import type { ReactNode } from "react";
-import {
-  Default as WidgetsToWebsiteBuilderModuleWidgetsDefault,
-  Find as WidgetsToWebsiteBuilderModuleWidgetsFind,
-} from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component/src/lib/presentation";
+import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component";
 import type { IModel as IWidget } from "@sps/rbac/models/widget/sdk/model";
 import type { IPresentationSlots } from "@sps/website-builder/models/widget/frontend/component";
 
@@ -10,6 +7,7 @@ interface IServiceFrameProps {
   isServer: boolean;
   language: string;
   widget: IWidget;
+  variant: string;
   children?: ReactNode;
   slots?: IPresentationSlots;
 }
@@ -18,6 +16,7 @@ export function ServiceFrame({
   isServer,
   language,
   widget,
+  variant,
   children,
   slots,
 }: IServiceFrameProps) {
@@ -26,10 +25,10 @@ export function ServiceFrame({
       data-module="rbac"
       data-model="widget"
       data-id={widget.id}
-      data-variant={widget.variant}
+      data-variant={variant}
       className="w-full min-w-0"
     >
-      <WidgetsToWebsiteBuilderModuleWidgetsFind
+      <WidgetsToWebsiteBuilderModuleWidgets
         language={language}
         variant="find"
         isServer={isServer}
@@ -43,7 +42,7 @@ export function ServiceFrame({
       >
         {({ data }) =>
           data?.length === 1 && (
-            <WidgetsToWebsiteBuilderModuleWidgetsDefault
+            <WidgetsToWebsiteBuilderModuleWidgets
               isServer={isServer}
               variant="default"
               dataSource="props"
@@ -52,10 +51,10 @@ export function ServiceFrame({
               slots={slots}
             >
               {children}
-            </WidgetsToWebsiteBuilderModuleWidgetsDefault>
+            </WidgetsToWebsiteBuilderModuleWidgets>
           )
         }
-      </WidgetsToWebsiteBuilderModuleWidgetsFind>
+      </WidgetsToWebsiteBuilderModuleWidgets>
     </div>
   );
 }

@@ -15,7 +15,7 @@ interface IConstructorProps {
   >;
   ordersToProducts: Pick<
     SubjectServiceDependencies["modules"]["ecommerce"]["ordersToProducts"],
-    "find"
+    "findSelection"
   >;
   subjectsToEcommerceModuleOrders: Pick<
     SubjectsToEcommerceModuleOrdersService,
@@ -49,24 +49,25 @@ export class Service {
       return null;
     }
 
-    const ordersToProducts = await this.dependencies.ordersToProducts.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "orderId",
-              method: "inArray",
-              value: openCartOrderIds,
-            },
-            {
-              column: "productId",
-              method: "eq",
-              value: props.productId,
-            },
-          ],
+    const ordersToProducts =
+      await this.dependencies.ordersToProducts.findSelection({
+        params: {
+          filters: {
+            and: [
+              {
+                column: "orderId",
+                method: "inArray",
+                value: openCartOrderIds,
+              },
+              {
+                column: "productId",
+                method: "eq",
+                value: props.productId,
+              },
+            ],
+          },
         },
-      },
-    });
+      });
 
     const selected = ordersToProducts.find(
       (line) =>

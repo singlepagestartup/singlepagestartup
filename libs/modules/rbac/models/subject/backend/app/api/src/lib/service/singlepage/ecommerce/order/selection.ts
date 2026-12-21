@@ -1,3 +1,4 @@
+import { Service as ProductAccess } from "../../../startup/ecommerce/product/access";
 import { walletCheckoutVariant } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model";
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
@@ -5,7 +6,7 @@ import type {
   IOfferQuote,
   IOfferQuoteInput,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
-import type { IModel as ILine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
+import type { IOrderLineSelection as ILine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 import type {
   IEcommerceCartSelection,
   IEcommerceCartSelectionInput,
@@ -29,7 +30,7 @@ export interface IQuoteProps {
 export interface IConstructorProps {
   repository: Pick<Repository, "withSubjectLock">;
   service: SubjectServiceDependencies<
-    "ecommerceModuleOrderAssertAccess" | "customerWork"
+    "ecommerceModuleOrderAssertAccess" | "customerWork" | "isAuthorizedService"
   >;
 }
 
@@ -68,8 +69,16 @@ export class Service {
       }
     }
     // Route/geocoding work happens before the caller enters a write lock.
+    const access = new ProductAccess(this.dependencies.service);
     let quotes = props.preparedQuotes;
     if (!quotes) {
+      await access.assertOffers(
+        props.subjectId,
+        props.selections.flatMap((selection) => [
+          selection.offerId,
+          ...(selection.services ?? []).map(({ offerId }) => offerId),
+        ]),
+      );
       if (props.fulfilledLineIds?.length) {
         quotes =
           await this.dependencies.service.modules.ecommerce.storesToProducts.quoteMany(
@@ -103,7 +112,8 @@ export class Service {
         );
       }
     }
-    return quotes.map((quote) => {
+    const readable = await access.quoteProjection(props.subjectId, quotes);
+    return readable.map((quote) => {
       const issues = [...quote.issues];
       let availableQuantity = quote.availableQuantity;
       if (availableQuantity !== null) {
@@ -259,6 +269,8 @@ export class Service {
             comparisonQuotes.push(targetQuote);
             continue;
           }
+          const access = new ProductAccess(service);
+          await access.assertOffers(props.subjectId, [sourceOffer.id]);
           const source = await service.modules.ecommerce.storesToProducts.quote(
             { ...selection, offerId: sourceOffer.id, services: [] },
             quoteOptions,
@@ -282,7 +294,11 @@ export class Service {
               { ...selection, offerId: sourceOffer.id, services },
               quoteOptions,
             );
-          comparisonQuotes.push(previous);
+          const [readablePrevious] = await access.quoteProjection(
+            props.subjectId,
+            [previous],
+          );
+          comparisonQuotes.push(readablePrevious);
         }
       }
       return {
@@ -520,7 +536,7 @@ export class Service {
       id: props.orderId,
     });
     const payments =
-      await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
         {
           params: {
             filters: {
@@ -539,13 +555,14 @@ export class Service {
         "Conflict error. Only an editable cart order can change selection",
       );
     }
-    const lines = await service.modules.ecommerce.ordersToProducts.find({
-      params: {
-        filters: {
-          and: [{ column: "orderId", method: "eq", value: props.orderId }],
+    const lines =
+      await service.modules.ecommerce.ordersToProducts.findSelection({
+        params: {
+          filters: {
+            and: [{ column: "orderId", method: "eq", value: props.orderId }],
+          },
         },
-      },
-    });
+      });
     let fulfilledLineIds: string[] = [];
     if (order.subscriptionSourceOrderId) {
       const fulfillment =
@@ -595,7 +612,7 @@ export class Service {
       return quantities;
     }
     const paymentLinks =
-      await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
         {
           params: {
             filters: {
@@ -623,13 +640,14 @@ export class Service {
     if (!editableIds.length) {
       return quantities;
     }
-    const lines = await service.modules.ecommerce.ordersToProducts.find({
-      params: {
-        filters: {
-          and: [{ column: "orderId", method: "inArray", value: editableIds }],
+    const lines =
+      await service.modules.ecommerce.ordersToProducts.findSelection({
+        params: {
+          filters: {
+            and: [{ column: "orderId", method: "inArray", value: editableIds }],
+          },
         },
-      },
-    });
+      });
     for (const line of lines) {
       if (line.offerId) {
         quantities.set(
@@ -661,10 +679,11 @@ export class Service {
       quoteVersion: props.quote.version,
       quoteExpiresAt: new Date(props.quote.expiresAt),
     };
-    const primary = await service.modules.ecommerce.ordersToProducts.update({
-      id: props.primary.id,
-      data,
-    });
+    const primary =
+      await service.modules.ecommerce.ordersToProducts.updateSelection({
+        id: props.primary.id,
+        data,
+      });
     if (!primary) {
       throw new Error("Internal error. Failed to save primary cart line");
     }
@@ -684,7 +703,7 @@ export class Service {
           "Validation error. Selected service has no quoted charge",
         );
       }
-      await service.modules.ecommerce.ordersToProducts.create({
+      await service.modules.ecommerce.ordersToProducts.createSelection({
         data: {
           orderId: props.orderId,
           productId: charge.productId,

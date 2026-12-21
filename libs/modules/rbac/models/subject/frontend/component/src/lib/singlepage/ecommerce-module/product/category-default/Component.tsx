@@ -28,12 +28,7 @@ export function Component(props: IComponentProps) {
           return null;
         }
         return (
-          <div
-            data-module="rbac"
-            data-model="subject"
-            data-variant={props.variant}
-            className={twMerge("flex flex-wrap gap-2", props.className)}
-          >
+          <div className={twMerge("flex flex-wrap gap-2", props.className)}>
             {categoriesToProducts?.map((categoryToProduct) => {
               return (
                 <EcommerceModuleCategory
@@ -58,14 +53,22 @@ export function Component(props: IComponentProps) {
                   {({ data: categories }) => {
                     return categories?.map((category) => {
                       return (
-                        <EcommerceModuleCategory
+                        <div
                           key={category.id}
-                          isServer={props.isServer}
-                          variant="button-default"
-                          dataSource="props"
-                          data={category}
-                          language={props.language}
-                        />
+                          data-module="ecommerce"
+                          data-relation="categories-to-products"
+                          data-id={categoryToProduct.id}
+                          data-variant={categoryToProduct.variant}
+                          className="contents"
+                        >
+                          <EcommerceModuleCategory
+                            isServer={props.isServer}
+                            variant="button-default"
+                            dataSource="props"
+                            data={category}
+                            language={props.language}
+                          />
+                        </div>
                       );
                     });
                   }}

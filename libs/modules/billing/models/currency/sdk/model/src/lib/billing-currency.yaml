@@ -1,13 +1,25 @@
-allOf:
-  - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/repository/database/model.yaml"
-  - type: object
-    properties:
-      title:
-        type: string
-      symbol:
-        type: string
-      minorUnitDigits:
-        type: integer
-        minimum: 0
-        maximum: 18
-        nullable: true
+type: object
+required:
+  [
+    id,
+    createdAt,
+    updatedAt,
+    variant,
+    isDefault,
+    minorUnitDigits,
+    symbol,
+    title,
+    adminTitle,
+    slug,
+  ]
+properties:
+  id: { type: string, format: uuid }
+  createdAt: { type: string, format: date-time }
+  updatedAt: { type: string, format: date-time }
+  variant: { type: string }
+  isDefault: { type: boolean }
+  minorUnitDigits: { type: integer, minimum: 0, maximum: 18, nullable: true }
+  symbol: { type: string }
+  title: { type: string }
+  adminTitle: { type: string }
+  slug: { type: string }

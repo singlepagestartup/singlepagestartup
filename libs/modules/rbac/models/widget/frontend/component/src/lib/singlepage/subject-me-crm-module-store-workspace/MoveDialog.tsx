@@ -22,6 +22,7 @@ type TMove = Extract<
 >["transition"];
 
 interface IMoveDialogProps {
+  variant: string;
   task: ICrmWorkspaceTask;
   stages: IFunnelStage[];
   destinationId?: string;
@@ -32,6 +33,7 @@ interface IMoveDialogProps {
 }
 
 export function MoveDialog({
+  variant,
   task,
   stages,
   destinationId,
@@ -79,6 +81,10 @@ export function MoveDialog({
             </p>
           )}
         <form
+          data-module="crm"
+          data-model="task"
+          data-id={task.id}
+          data-variant={variant}
           className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();

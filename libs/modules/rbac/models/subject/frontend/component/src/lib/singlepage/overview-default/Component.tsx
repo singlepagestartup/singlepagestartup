@@ -1,3 +1,4 @@
+import { providerIdentityRelationVariants } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { Component as SubjectsToIdentities } from "@sps/rbac/relations/subjects-to-identities/frontend/component";
@@ -9,7 +10,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="rbac"
       data-model="subject"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("w-full flex flex-col gap-1")}
     >
@@ -22,6 +23,11 @@ export function Component(props: IComponentPropsExtended) {
           params: {
             filters: {
               and: [
+                {
+                  column: "variant",
+                  method: "notInArray",
+                  value: [...providerIdentityRelationVariants],
+                },
                 {
                   column: "subjectId",
                   method: "eq",
@@ -39,11 +45,11 @@ export function Component(props: IComponentPropsExtended) {
 
           return (
             <div className="w-full flex flex-col gap-3">
-              {data.map((subjectToIdentity, index) => {
+              {data.map((subjectToIdentity) => {
                 return (
                   <Identity
                     language={props.language}
-                    key={index}
+                    key={subjectToIdentity.id}
                     isServer={props.isServer}
                     variant="find"
                     apiProps={{
@@ -61,15 +67,23 @@ export function Component(props: IComponentPropsExtended) {
                     }}
                   >
                     {({ data: identitities }) => {
-                      return identitities?.map((identity, index) => {
+                      return identitities?.map((identity) => {
                         return (
-                          <Identity
-                            language={props.language}
-                            key={index}
-                            isServer={props.isServer}
-                            variant="default"
-                            data={identity}
-                          />
+                          <div
+                            key={identity.id}
+                            data-module="rbac"
+                            data-relation="subjects-to-identities"
+                            data-id={subjectToIdentity.id}
+                            data-variant={subjectToIdentity.variant}
+                            className="contents"
+                          >
+                            <Identity
+                              language={props.language}
+                              isServer={props.isServer}
+                              variant="default"
+                              data={identity}
+                            />
+                          </div>
                         );
                       });
                     }}

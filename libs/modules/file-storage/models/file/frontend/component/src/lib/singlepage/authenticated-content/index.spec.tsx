@@ -91,6 +91,7 @@ const file = {
   updatedAt: "revision-1",
   adminTitle: "Private media",
   alt: { en: "Private alternative text", ru: "Закрытое изображение" },
+  title: { en: "Private title", ru: "Название закрытого файла" },
   width: 640,
   height: 480,
 };
@@ -221,6 +222,9 @@ it("loads and refreshes protected image bytes through the credentialed SDK endpo
     expect(mockFindById).not.toHaveBeenCalled();
     expect(mockServerFindById).not.toHaveBeenCalled();
     expect(container.innerHTML).not.toContain("/public/");
+    expect(mockProvider).not.toHaveBeenCalled();
+    expect(container.querySelector("img")?.title).toBe(file.title.en);
+    expect(queryClient.getQueryCache().getAll()[0].meta?.topics).toContain("file-storage.files");
 
     await act(async () => {
       await queryClient.invalidateQueries({

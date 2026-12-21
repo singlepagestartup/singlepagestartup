@@ -62,7 +62,7 @@ function fixture(provider = "stripe") {
             .mockResolvedValue([{ billingModuleCurrencyId: "usd" }]),
         },
         ordersToProducts: {
-          find: jest.fn().mockResolvedValue([
+          findSelection: jest.fn().mockResolvedValue([
             { id: "line", offerId: "offer", quantity: 1, parentLineId: null },
             {
               id: "delivery",
@@ -97,7 +97,7 @@ function fixture(provider = "stripe") {
             .fn()
             .mockResolvedValue({ fulfilledLineIds: [] }),
           ordersToBillingModulePaymentIntents: {
-            find: jest.fn(async ({ params }) =>
+            findSelection: jest.fn(async ({ params }) =>
               params.filters.and[0].value === source.id
                 ? snapshots.map((purchaseSnapshot) => ({
                     billingModulePaymentIntentId: intent.id,
@@ -446,7 +446,7 @@ function walletFixture() {
   const ecommerce = f.service.modules.ecommerce;
   ecommerce.order.walletSettlement = settlement;
   ecommerce.order.deliverConfirmedWork = jest.fn();
-  ecommerce.ordersToProducts.find.mockResolvedValue([
+  ecommerce.ordersToProducts.findSelection.mockResolvedValue([
     { orderId: f.source.id, parentLineId: null, destination: {} },
     { orderId: f.next.id, parentLineId: null, destination: {} },
   ]);
@@ -758,7 +758,7 @@ it("requires buyer confirmation when the recurring price changes and stops the s
     f.operation.execute({ subjectId: "buyer", orderId: "source" }),
   ).resolves.toEqual({ orderId: "next", requiresConfirmation: true });
   await expect(
-    f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find({
+    f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection({
       params: {
         filters: {
           and: [{ column: "orderId", method: "eq", value: f.next.id }],
@@ -787,7 +787,7 @@ it("prepares a manual provider invoice through its ordinary checkout", async () 
     { manualSubscriptionPeriod: true },
   );
   await expect(
-    f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find({
+    f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection({
       params: {
         filters: {
           and: [{ column: "orderId", method: "eq", value: f.next.id }],
@@ -813,7 +813,7 @@ it("does not prepare a canceled, revoked or not-yet-due subscription", async () 
   f.source.subscriptionRevokedAt = new Date();
   await expect(f.operation.execute(props)).resolves.toEqual({});
   await expect(
-    f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find({
+    f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection({
       params: {
         filters: {
           and: [{ column: "orderId", method: "eq", value: f.next.id }],
@@ -851,7 +851,7 @@ it("keeps a manual Stripe subscription period payable without inventing a remote
     { manualSubscriptionPeriod: true },
   );
   await expect(
-    f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+    f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
       nextPaymentLinks,
     ),
   ).resolves.toEqual([{ billingModulePaymentIntentId: "next-intent" }]);
@@ -864,7 +864,7 @@ it("keeps a manual Stripe subscription period payable without inventing a remote
     requiresConfirmation: true,
   });
   await expect(
-    f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+    f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
       nextPaymentLinks,
     ),
   ).resolves.toEqual([]);

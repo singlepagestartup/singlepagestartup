@@ -4,6 +4,7 @@ import "@testing-library/jest-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useForm } from "react-hook-form";
 import { Form } from "@sps/shared-ui-shadcn";
+import { editorTarget } from "@sps/shared-frontend-client-utils";
 import { Component as CrmModuleForm } from "@sps/crm/models/form/frontend/component";
 import {
   toRequestSubmission,
@@ -20,6 +21,8 @@ const ids = {
   contact: "00000000-0000-4000-8000-000000000204",
   email: "00000000-0000-4000-8000-000000000301",
   phone: "00000000-0000-4000-8000-000000000302",
+  emailLink: "00000000-0000-4000-8000-000000000311",
+  phoneLink: "00000000-0000-4000-8000-000000000312",
   submission: "00000000-0000-4000-8000-000000000401",
 };
 let mockRecords: Record<string, any[]>;
@@ -177,6 +180,9 @@ jest.mock(
       find: jest.requireActual(
         "@sps/crm/relations/inputs-to-options/frontend/component/src/lib/singlepage/find",
       ).Component,
+      default: jest.requireActual(
+        "@sps/crm/relations/inputs-to-options/frontend/component/src/lib/singlepage/default",
+      ).Component,
     },
   }),
 );
@@ -187,9 +193,15 @@ jest.mock(
       find: jest.requireActual(
         "@sps/crm/models/option/frontend/component/src/lib/singlepage/find",
       ).Component,
-      default: ({ data, language }: any) => <span>{data.title[language]}</span>,
+      default: jest.requireActual(
+        "@sps/crm/models/option/frontend/component/src/lib/singlepage/default",
+      ).Component,
     },
   }),
+);
+jest.mock(
+  "@sps/crm/relations/options-to-file-storage-module-files/frontend/component",
+  () => ({ Component: () => null }),
 );
 
 function Component({ pending = false }: { pending?: boolean }) {
@@ -311,13 +323,15 @@ beforeEach(() => {
     ],
     inputOptions: [
       {
-        id: "email-option",
+        id: ids.emailLink,
+        variant: "default",
         inputId: ids.contact,
         optionId: ids.email,
         orderIndex: 0,
       },
       {
-        id: "phone-option",
+        id: ids.phoneLink,
+        variant: "default",
         inputId: ids.contact,
         optionId: ids.phone,
         orderIndex: 1,
@@ -450,4 +464,51 @@ it("keeps saved Option relation order even when the Option query returns a diffe
     "Email",
     "Phone",
   ]);
+  for (const [option, placementId, optionId] of [
+    [options[0], ids.emailLink, ids.email],
+    [options[1], ids.phoneLink, ids.phone],
+  ] as const) {
+    const placement = option.querySelector(
+      '[data-module="crm"][data-relation="inputs-to-options"][data-variant="default"]',
+    );
+    expect(placement).toHaveAttribute("data-id", placementId);
+    expect(placement?.querySelector('[data-model="option"]')).toHaveAttribute(
+      "data-id",
+      optionId,
+    );
+  }
+  for (const [kind, query] of mockReads.mock.calls) {
+    if (kind === "options")
+      expect(query.params.filters.and).toEqual([
+        { column: "id", method: "inArray", value: [ids.email, ids.phone] },
+      ]);
+  }
+});
+
+it("identifies each public input and its label by the saved input ID", () => {
+  const bounds = jest
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockReturnValue(new DOMRect(10, 40, 300, 50));
+  try {
+    const { container } = render(<Component />);
+    for (const [role, name, id, variant] of [
+      ["textbox", "Topic", ids.topic, "text-default"],
+      ["textbox", "Details", ids.details, "textarea-default"],
+      ["combobox", "Preferred contact", ids.contact, "select-option-default"],
+    ]) {
+      const input = screen.getByRole(role, { name });
+      const label = screen.getByText(name);
+      for (const hit of [label, input])
+        expect(editorTarget(container, hit)).toMatchObject({
+          module: "crm",
+          kind: "model",
+          name: "input",
+          id,
+          variant,
+        });
+    }
+    expect(submitted).not.toHaveBeenCalled();
+  } finally {
+    bounds.mockRestore();
+  }
 });

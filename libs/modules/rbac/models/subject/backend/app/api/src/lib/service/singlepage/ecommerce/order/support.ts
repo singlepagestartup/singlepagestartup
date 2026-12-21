@@ -4,6 +4,7 @@ import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model"
 import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 import { PLACED_ORDER_SUPPORT_MESSAGE_VARIANT } from "@sps/social/models/message/sdk/model";
 import type { Service as Subject } from "../../index";
+import { Service as Grants } from "../../../startup/social-module/chat/grants";
 import { criteria, inIds } from "../customer-work/utils";
 import { Service as ChatAttachments } from "../../../startup/social-module/chat/attachments";
 
@@ -144,7 +145,7 @@ export class Service {
     ) {
       return;
     }
-    const lines = await ecommerce.ordersToProducts.find(
+    const lines = await ecommerce.ordersToProducts.findSelection(
       criteria({ orderId: order.id }),
     );
     const productIds = lines
@@ -201,6 +202,20 @@ export class Service {
   }
 
   async profileIdFor(input: IChatScope) {
+    const profileId = await this.eligibleProfileId(input);
+    if (
+      profileId &&
+      (await new Grants(this.subject).canReadScoped(
+        input.subjectId,
+        input.chatId,
+      ))
+    ) {
+      return profileId;
+    }
+    return undefined;
+  }
+
+  private async eligibleProfileId(input: IChatScope) {
     const links = await this.links.find(
       criteria({ chatId: input.chatId, variant: "support" }),
     );
@@ -227,6 +242,28 @@ export class Service {
       .filter((profileId) => !input.profileId || profileId === input.profileId);
     const [profile] = await this.humanProfiles(input.subjectId, profileIds);
     return profile?.id;
+  }
+
+  async grantFile(chatId: string, fileId: string) {
+    const links = await this.links.find(
+      criteria({ chatId, variant: "support" }),
+    );
+    if (links.length !== 1) {
+      return;
+    }
+    const parties = await this.parties(links[0].ecommerceModuleOrderId);
+    if (!parties) {
+      return;
+    }
+    for (const subjectId of [parties.buyerId, parties.sellerId]) {
+      if (subjectId && (await this.canRead({ subjectId, chatId }))) {
+        await new Grants(this.subject).grantScopedFile(
+          subjectId,
+          chatId,
+          fileId,
+        );
+      }
+    }
   }
 
   async assertCanSend(input: IChatScope) {
@@ -399,6 +436,14 @@ export class Service {
           variant: "support",
         },
       });
+      const parties = await this.parties(orderId);
+      if (!parties?.sellerId) {
+        throw unavailable();
+      }
+      const grants = new Grants(this.subject);
+      await grants.grantScoped(parties.buyerId, chat.id);
+      await grants.grantScoped(parties.sellerId, chat.id);
+
       return { chatId: chat.id, threadId: thread.id };
     });
   }

@@ -222,9 +222,12 @@ Fulfillment queues notifications in its own transaction. Subject Proceed
 submits them to Notification after the receipt and attachments are ready.
 
 RBAC Subject connects its order conversations to Order status changes and
-confirmed payments when its service is created. For a paid service with a draft,
-Subject grants the buyer access to the original, sends it in the order
-conversation and issues the receipt. To retry the payment check, send an
+confirmed payments when its service is created. For a fixed-price service,
+Subject verifies payment and commits access to the original and the message
+in the order conversation before Host renders the receipt. If rendering fails,
+the buyer can still download the original. Replaying the payment event issues
+the missing receipt without charging again or duplicating the original in chat.
+To retry the payment check, send an
 authenticated `POST /api/ecommerce/orders/{id}/check` as an operator.
 
 Runtime SDK create calls generate IDs. For partial retries, find an existing side effect by a stable unique key, such as a slug, and use the returned ID in relations. Include all required relation fields when updating a link.

@@ -10,7 +10,10 @@ import {
   type INormalizedMcpToolResult,
   type ISinglePageStartupMcpSession,
 } from "./singlepagestartup-client";
-import { EXA_MCP_SERVER_ID, ExaMcpSession } from "./exa-client";
+import {
+  EXA_MCP_SERVER_ID,
+  ExaMcpSession,
+} from "../../../../startup/social-module/profile/mcp/exa-client";
 
 interface IServerDescriptor extends Omit<IMcpServerDescriptor, "id"> {
   id: string;

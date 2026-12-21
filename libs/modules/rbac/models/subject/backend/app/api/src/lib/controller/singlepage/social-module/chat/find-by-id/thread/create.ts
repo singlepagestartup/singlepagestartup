@@ -10,7 +10,7 @@ import {
 } from "@sps/backend-utils";
 import { telegramCommandTopicUpdateSchema } from "@sps/rbac/models/subject/sdk/model";
 import { api as socialModuleThreadApi } from "@sps/social/models/thread/sdk/server";
-import { api as socialModuleChatsToThreadsApi } from "@sps/social/relations/chats-to-threads/sdk/server";
+import { Service as Grants } from "../../../../../../service/startup/social-module/chat/grants";
 import {
   canMirrorTelegramTopic,
   createTelegramForumTopic,
@@ -166,36 +166,36 @@ export class Handler {
       if (!variant || variant === "default") {
         variant = telegramTopic ? "telegram" : "custom";
       }
-      const socialModuleThread = await socialModuleThreadApi.create({
-        data: {
-          ...data,
-          title,
-          variant,
-          ...(telegramTopic
-            ? {
-                sourceSystemId: String(telegramTopic.message_thread_id),
-              }
-            : {}),
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": secretKey,
+      const socialModuleThread =
+        await this.service.repository.withChatSettingsLock(
+          socialModuleChatId,
+          async () => {
+            const social = this.service.modules.social;
+            const thread = await social.thread.create({
+              data: {
+                ...data,
+                title,
+                variant,
+                ...(telegramTopic && {
+                  sourceSystemId: String(telegramTopic.message_thread_id),
+                }),
+              },
+            });
+            const placement = await social.chatsToThreads.create({
+              data: {
+                chatId: socialModuleChatId,
+                threadId: thread.id,
+                variant: telegramTopic ? "telegram" : variant,
+              },
+            });
+            await new Grants(this.service).newThread(
+              socialModuleChatId,
+              thread.id,
+              placement.id,
+            );
+            return thread;
           },
-        },
-      });
-
-      await socialModuleChatsToThreadsApi.create({
-        data: {
-          chatId: socialModuleChatId,
-          threadId: socialModuleThread.id,
-          variant: telegramTopic ? "telegram" : variant,
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": secretKey,
-          },
-        },
-      });
+        );
 
       return c.json({
         data: socialModuleThread,

@@ -111,7 +111,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Order
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="orderId"
           form={form}
@@ -119,8 +119,8 @@ export function Component(props: IComponentPropsExtended) {
 
         <FileStorageModuleFile
           language={props.language}
-          isServer={props.isServer}
-          variant="admin-select-input"
+          isServer={false}
+          variant="admin-v2-select-input"
           formFieldName="fileStorageModuleFileId"
           form={form}
         />

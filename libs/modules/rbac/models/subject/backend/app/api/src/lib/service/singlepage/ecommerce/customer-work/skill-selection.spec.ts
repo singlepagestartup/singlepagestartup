@@ -3,7 +3,7 @@ import type {
   ICustomerWorkRun,
   ICustomerWorkSkillSelectionScope,
 } from "@sps/rbac/models/subject/sdk/model";
-import type { IModel as CrmTask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import type { ITaskWorkflow as CrmTask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { withSocialMessageSystemMetadata } from "@sps/social/models/message/sdk/model";
 import { Service } from ".";
 import type { IWorkInput } from "./conversation";

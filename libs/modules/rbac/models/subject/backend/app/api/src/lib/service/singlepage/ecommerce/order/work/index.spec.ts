@@ -27,12 +27,14 @@ it("reads standard receipts from the private files linked to a solely owned orde
   };
   const files = [file, foreignFile];
   const metadataByIds = async (ids: string[]) =>
-    files.filter(({ id }) => ids.includes(id)).map(({ id, digest, mimeType, size }) => ({
-      id,
-      privateDigest: digest,
-      mimeType,
-      size,
-    }));
+    files
+      .filter(({ id }) => ids.includes(id))
+      .map(({ id, digest, mimeType, size }) => ({
+        id,
+        privateDigest: digest,
+        mimeType,
+        size,
+      }));
   const findById = async ({ id }: { id: string }) =>
     files.find((entry) => entry.id === id) ?? null;
   const service = new Service({
@@ -355,7 +357,8 @@ it.each([
     const hasGrant = jest.fn(
       async (id: string, path: string, method: string) =>
         id === "buyer" &&
-        path === "/api/rbac/subjects/buyer/ecommerce-module/orders/order/work/artifacts/original" &&
+        path ===
+          "/api/rbac/subjects/buyer/ecommerce-module/orders/order/work/artifacts/original" &&
         method === grantedMethod,
     );
     const files = [preview, original, oldOriginal];
@@ -552,6 +555,13 @@ it.each([
       modules: {
         ecommerce: {
           order: {
+            receipts: {
+              forPayment: async () => ({
+                name: "receipt.png",
+                mimeType: "image/png",
+                bytes: Uint8Array.of(1),
+              }),
+            },
             work: {
               findByOrder: async () => work,
               read: async () => work,
@@ -634,7 +644,13 @@ it.each([
     };
     const expectedNotices = [
       ...(deliver
-        ? [{ ...recipient, key: "order-result:original", documentId: "original" }]
+        ? [
+            {
+              ...recipient,
+              key: "order-result:original",
+              documentId: "original",
+            },
+          ]
         : []),
       { ...recipient, key: "order-receipt:event", documentId: "receipt" },
     ];

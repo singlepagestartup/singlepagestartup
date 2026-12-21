@@ -4,7 +4,7 @@ import {
   SUPPORT_THREAD_VARIANT,
 } from "@sps/social/models/thread/sdk/model";
 import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
-import type { IModel as CrmTask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import type { ITaskWorkflow as CrmTask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { Service as Delivery } from "./delivery";
 import { Service } from "./order-support-thread";
 

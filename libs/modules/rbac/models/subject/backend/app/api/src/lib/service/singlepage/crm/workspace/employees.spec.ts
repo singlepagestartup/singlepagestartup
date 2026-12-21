@@ -72,12 +72,19 @@ function fixture() {
   );
   const ensureProfileKnowledgeAccess = jest.fn().mockResolvedValue({});
   const owners = new Map<string, string>();
+  const scopedPermissions = new Set<string>();
+  const issueRecordPermissions = jest.fn(async (paths: readonly string[]) => {
+    for (const path of paths) scopedPermissions.add(path);
+  });
   const chatOwnership = {
     create: async (actorId: string, data: Record<string, unknown>) => {
       const ownedChat = await chat.create({ data });
       owners.set(ownedChat.id, actorId);
       return ownedChat;
     },
+    isOwner: jest.fn(
+      async (actorId: string, chatId: string) => owners.get(chatId) === actorId,
+    ),
     assertOwner: jest.fn(async (actorId: string, chatId: string) => {
       if (owners.get(chatId) !== actorId) {
         throw new Error("Forbidden error. Chat ownership required");
@@ -89,6 +96,12 @@ function fixture() {
     ...subjects,
     isAdmin: jest.fn(async (actor: string) => actor === admin),
     socialModuleProfileKnowledgeAccessEnsure: ensureProfileKnowledgeAccess,
+    protectedContent: {
+      personalRoleId: async (id: string) => `role-${id}`,
+      issueRecordPermissions,
+      hasGrant: async (_id: string, path: string, method: string) =>
+        method === "GET" && scopedPermissions.has(path),
+    },
     repository: { withStoreEmployeeLock },
     modules: {
       social: { chat, thread, profile, profilesToChats, chatsToThreads },
@@ -102,6 +115,8 @@ function fixture() {
 
   return {
     owners,
+    scopedPermissions,
+    issueRecordPermissions,
     chatOwnership,
     service: new Service(subjectService),
     owner,
@@ -178,6 +193,7 @@ it("provisions one real employee and returns the same private thread on retries"
     }),
   ]);
   expect(f.owners.get(employee.chatId)).toBe(f.owner);
+  expect(f.scopedPermissions.has(`/api/rbac/subjects/${f.owner}/social-module/chats/${employee.chatId}/threads`)).toBe(true);
   expect(f.thread.records).toEqual([
     expect.objectContaining({
       id: employee.threadId,
@@ -229,6 +245,30 @@ it("provisions one real employee and returns the same private thread on retries"
   await expect(
     f.service.currentChat(f.admin, f.storeId, employee.id),
   ).resolves.toBeUndefined();
+});
+
+it("requires the exact scoped GET in addition to the live manager and refuses to restore a revoked grant on open", async () => {
+  const f = fixture();
+  const employee = await f.service.create(f.owner, f.input);
+  const [chat] = f.chat.records;
+  const scope = { storeId: f.storeId, subjectId: employee.id };
+  const path = `/api/rbac/subjects/${f.owner}/social-module/chats/${employee.chatId}/threads`;
+  await expect(
+    f.service.scopeForChat(f.owner, chat as never),
+  ).resolves.toMatchObject({ chatId: employee.chatId });
+  f.scopedPermissions.delete(path);
+  await expect(f.service.open(f.owner, scope)).rejects.toThrow(
+    "Not Found error",
+  );
+  await expect(f.service.scopeForChat(f.owner, chat as never)).rejects.toThrow(
+    "Not Found error",
+  );
+  expect(f.issueRecordPermissions).toHaveBeenCalledTimes(1);
+  f.scopedPermissions.add(path);
+  f.grants.records.splice(0, 1);
+  await expect(f.service.scopeForChat(f.owner, chat as never)).rejects.toThrow(
+    "Not Found error",
+  );
 });
 
 it("keeps chats private to their authorized manager and excludes unlinked threads", async () => {

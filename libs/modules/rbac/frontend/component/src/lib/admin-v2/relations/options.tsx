@@ -11,7 +11,6 @@ export const relationOptions: Readonly<
   Record<string, IAdminRelationOptions | undefined>
 > = {
   "subjects-to-billing-module-payment-intents": {
-    editable: false,
     replaceConfigured: true,
   },
   "subjects-to-ecommerce-module-stores": {
@@ -22,15 +21,21 @@ export const relationOptions: Readonly<
         isServer={false}
         language={scope.language}
         data={data as StoreGrant | undefined}
-        subjectId={scope.module === "rbac" ? scope.id : undefined}
+        subjectId={
+          scope.module === "rbac" && scope.name === "subject"
+            ? scope.id
+            : undefined
+        }
         ecommerceModuleStoreId={
-          scope.module === "ecommerce" ? scope.id : undefined
+          scope.module === "ecommerce" && scope.name === "store"
+            ? scope.id
+            : undefined
         }
       />
     ),
   },
   "subjects-to-identities": {
-    editable: false,
+    canEdit: (row) => !providerVariants.has(Reflect.get(row, "variant")),
     getEndpointOptions: (_scope, row) => ({
       rightProps: {
         providerIdentity: providerVariants.has(Reflect.get(row, "variant")),

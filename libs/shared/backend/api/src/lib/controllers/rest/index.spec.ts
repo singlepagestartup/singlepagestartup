@@ -13,12 +13,12 @@ import { Handler as CountHandler } from "./handler/count";
 import { type IController } from "../interface";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { IFilter } from "../../query-builder/filters";
 import {
   configureRecordAccess,
   isRecordCollection,
   isRecordRoute,
   registerRecordRoute,
+  recordReadRequired,
 } from "../../repository/database/record-access";
 
 const createService = () =>
@@ -106,28 +106,32 @@ describe("REST Controller", () => {
     },
   );
 
-  it("returns filtered admin rows without requiring a second detail route", async () => {
+  it("uses the same technical metadata for a registered relation collection", async () => {
     const route = "/api/billing/transactions-to-currencies";
-    const admin = route + "/admin-records";
     const service = createService();
-    const config = {
-      seed: { type: "relation" },
-      outputSchema: z.object({ id: z.string(), currencyId: z.string() }),
-    };
+    const config = { seed: { type: "relation" } };
     service.repository = { configuration: { repository: config } };
-    registerRecordRoute(route, service.repository.configuration.repository);
-    const row = { id: "link", currencyId: "currency" };
-    service.find.mockResolvedValue([{ ...row, secret: "hidden" }]);
+    registerRecordRoute(route, config as never);
+    const visibility = jest.fn().mockResolvedValue(() => undefined);
+    configureRecordAccess({ visibility, create: jest.fn(), remove: jest.fn() });
+    const row = { id: "link", currencyId: "currency", secret: "hidden" };
+    service.find.mockImplementation(async () => {
+      expect(recordReadRequired()).toBe(false);
+      return [row];
+    });
     const controller = new Controller(service);
     const app = new Hono();
-    app.get(admin, controller.find.bind(controller));
-    const response = await app.request(admin);
+    app.get(route, controller.find.bind(controller));
+    const response = await app.request(route);
     expect(response.headers.get("Cache-Control")).toContain("no-store");
-    expect(await response.json()).toEqual({ data: [row] });
-    expect(isRecordCollection(admin)).toBe(true);
-    expect(isRecordCollection(admin + "/")).toBe(true);
+    expect(await response.json()).toEqual({
+      metadataOnly: true,
+      data: [{ id: row.id }],
+    });
+    expect(visibility).toHaveBeenCalled();
+    expect(isRecordCollection(route + "/populate")).toBe(false);
+    expect(isRecordCollection(route)).toBe(true);
     const id = "bb9f7fe5-e34e-42a4-983b-ccc8ebcae307";
-    expect(isRecordRoute(admin + "/" + id)).toBe(false);
     expect(isRecordRoute(route + "/" + id)).toBe(true);
   });
 
@@ -162,60 +166,32 @@ describe("REST Controller", () => {
     expect(service.count).not.toHaveBeenCalled();
   });
 
-  it("applies operator-only exclusions before finding, counting or loading a registry record", async () => {
-    class PrivateRecordController extends Controller<Record<string, unknown>> {
-      protected override nonOperatorReadFilters: IFilter[] = [
-        { column: "variant", method: "ne", value: "private" },
-      ];
-    }
-
+  it("uses the effective domain record service for ordinary CRUD without changing the registered service", async () => {
     const service = createService();
-    service.find.mockResolvedValue([]);
-    service.count.mockResolvedValue(0);
-    const controller = new PrivateRecordController(service);
-    const query = {
-      limit: 2,
-      filters: { or: [{ column: "id", method: "eq", value: "record" }] },
-    };
-    const app = new Hono<{ Variables: { parsedQuery: typeof query } }>();
-    app.use(async (c, next) => {
-      c.set("parsedQuery", query);
-      await next();
+    const records = createService();
+    records.find.mockResolvedValue([{ id: "record" }]);
+    records.count.mockResolvedValue(1);
+    records.findById.mockResolvedValue({ id: "record" });
+    service.records = jest.fn().mockReturnValue(records);
+    const controller = new Controller(service);
+    const app = new Hono();
+    app.get("/", controller.find.bind(controller));
+    app.get("/count", controller.count.bind(controller));
+    app.get("/:uuid", controller.findById.bind(controller));
+    expect(await (await app.request("/")).json()).toEqual({
+      data: [{ id: "record" }],
     });
-    for (const route of controller.httpRoutes.filter(
-      ({ method }) => method === "GET",
-    )) {
-      app.get(route.path, route.handler);
-    }
-
-    const filter = { column: "variant", method: "ne", value: "private" };
-    for (const path of ["/", "/count", "/record"]) {
-      await app.request(path);
-    }
-    expect(service.find).toHaveBeenNthCalledWith(1, {
-      params: {
-        limit: 2,
-        filters: {
-          and: [filter],
-          or: [{ column: "id", method: "eq", value: "record" }],
-        },
-      },
+    expect(await (await app.request("/count")).json()).toEqual({ data: 1 });
+    expect(await (await app.request("/record")).json()).toEqual({
+      data: { id: "record" },
     });
-    expect(service.count).toHaveBeenCalledWith({
-      params: expect.objectContaining({
-        filters: expect.objectContaining({ and: [filter] }),
-      }),
-    });
-    expect(service.find).toHaveBeenNthCalledWith(2, {
-      params: {
-        limit: 1,
-        filters: {
-          and: [{ column: "id", method: "eq", value: "record" }, filter],
-        },
-      },
-    });
+    expect(service.records).toHaveBeenCalledTimes(1);
+    expect(controller.service).toBe(service);
+    expect(service.find).not.toHaveBeenCalled();
+    expect(service.count).not.toHaveBeenCalled();
     expect(service.findById).not.toHaveBeenCalled();
   });
+
   /**
    * BDD Scenario: default count route ordering.
    *

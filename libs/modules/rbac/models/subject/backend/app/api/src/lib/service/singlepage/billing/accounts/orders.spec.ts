@@ -145,7 +145,7 @@ it("recomputes checkout options without saving quotes and prepares only the sele
       withLifecycleLock: async (_: string, run: () => Promise<unknown>) => run(),
     },
     ordersToBillingModulePaymentIntents: {
-      find: async () => [],
+      findSelection: async () => [],
       walletCheckouts: async () => [],
       bindWalletCheckout: async (quote: IWalletPurchaseQuote) => {
         checkouts.push(quote);
@@ -161,7 +161,7 @@ it("recomputes checkout options without saving quotes and prepares only the sele
     module: {
       product: { findById: async () => ({ type: "one_off" }) },
       ordersToProducts: {
-        find: async () => [{ id: "line", productId: "goods", offerId: "goods-offer" }],
+        findSelection: async () => [{ id: "line", productId: "goods", offerId: "goods-offer" }],
         offerSelection: () => ({ lineId: "line", offerId: "goods-offer" }),
       },
       ordersToBillingModuleTransactions: { findAllocations: async () => [] },
@@ -293,7 +293,7 @@ it("allocates a payout only for its recorded issuer and the holder's order", asy
       },
       billing: {
         transaction: {
-          findById: async () => ({
+          findByIdReceipt: async () => ({
             id: "paid",
             walletPosting: {
               operationType: "payout",

@@ -1,7 +1,11 @@
+import { Service as ProductAccess } from "../../../startup/ecommerce/product/access";
 import type { Repository } from "../../../../repository";
 import type { SubjectServiceDependencies } from "../../index";
 import type { IEcommerceCartSelection } from "@sps/rbac/models/subject/sdk/model";
-import { PurchaseAttempts, type IPurchaseIdentity } from "./purchase-attempt";
+import {
+  PurchaseAttempts,
+  type IPurchaseIdentity,
+} from "../../../startup/ecommerce/order/purchase-attempt";
 
 export interface IExecuteProps {
   subjectId: string;
@@ -29,6 +33,7 @@ interface IConstructorProps {
     | "ecommerceModuleFindOpenCartOrderWithProduct"
     | "ecommerceModuleCartQuote"
     | "customerWork"
+    | "isAuthorizedService"
   >;
 }
 
@@ -63,8 +68,11 @@ export class Service {
         productId: props.productId,
         ...(props.storeId ? { storeId: props.storeId } : {}),
       });
-    const offers = listedOffers.filter(
-      ({ settings }) => !settings?.closedForNewOrders,
+    const access = new ProductAccess(service);
+    const offers = await access.chooseOffers(
+      props.subjectId,
+      listedOffers.filter(({ settings }) => !settings?.closedForNewOrders),
+      (props.services ?? []).map((item) => item.offerId),
     );
     let offer;
     if (props.offerId) {
@@ -255,8 +263,8 @@ export class Service {
             ecommerceModuleOrderId: order.id,
           },
         });
-        const primary = await service.modules.ecommerce.ordersToProducts.create(
-          {
+        const primary =
+          await service.modules.ecommerce.ordersToProducts.createSelection({
             data: {
               orderId: order.id,
               productId: props.productId,
@@ -267,13 +275,12 @@ export class Service {
               quoteVersion: quote.version,
               quoteExpiresAt: new Date(quote.expiresAt),
             },
-          },
-        );
+          });
         if (!primary) {
           throw new Error("Not Found error. No orders to products found");
         }
         for (const selected of selectedServices) {
-          await service.modules.ecommerce.ordersToProducts.create({
+          await service.modules.ecommerce.ordersToProducts.createSelection({
             data: {
               orderId: order.id,
               productId: selected.productId,

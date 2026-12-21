@@ -4,13 +4,13 @@ import {
   consistencyContext,
   type FindServiceProps,
 } from "@sps/shared-backend-api";
-import type { IModel as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import type { ITaskWorkflow as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { IModel as IEcommerceModuleOrder } from "@sps/ecommerce/models/order/sdk/model";
 import { IModel as ISubjectsToRoles } from "@sps/rbac/relations/subjects-to-roles/sdk/model";
 import type { IOrderNotificationEffect } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/payment-effects";
 import type { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
 import {
-  api as orderApi,
+  api as ecommerceModuleOrderApi,
   type IResult as IEcommerceOrderResult,
 } from "@sps/ecommerce/models/order/sdk/server";
 import { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/sdk/model";
@@ -788,7 +788,7 @@ export class Service {
       return;
     }
     const allocations =
-      await this.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      await this.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
         {
           params: {
             filters: {
@@ -807,7 +807,7 @@ export class Service {
     for (const orderId of new Set(
       allocations.map((allocation) => allocation.orderId),
     )) {
-      await orderApi.check({
+      await ecommerceModuleOrderApi.check({
         id: orderId,
         data: {},
         options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY! } },
@@ -1805,7 +1805,7 @@ export class Service {
       )
       .map((order) => order.id);
     if (!activeIds.length) return new Set();
-    const lines = await this.modules.ecommerce.ordersToProducts.find({
+    const lines = await this.modules.ecommerce.ordersToProducts.findSelection({
       params: {
         filters: {
           and: [{ column: "orderId", method: "inArray", value: activeIds }],

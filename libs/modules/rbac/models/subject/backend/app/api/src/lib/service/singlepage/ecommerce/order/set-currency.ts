@@ -23,15 +23,14 @@ export class Service {
       subjectId: props.subjectId,
       orderId: props.orderId,
     });
-    const preparedLines = await service.modules.ecommerce.ordersToProducts.find(
-      {
+    const preparedLines =
+      await service.modules.ecommerce.ordersToProducts.findSelection({
         params: {
           filters: {
             and: [{ column: "orderId", method: "eq", value: props.orderId }],
           },
         },
-      },
-    );
+      });
     for (const line of preparedLines.filter(
       (line: { parentLineId?: string | null; offerId?: string | null }) =>
         !line.parentLineId && line.offerId,
@@ -70,7 +69,7 @@ export class Service {
           );
         }
         const paymentLinks =
-          await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+          await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
             {
               params: {
                 filters: {
@@ -90,13 +89,16 @@ export class Service {
             "Conflict error. Cart has a payment attempt and cannot be changed",
           );
         }
-        const lines = await service.modules.ecommerce.ordersToProducts.find({
-          params: {
-            filters: {
-              and: [{ column: "orderId", method: "eq", value: props.orderId }],
+        const lines =
+          await service.modules.ecommerce.ordersToProducts.findSelection({
+            params: {
+              filters: {
+                and: [
+                  { column: "orderId", method: "eq", value: props.orderId },
+                ],
+              },
             },
-          },
-        });
+          });
         if (!lines?.length) {
           throw new Error("Validation error. Order has no products");
         }
@@ -165,7 +167,7 @@ export class Service {
         for (const line of lines.filter(
           (line: { parentLineId?: string | null }) => !line.parentLineId,
         )) {
-          await service.modules.ecommerce.ordersToProducts.update({
+          await service.modules.ecommerce.ordersToProducts.updateSelection({
             id: line.id,
             data: {
               selectionUpdatedAt: new Date(),

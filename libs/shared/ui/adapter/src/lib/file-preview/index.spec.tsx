@@ -34,6 +34,26 @@ afterEach(() => {
   global.IntersectionObserver = originalObserver;
 });
 
+it("uses localized public text without treating the title as a filename", () => {
+  render(
+    <FilePreview
+      name="photo.png"
+      displayName="Image no. 2"
+      imageAlt="A library"
+      imageTitle="Image no. 2"
+      mimeType="image/png"
+      src="https://example.test/photo.png"
+      layout="row"
+    />,
+  );
+  const image = screen.getByAltText("A library");
+  expect(image.getAttribute("title")).toBe("Image no. 2");
+  fireEvent.click(screen.getByRole("button", { name: "Preview Image no. 2" }));
+  expect(screen.getByRole("dialog").querySelector("img")?.alt).toBe(
+    "A library",
+  );
+});
+
 it.each([
   ["video.mp4", "video/mp4", "video"],
   ["audio.wav", "audio/wav", "audio"],

@@ -1,4 +1,5 @@
 import { getDrizzle } from "@sps/shared-backend-database-config";
+import type { Context } from "hono";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { getTableColumns, sql } from "drizzle-orm";
@@ -7,6 +8,7 @@ import {
   CONSISTENCY_COLLECTION_SHARDS,
   CONSISTENCY_MAX_DEPENDENCIES,
   API_SERVICE_URL,
+  RBAC_PUBLIC_CONTEXT_KEY,
   observeConsistencyResponses,
   observeMemoryCache,
   invalidateMemoryCacheEntries,
@@ -17,12 +19,8 @@ import type { IFilterGroups } from "../../query-builder/filters";
 export interface IConsistencyReadContext {
   /** Skip publishing a snapshot when delivery overtook this request. */
   isCurrent?: () => boolean;
-  /** Guest record path eligible for reuse while this process consumes invalidations. */
-  allowPublicCache?: string;
-  /** Confirmed by the mounted Subject authorization middleware for this GET. */
-  publicRecord?: boolean;
-  /** Only a registered, anonymous metadata response can opt into Next's cache. */
-  publicCollection?: "authorized" | "metadata";
+  /** Collection projection produced metadata independently of detail grants. */
+  publicMetadata?: boolean;
   /** Validated identity tag supplied by the server reader. */
   queryTag?: string;
   dependencies: Map<string, string>;
@@ -37,6 +35,22 @@ export interface IConsistencyReadContext {
 
 export const consistencyContext =
   new AsyncLocalStorage<IConsistencyReadContext>();
+
+export function isGuestRequest(c: Context) {
+  return (
+    !c.req.raw.headers.has("Authorization") &&
+    !c.req.raw.headers.has("Cookie") &&
+    !c.req.raw.headers.has("X-RBAC-SECRET-KEY")
+  );
+}
+
+export function publicReadAuthorized(c: Context) {
+  return (
+    c.get(RBAC_PUBLIC_CONTEXT_KEY) === true &&
+    c.req.method === "GET" &&
+    isGuestRequest(c)
+  );
+}
 
 const memorySnapshot = Symbol("consistency.reads");
 interface IMemorySnapshot {

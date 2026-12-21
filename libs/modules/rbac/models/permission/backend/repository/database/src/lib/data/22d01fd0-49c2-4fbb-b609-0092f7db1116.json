@@ -1,0 +1,9 @@
+{
+  "id": "22d01fd0-49c2-4fbb-b609-0092f7db1116",
+  "createdAt": "2026-12-21T08:42:40.266Z",
+  "updatedAt": "2026-12-21T08:42:40.266Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "HEAD",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/crm-module/workspace/attachment"
+}

@@ -11,7 +11,7 @@ import {
 import { configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER } from "@sps/shared-utils";
-import { ProviderConnections } from ".";
+import { ProviderConnections } from "../../startup/provider-connections";
 import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
 import { eq, isNull } from "drizzle-orm";
 

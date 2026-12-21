@@ -35,7 +35,7 @@ function fixture() {
           ),
         ),
         ordersToBillingModulePaymentIntents: {
-          find: jest.fn().mockResolvedValue([]),
+          findSelection: jest.fn().mockResolvedValue([]),
         },
         paymentIntent: {
           find: jest
@@ -43,7 +43,7 @@ function fixture() {
             .mockResolvedValue([{ id: "intent", status: "requires_action" }]),
         },
       },
-      ordersToProducts: { find: jest.fn().mockResolvedValue(lines) },
+      ordersToProducts: { findSelection: jest.fn().mockResolvedValue(lines) },
       ordersToBillingModuleCurrencies: {
         find: jest.fn().mockResolvedValue(currencies),
       },
@@ -156,7 +156,7 @@ it.each(["owner", "status", "lines", "currency", "settled", "period"])(
 
 it("resumes the existing invoice of one legacy cart without creating another attempt", async () => {
   const f = fixture();
-  f.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find.mockResolvedValue(
+  f.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection.mockResolvedValue(
     [{ orderId: "a", billingModulePaymentIntentId: "intent" }],
   );
   const result = await f.operation.execute({
@@ -180,7 +180,7 @@ it.each(["missing-link", "mixed"])(
   "does not duplicate an unresolved legacy attempt for %s",
   async (scenario) => {
     const f = fixture();
-    f.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find.mockResolvedValue(
+    f.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection.mockResolvedValue(
       [{ orderId: "a", billingModulePaymentIntentId: "intent" }],
     );
     if (scenario === "missing-link") {
@@ -222,19 +222,36 @@ it.each(["one shared intent", "one invoice covering two intents"])(
       paymentUrl: "https://pay.test",
       amount: 200,
     };
-    // The partial selection initially exposes only a's links. The reverse
-    // lookups from the existing invoice and intents expose the whole group.
-    f.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find
-      .mockResolvedValueOnce([orderLinks[0]])
-      .mockResolvedValue(orderLinks);
-    f.modules.billing.paymentIntentsToInvoices.find
-      .mockResolvedValueOnce([invoiceLinks[0]])
-      .mockResolvedValue(invoiceLinks);
-    f.modules.ecommerce.order.paymentIntent.find
-      .mockResolvedValueOnce([{ id: "intent", status: "requires_action" }])
-      .mockResolvedValue(
-        intentIds.map((id) => ({ id, status: "requires_action" })),
+    function filterRows(
+      rows: Record<string, string>[],
+      {
+        params,
+      }: {
+        params: {
+          filters: {
+            and: { column: string; method: string; value: string | string[] }[];
+          };
+        };
+      },
+    ) {
+      const { column, method, value } = params.filters.and[0];
+      return rows.filter((row) =>
+        method === "eq" ? row[column] === value : value.includes(row[column]),
       );
+    }
+    f.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection.mockImplementation(
+      async (props) => filterRows(orderLinks, props),
+    );
+    f.modules.billing.paymentIntentsToInvoices.find.mockImplementation(
+      async (props) => filterRows(invoiceLinks, props),
+    );
+    f.modules.ecommerce.order.paymentIntent.find.mockImplementation(
+      async (props) =>
+        filterRows(
+          intentIds.map((id) => ({ id, status: "requires_action" })),
+          props,
+        ),
+    );
     f.modules.billing.invoice.find.mockResolvedValue([invoice]);
 
     const ordersBeforeCheckout = structuredClone(f.orders);
@@ -259,7 +276,7 @@ it("preserves failed intent links while allowing a cart with no live invoices to
   const failedIntentLinks = [
     { orderId: "a", billingModulePaymentIntentId: "intent" },
   ];
-  f.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find.mockResolvedValue(
+  f.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection.mockResolvedValue(
     failedIntentLinks,
   );
   f.modules.ecommerce.order.paymentIntent.find.mockResolvedValue([
@@ -285,7 +302,7 @@ it("reopens an exact selection with separate currency invoices and preserves a p
   Object.assign(f.orders[0], { type: "history", status: "paid" });
   Object.assign(f.orders[1], { type: "history", status: "paying" });
   f.settledOrderIds.mockResolvedValue(new Set(["b"]));
-  f.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find.mockResolvedValue(
+  f.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection.mockResolvedValue(
     [
       { orderId: "a", billingModulePaymentIntentId: "usd-intent" },
       { orderId: "b", billingModulePaymentIntentId: "rub-intent" },

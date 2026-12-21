@@ -120,21 +120,22 @@ app.use("/api/*", new SearchIndexingMiddleware().init());
 const exceptionFilter = new ExceptionFilter();
 app.onError((error, c) => exceptionFilter.catch(error, c));
 
-app.route("/public", fileStorageApp.publicFiles);
-
 app.use(consistencyMiddleware.init());
-consistencyMiddleware.registerRoutes(app);
 app.options("*", (c) => c.body(null, 204));
 app.use(new OperatorSecretAttemptsMiddleware().init());
-app.use(new ObserverMiddleware().init());
-app.use(revalidationMiddleware.init());
-app.use(new ActionLoggerMiddleware().init());
-const recordCreation = rbacApp.configureRecordAccess();
 app.use(
   new IsAuthorizedMiddleware({
     dispatchAuthorizationRequest: rbacApp.dispatchAuthorizationRequest,
   }).init(),
 );
+
+app.route("/public", fileStorageApp.publicFiles);
+consistencyMiddleware.registerRoutes(app);
+
+app.use(new ObserverMiddleware().init());
+app.use(revalidationMiddleware.init());
+app.use(new ActionLoggerMiddleware().init());
+const recordCreation = rbacApp.configureRecordAccess();
 app.use(recordCreation);
 app.use(new ParseQueryMiddleware().init());
 

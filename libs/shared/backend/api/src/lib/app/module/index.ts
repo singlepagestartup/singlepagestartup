@@ -117,10 +117,8 @@ export class App<
       const repository =
         app.controller?.service.repository?.configuration?.repository;
       if (repository) {
-        registerRecordRoute(
-          "/api/" + repository.seed.module + route,
-          repository,
-        );
+        const collection = "/api/" + repository.seed.module + route;
+        registerRecordRoute(collection, repository);
       }
     }
     await this.configureApps();

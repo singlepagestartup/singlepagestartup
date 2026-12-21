@@ -37,7 +37,15 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     props: IFindByIdExtendedExecuteProps,
   ): Promise<IFindByIdExtendedResult> {
     return new GetExtendedService({
-      findById: ({ id }) => this.findById({ id }),
+      findById: async ({ id }) => {
+        const [product] = await this.find({
+          params: {
+            filters: { and: [{ column: "id", method: "eq", value: id }] },
+            limit: 1,
+          },
+        });
+        return product ?? null;
+      },
       productsToAttributes: this.module.productsToAttributes,
       attribute: this.module.attribute,
       attributeKeysToAttributes:

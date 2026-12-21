@@ -4,12 +4,14 @@ import { Component } from "./ClientComponent";
 const items = [
   {
     id: "photo",
+    fileStorageModuleFileId: "file-photo",
     label: "Photo",
     thumbnail: "/first.webp",
     content: <div>PHOTO-CONTENT</div>,
   },
   {
     id: "video",
+    fileStorageModuleFileId: "file-video",
     label: "Video",
     content: (
       <div>
@@ -18,16 +20,36 @@ const items = [
       </div>
     ),
   },
-  { id: "audio", label: "Audio", content: <div>AUDIO-CONTENT</div> },
+  {
+    id: "audio",
+    fileStorageModuleFileId: "file-audio",
+    label: "Audio",
+    content: <div>AUDIO-CONTENT</div>,
+  },
 ];
 it("switches every related media type with thumbnails and keyboard without intercepting text input", () => {
   render(
     <Component id="product" title="Product" language="en" items={items} />,
   );
   expect(screen.getByText("PHOTO-CONTENT")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Media 2: Video" }));
+  const video = screen.getByRole("button", { name: "Media 2: Video" });
+  expect(video.dataset.id).toBe("video");
+  expect(
+    video
+      .querySelector('[data-module="file-storage"][data-model="file"]')
+      ?.getAttribute("data-id"),
+  ).toBe("file-video");
+  fireEvent.click(video);
   expect(screen.queryByText("PHOTO-CONTENT")).toBeNull();
-  expect(screen.getByText("VIDEO-CONTENT")).toBeTruthy();
+  const placement = screen
+    .getByText("VIDEO-CONTENT")
+    .closest(
+      '[data-module="ecommerce"][data-relation="products-to-file-storage-module-files"][data-variant="gallery"]',
+    );
+  expect(placement?.getAttribute("data-id")).toBe("video");
+  expect(
+    placement?.closest('[data-model="product"]')?.getAttribute("data-id"),
+  ).toBe("product");
   fireEvent.keyDown(screen.getByLabelText("Media caption"), {
     key: "ArrowRight",
   });

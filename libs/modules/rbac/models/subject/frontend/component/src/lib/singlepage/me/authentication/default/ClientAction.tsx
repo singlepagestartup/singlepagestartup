@@ -1,5 +1,6 @@
 "use client";
 
+import { providerIdentityRelationVariants } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as RbacModuleSubjectsToIdentities } from "@sps/rbac/relations/subjects-to-identities/frontend/component";
 import { Button } from "@sps/shared-ui-shadcn";
@@ -28,6 +29,11 @@ export function Component(props: IComponentProps) {
                 params: {
                   filters: {
                     and: [
+                      {
+                        column: "variant",
+                        method: "notInArray",
+                        value: [...providerIdentityRelationVariants],
+                      },
                       {
                         column: "subjectId",
                         method: "eq",

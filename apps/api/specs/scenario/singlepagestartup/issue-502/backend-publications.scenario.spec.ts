@@ -4,7 +4,7 @@
  * When: a guest or another account opens the article or a copied file URL.
  * Then: the current grants govern access to the private text and files, even after a cache hit.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { signJwt } from "@sps/backend-utils";
 import { getDrizzle } from "@sps/shared-backend-database-config";
@@ -373,7 +373,7 @@ it("isolates managed publication reads, edits and private bytes across accounts 
   expect(Buffer.from(await ownFile.arrayBuffer())).toEqual(png.subarray(0, 8));
   for (const method of ["GET", "HEAD"]) {
     const res = await fetch(host + path, { ...other.options, method });
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(403);
     expect(res.headers.has("content-disposition")).toBe(false);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
   }
@@ -572,20 +572,27 @@ it("rechecks the exact record grant across guest and signed-in requests", async 
   const path = "/api/website-builder/widgets/" + row.id;
   const { role, subjectsToRoles } = subject.module;
   const { permission, rolesToPermissions } = role.module;
-  const read = async (expected: number[], policy: string) => {
+  const closed = "private, no-store";
+  const queryTag = "sps:q:" + createHash("sha256").update(path).digest("hex");
+  const read = async (expected: number[], publicPolicy: string) => {
     const responses = await Promise.all(
-      [undefined, guestOptions, account.options].map((options) =>
-        fetch(host + path, options),
-      ),
+      [undefined, guestOptions, account.options].map((options) => {
+        const headers = new Headers(options?.headers);
+        headers.set("X-SPS-Query-Tag", queryTag);
+        return fetch(host + path, { ...options, headers });
+      }),
     );
     expect(responses.map((res) => res.status)).toEqual(expected);
-    for (const response of responses) {
-      expect(response.headers.get("cache-control")).toBe(policy);
+    for (const [index, response] of responses.entries()) {
+      expect(response.headers.get("cache-control")).toBe(
+        index === 0 && response.ok ? publicPolicy : closed,
+      );
+      if (index > 0 || !response.ok)
+        expect(response.headers.get("x-sps-public-cache")).toBeNull();
       if (response.ok) expect((await response.json()).data.id).toBe(row.id);
       else expect(await response.text()).not.toContain(key);
     }
   };
-  const closed = "private, no-store";
   const [initial] = await permission.find({
     params: {
       filters: {

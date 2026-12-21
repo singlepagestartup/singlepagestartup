@@ -32,7 +32,7 @@ it("leaves fee, exchange and refund instructions outside the manual allocation c
       billing: {
         currency: { findById: async () => ({ id: input.currencyId }) },
         transaction: {
-          findById: async () => ({
+          findByIdReceipt: async () => ({
             id: input.transactionId,
             kind: "transfer",
             state: "posted",
@@ -117,7 +117,7 @@ it("allocates an action charge once while the original customer hold remains ope
       billing: {
         currency: { findById: async () => ({ id: currencyId }) },
         transaction: {
-          findById: async ({ id }: { id: string }) =>
+          findByIdReceipt: async ({ id }: { id: string }) =>
             id === reservationId
               ? {
                   id,
@@ -127,7 +127,7 @@ it("allocates an action charge once while the original customer hold remains ope
                   currencyId,
                 }
               : charge,
-          find: async () => [charge],
+          findReceipt: async () => [charge],
         },
       },
     },

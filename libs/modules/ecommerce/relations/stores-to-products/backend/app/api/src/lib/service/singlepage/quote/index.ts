@@ -76,6 +76,10 @@ export class Service {
 
   constructor(private readonly deps: IDependencies) {}
 
+  private get quoteClass(): typeof Service {
+    return this.constructor as typeof Service;
+  }
+
   workTariff(
     offer: IModel,
     proposedFormula?: string,
@@ -171,7 +175,8 @@ export class Service {
     if (mode !== "metered" && proposedFormula === undefined) {
       return undefined;
     }
-    const expression = proposedFormula ?? Service.offerFormula(offerAttrs);
+    const expression =
+      proposedFormula ?? this.quoteClass.offerFormula(offerAttrs);
     if (!expression) {
       if (mode === "metered") {
         throw new Error("Metered work requires an offer price formula");
@@ -189,7 +194,7 @@ export class Service {
       return undefined;
     }
     const product = catalog.products.get(offer.productId);
-    const currencyId = Service.workCurrencyId(offerAttrs);
+    const currencyId = this.quoteClass.workCurrencyId(offerAttrs);
     const settlementCurrency = catalog.currencies.find(
       ({ id, slug }) => id === currencyId && slug === "usd",
     );
@@ -207,7 +212,7 @@ export class Service {
     }
     const version = offerAttrs.find(({ key }) => key === "formula_version");
     const formulaVersion = version
-      ? Service.textSetting(offerAttrs, "formula_version")
+      ? this.quoteClass.textSetting(offerAttrs, "formula_version")
       : "1";
     const inputs: Record<string, string> = {};
     for (const name of compiled.variables) {
@@ -407,7 +412,7 @@ export class Service {
             result.workTariff = tariff;
           }
         }
-        const pricing = Service.offerPricing(offer, this.deps.catalog);
+        const pricing = this.quoteClass.offerPricing(offer, this.deps.catalog);
         const formula = compileTariffFormula(pricing.formula);
         formulas.set(offer.id, formula);
         const supported = catalog.currencies
@@ -608,10 +613,8 @@ export class Service {
       if (!isService) {
         result.availableQuantity = max;
       }
-      const { formula, formulaVersion, unitPricing } = Service.offerPricing(
-        offer,
-        this.deps.catalog,
-      );
+      const { formula, formulaVersion, unitPricing } =
+        this.quoteClass.offerPricing(offer, this.deps.catalog);
       const compiled = compileTariffFormula(formula);
       if (!currency || !supportedCurrencies(offer).includes(currency.id)) {
         throw new Error("Offer cannot be priced in the selected currency");
@@ -1046,7 +1049,7 @@ export class Service {
       return { formula: unitFormula, formulaVersion: "1", unitPricing: true };
     }
     const offerAttrs = catalog.offerAttributes.get(offer.id) ?? [];
-    const specified = Service.offerFormula(offerAttrs);
+    const specified = this.offerFormula(offerAttrs);
     const attributes = specified
       ? offerAttrs
       : (catalog.productAttributes.get(offer.productId) ?? []);
@@ -1259,7 +1262,7 @@ export class Service {
     const provider = catalog.providers.find(
       (entry) => entry.sourceStoresToProductsId === offer.id,
     );
-    const { formula } = Service.offerPricing(offer, catalog);
+    const { formula } = this.quoteClass.offerPricing(offer, catalog);
     const { variables } = compileTariffFormula(formula);
     const tariffAttributes = (rows: IOfferAttribute[]) =>
       rows

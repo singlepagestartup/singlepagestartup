@@ -1,3 +1,4 @@
+import { variant } from "./interface";
 import { Archive, GripVertical, Inbox } from "lucide-react";
 import { memo, useState } from "react";
 import {
@@ -34,6 +35,10 @@ const TaskCard = memo(function TaskCard({
 
   return (
     <article
+      data-module="crm"
+      data-model="task"
+      data-id={id}
+      data-variant={variant}
       aria-busy={pending}
       className={`${storeList.row} relative isolate p-3.5`}
       draggable={canDrag}

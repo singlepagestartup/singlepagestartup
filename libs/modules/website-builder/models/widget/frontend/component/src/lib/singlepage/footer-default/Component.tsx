@@ -38,7 +38,7 @@ function ButtonGroups(props: IButtonGroupsProps) {
             <WidgetsToButtonsArrays
               key={link.id}
               isServer={props.isServer}
-              variant="default"
+              variant={props.group}
               dataSource="props"
               data={link}
               language={props.language}

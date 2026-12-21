@@ -92,7 +92,19 @@ it.each([false, true])(
         billingModuleCurrencyId="usd"
       />,
     );
-    expect(screen.getByText("100")).toBeTruthy();
+    const amount = screen.getByText("100");
+    const field = amount.closest(
+      '[data-relation="attribute-keys-to-attributes"]',
+    );
+    expect(field?.getAttribute("data-id")).toBe("key-attribute");
+    expect(
+      field?.closest('[data-model="attribute-key"]')?.getAttribute("data-id"),
+    ).toBe("price-key");
+    expect(
+      amount
+        .closest('[data-relation="products-to-attributes"]')
+        ?.getAttribute("data-id"),
+    ).toBe("link-usd");
     expect(screen.queryByText("90")).toBeNull();
     rerender(
       <Component
@@ -101,7 +113,12 @@ it.each([false, true])(
         billingModuleCurrencyId="eur"
       />,
     );
-    expect(screen.getByText("90")).toBeTruthy();
+    expect(
+      screen
+        .getByText("90")
+        .closest('[data-relation="products-to-attributes"]')
+        ?.getAttribute("data-id"),
+    ).toBe("link-eur");
     expect(screen.queryByText("100")).toBeNull();
   },
 );

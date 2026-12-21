@@ -1,10 +1,11 @@
 "use client";
 
+import { variant as widgetVariant } from "./interface";
 import { TipTapContent } from "@sps/shared-ui-shadcn/tiptap/content";
 
 import { Component as EcommerceModuleOrder } from "@sps/ecommerce/models/order/frontend/component";
 import { OrderColumns } from "@sps/ecommerce/models/order/frontend/component/src/lib/singlepage/store-list-row/Columns";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IStoreProductDetail,
   IStoreProductFunnel,
@@ -51,7 +52,14 @@ function ProductDetails({
   const canEdit =
     data.canEditProduct || offers.some(({ editable }) => editable);
   return (
-    <section className={storeList.panel} aria-labelledby="store-product-title">
+    <section
+      data-module="ecommerce"
+      data-model="product"
+      data-id={product.id}
+      data-variant={widgetVariant}
+      className={storeList.panel}
+      aria-labelledby="store-product-title"
+    >
       <header className={storeList.heading}>
         <div className="grid min-w-0 gap-1">
           <h1
@@ -104,6 +112,10 @@ function ProductDetails({
         <ul className="grid gap-2">
           {offers.map((offer) => (
             <li
+              data-module="ecommerce"
+              data-relation="stores-to-products"
+              data-id={offer.id}
+              data-variant={widgetVariant}
               key={offer.id}
               className="grid gap-2 rounded-xl border border-border bg-card p-3 text-sm sm:grid-cols-[1fr_auto]"
             >
@@ -125,6 +137,10 @@ function ProductDetails({
                 {offer.prices.length ? (
                   offer.prices.map((price) => (
                     <span
+                      data-module="ecommerce"
+                      data-model="attribute"
+                      data-id={price.attributeId}
+                      data-variant={widgetVariant}
                       key={priceIdentifier(price)}
                       title={price.currencyTitle}
                       className="rounded-md bg-muted px-2 py-1"
@@ -148,6 +164,10 @@ function ProductDetails({
             </span>
             {productPrices.map((price) => (
               <span
+                data-module="ecommerce"
+                data-model="attribute"
+                data-id={price.attributeId}
+                data-variant={widgetVariant}
                 key={priceIdentifier(price)}
                 title={price.currencyTitle}
                 className="rounded-md bg-muted px-2 py-1 font-medium tabular-nums"
@@ -172,7 +192,13 @@ const FunnelRow = memo(function FunnelRow({
   storeSlug: string;
 }) {
   return (
-    <li className="min-w-0">
+    <li
+      data-module="crm"
+      data-model="funnel"
+      data-id={funnel.id}
+      data-variant={widgetVariant}
+      className="min-w-0"
+    >
       <Link
         className={`${storeList.row} flex min-h-12 items-center justify-between gap-4 px-4 py-3 text-sm font-semibold`}
         href={`${storeSectionHref(language, storeSlug, "funnels")}/${encodeURIComponent(funnel.slug)}`}
@@ -199,7 +225,7 @@ function ProductDetail({
 }) {
   const ru = language === "ru";
   const [offset, setOffset] = useState(0);
-  const reading = api.storeProducts.useDetail(
+  const reading = subjectApi.storeProducts.useDetail(
     subjectId,
     storeId,
     productId,

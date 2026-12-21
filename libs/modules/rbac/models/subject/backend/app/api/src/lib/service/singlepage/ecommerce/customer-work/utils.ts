@@ -39,7 +39,7 @@ import {
   SOCIAL_MESSAGE_SYSTEM_METADATA_KEY,
   type IModel as SocialMessage,
 } from "@sps/social/models/message/sdk/model";
-import { WorkRate } from "../../billing/work-rate";
+import { WorkRate } from "../../../startup/billing/work-rate";
 
 const stageDecisionRoute = z.enum([
   "stay_reply",

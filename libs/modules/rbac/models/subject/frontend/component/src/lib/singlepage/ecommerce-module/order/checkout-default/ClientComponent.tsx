@@ -246,14 +246,16 @@ export function OrderCheckout(props: IOrderCheckoutProps) {
       />
     );
   return (
-    <Form
-      data-module="rbac"
-      data-model="subject"
-      data-model-id={props.subject.id}
-      data-variant="ecommerce-module-order-checkout-default"
-      {...form}
-    >
-      <details id={checkoutId} ref={revealLinkedCheckout} className={className}>
+    <Form {...form}>
+      <details
+        data-module="rbac"
+        data-model="subject"
+        data-id={props.subject.id}
+        data-variant="ecommerce-module-order-checkout-default"
+        id={checkoutId}
+        ref={revealLinkedCheckout}
+        className={className}
+      >
         <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">
           {title}
         </summary>

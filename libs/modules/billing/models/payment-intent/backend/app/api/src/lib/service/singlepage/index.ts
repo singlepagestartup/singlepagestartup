@@ -2,7 +2,7 @@ import Decimal from "decimal.js";
 import {
   ProviderCheckout,
   ProviderCheckoutRejected,
-} from "./provider-checkout";
+} from "../startup/provider-checkout";
 import { createModule } from "../module";
 import { createModules } from "@sps/billing/backend/app/api/src/lib/modules";
 import { z } from "zod";
@@ -1175,7 +1175,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       ? applications
       : links.filter((row) => row.variant === "payment");
     if (!relevant.length) return true;
-    const receipts = await this.module.transaction.find({
+    const receipts = await this.module.transaction.findReceipt({
       params: {
         filters: {
           and: [

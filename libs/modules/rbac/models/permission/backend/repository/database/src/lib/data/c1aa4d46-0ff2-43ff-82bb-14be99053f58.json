@@ -1,0 +1,9 @@
+{
+  "id": "c1aa4d46-0ff2-43ff-82bb-14be99053f58",
+  "createdAt": "2026-12-21T08:42:40.351Z",
+  "updatedAt": "2026-12-21T08:42:40.351Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/ws/revalidation"
+}

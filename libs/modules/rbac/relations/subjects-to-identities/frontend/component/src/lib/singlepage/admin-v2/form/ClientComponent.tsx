@@ -2,14 +2,11 @@
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
 import {
-  adminRecordsRoute,
   variants,
+  providerIdentityRelationVariants,
   insertSchema,
 } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
-import {
-  api,
-  queryClient,
-} from "@sps/rbac/relations/subjects-to-identities/sdk/client";
+import { api } from "@sps/rbac/relations/subjects-to-identities/sdk/client";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { Input } from "@sps/shared-ui-shadcn";
@@ -18,7 +15,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { Component as SubjectSelectInput } from "@sps/rbac/models/subject/frontend/component";
 import { Component as IdentitySelectInput } from "@sps/rbac/models/identity/frontend/component";
-import { invalidateRouteQueries } from "@sps/shared-frontend-client-api";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 const formSchema = insertSchema.pick({
@@ -30,14 +26,8 @@ const formSchema = insertSchema.pick({
 });
 
 export function Component(props: IComponentPropsExtended) {
-  const reactQueryOptions = {
-    onSuccess: () => invalidateRouteQueries(queryClient, adminRecordsRoute),
-  };
-  const updateEntity = api.update({
-    id: props.data?.id ?? "",
-    reactQueryOptions,
-  });
-  const createEntity = api.create({ reactQueryOptions });
+  const updateEntity = api.update({ id: props.data?.id ?? "" });
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -105,7 +95,14 @@ export function Component(props: IComponentPropsExtended) {
           name="variant"
           form={form}
           placeholder="Select variant"
-          options={variants.map((variant) => [variant, variant])}
+          options={variants
+            .filter(
+              (value) =>
+                !providerIdentityRelationVariants.some(
+                  (protectedVariant) => protectedVariant === value,
+                ) || value === props.data?.variant,
+            )
+            .map((value) => [value, value])}
         />
 
         {!props.data?.id && props.subjectId ? (

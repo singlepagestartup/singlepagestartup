@@ -7,6 +7,7 @@ export function Component(props: IComponentPropsExtended) {
       {...props}
       module="ecommerce"
       name="orders-to-billing-module-payment-intents"
+      type="relation"
       label="orders-to-billing-module-payment-intents"
       formFieldName={props.formFieldName}
       data={props.data}

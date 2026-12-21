@@ -26,7 +26,7 @@
     "llm:ollama:logs": "bash apps/llm/ollama.sh logs",
     "llm:ollama:pull": "bash apps/llm/ollama.sh pull",
     "llm:dev": "bash apps/llm/dev.sh",
-    "lint": "NX_DAEMON=false NX_ISOLATE_PLUGINS=false nx run @sps/source:eslint:workspace --output-style=static && npm run check:module-dependencies && npm run admin-v2:relations:check",
+    "lint": "npm run check:record-attributes && NX_DAEMON=false NX_ISOLATE_PLUGINS=false nx run @sps/source:eslint:workspace --output-style=static && npm run check:module-dependencies && npm run check:backend-inheritance && npm run admin-v2:relations:check",
     "test:tools:testing": "node --test tools/testing/*.test.mjs",
     "test:file": "node tools/testing/test-file.mjs",
     "test:unit:shared": "NX_DAEMON=false NX_ISOLATE_PLUGINS=false nx run-many --target=jest:test --projects=@sps/shared-frontend-api,@sps/shared-frontend-server-api,@sps/shared-frontend-client-api,@sps/shared-frontend-client-utils,@sps/shared-frontend-client-store,@sps/shared-frontend-components --parallel=3",
@@ -41,6 +41,7 @@
     "test:browser:store-service:live": "SPS_LIVE_STORE_SERVICE=1 API_SERVICE_URL=http://127.0.0.1:4100 NEXT_PUBLIC_API_SERVICE_URL=http://127.0.0.1:4100 bash tools/testing/browser.sh ./tools/testing/store-service/store-service.browser.spec.mjs",
     "test:browser:store-service:edges:live": "SPS_LIVE_STORE_EDGES=1 API_SERVICE_URL=http://127.0.0.1:4100 NEXT_PUBLIC_API_SERVICE_URL=http://127.0.0.1:4100 bash tools/testing/browser.sh ./tools/testing/store-service/boundaries.browser.spec.mjs",
     "test:browser:publications": "bash tools/testing/browser.sh ./tools/testing/authentication/publications.browser.spec.mjs",
+    "test:browser:admin-metadata": "bash tools/testing/browser.sh ./tools/testing/admin-metadata.browser.spec.mjs",
     "test:scenario": "bash tools/testing/test-scenario.sh",
     "test:framework:first-admin": "bun --env-file=apps/api/.env --tsconfig-override=tsconfig.base.json test ./tools/testing/first-administrator.test.ts",
     "test:scenario:issue": "bash tools/testing/test-scenario-issue.sh",
@@ -84,7 +85,10 @@
     "singlepagestartup:pipeline:test": "bun test tools/singlepagestartup/pipeline",
     "knowledge:index": "NX_DAEMON=false NX_ISOLATE_PLUGINS=false nx run @sps/knowledge:index --",
     "check:sdk-imports": "node tools/agents/sdk-imports.mjs",
-    "check:module-dependencies": "node tools/agents/module-dependencies.mjs"
+    "check:record-attributes": "node tools/agents/record-attributes.mjs",
+    "check:module-dependencies": "node tools/agents/module-dependencies.mjs",
+    "check:backend-inheritance": "node tools/agents/backend-inheritance.mjs",
+    "check:framework-startup": "node tools/agents/framework-startup.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1192.0",

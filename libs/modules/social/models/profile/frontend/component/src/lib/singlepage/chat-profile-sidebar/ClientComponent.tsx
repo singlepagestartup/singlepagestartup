@@ -277,10 +277,7 @@ export function Component(props: IClientComponentProps) {
                 {mcpServers.map((server) => (
                   <li
                     key={server.id}
-                    data-module="social"
-                    data-model="mcp-server"
-                    data-id={server.id}
-                    data-variant="chat-sidebar-item"
+                    data-mcp-server-id={server.id}
                     className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-muted/30 px-3 py-2"
                   >
                     <Icon name="gear-six" className="text-muted-foreground" />

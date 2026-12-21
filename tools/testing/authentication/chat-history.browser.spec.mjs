@@ -66,7 +66,7 @@ const part = { headers: { Range: "bytes=2-6" } };
 async function expectNoFile(page, url) {
   for (const init of [{}, { method: "HEAD" }, part]) {
     expect(await readFile(page, url, init)).toEqual({
-      status: 404,
+      status: 403,
       bytes: [],
       filename: null,
       range: null,

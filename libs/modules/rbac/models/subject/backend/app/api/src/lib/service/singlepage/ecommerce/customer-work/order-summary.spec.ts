@@ -29,7 +29,9 @@ function setup() {
         resultPriceForOrder: jest.fn().mockResolvedValue(undefined),
       },
     },
-    ordersToProducts: { find: jest.fn().mockResolvedValue([orderLine]) },
+    ordersToProducts: {
+      findSelection: jest.fn().mockResolvedValue([orderLine]),
+    },
     product: {
       findById: jest.fn().mockResolvedValue({
         id: "product",
@@ -42,7 +44,7 @@ function setup() {
       }),
     },
     ordersToBillingModulePaymentIntents: {
-      find: jest.fn().mockResolvedValue([]),
+      findSelection: jest.fn().mockResolvedValue([]),
     },
     ordersToBillingModuleCurrencies: {
       find: jest.fn().mockResolvedValue([{ billingModuleCurrencyId: "rub" }]),
@@ -85,7 +87,7 @@ it("projects the purchased line, published product fields and total in the selec
       throw new Error("Permission error. Foreign order");
     }
   });
-  ecommerce.ordersToProducts.find.mockResolvedValue([
+  ecommerce.ordersToProducts.findSelection.mockResolvedValue([
     { ...orderLine, id: "other-offer", offerId: "other", quantity: 3 },
     {
       ...orderLine,
@@ -130,7 +132,7 @@ it("adds fractional prices exactly for a multi-line order", async () => {
 
 it("preserves the product and quantity on an older order without repricing history", async () => {
   const { service, ecommerce } = setup();
-  ecommerce.ordersToProducts.find.mockResolvedValue([
+  ecommerce.ordersToProducts.findSelection.mockResolvedValue([
     { ...orderLine, offerId: null },
   ]);
 
@@ -158,7 +160,7 @@ it("preserves the product and quantity on an older order without repricing histo
 it("uses the order's saved purchase price when history has a snapshot", async () => {
   const { service, ecommerce, findByIdTotal } = setup();
   ecommerce.order.findById.mockResolvedValue({ id: "order", type: "history" });
-  ecommerce.ordersToBillingModulePaymentIntents.find.mockResolvedValue([
+  ecommerce.ordersToBillingModulePaymentIntents.findSelection.mockResolvedValue([
     { orderId: "order", purchaseSnapshot: { version: 1 } },
   ]);
   findByIdTotal.mockImplementation(async ({ id }) => ({
@@ -247,7 +249,7 @@ it("omits a different offer and reads no order data for an unrelated subject", a
   ).resolves.toBeUndefined();
 
   ecommerce.order.findById.mockRejectedValue(new Error("Order data unavailable"));
-  ecommerce.ordersToProducts.find.mockRejectedValue(
+  ecommerce.ordersToProducts.findSelection.mockRejectedValue(
     new Error("Order lines unavailable"),
   );
   await expect(
@@ -269,7 +271,7 @@ it("reads each accessible order in the task store with the purchased variants an
     },
     order: { findById: jest.fn(async ({ id }) => ({ id, status: "new" })) },
     ordersToProducts: {
-      find: jest.fn(async () => [
+      findSelection: jest.fn(async () => [
         { orderId: "order", productId: "desk", offerId: "oak", quantity: 2 },
         { orderId: "order", productId: "desk", offerId: "pine", quantity: 1 },
         { orderId: "second", productId: "desk", offerId: "pine", quantity: 4 },

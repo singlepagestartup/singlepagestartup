@@ -12,7 +12,7 @@ import {
 } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/checkout.fixture";
 import { Hono } from "hono";
 import { ObserverMiddleware } from "@sps/middlewares";
-import { Handler as OrderCheckHandler } from "@sps/ecommerce/models/order/backend/app/api/src/lib/controller/singlepage/find-by-id/check";
+import { Handler as OrderCheckHandler } from "@sps/ecommerce/models/order/backend/app/api/src/lib/controller/startup/find-by-id/check";
 
 type OrderService = ConstructorParameters<typeof OrderCheckHandler>[0];
 
@@ -69,7 +69,7 @@ it.each([
     if (resume) {
       (
         service.modules.ecommerce.order.ordersToBillingModulePaymentIntents
-          .find as jest.Mock
+          .findSelection as jest.Mock
       ).mockResolvedValue([
         {
           id: "legacy-link",
@@ -158,7 +158,7 @@ it.each([
       paymentEffects: { recoverReceipt: jest.fn() },
       findById: async () => ({ ...order, updatedAt: new Date().toISOString() }),
       ordersToBillingModulePaymentIntents: {
-        find: async () => [
+        findSelection: async () => [
           { billingModulePaymentIntentId: "payment-intent-1" },
         ],
       },
@@ -266,7 +266,9 @@ it("fulfills through the webhook pipeline after an earlier pending check consume
     paymentEffects: { recoverReceipt: jest.fn() },
     findById: async () => ({ ...order, updatedAt: new Date().toISOString() }),
     ordersToBillingModulePaymentIntents: {
-      find: async () => [{ billingModulePaymentIntentId: "payment-intent-1" }],
+      findSelection: async () => [
+        { billingModulePaymentIntentId: "payment-intent-1" },
+      ],
     },
     paymentIntent: {
       prepareCheckoutDispatch: jest.fn(),

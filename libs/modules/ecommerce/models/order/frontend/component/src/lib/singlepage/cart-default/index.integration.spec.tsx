@@ -139,7 +139,7 @@ function BuyerCart() {
 
 async function card(name: string) {
   const link = await screen.findByRole("link", { name });
-  const row = link.closest<HTMLElement>('[data-model="order"]');
+  const row = link.closest<HTMLElement>('[data-relation="orders-to-products"]');
   if (!row) throw new Error("Missing order for " + name);
   return within(row);
 }
@@ -150,6 +150,13 @@ it("shows each owned item once and switches both prices without requesting priva
   const first = await card("Graphite pencil");
   const second = await card("Pocket notebook");
   expect(screen.getAllByRole("article")).toHaveLength(2);
+  expect(screen.getAllByRole("button", { name: "Show prices in euros" })).toHaveLength(1);
+  for (const [product, line] of [[pencil, lines[0]], [notebook, lines[1]]] as const) {
+    const link = screen.getByRole("link", { name: product.title.en });
+    const row = link.closest('[data-relation="orders-to-products"][data-variant="cart-default"]');
+    expect(row?.getAttribute("data-id")).toBe(line.id);
+    expect(row?.closest('[data-model="order"]')?.getAttribute("data-id")).toBe(order.id);
+  }
   expect(first.getByText("Order #" + order.id)).toBeTruthy();
   expect(first.getByText("Quantity: 2")).toBeTruthy();
   expect(first.getByText("20 $")).toBeTruthy();
@@ -160,6 +167,7 @@ it("shows each owned item once and switches both prices without requesting priva
 
   fireEvent.click(screen.getByRole("button", { name: "Show prices in euros" }));
   expect(screen.queryAllByText(/\$/)).toHaveLength(0);
+  expect(screen.getByText("Quantity: 2").closest('[data-relation="orders-to-products"]')?.getAttribute("data-available")).toBe("true");
   expect(screen.getByText("18 €")).toBeTruthy();
   expect(screen.getByText("39 €")).toBeTruthy();
   expect(denied).toEqual([]);

@@ -4,8 +4,8 @@ import { DI, RESTController } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/permission/backend/repository/database";
 import { Service } from "../../service";
 import { Context } from "hono";
-import { Handler as FindByRoute } from "./find-by-route";
-import { Handler as ResolveByRoute } from "./resolve-by-route";
+import { Handler as FindByRoute } from "../startup/find-by-route";
+import { Handler as ResolveByRoute } from "../startup/resolve-by-route";
 
 @injectable()
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
@@ -26,36 +26,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/resolve-by-route",
         handler: this.resolveByRoute,
       },
-      {
-        method: "GET",
-        path: "/",
-        handler: this.find,
-      },
-      {
-        method: "GET",
-        path: "/count",
-        handler: this.count,
-      },
-      {
-        method: "GET",
-        path: "/:uuid",
-        handler: this.findById,
-      },
-      {
-        method: "POST",
-        path: "/",
-        handler: this.create,
-      },
-      {
-        method: "PATCH",
-        path: "/:uuid",
-        handler: this.update,
-      },
-      {
-        method: "DELETE",
-        path: "/:uuid",
-        handler: this.delete,
-      },
+      ...this.httpRoutes,
     ]);
   }
 

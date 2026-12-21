@@ -1,6 +1,6 @@
 "use client";
 
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import {
   publicationHref,
   publicationInlineImageLimits,
@@ -56,7 +56,7 @@ import {
 import { replaceMaterialFile } from "./MaterialEditor";
 import { ProductChoice } from "./ProductChoice";
 import { PublicationPreview } from "./PublicationPreview";
-import type { IComponentProps } from "./interface";
+import { variant, type IComponentProps } from "./interface";
 
 type TArticleAccess = "public" | "private" | "paid";
 
@@ -187,7 +187,7 @@ function Editor({
     hasSavedProtectedContent || hasPendingProtectedContent;
   const router = useRouter();
   const needsProduct = access === "paid";
-  const productQuery = api.publicationProducts({
+  const productQuery = subjectApi.publicationProducts({
     ...scope,
     enabled: needsProduct,
   });
@@ -570,12 +570,12 @@ function Editor({
           ? { ...scope, inlineImages: submission.inlineImages }
           : scope;
         submission.detail = submission.detail
-          ? await api.updatePublication({
+          ? await subjectApi.updatePublication({
               ...request,
               articleId: submission.detail.id,
               data: submission.metadata,
             })
-          : await api.createPublication({
+          : await subjectApi.createPublication({
               ...request,
               data: { ...submission.metadata, requestId: submission.requestId },
             });
@@ -599,7 +599,7 @@ function Editor({
       const articleId = submission.detail?.id;
       if (!articleId) return;
       for (const { id, file, orderIndex } of submission.files.slice()) {
-        const updated = await api.uploadPublicationFile({
+        const updated = await subjectApi.uploadPublicationFile({
           ...scope,
           articleId,
           data: { file, orderIndex },
@@ -625,7 +625,7 @@ function Editor({
         setFiles((current) => current.filter((entry) => entry.id !== id));
       }
       for (const widget of submission.widgets.slice()) {
-        const updated = await api.savePublicationWidget({
+        const updated = await subjectApi.savePublicationWidget({
           ...scope,
           articleId,
           data: widget,
@@ -688,6 +688,10 @@ function Editor({
       className="min-w-0"
     >
       <form
+        data-module="blog"
+        data-model={detail ? "article" : undefined}
+        data-id={detail?.id}
+        data-variant={variant}
         onSubmit={submit}
         onKeyDown={(event) => {
           if (
@@ -714,7 +718,13 @@ function Editor({
                 {text.myPublications}
               </Link>
             </Button>
-            <span className="border-s border-border ps-3 text-sm text-muted-foreground">
+            <span
+              data-module="social"
+              data-model="profile"
+              data-id={profile.id}
+              data-variant={variant}
+              className="border-s border-border ps-3 text-sm text-muted-foreground"
+            >
               {localizedTitle(profile.title, language) || profile.id}
             </span>
           </div>

@@ -38,7 +38,7 @@ export class OrderReceipts {
       this.order.module.ordersToBillingModuleCurrencies.find({
         params: { filters },
       }),
-      this.order.module.ordersToProducts.find({ params: { filters } }),
+      this.order.module.ordersToProducts.findSelection({ params: { filters } }),
     ]);
     const selectedLinks = paid
       ? currencyLinks.filter(

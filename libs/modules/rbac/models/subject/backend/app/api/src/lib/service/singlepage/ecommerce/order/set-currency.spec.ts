@@ -27,10 +27,10 @@ function fixture() {
       ecommerce: {
         storesToProducts: { find: jest.fn().mockResolvedValue([]) },
         ordersToProducts: {
-          find: jest
+          findSelection: jest
             .fn()
             .mockResolvedValue([{ id: "line", productId: "product" }]),
-          update: jest.fn(),
+          updateSelection: jest.fn(),
         },
         product: { findById: jest.fn().mockResolvedValue({ slug: "pro" }) },
         ordersToBillingModuleCurrencies: currencies,
@@ -40,7 +40,7 @@ function fixture() {
             .fn()
             .mockResolvedValue({ type: "cart", status: "new" }),
           ordersToBillingModulePaymentIntents: {
-            find: jest.fn().mockResolvedValue([]),
+            findSelection: jest.fn().mockResolvedValue([]),
           },
         },
       },
@@ -76,7 +76,7 @@ it("does not read or change a foreign order", async () => {
   await expect(
     operation.execute({ ...props, subjectId: "foreign" }),
   ).rejects.toThrow("Permission error");
-  expect(service.modules.ecommerce.ordersToProducts.find).not.toHaveBeenCalled();
+  expect(service.modules.ecommerce.ordersToProducts.findSelection).not.toHaveBeenCalled();
   expect(service.modules.ecommerce.order.findById).not.toHaveBeenCalled();
   expect(currencies.find).not.toHaveBeenCalled();
   expect(currencies.create).not.toHaveBeenCalled();
@@ -125,7 +125,7 @@ it.each(["first", "second"])(
     currencies.delete.mockImplementation(async ({ id }) => {
       links = links.filter((link) => link.id !== id);
     });
-    service.modules.ecommerce.ordersToProducts.find.mockResolvedValue([
+    service.modules.ecommerce.ordersToProducts.findSelection.mockResolvedValue([
       { id: "first-line", productId: "first" },
       { id: "second-line", productId: "second" },
     ]);
@@ -184,7 +184,7 @@ it("preserves the currency of a cart with a recorded payment attempt", async () 
   currencies.delete.mockImplementation(async ({ id }) => {
     links = links.filter((link) => link.id !== id);
   });
-  service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find.mockResolvedValue(
+  service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection.mockResolvedValue(
     [{ billingModulePaymentIntentId: "intent" }],
   );
   await expect(operation.execute(props)).rejects.toThrow("payment attempt");

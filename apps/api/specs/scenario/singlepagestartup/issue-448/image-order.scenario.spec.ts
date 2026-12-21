@@ -459,7 +459,7 @@ it("uses the stage instruction and buyer's original photo to create a private il
       });
       if (!run) throw new Error("Expected queued image work");
       expect(
-        await worker.modules.crm.tasksToStages.findById({ id: input.id }),
+        await worker.modules.crm.tasksToStages.findByIdEvent({ id: input.id }),
       ).toBeFalsy();
       const firstReply = await subject.handleChatInput(employee.data.id, {
         kind: "message",
@@ -556,7 +556,9 @@ it("uses the stage instruction and buyer's original photo to create a private il
         "customer-payment",
       );
       if (!chargeId) throw new Error("Missing execution charge");
-      const charge = await billing.transaction.findById({ id: chargeId });
+      const charge = await billing.transaction.findByIdReceipt({
+        id: chargeId,
+      });
       expect(charge).toMatchObject({
         kind: "charge",
         state: "posted",
@@ -594,7 +596,7 @@ it("uses the stage instruction and buyer's original photo to create a private il
       ).resolves.toEqual(billed);
 
       const invoiceId = order!.resultInvoice!.id;
-      const lines = await ecommerce.ordersToProducts.find({
+      const lines = await ecommerce.ordersToProducts.findSelection({
         params: {
           filters: {
             and: [{ column: "orderId", method: "eq", value: view.orderId }],

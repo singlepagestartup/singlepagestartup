@@ -1,4 +1,4 @@
-import { Service as CustomerWork } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work";
+import { Service as CustomerWork } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/customer-work";
 import { connectAgentProvider } from "../../test-utils/agent-provider";
 import { randomUUID } from "node:crypto";
 import Decimal from "decimal.js";
@@ -453,7 +453,7 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
           const [notice] = await failureNotices();
           expect(notice).toBeDefined();
           expect(
-            await crm.tasksToStages.findById({ id: request.eventId }),
+            await crm.tasksToStages.findByIdEvent({ id: request.eventId }),
           ).toBeFalsy();
           expect(notice?.metadata).toMatchObject({
             customerWorkReplyFailure:
@@ -725,7 +725,7 @@ it.each(["funded", "primary", "insufficient", "missing", "direct"] as const)(
             true,
           );
         }
-        const payout = await billing.transaction.findById({
+        const payout = await billing.transaction.findByIdReceipt({
           id: transactionIds.get("payout")!,
         });
         expect(new Decimal(payout!.amount).eq("0.028")).toBe(true);

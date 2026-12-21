@@ -27,7 +27,14 @@ export function Component(props: IComponentProps) {
       }
       render={({ field }) => {
         return (
-          <FormItem className={cn("w-full flex flex-col", props.className)}>
+          <FormItem
+            data-module={props["data-module"]}
+            data-model={props["data-model"]}
+            data-relation={props["data-relation"]}
+            data-id={props["data-id"]}
+            data-variant={props["data-variant"]}
+            className={cn("w-full flex flex-col", props.className)}
+          >
             <Input
               field={field}
               {...props}

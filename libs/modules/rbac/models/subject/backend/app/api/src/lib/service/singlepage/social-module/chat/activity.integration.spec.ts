@@ -3,7 +3,10 @@ import { eq, and } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import {
+  consistencyContext,
   createAppAssembly,
+  resourceIdentity,
+  scopeDependencyKey,
   withConsistencyDatabase,
 } from "@sps/shared-backend-api";
 import {
@@ -23,6 +26,11 @@ import { Table as FunnelTask } from "@sps/crm/relations/funnels-to-tasks/backend
 import { Table as TaskOrder } from "@sps/ecommerce/relations/orders-to-crm-module-tasks/backend/repository/database";
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as Store } from "@sps/ecommerce/models/store/backend/repository/database";
+import { Table as Permission } from "@sps/rbac/models/permission/backend/repository/database";
+import { Table as RolePermission } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
+import { Table as SubjectRole } from "@sps/rbac/relations/subjects-to-roles/backend/repository/database";
+import { route as messageRoute } from "@sps/social/models/message/sdk/model";
+import { route as chatRoute } from "@sps/social/models/chat/sdk/model";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
 import { Table as SubjectTask } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/repository/database";
 import { Table as StoreGrant } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/backend/repository/database";
@@ -37,10 +45,12 @@ import { Table as ChatThread } from "@sps/social/relations/chats-to-threads/back
 import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
 import { Table as ProfileChat } from "@sps/social/relations/profiles-to-chats/backend/repository/database";
 import { Table as ProfileMessage } from "@sps/social/relations/profiles-to-messages/backend/repository/database";
+import { Table as MessageFile } from "@sps/social/relations/messages-to-file-storage-module-files/backend/repository/database";
 import { Table as ThreadMessage } from "@sps/social/relations/threads-to-messages/backend/repository/database";
 import { createService } from "../../../../bootstrap";
-import { Handler as MarkReadHandler } from "../../../../controller/singlepage/social-module/chat/find-by-id/thread/mark-read";
-import { Service } from "./activity";
+import { Handler as MarkReadHandler } from "../../../../controller/startup/social-module/chat/find-by-id/thread/mark-read";
+import { Service } from "../../../startup/social-module/chat/activity";
+import { Service as ChatGrants } from "../../../startup/social-module/chat/grants";
 
 function activitySubject() {
   return createService(createAppAssembly());
@@ -226,6 +236,109 @@ it("excludes private order support from employee unread counts and read receipts
           { profileId: ownerProfile.id, messageId: supportMessage.id },
         ]);
 
+        const grants = new ChatGrants(subject);
+        for (const { subjectId } of people) {
+          await grants.grantScoped(subjectId, chat.id);
+        }
+
+        const activityKeys = async (threadIds?: string[]) => {
+          const context = {
+            database: tx,
+            complete: true,
+            resources: new Set<string>(),
+            dependencies: new Map<string, string>(),
+            isCovered: async () => true,
+          };
+          await consistencyContext.run(context, () =>
+            repository.socialThreadActivity({
+              subjectId: employee.id,
+              chatIds: [chat.id],
+              threadIds,
+            }),
+          );
+          expect(context.complete).toBe(true);
+          return [...context.dependencies.keys()];
+        };
+        const ordinary = await activityKeys([discussion.id]);
+        // Exact authorization tracks the complete Permission and role-link
+        // collections. The ordinary thread must still bound its content reads.
+        const permissionResources = [Permission, RolePermission].map((table) =>
+          resourceIdentity(table),
+        );
+        const broad = ordinary.filter((key) => key.includes("|*|"));
+        expect(broad).toEqual(
+          expect.arrayContaining(
+            permissionResources.map((resource) => resource + "|*|0"),
+          ),
+        );
+        expect(
+          broad.every((key) =>
+            permissionResources.some((resource) =>
+              key.startsWith(resource + "|*|"),
+            ),
+          ),
+        ).toBe(true);
+        expect(ordinary).toContain(
+          scopeDependencyKey(
+            resourceIdentity(SubjectRole),
+            SubjectRole.subjectId.name,
+            employee.id,
+          ),
+        );
+        expect(ordinary).toContain(
+          scopeDependencyKey(
+            resourceIdentity(ChatTask),
+            ChatTask.chatId.name,
+            chat.id,
+          ),
+        );
+        expect(ordinary).toContain(
+          scopeDependencyKey(
+            resourceIdentity(Message),
+            Message.id.name,
+            workMessage.id,
+          ),
+        );
+        expect(ordinary).not.toContain(
+          scopeDependencyKey(
+            resourceIdentity(Message),
+            Message.id.name,
+            supportMessage.id,
+          ),
+        );
+        for (const link of [ProfileMessage, MessageFile]) {
+          expect(ordinary).toContain(
+            scopeDependencyKey(
+              resourceIdentity(link),
+              link.messageId.name,
+              workMessage.id,
+            ),
+          );
+        }
+        const supportKeys = await activityKeys([support.id]);
+        expect(supportKeys).toContain(
+          scopeDependencyKey(
+            resourceIdentity(StoreGrant),
+            StoreGrant.subjectId.name,
+            employee.id,
+          ),
+        );
+        expect(supportKeys).toContain(resourceIdentity(Task) + "|*|0");
+        const overview = await activityKeys();
+        expect(overview).toContain(
+          scopeDependencyKey(
+            resourceIdentity(ThreadMessage),
+            ThreadMessage.messageId.name,
+            workMessage.id,
+          ),
+        );
+        expect(overview).toContain(
+          scopeDependencyKey(
+            resourceIdentity(ChatMessage),
+            ChatMessage.chatId.name,
+            chat.id,
+          ),
+        );
         await expect(
           activity.forThreads(employee.id, chat.id, [discussion, support]),
         ).resolves.toMatchObject([
@@ -455,6 +568,33 @@ it("excludes private order support from employee unread counts and read receipts
         await expect(readTail.json()).resolves.toMatchObject({
           data: { unreadCount: many.length - 1, chatUnreadCount: many.length - 1 },
         });
+        const long = await activityKeys([discussion.id]);
+        for (const table of [Message, ProfileMessage, MessageFile]) {
+          expect(long).toContain(resourceIdentity(table) + "|*|0");
+        }
+        const employeeScopePath = `/api/rbac/subjects/${employee.id}/social-module/chats/${chat.id}/threads`;
+        const employeeRole =
+          await subject.protectedContent.existingPersonalRoleId(employee.id);
+        await subject.protectedContent.setRole(
+          employeeScopePath,
+          ["GET"],
+          employeeRole,
+          false,
+        );
+        await expect(
+          activity.forChats(employee.id, [chat]),
+        ).resolves.toMatchObject([{ unreadCount: 0, lastMessageAt: null }]);
+        await expect(
+          activity.markRead({
+            subjectId: employee.id,
+            chatId: chat.id,
+            threadId: discussion.id,
+            messageId: workMessage.id,
+          }),
+        ).rejects.toThrow("unavailable");
+        await expect(
+          activity.forChats(owner.id, [chat]),
+        ).resolves.toMatchObject([{ lastMessageAt: later.toISOString() }]);
         throw rollback;
       }),
     ),
@@ -465,7 +605,9 @@ it("counts exact unread messages independently for each profile", async () => {
   expect(["localhost", "127.0.0.1", "::1"]).toContain(DATABASE_OPTIONS.host);
   postgres = getPostgresClient();
   const db = getDrizzle({});
-  const activity = new Service(activitySubject());
+  const subject = activitySubject();
+  const activity = new Service(subject);
+  const grants = new ChatGrants(subject);
   const rollback = new Error("Rollback Social unread fixtures");
   const prefix = `unread-${randomUUID()}`;
   const start = new Date("2026-01-01T12:00:00.000Z");
@@ -491,10 +633,9 @@ it("counts exact unread messages independently for each profile", async () => {
           { subjectId: reader.id, socialModuleProfileId: readerProfile.id },
           { subjectId: other.id, socialModuleProfileId: otherProfile.id },
         ]);
-        const [chat] = await tx
-          .insert(Chat)
-          .values({ slug: `${prefix}-chat` })
-          .returning();
+        const chat = await subject.chatOwnership.create(reader.id, {
+          slug: `${prefix}-chat`,
+        });
         await tx.insert(ProfileChat).values([
           { chatId: chat.id, profileId: readerProfile.id },
           { chatId: chat.id, profileId: otherProfile.id },
@@ -506,10 +647,17 @@ it("counts exact unread messages independently for each profile", async () => {
             { slug: `${prefix}-unrelated`, variant: "custom" },
           ])
           .returning();
-        await tx.insert(ChatThread).values([
-          { chatId: chat.id, threadId: thread.id },
-          { chatId: chat.id, threadId: unrelated.id, variant: "custom" },
-        ]);
+        const threadLinks = await tx
+          .insert(ChatThread)
+          .values([
+            { chatId: chat.id, threadId: thread.id },
+            { chatId: chat.id, threadId: unrelated.id, variant: "custom" },
+          ])
+          .returning();
+        for (const placement of threadLinks) {
+          await grants.newThread(chat.id, placement.threadId, placement.id);
+        }
+        await grants.invite(chat.id, other.id, true);
 
         async function sendMessage(
           threadId: string,
@@ -530,6 +678,7 @@ it("counts exact unread messages independently for each profile", async () => {
           await tx
             .insert(ProfileMessage)
             .values({ profileId, messageId: message.id });
+          await grants.newMessage(chat.id, message.id);
           return message;
         }
 
@@ -701,6 +850,37 @@ it("counts exact unread messages independently for each profile", async () => {
           "unavailable",
         );
 
+        const readerRole =
+          await subject.protectedContent.existingPersonalRoleId(reader.id);
+        await subject.protectedContent.setRole(
+          `${messageRoute}/${second.id}`,
+          ["GET"],
+          readerRole,
+          false,
+        );
+        await expect(
+          activity.forThreads(reader.id, chat.id, [thread], readerProfile.id),
+        ).resolves.toMatchObject([
+          { lastMessagePreview: "Message 2", unreadCount: 0 },
+        ]);
+        await expect(readAs(readerProfile.id, second.id)).rejects.toThrow(
+          "unavailable",
+        );
+        await expect(
+          activity.forThreads(other.id, chat.id, [thread], otherProfile.id),
+        ).resolves.toMatchObject([{ lastMessagePreview: "Message 3" }]);
+        await subject.protectedContent.setRole(
+          `${chatRoute}/${chat.id}`,
+          ["GET"],
+          readerRole,
+          false,
+        );
+        await expect(
+          activity.forChats(reader.id, [chat]),
+        ).resolves.toMatchObject([{ unreadCount: 0, lastMessageAt: null }]);
+        await expect(readAs(readerProfile.id, first.id)).rejects.toThrow(
+          "unavailable",
+        );
         throw rollback;
       }),
     ),

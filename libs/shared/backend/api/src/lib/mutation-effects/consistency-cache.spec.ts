@@ -17,6 +17,7 @@ import { PostgresError } from "postgres";
 import {
   CONSISTENCY_CACHE_PREFIX,
   CONSISTENCY_LEASE_MS,
+  RBAC_PUBLIC_CONTEXT_KEY,
 } from "@sps/shared-utils";
 const values = new Map<string, string>();
 let mockRevalidationConfigured = true;
@@ -51,6 +52,9 @@ import { consistencyContext } from "../repository/database/context";
 import { registerRecordRoute } from "../repository/database/record-access";
 
 const queryTag = "sps:q:" + "a".repeat(64);
+interface IAuthorizationEnv {
+  Variables: Record<typeof RBAC_PUBLIC_CONTEXT_KEY, boolean>;
+}
 
 it("tracks a tagged record denial for Next without disclosing a ref or caching its response", async () => {
   values.clear();
@@ -96,12 +100,12 @@ it("tracks a tagged record denial for Next without disclosing a ref or caching i
   await get();
   status = 500;
   await get();
-  expect(register).toHaveBeenCalledTimes(1);
+  expect(register).toHaveBeenCalledTimes(2);
   status = 404;
   const absent = await get();
   expect(absent.headers.has("X-SPS-Consistency")).toBe(true);
   expect(absent.headers.has("X-SPS-Public-Cache")).toBe(false);
-  expect(register).toHaveBeenCalledTimes(2);
+  expect(register).toHaveBeenCalledTimes(3);
 });
 
 it("allows only registered anonymous metadata to be reused by Next", async () => {
@@ -111,12 +115,13 @@ it("allows only registered anonymous metadata to be reused by Next", async () =>
     invalidateTags: async () => {},
     verifyAuthorization: async () => {},
   });
-  const app = new Hono();
+  const app = new Hono<IAuthorizationEnv>();
   app.use(runtime.middleware());
   app.get("/api/test/metadata", (c) => {
     const read = consistencyContext.getStore()!;
     read.dependencies.set("list|fk|lookup", "0");
-    read.publicCollection = c.req.query("hidden") ? "authorized" : "metadata";
+    c.set(RBAC_PUBLIC_CONTEXT_KEY, !c.req.query("not-authorized"));
+    read.publicMetadata = !c.req.query("hidden");
     if (c.req.query("session")) c.header("Set-Cookie", "locale=en");
     c.header("Cache-Control", "private, no-store");
     return c.json({ metadataOnly: true, data: [] });
@@ -132,7 +137,7 @@ it("allows only registered anonymous metadata to be reused by Next", async () =>
     const response = await get("", { [header]: "test" });
     expect(response.headers.has("X-SPS-Public-Cache")).toBe(false);
   }
-  for (const url of ["?hidden=1", "?session=1"]) {
+  for (const url of ["?hidden=1", "?session=1", "?not-authorized=1"]) {
     expect((await get(url)).headers.has("X-SPS-Public-Cache")).toBe(false);
   }
   try {
@@ -147,9 +152,84 @@ it("allows only registered anonymous metadata to be reused by Next", async () =>
   expect(failure.headers.get("Cache-Control")).toBe("no-store");
 });
 
+it("keeps personalized responses and session creation out of public caches after public authorization", async () => {
+  values.clear();
+  const key = "public.fixture|id|one";
+  const runtime = createConsistencyRuntime({
+    store: {
+      status: async () => ({ epoch: "test" }),
+      versions: async () => ({ [key]: "1" }),
+      register: async () => ({ ref: "fixture" }),
+    } as any,
+    invalidateTags: async () => {},
+    verifyAuthorization: async () => {},
+  });
+  const app = new Hono<IAuthorizationEnv>();
+  app.use(runtime.middleware());
+  app.use(async (c, next) => {
+    c.set(RBAC_PUBLIC_CONTEXT_KEY, true);
+    return next();
+  });
+  app.use(runtime.cache());
+  const render = jest.fn();
+  app.get("/api/public-profile", (c) => {
+    consistencyContext.getStore()!.dependencies.set(key, "1");
+    render();
+    c.header("Cache-Control", "public, max-age=60");
+    if (c.req.query("session")) {
+      c.header("Set-Cookie", "session=personal");
+    }
+    if (c.req.query("private")) {
+      c.header("Cache-Control", "private");
+    }
+    return c.json({ owner: c.req.header("Authorization") ?? "guest" });
+  });
+  const read = (suffix = "", headers = {}) =>
+    app.request("/api/public-profile" + suffix, {
+      headers: { "X-SPS-Query-Tag": queryTag, ...headers },
+    });
+
+  const visitor = await read();
+  expect(visitor.headers.get("X-SPS-Public-Cache")).toBe("1");
+  expect(visitor.headers.get("Cache-Control")).toBe("no-cache");
+  expect(await visitor.json()).toEqual({ owner: "guest" });
+  const cachedVisitor = await read();
+  expect(cachedVisitor.headers.get("X-SPS-Cache")).toBe("hit");
+  expect(cachedVisitor.headers.get("Cache-Control")).toBe("no-cache");
+  expect(render).toHaveBeenCalledTimes(1);
+
+  const personal = { Authorization: "Bearer personal" };
+  for (let i = 0; i < 2; i++) {
+    const response = await read("", personal);
+    expect(await response.json()).toEqual({ owner: "Bearer personal" });
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(response.headers.has("X-SPS-Public-Cache")).toBe(false);
+    expect(response.headers.has("X-SPS-Cache")).toBe(false);
+  }
+  for (let i = 0; i < 2; i++) {
+    const response = await read("?session=1");
+    expect(response.headers.get("Set-Cookie")).toBe("session=personal");
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(response.headers.has("X-SPS-Public-Cache")).toBe(false);
+    expect(response.headers.has("X-SPS-Cache")).toBe(false);
+  }
+  expect(render).toHaveBeenCalledTimes(5);
+
+  // Neither a fresh nor a cached response may lose its explicit private policy.
+  for (let i = 0; i < 2; i++) {
+    const response = await read("?private=1");
+    expect(response.headers.get("Cache-Control")).toBe("private");
+    expect(response.headers.has("X-SPS-Public-Cache")).toBe(false);
+  }
+  expect(render).toHaveBeenCalledTimes(6);
+  expect(await (await read()).json()).toEqual({ owner: "guest" });
+});
+
 it("reuses the registered public response until a dependency changes or delivery stops", async () => {
   values.clear();
   const key = "public.fixture|id|one";
+  const authKey = "permission.fixture|id|one";
+  let authVersion = "1";
   const status = { epoch: "test", cursor: "0", degraded: false };
   let version = "1";
   let delivered: string[] = [];
@@ -160,7 +240,7 @@ it("reuses the registered public response until a dependency changes or delivery
       delivered.length ? [{ keys: delivered, sequence: "1" }] : [],
     dispatch: async () => 0,
     resources: async () => [],
-    versions: jest.fn(async () => ({ [key]: version })),
+    versions: jest.fn(async () => ({ [key]: version, [authKey]: authVersion })),
     register: jest.fn(async () => ({
       ...status,
       ref: "ref-" + version,
@@ -173,14 +253,15 @@ it("reuses the registered public response until a dependency changes or delivery
     invalidateTags: async () => {},
     verifyAuthorization: async () => {},
   });
-  const app = new Hono();
+  const app = new Hono<IAuthorizationEnv>();
   let allowed = true;
   app.use(runtime.middleware());
   const authorize = jest.fn();
   app.use(async (c, next) => {
-    authorize(consistencyContext.getStore()?.allowPublicCache);
+    authorize();
     if (!allowed) return c.json({ error: "Forbidden" }, 403);
-    consistencyContext.getStore()!.publicRecord = true;
+    consistencyContext.getStore()!.dependencies.set(authKey, authVersion);
+    c.set(RBAC_PUBLIC_CONTEXT_KEY, true);
     return next();
   });
   app.use(runtime.cache());
@@ -207,28 +288,34 @@ it("reuses the registered public response until a dependency changes or delivery
       first.headers.get("X-SPS-Consistency"),
     );
     expect(authorize).toHaveBeenCalledTimes(2);
-    expect(authorize).toHaveBeenNthCalledWith(1, undefined);
-    expect(authorize).toHaveBeenNthCalledWith(2, "/api/public");
     expect(store.status).not.toHaveBeenCalled();
     expect(store.versions).not.toHaveBeenCalled();
     expect(store.register).toHaveBeenCalledTimes(1);
+    // A changed authorization dependency cannot reuse the former registration,
+    // even while delivery has not published the change.
+    authVersion = "2";
+    const changedPermission = await get();
+    expect(changedPermission.headers.has("X-SPS-Cache")).toBe(false);
+    expect(store.versions).toHaveBeenCalled();
+    expect(store.register).toHaveBeenCalledTimes(2);
     allowed = false;
     expect((await get()).status).toBe(403);
-    // Neither another query nor an evicted Redis body can authorize a fresh read.
     await app.request("/api/public?lang=fr");
-    expect(authorize).toHaveBeenLastCalledWith(undefined);
     values.clear();
     expect((await get()).status).toBe(403);
-    expect(authorize).toHaveBeenLastCalledWith(undefined);
+    expect(authorize).toHaveBeenCalledTimes(6);
     allowed = true;
     await get();
     for (const header of ["Authorization", "Cookie", "X-RBAC-SECRET-KEY"]) {
       const request = () => get({ [header]: "test" });
       await request();
       store.versions.mockClear();
-      await request();
-      expect(store.versions).toHaveBeenCalledTimes(1);
-      expect(authorize).toHaveBeenLastCalledWith(undefined);
+      const privateResponse = await request();
+      expect(privateResponse.headers.has("X-SPS-Cache")).toBe(false);
+      expect(privateResponse.headers.has("X-SPS-Public-Cache")).toBe(false);
+      expect(privateResponse.headers.get("Cache-Control")).toBe(
+        "private, no-store",
+      );
     }
     delivered = ["public.fixture|id|different"];
     await runtime.tick();

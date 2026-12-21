@@ -201,7 +201,14 @@ describe("Given: order list checkout component", () => {
       language: "en",
     };
     const view = render(<Component {...props} />);
-    expect(screen.getByRole("heading", { name: "Total" })).toBeTruthy();
+    expect(
+      screen
+        .getByRole("heading", { name: "Total" })
+        .closest(
+          '[data-module="rbac"][data-model="subject"][data-variant="ecommerce-module-order-list-checkout-default"]',
+        )
+        ?.getAttribute("data-id"),
+    ).toBe("subject-1");
     expect(screen.getByText("200 ₽")).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Delivery" })).toBeNull();
     expect(screen.queryByRole("radio", { name: "Courier" })).toBeNull();

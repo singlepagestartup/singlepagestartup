@@ -6,7 +6,7 @@ export function Component(props: IComponentPropsExtended) {
   return (
     <ParentComponent<IModel, typeof variant>
       {...props}
-      module="sps-third-parties"
+      module="website-builder"
       name="feature"
       label="feature"
       formFieldName={props.formFieldName}

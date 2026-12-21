@@ -24,25 +24,37 @@ const password = (page) =>
 export const confirmation = (page) =>
   page.getByRole("textbox", { name: /^Повторите пароль/ });
 
+const navigationTimeout = 120000;
+
 export async function visit(page, path) {
   const response = await page.goto(path, {
     waitUntil: "domcontentloaded",
-    timeout: 120000,
+    timeout: navigationTimeout,
   });
   expect(response.ok()).toBe(true);
 }
 
+// A registration redirect can leave a session request from the previous page in flight.
+async function sessionAfterNavigation(page) {
+  await page.waitForEvent("framenavigated", {
+    predicate: (frame) => frame === page.mainFrame(),
+    timeout: navigationTimeout,
+  });
+  const response = await page.waitForResponse(
+    (r) =>
+      r.request().method() === "GET" &&
+      new URL(r.url()).pathname === authentication + "me",
+    { timeout: navigationTimeout },
+  );
+  expect(response.status()).toBe(200);
+  return (await response.json()).data;
+}
+
 export async function session(page, authenticated) {
-  const [response] = await Promise.all([
-    page.waitForResponse(
-      (r) =>
-        r.request().method() === "GET" &&
-        new URL(r.url()).pathname === authentication + "me",
-    ),
+  const [data] = await Promise.all([
+    sessionAfterNavigation(page),
     visit(page, "/ru/ecommerce"),
   ]);
-  expect(response.status()).toBe(200);
-  const { data } = await response.json();
   expect(data.id).toBeTruthy();
   expect(data.authenticated).toBe(authenticated);
   if (authenticated)
