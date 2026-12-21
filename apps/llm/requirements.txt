@@ -1,5 +1,5 @@
 fastapi==0.168.1
-openai==3.69.1
+openai==3.73.0
 anthropic==2.21.0
 uvicorn[standard]==0.57.0
 python-multipart==0.0.34
