@@ -8,6 +8,7 @@ import {
 } from "@sps/social/relations/profiles-to-chats/sdk/model";
 import type { Service as Subject } from "../../index";
 import { criteria, inIds } from "../../ecommerce/customer-work/utils";
+import { Service as Grants } from "../../../startup/social-module/chat/grants";
 
 interface IProfileChatScope {
   subjectId: string;
@@ -105,6 +106,20 @@ export class Service {
       }
       if (!profileId) throw new Error("Validation error. Missing profile");
 
+      const grants = new Grants(this.subject);
+      const recipients = await grants.subjectsForProfile(profileId);
+      if (
+        recipients.length > 1 ||
+        (ordinary && history === "all" && recipients.length !== 1) ||
+        (agentSubjectId &&
+          recipients.length === 1 &&
+          recipients[0] !== agentSubjectId)
+      ) {
+        throw new Error(
+          "Validation error. Chat history needs a single profile owner",
+        );
+      }
+
       const membership = await social.profilesToChats.create({
         data: {
           chatId,
@@ -118,29 +133,13 @@ export class Service {
           }),
         },
       });
+      for (const recipient of recipients) {
+        await grants.invite(chatId, recipient, !ordinary || history === "all");
+      }
       if (ordinary && history === "all") {
-        const links =
-          await this.subject.module.subjectsToSocialModuleProfiles.find(
-            criteria({ socialModuleProfileId: profileId }),
-          );
-        const identities = new Set(
-          links
-            .filter(
-              ({ variant }) => variant === "default" || variant === "telegram",
-            )
-            .map((link) => link.subjectId),
+        const role = await this.subject.protectedContent.personalRoleId(
+          recipients[0],
         );
-        const [recipient] = identities;
-        if (
-          identities.size !== 1 ||
-          (agentSubjectId && recipient !== agentSubjectId)
-        ) {
-          throw new Error(
-            "Validation error. Chat history needs a single profile owner",
-          );
-        }
-        const role =
-          await this.subject.protectedContent.personalRoleId(recipient);
         await this.subject.protectedContent.setRole(
           route + "/" + membership.id,
           ["GET"],
@@ -217,6 +216,46 @@ export class Service {
       await this.subject.repository.removeRecordPermissions(paths);
   }
 
+  async revokeHistory(actorId: string, chatId: string, membershipId: string) {
+    return this.subject.repository.withChatSettingsLock(chatId, async () => {
+      await this.subject.chatOwnership.assertOwner(actorId, chatId);
+      const membership =
+        await this.subject.modules.social.profilesToChats.findById({
+          id: membershipId,
+        });
+      if (
+        !membership ||
+        membership.chatId !== chatId ||
+        membership.variant !== INVITED_CHAT_MEMBER_VARIANT
+      ) {
+        throw new Error("Not found error. Chat invitation is unavailable");
+      }
+      const grants = new Grants(this.subject);
+      const recipients = await grants.subjectsForProfile(membership.profileId);
+      if (recipients.length !== 1) {
+        throw new Error(
+          "Conflict error. Chat history needs a single profile owner",
+        );
+      }
+      const [subjectId] = recipients;
+      const role =
+        await this.subject.protectedContent.existingPersonalRoleId(subjectId);
+      await this.subject.protectedContent.setRole(
+        `${route}/${membership.id}`,
+        ["GET"],
+        role,
+        false,
+      );
+      const history = await this.subject.repository.chatHistory({
+        subjectId,
+        chatId,
+      });
+      if (history?.after) {
+        await grants.revokeHistory(chatId, subjectId, history.after, role);
+      }
+    });
+  }
+
   async remove(subjectId: string, chatId: string, profileId: string) {
     return this.subject.repository.withChatSettingsLock(chatId, async () => {
       await this.subject.chatOwnership.assertOwner(subjectId, chatId);
@@ -238,9 +277,41 @@ export class Service {
         );
       }
       await this.removeHistoryGrants(leaving);
+      const grants = new Grants(this.subject);
+      const recipients = await grants.subjectsForProfile(profileId);
+      const remaining = rows.filter(
+        (row) => row.profileId !== profileId && row.variant !== "hidden",
+      );
+      const remainingRecipients = new Set(
+        (
+          await Promise.all(
+            remaining.map(({ profileId: id }) => grants.subjectsForProfile(id)),
+          )
+        ).flat(),
+      );
+      for (const recipient of recipients) {
+        if (!remainingRecipients.has(recipient)) {
+          await grants.remove(chatId, recipient);
+        }
+      }
       const removed: Membership[] = [];
       for (const membership of leaving) {
         removed.push(await members.delete({ id: membership.id }));
+      }
+      for (const recipient of recipients) {
+        if (remainingRecipients.has(recipient)) {
+          const history = await this.subject.repository.chatHistory({
+            subjectId: recipient,
+            chatId,
+          });
+          if (history?.after) {
+            const role =
+              await this.subject.protectedContent.existingPersonalRoleId(
+                recipient,
+              );
+            await grants.revokeHistory(chatId, recipient, history.after, role);
+          }
+        }
       }
       return removed;
     });

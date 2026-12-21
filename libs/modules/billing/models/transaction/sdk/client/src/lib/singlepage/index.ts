@@ -2,9 +2,9 @@
 
 import { factory, queryClient } from "@sps/shared-frontend-client-api";
 import {
-  adminRecordsRoute,
-  type ITransactionDetails,
   type IModel,
+  type ITransactionDetails,
+  receiptRoute,
   route,
   clientHost,
   query,
@@ -16,12 +16,6 @@ export type IProps = {};
 
 export type IResult = {};
 
-export const { find: useAdminRecords } = factory<ITransactionDetails>({
-  host: clientHost,
-  route: adminRecordsRoute,
-  queryClient,
-});
-
 export const api = {
   ...factory<IModel>({
     queryClient,
@@ -30,5 +24,9 @@ export const api = {
     params: query,
     options,
   }),
-  findAdminRecords: useAdminRecords,
+  findReceipt: factory<ITransactionDetails>({
+    host: clientHost,
+    route: receiptRoute,
+    queryClient,
+  }).findById,
 };

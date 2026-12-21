@@ -7,7 +7,7 @@ jest.mock("@sps/shared-backend-database-config", () => ({
   getDrizzle: jest.fn(() => ({})),
 }));
 
-it("mounts the inherited Startup controller with only the task history administrator read", async () => {
+it("mounts the inherited Startup controller with standard administrative CRUD and preserves workflow immutability", async () => {
   const assembly = createAppAssembly();
   const service = createService(assembly);
   const events = {
@@ -23,21 +23,35 @@ it("mounts the inherited Startup controller with only the task history administr
   expect(app.controller).toBeInstanceOf(Controller);
   expect(app.controller.service).toBe(service);
 
-  const read = await app.hono.request("/admin-records");
+  const read = await app.hono.request("/");
   expect(read.status).toBe(200);
   expect(await read.json()).toEqual({ data: [] });
   expect(events.find).toHaveBeenCalledTimes(1);
 
   const id = "00000000-0000-4000-8000-000000000001";
-  for (const [path, method] of [
-    ["/", "GET"],
-    [`/${id}`, "GET"],
-    ["/", "POST"],
-    [`/${id}`, "PATCH"],
-    [`/${id}`, "DELETE"],
-  ]) {
-    expect((await app.hono.request(path, { method })).status).toBe(404);
-  }
+  const routes = app.controller.httpRoutes.map(
+    ({ method, path, administratorOnly }) => ({
+      method,
+      path,
+      administratorOnly,
+    }),
+  );
+  expect(routes).toEqual(
+    expect.arrayContaining([
+      { method: "GET", path: "/", administratorOnly: true },
+      { method: "GET", path: "/:uuid", administratorOnly: true },
+      { method: "POST", path: "/", administratorOnly: true },
+      { method: "PATCH", path: "/:uuid", administratorOnly: true },
+      { method: "DELETE", path: "/:uuid", administratorOnly: true },
+    ]),
+  );
+  expect(routes.some(({ path }) => path === "/admin-records")).toBe(false);
+  expect((await app.hono.request(`/${id}`)).status).toBe(404);
+  await expect(service.create()).rejects.toThrow(
+    "Task history is written by task commands",
+  );
+  await expect(service.update()).rejects.toThrow("Task history is immutable");
+  await expect(service.delete()).rejects.toThrow("Task history is immutable");
   expect(events.find).toHaveBeenCalledTimes(1);
   expect(events.append).not.toHaveBeenCalled();
 });

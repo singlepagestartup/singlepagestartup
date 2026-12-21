@@ -150,6 +150,7 @@ import type {
 } from "./telegram/sync-membership";
 import { Service as ChatSettings } from "../startup/social-module/chat/settings";
 import { Service as ChatOwnership } from "../startup/social-module/chat/ownership";
+import { Service as ChatGrants } from "../startup/social-module/chat/grants";
 import { Service as ChatLifecycleService } from "../startup/social-module/chat/lifecycle";
 import { Service as ProfileMcpCatalogService } from "../startup/social-module/profile/mcp/catalog";
 import type {
@@ -1056,6 +1057,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.getChatLifecycleService().ensureDefaultThreadForChat(props);
   }
 
+  async socialModuleChatNormalizeMessageThreadPlacement(props: {
+    chatId: string;
+    threadId: string;
+    messageId: string;
+  }) {
+    return new ChatGrants(this).normalizeMessageThread(
+      props.chatId,
+      props.threadId,
+      props.messageId,
+    );
+  }
+
   async ecommerceOrderProceed(props: IEcommerceOrderProceedProps) {
     return this.ecommerceOrderProceedService.execute(props);
   }
@@ -1078,11 +1091,16 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   private telegramBootstrapService() {
+    const grants = new ChatGrants(this);
     return new TelegramBootstrap({
       createOwnedChat: (subjectId, data) =>
         this.chatOwnership.create(subjectId, data),
       withThreadPlacementLock: (chatId, operation) =>
         this.repository.withChatSettingsLock(chatId, operation),
+      grantMember: (chatId, subjectId, membershipId) =>
+        grants.telegramMember(chatId, subjectId, membershipId),
+      grantThread: (chatId, threadId, placementId) =>
+        grants.newThread(chatId, threadId, placementId),
       findById: ({ id }) => this.findById({ id }),
       identity: this.module.identity,
       social: this.modules.social,
@@ -1100,6 +1118,30 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     props: ITelegramPersonalAiAgentExecuteProps,
   ): Promise<ITelegramPersonalAiAgentResult> {
     return new TelegramPersonalAiAgent({
+      connectProfile: ({ subjectId, profileId, chatId, variant }) =>
+        this.repository.withChatSettingsLock(chatId, async () => {
+          const relation = this.modules.social.profilesToChats;
+          const existing = await relation.find({
+            params: {
+              filters: {
+                and: [
+                  { column: "chatId", method: "eq", value: chatId },
+                  { column: "profileId", method: "eq", value: profileId },
+                ],
+              },
+            },
+          });
+          if (!existing.length) {
+            const membership = await relation.create({
+              data: { chatId, profileId, variant },
+            });
+            await new ChatGrants(this).telegramMember(
+              chatId,
+              subjectId,
+              membership.id,
+            );
+          }
+        }),
       findSubjects: (findProps) => this.find(findProps),
       social: this.modules.social,
       subjectsToSocialModuleProfiles:

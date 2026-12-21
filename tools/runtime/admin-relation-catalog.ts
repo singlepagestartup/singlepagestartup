@@ -39,12 +39,10 @@ interface ISdkModel {
   selectSchema?: { shape: Record<string, unknown> };
   externalModules?: readonly string[];
   route?: string;
-  adminRecordsRoute?: string;
 }
 
 interface ISdkClient {
   Provider?: unknown;
-  useAdminRecords?: unknown;
   api?: {
     find?: unknown;
     create?: unknown;
@@ -420,13 +418,8 @@ async function buildCatalog(
       throw new Error(`Missing association endpoints for ${id}`);
     }
 
-    const { selectSchema, route, adminRecordsRoute } =
-      await readSdkModel(source);
-    if (
-      route !== source.route ||
-      (adminRecordsRoute &&
-        adminRecordsRoute !== `${source.route}/admin-records`)
-    ) {
+    const { selectSchema, route } = await readSdkModel(source);
+    if (route !== source.route) {
       throw new Error(`SDK list route does not match the API mount for ${id}`);
     }
     const schemaColumns = getTableColumns(source.table);
@@ -515,12 +508,10 @@ async function reader(entity: IEntity) {
     throw new Error(`Missing client SDK for ${key(entity)}`);
   }
   const sdk: ISdkClient = await import(entry);
-  const member =
-    typeof sdk.useAdminRecords === "function" ? "useAdminRecords" : "api.find";
-  if (member === "api.find" && typeof sdk.api?.find !== "function") {
+  if (typeof sdk.api?.find !== "function") {
     throw new Error(`Missing client list reader for ${key(entity)}`);
   }
-  return { sdkPath, member, provider: typeof sdk.Provider === "function" };
+  return { sdkPath, provider: typeof sdk.Provider === "function" };
 }
 
 function inlineProperties(record: Record<string, string | boolean>) {
@@ -758,17 +749,15 @@ async function renderBindings(
     }
 
     helpers.add("readOnlyRelationTable");
-    const { sdkPath, member, provider } = await reader(entity);
-    const sdkMember = member === "api.find" ? "api" : member;
-    const sdkBinding =
-      member === "api.find" ? `${component}Api` : `use${component}Records`;
+    const { sdkPath, provider } = await reader(entity);
+    const sdkBinding = `${component.charAt(0).toLowerCase()}${component.slice(1)}Api`;
     const providerBinding = provider
       ? `, Provider as ${component}Provider`
       : "";
     imports.add(
-      `import { ${sdkMember} as ${sdkBinding}${providerBinding} } from "@sps/${sdkPath}";`,
+      `import { api as ${sdkBinding}${providerBinding} } from "@sps/${sdkPath}";`,
     );
-    const hook = member === "api.find" ? `${sdkBinding}.find` : sdkBinding;
+    const hook = `${sdkBinding}.find`;
     const options = provider
       ? `, ${tableOptions}, ${component}Provider`
       : tableOptions === "undefined"

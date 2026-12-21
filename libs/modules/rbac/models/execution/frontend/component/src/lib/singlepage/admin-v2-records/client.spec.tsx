@@ -2,15 +2,12 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Component as Execution } from "@sps/rbac/models/execution/frontend/component";
-import {
-  api,
-  useAdminRecords as useExecutions,
-} from "@sps/rbac/models/execution/sdk/client";
+import { api } from "@sps/rbac/models/execution/sdk/client";
 import type { IModel } from "@sps/rbac/models/execution/sdk/model";
 import { SubjectExecutions } from "@sps/rbac/relations/subjects-to-executions/frontend/component";
-import { useAdminRecords as useSubjects } from "@sps/rbac/relations/subjects-to-executions/sdk/client";
-import { useAdminRecords as useCrmTaskStages } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/client";
-import { useAdminRecords as useTransactions } from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/client";
+import { api as subjectsToExecutionsApi } from "@sps/rbac/relations/subjects-to-executions/sdk/client";
+import { api as executionsToCrmModuleTasksToStagesApi } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/client";
+import { api as executionsToBillingModuleTransactionsApi } from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/client";
 
 const mockReplace = jest.fn();
 const mockDelete = jest.fn();
@@ -23,7 +20,6 @@ jest.mock("@sps/rbac/models/execution/sdk/client", () => {
   const actual = jest.requireActual("@sps/rbac/models/execution/sdk/client");
   return {
     ...actual,
-    useAdminRecords: jest.fn(),
     useUpdateAdminRecord: () => ({ mutate: mockUpdate, status: "idle" }),
     useDeleteAdminRecord: () => ({ mutateAsync: mockDelete }),
     api: {
@@ -38,7 +34,7 @@ jest.mock("@sps/rbac/relations/subjects-to-executions/sdk/client", () => ({
   ...jest.requireActual(
     "@sps/rbac/relations/subjects-to-executions/sdk/client",
   ),
-  useAdminRecords: jest.fn(),
+  api: { find: jest.fn() },
 }));
 jest.mock(
   "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/client",
@@ -46,7 +42,7 @@ jest.mock(
     ...jest.requireActual(
       "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/client",
     ),
-    useAdminRecords: jest.fn(),
+    api: { find: jest.fn() },
   }),
 );
 jest.mock(
@@ -55,7 +51,7 @@ jest.mock(
     ...jest.requireActual(
       "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/client",
     ),
-    useAdminRecords: jest.fn(),
+    api: { find: jest.fn() },
   }),
 );
 
@@ -157,15 +153,15 @@ it("opens executions from a paginated administrative list", async () => {
 
 it("opens each relationship tab with records scoped to the execution", async () => {
   const user = userEvent.setup();
-  jest.mocked(useExecutions).mockReturnValue({
+  jest.mocked(api.find).mockReturnValue({
     status: "success",
     data: [execution],
-  } as ReturnType<typeof useExecutions>);
-  jest.mocked(useSubjects).mockReturnValue({
+  } as ReturnType<typeof api.find>);
+  jest.mocked(subjectsToExecutionsApi.find).mockReturnValue({
     status: "success",
     data: [{ id: "participant", subjectId: "buyer", variant: "requester" }],
-  } as ReturnType<typeof useSubjects>);
-  jest.mocked(useCrmTaskStages).mockReturnValue({
+  } as ReturnType<typeof subjectsToExecutionsApi.find>);
+  jest.mocked(executionsToCrmModuleTasksToStagesApi.find).mockReturnValue({
     status: "success",
     data: [
       {
@@ -179,8 +175,8 @@ it("opens each relationship tab with records scoped to the execution", async () 
         variant: "event",
       },
     ],
-  } as ReturnType<typeof useCrmTaskStages>);
-  jest.mocked(useTransactions).mockReturnValue({
+  } as ReturnType<typeof executionsToCrmModuleTasksToStagesApi.find>);
+  jest.mocked(executionsToBillingModuleTransactionsApi.find).mockReturnValue({
     status: "success",
     data: [
       {
@@ -189,7 +185,7 @@ it("opens each relationship tab with records scoped to the execution", async () 
         variant: "payout",
       },
     ],
-  } as ReturnType<typeof useTransactions>);
+  } as ReturnType<typeof executionsToBillingModuleTransactionsApi.find>);
 
   render(
     <Execution
@@ -202,13 +198,13 @@ it("opens each relationship tab with records scoped to the execution", async () 
     />,
   );
 
-  expect(useExecutions).toHaveBeenCalledWith({
+  expect(api.find).toHaveBeenCalledWith({
     params: {
       filters: { and: [{ column: "id", method: "eq", value: execution.id }] },
       limit: 1,
     },
   });
-  expect(useSubjects).not.toHaveBeenCalled();
+  expect(subjectsToExecutionsApi.find).not.toHaveBeenCalled();
   await user.click(screen.getByRole("tab", { name: /^Relations/ }));
   expect(screen.getByText("requester")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Execution" }));
@@ -218,8 +214,8 @@ it("opens each relationship tab with records scoped to the execution", async () 
   expect(screen.getByText("Participant buyer")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   await user.keyboard("{Escape}");
-  expect(useCrmTaskStages).not.toHaveBeenCalled();
-  expect(useTransactions).not.toHaveBeenCalled();
+  expect(executionsToCrmModuleTasksToStagesApi.find).not.toHaveBeenCalled();
+  expect(executionsToBillingModuleTransactionsApi.find).not.toHaveBeenCalled();
 
   await user.click(screen.getByRole("tab", { name: "Task stages" }));
   expect(screen.getByText("stable-stage")).toBeTruthy();
@@ -230,7 +226,11 @@ it("opens each relationship tab with records scoped to the execution", async () 
     screen.getByRole("link", { name: "payout-id" }).getAttribute("href"),
   ).toBe("/custom/record/payout-id/transaction");
 
-  for (const useRelation of [useSubjects, useCrmTaskStages, useTransactions]) {
+  for (const useRelation of [
+    subjectsToExecutionsApi.find,
+    executionsToCrmModuleTasksToStagesApi.find,
+    executionsToBillingModuleTransactionsApi.find,
+  ]) {
     expect(useRelation).toHaveBeenCalledWith(
       expect.objectContaining({
         params: expect.objectContaining({
@@ -244,12 +244,12 @@ it("opens each relationship tab with records scoped to the execution", async () 
 });
 
 it("reads participation from a Subject by that subject ID", () => {
-  jest.mocked(useSubjects).mockReturnValue({
+  jest.mocked(subjectsToExecutionsApi.find).mockReturnValue({
     status: "success",
     data: [
       { id: "participant", executionId: execution.id, variant: "executor" },
     ],
-  } as ReturnType<typeof useSubjects>);
+  } as ReturnType<typeof subjectsToExecutionsApi.find>);
 
   render(
     <SubjectExecutions
@@ -259,7 +259,7 @@ it("reads participation from a Subject by that subject ID", () => {
     />,
   );
 
-  expect(useSubjects).toHaveBeenCalledWith(
+  expect(subjectsToExecutionsApi.find).toHaveBeenCalledWith(
     expect.objectContaining({
       params: expect.objectContaining({
         filters: {
@@ -285,10 +285,10 @@ it("avoids reading an execution or its relationships for a malformed ID", () => 
   );
 
   expect(screen.getByText("Execution not found.")).toBeTruthy();
-  expect(useExecutions).not.toHaveBeenCalled();
-  expect(useSubjects).not.toHaveBeenCalled();
-  expect(useCrmTaskStages).not.toHaveBeenCalled();
-  expect(useTransactions).not.toHaveBeenCalled();
+  expect(api.find).not.toHaveBeenCalled();
+  expect(subjectsToExecutionsApi.find).not.toHaveBeenCalled();
+  expect(executionsToCrmModuleTasksToStagesApi.find).not.toHaveBeenCalled();
+  expect(executionsToBillingModuleTransactionsApi.find).not.toHaveBeenCalled();
   expect(screen.queryByRole("region", { name: "Relations" })).toBeNull();
 });
 
@@ -337,9 +337,9 @@ it("opens a bookmarked execution over its list and closes to the supplied list U
 it("validates the edited decision input and sends only the edited field when saving", async () => {
   const user = userEvent.setup();
   jest
-    .mocked(useExecutions)
+    .mocked(api.find)
     .mockReturnValue({ status: "success", data: [execution] } as ReturnType<
-      typeof useExecutions
+      typeof api.find
     >);
   render(
     <Execution

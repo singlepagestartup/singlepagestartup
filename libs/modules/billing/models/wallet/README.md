@@ -17,7 +17,6 @@ ID. Its detail page shows balances, open holds, available amounts and
 the wallet’s operations. A transfer links to the counterparty wallet when
 Billing has a wallet ID for that party.
 
-The admin view reads `GET /api/billing/wallets/admin-records` and
-`GET /api/billing/wallets/admin-records/{id}`. The detail read returns up to 50
-operations at a time. Supply its `nextCursor` as `before` to read the previous
-operations. Both reads require a role granted access to the route or the operator key.
+The admin view reads `GET /api/billing/wallets` for the list and
+`GET /api/billing/wallets/admin-records/{id}`. Both reads require an exact grant assigned to a role or the operator credential.
+The detail returns up to 50 operations at a time. Supply `nextCursor` as `before` to read the previous operations.

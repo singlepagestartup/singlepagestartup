@@ -28,6 +28,7 @@ import { JwtTokenExpired } from "hono/utils/jwt/types";
 import {
   consistencyContext,
   registerRecordRoute,
+  registerAdministrativeRoute,
   resourceIdentity,
   ParseQueryMiddleware,
   type FindServiceProps,
@@ -925,7 +926,7 @@ const relationAdministrativeControllers = [
 describe.each(relationAdministrativeControllers)(
   "relation list at %s",
   (_collection, Controller, endpointColumns) => {
-    it("registers only the administrative read and forwards endpoint filters and pagination", async () => {
+    it("registers standard CRUD and forwards endpoint filters and pagination", async () => {
       const id = "00000000-0000-4000-8000-000000000448";
       const rows = [{ id }];
       const find = jest.fn().mockResolvedValue(rows);
@@ -933,7 +934,18 @@ describe.each(relationAdministrativeControllers)(
 
       expect(
         controller.httpRoutes.map(({ method, path }) => [method, path]),
-      ).toEqual([["GET", "/admin-records"]]);
+      ).toEqual(
+        expect.arrayContaining([
+          ["GET", "/"],
+          ["GET", "/count"],
+          ["GET", "/:uuid"],
+          ["PATCH", "/:uuid"],
+          ["DELETE", "/:uuid"],
+        ]),
+      );
+      expect(
+        controller.httpRoutes.some(({ path }) => path === "/admin-records"),
+      ).toBe(false);
 
       const app = new Hono();
       app.use(new ParseQueryMiddleware().init());
@@ -950,7 +962,7 @@ describe.each(relationAdministrativeControllers)(
           limit: "10",
           offset: "20",
         });
-        const response = await app.request("/admin-records?" + query);
+        const response = await app.request("/?" + query);
 
         expect(response.status).toBe(200);
         await expect(response.json()).resolves.toEqual({ data: rows });
@@ -987,11 +999,24 @@ const administrativeControllers = [
 describe.each(administrativeControllers)(
   "routes for %s",
   (_collection, Controller) => {
-    it("registers only the read-only admin endpoint", () => {
-      const controller = new Controller({} as never);
+    it("registers ordinary read and write operations", () => {
+      const controller = new Controller({
+        administrativeRecords: () => ({}),
+      } as never);
       expect(
         controller.httpRoutes.map(({ method, path }) => [method, path]),
-      ).toEqual([["GET", "/admin-records"]]);
+      ).toEqual(
+        expect.arrayContaining([
+          ["GET", "/"],
+          ["GET", "/count"],
+          ["GET", "/:uuid"],
+          ["PATCH", "/:uuid"],
+          ["DELETE", "/:uuid"],
+        ]),
+      );
+      expect(
+        controller.httpRoutes.some(({ path }) => path === "/admin-records"),
+      ).toBe(false);
     });
   },
 );
@@ -1014,7 +1039,11 @@ describe.each([
     async (name, actorRole, grantedRole, root, allowed) => {
       const actor = collection + name;
       (verify as jest.Mock).mockResolvedValue({ subject: { id: actor } });
-      const route = collection + "/admin-records";
+      const route =
+        collection === "/api/rbac/subjects-to-identities"
+          ? collection + "/admin-records"
+          : collection;
+      registerAdministrativeRoute(route, "GET");
       const permission = { id: "grant-" + actor, path: root ? "*" : route };
       const service = new Service(
         createSubjectRepository({ tokensValidAfter: null }) as any,

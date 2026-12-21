@@ -2,7 +2,10 @@
 
 import { useCallback, type ComponentProps } from "react";
 import { AdminV2Wallet } from "@sps/billing/models/wallet/frontend/component";
-import { adminRecordsRoute as walletAdminRecordsRoute } from "@sps/billing/models/wallet/sdk/model";
+import {
+  route as walletRoute,
+  adminRecordsRoute as walletAdminRecordsRoute,
+} from "@sps/billing/models/wallet/sdk/model";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import {
   api as subjectApi,
@@ -10,7 +13,7 @@ import {
 } from "@sps/rbac/models/subject/sdk/client";
 import { AccountPolicy } from "@sps/rbac/models/widget/frontend/component/src/lib/singlepage/subject/me/billing-module/wallet/accounts/AccountPolicy";
 import { SubjectWallets } from "@sps/rbac/relations/subjects-to-billing-module-wallets/frontend/component";
-import { adminRecordsRoute as ownershipAdminRecordsRoute } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/model";
+import { route as ownershipRoute } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/model";
 import { invalidateRouteQueries } from "@sps/shared-frontend-client-api";
 
 interface IWalletAccountFormProps {
@@ -26,8 +29,9 @@ function WalletAccountForm({
 }: IWalletAccountFormProps) {
   const accounts = subjectApi.walletAccounts({ id: subjectId });
   const refresh = useCallback(() => {
-    void invalidateRouteQueries(queryClient, ownershipAdminRecordsRoute);
+    void invalidateRouteQueries(queryClient, ownershipRoute);
     void invalidateRouteQueries(queryClient, walletAdminRecordsRoute);
+    void invalidateRouteQueries(queryClient, walletRoute);
   }, []);
 
   if (accounts.isError) {

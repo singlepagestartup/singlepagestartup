@@ -47,6 +47,7 @@ import { Service as SocialParticipants } from "../../../startup/social-module/ch
 import { Service as OrderContents } from "../../../startup/crm/workspace/order-contents";
 import { Service as Employees } from "../../../startup/crm/workspace/employees";
 import { Service as AssignmentCandidates } from "../../../startup/crm/workspace/assignment-candidates";
+import { Service as ChatGrants } from "../../../startup/social-module/chat/grants";
 import { Service as ChatSettings } from "../../../startup/crm/workspace/chat-settings";
 
 const managerRoles = ["crm-manager", "crm-manager-finance"];
@@ -973,6 +974,7 @@ export class Service {
                   : "default",
               },
             });
+            await new ChatGrants(this.subject).grantScoped(id, channel.chatId);
           } else if (
             participantIds.includes(id) &&
             member.variant !== "participant"
@@ -981,6 +983,7 @@ export class Service {
               id: member.id,
               data: { variant: "participant" },
             });
+            await new ChatGrants(this.subject).grantScoped(id, channel.chatId);
           }
         }
         return {
@@ -1302,6 +1305,11 @@ export class Service {
     const task = await this.subject.modules.crm.task.get(scope);
     await this.assertTaskAccess(task, actorId, canManageTasks);
     const channel = await this.assertThread(task, scope);
+    if (
+      !(await new ChatGrants(this.subject).canReadScoped(actorId, scope.chatId))
+    ) {
+      throw new Error("Not Found error. The task conversation is unavailable");
+    }
     return { task, channel };
   }
 
@@ -2019,6 +2027,7 @@ export class Service {
               await new AssignmentCandidates(this.subject).attach(
                 channel.chatId,
                 profileId,
+                participant.id,
               );
             }
             await work.ensureAssignedAgentInThread(assigned);

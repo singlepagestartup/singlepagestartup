@@ -19,6 +19,7 @@ import { Table as Permission } from "@sps/rbac/models/permission/backend/reposit
 import { Table as RoleGrant } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
 import type { Service as PermissionService } from "@sps/rbac/models/permission/backend/app/api/src/lib/service";
 import type { Service as RolesToPermissionsService } from "@sps/rbac/relations/roles-to-permissions/backend/app/api/src/lib/service";
+import type { Repository as SubjectRepository } from "../../repository";
 import { verifyJwt } from "@sps/backend-utils";
 import type { Service as SubjectsToRolesService } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/service";
 import {
@@ -59,7 +60,8 @@ export class Service {
   });
 
   constructor(
-    readonly repository: IRepository,
+    readonly repository: IRepository &
+      Pick<SubjectRepository, "readableRecordPaths">,
     private readonly services: IAuthorizationServices,
   ) {}
 
@@ -367,6 +369,31 @@ export class Service {
       { fresh: true, requireRole: true },
     );
     return Boolean(decision);
+  }
+
+  /** Resolve the concrete record for a caller already identified by a Subject operation. */
+  async canReadRecord(subjectId: string | undefined, route: string) {
+    return (await this.canReadRecords(subjectId, [route])).has(
+      normalizeRoutePath(route).replace(/\/$/, ""),
+    );
+  }
+
+  /** Batch exact GET authorization. No path masks or stale role assignments. */
+  async canReadRecords(
+    subjectId: string | undefined,
+    routes: readonly string[],
+  ) {
+    const paths = [
+      ...new Set(
+        routes
+          .map((route) => normalizeRoutePath(route).replace(/\/$/, ""))
+          .filter(isRecordRoute),
+      ),
+    ];
+    if (!paths.length) {
+      return new Set<string>();
+    }
+    return this.repository.readableRecordPaths(subjectId, paths);
   }
 
   protected async decide(

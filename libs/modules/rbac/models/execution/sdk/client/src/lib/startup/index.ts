@@ -15,6 +15,5 @@ export const api = {
   ...parentApi,
 };
 
-export const useAdminRecords = api.findAdminRecords;
 export const useUpdateAdminRecord = api.updateAdminRecord;
 export const useDeleteAdminRecord = api.deleteAdminRecord;

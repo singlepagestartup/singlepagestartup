@@ -40,7 +40,7 @@ it("corrects a detached transaction even when the receipt projection is unavaila
     .spyOn(globalThis, "fetch")
     .mockImplementation(async (request, options) => {
       const path = new URL(String(request)).pathname;
-      if (path.startsWith(`${route}/admin-records`))
+      if (path.startsWith(`${route}/receipts`))
         return new Response(JSON.stringify({ error: "Incomplete receipt" }), {
           status: 422,
           headers: { "Content-Type": "application/json" },
@@ -84,7 +84,7 @@ it("corrects a detached transaction even when the receipt projection is unavaila
   );
   expect(
     fetch.mock.calls.some(([request]) =>
-      new URL(String(request)).pathname.startsWith(`${route}/admin-records`),
+      new URL(String(request)).pathname.startsWith(`${route}/receipts`),
     ),
   ).toBe(false);
 });

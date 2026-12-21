@@ -1,3 +1,4 @@
+import { Service as ProductAccess } from "../../../startup/ecommerce/product/access";
 import { DepositWallets } from "../../../startup/billing/accounts/deposits";
 import type { SubjectServiceDependencies } from "../../index";
 import type { IEcommerceProductCheckoutInput } from "@sps/rbac/models/subject/sdk/model";
@@ -25,6 +26,7 @@ export interface IConstructorProps {
     | "ecommerceModuleOrderCreate"
     | "ecommerceOrderCheckout"
     | "repository"
+    | "isAuthorizedService"
   >;
 }
 
@@ -110,20 +112,16 @@ export class Service {
         "Validation error. Selected payment provider is unavailable",
       );
     }
-    const product = await this.service.modules.ecommerce.product.findById({
-      id: productId,
-    });
-    if (!product) {
-      throw new Error("Not Found error. Product not found");
-    }
-    assertSingleUnitPerOrder(product, quantity);
     const listedOffers =
       await this.service.modules.ecommerce.storesToProducts.offersForProduct({
         productId,
         ...(data.storeId ? { storeId: data.storeId } : {}),
       });
-    const offers = listedOffers.filter(
-      ({ settings }) => !settings?.closedForNewOrders,
+    const access = new ProductAccess(this.service);
+    const offers = await access.chooseOffers(
+      id,
+      listedOffers.filter(({ settings }) => !settings?.closedForNewOrders),
+      (data.services ?? []).map((item) => item.offerId),
     );
     let offer;
     if (data.offerId) {
@@ -136,6 +134,13 @@ export class Service {
         "Validation error. Choose one available store offer before checkout",
       );
     }
+    const product = await this.service.modules.ecommerce.product.findById({
+      id: productId,
+    });
+    if (!product) {
+      throw new Error("Not Found error. Product not found");
+    }
+    assertSingleUnitPerOrder(product, quantity);
     let currencyId =
       data.billingModule?.currency?.id ?? data.billingModuleCurrencyId ?? "";
     let quote = await this.service.modules.ecommerce.storesToProducts.quote({
@@ -169,6 +174,7 @@ export class Service {
         });
       }
     }
+    [quote] = await access.quoteProjection(id, [quote]);
     if (
       data.expectedQuoteVersion &&
       data.expectedQuoteVersion !== quote.version

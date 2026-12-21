@@ -18,7 +18,6 @@ export type IResult = {};
 
 const config = { host: clientHost, route: adminRecordsRoute, queryClient };
 
-export const { find: useAdminRecords } = factory<IModel>(config);
 export const { findById: useAdminRecord } = factory<IWalletAdminRecord>(config);
 
 export const api = {
@@ -29,6 +28,5 @@ export const api = {
     params: query,
     options,
   }),
-  findAdminRecords: useAdminRecords,
   findAdminRecord: useAdminRecord,
 };

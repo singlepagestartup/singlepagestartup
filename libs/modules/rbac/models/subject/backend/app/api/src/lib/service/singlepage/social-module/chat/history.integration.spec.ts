@@ -17,6 +17,7 @@ import {
   resourceIdentity,
   scopeDependencyKey,
   withConsistencyDatabase,
+  registerRecordRoute,
 } from "@sps/shared-backend-api";
 import {
   getDrizzle,
@@ -35,6 +36,9 @@ import { Service as Activity } from "../../../startup/social-module/chat/activit
 import { Service as Attachments } from "../../../startup/social-module/chat/attachments";
 import { Service as History } from "../../../startup/social-module/chat/history";
 import { Service as Membership } from "../../../startup/social-module/chat/membership";
+import { Service as Grants } from "../../../startup/social-module/chat/grants";
+import { route as chatRoute } from "@sps/social/models/chat/sdk/model";
+import { route as messageRoute } from "@sps/social/models/message/sdk/model";
 
 afterAll(async () => {
   await getPostgresClient().end();
@@ -46,6 +50,8 @@ afterAll(async () => {
 it("isolates old messages, attachment metadata and bytes, previews and receipts across invitations", async () => {
   expect(["localhost", "127.0.0.1", "::1"]).toContain(DATABASE_OPTIONS.host);
   const subject = createService(createAppAssembly());
+  registerRecordRoute(chatRoute);
+  registerRecordRoute(messageRoute);
   const { social } = subject.modules;
   const membership = new Membership(subject);
   const files = new Attachments(subject);
@@ -82,9 +88,10 @@ it("isolates old messages, attachment metadata and bytes, previews and receipts 
         const thread = await social.thread.create({
           data: { slug: randomUUID() },
         });
-        await social.chatsToThreads.create({
+        const placement = await social.chatsToThreads.create({
           data: { chatId: chat.id, threadId: thread.id },
         });
+        await new Grants(subject).newThread(chat.id, thread.id, placement.id);
         await social.profilesToChats.create({
           data: { chatId: chat.id, profileId: author.id },
         });
@@ -120,6 +127,24 @@ it("isolates old messages, attachment metadata and bytes, previews and receipts 
         const old = { ...scope, messageId: earlier.id };
         const first = await invite("future");
         expect(first.variant).toBe("invited");
+        await expect(
+          subject.isAuthorizedService.canReadRecord(
+            reader.id,
+            `${chatRoute}/${chat.id}`,
+          ),
+        ).resolves.toBe(true);
+        await expect(
+          subject.isAuthorizedService.canReadRecord(
+            undefined,
+            `${chatRoute}/${chat.id}`,
+          ),
+        ).resolves.toBe(false);
+        await expect(
+          subject.isAuthorizedService.canReadRecord(
+            reader.id,
+            `${messageRoute}/${earlier.id}`,
+          ),
+        ).resolves.toBe(false);
         const [file] = await tx
           .insert(File)
           .values({
@@ -233,6 +258,12 @@ it("isolates old messages, attachment metadata and bytes, previews and receipts 
           }),
         ).resolves.toBe(false);
         const next = await send("New message", new Date("2025-01-01"));
+        await expect(
+          subject.isAuthorizedService.canReadRecord(
+            reader.id,
+            `${messageRoute}/${next.id}`,
+          ),
+        ).resolves.toBe(true);
         await expect(preview()).resolves.toMatchObject([
           { lastMessagePreview: "New message", unreadCount: 1 },
         ]);
@@ -253,6 +284,18 @@ it("isolates old messages, attachment metadata and bytes, previews and receipts 
         expect((await invite("all")).id).toBe(first.id);
         await expect(files.canRead(reader.id, file.id)).resolves.toBe(false);
         await remove();
+        await expect(
+          subject.isAuthorizedService.canReadRecord(
+            reader.id,
+            `${chatRoute}/${chat.id}`,
+          ),
+        ).resolves.toBe(false);
+        await expect(
+          subject.isAuthorizedService.canReadRecord(
+            reader.id,
+            `${messageRoute}/${next.id}`,
+          ),
+        ).resolves.toBe(false);
         const removed = await historyKeys(scope);
         expect(removed).toContain(
           scopeDependencyKey(
@@ -273,14 +316,18 @@ it("isolates old messages, attachment metadata and bytes, previews and receipts 
           { id: earlier.id, privateAttachments: [{ id: file.id }] },
         ]);
         await expect(files.canRead(reader.id, file.id)).resolves.toBe(true);
-        const roleId = await subject.protectedContent.personalRoleId(reader.id);
         const path = membershipRoute + "/" + second.id;
-        await subject.protectedContent.setRole(path, ["GET"], roleId, false);
+        await membership.revokeHistory(owner.id, chat.id, second.id);
+        await expect(
+          subject.isAuthorizedService.canReadRecord(
+            reader.id,
+            `${messageRoute}/${earlier.id}`,
+          ),
+        ).resolves.toBe(false);
         await expect(files.canRead(reader.id, file.id)).resolves.toBe(false);
         await expect(preview()).resolves.toMatchObject([
           { lastMessagePreview: null },
         ]);
-        await subject.protectedContent.setRole(path, ["GET"], roleId, true);
         await remove();
         await expect(
           subject.protectedContent.hasGrant(reader.id, path, "GET"),

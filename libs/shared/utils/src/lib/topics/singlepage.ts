@@ -14,6 +14,35 @@ import type { ITopicRule } from "./index";
  */
 export const topicRules: ITopicRule[] = [
   {
+    routeTemplate: "/api/billing/wallets/admin-records/[billing.wallets.id]",
+    topics: [
+      "billing.wallets.[billing.wallets.id]",
+      "billing.wallets-to-currencies",
+      "billing.transactions",
+      "billing.transactions-to-wallets",
+      "billing.transactions-to-currencies",
+      "billing.transactions-to-transactions",
+    ],
+    stop: true,
+  },
+  {
+    routeTemplate: "/api/rbac/executions/admin-records/[rbac.executions.id]",
+    topics: ["rbac.executions", "rbac.executions.[rbac.executions.id]"],
+    stop: true,
+  },
+  {
+    routeTemplate:
+      "/api/billing/transactions/receipts/[billing.transactions.id]",
+    topics: [
+      "billing.transactions",
+      "billing.transactions.[billing.transactions.id]",
+      "billing.transactions-to-wallets",
+      "billing.transactions-to-currencies",
+      "billing.transactions-to-transactions",
+    ],
+    stop: true,
+  },
+  {
     routeTemplate:
       "/api/rbac/subjects-to-identities/admin-records/[rbac.subjects-to-identities.id]",
     topics: [

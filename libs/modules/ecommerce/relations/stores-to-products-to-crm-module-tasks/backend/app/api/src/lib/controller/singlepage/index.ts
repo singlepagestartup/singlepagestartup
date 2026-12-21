@@ -6,11 +6,5 @@ import { Table } from "@sps/ecommerce/relations/stores-to-products-to-crm-module
 @injectable()
 @injectFromBase()
 export class Controller extends RESTController<typeof Table.$inferSelect> {
-  override httpRoutes = this.administrativeHttpRoutes([
-    {
-      method: "GET" as const,
-      path: "/admin-records",
-      handler: this.find.bind(this),
-    },
-  ]);
+  override httpRoutes = this.administrativeHttpRoutes([]);
 }

@@ -244,6 +244,10 @@ async function fixture() {
     ordersToProducts: services.line,
   });
   const subjectService: any = {
+    isAuthorizedService: {
+      canReadRecords: async (_subjectId: string, paths: string[]) =>
+        new Set(paths),
+    },
     repository: subjects,
     module: {
       action: createActions(appAssembly),

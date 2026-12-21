@@ -3,7 +3,6 @@
 import {
   IModel,
   route,
-  adminRecordsRoute,
   clientHost,
   options,
 } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/model";
@@ -21,13 +20,6 @@ const crudApi = factory<IModel>({
   options,
 });
 
-export const { find: useAdminRecords } = factory<IModel>({
-  queryClient,
-  host: clientHost,
-  route: adminRecordsRoute,
-});
-
 export const api = {
   ...crudApi,
-  findAdminRecords: useAdminRecords,
 };

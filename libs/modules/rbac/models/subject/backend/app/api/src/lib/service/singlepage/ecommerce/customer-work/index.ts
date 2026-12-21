@@ -138,6 +138,7 @@ import { OrderChatCheckout } from "../../../startup/ecommerce/customer-work/chec
 import { readOrderPdfText } from "../order/work/utils";
 import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
 import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
+import { Service as ChatGrants } from "../../../startup/social-module/chat/grants";
 import {
   Service as CustomerDelivery,
   telegramCustomerWorkDestination,
@@ -719,11 +720,14 @@ export class Service {
         if (
           productId &&
           offerId &&
-          !(await this.subject.storefront.retailSelection({
-            storeId,
-            productId,
-            offerId,
-          }))
+          !(await this.subject.storefront.retailSelection(
+            {
+              storeId,
+              productId,
+              offerId,
+            },
+            customerId,
+          ))
         ) {
           throw new Error(
             "Not Found error. The selected product is unavailable",
@@ -1167,6 +1171,10 @@ export class Service {
       await this.social.profilesToChats.create({
         data: { chatId: channel.chatId, profileId },
       });
+      await new ChatGrants(this.subject).grantScoped(
+        input.customerId,
+        channel.chatId,
+      );
       const transferred = await this.crm.task.transferCustomer({
         storeId: task.storeId,
         taskId: task.id,
@@ -1234,16 +1242,20 @@ export class Service {
   async taskForThread(customerId: string, threadId: string) {
     const link = await this.social.chatsToCrmModuleTasks.forThread(threadId);
     let task;
+    let chatId: string | undefined = link?.chatId;
     if (link) {
       task = await this.crm.task.findById({ id: link.crmModuleTaskId });
     } else {
       const support = await this.orderSupport.taskForThread(threadId);
       task = support?.task;
+      chatId = support?.chatId;
     }
     if (
       !task ||
+      !chatId ||
       task.customerId !== customerId ||
-      isStoreEmployeeTraining(task.openingKey)
+      isStoreEmployeeTraining(task.openingKey) ||
+      !(await new ChatGrants(this.subject).canReadScoped(customerId, chatId))
     ) {
       throw new Error(
         "Not Found error. The customer conversation could not be found",
@@ -1291,7 +1303,13 @@ export class Service {
   }) {
     const support = await this.orderSupport.taskForThread(input.threadId);
     if (support) {
-      if (!(await this.orderSupport.canRead(input.customerId, support.task))) {
+      if (
+        !(await this.orderSupport.canRead(input.customerId, support.task)) ||
+        !(await new ChatGrants(this.subject).canReadScoped(
+          input.customerId,
+          support.chatId,
+        ))
+      ) {
         throw new Error(
           "Not Found error. The message attachment is unavailable",
         );
@@ -1350,6 +1368,10 @@ export class Service {
       if (
         !task ||
         isStoreEmployeeTraining(task.openingKey) ||
+        !(await new ChatGrants(this.subject).canReadScoped(
+          input.customerId,
+          link.chatId,
+        )) ||
         (task.customerId !== input.customerId &&
           !(await this.subject.crmWorkspace.canParticipateInChat(
             input.customerId,
@@ -1394,6 +1416,70 @@ export class Service {
   }
 
   /** Classify private conversations before returning any chat or participant data. */
+  async scopeRecipients(chatId: string) {
+    const links = await this.social.chatsToCrmModuleTasks.find(
+      criteria({ chatId }),
+    );
+    if (!links.length) {
+      return [];
+    }
+    const tasks = await this.crm.task.find(
+      inIds(
+        "id",
+        links.map(({ crmModuleTaskId }) => crmModuleTaskId),
+      ),
+    );
+    if (
+      !tasks.length ||
+      tasks.length !==
+        new Set(links.map(({ crmModuleTaskId }) => crmModuleTaskId)).size ||
+      new Set(tasks.map(({ customerId }) => customerId)).size !== 1 ||
+      new Set(tasks.map(({ storeId }) => storeId)).size !== 1
+    ) {
+      return [];
+    }
+    const members = await this.social.profilesToChats.find(
+      criteria({ chatId }),
+    );
+    const profileIds = members
+      .filter(({ variant }) => variant !== "hidden")
+      .map(({ profileId }) => profileId);
+    if (!profileIds.length) {
+      return [];
+    }
+    const owners =
+      await this.subject.module.subjectsToSocialModuleProfiles.find(
+        inIds("socialModuleProfileId", profileIds),
+      );
+    const active = new Set(
+      owners
+        .filter(({ variant }) => ["default", "telegram"].includes(variant))
+        .map(({ subjectId }) => subjectId),
+    );
+    const customer = tasks[0].customerId;
+    if (!active.has(customer)) {
+      return [];
+    }
+    const participants = [customer];
+    if (tasks.length === 1) {
+      const task = tasks[0];
+      for (const actorId of active) {
+        if (
+          actorId !== customer &&
+          ((await this.subject.crmWorkspace.canParticipateInChat(
+            actorId,
+            task,
+            chatId,
+          )) ||
+            (await this.subject.chatOwnership.isOwner(actorId, chatId)))
+        ) {
+          participants.push(actorId);
+        }
+      }
+    }
+    return participants;
+  }
+
   async chatAccess(
     subjectId: string,
     chats: {
@@ -1403,6 +1489,7 @@ export class Service {
       slug?: string;
     }[],
   ) {
+    const grants = new ChatGrants(this.subject);
     const access = new Map<
       string,
       | "customer"
@@ -1473,19 +1560,33 @@ export class Service {
         .filter((task) => task.customerId === subjectId)
         .map((task) => task.id),
     );
+    const readable = await this.subject.repository.readableChatIds(
+      subjectId,
+      chats
+        .filter(
+          (chat) =>
+            chat.variant !== "customer-work" &&
+            !taskIdsByChat.get(chat.id)?.length,
+        )
+        .map(({ id }) => id),
+    );
     for (const chat of chats) {
       const linkedTasks = taskIdsByChat.get(chat.id) ?? [];
       if (chat.variant !== "customer-work" && !linkedTasks.length) {
-        access.set(chat.id, "ordinary");
+        if (readable.has(chat.id)) {
+          access.set(chat.id, "ordinary");
+        }
       } else if (
         linkedTasks.length &&
-        linkedTasks.every((taskId) => owned.has(taskId))
+        linkedTasks.every((taskId) => owned.has(taskId)) &&
+        (await grants.canReadScoped(subjectId, chat.id))
       ) {
         access.set(chat.id, "customer");
       } else if (linkedTasks.length === 1) {
         const task = tasks.find((item) => item.id === linkedTasks[0]);
         if (
           task &&
+          (await grants.canReadScoped(subjectId, chat.id)) &&
           ((await this.subject.crmWorkspace.canParticipateInChat(
             subjectId,
             task,
@@ -1552,7 +1653,10 @@ export class Service {
     if (threadId) {
       const support = await this.orderSupport.taskForThread(threadId, chatId);
       if (support) {
-        if (!(await this.orderSupport.canRead(subjectId, support.task))) {
+        if (
+          !(await this.orderSupport.canRead(subjectId, support.task)) ||
+          !(await new ChatGrants(this.subject).canReadScoped(subjectId, chatId))
+        ) {
           throw new Error("Not Found error. Order support is unavailable");
         }
         if (edit) {
@@ -1684,6 +1788,16 @@ export class Service {
     const meteredOrder = await this.isMeteredOrder(task);
     const customerPays = task.status !== "closed" && meteredOrder;
     const primary = await this.channel(task.id);
+    if (
+      !(await new ChatGrants(this.subject).canReadScoped(
+        customerId,
+        primary.chatId,
+      ))
+    ) {
+      throw new Error(
+        "Not Found error. The customer conversation could not be found",
+      );
+    }
     const channel = {
       ...primary,
       threadId: selectedThreadId ?? primary.threadId,
@@ -2492,6 +2606,10 @@ export class Service {
             data: { chatId: channel.chatId, profileId },
           });
         }
+        await new ChatGrants(this.subject).grantScoped(
+          assigneeId,
+          channel.chatId,
+        );
       }
     } else {
       await this.ensureAssignedAgentInThread(assigned);
@@ -2861,6 +2979,10 @@ export class Service {
     await this.social.profilesToChats.create({
       data: { chatId: channel.chatId, profileId },
     });
+    await new ChatGrants(this.subject).grantScoped(
+      task.assigneeId,
+      channel.chatId,
+    );
     if (isStoreTest(task.openingKey)) {
       const members = await this.social.profilesToChats.find(
         criteria({ chatId: channel.chatId }),
@@ -3295,6 +3417,10 @@ export class Service {
         crmModuleTaskId: task.id,
       },
     });
+    const grants = new ChatGrants(this.subject);
+    await grants.grantScoped(task.customerId, chatId);
+    await grants.grantScoped(actorId, chatId);
+    await grants.markManaged(chatId);
     await new AssignmentCandidates(this.subject).attachStoreOwner(
       task.storeId,
       chatId,
@@ -5263,6 +5389,9 @@ export class Service {
     await this.social.chatsToCrmModuleTasks.create({
       data: { chatId: input.chatId, crmModuleTaskId: task.id },
     });
+    const grants = new ChatGrants(this.subject);
+    await grants.grantScoped(task.customerId, input.chatId);
+    await grants.markManaged(input.chatId);
     await new AssignmentCandidates(this.subject).attachStoreOwner(
       task.storeId,
       input.chatId,
@@ -5542,8 +5671,10 @@ export class Service {
                 "Validation error. The product question belongs to another consultation",
               );
             }
-            const product =
-              await this.subject.storefront.snapshotForAttachment(reference);
+            const product = await this.subject.storefront.snapshotForAttachment(
+              reference,
+              task.customerId,
+            );
             if (!product) {
               throw new Error(
                 "Not Found error. This product is no longer available",
@@ -8015,7 +8146,10 @@ export class Service {
     const snapshot = attached && attachedProductPrompt(attached, question);
     const catalog = attached
       ? undefined
-      : await this.subject.storefront.catalogForStore(task.storeId);
+      : await this.subject.storefront.catalogForStore(
+          task.storeId,
+          task.customerId,
+        );
     const catalogMessages = (catalog?.products ?? []).map(
       ({
         productId,
@@ -9714,6 +9848,7 @@ ${text.slice(0, 16000)}`,
     }
     const { products } = await this.subject.storefront.catalogForStore(
       task.storeId,
+      task.customerId,
     );
     const current = new Map(
       products.map((service) => [service.productId, service]),

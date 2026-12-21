@@ -8,7 +8,7 @@ import {
 import {
   Provider,
   useAdminRecord,
-  useAdminRecords,
+  api,
 } from "@sps/billing/models/wallet/sdk/client";
 import * as startup from "./src/lib/startup";
 
@@ -19,7 +19,7 @@ jest.mock("@sps/shared-utils", () => ({
 }));
 
 const host = "https://public.sps.test";
-const route = "/api/billing/wallets/admin-records";
+const route = "/api/billing/wallets";
 const record = { id: "00000000-0000-4000-8000-000000000001" };
 
 afterEach(() => {
@@ -29,9 +29,9 @@ afterEach(() => {
 });
 
 it("uses the Startup list hook, named detail hook and shared cache through the public Wallet SDK", async () => {
-  const parent = startup.useAdminRecords;
+  const parent = startup.api.find;
   const override = jest
-    .spyOn(startup, "useAdminRecords")
+    .spyOn(startup.api, "find")
     .mockImplementation((props) =>
       parent({ ...props, params: { ...props?.params, limit: 3 } }),
     );
@@ -47,7 +47,7 @@ it("uses the Startup list hook, named detail hook and shared cache through the p
 
   const list = renderHook(
     () => ({
-      records: useAdminRecords({ params: { limit: 1 } }),
+      records: api.find({ params: { limit: 1 } }),
       client: useQueryClient(),
     }),
     { wrapper: Provider },
@@ -73,5 +73,5 @@ it("uses the Startup list hook, named detail hook and shared cache through the p
   const [detailRequest] = fetch.mock.calls.at(-1)!;
   const detailUrl = new URL(String(detailRequest));
   expect(detailUrl.origin).toBe(host);
-  expect(detailUrl.pathname).toBe(`${route}/${record.id}`);
+  expect(detailUrl.pathname).toBe(`${route}/admin-records/${record.id}`);
 });

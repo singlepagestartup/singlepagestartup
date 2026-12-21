@@ -273,7 +273,11 @@ it("uses the same chat roster in detail and assignment and attaches only the sel
       assignment: f.assignment,
     });
     expect(attach).toHaveBeenCalledTimes(1);
-    expect(attach).toHaveBeenCalledWith(channel.chatId, person.profileId);
+    expect(attach).toHaveBeenCalledWith(
+      channel.chatId,
+      person.profileId,
+      person.id,
+    );
     expect(read.mock.calls).toEqual([
       [f.task, channel],
       [f.task, channel],
@@ -1080,8 +1084,10 @@ function conversation(variant: "crm-manager" | "crm-worker" | "owner") {
   };
   const orderWork = { findByOrder: jest.fn() };
   const privateFiles = { findById: jest.fn() };
+  const hasGrant = jest.fn().mockResolvedValue(true);
   const service = new Service({
     repository: { withSubjectLock: jest.fn(async (_, action) => action()) },
+    protectedContent: { hasGrant },
     isAdmin: jest.fn(async () => false),
     module: {
       subjectsToSocialModuleProfiles: {
@@ -1117,8 +1123,16 @@ function conversation(variant: "crm-manager" | "crm-worker" | "owner") {
     customerWork,
     orderWork,
     privateFiles,
+    hasGrant,
   };
 }
+
+it("denies the current manager's conversation after its exact scope is revoked", async () => {
+  const { service, actorId, scope, hasGrant } = conversation("crm-manager");
+  await expect(service.thread(actorId, scope)).resolves.toBeDefined();
+  hasGrant.mockResolvedValue(false);
+  await expect(service.thread(actorId, scope)).rejects.toThrow("unavailable");
+});
 
 it("lets managers read and reply in the task chat while another employee is assigned", async () => {
   const {

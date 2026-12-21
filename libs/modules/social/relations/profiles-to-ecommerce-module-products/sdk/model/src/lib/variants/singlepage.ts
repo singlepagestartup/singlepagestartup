@@ -1,3 +1,4 @@
-export const publicationProductVariant = "publication";
+export const variants = ["default", "hidden", "publication"];
 
-export const variants = ["default", "hidden", publicationProductVariant];
+export const publicationProductVariant =
+  "publication" satisfies (typeof variants)[number];

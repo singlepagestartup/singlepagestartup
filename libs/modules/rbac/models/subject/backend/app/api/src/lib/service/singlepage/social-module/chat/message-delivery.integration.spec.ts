@@ -6,6 +6,7 @@ import { Table as SubjectTask } from "@sps/rbac/relations/subjects-to-crm-module
 import { Table as ProfileChat } from "@sps/social/relations/profiles-to-chats/backend/repository/database";
 import {
   createAppAssembly,
+  registerRecordRoute,
   withConsistencyDatabase,
 } from "@sps/shared-backend-api";
 import {
@@ -25,6 +26,10 @@ import {
   configureSubjectRecordAccess,
 } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { criteria } from "../../ecommerce/customer-work/utils";
+import { route as chatRoute } from "@sps/social/models/chat/sdk/model";
+import { route as messageRoute } from "@sps/social/models/message/sdk/model";
+import { Service as ChatMembership } from "../../../startup/social-module/chat/membership";
+import { Service as ChatGrants } from "../../../startup/social-module/chat/grants";
 import { MessageNotification } from "../../../startup/social-module/chat/message-notification";
 import { TelegramMessageDelivery } from "../../../startup/telegram/message-delivery";
 
@@ -32,8 +37,12 @@ it("stores one private signal with the message and resumes it only after the SDK
   expect(["localhost", "127.0.0.1", "::1"]).toContain(DATABASE_OPTIONS.host);
   const assembly = createAppAssembly();
   configureSubjectRecordAccess(assembly);
+  registerRecordRoute(chatRoute);
+  registerRecordRoute(messageRoute);
   const subject = createService(assembly);
   const social = subject.modules.social;
+  const membership = new ChatMembership(subject);
+  const grants = new ChatGrants(subject);
   const channels = subject.modules.broadcast.channel;
   const human = jest
     .spyOn(MessageNotification.prototype, "deliver")
@@ -64,12 +73,6 @@ it("stores one private signal with the message and resumes it only after the SDK
             social.profile.create({ data: { slug: randomUUID() } }),
             social.profile.create({ data: { slug: randomUUID() } }),
           ]);
-          const chat = await social.chat.create({
-            data: { slug: randomUUID() },
-          });
-          const thread = await social.thread.create({
-            data: { slug: randomUUID() },
-          });
           for (const [member, profile] of [
             [author, a],
             [recipient, b],
@@ -77,12 +80,19 @@ it("stores one private signal with the message and resumes it only after the SDK
             await subject.module.subjectsToSocialModuleProfiles.create({
               data: { subjectId: member.id, socialModuleProfileId: profile.id },
             });
-            await social.profilesToChats.create({
-              data: { chatId: chat.id, profileId: profile.id },
-            });
           }
-          await social.chatsToThreads.create({
-            data: { chatId: chat.id, threadId: thread.id },
+          const { socialModuleChat: chat, socialModuleDefaultThread: thread } =
+            await subject.socialModuleChatLifecycleCreateChatWithDefaultThread({
+              subjectId: author.id,
+              data: { slug: randomUUID(), variant: "default" },
+              requestedSocialModuleProfileId: a.id,
+              autoBootstrapProfile: false,
+            });
+          await membership.invite({
+            subjectId: author.id,
+            chatId: chat.id,
+            profileId: b.id,
+            history: "all",
           });
           const [assignment] = await tx.execute<{ at: string }>(
             sql`select clock_timestamp()::timestamp::text as at`,
@@ -139,6 +149,7 @@ it("stores one private signal with the message and resumes it only after the SDK
           await social.profilesToMessages.create({
             data: { profileId: a.id, messageId: message.id },
           });
+          await grants.newMessage(chat.id, message.id);
           expect((await receipt()).finishedAt).toBeNull();
           await delivery["consume"](message.id);
           expect(human).toHaveBeenCalledTimes(1);
@@ -219,6 +230,12 @@ it("stores one private signal with the message and resumes it only after the SDK
               assignmentRevision: 1,
             },
           };
+          // A task discussion requires its scoped role grant even if the actor
+          // could previously read the ordinary chat records.
+          await expect(
+            subject.repository.canNotifyUnread(address, auth),
+          ).resolves.toBe(false);
+          await grants.grantScoped(recipient.id, chat.id);
           await expect(
             subject.repository.canNotifyUnread(address, auth),
           ).resolves.toBe(true);
@@ -269,22 +286,20 @@ it("stores one private signal with the message and resumes it only after the SDK
           await expect(
             subject.repository.canNotifyUnread(address, buyerAuth),
           ).resolves.toBe(false);
-          const commandChat = await social.chat.create({
-            data: {
-              slug: randomUUID(),
-              variant: "telegram",
-              sourceSystemId: "-1234",
-            },
-          });
-          const commandThread = await social.thread.create({
-            data: { slug: randomUUID() },
-          });
-          await social.chatsToThreads.create({
-            data: { chatId: commandChat.id, threadId: commandThread.id },
-          });
-          await social.profilesToChats.create({
-            data: { chatId: commandChat.id, profileId: a.id },
-          });
+          const {
+            socialModuleChat: commandChat,
+            socialModuleDefaultThread: commandThread,
+          } =
+            await subject.socialModuleChatLifecycleCreateChatWithDefaultThread({
+              subjectId: author.id,
+              data: {
+                slug: randomUUID(),
+                variant: "telegram",
+                sourceSystemId: "-1234",
+              },
+              requestedSocialModuleProfileId: a.id,
+              autoBootstrapProfile: false,
+            });
           const target = await subject.create({ data: { variant: "agent" } });
           const bot = await social.profile.create({
             data: { slug: randomUUID(), variant: "artificial-intelligence" },
@@ -304,6 +319,7 @@ it("stores one private signal with the message and resumes it only after the SDK
               variant: personal,
             },
           });
+          await grants.invite(commandChat.id, target.id, true);
           // Management of this AI profile is not delivery to its human owner.
           await subject.module.subjectsToSocialModuleProfiles.create({
             data: {
@@ -357,6 +373,7 @@ it("stores one private signal with the message and resumes it only after the SDK
           await social.profilesToMessages.create({
             data: { profileId: a.id, messageId: voice.id },
           });
+          await grants.newMessage(commandChat.id, voice.id);
           await delivery["consume"](voice.id);
           expect(adapter).not.toHaveBeenCalled();
           const [parked] = await channels.queue.states(channel.id, [voice.id]);

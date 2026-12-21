@@ -1,3 +1,4 @@
+import { Service as ProductAccess } from "../../../startup/ecommerce/product/access";
 import { orderCheckoutProviders } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { DepositWallets } from "../../../startup/billing/accounts/deposits";
 import { isMeteredPaymentMode } from "@sps/ecommerce/models/order/sdk/model";
@@ -22,6 +23,7 @@ export interface IConstructorProps {
     | "ecommerceModuleOrderAssertAccess"
     | "ecommerceModuleCartQuote"
     | "customerWork"
+    | "isAuthorizedService"
   >;
 }
 
@@ -83,13 +85,19 @@ export class Service {
       await service.modules.ecommerce.order.fulfillmentQuoteOptions({
         id: props.orderId,
       });
+    const access = new ProductAccess(service);
+    const readableProducts = await access.readableProductIds(
+      props.subjectId,
+      details.lines.map(({ productId }) => productId),
+    );
     const primaries = details.lines.filter((line) => !line.parentLineId);
     const offers = new Map<string, IOffer>();
     const selections: IOfferQuoteInput[] = [];
     const unpriced = [...(details.unpriced ?? [])];
     const quotedLines: ICartDetails["lines"] = [];
+    let inaccessibleOffer = false;
     for (const line of primaries) {
-      const current = line.offerId
+      const currentRecord = line.offerId
         ? await service.modules.ecommerce.storesToProducts.findById({
             id: line.offerId,
           })
@@ -97,10 +105,24 @@ export class Service {
       const listed =
         await service.modules.ecommerce.storesToProducts.offersForProduct({
           productId: line.productId,
-          ...(current ? { configurationKey: current.configurationKey } : {}),
+          ...(currentRecord
+            ? { configurationKey: currentRecord.configurationKey }
+            : {}),
         });
+      const readableOffers = await access.readableOffers(props.subjectId, [
+        ...listed,
+        ...(currentRecord ? [currentRecord] : []),
+      ]);
+      const current =
+        currentRecord &&
+        readableOffers.some(({ id }) => id === currentRecord.id)
+          ? currentRecord
+          : null;
+      if (currentRecord && !current) inaccessibleOffer = true;
       const alternatives = listed.filter(
-        (offer) => !offer.settings?.closedForNewOrders,
+        (offer) =>
+          !offer.settings?.closedForNewOrders &&
+          readableOffers.some(({ id }) => id === offer.id),
       );
       for (const offer of alternatives) {
         offers.set(offer.id, offer);
@@ -161,6 +183,28 @@ export class Service {
           reason: "Choose a store offer for this cart line",
         });
         continue;
+      }
+      const childIds = details.lines
+        .filter((child) => child.parentLineId === line.id && child.offerId)
+        .map((child) => child.offerId!);
+      if (childIds.length) {
+        const readableChildren = await access.readableOffers(
+          props.subjectId,
+          await access.offersById(childIds),
+        );
+        if (
+          childIds.some(
+            (id) => !readableChildren.some((child) => child.id === id),
+          )
+        ) {
+          inaccessibleOffer = true;
+          unpriced.push({
+            ordersToProductsId: line.id,
+            productId: line.productId,
+            reason: "Choose an available fulfillment service",
+          });
+          continue;
+        }
       }
       selections.push({
         lineId: line.id,
@@ -228,6 +272,15 @@ export class Service {
       : undefined;
     return {
       ...details,
+      lines: details.lines.map((line) =>
+        readableProducts.has(line.productId)
+          ? line
+          : { ...line, product: null },
+      ),
+      ...((inaccessibleOffer ||
+        details.lines.some(
+          ({ productId }) => !readableProducts.has(productId),
+        )) && { totals: [] }),
       ...(depositWallets && {
         depositWallets,
         depositPaymentProviders:

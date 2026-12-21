@@ -260,10 +260,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     if (!UUID_VALUE_REGEX.test(id)) {
       return;
     }
-    const metadata = await this.repository.metadataById(id, [
-      "protected",
-      privatePublicationFileVariant,
-    ]);
+    const metadata = await this.repository.metadataById(id);
     if (
       metadata &&
       "file" in metadata &&

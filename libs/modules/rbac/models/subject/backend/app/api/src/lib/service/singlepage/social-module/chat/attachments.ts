@@ -10,6 +10,7 @@ import { Service as History } from "../../../startup/social-module/chat/history"
 import type { ChatHistorySubject } from "./history";
 import type { SubjectServiceDependencies } from "../../index";
 import { criteria, inIds } from "../../ecommerce/customer-work/utils";
+import { Service as Grants } from "../../../startup/social-module/chat/grants";
 
 interface IChatScope {
   subjectId: string;
@@ -36,7 +37,7 @@ interface IUpdateInput extends IChatScope {
 export class Service {
   constructor(
     protected readonly subject: ChatHistorySubject &
-      SubjectServiceDependencies<"placedOrderSupport">,
+      SubjectServiceDependencies<"placedOrderSupport" | "protectedContent">,
   ) {}
 
   // An unrecognized or missing chat must never switch to a public upload.
@@ -59,6 +60,7 @@ export class Service {
         ) {
           throw new Error("Not Found error. The chat is unavailable");
         }
+        await new History(this.subject).start(input);
         const existing = await input.findExisting?.();
         if (existing) {
           await new History(this.subject).assertReadable(input, existing.id);
@@ -96,6 +98,12 @@ export class Service {
           data: { messageId: message.id, profileId: input.profileId },
         });
         const privateAttachments = await this.store(message.id, input.files);
+        if (chat?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
+          for (const { id } of privateAttachments) {
+            await this.subject.placedOrderSupport.grantFile(input.chatId, id);
+          }
+        }
+        await new Grants(this.subject).newMessage(input.chatId, message.id);
         return { message, privateAttachments };
       },
     );
@@ -207,7 +215,7 @@ export class Service {
     const history = new History(this.subject);
     if (await this.hasMembership(scope)) {
       const after = await history.start(scope);
-      return history.visible(scope.chatId, after, messages);
+      return history.visible(scope, after, messages);
     }
     if (await history.canObserve(scope)) {
       return messages;
@@ -342,7 +350,7 @@ export class Service {
         attachment,
         "chat-attachment",
       );
-      await social.messagesToFileStorageModuleFiles.create({
+      const placement = await social.messagesToFileStorageModuleFiles.create({
         data: {
           messageId,
           fileStorageModuleFileId: file.id,
@@ -350,6 +358,11 @@ export class Service {
           variant: "chat-attachment",
         },
       });
+      await new Grants(this.subject).newAttachment(
+        messageId,
+        file.id,
+        placement.id,
+      );
       attachments.push({
         id: file.id,
         name: file.name,

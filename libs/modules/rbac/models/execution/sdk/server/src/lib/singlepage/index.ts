@@ -77,7 +77,6 @@ export const api = {
     params: query,
     options: { cache: "no-store" },
   }),
-  findAdminRecords: adminRecords.find,
   updateAdminRecord: adminRecords.update,
   deleteAdminRecord: adminRecords.delete,
   queueKnowledgeIndex,

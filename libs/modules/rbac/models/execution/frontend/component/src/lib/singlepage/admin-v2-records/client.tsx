@@ -12,11 +12,7 @@ import { Component as Table } from "@sps/shared-frontend-components/singlepage/a
 import { Component as TableRow } from "@sps/shared-frontend-components/singlepage/admin-v2/table-row/Component";
 import { RowFields } from "@sps/shared-frontend-components/singlepage/admin-v2/table-row/Fields";
 import { RecordFields } from "@sps/shared-frontend-components/singlepage/admin-v2/form/RecordFields";
-import {
-  api,
-  Provider,
-  useAdminRecords,
-} from "@sps/rbac/models/execution/sdk/client";
+import { api, Provider } from "@sps/rbac/models/execution/sdk/client";
 import { route, type IModel } from "@sps/rbac/models/execution/sdk/model";
 import { Component as Execution } from "@sps/rbac/models/execution/frontend/component";
 import {
@@ -40,7 +36,7 @@ const listApiProps = {
       ],
     },
   },
-} satisfies NonNullable<Parameters<typeof useAdminRecords>[0]>;
+} satisfies NonNullable<Parameters<typeof api.find>[0]>;
 
 function executionColumns(
   language: string,
@@ -243,7 +239,7 @@ function ExecutionDetail({
   subjectAdminForm,
   billingModuleTransactionHref,
 }: IExecutionDetailProps) {
-  const query = useAdminRecords({
+  const query = api.find({
     params: {
       filters: { and: [{ column: "id", method: "eq", value: executionId }] },
       limit: 1,

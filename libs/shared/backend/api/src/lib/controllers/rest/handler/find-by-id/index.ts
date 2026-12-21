@@ -7,6 +7,7 @@ import { DI } from "../../../../di/constants";
 import { type IService } from "../../../../service";
 import { getHttpErrorType } from "@sps/backend-utils";
 import { applyOutputSchema } from "../../../../output-schema";
+import { recordRouteFor } from "../../../../repository/database/record-access";
 import type { IFilter } from "../../../../query-builder/filters";
 
 @injectable()
@@ -19,7 +20,7 @@ export class Handler<
   async execute(c: C, next: Next, filters: IFilter[] = []): Promise<Response> {
     try {
       if (
-        this.service.repository?.configuration?.repository.recordRoute &&
+        recordRouteFor(this.service.repository?.configuration?.repository) &&
         !c.res.headers.has("Cache-Control")
       ) {
         c.header("Cache-Control", "private, no-store");

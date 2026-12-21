@@ -14,7 +14,6 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/ecommerce/stores-to-billing-module-wallets";
-export const adminRecordsRoute = `${route}/admin-records`;
 export * from "./variants";
 export const query = {};
 export const options = {

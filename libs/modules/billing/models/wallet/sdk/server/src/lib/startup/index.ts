@@ -12,5 +12,4 @@ export const api = {
   ...parentApi,
 };
 
-export const adminRecords = api.findAdminRecords;
 export const adminRecord = api.findAdminRecord;

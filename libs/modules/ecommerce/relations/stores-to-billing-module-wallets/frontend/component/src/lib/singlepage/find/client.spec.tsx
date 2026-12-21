@@ -2,17 +2,17 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StoreWallets } from "./StoreWallets";
-import { useAdminRecords } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/client";
-import { useAdminRecords as useAssignmentCurrencies } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/sdk/client";
-import { api as currencies } from "@sps/billing/models/currency/sdk/client";
+import { api } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/client";
+import { api as storesToBillingModuleWalletsToBillingModuleCurrenciesApi } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/sdk/client";
+import { api as billingModuleCurrencyApi } from "@sps/billing/models/currency/sdk/client";
 
 jest.mock(
   "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/client",
-  () => ({ useAdminRecords: jest.fn() }),
+  () => ({ api: { find: jest.fn() } }),
 );
 jest.mock(
   "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/sdk/client",
-  () => ({ useAdminRecords: jest.fn() }),
+  () => ({ api: { find: jest.fn() } }),
 );
 jest.mock("@sps/billing/models/currency/sdk/client", () => ({
   api: { find: jest.fn() },
@@ -20,7 +20,7 @@ jest.mock("@sps/billing/models/currency/sdk/client", () => ({
 
 it("shows active and historical wallet purposes with their currencies and endpoints", async () => {
   const user = userEvent.setup();
-  (useAdminRecords as jest.Mock).mockReturnValue({
+  (api.find as jest.Mock).mockReturnValue({
     status: "success",
     data: [
       {
@@ -41,7 +41,9 @@ it("shows active and historical wallet purposes with their currencies and endpoi
       },
     ],
   });
-  (useAssignmentCurrencies as jest.Mock).mockReturnValue({
+  (
+    storesToBillingModuleWalletsToBillingModuleCurrenciesApi.find as jest.Mock
+  ).mockReturnValue({
     status: "success",
     data: [
       {
@@ -50,7 +52,7 @@ it("shows active and historical wallet purposes with their currencies and endpoi
       },
     ],
   });
-  (currencies.find as jest.Mock).mockReturnValue({
+  (billingModuleCurrencyApi.find as jest.Mock).mockReturnValue({
     isSuccess: true,
     data: [{ id: "usd", title: "USD" }],
   });
@@ -68,7 +70,7 @@ it("shows active and historical wallet purposes with their currencies and endpoi
       )}
     />,
   );
-  expect(useAdminRecords).toHaveBeenCalledWith(
+  expect(api.find).toHaveBeenCalledWith(
     expect.objectContaining({
       params: expect.objectContaining({
         filters: { and: [{ column: "storeId", method: "eq", value: "shop" }] },

@@ -80,11 +80,16 @@ const coverage: IModelCoverage[] = [
     model: "widget",
     sdkVariants: widgetVariants,
     markdown: widget,
-    // These variants require authorized data.
+    // The protected variants require authorized data. The remaining saved
+    // AI Chat variants have renderers but no public Markdown policy.
     exclusions: [
       protectedTextWidgetVariant,
       "content-social-chat-default",
       "content-wallet-accounts",
+      "content-ai-chat-help",
+      "content-ai-chat-profile-create",
+      "landing-ai-chat",
+      "navbar-ai-chat",
     ],
   },
 ];

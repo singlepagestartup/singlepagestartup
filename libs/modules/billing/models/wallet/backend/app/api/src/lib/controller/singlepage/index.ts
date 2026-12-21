@@ -18,10 +18,10 @@ export class Controller extends RESTController<IModel> {
     super(wallet);
     this.bindHttpRoutes(
       this.administrativeHttpRoutes([
-        { method: "GET", path: "/admin-records", handler: this.find },
         {
           method: "GET",
-          path: "/admin-records/:id",
+          path: "/admin-records/:uuid",
+          administratorOnly: true,
           handler: (context) => this.adminRecord(context),
         },
       ]),
@@ -29,8 +29,9 @@ export class Controller extends RESTController<IModel> {
   }
 
   private async adminRecord(context: Context) {
+    context.header("Cache-Control", "private, no-store");
     const result = adminRecord.safeParse({
-      id: context.req.param("id"),
+      id: context.req.param("uuid"),
       before: context.req.query("before"),
     });
     if (!result.success) {

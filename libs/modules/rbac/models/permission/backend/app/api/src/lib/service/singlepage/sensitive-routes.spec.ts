@@ -6,6 +6,7 @@
  * Then: identity, subject, subjects-to-identities and role reads match and unrelated reads do not.
  */
 
+import { registerAdministrativeRoute } from "@sps/shared-backend-api";
 import { Service } from ".";
 
 function createService() {
@@ -319,27 +320,28 @@ describe("catalogue actor write boundaries", () => {
 });
 
 it.each([
-  "/api/billing/transactions-to-currencies/admin-records",
-  "/api/billing/transactions-to-transactions/admin-records",
-  "/api/billing/transactions/admin-records",
-  "/api/billing/wallets/admin-records",
+  "/api/billing/transactions-to-currencies",
+  "/api/billing/transactions-to-transactions",
+  "/api/billing/transactions",
+  "/api/billing/wallets",
   "/api/billing/wallets/admin-records/3f2504e0-4f89-11d3-9a0c-0305e82c3301",
-  "/api/billing/transactions-to-wallets/admin-records",
-  "/api/billing/wallets-to-currencies/admin-records",
-  "/api/ecommerce/orders-to-billing-module-transactions/admin-records",
-  "/api/rbac/subjects-to-crm-module-tasks/admin-records",
+  "/api/billing/transactions-to-wallets",
+  "/api/billing/wallets-to-currencies",
+  "/api/ecommerce/orders-to-billing-module-transactions",
+  "/api/rbac/subjects-to-crm-module-tasks",
   "/api/rbac/subjects-to-identities/admin-records",
-  "/api/rbac/subjects-to-social-module-chats/admin-records",
-  "/api/social/chats-to-crm-module-tasks/admin-records",
-  "/api/rbac/subjects-to-billing-module-wallets/admin-records",
-  "/api/ecommerce/stores-to-billing-module-wallets/admin-records",
-  "/api/rbac/executions/admin-records",
-  "/api/rbac/subjects-to-executions/admin-records",
-  "/api/rbac/executions-to-billing-module-transactions/admin-records",
-  "/api/rbac/executions-to-crm-module-tasks-to-stages/admin-records",
-  "/api/rbac/executions-to-social-module-messages/admin-records",
-  "/api/ecommerce/orders-to-billing-module-payment-intents-to-billing-module-wallets/admin-records",
+  "/api/rbac/subjects-to-social-module-chats",
+  "/api/social/chats-to-crm-module-tasks",
+  "/api/rbac/subjects-to-billing-module-wallets",
+  "/api/ecommerce/stores-to-billing-module-wallets",
+  "/api/rbac/executions",
+  "/api/rbac/subjects-to-executions",
+  "/api/rbac/executions-to-billing-module-transactions",
+  "/api/rbac/executions-to-crm-module-tasks-to-stages",
+  "/api/rbac/executions-to-social-module-messages",
+  "/api/ecommerce/orders-to-billing-module-payment-intents-to-billing-module-wallets",
 ])("requires a granted role to read %s", async (path) => {
+  registerAdministrativeRoute(path, "GET");
   await expect(createService().isSensitiveRoute(path, "GET")).resolves.toBe(
     true,
   );

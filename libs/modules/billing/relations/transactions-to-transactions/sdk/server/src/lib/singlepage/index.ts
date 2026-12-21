@@ -1,6 +1,5 @@
 import { factory } from "@sps/shared-frontend-server-api";
 import {
-  adminRecordsRoute,
   type IModel,
   route,
   serverHost,
@@ -18,9 +17,4 @@ export const api = {
     params: query,
     options: { cache: "no-store" },
   }),
-  findAdminRecords: factory<IModel>({
-    host: serverHost,
-    route: adminRecordsRoute,
-    options: { cache: "no-store" },
-  }).find,
 };

@@ -22,6 +22,5 @@ export const options = {
 } as NextRequestOptions;
 export const route = "/api/crm/stages";
 export * from "./variants";
-export const adminRecordsRoute = route + "/admin-records";
 
 export * from "./workflow";

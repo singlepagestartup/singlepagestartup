@@ -5,7 +5,6 @@ import {
   api,
   Provider,
   queryClient,
-  useAdminRecords,
 } from "@sps/billing/relations/transactions-to-wallets/sdk/client";
 
 jest.mock("@sps/shared-utils", () => ({
@@ -29,7 +28,42 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("corrects the wallet association through the public SDK and keeps the admin list reader", async () => {
+it("hydrates only authorized wallet association details through the standard collection", async () => {
+  const deniedId = "00000000-0000-4000-8000-000000000004";
+  const fetch = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (request) => {
+      const path = new URL(String(request)).pathname;
+      const data =
+        path === route
+          ? { metadataOnly: true, data: [{ id: record.id }, { id: deniedId }] }
+          : path === `${route}/${deniedId}`
+            ? { error: "Permission denied" }
+            : { data: record };
+      return new Response(JSON.stringify(data), {
+        status: path === `${route}/${deniedId}` ? 403 : 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+  const rendered = renderHook(() => api.find(), { wrapper: Provider });
+  await waitFor(() => expect(rendered.result.current.data).toEqual([record]));
+  expect(
+    fetch.mock.calls.map(([url]) => new URL(String(url)).pathname),
+  ).toEqual(
+    expect.arrayContaining([
+      route,
+      `${route}/${record.id}`,
+      `${route}/${deniedId}`,
+    ]),
+  );
+  expect(
+    fetch.mock.calls.some(
+      ([url]) => new URL(String(url)).pathname === `${route}/admin-records`,
+    ),
+  ).toBe(false);
+});
+
+it("corrects the wallet association through standard SDK CRUD", async () => {
   let records = [record];
   const fetch = jest
     .spyOn(globalThis, "fetch")
@@ -62,7 +96,6 @@ it("corrects the wallet association through the public SDK and keeps the admin l
       list: api.find(),
       count: api.count(),
       detail: api.findById({ id: record.id }),
-      admin: useAdminRecords(),
       create: api.create(),
       update: api.update({ id: record.id }),
       remove: api.delete({ id: record.id }),
@@ -73,7 +106,6 @@ it("corrects the wallet association through the public SDK and keeps the admin l
     expect(rendered.result.current.list.data).toEqual([record]);
     expect(rendered.result.current.count.data).toBe(1);
     expect(rendered.result.current.detail.data).toEqual(record);
-    expect(rendered.result.current.admin.data).toEqual([record]);
   });
   await act(async () => {
     await rendered.result.current.update.mutateAsync({
@@ -107,7 +139,6 @@ it("corrects the wallet association through the public SDK and keeps the admin l
       `GET ${route}`,
       `GET ${route}/count`,
       `GET ${route}/${record.id}`,
-      `GET ${route}/admin-records`,
       `POST ${route}`,
       `PATCH ${route}/${record.id}`,
       `DELETE ${route}/${record.id}`,

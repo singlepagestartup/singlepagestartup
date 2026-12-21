@@ -18,15 +18,16 @@ export class Controller extends RESTController<typeof Table.$inferSelect> {
     const rbac = work.modules.rbac.subject;
     this.bindHttpRoutes(
       this.administrativeHttpRoutes([
-        { method: "GET", path: "/admin-records", handler: this.find },
         {
           method: "PATCH",
-          path: "/admin-records/:id",
+          path: "/admin-records/:uuid",
+          administratorOnly: true,
           handler: this.modifyAdminRecord,
         },
         {
           method: "DELETE",
-          path: "/admin-records/:id",
+          path: "/admin-records/:uuid",
+          administratorOnly: true,
           handler: this.modifyAdminRecord,
         },
         {
@@ -56,7 +57,7 @@ export class Controller extends RESTController<typeof Table.$inferSelect> {
 
   private async modifyAdminRecord(context: Context) {
     try {
-      const id = z.uuid().parse(context.req.param("id"));
+      const id = z.uuid().parse(context.req.param("uuid"));
       if (context.req.method === "DELETE") {
         return context.json({ data: await this.work.deleteAdminRecord(id) });
       }

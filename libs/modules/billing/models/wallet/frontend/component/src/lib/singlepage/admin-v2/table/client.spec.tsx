@@ -10,7 +10,6 @@ jest.mock("@sps/billing/models/currency/sdk/client", () => ({
 }));
 
 jest.mock("@sps/billing/models/wallet/sdk/client", () => ({
-  useAdminRecords: jest.fn(),
   api: { find: jest.fn(), delete: () => ({ mutateAsync: jest.fn() }) },
   Provider: ({ children }: { children: React.ReactNode }) => children,
 }));

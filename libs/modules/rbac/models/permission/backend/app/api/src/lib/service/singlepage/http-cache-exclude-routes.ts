@@ -3,10 +3,10 @@ import {
   controllerGuardedRoutes,
   privateArticleFileSettingsRoute,
   publicationRoutes,
-  crmAdminListRoute,
+  transactionReceiptRoute,
   privateCommerceRoutes,
   privateFileOwnershipRoute,
-  relationAdminListRoute,
+  providerIdentityAdminListRoute,
 } from "./sensitive-routes";
 
 export const rbacHttpCacheExcludeRoutes: IRouteRule[] = [
@@ -38,8 +38,8 @@ export const rbacHttpCacheExcludeRoutes: IRouteRule[] = [
       /^\/api\/rbac\/subjects\/[0-9a-f-]+\/ecommerce-module\/stores\/(?:primary|[0-9a-f-]+)\/conversations\/?$/i,
     methods: ["GET", "HEAD"],
   },
-  crmAdminListRoute,
-  relationAdminListRoute,
+  transactionReceiptRoute,
+  providerIdentityAdminListRoute,
   ...privateCommerceRoutes,
   privateFileOwnershipRoute,
   {

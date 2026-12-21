@@ -6,5 +6,4 @@ the execution. When a stage decision evaluates a generated reply, `input` identi
 to another. Repeating the same link operation returns the existing record.
 
 Operators with a granted permission can read these links through
-`GET /api/rbac/executions-to-social-module-messages/admin-records`. The read
-returns message IDs and variants. Social owns the message content.
+the standard collection and detail routes at `GET /api/rbac/executions-to-social-module-messages`. The SDK hydrates authorized relation records containing message IDs and variants. Social owns the message content.

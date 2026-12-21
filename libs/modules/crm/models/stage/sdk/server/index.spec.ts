@@ -9,7 +9,7 @@ jest.mock("@sps/shared-utils", () => ({
 
 afterEach(() => jest.restoreAllMocks());
 
-it("uses the effective Startup Stage SDK for both detail and administrative list requests", async () => {
+it("uses the effective Startup Stage SDK for both detail and collection requests", async () => {
   const record = {
     id: "00000000-0000-4000-8000-000000000001",
     key: "review",
@@ -28,14 +28,14 @@ it("uses the effective Startup Stage SDK for both detail and administrative list
       const url = new URL(String(request));
       return new Response(
         JSON.stringify({
-          data: url.pathname.endsWith("/admin-records") ? [record] : record,
+          data: url.pathname === route ? [record] : record,
         }),
         { headers: { "Content-Type": "application/json" } },
       );
     });
   await expect(api.findById({ id: record.id })).resolves.toEqual(record);
   expect(override).toHaveBeenCalledTimes(1);
-  await expect(api.findAdminRecords()).resolves.toEqual([record]);
+  await expect(api.find()).resolves.toEqual([record]);
   const [[request, options], [adminRequest, adminOptions]] = fetch.mock.calls;
   const detail = new URL(String(request));
   const admin = new URL(String(adminRequest));
@@ -44,6 +44,6 @@ it("uses the effective Startup Stage SDK for both detail and administrative list
   expect(detail.searchParams.get("scope")).toBe("project");
   expect(options?.cache).toBe("no-store");
   expect(admin.origin).toBe(detail.origin);
-  expect(admin.pathname).toBe(`${route}/admin-records`);
+  expect(admin.pathname).toBe(route);
   expect(adminOptions?.cache).toBe("no-store");
 });

@@ -73,6 +73,7 @@ function fixture() {
     description: string;
     sourceSystemId?: string;
   }[] = [];
+  const permissions = new Map<string, Set<string>>();
   const social = {
     chatsToEcommerceModuleOrders: collection(stored),
     chatsToCrmModuleTasks: { forThread: jest.fn().mockResolvedValue(null) },
@@ -113,6 +114,18 @@ function fixture() {
     },
   };
   const subject = {
+    customerWork: {
+      chatAccess: jest.fn(async () => new Map([["chat", "ordinary"]])),
+    },
+    protectedContent: {
+      personalRoleId: async (id: string) => id,
+      issueRecordPermissions: async (paths: string[], roles: string[]) => {
+        for (const path of paths) permissions.set(path, new Set(roles));
+      },
+      hasGrant: async (id: string, path: string) =>
+        Boolean(permissions.get(path)?.has(id)),
+      grants: async () => ({ links: [] }),
+    },
     findById: jest.fn(async ({ id }: { id: string }) => ({
       id,
       variant: id === "agent" ? "agent" : "default",
@@ -134,6 +147,7 @@ function fixture() {
       withChatSettingsLock: jest.fn(async (_input, run) => run()),
     },
     module: {
+      action: { createOperation: jest.fn() },
       subjectsToEcommerceModuleOrders: collection(orderBuyers),
       subjectsToEcommerceModuleStores: collection(storeOwners),
       subjectsToSocialModuleProfiles: collection(profileOwners),
@@ -181,6 +195,7 @@ function fixture() {
     profileOwners,
     members,
     threadLinks,
+    permissions,
   };
 }
 
@@ -269,6 +284,23 @@ it("revokes the former seller and preserves the buyer's transcript after a store
   await expect(
     service.assertCanSend({ ...chat, subjectId: "buyer" }),
   ).rejects.toThrow("Order support is unavailable");
+});
+
+it("requires the exact scoped GET grant even for the current buyer and seller", async () => {
+  const { service, scope, permissions } = fixture();
+  const chat = await service.open(scope);
+  await expect(service.canRead({ ...chat, subjectId: "buyer" })).resolves.toBe(
+    true,
+  );
+  const path = `/api/rbac/subjects/buyer/social-module/chats/${chat.chatId}/threads`;
+  permissions.delete(path);
+  await expect(service.canRead({ ...chat, subjectId: "buyer" })).resolves.toBe(
+    false,
+  );
+  await expect(service.canRead({ ...chat, subjectId: "seller" })).resolves.toBe(
+    true,
+  );
+  await expect(service.open(scope)).rejects.toThrow("unavailable");
 });
 
 it("fails closed when the owner profile becomes automated or shares ownership", async () => {

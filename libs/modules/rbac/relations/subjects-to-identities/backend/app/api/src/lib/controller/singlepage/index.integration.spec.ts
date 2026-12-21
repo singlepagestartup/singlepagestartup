@@ -9,6 +9,8 @@ import { Hono } from "hono";
 import { eq } from "drizzle-orm";
 import {
   createAppAssembly,
+  configureRecordAccess,
+  registerRecordRoute,
   ParseQueryMiddleware,
   withConsistencyDatabase,
 } from "@sps/shared-backend-api";
@@ -20,6 +22,7 @@ import {
 import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
 import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
 import { Table as Execution } from "@sps/rbac/models/execution/backend/repository/database";
+import { route } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import { Table as Link } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
 import { Controller } from "../";
 import { createService } from "../../bootstrap";
@@ -31,7 +34,18 @@ afterAll(async () => {
 
 it("protects the history of provider connections across both delete endpoints", async () => {
   const app = new Hono();
-  const controller = new Controller(createService(createAppAssembly()));
+  const assembly = createAppAssembly();
+  const service = createService(assembly);
+  registerRecordRoute(route, service.repository.configuration?.repository);
+  configureRecordAccess(
+    {
+      visibility: async () => () => undefined,
+      create: jest.fn(),
+      remove: jest.fn(),
+    },
+    assembly,
+  );
+  const controller = new Controller(service);
   app.use(new ParseQueryMiddleware().init());
   for (const { method, path, handler } of controller.httpRoutes)
     app.on(method, path, handler);

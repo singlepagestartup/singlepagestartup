@@ -8,6 +8,7 @@
 
 import {
   registerRecordRoute,
+  registerAdministrativeRoute,
   type FindServiceProps,
 } from "@sps/shared-backend-api";
 import { Service } from ".";
@@ -221,8 +222,9 @@ describe.each([
   "/api/ecommerce/orders-to-crm-module-tasks-to-stages",
   "/api/ecommerce/orders-to-products-to-billing-module-transactions",
 ])("administrative list permission for %s", (collection) => {
-  it("uses the exact admin route or the root grant and preserves ordinary item grants", async () => {
+  it("uses the exact collection and item grants or the root grant", async () => {
     registerRecordRoute(collection);
+    registerAdministrativeRoute(collection, "GET");
     const service = createService();
     const item = {
       id: "item",
@@ -237,7 +239,7 @@ describe.each([
     };
     const wildcardGet = { ...item, id: "wildcard-get", path: "*" };
     const root = { ...wildcardGet, id: "root", method: "*" };
-    const admin = { ...item, id: "admin", path: collection + "/admin-records" };
+    const admin = { ...item, id: "admin", path: collection };
     const permissions = [item, wildcardGet, root];
     service.find = jest.fn(async ({ params }: FindServiceProps = {}) => {
       const filters = params?.filters?.and ?? [];
@@ -279,6 +281,72 @@ describe.each([
       rootPermission: root,
     });
   });
+});
+
+it("resolves a mounted wallet history projection only from the exact grant or root", async () => {
+  const service = createService();
+  const collection = "/api/billing/wallets/admin-records";
+  registerAdministrativeRoute(collection + "/:uuid", "GET");
+  const path = collection + "/00000000-0000-4000-8000-000000000448";
+  const other = collection + "/00000000-0000-4000-8000-000000000449";
+  const permission = { id: "history", method: "GET", type: "HTTP", path };
+  const permissions = [
+    permission,
+    { ...permission, id: "wildcard", path: "*" },
+  ];
+  service.find = jest.fn(
+    async ({ params }: FindServiceProps = {}) =>
+      permissions.filter((item) =>
+        (params?.filters?.and ?? []).every(
+          ({ column, value }) => Reflect.get(item, column) === value,
+        ),
+      ) as Awaited<ReturnType<Service["find"]>>,
+  );
+  const resolve = (route: string) =>
+    service.resolveByRoute({
+      permission: { route, method: "GET", type: "HTTP" },
+    });
+  await expect(resolve(path)).resolves.toMatchObject({ permission });
+  await expect(resolve(other)).resolves.toMatchObject({
+    permission: undefined,
+    rootPermission: undefined,
+  });
+});
+
+it("resolves the transaction receipt only from its exact record grant or root", async () => {
+  const service = createService();
+  const path =
+    "/api/billing/transactions/receipts/00000000-0000-4000-8000-000000000448";
+  const otherReceipt =
+    "/api/billing/transactions/receipts/00000000-0000-4000-8000-000000000449";
+  const permission = { id: "receipt", method: "GET", type: "HTTP", path };
+  const permissions = [
+    permission,
+    {
+      ...permission,
+      id: "mask",
+      path: "/api/billing/transactions/receipts/[id]",
+    },
+    { ...permission, id: "wildcard-get", path: "*" },
+  ];
+  service.find = jest.fn(
+    async ({ params }: FindServiceProps = {}) =>
+      permissions.filter((item) =>
+        (params?.filters?.and ?? []).every(
+          ({ column, value }) => Reflect.get(item, column) === value,
+        ),
+      ) as Awaited<ReturnType<Service["find"]>>,
+  );
+  const resolve = (route: string) =>
+    service.resolveByRoute({
+      permission: { route, method: "GET", type: "HTTP" },
+    });
+  await expect(resolve(path)).resolves.toMatchObject({ permission });
+  await expect(resolve(otherReceipt)).resolves.toMatchObject({
+    permission: undefined,
+    rootPermission: undefined,
+  });
+  expect(await service.isSensitiveRoute(path, "GET")).toBe(true);
 });
 
 it("keeps provider relation deletion behind an explicit DELETE grant or root", async () => {

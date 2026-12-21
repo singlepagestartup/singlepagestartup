@@ -76,10 +76,7 @@ fetches the resulting IDs in bounded groups and omits unavailable records.
 Use `metadataOnly: true` to skip those detail requests. A page of IDs can
 produce fewer visible items. A metadata count measures discoverable records.
 
-An administrative list at `/admin-records` requires its own exact read
-permission with an assigned role or the HTTP wildcard permission. Its
-response includes the fields allowed by the output schema. The SDK reads
-the list directly, including for resources that have no detail endpoint.
+Registered administrative collections and their counts require an exact collection grant assigned to a role or the HTTP wildcard permission. The metadata and counts include only records that the caller has permission to open. The SDK hydrates records through exact detail grants. Specialized projections, such as a Billing transaction receipt or redacted provider identity relationships, have independent read policies.
 
 Each module registers the CRUD routes it mounts. The API checks the exact
 permission before reusing a public response. A role-bound response, an
@@ -169,6 +166,35 @@ public relation collections that had no detail grants. Only templates for
 registered collections trigger this conversion. Keep them out of future
 seeds so a rerun preserves revoked permissions. Projects can override
 the conversion in the [Subject Startup service](../subject/backend/app/api/src/lib/service/startup/record-permissions-migration.ts).
+
+For legacy private files that used the owner association for access, inspect
+specific File IDs with `bun src/db/record-permissions.ts personal-file FILE_ID [FILE_ID ...]`.
+Review eligible files before running
+`bun src/db/record-permissions.ts personal-file --apply FILE_ID [FILE_ID ...]`.
+A File needs one personal owner, private storage (`default` or `protected`), no Article or Message placement
+and no existing content Permission. The converter grants the owner's personal
+role exact GET and HEAD for
+`/api/rbac/subjects/<subjectId>/file-storage-module/files/<fileId>/content`.
+New customer-work uploads receive these grants with their owner association.
+A permanent Action record prevents the converter from restoring a revoked
+grant. Files with shared placements or existing content grants need individual
+review.
+
+For legacy Chats, use `bun src/db/record-permissions.ts chat CHAT_ID [CHAT_ID ...]`
+and, after reviewing the eligible audience, run
+`bun src/db/record-permissions.ts chat --apply CHAT_ID [CHAT_ID ...]`.
+Ordinary Chats receive exact record and file grants according to membership
+and invitation history. Employee training, placed-order support and customer-work Chats
+receive exact Subject-scoped GET grants for each verified participant's
+threads route. Their current business scope is also checked on every read.
+The converter skips ambiguous ownership, existing content permissions and
+previously initialized Chats. Its Action record preserves later revocations.
+For a Chat without a unique owner or with an unrecognized membership,
+verify the current Subject–Chat and Profile associations before converting it.
+Review existing explicit Permission records separately. Removing one Permission
+through CRUD leaves grants on other message or attachment records in effect.
+Both commands inspect data by default and write grants only for eligible IDs
+passed with `--apply`.
 
 Update the API, Host and both SDKs together. Check Startup overrides and
 [external clients that consume collection responses](../../../../shared/frontend/api/README.md#finding-records).

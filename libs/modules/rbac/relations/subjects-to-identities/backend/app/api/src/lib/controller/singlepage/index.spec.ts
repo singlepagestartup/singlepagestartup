@@ -6,7 +6,12 @@
  */
 import { Hono } from "hono";
 import { drizzle } from "drizzle-orm/pg-proxy";
-import { ParseQueryMiddleware } from "@sps/shared-backend-api";
+import {
+  ParseQueryMiddleware,
+  configureRecordAccess,
+  registerRecordRoute,
+} from "@sps/shared-backend-api";
+import { route } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import { Controller } from "../";
 import { Configuration } from "../../configuration";
 import { Repository } from "../../repository";
@@ -20,6 +25,12 @@ function setup(rows: (string | null)[][] = []) {
   const query = jest.fn(async (_sql: string, _params: unknown[]) => ({ rows }));
   const repository = new Repository(new Configuration());
   repository.db = drizzle(query) as unknown as Repository["db"];
+  registerRecordRoute(route, repository.configuration.repository);
+  configureRecordAccess({
+    visibility: async () => () => undefined,
+    create: jest.fn(),
+    remove: jest.fn(),
+  });
   const service = new Service(repository);
   const controller = new Controller(service);
   const app = new Hono();

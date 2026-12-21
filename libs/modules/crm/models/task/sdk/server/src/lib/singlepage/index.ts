@@ -4,7 +4,6 @@ import {
   route,
   serverHost,
   query,
-  adminRecordsRoute,
 } from "@sps/crm/models/task/sdk/model";
 
 export type IProps = {};
@@ -18,9 +17,4 @@ export const api = {
     params: query,
     options: { cache: "no-store" },
   }),
-  findAdminRecords: factory<IAdminRecord>({
-    route: adminRecordsRoute,
-    host: serverHost,
-    options: { cache: "no-store" },
-  }).find,
 };

@@ -98,8 +98,9 @@ try {
   const [original] = await walletLinks.find({ params: filter("transactionId", receipt.id), options });
   assert.equal(original.walletId, wallet.id);
   const detail = path + "/" + original.id;
-  const legacy = await assertStatus(await request(path + "/admin-records?filters[and][0][column]=transactionId&filters[and][0][method]=eq&filters[and][0][value]=" + receipt.id, "GET"), 200);
-  assert(legacy.some((row) => row.id === original.id));
+  const metadata = await assertStatus(await request(path + "?filters[and][0][column]=transactionId&filters[and][0][method]=eq&filters[and][0][value]=" + receipt.id, "GET"), 200);
+  assert(metadata.some((row) => row.id === original.id && !row.walletId));
+  assert.notEqual((await request(path + "/admin-records", "GET")).status, 200);
   await subject.repository.issueRecordPermissions([detail]);
   defer(() => subject.repository.removeRecordPermissions([detail]));
   await assertStatus(await request(detail, "GET"), 200);
@@ -123,6 +124,9 @@ try {
   assert.equal((await walletLinks.findById({ id: original.id, options })).walletId, wallet.id);
   const walletDetail = await assertStatus(await request("/api/billing/wallets/admin-records/" + wallet.id, "GET"), 200);
   assert.equal(walletDetail.wallet.id, wallet.id);
+  const transactionReceipt = await assertStatus(await request("/api/billing/transactions/receipts/" + receipt.id, "GET"), 200);
+  assert.equal(transactionReceipt.id, receipt.id);
+  assert.equal((await request("/api/billing/transactions/receipts/" + receipt.id, "GET", undefined, guestOptions.headers)).status,403);
   assert(walletDetail.operations.some((operation) => operation.id === receipt.id));
 
   const stage = await stages.create({ data: { key: marker + "-draft", name: "Draft", configuration: { actions: [] } }, options });

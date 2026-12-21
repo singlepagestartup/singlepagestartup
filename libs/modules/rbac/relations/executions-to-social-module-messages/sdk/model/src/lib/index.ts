@@ -22,4 +22,3 @@ export const options = {
 } as NextRequestOptions;
 export const route = "/api/rbac/executions-to-social-module-messages";
 export * from "./variants";
-export const adminRecordsRoute = `${route}/admin-records`;

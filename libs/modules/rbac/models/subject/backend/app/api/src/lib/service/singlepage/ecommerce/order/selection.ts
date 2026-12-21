@@ -1,3 +1,4 @@
+import { Service as ProductAccess } from "../../../startup/ecommerce/product/access";
 import { walletCheckoutVariant } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model";
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
@@ -29,7 +30,7 @@ export interface IQuoteProps {
 export interface IConstructorProps {
   repository: Pick<Repository, "withSubjectLock">;
   service: SubjectServiceDependencies<
-    "ecommerceModuleOrderAssertAccess" | "customerWork"
+    "ecommerceModuleOrderAssertAccess" | "customerWork" | "isAuthorizedService"
   >;
 }
 
@@ -68,8 +69,16 @@ export class Service {
       }
     }
     // Route/geocoding work happens before the caller enters a write lock.
+    const access = new ProductAccess(this.dependencies.service);
     let quotes = props.preparedQuotes;
     if (!quotes) {
+      await access.assertOffers(
+        props.subjectId,
+        props.selections.flatMap((selection) => [
+          selection.offerId,
+          ...(selection.services ?? []).map(({ offerId }) => offerId),
+        ]),
+      );
       if (props.fulfilledLineIds?.length) {
         quotes =
           await this.dependencies.service.modules.ecommerce.storesToProducts.quoteMany(
@@ -103,7 +112,8 @@ export class Service {
         );
       }
     }
-    return quotes.map((quote) => {
+    const readable = await access.quoteProjection(props.subjectId, quotes);
+    return readable.map((quote) => {
       const issues = [...quote.issues];
       let availableQuantity = quote.availableQuantity;
       if (availableQuantity !== null) {
@@ -259,6 +269,8 @@ export class Service {
             comparisonQuotes.push(targetQuote);
             continue;
           }
+          const access = new ProductAccess(service);
+          await access.assertOffers(props.subjectId, [sourceOffer.id]);
           const source = await service.modules.ecommerce.storesToProducts.quote(
             { ...selection, offerId: sourceOffer.id, services: [] },
             quoteOptions,
@@ -282,7 +294,11 @@ export class Service {
               { ...selection, offerId: sourceOffer.id, services },
               quoteOptions,
             );
-          comparisonQuotes.push(previous);
+          const [readablePrevious] = await access.quoteProjection(
+            props.subjectId,
+            [previous],
+          );
+          comparisonQuotes.push(readablePrevious);
         }
       }
       return {

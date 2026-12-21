@@ -1,20 +1,13 @@
 "use client";
 
 import { api as currencyApi } from "@sps/billing/models/currency/sdk/client";
-import { useAdminRecords } from "@sps/billing/models/transaction/sdk/client";
+import { api } from "@sps/billing/models/transaction/sdk/client";
 import { Component as ChildComponent } from "./Component";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {
-  const records = useAdminRecords({
-    params: {
-      limit: 1,
-      filters: {
-        and: [{ column: "id", method: "eq", value: props.transactionId }],
-      },
-    },
-  });
-  const transaction = records.isSuccess ? records.data?.[0] : undefined;
+  const record = api.findReceipt({ id: props.transactionId });
+  const transaction = record.isSuccess ? record.data : undefined;
   const currency = currencyApi.findById({ id: transaction?.currencyId ?? "" });
 
   return (
@@ -26,7 +19,7 @@ export function Component(props: IComponentProps) {
       transactionListHref={props.transactionListHref}
       data={transaction}
       currency={currency.isSuccess ? currency.data : undefined}
-      status={records.status}
+      status={record.status}
     />
   );
 }

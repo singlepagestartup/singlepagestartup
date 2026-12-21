@@ -157,7 +157,7 @@ it("publishes two distinct order buttons from the current catalog", async () => 
     ...input,
     text: [text, ...references].join("\n"),
   });
-  expect(catalogForStore).toHaveBeenCalledWith(task.storeId);
+  expect(catalogForStore).toHaveBeenCalledWith(task.storeId, task.customerId);
   const [{ message }] = queue.mock.calls[0];
   expect(linkOutput).toHaveBeenCalledWith({
     executionId: input.executionId,

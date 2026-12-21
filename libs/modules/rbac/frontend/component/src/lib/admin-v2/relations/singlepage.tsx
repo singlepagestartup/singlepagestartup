@@ -39,7 +39,7 @@ import { Component as WidgetsToCrmModuleWidgets } from "@sps/rbac/relations/widg
 import { Component as WidgetsToEcommerceModuleWidgets } from "@sps/rbac/relations/widgets-to-ecommerce-module-widgets/frontend/component";
 import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component";
 import {
-  useAdminRecords as useExecutionRecords,
+  api as executionApi,
   Provider as ExecutionProvider,
 } from "@sps/rbac/models/execution/sdk/client";
 import { relationOptions } from "./options";
@@ -56,7 +56,7 @@ export const modelForms = {
 
 export const relationBindings = {
   execution: readOnlyRelationTable(
-    useExecutionRecords,
+    executionApi.find,
     relationOptions["execution"],
     ExecutionProvider,
   ),

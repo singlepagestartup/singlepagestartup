@@ -33,7 +33,7 @@ it("filters the source page by related subject for every variant", async () => {
     limit: "11",
   });
 
-  const response = await app.request("/admin-records?" + params);
+  const response = await app.request("/?" + params);
 
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ data: [] });
@@ -88,7 +88,7 @@ it("keeps a transaction without a CRM task on the same admin page as work", asyn
     limit: "11",
   });
 
-  const response = await app.request("/admin-records?" + params);
+  const response = await app.request("/?" + params);
 
   expect(response.status).toBe(200);
   const dates = {
@@ -137,7 +137,7 @@ it("rejects a grouped filter on a work receipt field outside the projection", as
     ]),
   });
 
-  const response = await app.request("/admin-records?" + params);
+  const response = await app.request("/?" + params);
 
   expect(response.status).toBe(400);
   expect(query).not.toHaveBeenCalled();

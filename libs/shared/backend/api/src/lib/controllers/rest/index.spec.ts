@@ -19,6 +19,8 @@ import {
   isRecordCollection,
   isRecordRoute,
   registerRecordRoute,
+  registerAdministrativeRoute,
+  recordReadRequired,
 } from "../../repository/database/record-access";
 
 const createService = () =>
@@ -106,28 +108,33 @@ describe("REST Controller", () => {
     },
   );
 
-  it("returns filtered admin rows without requiring a second detail route", async () => {
+  it("limits registered administrative lists to technical metadata and requires a record visibility scope", async () => {
     const route = "/api/billing/transactions-to-currencies";
-    const admin = route + "/admin-records";
     const service = createService();
-    const config = {
-      seed: { type: "relation" },
-      outputSchema: z.object({ id: z.string(), currencyId: z.string() }),
-    };
+    const config = { seed: { type: "relation" } };
     service.repository = { configuration: { repository: config } };
-    registerRecordRoute(route, service.repository.configuration.repository);
-    const row = { id: "link", currencyId: "currency" };
-    service.find.mockResolvedValue([{ ...row, secret: "hidden" }]);
+    registerRecordRoute(route, config as never);
+    registerAdministrativeRoute(route, "GET");
+    const visibility = jest.fn().mockResolvedValue(() => undefined);
+    configureRecordAccess({ visibility, create: jest.fn(), remove: jest.fn() });
+    const row = { id: "link", currencyId: "currency", secret: "hidden" };
+    service.find.mockImplementation(async () => {
+      expect(recordReadRequired()).toBe(true);
+      return [row];
+    });
     const controller = new Controller(service);
     const app = new Hono();
-    app.get(admin, controller.find.bind(controller));
-    const response = await app.request(admin);
+    app.get(route, controller.find.bind(controller));
+    const response = await app.request(route);
     expect(response.headers.get("Cache-Control")).toContain("no-store");
-    expect(await response.json()).toEqual({ data: [row] });
-    expect(isRecordCollection(admin)).toBe(true);
-    expect(isRecordCollection(admin + "/")).toBe(true);
+    expect(await response.json()).toEqual({
+      metadataOnly: true,
+      data: [{ id: row.id }],
+    });
+    expect(visibility).toHaveBeenCalled();
+    expect(isRecordCollection(route + "/admin-records")).toBe(false);
+    expect(isRecordCollection(route)).toBe(true);
     const id = "bb9f7fe5-e34e-42a4-983b-ccc8ebcae307";
-    expect(isRecordRoute(admin + "/" + id)).toBe(false);
     expect(isRecordRoute(route + "/" + id)).toBe(true);
   });
 

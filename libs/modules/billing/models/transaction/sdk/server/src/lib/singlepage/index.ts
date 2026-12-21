@@ -1,8 +1,8 @@
 import { factory } from "@sps/shared-frontend-server-api";
 import {
-  adminRecordsRoute,
-  type ITransactionDetails,
   type IModel,
+  type ITransactionDetails,
+  receiptRoute,
   route,
   serverHost,
   query,
@@ -19,9 +19,9 @@ export const api = {
     params: query,
     options: { cache: "no-store" },
   }),
-  findAdminRecords: factory<ITransactionDetails>({
+  findReceipt: factory<ITransactionDetails>({
     host: serverHost,
-    route: adminRecordsRoute,
+    route: receiptRoute,
     options: { cache: "no-store" },
-  }).find,
+  }).findById,
 };

@@ -72,7 +72,7 @@ export function isAdministrativeRoute(path: string, method: string) {
   if (administrativeRoutes.has(verb + " " + clean)) {
     return true;
   }
-  if (isRecordRoute(clean)) {
+  if (UUID_VALUE_REGEX.test(clean.slice(clean.lastIndexOf("/") + 1))) {
     const template = clean.slice(0, clean.lastIndexOf("/")) + "/:uuid";
     return administrativeRoutes.has(verb + " " + template);
   }
@@ -115,14 +115,9 @@ export function isRecordRoute(path: string) {
   );
 }
 
-export function isAdminRecordCollection(path: string, route?: string) {
-  const parent = path.replace(/\/admin-records\/?$/, "");
-  return parent !== path && routes.has(parent) && (!route || route === parent);
-}
-
 export function isRecordCollection(path: string) {
   const route = path.replace(/\/(?:count\/?)?$/, "");
-  return routes.has(route) || isAdminRecordCollection(path);
+  return routes.has(route);
 }
 
 export function recordAccess(

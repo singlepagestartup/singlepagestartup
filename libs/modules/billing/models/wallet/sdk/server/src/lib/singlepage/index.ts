@@ -18,7 +18,6 @@ const config = {
   options: { cache: "no-store" } as const,
 };
 
-export const { find: adminRecords } = factory<IModel>(config);
 export const { findById: adminRecord } = factory<IWalletAdminRecord>(config);
 
 export const api = {
@@ -28,6 +27,5 @@ export const api = {
     params: query,
     options: { cache: "no-store" },
   }),
-  findAdminRecords: adminRecords,
   findAdminRecord: adminRecord,
 };

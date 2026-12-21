@@ -12,16 +12,7 @@ export class Controller extends RESTController<
   constructor(@inject(DI.IService) service: Service) {
     super(service);
     this.bindHttpRoutes(
-      this.administrativeHttpRoutes(
-        [
-          {
-            method: "GET" as const,
-            path: "/admin-records",
-            handler: this.find.bind(this),
-          },
-        ],
-        service.administrativeRecords(),
-      ),
+      this.administrativeHttpRoutes([], service.administrativeRecords()),
     );
   }
 }

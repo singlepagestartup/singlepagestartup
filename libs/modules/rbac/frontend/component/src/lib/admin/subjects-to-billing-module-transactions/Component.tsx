@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useState } from "react";
-import { useAdminRecords } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/client";
+import { api as subjectsToBillingModuleTransactionsApi } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/client";
 import type { IModel } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
 import { Button } from "@sps/shared-ui-shadcn";
 
@@ -30,7 +30,7 @@ const Row = memo(function Row({ row }: { row: IModel }) {
 
 export function Component() {
   const [page, setPage] = useState(0);
-  const query = useAdminRecords({
+  const query = subjectsToBillingModuleTransactionsApi.find({
     params: {
       limit: pageSize + 1,
       offset: page * pageSize,

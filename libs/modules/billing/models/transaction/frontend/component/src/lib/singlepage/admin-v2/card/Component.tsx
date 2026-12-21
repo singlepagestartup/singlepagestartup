@@ -1,4 +1,4 @@
-import { adminRecordsRoute } from "@sps/billing/models/transaction/sdk/model";
+import { route } from "@sps/billing/models/transaction/sdk/model";
 import { Component as AdminCard } from "@sps/shared-frontend-components/singlepage/admin-v2/card/Component";
 import type { IComponentPropsExtended } from "./interface";
 
@@ -11,7 +11,7 @@ export function Component(props: IComponentPropsExtended) {
       type="model"
       module="billing"
       name="transaction"
-      apiRoute={adminRecordsRoute}
+      apiRoute={route}
       href={props.href}
       showCount={false}
     />

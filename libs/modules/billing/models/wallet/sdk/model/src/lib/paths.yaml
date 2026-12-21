@@ -1,7 +1,7 @@
 paths:
-  /billing/wallets/admin-records:
+  /billing/wallets:
     get:
-      operationId: billingGetWalletsAdminRecords
+      operationId: billingGetWallets
       tags: [billing-wallet]
       summary: List wallets
       description: Access requires a role with permission to read this route or the operator key.
@@ -15,17 +15,32 @@ paths:
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/filters.yaml"
       responses:
         "200":
-          description: Matching wallets.
+          description: Technical metadata for records visible to the caller.
           content:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required: [metadataOnly, data]
                 properties:
+                  metadataOnly:
+                    type: boolean
+                    enum: [true]
                   data:
+                    description: Use the exact record detail route for record contents.
                     type: array
                     items:
-                      $ref: "billing-wallet.yaml"
+                      type: object
+                      required: [id]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        createdAt:
+                          type: string
+                          format: date-time
+                        updatedAt:
+                          type: string
+                          format: date-time
         "403":
           description: The caller has no permission to read wallets.
   /billing/wallets/admin-records/{id}:

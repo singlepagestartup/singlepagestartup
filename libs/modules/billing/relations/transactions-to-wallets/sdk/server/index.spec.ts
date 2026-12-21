@@ -17,7 +17,7 @@ const record = {
 
 afterEach(() => jest.restoreAllMocks());
 
-it("executes the standard server operations and retains the private admin projection", async () => {
+it("executes the standard server operations through the record collection", async () => {
   const fetch = jest
     .spyOn(globalThis, "fetch")
     .mockImplementation(async (request, options) => {
@@ -25,8 +25,7 @@ it("executes the standard server operations and retains the private admin projec
       const data = url.pathname.endsWith("/count")
         ? 1
         : url.pathname.endsWith("/bulk") ||
-            (options?.method === undefined &&
-              [route, `${route}/admin-records`].includes(url.pathname))
+            (options?.method === undefined && route === url.pathname)
           ? [record]
           : record;
       return new Response(JSON.stringify({ data }), {
@@ -48,7 +47,6 @@ it("executes the standard server operations and retains the private admin projec
     api.bulkUpdate({ data: [{ id: record.id, data: record }] }),
   ).resolves.toEqual([record]);
   await expect(api.delete({ id: record.id })).resolves.toEqual(record);
-  await expect(api.findAdminRecords()).resolves.toEqual([record]);
   for (const [, request] of fetch.mock.calls.filter(([url]) =>
     new URL(String(url)).pathname.endsWith("/bulk"),
   )) {
@@ -82,6 +80,5 @@ it("executes the standard server operations and retains the private admin projec
     `POST ${route}/bulk`,
     `PATCH ${route}/bulk`,
     `DELETE ${route}/${record.id}`,
-    `GET ${route}/admin-records`,
   ]);
 });

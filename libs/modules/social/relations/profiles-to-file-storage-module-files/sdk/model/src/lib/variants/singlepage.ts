@@ -1,10 +1,7 @@
-export const profileAvatarVariant = "avatar";
+export const variants = ["default", "hidden", "avatar", "avatar-history"];
 
-export const profileAvatarHistoryVariant = "avatar-history";
+export const profileAvatarVariant =
+  "avatar" satisfies (typeof variants)[number];
 
-export const variants = [
-  "default",
-  "hidden",
-  profileAvatarVariant,
-  profileAvatarHistoryVariant,
-];
+export const profileAvatarHistoryVariant =
+  "avatar-history" satisfies (typeof variants)[number];

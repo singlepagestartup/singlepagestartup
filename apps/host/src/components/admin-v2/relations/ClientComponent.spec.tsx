@@ -131,7 +131,7 @@ const mockFileOwners = jest.fn((_props?: unknown) => ({
 jest.mock(
   "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client",
   () => ({
-    useAdminRecords: (props: unknown) => mockWalletOwners(props),
+    api: { find: (props: unknown) => mockWalletOwners(props) },
   }),
 );
 jest.mock(

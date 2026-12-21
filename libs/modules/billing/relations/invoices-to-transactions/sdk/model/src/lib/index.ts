@@ -22,4 +22,3 @@ export const options = {
 } as NextRequestOptions;
 export const route = "/api/billing/invoices-to-transactions";
 export * from "./variants";
-export const adminRecordsRoute = `${route}/admin-records`;

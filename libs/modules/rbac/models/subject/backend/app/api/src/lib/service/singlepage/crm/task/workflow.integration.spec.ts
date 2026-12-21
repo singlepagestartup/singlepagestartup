@@ -1,4 +1,10 @@
-import { KV_PROVIDER } from "@sps/shared-utils";
+import { Hono } from "hono";
+import { route as taskRoute } from "@sps/crm/models/task/sdk/model";
+import {
+  KV_PROVIDER,
+  RBAC_PRIVILEGED_CONTEXT_KEY,
+  RBAC_SECRET_KEY,
+} from "@sps/shared-utils";
 import { randomUUID } from "node:crypto";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { orderPaymentMessageKey } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
@@ -7,6 +13,8 @@ import { eq } from "drizzle-orm";
 import qs from "qs";
 import {
   createAppAssembly,
+  registerAdministrativeRoute,
+  registerRecordRoute,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import {
@@ -247,7 +255,31 @@ it("lists and opens incomplete tasks in admin without allowing workflow reads", 
     openingDigest: "incomplete-task-fixture",
   });
   try {
-    const { app } = await bootstrapTask(assembly);
+    const { app, service } = await bootstrapTask(assembly);
+    const config = service.repository.configuration?.repository;
+    if (!config) throw new Error("Missing Task repository configuration");
+    registerRecordRoute(taskRoute, config);
+    for (const operation of app.controller.httpRoutes) {
+      if (operation.administratorOnly)
+        registerAdministrativeRoute(
+          taskRoute + operation.path,
+          operation.method,
+        );
+    }
+    const http = new Hono<{
+      Variables: { [RBAC_PRIVILEGED_CONTEXT_KEY]: boolean };
+    }>();
+    http.use(async (context, next) => {
+      if (
+        !RBAC_SECRET_KEY ||
+        context.req.header("X-RBAC-SECRET-KEY") !== RBAC_SECRET_KEY
+      )
+        return context.body(null, 403);
+      context.set(RBAC_PRIVILEGED_CONTEXT_KEY, true);
+      return next();
+    });
+    http.route(taskRoute, app.hono);
+    const headers = { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY as string };
     const read = async (ids: string[]) => {
       const query = qs.stringify({
         filters: {
@@ -255,9 +287,21 @@ it("lists and opens incomplete tasks in admin without allowing workflow reads", 
         },
         limit: ids.length,
       });
-      const response = await app.hono.request(`/admin-records?${query}`);
+      const response = await http.request(`${taskRoute}?${query}`, { headers });
       expect(response.status).toBe(200);
-      return (await response.json()).data;
+      const metadata = (await response.json()) as {
+        metadataOnly: boolean;
+        data: { id: string }[];
+      };
+      expect(metadata.metadataOnly).toBe(true);
+      expect(metadata.data.every((row) => !("funnelId" in row))).toBe(true);
+      return Promise.all(
+        metadata.data.map(async ({ id }) => {
+          const detail = await http.request(`${taskRoute}/${id}`, { headers });
+          expect(detail.status).toBe(200);
+          return (await detail.json()).data;
+        }),
+      );
     };
     const incomplete = {
       id: incompleteId,

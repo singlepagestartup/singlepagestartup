@@ -15,15 +15,12 @@ export type IProps = {};
 
 export type IResult = {};
 
-export const {
-  find: useAdminRecords,
-  update: useUpdateAdminRecord,
-  delete: useDeleteAdminRecord,
-} = factory<IModel>({
-  host: clientHost,
-  route: adminRecordsRoute,
-  queryClient,
-});
+export const { update: useUpdateAdminRecord, delete: useDeleteAdminRecord } =
+  factory<IModel>({
+    host: clientHost,
+    route: adminRecordsRoute,
+    queryClient,
+  });
 
 export const api = {
   ...factory<IModel>({
@@ -33,7 +30,6 @@ export const api = {
     params: query,
     options,
   }),
-  findAdminRecords: useAdminRecords,
   updateAdminRecord: useUpdateAdminRecord,
   deleteAdminRecord: useDeleteAdminRecord,
 };

@@ -1,9 +1,3 @@
-import {
-  protectedTextWidgetVariant,
-  publicationPrivateMaterialVariant,
-} from "@sps/website-builder/models/widget/sdk/model";
-import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
-import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
 import { route as chats } from "@sps/social/models/chat/sdk/model";
 import { createModule } from "../module";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
@@ -12,7 +6,6 @@ import { injectFromBase, injectable } from "inversify";
 import {
   CRUDService,
   isAdministrativeRoute,
-  isAdminRecordCollection,
   isRecordRoute,
 } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/permission/backend/repository/database";
@@ -28,14 +21,18 @@ import { type IModel as IPermissionsToBillingModuleCurrencies } from "@sps/rbac/
 import {
   providerIdentityAdminDeletePermissionPath,
   providerIdentityAdminDeleteRoute,
-  relationAdminListRoute,
+  providerIdentityAdminListRoute,
+  transactionReceiptRoute,
   sensitiveRoutes,
 } from "./sensitive-routes";
 
 const cache = createMemoryCache({ ttlMs: 30_000, maxSize: 10_000 });
 const matcherCache = new Map<string, ReturnType<typeof match>>();
 const sensitiveRoutesMatcher = new RouteMatcher(sensitiveRoutes);
-const relationAdminListMatcher = new RouteMatcher([relationAdminListRoute]);
+const exactProjectionMatcher = new RouteMatcher([
+  providerIdentityAdminListRoute,
+  transactionReceiptRoute,
+]);
 const providerIdentityAdminDeleteMatcher = new RouteMatcher([
   providerIdentityAdminDeleteRoute,
 ]);
@@ -67,17 +64,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.appAssembly.getOrCreate(createModule);
   }
 
-  /** Only the initial grant. All subsequent reads use the stored Permission. */
-  startsPublic(row: { variant?: unknown; privateDigest?: unknown }) {
-    return (
-      !row.privateDigest &&
-      row.variant !== privateArticleWidgetPlacementVariant &&
-      row.variant !== protectedTextWidgetVariant &&
-      row.variant !== publicationPrivateMaterialVariant &&
-      row.variant !== privatePublicationFileVariant
-    );
-  }
-
   invalidateRouteResolutionCache() {
     cache.clear();
     matcherCache.clear();
@@ -99,7 +85,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     permissionPath?: string,
   ): Promise<boolean> {
     const path = normalizeRoutePath(route).replace(/\/$/, "");
-    if (isAdminRecordCollection(path) || isAdministrativeRoute(path, method)) {
+    if (isAdministrativeRoute(path, method)) {
       return true;
     }
     if (
@@ -291,9 +277,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     let matchedPermission: IResolveByRouteResult["permission"];
     if (
       props.exactOnly ||
-      relationAdminListMatcher.matches(path, method) ||
+      exactProjectionMatcher.matches(path, method) ||
       (["GET", "HEAD"].includes(method) &&
-        (isRecordRoute(path) || isAdminRecordCollection(path)))
+        (isRecordRoute(path) || isAdministrativeRoute(path, method)))
     ) {
       matchedPermission = await this.findExactPermission({
         path,

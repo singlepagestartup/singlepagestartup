@@ -119,10 +119,10 @@ describe("deriveTopicsFromPath", () => {
     ]);
   });
 
-  it("uses the collection topic for a read-only administrative list", () => {
+  it("uses the relation collection topic for the redacted provider identity projection", () => {
     expect(
-      deriveTopicsFromPath("/api/billing/wallets-to-currencies/admin-records"),
-    ).toEqual(deriveTopicsFromPath("/api/billing/wallets-to-currencies"));
+      deriveTopicsFromPath("/api/rbac/subjects-to-identities/admin-records"),
+    ).toEqual(deriveTopicsFromPath("/api/rbac/subjects-to-identities"));
   });
 
   /**

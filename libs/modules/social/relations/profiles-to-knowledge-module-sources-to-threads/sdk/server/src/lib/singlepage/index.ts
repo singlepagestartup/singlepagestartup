@@ -10,12 +10,6 @@ export type IProps = {};
 
 export type IResult = {};
 
-export const { find: findAdminRecords } = factory<IModel>({
-  host: serverHost,
-  route: route + "/admin-records",
-  options: { cache: "no-store" },
-});
-
 export const api = {
   ...factory<IModel>({
     route,
@@ -23,5 +17,4 @@ export const api = {
     params: query,
     options: { cache: "no-store" },
   }),
-  findAdminRecords,
 };

@@ -1,8 +1,10 @@
+import { publicationMaterialFileIds } from "@sps/shared-utils";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { getHttpErrorType } from "@sps/backend-utils";
 import {
   privatePublicationArticleVariant,
+  route as articleRoute,
   type IModel as IArticle,
 } from "@sps/blog/models/article/sdk/model";
 import {
@@ -10,8 +12,14 @@ import {
   type IModel as IAccessProduct,
 } from "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model";
 import { route as filePlacementRoute } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
-import type { IModel as IPlacement } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
-import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
+import {
+  route as placementRoute,
+  type IModel as IPlacement,
+} from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+import {
+  route as fileRoute,
+  privatePublicationFileVariant,
+} from "@sps/file-storage/models/file/sdk/model";
 import {
   publicationInlineImageSources,
   publicationMaterialSchema,
@@ -28,7 +36,6 @@ import { publicationArticleOwnerVariant } from "@sps/rbac/relations/subjects-to-
 import { publicationFileOwnerVariant } from "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/model";
 import {
   route as widgetRoute,
-  publicationMaterialFileIds,
   type IPublicationMaterial,
 } from "@sps/website-builder/models/widget/sdk/model";
 import type { Service as Subject } from "../../index";
@@ -306,8 +313,7 @@ export class Service {
           entries[0].subjectId !== subjectId ||
           entries[0].variant !== publicationFileOwnerVariant ||
           placements.get(link.fileStorageModuleFileId)?.length !== 1 ||
-          file?.variant !== privatePublicationFileVariant ||
-          !file.privateDigest
+          !file?.privateDigest
         ) {
           throw new Error("Conflict error. Publication file ownership changed");
         }
@@ -320,6 +326,16 @@ export class Service {
       );
   }
 
+  private async assertReadable(subjectId: string, paths: string[]) {
+    const allowed = await this.subject.isAuthorizedService.canReadRecords(
+      subjectId,
+      paths,
+    );
+    if (paths.some((path) => !allowed.has(path))) {
+      return articleUnavailable();
+    }
+  }
+
   private async detail(
     subjectId: string,
     article: IArticle,
@@ -330,6 +346,24 @@ export class Service {
       widgetService.privatePlacements(article.id),
       this.files(subjectId, article.id),
     ]);
+    const materials = this.subject.modules.websiteBuilder.widget;
+    await this.assertReadable(subjectId, [
+      `${articleRoute}/${article.id}`,
+      ...placements.flatMap(({ id, websiteBuilderModuleWidgetId }) => [
+        `${placementRoute}/${id}`,
+        `${widgetRoute}/${websiteBuilderModuleWidgetId}`,
+      ]),
+      ...files.flatMap(({ file, placement }) => [
+        `${filePlacementRoute}/${placement.id}`,
+        `${fileRoute}/${file.id}`,
+      ]),
+    ]);
+    const childPaths = await Promise.all(
+      placements.map(({ websiteBuilderModuleWidgetId }) =>
+        materials.publicationRecordPaths(websiteBuilderModuleWidgetId),
+      ),
+    );
+    await this.assertReadable(subjectId, childPaths.flat());
     const widgets = await widgetService.privateWidgets(placements);
     const privateWidgets = await Promise.all(
       widgets.map(async ({ placement, widget }) => {
@@ -427,7 +461,14 @@ export class Service {
         author[0].variant === "default"
       );
     });
-    const listing = eligible
+    const readable = await this.subject.isAuthorizedService.canReadRecords(
+      props.subjectId,
+      eligible.map(({ id }) => `${articleRoute}/${id}`),
+    );
+    const visible = eligible.filter(({ id }) =>
+      readable.has(`${articleRoute}/${id}`),
+    );
+    const listing = visible
       .map((article) =>
         this.summary(
           article,
@@ -438,7 +479,7 @@ export class Service {
         (a, b) =>
           b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id),
       );
-    const selected = eligible.find(({ id }) => id === props.articleId);
+    const selected = visible.find(({ id }) => id === props.articleId);
     if (props.articleId && !selected) return articleUnavailable();
     return {
       profiles,

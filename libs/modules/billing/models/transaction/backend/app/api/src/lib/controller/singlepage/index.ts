@@ -6,12 +6,19 @@ import { Service } from "../../service";
 // Posting and settlement run through the authorized business operation.
 @injectable()
 export class Controller extends RESTController<ITransactionDetails> {
-  constructor(@inject(DI.IService) service: Service) {
-    super(service);
+  constructor(@inject(DI.IService) transaction: Service) {
+    super(transaction);
     this.bindHttpRoutes(
       this.administrativeHttpRoutes(
-        [{ method: "GET", path: "/admin-records", handler: this.find }],
-        service.administrativeRecords(),
+        [
+          {
+            method: "GET",
+            path: "/receipts/:uuid",
+            handler: this.findById,
+            administratorOnly: true,
+          },
+        ],
+        transaction.administrativeRecords(),
         true,
       ),
     );

@@ -1,9 +1,10 @@
-export const ORDER_SUPPORT_THREAD_VARIANT = "order-support";
-
 export const variants = [
   "default",
   "hidden",
-  ORDER_SUPPORT_THREAD_VARIANT,
+  "order-support",
   "custom",
   "telegram",
 ] as const;
+
+export const ORDER_SUPPORT_THREAD_VARIANT =
+  "order-support" satisfies (typeof variants)[number];

@@ -1,8 +1,4 @@
-export const publicationAccessProductVariant = "access" as const;
+export const variants = ["default", "hidden", "access", "subscription"];
 
-export const variants = [
-  "default",
-  "hidden",
-  publicationAccessProductVariant,
-  "subscription",
-];
+export const publicationAccessProductVariant =
+  "access" satisfies (typeof variants)[number];

@@ -3,9 +3,9 @@
 import { useCallback } from "react";
 import type { ISpsComponentBase } from "@sps/ui-adapter";
 import { ReadOnlyForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/read-only";
-import { useAdminRecords as useFunnelsToStages } from "@sps/crm/relations/funnels-to-stages/sdk/client";
-import { useAdminRecords as useFunnelsToTasks } from "@sps/crm/relations/funnels-to-tasks/sdk/client";
-import { useAdminRecords as useTasksToStages } from "@sps/crm/relations/tasks-to-stages/sdk/client";
+import { api as funnelsToStagesApi } from "@sps/crm/relations/funnels-to-stages/sdk/client";
+import { api as funnelsToTasksApi } from "@sps/crm/relations/funnels-to-tasks/sdk/client";
+import { api as tasksToStagesApi } from "@sps/crm/relations/tasks-to-stages/sdk/client";
 import { workflowModelComponents } from "./models";
 import type { WorkflowModel, WorkflowRelation } from "./resources";
 
@@ -44,9 +44,9 @@ export function WorkflowTable({ language, resource }: IWorkflowTableProps) {
 }
 
 const readers = {
-  "funnels-to-stages": useFunnelsToStages,
-  "funnels-to-tasks": useFunnelsToTasks,
-  "tasks-to-stages": useTasksToStages,
+  "funnels-to-stages": funnelsToStagesApi.find,
+  "funnels-to-tasks": funnelsToTasksApi.find,
+  "tasks-to-stages": tasksToStagesApi.find,
 } satisfies Record<WorkflowRelation, unknown>;
 
 const fields = {

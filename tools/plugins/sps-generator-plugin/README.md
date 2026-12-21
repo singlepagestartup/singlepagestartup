@@ -87,8 +87,7 @@ old same-named file. Use the same public path at existing call sites.
 Start from the full factory API in both `sdk/client` and `sdk/server`. Add
 specialized readers and commands to this API. In Startup, spread the inherited
 API, override individual methods, and keep existing public aliases bound to
-their effective methods. For example, the Billing Wallet client exposes its
-admin list reader as `useAdminRecords`. Preserve the Provider, shared query
+their effective methods. For example, the Billing Wallet client exposes its specialized balance and movement projection as `useAdminRecord`. Standard lists use `api.find`. Preserve the Provider, shared query
 client, route and request options for each method. Verify both the standard
 methods and a specialized method through the public package.
 

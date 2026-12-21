@@ -78,6 +78,23 @@ describe("resolveTopicsForPath — rules vs canonical", () => {
 });
 
 describe("defaultCompiledTopicRules — framework action endpoints", () => {
+  it("refreshes a Billing receipt when a transaction or receipt association changes", () => {
+    const id = "303302a0-4eb7-4cef-af04-74d7e8e72442";
+    const receiptTopics = resolveTopicsForPath(
+      `/api/billing/transactions/receipts/${id}`,
+      defaultCompiledTopicRules,
+    );
+    expect(receiptTopics).toEqual(
+      expect.arrayContaining([
+        "billing.transactions",
+        `billing.transactions.${id}`,
+        "billing.transactions-to-currencies",
+        "billing.transactions-to-transactions",
+        "billing.transactions-to-wallets",
+      ]),
+    );
+  });
+
   it("maps provider identity relation deletion to association readers", () => {
     const id = "303302a0-4eb7-4cef-af04-74d7e8e72442";
     const path = "/api/rbac/subjects-to-identities/admin-records";

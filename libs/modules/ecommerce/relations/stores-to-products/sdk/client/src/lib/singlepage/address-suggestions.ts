@@ -1,5 +1,5 @@
 "use client";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { createId } from "@paralleldrive/cuid2";
 import { useQuery, type UseQueryOptions } from "@tanstack/react-query";
 import {
@@ -11,6 +11,11 @@ import {
   route,
   type IAddressSuggestionsResult,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
+import {
+  consistencyQueryKey,
+  queryClient,
+  subscription,
+} from "@sps/shared-frontend-client-api";
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
 
 export type IProps = IServerProps["IAddressSuggestionsProps"] & {
@@ -23,13 +28,22 @@ export function action(props: IProps) {
     () => createId(),
     [props.data.offerId, props.data.query, props.data.language],
   );
+  const path = route + "/" + props.data.offerId + "/address-suggestions";
+  useEffect(() => subscription(path, queryClient), [path]);
   return useQuery<IAddressSuggestionsResult>({
     ...props.reactQueryOptions,
-    queryKey: [
-      route + "/" + props.data.offerId + "/address-suggestions",
-      requestId,
-      clientHost,
-    ],
+    queryKey: [...consistencyQueryKey(path, undefined, clientHost), requestId],
+    meta: {
+      ...props.reactQueryOptions?.meta,
+      topics: [
+        "rbac.permissions",
+        "rbac.roles-to-permissions",
+        "rbac.subjects-to-roles",
+        "rbac.roles",
+        "ecommerce.products",
+        "ecommerce.stores-to-products",
+      ],
+    },
     staleTime: Math.min(
       Math.max(
         typeof props.reactQueryOptions?.staleTime === "number"

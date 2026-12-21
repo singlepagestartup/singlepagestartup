@@ -164,6 +164,7 @@ describe.each([
     expect(Array.from(select.options, (option) => option.value)).toEqual([
       "hidden",
       "default",
+      "bank-price",
       "project-attribute",
     ]);
     expect(select.value).toBe("default");

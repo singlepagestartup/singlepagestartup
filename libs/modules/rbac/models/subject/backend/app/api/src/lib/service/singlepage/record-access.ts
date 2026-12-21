@@ -1,6 +1,12 @@
 import { authorization } from "@sps/backend-utils";
 import type { IRecordAccess } from "@sps/shared-backend-api";
-import { RBAC_PRIVILEGED_CONTEXT_KEY } from "@sps/shared-utils";
+import {
+  RBAC_PRIVILEGED_CONTEXT_KEY,
+  publicationPrivateMaterialVariant,
+} from "@sps/shared-utils";
+import { protectedTextWidgetVariant } from "@sps/website-builder/models/widget/sdk/model";
+import { privateArticleWidgetPlacementVariant } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
+import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
 import type { Context } from "hono";
 import type { SubjectServiceDependencies } from "./index";
 
@@ -11,11 +17,26 @@ export class Service implements IRecordAccess {
     >,
   ) {}
 
+  /**
+   * Preserve legacy seed and admin creation defaults, including downstream
+   * private rows. New private commands disable initial public grants explicitly.
+   * Reads of persisted records use exact Permission records.
+   */
+  startsPublic(row: { variant?: unknown; privateDigest?: unknown }) {
+    return (
+      !row.privateDigest &&
+      row.variant !== privateArticleWidgetPlacementVariant &&
+      row.variant !== protectedTextWidgetVariant &&
+      row.variant !== publicationPrivateMaterialVariant &&
+      row.variant !== privatePublicationFileVariant
+    );
+  }
+
   async create(route: string, record: Record<string, unknown>) {
     if (typeof record.id !== "string") {
       throw new Error("Missing record identifier");
     }
-    if (!this.subject.module.role.module.permission.startsPublic(record)) {
+    if (!this.startsPublic(record)) {
       return;
     }
     await this.subject.repository.issueRecordPermissions([

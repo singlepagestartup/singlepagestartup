@@ -2,7 +2,6 @@
 
 import { factory, queryClient } from "@sps/shared-frontend-client-api";
 import {
-  adminRecordsRoute,
   type IAdminRecord,
   route,
   clientHost,
@@ -15,12 +14,6 @@ export type IProps = {};
 
 export type IResult = {};
 
-export const { find: useAdminRecords } = factory<IAdminRecord>({
-  host: clientHost,
-  route: adminRecordsRoute,
-  queryClient,
-});
-
 export const api = {
   ...factory<IAdminRecord>({
     queryClient,
@@ -29,5 +22,4 @@ export const api = {
     params: query,
     options,
   }),
-  findAdminRecords: useAdminRecords,
 };

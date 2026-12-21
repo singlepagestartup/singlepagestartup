@@ -1,11 +1,7 @@
-export const CLOSED_THREAD_VARIANT = "closed";
-
-export const SUPPORT_THREAD_VARIANT = "support";
-
 export const variants = [
   "hidden",
-  CLOSED_THREAD_VARIANT,
-  SUPPORT_THREAD_VARIANT,
+  "closed",
+  "support",
   "list-item-sidebar-ai-chat",
   "download-ai-chat",
   "id-ai-chat",
@@ -13,3 +9,9 @@ export const variants = [
   "custom",
   "telegram",
 ];
+
+export const CLOSED_THREAD_VARIANT =
+  "closed" satisfies (typeof variants)[number];
+
+export const SUPPORT_THREAD_VARIANT =
+  "support" satisfies (typeof variants)[number];

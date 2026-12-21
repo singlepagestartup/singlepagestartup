@@ -1,7 +1,4 @@
-import {
-  adminRecord,
-  adminRecords,
-} from "@sps/billing/models/wallet/sdk/server";
+import { adminRecord, api } from "@sps/billing/models/wallet/sdk/server";
 import * as startup from "./src/lib/startup";
 
 jest.mock("@sps/shared-utils", () => ({
@@ -11,15 +8,15 @@ jest.mock("@sps/shared-utils", () => ({
 }));
 
 const host = "https://internal.sps.test";
-const route = "/api/billing/wallets/admin-records";
+const route = "/api/billing/wallets";
 const record = { id: "00000000-0000-4000-8000-000000000001" };
 
 afterEach(() => jest.restoreAllMocks());
 
 it("uses the Startup server list and preserves the named Wallet detail request", async () => {
-  const parent = startup.adminRecords;
+  const parent = startup.api.find;
   const override = jest
-    .spyOn(startup, "adminRecords")
+    .spyOn(startup.api, "find")
     .mockImplementation((props) =>
       parent({ ...props, params: { ...props?.params, limit: 3 } }),
     );
@@ -33,9 +30,7 @@ it("uses the Startup server list and preserves the named Wallet detail request",
       );
     });
 
-  await expect(adminRecords({ params: { limit: 1 } })).resolves.toEqual([
-    record,
-  ]);
+  await expect(api.find({ params: { limit: 1 } })).resolves.toEqual([record]);
   expect(override).toHaveBeenCalledTimes(1);
   const [listRequest, listOptions] = fetch.mock.calls[0];
   const listUrl = new URL(String(listRequest));
@@ -48,6 +43,6 @@ it("uses the Startup server list and preserves the named Wallet detail request",
   const [detailRequest, detailOptions] = fetch.mock.calls.at(-1)!;
   const detailUrl = new URL(String(detailRequest));
   expect(detailUrl.origin).toBe(host);
-  expect(detailUrl.pathname).toBe(`${route}/${record.id}`);
+  expect(detailUrl.pathname).toBe(`${route}/admin-records/${record.id}`);
   expect(detailOptions?.cache).toBe("no-store");
 });

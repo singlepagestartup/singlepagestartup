@@ -17,9 +17,4 @@ export const api = {
     params: query,
     options: { cache: "no-store" },
   }),
-  findAdminRecords: factory<IModel>({
-    route: route + "/admin-records",
-    host: serverHost,
-    options: { cache: "no-store" },
-  }).find,
 };

@@ -7,8 +7,16 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
-it("persists cart mutations and checks out a physical offer with historical product prices", () => {
-  const script = String.raw`
+it.each([
+  ["checks exact Product and offer permission changes", "permissions"],
+  [
+    "persists cart mutations and checks out a physical offer with historical product prices",
+    "commerce",
+  ],
+] as const)(
+  "%s",
+  (_description, scope) => {
+    const script = String.raw`
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import { spyOn } from "bun:test";
@@ -224,6 +232,30 @@ try{
   assert.equal(storefrontQuote.amount,"350.00");
   assert.deepEqual(storefrontQuote.issues,[]);
   assert.deepEqual(storefrontQuote.currencyIds,[...currencies.map(({id})=>id)].sort());
+  if(process.env.SPS_COMMERCE_TEST_SCOPE === "permissions") {
+  const productPath="/api/ecommerce/products/"+product.id;
+  const offerPath="/api/ecommerce/stores-to-products/"+offer.id;
+  const readExtended=async(requestOptions)=>app.request(productPath+"/extended",requestOptions);
+  assert.equal((await readExtended(options)).status,200);
+  await subjectService.repository.removeRecordPermissions([productPath]);
+  assert.equal((await readExtended(options)).status,404);
+  await assert.rejects(offerApi.quote({data:{offerId:offer.id, quantity:1, currencyId:currencies[0].id},options}));
+  await assert.rejects(createCart());
+  const accessRole=remember("rbac/roles",await create("rbac/roles",{title:prefix+"-checkout-role",slug:prefix+"-checkout-role"}));
+  remember("rbac/subjects-to-roles",await create("rbac/subjects-to-roles",{subjectId:subject.id,roleId:accessRole.id}));
+  await subjectService.repository.issueRecordPermissions([productPath,offerPath],[accessRole.id]);
+  assert.equal((await readExtended(options)).status,200);
+  assert.equal((await readExtended(foreignProps.options)).status,404);
+  assert.equal((await offerApi.quote({data:{offerId:offer.id,quantity:1,currencyId:currencies[0].id},options})).amount,"100.00");
+  await assert.rejects(createCart(foreignProps));
+  await subjectService.repository.removeRecordPermissions([offerPath]);
+  await assert.rejects(offerApi.quote({data:{offerId:offer.id,quantity:1,currencyId:currencies[0].id},options}));
+  await assert.rejects(createCart());
+  await subjectService.repository.removeRecordPermissions([productPath]);
+  await subjectService.repository.issueRecordPermissions([productPath,offerPath]);
+  assertionsComplete=true;
+  throw rollback;
+  }
   await createCart();
   const subjectLock=sql.join([
    sql.raw("SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted AND pid = pg_backend_pid() AND objsubid = 1 AND objid::bigint = (hashtext("),
@@ -457,44 +489,47 @@ assert(assertionsComplete);
 console.log(JSON.stringify({realDatabase:true,actualSdk:true,actualControllers:true,actualDummyProvider:true,cartCreateUpdateDelete:true,currentAttributes:true,selectedCurrency:true,paymentUrl:true,transactionRolledBack:true,externalPayments:0,notifications:0}));
 process.exit(0);
 `;
-  const result = spawnSync(
-    "bun",
-    [
-      "--tsconfig-override",
-      "tsconfig.base.json",
-      "--env-file=apps/api/.env",
-      "--eval",
-      script,
-    ],
-    {
-      cwd: resolve(__dirname, "../../../.."),
-      encoding: "utf8",
-      timeout: 90000,
-      maxBuffer: 10 * 1024 * 1024,
-      env: {
-        ...process.env,
-        API_SERVICE_URL: "http://commerce-integration.test",
-        NEXT_PUBLIC_API_SERVICE_URL: "http://commerce-integration.test",
-        NEXT_PUBLIC_HOST_SERVICE_URL: "http://commerce-return.test",
-        ALLOWED_BILLING_SERVICE_PROVIDERS: "dummy",
-        RBAC_JWT_SECRET: "issue376-isolated-commerce-jwt",
-        RBAC_SECRET_KEY: "issue376-isolated-commerce-operator",
-        BUG_SERVICE_TELEGRAM_BOT_TOKEN: "",
-        BUG_SERVICE_TELEGRAM_CHAT_ID: "",
-        BUG_SERVICE_PROJECT: "",
+    const result = spawnSync(
+      "bun",
+      [
+        "--tsconfig-override",
+        "tsconfig.base.json",
+        "--env-file=apps/api/.env",
+        "--eval",
+        script,
+      ],
+      {
+        cwd: resolve(__dirname, "../../../.."),
+        encoding: "utf8",
+        timeout: 90000,
+        maxBuffer: 10 * 1024 * 1024,
+        env: {
+          ...process.env,
+          SPS_COMMERCE_TEST_SCOPE: scope,
+          API_SERVICE_URL: "http://commerce-integration.test",
+          NEXT_PUBLIC_API_SERVICE_URL: "http://commerce-integration.test",
+          NEXT_PUBLIC_HOST_SERVICE_URL: "http://commerce-return.test",
+          ALLOWED_BILLING_SERVICE_PROVIDERS: "dummy",
+          RBAC_JWT_SECRET: "issue376-isolated-commerce-jwt",
+          RBAC_SECRET_KEY: "issue376-isolated-commerce-operator",
+          BUG_SERVICE_TELEGRAM_BOT_TOKEN: "",
+          BUG_SERVICE_TELEGRAM_CHAT_ID: "",
+          BUG_SERVICE_PROJECT: "",
+        },
       },
-    },
-  );
-  if (result.error) {
-    throw result.error;
-  }
-  if (result.status !== 0) {
-    throw new Error(
-      result.stderr ||
-        result.stdout ||
-        `Bun exited with ${result.signal || result.status}`,
     );
-  }
-  expect(result.stdout).toContain('"actualDummyProvider":true');
-  expect(result.stdout).toContain('"transactionRolledBack":true');
-}, 100000);
+    if (result.error) {
+      throw result.error;
+    }
+    if (result.status !== 0) {
+      throw new Error(
+        result.stderr ||
+          result.stdout ||
+          `Bun exited with ${result.signal || result.status}`,
+      );
+    }
+    expect(result.stdout).toContain('"actualDummyProvider":true');
+    expect(result.stdout).toContain('"transactionRolledBack":true');
+  },
+  100000,
+);

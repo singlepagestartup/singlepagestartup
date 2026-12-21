@@ -152,6 +152,10 @@ async function fixture() {
     subjectsToEcommerceModuleOrders: services.owners,
   });
   const dependencies: any = {
+    isAuthorizedService: {
+      canReadRecords: async (_subjectId: string, paths: string[]) =>
+        new Set(paths),
+    },
     module: {
       subjectsToEcommerceModuleOrders: services.owners,
       subjectsToActions: services.actionOwners,

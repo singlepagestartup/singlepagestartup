@@ -1,7 +1,7 @@
 paths:
-  /billing/transactions/admin-records:
+  /billing/transactions:
     get:
-      operationId: billingListTransactionAdminRecords
+      operationId: billingListTransaction
       tags: [billing-transaction]
       summary: List billing transactions
       description: >-
@@ -18,7 +18,51 @@ paths:
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/middleware/no-cache.yaml"
       responses:
         "200":
-          description: Records visible to the authorized caller.
+          description: Technical metadata for records visible to the caller.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [metadataOnly, data]
+                properties:
+                  metadataOnly:
+                    type: boolean
+                    enum: [true]
+                  data:
+                    description: Use the exact record detail route for record contents.
+                    type: array
+                    items:
+                      type: object
+                      required: [id]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        createdAt:
+                          type: string
+                          format: date-time
+                        updatedAt:
+                          type: string
+                          format: date-time
+        "401":
+          description: Authentication failed.
+        "403":
+          description: The caller has no permission to read these records.
+
+  /billing/transactions/receipts/{id}:
+    get:
+      operationId: billingGetTransactionReceipt
+      tags: [billing-transaction]
+      summary: Read a transaction receipt
+      description: Requires an exact read grant for this receipt or the operator credential.
+      security:
+        - bearerAuth: []
+        - rbacServiceKey: []
+      parameters:
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
+      responses:
+        "200":
+          description: Transaction and reconstructed receipt.
           content:
             application/json:
               schema:
@@ -26,10 +70,8 @@ paths:
                 required: [data]
                 properties:
                   data:
-                    type: array
-                    items:
-                      $ref: "billing-transaction.yaml"
-        "401":
-          description: Authentication failed.
+                    type: object
         "403":
-          description: The caller has no permission to read these records.
+          description: The caller cannot read this receipt.
+        "404":
+          description: The transaction does not exist.

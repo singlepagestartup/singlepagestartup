@@ -24,24 +24,17 @@ import {
   isSocialMessageExcludedFromOpenRouter,
   withSocialMessageSystemMetadata,
 } from "@sps/social/models/message/sdk/model";
-import {
-  IModel as ISocialModuleThread,
-  selectPrimaryLinkedThread,
-} from "@sps/social/models/thread/sdk/model";
 import { IModel as ISocialModuleAction } from "@sps/social/models/action/sdk/model";
 import { type IModel as IRbacModuleSubject } from "@sps/rbac/models/subject/sdk/model";
 import { IModel as IEcommerceModuleProduct } from "@sps/ecommerce/models/product/sdk/model";
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
-import { api as socialModuleThreadApi } from "@sps/social/models/thread/sdk/server";
 import { api as socialModuleMessageApi } from "@sps/social/models/message/sdk/server";
-import { api as socialModuleChatsToThreadsApi } from "@sps/social/relations/chats-to-threads/sdk/server";
-import { api as socialModuleThreadsToMessagesApi } from "@sps/social/relations/threads-to-messages/sdk/server";
 import { IModel as IEcommerceModuleProductsToFileStorageFiles } from "@sps/ecommerce/relations/products-to-file-storage-module-files/sdk/model";
 import {
   defaultSocialModulePersonalAssistantVariant,
   IModel as IFileStorageModuleFile,
 } from "@sps/file-storage/models/file/sdk/model";
-import { api as notificationNotificationApi } from "@sps/notification/models/notification/sdk/server";
+import { api as notificationModuleNotificationApi } from "@sps/notification/models/notification/sdk/server";
 import { blobifyFiles, logger, signJwt } from "@sps/backend-utils";
 import { AgentDI, type ITelegramConversationRuntime } from "../../di";
 import {
@@ -1606,7 +1599,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     if (!RBAC_SECRET_KEY)
       throw new Error("Configuration error. RBAC_SECRET_KEY not set");
     try {
-      await notificationNotificationApi.update({
+      await notificationModuleNotificationApi.update({
         id: receipt.id,
         data: {
           data: {
@@ -1647,7 +1640,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     if (!receipt) return;
     if (!RBAC_SECRET_KEY)
       throw new Error("Configuration error. RBAC_SECRET_KEY not set");
-    await notificationNotificationApi.delete({
+    await notificationModuleNotificationApi.delete({
       id: receipt.id,
       options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },
     });
@@ -2270,17 +2263,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       }
 
       if (!messageThreadIds.includes(props.requestedSocialModuleThreadId)) {
-        await socialModuleThreadsToMessagesApi.create({
-          data: {
+        await this.modules.rbac.subject.socialModuleChatNormalizeMessageThreadPlacement(
+          {
+            chatId: props.socialModuleChatId,
             threadId: props.requestedSocialModuleThreadId,
             messageId: props.socialModuleMessageId,
           },
-          options: {
-            headers: {
-              "X-RBAC-SECRET-KEY": props.secretKey,
-            },
-          },
-        });
+        );
       }
 
       return props.requestedSocialModuleThreadId;
@@ -2422,30 +2411,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       return socialModuleDefaultThread.id;
     }
 
-    const socialModuleChatsToThreads =
-      await this.modules.social.chatsToThreads.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "chatId",
-                method: "eq",
-                value: props.socialModuleChatId,
-              },
-            ],
-          },
-        },
-      });
-
-    const chatThreadIdsSet = new Set(
-      socialModuleChatsToThreads
-        ?.map((socialModuleChatToThread) => {
-          return socialModuleChatToThread.threadId;
-        })
-        .filter((threadId): threadId is string => Boolean(threadId)) || [],
-    );
-    chatThreadIdsSet.add(socialModuleDefaultThread.id);
-
     const socialModuleThreadsToMessages =
       await this.modules.social.threadsToMessages.find({
         params: {
@@ -2461,42 +2426,21 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         },
       });
 
-    const normalizedMessageIds = new Set(
-      socialModuleThreadsToMessages
-        ?.filter((socialModuleThreadToMessage) => {
-          if (!socialModuleThreadToMessage.messageId) {
-            return false;
-          }
-
-          if (!socialModuleThreadToMessage.threadId) {
-            return false;
-          }
-
-          return chatThreadIdsSet.has(socialModuleThreadToMessage.threadId);
-        })
-        .map((socialModuleThreadToMessage) => {
-          return socialModuleThreadToMessage.messageId;
-        }) || [],
+    const linkedMessageIds = new Set(
+      socialModuleThreadsToMessages?.map(({ messageId }) => messageId) ?? [],
     );
-
     const notNormalizedMessageIds = socialModuleMessageIds.filter(
-      (socialModuleMessageId) => {
-        return !normalizedMessageIds.has(socialModuleMessageId);
-      },
+      (messageId) => !linkedMessageIds.has(messageId),
     );
 
     for (const socialModuleMessageId of notNormalizedMessageIds) {
-      await socialModuleThreadsToMessagesApi.create({
-        data: {
+      await this.modules.rbac.subject.socialModuleChatNormalizeMessageThreadPlacement(
+        {
+          chatId: props.socialModuleChatId,
           threadId: socialModuleDefaultThread.id,
           messageId: socialModuleMessageId,
         },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": props.secretKey,
-          },
-        },
-      });
+      );
     }
 
     return socialModuleDefaultThread.id;
@@ -2506,79 +2450,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     socialModuleChatId: string;
     secretKey: string;
   }) {
-    const socialModuleChatsToThreads =
-      await this.modules.social.chatsToThreads.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "chatId",
-                method: "eq",
-                value: props.socialModuleChatId,
-              },
-            ],
-          },
-        },
-      });
-
-    const threadIds =
-      socialModuleChatsToThreads
-        ?.map((socialModuleChatToThread) => {
-          return socialModuleChatToThread.threadId;
-        })
-        .filter((threadId): threadId is string => Boolean(threadId)) || [];
-
-    if (threadIds.length) {
-      const socialModuleThreads = await this.modules.social.thread.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "id",
-                method: "inArray",
-                value: threadIds,
-              },
-            ],
-          },
-        },
-      });
-
-      const primarySocialModuleThread =
-        selectPrimaryLinkedThread<ISocialModuleThread>({
-          socialModuleChatsToThreads: socialModuleChatsToThreads || [],
-          socialModuleThreads: socialModuleThreads || [],
-        });
-
-      if (primarySocialModuleThread) {
-        return primarySocialModuleThread;
-      }
-    }
-
-    const socialModuleDefaultThread = await socialModuleThreadApi.create({
-      data: {
-        variant: "default",
+    return this.modules.rbac.subject.socialModuleChatLifecycleEnsureDefaultThreadForChat(
+      {
+        socialModuleChatId: props.socialModuleChatId,
       },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": props.secretKey,
-        },
-      },
-    });
-
-    await socialModuleChatsToThreadsApi.create({
-      data: {
-        chatId: props.socialModuleChatId,
-        threadId: socialModuleDefaultThread.id,
-        variant: "default",
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": props.secretKey,
-        },
-      },
-    });
-
-    return socialModuleDefaultThread;
+    );
   }
 
   async extendedEcommerceModuleProduct(props: {

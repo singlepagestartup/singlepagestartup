@@ -16,6 +16,8 @@ import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { STORE_EMPLOYEE_CHAT_VARIANT } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-workspace";
 import type { Service as SubjectService } from "../../index";
 import { storeEmployeeChatSlugPrefix } from "../../crm/workspace/employees";
+import { Service as Grants } from "../../../startup/social-module/chat/grants";
+import { route as membershipRoute } from "@sps/social/relations/profiles-to-chats/sdk/model";
 
 export class Service {
   protected service: SubjectService;
@@ -61,9 +63,16 @@ export class Service {
         props.subjectId,
         props.data,
       );
-      await this.service.modules.social.profilesToChats.create({
-        data: { profileId: socialModuleProfileId, chatId: socialModuleChat.id },
-      });
+      const membership =
+        await this.service.modules.social.profilesToChats.create({
+          data: {
+            profileId: socialModuleProfileId,
+            chatId: socialModuleChat.id,
+          },
+        });
+      await new Grants(this.service).forChat(socialModuleChat.id, [
+        `${membershipRoute}/${membership.id}`,
+      ]);
       const socialModuleDefaultThread = await this.ensureDefaultThreadForChat({
         socialModuleChatId: socialModuleChat.id,
       });
@@ -265,13 +274,18 @@ export class Service {
               const thread = await social.thread.create({
                 data: { variant: "default" },
               });
-              await social.chatsToThreads.create({
+              const placement = await social.chatsToThreads.create({
                 data: {
                   chatId: chat.id,
                   threadId: thread.id,
                   variant: "default",
                 },
               });
+              await new Grants(this.service).newThread(
+                chat.id,
+                thread.id,
+                placement.id,
+              );
               return thread;
             },
           );
@@ -510,49 +524,6 @@ export class Service {
   }
 
   async isSubjectAdmin(subjectId: string): Promise<boolean> {
-    const subjectToRoles = await this.service.module.subjectsToRoles.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "subjectId",
-              method: "eq",
-              value: subjectId,
-            },
-          ],
-        },
-      },
-    });
-
-    const roleIds =
-      subjectToRoles
-        ?.map((subjectToRole) => {
-          return subjectToRole.roleId;
-        })
-        .filter((roleId): roleId is string => Boolean(roleId)) || [];
-
-    if (!roleIds.length) {
-      return false;
-    }
-
-    const roles = await this.service.module.role.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "id",
-              method: "inArray",
-              value: roleIds,
-            },
-          ],
-        },
-      },
-    });
-
-    return Boolean(
-      roles?.find((role) => {
-        return role.slug === "admin";
-      }),
-    );
+    return this.service.isAuthorizedService.hasRootPermission(subjectId);
   }
 }

@@ -1,3 +1,4 @@
+import { Service as ProductAccess } from "../../../startup/ecommerce/product/access";
 import type { Repository } from "../../../../repository";
 import type { SubjectServiceDependencies } from "../../index";
 import type { IEcommerceCartSelection } from "@sps/rbac/models/subject/sdk/model";
@@ -32,6 +33,7 @@ interface IConstructorProps {
     | "ecommerceModuleFindOpenCartOrderWithProduct"
     | "ecommerceModuleCartQuote"
     | "customerWork"
+    | "isAuthorizedService"
   >;
 }
 
@@ -66,8 +68,11 @@ export class Service {
         productId: props.productId,
         ...(props.storeId ? { storeId: props.storeId } : {}),
       });
-    const offers = listedOffers.filter(
-      ({ settings }) => !settings?.closedForNewOrders,
+    const access = new ProductAccess(service);
+    const offers = await access.chooseOffers(
+      props.subjectId,
+      listedOffers.filter(({ settings }) => !settings?.closedForNewOrders),
+      (props.services ?? []).map((item) => item.offerId),
     );
     let offer;
     if (props.offerId) {

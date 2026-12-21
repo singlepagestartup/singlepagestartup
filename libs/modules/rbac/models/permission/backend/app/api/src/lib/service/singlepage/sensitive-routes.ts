@@ -234,13 +234,13 @@ export const operatorOnlyRoutes: IRouteRule[] = [
  * identity rows. The other subject-scoped routes — cart, CRM form and chat —
  * are legitimately anonymous and stay open.
  */
-export const crmAdminListRoute: IRouteRule = {
-  regexPath: /^\/api\/crm\/[^/]+\/admin-records\/?$/i,
+export const providerIdentityAdminListRoute: IRouteRule = {
+  regexPath: /^\/api\/rbac\/subjects-to-identities\/admin-records\/?$/i,
   methods: ["GET", "HEAD"],
 };
 
-export const relationAdminListRoute: IRouteRule = {
-  regexPath: /^\/api\/[^/]+\/[^/]+-to-[^/]+\/admin-records\/?$/i,
+export const transactionReceiptRoute: IRouteRule = {
+  regexPath: /^\/api\/billing\/transactions\/receipts\/[0-9a-f-]+\/?$/i,
   methods: ["GET", "HEAD"],
 };
 
@@ -257,8 +257,8 @@ export const providerIdentityAdminDeleteRoute: IRouteRule = {
 
 export const sensitiveRoutes: IRouteRule[] = [
   privateFileOwnershipRoute,
-  crmAdminListRoute,
-  relationAdminListRoute,
+  providerIdentityAdminListRoute,
+  transactionReceiptRoute,
   providerIdentityAdminDeleteRoute,
   ...privateCommerceRoutes,
   {

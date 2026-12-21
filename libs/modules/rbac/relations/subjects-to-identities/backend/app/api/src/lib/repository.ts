@@ -14,6 +14,7 @@ import {
   DatabaseRepository,
   type FindServiceProps,
   queryBuilder,
+  recordReadScope,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
 import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
@@ -22,7 +23,10 @@ import {
   Table,
   adminRecordColumns,
 } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
-import { providerIdentityRelationVariants } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
+import {
+  route,
+  providerIdentityRelationVariants,
+} from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 
 interface IProviderModel {
   capability: string;
@@ -81,10 +85,11 @@ export class Repository extends DatabaseRepository<typeof Table> {
       orderBy?.and ? orderBy : { and: [{ column: "id", method: "asc" }] },
     );
     await this.trackRead(params?.filters);
+    const visibility = await recordReadScope(route, Table.id);
     return this.db
       .select(adminRecordColumns)
       .from(Table)
-      .where(and(...(filters ?? [])))
+      .where(and(visibility, ...(filters ?? [])))
       .limit(Number(params?.limit))
       .offset(Number(params?.offset))
       .orderBy(...order);

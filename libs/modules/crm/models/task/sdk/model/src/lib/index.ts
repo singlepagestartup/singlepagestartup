@@ -75,6 +75,5 @@ export const options = {
 } as NextRequestOptions;
 export const route = "/api/crm/tasks";
 export * from "./variants";
-export const adminRecordsRoute = route + "/admin-records";
 
 export * from "./workflow";

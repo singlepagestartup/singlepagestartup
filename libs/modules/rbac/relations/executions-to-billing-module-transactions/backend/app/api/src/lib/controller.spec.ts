@@ -1,7 +1,7 @@
 import { Controller } from "./controller";
 import { Hono } from "hono";
 
-it("keeps the administrative list and routes bulk corrections to the record service", async () => {
+it("keeps the record list and routes bulk corrections to the record service", async () => {
   const record = { id: "fixture", variant: "reservation" };
   const find = jest.fn().mockResolvedValue([record]);
   const update = jest.fn().mockResolvedValue(record);
@@ -10,7 +10,7 @@ it("keeps the administrative list and routes bulk corrections to the record serv
   for (const { method, path, handler } of controller.httpRoutes) {
     app.on(method, path, handler);
   }
-  const list = await app.request("/admin-records");
+  const list = await app.request("/");
   expect(list.status).toBe(200);
   expect(await list.json()).toEqual({ data: [record] });
   const body = new FormData();

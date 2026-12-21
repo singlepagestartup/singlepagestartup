@@ -1,4 +1,4 @@
-import { api as rbacSubjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api } from "@sps/rbac/models/subject/sdk/server";
 import { IModel as IRbacSubject } from "@sps/rbac/models/subject/sdk/model";
 import { api as subjectsToSocialModuleProfilesApi } from "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/server";
 import { Service as SubjectsToSocialModuleProfilesService } from "@sps/rbac/relations/subjects-to-social-module-profiles/backend/app/api/src/lib/service";
@@ -37,6 +37,12 @@ export interface IConstructorProps {
     ownerRbacSubjectId: string;
     socialModuleProfileId: string;
   }) => Promise<unknown>;
+  connectProfile?: (props: {
+    subjectId: string;
+    profileId: string;
+    chatId: string;
+    variant: string;
+  }) => Promise<void>;
 }
 
 export class Service {
@@ -47,12 +53,14 @@ export class Service {
   >;
   protected subjectsToSocialModuleProfiles: SubjectsToSocialModuleProfilesService;
   protected ensureKnowledgeAccess: IConstructorProps["ensureKnowledgeAccess"];
+  protected connectProfile: IConstructorProps["connectProfile"];
 
   constructor(props: IConstructorProps) {
     this.findSubjects = props.findSubjects;
     this.social = props.social;
     this.subjectsToSocialModuleProfiles = props.subjectsToSocialModuleProfiles;
     this.ensureKnowledgeAccess = props.ensureKnowledgeAccess;
+    this.connectProfile = props.connectProfile;
   }
 
   protected getSdkHeaders() {
@@ -130,7 +138,7 @@ export class Service {
       return existingSubject;
     }
 
-    return rbacSubjectApi.create({
+    return api.create({
       data: {
         variant: "agent",
         slug: props.slug,
@@ -268,6 +276,7 @@ export class Service {
   }
 
   protected async ensureProfileConnectedToChat(props: {
+    subjectId: string;
     socialModuleProfileId: string;
     socialModuleChatId: string;
     headers: Record<string, string>;
@@ -295,6 +304,15 @@ export class Service {
     );
 
     if (!relations.length) {
+      if (this.connectProfile) {
+        await this.connectProfile({
+          subjectId: props.subjectId,
+          profileId: props.socialModuleProfileId,
+          chatId: props.socialModuleChatId,
+          variant: props.relationVariant,
+        });
+        return;
+      }
       await socialModuleProfilesToChatsApi.create({
         data: {
           profileId: props.socialModuleProfileId,
@@ -353,6 +371,7 @@ export class Service {
     });
 
     await this.ensureProfileConnectedToChat({
+      subjectId: rbacModuleSubject.id,
       socialModuleProfileId: socialModuleProfile.id,
       socialModuleChatId: props.socialModuleChatId,
       headers,
