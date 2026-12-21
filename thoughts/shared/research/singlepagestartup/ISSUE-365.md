@@ -600,6 +600,12 @@ Research complete: `thoughts/shared/research/singlepagestartup/ISSUE-365.md`
 
 При выгрузке роль подписки и её связь с продуктом обрабатываются отдельно. Если продукт отсутствует, переносится только роль. Это поведение проверяют тесты `libs/modules/rbac/relations/roles-to-permissions/backend/app/api/src/lib/repository.spec.ts:134,162`. Перед обновлением нужно сверить действующие назначения отдельно от наличия товара.
 
+## Уточнение по стандартному CRUD после проверки c45a80bbbf
+
+В той версии `libs/shared/backend/api/src/lib/controllers/rest/index.ts:170` добавлял признак `administratorOnly` у 22 моделей и 45 связей. В 41 случае контроллер вызывал обёртку с пустым массивом. Указанный признак мешал опубликовать коллекцию явным разрешением. Владелец подтвердил единый порядок для стандартных операций и исключил восстановление прав старых данных. Раздел выше описывает предыдущую редакцию.
+
+Обычная коллекция, её счётчик и конкретная запись требуют отдельных разрешений. Зарегистрированную операцию определяет `libs/shared/backend/api/src/lib/repository/database/record-access.ts:103`. Сервис Permission сверяет точный путь в `libs/modules/rbac/models/permission/backend/app/api/src/lib/service/singlepage/index.ts:83`. Прямое разрешение без ролей делает стандартную операцию публичной. Шаблон без ролей не публикует все записи. Subject проверяет роли, включая разрешение на все пути и методы, в `libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/is-authorized.ts:206,232,423`. В тестовой БД найдено точное публичное разрешение POST на связь Subject с заказом. Эту настройку нужно учитывать при проверке доступности записей.
+
 ## Known Pitfalls (from implementation)
 
 ### Конфигурация GitHub Project в checkout

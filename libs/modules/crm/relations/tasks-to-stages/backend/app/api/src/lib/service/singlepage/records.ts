@@ -4,9 +4,21 @@ import type { Service } from ".";
 
 type TRecord = IModel & Record<string, unknown>;
 
-export class AdministrativeRecords extends CRUDService<TRecord> {
+export class Records extends CRUDService<TRecord> {
   constructor(private readonly events: Service) {
     super(events.repository);
+  }
+
+  override find(props?: Parameters<CRUDService<TRecord>["find"]>[0]) {
+    return this.events.find(props);
+  }
+
+  override count(props?: Parameters<CRUDService<TRecord>["count"]>[0]) {
+    return this.events.count(props);
+  }
+
+  override findById(input: { id: string }) {
+    return this.events.findById(input);
   }
 
   private async read(id: string) {

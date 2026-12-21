@@ -15,45 +15,14 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
 
     this.service = service;
 
-    this.bindHttpRoutes(
-      this.administrativeHttpRoutes([
-        {
-          method: "GET",
-          path: "/",
-          handler: this.find,
-        },
-        {
-          method: "GET",
-          path: "/count",
-          handler: this.count,
-        },
-        {
-          method: "GET",
-          path: "/:uuid",
-          handler: this.findById,
-        },
-        {
-          method: "GET",
-          path: "/:id/extended",
-          handler: this.extended,
-        },
-        {
-          method: "POST",
-          path: "/",
-          handler: this.create,
-        },
-        {
-          method: "PATCH",
-          path: "/:uuid",
-          handler: this.update,
-        },
-        {
-          method: "DELETE",
-          path: "/:uuid",
-          handler: this.delete,
-        },
-      ]),
-    );
+    this.bindHttpRoutes([
+      {
+        method: "GET",
+        path: "/:id/extended",
+        handler: this.extended,
+      },
+      ...this.httpRoutes,
+    ]);
   }
 
   async extended(c: Context): Promise<Response> {

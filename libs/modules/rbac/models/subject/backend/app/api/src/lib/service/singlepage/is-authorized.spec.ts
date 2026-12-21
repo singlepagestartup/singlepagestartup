@@ -28,7 +28,6 @@ import { JwtTokenExpired } from "hono/utils/jwt/types";
 import {
   consistencyContext,
   registerRecordRoute,
-  registerAdministrativeRoute,
   resourceIdentity,
   ParseQueryMiddleware,
   type FindServiceProps,
@@ -167,18 +166,21 @@ describe("Given: injected RBAC services", () => {
     const policy = jest.spyOn(permission, "isSensitiveRoute");
     const bindings = { find: jest.fn().mockResolvedValue([]) };
     const memberships = { find: jest.fn().mockResolvedValue([]) };
-    const service = new Service(createSubjectRepository() as any, {
-      permission,
-      rolesToPermissions: bindings as any,
-      subjectsToRoles: memberships as any,
-    });
+    const service = new Service(
+      createSubjectRepository({ tokensValidAfter: null }) as any,
+      {
+        permission,
+        rolesToPermissions: bindings as any,
+        subjectsToRoles: memberships as any,
+      },
+    );
     const read = (route: string, token?: string) =>
       service.execute({
         permission: { route, method: "GET", type: "HTTP" },
         authorization: { value: token },
       });
     await expect(read(path)).resolves.toEqual({ ok: true, public: true });
-    expect(policy).not.toHaveBeenCalled();
+    expect(policy).toHaveBeenCalledWith(path, "GET", path);
     bindings.find.mockResolvedValue([{ roleId: "reader" }]);
     await expect(read(path)).rejects.toThrow("Permission error");
     await expect(read(path, "role-test")).rejects.toThrow("Permission error");
@@ -195,9 +197,8 @@ describe("Given: injected RBAC services", () => {
         permission: { id: "legacy", path: route } as any,
         permissionsToBillingModuleCurrencies: [],
       });
-      await expect(read(route)).rejects.toThrow("Permission error");
+      await expect(read(route)).resolves.toEqual({ ok: true, public: true });
     }
-    expect(policy).toHaveBeenCalledTimes(2);
   });
   /**
    * BDD Scenario
@@ -1001,7 +1002,7 @@ describe.each(administrativeControllers)(
   (_collection, Controller) => {
     it("registers ordinary read and write operations", () => {
       const controller = new Controller({
-        administrativeRecords: () => ({}),
+        records: () => ({}),
       } as never);
       expect(
         controller.httpRoutes.map(({ method, path }) => [method, path]),
@@ -1027,29 +1028,34 @@ describe.each([
   "/api/billing/wallets",
   "/api/rbac/executions-to-billing-module-transactions",
   "/api/rbac/executions-to-social-module-messages",
-])("administrative reads of %s", (collection) => {
+])("ordinary reads of %s", (collection) => {
   it.each([
-    ["anonymous", undefined, undefined, false, false],
-    ["ordinary subject", "member", undefined, false, false],
-    ["unrelated grant", "member", "auditor", false, false],
-    ["explicit grant", "auditor", "auditor", false, true],
-    ["root", "operator", "operator", true, true],
+    ["anonymous", undefined, undefined, "exact", true, true],
+    ["ordinary subject", "member", undefined, "exact", true, true],
+    ["missing permission", "member", undefined, "missing", false, false],
+    ["unrelated grant", "member", "auditor", "exact", false, false],
+    ["explicit grant", "auditor", "auditor", "exact", true, false],
+    ["root", "operator", "operator", "root", true, false],
   ] as const)(
     "applies GET and HEAD grants for %s",
-    async (name, actorRole, grantedRole, root, allowed) => {
+    async (name, actorRole, grantedRole, mode, allowed, publicRead) => {
       const actor = collection + name;
       (verify as jest.Mock).mockResolvedValue({ subject: { id: actor } });
-      const route =
-        collection === "/api/rbac/subjects-to-identities"
-          ? collection + "/admin-records"
-          : collection;
-      registerAdministrativeRoute(route, "GET");
-      const permission = { id: "grant-" + actor, path: root ? "*" : route };
+      registerRecordRoute(collection);
+      const route = collection;
+      const permission = {
+        id: "grant-" + actor,
+        path: mode === "root" ? "*" : route,
+      };
       const service = new Service(
         createSubjectRepository({ tokensValidAfter: null }) as any,
         {
           permission: createPermissionService(
-            root ? { rootPermission: permission } : { permission },
+            mode === "root"
+              ? { rootPermission: permission }
+              : mode === "missing"
+                ? {}
+                : { permission },
           ) as any,
           rolesToPermissions: {
             find: jest
@@ -1069,7 +1075,10 @@ describe.each([
           authorization: { value: actorRole ? "jwt-" + actor : undefined },
         });
         if (allowed) {
-          await expect(check).resolves.toEqual({ ok: true, public: false });
+          await expect(check).resolves.toEqual({
+            ok: true,
+            public: publicRead,
+          });
         } else {
           await expect(check).rejects.toThrow("Permission error.");
         }
@@ -1202,6 +1211,7 @@ describe("catalogue write permissions", () => {
       "rbac/subjects-to-social-module-chats",
       "rbac/subjects-to-file-storage-module-files",
     ]) {
+      registerRecordRoute("/api/" + collection);
       for (const [method, suffix] of [
         ["POST", ""],
         ["POST", "/bulk"],
@@ -1219,7 +1229,7 @@ describe("catalogue write permissions", () => {
             },
             authorization: { value: "catalogue-admin-allowed-jwt" },
           }),
-        ).rejects.toThrow("operator credential");
+        ).resolves.toEqual({ ok: true, public: false });
       }
     }
     for (const [method, route] of [
@@ -1282,4 +1292,82 @@ it("leaves provider webhook notifications outside the central operator-only poli
         "/api/rbac/subjects/ecommerce-module/orders/payment-intents/stripe/webhook",
     },
   });
+});
+
+it("uses explicit permissions and current assignments for protected ordinary CRUD, while preserving the operator-only command", async () => {
+  const collection = "/api/social/chats";
+  registerRecordRoute(collection);
+  const id = "00000000-0000-4000-8000-000000000075";
+  const row = `${collection}/${id}`;
+  const actor = "record-access-actor";
+  const issuedAt = Math.floor(Date.now() / 1000);
+  (verify as jest.Mock).mockResolvedValue({
+    subject: { id: actor },
+    iat: issuedAt,
+  });
+  const repository = createSubjectRepository({ tokensValidAfter: null });
+  const roleLinks = { find: jest.fn().mockResolvedValue([]) };
+  const memberships = {
+    find: jest.fn().mockResolvedValue([{ roleId: "writer" }]),
+  };
+  const permission = createPermissionService({});
+  const service = new Service(repository as any, {
+    permission,
+    rolesToPermissions: roleLinks as any,
+    subjectsToRoles: memberships as any,
+  });
+  const check = (method: string, route: string, token?: string) =>
+    service.execute({
+      permission: { type: "HTTP", method, route },
+      authorization: { value: token },
+    });
+  const resolve = (path?: string, method = "PATCH", root = false) => {
+    const rule = path ? { id: "rule", type: "HTTP", method, path } : undefined;
+    jest.mocked(permission.resolveByRoute).mockResolvedValue({
+      permission: root ? undefined : (rule as any),
+      rootPermission: root ? (rule as any) : undefined,
+      permissionsToBillingModuleCurrencies: [],
+    });
+  };
+
+  resolve(collection, "POST");
+  await expect(check("POST", collection)).resolves.toEqual({
+    ok: true,
+    public: true,
+  });
+  resolve(row);
+  await expect(check("PATCH", row)).resolves.toEqual({
+    ok: true,
+    public: true,
+  });
+  resolve(`${collection}/[social.chats.id]`);
+  await expect(check("PATCH", row)).rejects.toThrow("Permission error");
+  roleLinks.find.mockResolvedValue([{ roleId: "writer" }]);
+  await expect(check("PATCH", row, "record-token")).resolves.toEqual({
+    ok: true,
+    public: false,
+  });
+  memberships.find.mockResolvedValue([]);
+  await expect(check("PATCH", row, "record-token")).rejects.toThrow(
+    "Permission error",
+  );
+  memberships.find.mockResolvedValue([{ roleId: "writer" }]);
+  resolve(undefined);
+  await expect(check("PATCH", row, "record-token")).rejects.toThrow(
+    "Permission error",
+  );
+  resolve("*", "*", true);
+  await expect(check("PATCH", row, "record-token")).resolves.toEqual({
+    ok: true,
+    public: false,
+  });
+  await expect(
+    check("POST", "/api/file-storage/files/private", "record-token"),
+  ).rejects.toThrow("operator credential");
+  repository.findFirstByField.mockResolvedValue({
+    tokensValidAfter: new Date((issuedAt + 1) * 1000),
+  });
+  await expect(check("PATCH", row, "record-token")).rejects.toThrow(
+    "Token revoked",
+  );
 });

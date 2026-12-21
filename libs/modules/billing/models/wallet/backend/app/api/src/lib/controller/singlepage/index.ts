@@ -16,16 +16,14 @@ const adminRecord = z.object({
 export class Controller extends RESTController<IModel> {
   constructor(@inject(DI.IService) private readonly wallet: Service) {
     super(wallet);
-    this.bindHttpRoutes(
-      this.administrativeHttpRoutes([
-        {
-          method: "GET",
-          path: "/admin-records/:uuid",
-          administratorOnly: true,
-          handler: (context) => this.adminRecord(context),
-        },
-      ]),
-    );
+    this.bindHttpRoutes([
+      {
+        method: "GET",
+        path: "/admin-records/:uuid",
+        handler: (context) => this.adminRecord(context),
+      },
+      ...this.httpRoutes,
+    ]);
   }
 
   private async adminRecord(context: Context) {

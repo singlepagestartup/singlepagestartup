@@ -9,8 +9,8 @@ import {
 import { operatorOnlyRoutes } from "@sps/rbac/models/permission/backend/app/api/src/lib/service/singlepage/sensitive-routes";
 import {
   consistencyContext,
-  isAdministrativeRoute,
   isRecordRoute,
+  isRecordOperation,
   isRecordCollection,
   resourceIdentity,
   type IRepository,
@@ -229,15 +229,18 @@ export class Service {
     }
 
     const path = normalizeRoutePath(props.permission.route);
-    if (operatorOnlyOperations.matches(path, props.permission.method)) {
+    const recordOperation = isRecordOperation(path, props.permission.method);
+    if (
+      !recordOperation &&
+      operatorOnlyOperations.matches(path, props.permission.method)
+    ) {
       throw new Error(
         "Permission error. This operation requires the operator credential. Use the current Subject operation",
       );
     }
 
     const record = isRecordRoute(path);
-    const administrative = isAdministrativeRoute(path, props.permission.method);
-    const fresh = administrative || record || isRecordCollection(path);
+    const fresh = recordOperation || record || isRecordCollection(path);
     const recordRead =
       record &&
       props.permission.type === "HTTP" &&
@@ -249,7 +252,7 @@ export class Service {
     if (authorization) {
       subjectId = await this.getSubjectId(
         authorization,
-        administrative || subjectRead,
+        recordOperation || subjectRead,
       );
       // Guest sessions can read their own Subject before they have any Role.
       if (
@@ -334,7 +337,7 @@ export class Service {
       props.permission,
       subjectId,
       permissionResolution,
-      { fresh, permissionRoles, recordRead },
+      { fresh, permissionRoles },
     );
     if (!decision) {
       throw new Error(
@@ -402,12 +405,10 @@ export class Service {
     resolution: Awaited<ReturnType<PermissionService["resolveByRoute"]>>,
     {
       fresh,
-      recordRead,
       requireRole,
       permissionRoles: loadedRoles,
     }: {
       fresh: boolean;
-      recordRead?: boolean;
       requireRole?: boolean;
       permissionRoles?: string[];
     },
@@ -419,20 +420,12 @@ export class Service {
       if (requireRole) {
         return;
       }
-      // Registered GETs resolve only a concrete UUID grant. Legacy role-less
-      // permissions still need the operation policy on lists and custom routes.
-      if (
-        !isAdministrativeRoute(
-          normalizeRoutePath(requested.route),
-          requested.method,
-        ) &&
-        (recordRead ||
-          !(await this.services.permission.isSensitiveRoute(
-            requested.route,
-            requested.method,
-            permission.path,
-          )))
-      ) {
+      const sensitive = await this.services.permission.isSensitiveRoute(
+        requested.route,
+        requested.method,
+        permission.path,
+      );
+      if (!sensitive) {
         return { ok: true, public: true };
       }
     }

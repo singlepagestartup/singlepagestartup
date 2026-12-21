@@ -5,6 +5,4 @@ import { Table } from "@sps/rbac/relations/subjects-to-billing-module-transactio
 
 @injectable()
 @injectFromBase()
-export class Controller extends RESTController<typeof Table.$inferSelect> {
-  override httpRoutes = this.administrativeHttpRoutes([]);
-}
+export class Controller extends RESTController<typeof Table.$inferSelect> {}

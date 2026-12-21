@@ -1,14 +1,14 @@
 /**
- * Given a stored administrator and a posted Billing operation.
- * When the administrator edits its records through the standard HTTP interface.
- * Then reads reflect the corrections and anonymous or unprivileged callers cannot perform them.
+ * Given a wildcard-authorized Subject, an ordinary reader, and a posted Billing operation.
+ * When the Subject edits records and changes exact GET grants through the standard HTTP interface.
+ * Then list metadata, detail access and mutations follow the same RBAC permissions.
  */
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { resolve } from "node:path";
 
-it("serves administrative CRUD, scoped reads and the existing receipt endpoints", () => {
+it("serves standard CRUD and exact record grants, including previously closed collections", () => {
   const script = String.raw`
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -16,9 +16,12 @@ import { readdir } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { signJwt } from "@sps/backend-utils";
 import { API_SERVICE_URL, FILE_STORAGE_FOLDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
-import { defaultAppAssembly } from "@sps/shared-backend-api";
-import { getPostgresClient } from "@sps/shared-backend-database-config";
-import { createService as createSubject } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { createAppAssembly, defaultAppAssembly, ExceptionFilter, registerRecordRoute, withConsistencyTransaction } from "@sps/shared-backend-api";
+import { getDrizzle, getPostgresClient } from "@sps/shared-backend-database-config";
+import { createService as createSubject, configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { bootstrap as bootstrapStage } from "@sps/crm/models/stage/backend/app/api/src/lib/bootstrap";
+import { IsAuthorizedMiddleware } from "@sps/middlewares";
+import { Hono } from "hono";
 import { createService as createTask } from "@sps/crm/models/task/backend/app/api/src/lib/bootstrap";
 import { api as walletLinks } from "@sps/billing/relations/transactions-to-wallets/sdk/server";
 import { api as stages } from "@sps/crm/models/stage/sdk/server";
@@ -29,14 +32,14 @@ import { api as steps } from "@sps/crm/models/step/sdk/server";
 import { api as sources } from "@sps/knowledge/models/source/sdk/server";
 import { api as chunks } from "@sps/knowledge/models/chunk/sdk/server";
 import { api as files } from "@sps/file-storage/models/file/sdk/server";
-import { app } from "./apps/api/app";
+import { app, apiModules } from "./apps/api/app";
 
 const subject = createSubject(defaultAppAssembly);
 const rbac = subject.module;
 const billing = subject.modules.billing;
 const crm = subject.modules.crm;
 const knowledge = subject.modules.knowledge;
-const taskRecords = createTask(defaultAppAssembly).administrativeTaskRecords();
+const taskRecords = createTask(defaultAppAssembly).records();
 const marker = process.env.SPS_ADMIN_CRUD_FIXTURE;
 const filter = (column, value) => ({ filters: { and: [{ column, method: "eq", value }] } });
 const cleanup = [];
@@ -64,12 +67,15 @@ globalThis.fetch = async (input, init) => {
 };
 
 try {
-  const [adminRole] = await rbac.role.find({ params: filter("slug", "admin") });
-  assert(adminRole, "The connected development database must contain its seeded administrator role");
+  const { permission, rolesToPermissions } = rbac.role.module;
+  const rootPermission = await permission.resolveRootPermission("HTTP");
+  assert(rootPermission, "The connected development database must contain its seeded wildcard Permission");
+  const rootRole = await record(rbac.role, { slug: marker + "-root", title: marker + "-root" });
+  await record(rolesToPermissions, { roleId: rootRole.id, permissionId: rootPermission.id });
   const administrator = await record(subject, {slug: marker + "-admin"});
   const identity = await record(rbac.identity, { email: marker + "@example.test" });
   await record(rbac.subjectsToIdentities, { subjectId: administrator.id, identityId: identity.id });
-  await record(rbac.subjectsToRoles, { subjectId: administrator.id, roleId: adminRole.id });
+  await record(rbac.subjectsToRoles, { subjectId: administrator.id, roleId: rootRole.id });
   const visitor = await record(subject, {slug: marker + "-visitor"});
   const adminJwt = await token(administrator.id);
   const userJwt = await token(visitor.id);
@@ -89,7 +95,7 @@ try {
   });
   assert.equal(receipt.state, "posted");
   defer(async () => {
-    await billing.transaction.administrativeRecords().delete({ id: receipt.id });
+    await billing.transaction.records().delete({ id: receipt.id });
     for (const balance of await billing.walletsToCurrencies.find({ params: filter("walletId", wallet.id) })) {
       await billing.walletsToCurrencies.delete({ id: balance.id });
     }
@@ -104,10 +110,15 @@ try {
   await subject.repository.issueRecordPermissions([detail]);
   defer(() => subject.repository.removeRecordPermissions([detail]));
   await assertStatus(await request(detail, "GET"), 200);
+  assert.equal((await assertStatus(await request(detail, "GET", undefined, {}), 200)).id, original.id);
+  await subject.repository.removeRecordPermissions([detail]);
   assert.equal((await request(detail, "GET", undefined, {})).status, 403);
   assert.equal((await request(detail, "PATCH", { walletId: correctedWallet.id }, guestOptions.headers)).status, 403);
   assert.equal((await request(path, "POST", { transactionId: receipt.id, walletId: correctedWallet.id }, {})).status, 403);
-  assert.equal((await request(path + "?publicRead=true", "POST", { transactionId:receipt.id, walletId:correctedWallet.id })).status,400);
+  const publicLink = await walletLinks.create({ data:{transactionId:receipt.id,walletId:correctedWallet.id,variant:"public-test"}, params:{publicRead:true}, options });
+  defer(async () => { if (await billing.transactionsToWallets.findById({id: publicLink.id})) await billing.transactionsToWallets.delete({id:publicLink.id}); });
+  assert.equal((await assertStatus(await request(path + "/" + publicLink.id, "GET", undefined, {}), 200)).id, publicLink.id);
+  await walletLinks.delete({ id:publicLink.id, options });
 
   const created = await walletLinks.create({ data: { transactionId: receipt.id, walletId: correctedWallet.id, variant: "admin-test" }, params:{publicRead:false}, options });
   defer(async () => {
@@ -129,9 +140,57 @@ try {
   assert.equal((await request("/api/billing/transactions/receipts/" + receipt.id, "GET", undefined, guestOptions.headers)).status,403);
   assert(walletDetail.operations.some((operation) => operation.id === receipt.id));
 
-  const stage = await stages.create({ data: { key: marker + "-draft", name: "Draft", configuration: { actions: [] } }, options });
+  const stagePath = "/api/crm/stages";
+  const stage = await stages.create({ data: { key: marker + "-draft", name: "Draft", configuration: { actions: [] } }, params: { publicRead:false }, options });
   defer(async () => { if (await crm.stage.findById({id: stage.id})) await crm.stage.delete({ id: stage.id }); });
+  const stageDetail = stagePath + "/" + stage.id;
+  const missingDetail = await subject.protectedContent.grants([stageDetail], ["GET"]);
+  assert.equal(missingDetail.permissions.length, 0);
+  assert.equal((await request(stageDetail, "GET", undefined, {})).status, 403);
   assert.equal((await stages.findById({ id: stage.id, options })).name, "Draft");
+
+  // Use the real Stage RESTController on a process-local route. A temporary
+  // collection grant must never publish this installation's live Stage list.
+  const isolatedAssembly = createAppAssembly();
+  const { app: stageResource, service: isolatedStage } = await bootstrapStage(isolatedAssembly);
+  configureSubjectRecordAccess(isolatedAssembly);
+  const isolatedPath = "/api/acl-fixture/stages-" + randomUUID();
+  registerRecordRoute(isolatedPath, isolatedStage.repository.configuration.repository);
+  const isolatedApp = new Hono();
+  const exceptions = new ExceptionFilter();
+  isolatedApp.onError(exceptions.catch.bind(exceptions));
+  isolatedApp.use(new IsAuthorizedMiddleware({ dispatchAuthorizationRequest: apiModules.rbac.dispatchAuthorizationRequest }).init());
+  isolatedApp.route(isolatedPath, stageResource.hono);
+  const isolatedList = isolatedPath + "?filters[and][0][column]=id&filters[and][0][method]=eq&filters[and][0][value]=" + stage.id;
+  const isolatedDetail = isolatedPath + "/" + stage.id;
+  const rollbackCollection = new Error("Rollback isolated collection Permission");
+  await assert.rejects(withConsistencyTransaction(getDrizzle({}), async () => {
+    assert.equal((await isolatedApp.request(isolatedList)).status,403);
+    assert.equal((await isolatedApp.request(isolatedPath + "/count")).status,403);
+    const rootMetadata = await assertStatus(await isolatedApp.request(isolatedList, {headers:options.headers}),200);
+    assert.equal(rootMetadata[0].id,stage.id);
+    assert.equal(rootMetadata[0].name,undefined);
+    await permission.create({data:{type:"HTTP",method:"GET",path:isolatedPath}});
+    const publicMetadata = await assertStatus(await isolatedApp.request(isolatedList),200);
+    assert.equal(publicMetadata.length,1);
+    assert.equal(publicMetadata[0].id,stage.id);
+    for (const field of ["name","key","configuration"]) assert(!(field in publicMetadata[0]), "Metadata disclosed " + field);
+    assert.equal((await isolatedApp.request(isolatedDetail)).status,403);
+    throw rollbackCollection;
+  }), (error) => error === rollbackCollection);
+  assert.equal((await subject.protectedContent.grants([isolatedPath],["GET"])).permissions.length,0);
+  await record(permission, {type:"HTTP",method:"GET",path:stageDetail});
+  assert.equal((await assertStatus(await request(stageDetail, "GET", undefined, {}), 200)).name, "Draft");
+  const readerRole=await record(rbac.role,{slug:marker+"-stage-reader",title:marker+"-stage-reader"});
+  await subject.protectedContent.setRole(stageDetail,["GET"],readerRole.id,true);
+  assert.equal((await request(stageDetail,"GET",undefined,{})).status,403);
+  assert.equal((await request(stageDetail,"GET",undefined,guestOptions.headers)).status,403);
+  const assignment=await record(rbac.subjectsToRoles,{subjectId:visitor.id,roleId:readerRole.id});
+  assert.equal((await assertStatus(await request(stageDetail,"GET",undefined,guestOptions.headers),200)).name,"Draft");
+  await rbac.subjectsToRoles.delete({id:assignment.id});
+  assert.equal((await request(stageDetail,"GET",undefined,guestOptions.headers)).status,403);
+  await subject.protectedContent.setRole(stageDetail,["GET"],readerRole.id,false);
+  assert.equal((await request(stageDetail,"GET",undefined,{})).status,403);
   await stages.bulkUpdate({data:[{id: stage.id, data: {name: "Reviewed"}}], options});
   assert.equal((await stages.findById({ id: stage.id, options })).name, "Reviewed");
   await stages.delete({ id: stage.id, options });
@@ -169,6 +228,9 @@ try {
   const [step] = await steps.bulkCreate({data:[{data:{slug: marker + "-step", adminTitle:"Admin batch"}}], options});
   defer(async () => { if (await crm.step.findById({id: step.id})) await crm.step.delete({id: step.id}); });
   assert.equal((await steps.findById({id:step.id, options})).adminTitle,"Admin batch");
+  const stepMetadata = await steps.find({ metadataOnly:true, params:filter("id",step.id), options });
+  assert.equal(stepMetadata[0].slug,marker+"-step");
+  assert.equal(stepMetadata[0].adminTitle,undefined);
   const source = await sources.create({ data: { title: "Admin source", slug: marker + "-source", content: "initial" }, options });
   defer(async () => { if (await knowledge.source.findById({id: source.id})) await knowledge.source.delete({id: source.id}); });
   const updated = await sources.update({ id: source.id, data: { content: "corrected" }, options });

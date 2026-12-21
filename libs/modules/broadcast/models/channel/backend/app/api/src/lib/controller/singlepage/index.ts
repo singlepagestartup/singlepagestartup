@@ -17,61 +17,30 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
   constructor(@inject(DI.IService) service: Service) {
     super(service);
     this.service = service;
-    this.bindHttpRoutes(
-      this.administrativeHttpRoutes([
-        { method: "POST", path: "/delivery", handler: this.delivery },
-        {
-          method: "GET",
-          path: "/",
-          handler: this.find,
-        },
-        {
-          method: "POST",
-          path: "/push-message",
-          handler: this.pushMessage,
-        },
-        {
-          method: "GET",
-          path: "/count",
-          handler: this.count,
-        },
-        {
-          method: "GET",
-          path: "/:uuid",
-          handler: this.findById,
-        },
-        {
-          method: "GET",
-          path: "/:id/messages",
-          handler: this.messageFind,
-        },
-        {
-          method: "POST",
-          path: "/",
-          handler: this.create,
-        },
-        {
-          method: "PATCH",
-          path: "/:uuid",
-          handler: this.update,
-        },
-        {
-          method: "POST",
-          path: "/:id/messages",
-          handler: this.messageCreate,
-        },
-        {
-          method: "DELETE",
-          path: "/:id/messages/:messageId",
-          handler: this.messageDelete,
-        },
-        {
-          method: "DELETE",
-          path: "/:uuid",
-          handler: this.delete,
-        },
-      ]),
-    );
+    this.bindHttpRoutes([
+      { method: "POST", path: "/delivery", handler: this.delivery },
+      {
+        method: "POST",
+        path: "/push-message",
+        handler: this.pushMessage,
+      },
+      {
+        method: "GET",
+        path: "/:id/messages",
+        handler: this.messageFind,
+      },
+      {
+        method: "POST",
+        path: "/:id/messages",
+        handler: this.messageCreate,
+      },
+      {
+        method: "DELETE",
+        path: "/:id/messages/:messageId",
+        handler: this.messageDelete,
+      },
+      ...this.httpRoutes,
+    ]);
   }
 
   delivery(c: Context) {

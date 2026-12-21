@@ -10,9 +10,21 @@ import type { Service } from ".";
 
 type TRecord = typeof Table.$inferSelect;
 
-export class AdministrativeRecords extends CRUDService<TRecord> {
+export class Records extends CRUDService<TRecord> {
   constructor(private readonly funnel: Service) {
     super(funnel.repository);
+  }
+
+  override find(props?: Parameters<CRUDService<TRecord>["find"]>[0]) {
+    return this.funnel.find(props);
+  }
+
+  override count(props?: Parameters<CRUDService<TRecord>["count"]>[0]) {
+    return this.funnel.count(props);
+  }
+
+  override findById(input: { id: string }) {
+    return this.funnel.findById(input);
   }
 
   private creation(data: unknown) {

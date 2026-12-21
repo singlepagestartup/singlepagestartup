@@ -240,7 +240,6 @@ it("excludes private order support from employee unread counts and read receipts
         for (const { subjectId } of people) {
           await grants.grantScoped(subjectId, chat.id);
         }
-        await grants.markManaged(chat.id);
 
         const activityKeys = async (threadIds?: string[]) => {
           const context = {

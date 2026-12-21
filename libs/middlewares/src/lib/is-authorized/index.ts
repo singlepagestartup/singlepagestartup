@@ -9,8 +9,8 @@ import {
 } from "@sps/shared-utils";
 import {
   consistencyContext,
-  isAdministrativeRoute,
   isRecordRoute,
+  isRecordOperation,
   isRecordCollection,
 } from "@sps/shared-backend-api";
 import { Context, MiddlewareHandler } from "hono";
@@ -61,9 +61,9 @@ export class Middleware {
       const reqMethod = c.req.method.toUpperCase();
       const reqPath = c.req.path.toLowerCase();
       const detail = isRecordRoute(reqPath);
-      const administrative = isAdministrativeRoute(reqPath, reqMethod);
+      const recordOperation = isRecordOperation(reqPath, reqMethod);
       const cacheable =
-        !administrative && !detail && !isRecordCollection(reqPath);
+        !recordOperation && !detail && !isRecordCollection(reqPath);
       if (!cacheable) {
         c.header("Cache-Control", "private, no-store");
       }
@@ -79,7 +79,7 @@ export class Middleware {
       }
 
       if (
-        !administrative &&
+        !recordOperation &&
         this.allowedRoutesMatcher.matches(reqPath, reqMethod)
       ) {
         return proceed();

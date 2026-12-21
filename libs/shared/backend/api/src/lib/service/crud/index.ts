@@ -94,11 +94,6 @@ export class Service<
     return this.repository.describe?.();
   }
 
-  /** Explicit opt-in for administrative corrections to stored records. Domain commands keep their own service overrides. */
-  administrativeRecords(): Service<DTO> {
-    return new Service<DTO>(this.repository).withAppAssembly(this.appAssembly);
-  }
-
   async find(props?: FindServiceProps): Promise<DTO[]> {
     const action = new FindAction(this.repository);
     return action.execute(props);

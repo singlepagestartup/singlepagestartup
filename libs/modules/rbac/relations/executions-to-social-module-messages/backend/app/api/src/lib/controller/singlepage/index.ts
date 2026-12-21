@@ -5,6 +5,4 @@ import { Table } from "@sps/rbac/relations/executions-to-social-module-messages/
 
 @injectable()
 @injectFromBase()
-export class Controller extends RESTController<typeof Table.$inferSelect> {
-  override httpRoutes = this.administrativeHttpRoutes([]);
-}
+export class Controller extends RESTController<typeof Table.$inferSelect> {}

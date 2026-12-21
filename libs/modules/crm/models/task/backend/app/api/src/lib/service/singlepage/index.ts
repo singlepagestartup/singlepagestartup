@@ -2,7 +2,7 @@ import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
 import type { IModel, IAdminRecord } from "@sps/crm/models/task/sdk/model";
-import { AdministrativeRecords } from "../startup/admin-records";
+import { Records } from "../startup/records";
 
 type TTask = { [K in keyof IModel]: IModel[K] };
 type TFind = Parameters<CRUDService<TTask>["find"]>[0];
@@ -23,8 +23,8 @@ export class Service extends CRUDService<TTask> {
     this.reader = reader;
   }
 
-  administrativeTaskRecords() {
-    return new AdministrativeRecords(this).withAppAssembly(this.appAssembly);
+  records() {
+    return new Records(this).withAppAssembly(this.appAssembly);
   }
 
   private get projection() {

@@ -688,11 +688,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "GET",
-        path: "/",
-        handler: this.find,
-      },
-      {
-        method: "GET",
         path: "/authentication/is-authorized",
         handler: this.authenticationIsAuthorized,
       },
@@ -809,24 +804,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "GET",
-        path: "/count",
-        handler: this.count,
-      },
-      {
-        method: "GET",
-        path: "/:uuid",
-        handler: this.findById,
-      },
-      {
-        method: "GET",
         path: "/:uuid/identities",
         handler: this.identitiesList,
         middlewares: [new RequestSubjectIdOwner().init()],
-      },
-      {
-        method: "POST",
-        path: "/",
-        handler: this.create,
       },
       {
         method: "POST",
@@ -902,16 +882,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           new RequestProfileSubjectIdOwner().init(),
           new RequestSubjectOwnsSocialModuleChat(this.service).init(),
         ],
-      },
-      {
-        method: "PATCH",
-        path: "/:uuid",
-        handler: this.update,
-      },
-      {
-        method: "DELETE",
-        path: "/:uuid",
-        handler: this.delete,
       },
       {
         method: "GET",
@@ -1510,36 +1480,35 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       ["POST " + chatPath + "/profiles", "members"],
       ["DELETE " + chatPath + "/profiles/:socialModuleProfileId", "members"],
     ]);
-    this.bindHttpRoutes(
-      this.administrativeHttpRoutes(
-        routes.map((route) => {
-          if (!route.path.includes(":socialModuleChatId")) {
-            return route;
-          }
-          const read = route.method === "GET" || route.method === "HEAD";
-          const postMessage =
-            route.method === "POST" && route.path.endsWith("/messages");
-          const markThreadRead =
-            route.method === "POST" && route.path === threadReadPath;
-          const updateOwnFavorites =
-            route.method === "PATCH" && route.path === modelFavoritesPath;
-          return {
-            ...route,
-            middlewares: [
-              ...(route.middlewares ?? []),
-              customerChat.init(
-                !read &&
-                  !postMessage &&
-                  !markThreadRead &&
-                  !updateOwnFavorites &&
-                  route.path !== typingPath,
-                chatSettingsOperations.get(route.method + " " + route.path),
-              ),
-            ],
-          };
-        }),
-      ),
-    );
+    this.bindHttpRoutes([
+      ...routes.map((route) => {
+        if (!route.path.includes(":socialModuleChatId")) {
+          return route;
+        }
+        const read = route.method === "GET" || route.method === "HEAD";
+        const postMessage =
+          route.method === "POST" && route.path.endsWith("/messages");
+        const markThreadRead =
+          route.method === "POST" && route.path === threadReadPath;
+        const updateOwnFavorites =
+          route.method === "PATCH" && route.path === modelFavoritesPath;
+        return {
+          ...route,
+          middlewares: [
+            ...(route.middlewares ?? []),
+            customerChat.init(
+              !read &&
+                !postMessage &&
+                !markThreadRead &&
+                !updateOwnFavorites &&
+                route.path !== typingPath,
+              chatSettingsOperations.get(route.method + " " + route.path),
+            ),
+          ],
+        };
+      }),
+      ...this.httpRoutes,
+    ]);
   }
 
   async authenticationMe(c: Context, next: any): Promise<Response> {

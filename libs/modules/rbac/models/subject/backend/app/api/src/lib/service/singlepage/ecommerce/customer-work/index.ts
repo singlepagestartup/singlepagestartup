@@ -1416,70 +1416,6 @@ export class Service {
   }
 
   /** Classify private conversations before returning any chat or participant data. */
-  async scopeRecipients(chatId: string) {
-    const links = await this.social.chatsToCrmModuleTasks.find(
-      criteria({ chatId }),
-    );
-    if (!links.length) {
-      return [];
-    }
-    const tasks = await this.crm.task.find(
-      inIds(
-        "id",
-        links.map(({ crmModuleTaskId }) => crmModuleTaskId),
-      ),
-    );
-    if (
-      !tasks.length ||
-      tasks.length !==
-        new Set(links.map(({ crmModuleTaskId }) => crmModuleTaskId)).size ||
-      new Set(tasks.map(({ customerId }) => customerId)).size !== 1 ||
-      new Set(tasks.map(({ storeId }) => storeId)).size !== 1
-    ) {
-      return [];
-    }
-    const members = await this.social.profilesToChats.find(
-      criteria({ chatId }),
-    );
-    const profileIds = members
-      .filter(({ variant }) => variant !== "hidden")
-      .map(({ profileId }) => profileId);
-    if (!profileIds.length) {
-      return [];
-    }
-    const owners =
-      await this.subject.module.subjectsToSocialModuleProfiles.find(
-        inIds("socialModuleProfileId", profileIds),
-      );
-    const active = new Set(
-      owners
-        .filter(({ variant }) => ["default", "telegram"].includes(variant))
-        .map(({ subjectId }) => subjectId),
-    );
-    const customer = tasks[0].customerId;
-    if (!active.has(customer)) {
-      return [];
-    }
-    const participants = [customer];
-    if (tasks.length === 1) {
-      const task = tasks[0];
-      for (const actorId of active) {
-        if (
-          actorId !== customer &&
-          ((await this.subject.crmWorkspace.canParticipateInChat(
-            actorId,
-            task,
-            chatId,
-          )) ||
-            (await this.subject.chatOwnership.isOwner(actorId, chatId)))
-        ) {
-          participants.push(actorId);
-        }
-      }
-    }
-    return participants;
-  }
-
   async chatAccess(
     subjectId: string,
     chats: {
@@ -3420,7 +3356,7 @@ export class Service {
     const grants = new ChatGrants(this.subject);
     await grants.grantScoped(task.customerId, chatId);
     await grants.grantScoped(actorId, chatId);
-    await grants.markManaged(chatId);
+
     await new AssignmentCandidates(this.subject).attachStoreOwner(
       task.storeId,
       chatId,
@@ -5391,7 +5327,7 @@ export class Service {
     });
     const grants = new ChatGrants(this.subject);
     await grants.grantScoped(task.customerId, input.chatId);
-    await grants.markManaged(input.chatId);
+
     await new AssignmentCandidates(this.subject).attachStoreOwner(
       task.storeId,
       input.chatId,

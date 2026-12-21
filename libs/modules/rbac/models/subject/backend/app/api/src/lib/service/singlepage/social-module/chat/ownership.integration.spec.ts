@@ -3,7 +3,6 @@ import {
   createAppAssembly,
   withConsistencyTransaction,
   registerRecordRoute,
-  registerAdministrativeRoute,
 } from "@sps/shared-backend-api";
 import { route as chatRoute } from "@sps/social/models/chat/sdk/model";
 import { route as messageRoute } from "@sps/social/models/message/sdk/model";
@@ -16,7 +15,6 @@ import {
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { DATABASE_OPTIONS, KV_PROVIDER } from "@sps/shared-utils";
 import { bootstrap } from "../../../../bootstrap";
-import { Service as Grants } from "../../../startup/social-module/chat/grants";
 
 afterAll(async () => {
   await getPostgresClient().end();
@@ -51,21 +49,21 @@ it("records one creator atomically and keeps chat membership independent of owne
         });
       expect(thread.id).toBeTruthy();
       const ownerRole = await service.protectedContent.personalRoleId(owner.id);
-      const legacyMessage = await service.modules.social.message.create({
-        data: { description: "Legacy message" },
+      const placedMessage = await service.modules.social.message.create({
+        data: { description: "Message awaiting thread placement" },
       });
       await service.modules.social.chatsToMessages.create({
-        data: { chatId: chat.id, messageId: legacyMessage.id },
+        data: { chatId: chat.id, messageId: placedMessage.id },
       });
       await service.protectedContent.issueRecordPermissions(
-        [`${messageRoute}/${legacyMessage.id}`],
+        [`${messageRoute}/${placedMessage.id}`],
         [ownerRole],
       );
       const normalized =
         await service.socialModuleChatNormalizeMessageThreadPlacement({
           chatId: chat.id,
           threadId: thread.id,
-          messageId: legacyMessage.id,
+          messageId: placedMessage.id,
         });
       const normalizedPath = `${threadMessageRoute}/${normalized.id}`;
       await expect(
@@ -76,7 +74,7 @@ it("records one creator atomically and keeps chat membership independent of owne
         service.socialModuleChatNormalizeMessageThreadPlacement({
           chatId: chat.id,
           threadId: thread.id,
-          messageId: legacyMessage.id,
+          messageId: placedMessage.id,
         }),
       ).resolves.toMatchObject({ id: normalized.id });
       await expect(
@@ -108,71 +106,37 @@ it("records one creator atomically and keeps chat membership independent of owne
           },
         }),
       ).resolves.toEqual([]);
-      const legacy = await service.modules.social.chat.create({
-        data: { variant: "default" },
-      });
-      await service.module.subjectsToSocialModuleChats.create({
-        data: {
-          subjectId: owner.id,
-          socialModuleChatId: legacy.id,
-          variant: "owner",
-        },
-      });
-      await service.modules.social.profilesToChats.create({
-        data: { chatId: legacy.id, profileId: creatorProfile.id },
-      });
-      await service.modules.social.profilesToChats.create({
-        data: { chatId: legacy.id, profileId: memberProfile.id },
-      });
-      const grants = new Grants(service);
-      const path = `${chatRoute}/${legacy.id}`;
-      await expect(grants.convert(legacy.id)).resolves.toMatchObject({
-        status: "eligible",
-      });
-      await expect(
-        service.isAuthorizedService.canReadRecord(owner.id, path),
-      ).resolves.toBe(false);
-      await expect(grants.convert(legacy.id, true)).resolves.toMatchObject({
-        status: "converted",
-      });
+      const path = `${chatRoute}/${chat.id}`;
       await expect(
         service.isAuthorizedService.canReadRecord(owner.id, path),
       ).resolves.toBe(true);
       await expect(
         service.isAuthorizedService.canReadRecord(member.id, path),
-      ).resolves.toBe(true);
+      ).resolves.toBe(false);
       await expect(
         service.isAuthorizedService.canReadRecord(undefined, path),
       ).resolves.toBe(false);
-      await service.repository.removeRecordPermissions([path]);
-      await expect(grants.convert(legacy.id, true)).resolves.toMatchObject({
-        status: "already-managed",
-      });
-      await expect(
-        service.isAuthorizedService.canReadRecord(owner.id, path),
-      ).resolves.toBe(false);
       const publicPath = `${chatRoute}/${randomUUID()}`;
-      const adminCollection = "/api/acl-test/protected-admin";
-      registerRecordRoute(adminCollection);
-      registerAdministrativeRoute(adminCollection + "/:uuid", "GET");
-      const adminPath = `${adminCollection}/${randomUUID()}`;
-      await service.repository.issueRecordPermissions([publicPath, adminPath]);
+      const closedCollection = "/api/acl-test/closed-records";
+      registerRecordRoute(closedCollection);
+      const closedPath = `${closedCollection}/${randomUUID()}`;
+      await service.repository.issueRecordPermissions([publicPath, closedPath]);
       await expect(
         service.isAuthorizedService.canReadRecords(undefined, [
           publicPath,
-          adminPath,
+          closedPath,
           path,
         ]),
-      ).resolves.toEqual(new Set([publicPath]));
+      ).resolves.toEqual(new Set([publicPath, closedPath]));
       const role = await service.protectedContent.personalRoleId(member.id);
       await service.protectedContent.setRole(publicPath, ["GET"], role, true);
       await expect(
         service.isAuthorizedService.canReadRecords(member.id, [
           publicPath,
-          adminPath,
+          closedPath,
           path,
         ]),
-      ).resolves.toEqual(new Set([publicPath]));
+      ).resolves.toEqual(new Set([publicPath, closedPath]));
       await expect(
         service.isAuthorizedService.canReadRecord(undefined, publicPath),
       ).resolves.toBe(false);
@@ -187,10 +151,10 @@ it("records one creator atomically and keeps chat membership independent of owne
       await expect(
         service.isAuthorizedService.canReadRecords(member.id, [
           publicPath,
-          adminPath,
+          closedPath,
           path,
         ]),
-      ).resolves.toEqual(new Set([publicPath, adminPath, path]));
+      ).resolves.toEqual(new Set([publicPath, closedPath, path]));
       const assignment = await service.module.subjectsToRoles.find({
         params: {
           filters: {
@@ -205,10 +169,10 @@ it("records one creator atomically and keeps chat membership independent of owne
       await expect(
         service.isAuthorizedService.canReadRecords(member.id, [
           publicPath,
-          adminPath,
+          closedPath,
           path,
         ]),
-      ).resolves.toEqual(new Set());
+      ).resolves.toEqual(new Set([closedPath]));
       throw rollback;
     }),
   ).rejects.toBe(rollback);

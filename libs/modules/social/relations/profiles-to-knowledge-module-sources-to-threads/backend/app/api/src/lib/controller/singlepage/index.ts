@@ -5,6 +5,4 @@ import { Table } from "@sps/social/relations/profiles-to-knowledge-module-source
 
 @injectable()
 @injectFromBase()
-export class Controller extends RESTController<typeof Table.$inferSelect> {
-  override httpRoutes = this.administrativeHttpRoutes([]);
-}
+export class Controller extends RESTController<typeof Table.$inferSelect> {}

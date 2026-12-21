@@ -21,7 +21,6 @@ export interface IRecordAccess {
 }
 
 const routes = new Set<string>();
-const administrativeRoutes = new Set<string>();
 const collections = new WeakMap<IRepositoryConfiguration, string>();
 const creation = new AsyncLocalStorage<{
   route: string;
@@ -57,26 +56,6 @@ export function registerRecordRoute(
     collections.set(config, route);
   }
   routes.add(route);
-}
-
-export function registerAdministrativeRoute(path: string, method: string) {
-  administrativeRoutes.add(
-    method.toUpperCase() + " " + path.replace(/\/$/, ""),
-  );
-}
-
-/** Additional standard operations on resources previously available only in admin. */
-export function isAdministrativeRoute(path: string, method: string) {
-  const clean = path.replace(/\/$/, "");
-  const verb = method.toUpperCase() === "HEAD" ? "GET" : method.toUpperCase();
-  if (administrativeRoutes.has(verb + " " + clean)) {
-    return true;
-  }
-  if (UUID_VALUE_REGEX.test(clean.slice(clean.lastIndexOf("/") + 1))) {
-    const template = clean.slice(0, clean.lastIndexOf("/")) + "/:uuid";
-    return administrativeRoutes.has(verb + " " + template);
-  }
-  return false;
 }
 
 export function recordRouteFor(config?: IRepositoryConfiguration) {
@@ -118,6 +97,28 @@ export function isRecordRoute(path: string) {
 export function isRecordCollection(path: string) {
   const route = path.replace(/\/(?:count\/?)?$/, "");
   return routes.has(route);
+}
+
+/** The ordinary HTTP operations of a registered record collection. */
+export function isRecordOperation(path: string, method: string) {
+  const clean = path.replace(/\/$/, "");
+  const verb = method.toUpperCase();
+  if (verb === "GET" || verb === "HEAD") {
+    return isRecordCollection(clean) || isRecordRoute(clean);
+  }
+  if (verb === "POST") {
+    return (
+      routes.has(clean) ||
+      routes.has(clean.replace(/\/(?:bulk|find-or-create)$/, ""))
+    );
+  }
+  if (verb === "PATCH") {
+    return (
+      isRecordRoute(clean) ||
+      (clean.endsWith("/bulk") && routes.has(clean.slice(0, -5)))
+    );
+  }
+  return verb === "DELETE" && isRecordRoute(clean);
 }
 
 export function recordAccess(

@@ -244,26 +244,6 @@ export class Service {
     return profile?.id;
   }
 
-  async scopeRecipients(chatId: string) {
-    const links = await this.links.find(
-      criteria({ chatId, variant: "support" }),
-    );
-    if (links.length !== 1) {
-      return [];
-    }
-    const parties = await this.parties(links[0].ecommerceModuleOrderId);
-    if (!parties?.sellerId || parties.sellerId === parties.buyerId) {
-      return [];
-    }
-    const recipients = [parties.buyerId, parties.sellerId];
-    for (const subjectId of recipients) {
-      if (!(await this.eligibleProfileId({ subjectId, chatId }))) {
-        return [];
-      }
-    }
-    return recipients;
-  }
-
   async grantFile(chatId: string, fileId: string) {
     const links = await this.links.find(
       criteria({ chatId, variant: "support" }),
@@ -463,7 +443,7 @@ export class Service {
       const grants = new Grants(this.subject);
       await grants.grantScoped(parties.buyerId, chat.id);
       await grants.grantScoped(parties.sellerId, chat.id);
-      await grants.markManaged(chat.id);
+
       return { chatId: chat.id, threadId: thread.id };
     });
   }

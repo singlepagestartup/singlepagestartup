@@ -63,21 +63,18 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/bulk",
         handler: (c) => new Bulk(this.service).execute(c),
         middlewares: [new RequestBodyFitsUploadLimit().init()],
-        administratorOnly: true,
       },
       {
         method: "PATCH",
         path: "/bulk",
         handler: (c) => new Bulk(this.service).execute(c),
         middlewares: [new RequestBodyFitsUploadLimit().init()],
-        administratorOnly: true,
       },
       {
         method: "POST",
         path: "/find-or-create",
         handler: (c) => new FindOrCreate(this.service).execute(c),
         middlewares: [new RequestBodyFitsUploadLimit().init()],
-        administratorOnly: true,
       },
       {
         method: "POST",

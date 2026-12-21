@@ -605,13 +605,6 @@ function declaresCrudRoutes(entity: IRepositoryEntity) {
             ? node.arguments[0]
             : undefined;
       if (routes) {
-        if (
-          ts.isCallExpression(routes) &&
-          routes.expression.getText() === "this.administrativeHttpRoutes"
-        ) {
-          crud = true;
-          return;
-        }
         if (!ts.isArrayLiteralExpression(routes)) {
           crud = false;
           return;

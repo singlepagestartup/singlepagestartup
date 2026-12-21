@@ -14,4 +14,4 @@ An assignment carries its own ID, `startsAt` and optional `endsAt`. An accepted 
 
 [Bank offer publication](../stores-to-products/README.md#bank-offers) · [Order receipts and allocations](../orders-to-billing-module-transactions/README.md)
 
-The Store admin form lists assignments through the standard SDK `api.find`, which hydrates authorized records from `GET /api/ecommerce/stores-to-billing-module-wallets`. A role with read permission or the operator key can view them. Changes to assignments use the authorized Subject operations.
+The Store admin form lists assignments through the standard SDK `api.find`, which hydrates authorized records from `GET /api/ecommerce/stores-to-billing-module-wallets`. The standard RBAC read permissions control access. Changes to assignments use the authorized Subject operations.

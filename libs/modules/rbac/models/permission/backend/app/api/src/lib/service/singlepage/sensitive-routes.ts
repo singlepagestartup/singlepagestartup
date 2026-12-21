@@ -244,6 +244,11 @@ export const transactionReceiptRoute: IRouteRule = {
   methods: ["GET", "HEAD"],
 };
 
+export const walletHistoryRoute: IRouteRule = {
+  regexPath: /^\/api\/billing\/wallets\/admin-records\/[0-9a-f-]+\/?$/i,
+  methods: ["GET", "HEAD"],
+};
+
 export const providerIdentityAdminDeletePermissionPath =
   "/api/rbac/subjects-to-identities/admin-records/[rbac.subjects-to-identities.id]";
 
@@ -259,6 +264,7 @@ export const sensitiveRoutes: IRouteRule[] = [
   privateFileOwnershipRoute,
   providerIdentityAdminListRoute,
   transactionReceiptRoute,
+  walletHistoryRoute,
   providerIdentityAdminDeleteRoute,
   ...privateCommerceRoutes,
   {

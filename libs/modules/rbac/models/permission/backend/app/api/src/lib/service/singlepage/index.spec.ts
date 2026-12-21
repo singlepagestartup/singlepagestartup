@@ -8,7 +8,6 @@
 
 import {
   registerRecordRoute,
-  registerAdministrativeRoute,
   type FindServiceProps,
 } from "@sps/shared-backend-api";
 import { Service } from ".";
@@ -221,10 +220,9 @@ describe.each([
   "/api/social/chats-to-crm-module-tasks",
   "/api/ecommerce/orders-to-crm-module-tasks-to-stages",
   "/api/ecommerce/orders-to-products-to-billing-module-transactions",
-])("administrative list permission for %s", (collection) => {
+])("ordinary list permission for %s", (collection) => {
   it("uses the exact collection and item grants or the root grant", async () => {
     registerRecordRoute(collection);
-    registerAdministrativeRoute(collection, "GET");
     const service = createService();
     const item = {
       id: "item",
@@ -286,12 +284,12 @@ describe.each([
 it("resolves a mounted wallet history projection only from the exact grant or root", async () => {
   const service = createService();
   const collection = "/api/billing/wallets/admin-records";
-  registerAdministrativeRoute(collection + "/:uuid", "GET");
   const path = collection + "/00000000-0000-4000-8000-000000000448";
   const other = collection + "/00000000-0000-4000-8000-000000000449";
   const permission = { id: "history", method: "GET", type: "HTTP", path };
   const permissions = [
     permission,
+    { ...permission, id: "mask", path: collection + "/[id]" },
     { ...permission, id: "wildcard", path: "*" },
   ];
   service.find = jest.fn(

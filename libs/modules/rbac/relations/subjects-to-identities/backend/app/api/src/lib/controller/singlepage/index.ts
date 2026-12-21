@@ -24,7 +24,6 @@ export class Controller extends RESTController<IModel> {
         method: "GET",
         path: "/admin-records",
         handler: this.adminRecords,
-        administratorOnly: true,
       },
       {
         method: "DELETE",

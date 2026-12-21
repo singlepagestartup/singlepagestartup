@@ -33,10 +33,6 @@ import { Table as FileRecord } from "@sps/file-storage/models/file/backend/repos
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/server";
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
-import {
-  Table as RbacAction,
-  operationVariant,
-} from "@sps/rbac/models/action/backend/repository/database";
 import { Service as ChatMembership } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/membership";
 import { Service as ChatGrants } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/grants";
 import { Table as SocialMessage } from "@sps/social/models/message/backend/repository/database";
@@ -555,26 +551,6 @@ async function chatUpload() {
         await subject.socialChatSettings.deleteChat(chat.id);
       }
       await removeRow(social.thread, thread.id);
-      const operations = await subject.module.action.findOperations({
-        type: "social-chat-record-grants",
-        payload: { type: "social-chat-record-grants", chatId: chat.id },
-      });
-      for (const operation of operations) {
-        await getDrizzle({})
-          .delete(RbacAction)
-          .where(
-            and(
-              eq(RbacAction.id, operation.id),
-              eq(RbacAction.variant, operationVariant),
-            ),
-          );
-      }
-      expect(
-        await subject.module.action.findOperations({
-          type: "social-chat-record-grants",
-          payload: { type: "social-chat-record-grants", chatId: chat.id },
-        }),
-      ).toEqual([]);
       expect(await social.chat.findById({ id: chat.id })).toBeFalsy();
     });
     return { chat, thread };

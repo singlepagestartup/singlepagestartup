@@ -13,17 +13,11 @@ import { route as messageFileRoute } from "@sps/social/relations/messages-to-fil
 import { route as fileRoute } from "@sps/file-storage/models/file/sdk/model";
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src/lib/protected-file";
 import { STORE_EMPLOYEE_CHAT_VARIANT } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-workspace";
-import { v5 as uuidV5 } from "uuid";
 import type { SubjectServiceDependencies } from "../../index";
 import { criteria, inIds } from "../../ecommerce/customer-work/utils";
 
 export type ChatGrantSubject = SubjectServiceDependencies<
-  | "protectedContent"
-  | "repository"
-  | "isAuthorizedService"
-  | "placedOrderSupport"
-  | "crmWorkspace"
-  | "customerWork"
+  "protectedContent" | "repository"
 >;
 
 export class Service {
@@ -81,7 +75,6 @@ export class Service {
       [`${chatRoute}/${chatId}`],
       [role],
     );
-    await this.markManaged(chatId);
   }
 
   private async ordinary(chatId: string) {
@@ -99,238 +92,6 @@ export class Service {
     }
     const tasks = await social.chatsToCrmModuleTasks.find(criteria({ chatId }));
     return tasks.length === 0;
-  }
-
-  private operation(chatId: string) {
-    const type = "social-chat-record-grants";
-    return { id: uuidV5(`${type}:${chatId}`, uuidV5.URL), type };
-  }
-
-  protected async managed(chatId: string) {
-    return Boolean(
-      await this.subject.module.action.findOperation(this.operation(chatId)),
-    );
-  }
-
-  async markManaged(chatId: string) {
-    const operation = this.operation(chatId);
-    await this.subject.module.action.createOperation({
-      id: operation.id,
-      payload: { type: operation.type, chatId },
-    });
-  }
-
-  /** Explicit migration of an approved legacy ordinary Chat only. */
-  async convert(chatId: string, apply = false) {
-    return this.subject.repository.withChatSettingsLock(chatId, async () => {
-      const { social } = this.subject.modules;
-      const [chat, owners, memberships, tasks] = await Promise.all([
-        social.chat.findById({ id: chatId }),
-        this.subject.module.subjectsToSocialModuleChats.find(
-          criteria({ socialModuleChatId: chatId, variant: "owner" }),
-        ),
-        social.profilesToChats.find(criteria({ chatId })),
-        social.chatsToCrmModuleTasks.find(criteria({ chatId })),
-      ]);
-      if (chat?.variant === PLACED_ORDER_SUPPORT_CHAT_VARIANT) {
-        const participants =
-          await this.subject.placedOrderSupport.scopeRecipients(chatId);
-        return this.convertScoped(chatId, participants, 2, apply);
-      }
-      if (chat?.variant === STORE_EMPLOYEE_CHAT_VARIANT) {
-        const participants =
-          await this.subject.crmWorkspace.employees.scopeRecipients(chat);
-        return this.convertScoped(chatId, participants, 1, apply);
-      }
-      if (chat?.variant === "customer-work" || tasks.length) {
-        const participants =
-          await this.subject.customerWork.scopeRecipients(chatId);
-        return this.convertScoped(
-          chatId,
-          participants,
-          Math.max(1, participants.length),
-          apply,
-        );
-      }
-      if (!chat || !["default", "ai-chat", "telegram"].includes(chat.variant)) {
-        return {
-          chatId,
-          status: "ambiguous" as const,
-          reason: "Chat variant does not support ordinary conversion",
-        };
-      }
-      if (owners.length !== 1) {
-        return {
-          chatId,
-          status: "ambiguous" as const,
-          reason:
-            "Confirm exactly one chat owner in the Subject–Chat relation before conversion",
-        };
-      }
-      if (tasks.length || !memberships.length) {
-        return {
-          chatId,
-          status: "ambiguous" as const,
-          reason:
-            "Chat has linked CRM tasks or no memberships; confirm its operational scope",
-        };
-      }
-      if (await this.managed(chatId)) {
-        return { chatId, status: "already-managed" as const };
-      }
-      const graph = await this.chatPaths(chatId, true);
-      if (graph.ambiguous) {
-        return {
-          chatId,
-          status: "ambiguous" as const,
-          reason:
-            "Messages, threads or private files have ambiguous placements",
-        };
-      }
-      const current = await this.subject.protectedContent.grants(
-        [
-          ...graph.paths,
-          ...graph.files.map((id) => `${fileRoute}/${id}`),
-          ...graph.files.map((id) => protectedFileContentPath("me", id)),
-        ],
-        ["GET", "HEAD"],
-      );
-      if (current.permissions.length) {
-        return { chatId, status: "existing-permissions" as const };
-      }
-      const subjects = new Map<string, Date | undefined>();
-      for (const membership of memberships) {
-        if (!["default", "invited"].includes(membership.variant)) {
-          return {
-            chatId,
-            status: "ambiguous" as const,
-            reason: "Membership variant needs separate confirmation",
-          };
-        }
-        const [profile, recipients] = await Promise.all([
-          social.profile.findById({ id: membership.profileId }),
-          this.subjectsForProfile(membership.profileId),
-        ]);
-        if (
-          !profile ||
-          profile.variant === "hidden" ||
-          recipients.length !== 1
-        ) {
-          return {
-            chatId,
-            status: "ambiguous" as const,
-            reason: "Profile must have exactly one active Subject owner",
-          };
-        }
-        const [recipient] = recipients;
-        const history = await this.subject.repository.chatHistory({
-          subjectId: recipient,
-          chatId,
-          profileId: profile.id,
-        });
-        if (!history) {
-          return {
-            chatId,
-            status: "ambiguous" as const,
-            reason: "Membership history could not be resolved",
-          };
-        }
-        const previous = subjects.get(recipient);
-        if (
-          !subjects.has(recipient) ||
-          (previous && (!history.after || previous > history.after))
-        ) {
-          subjects.set(recipient, history.after);
-        }
-      }
-      if (!subjects.has(owners[0].subjectId)) {
-        return {
-          chatId,
-          status: "ambiguous" as const,
-          reason: "The confirmed chat owner is not an active participant",
-        };
-      }
-      if (apply) {
-        for (const [subjectId, after] of subjects) {
-          const role =
-            await this.subject.protectedContent.personalRoleId(subjectId);
-          const visible = await this.chatPaths(chatId, true, after);
-          await this.grant(visible.paths, visible.files, [role]);
-        }
-        await this.markManaged(chatId);
-      }
-      return {
-        chatId,
-        status: apply ? ("converted" as const) : ("eligible" as const),
-        participants: [...subjects.keys()],
-        paths: graph.paths.length,
-        files: graph.files.length,
-      };
-    });
-  }
-
-  private async convertScoped(
-    chatId: string,
-    participants: string[],
-    expectedParticipants: number,
-    apply: boolean,
-  ) {
-    if (await this.managed(chatId)) {
-      return { chatId, status: "already-managed" as const };
-    }
-    const graph = await this.chatPaths(chatId, true);
-    if (participants.length !== expectedParticipants || graph.ambiguous) {
-      return {
-        chatId,
-        status: "ambiguous" as const,
-        reason:
-          "Scoped conversation has ambiguous current participants or message placements",
-      };
-    }
-    const scopePaths = participants.map((subjectId) =>
-      this.scopedPath(subjectId, chatId),
-    );
-    const suffix = `/social-module/chats/${chatId}/threads`;
-    const existing = await this.subject.module.role.module.permission.find({
-      params: {
-        filters: {
-          and: [
-            { column: "type", method: "eq", value: "HTTP" },
-            { column: "method", method: "eq", value: "GET" },
-            { column: "path", method: "like", value: suffix },
-          ],
-        },
-      },
-    });
-    if (existing.some(({ path }) => path.endsWith(suffix))) {
-      return { chatId, status: "existing-permissions" as const };
-    }
-    const current = await this.subject.protectedContent.grants(
-      [
-        ...scopePaths,
-        ...graph.files.map((id) => protectedFileContentPath("me", id)),
-      ],
-      ["GET", "HEAD"],
-    );
-    if (current.permissions.length) {
-      return { chatId, status: "existing-permissions" as const };
-    }
-    if (apply) {
-      for (const subjectId of participants) {
-        await this.grantScoped(subjectId, chatId);
-        for (const fileId of graph.files) {
-          await this.grantScopedFile(subjectId, chatId, fileId);
-        }
-      }
-      await this.markManaged(chatId);
-    }
-    return {
-      chatId,
-      status: apply ? ("converted" as const) : ("eligible" as const),
-      participants,
-      paths: scopePaths.length,
-      files: graph.files.length,
-    };
   }
 
   async newThread(chatId: string, threadId: string, placementId: string) {
@@ -492,7 +253,6 @@ export class Service {
       [`${membershipRoute}/${membershipId}`],
       [role],
     );
-    await this.markManaged(chatId);
   }
 
   async remove(chatId: string, subjectId: string) {

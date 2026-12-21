@@ -13,20 +13,16 @@ import {
   configureSubjectRecordAccess,
   createService as createSubject,
 } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
-import type { Service as ProtectedFile } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/protected-file";
 import type { Service as RecordPermissionsMigration } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/record-permissions-migration";
 import { RequestRecordCreation } from "@sps/rbac/models/subject/backend/app/middlewares";
 import { Apps } from "./apps";
 import { createService as createExecution } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { ProviderConnections } from "@sps/rbac/models/execution/backend/app/api/src/lib/service/startup/provider-connections";
 import { MessageNotification } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/message-notification";
-import { Service as ChatGrants } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/grants";
 
 export interface IApp extends IModuleApp<Apps> {
   dispatchAuthorizationRequest(url: URL, init: RequestInit): Promise<Response>;
   migrateRecordPermissions: RecordPermissionsMigration["execute"];
-  convertChatPermissions: ChatGrants["convert"];
-  convertPersonalFilePermissions: ProtectedFile["convertPersonalFile"];
   configureRecordAccess(): ReturnType<RequestRecordCreation["init"]>;
   resolveSubjectId(token: string): Promise<string>;
 }
@@ -81,7 +77,8 @@ export class App extends ModuleApp<Apps> implements IApp {
     const subject = configureSubjectRecordAccess(this.assembly);
     return new RequestRecordCreation().init({
       authenticationMe: (props) => subject.authenticationMe(props),
-      isAdmin: (id) => subject.isAdmin(id),
+      hasRootPermission: (id) =>
+        subject.isAuthorizedService.hasRootPermission(id),
     });
   }
 
@@ -90,17 +87,6 @@ export class App extends ModuleApp<Apps> implements IApp {
   ) {
     return createSubject(this.assembly).recordPermissionsMigration.execute(
       ...args,
-    );
-  }
-
-  convertChatPermissions(chatId: string, apply = false) {
-    return new ChatGrants(createSubject(this.assembly)).convert(chatId, apply);
-  }
-
-  convertPersonalFilePermissions(fileId: string, apply = false) {
-    return createSubject(this.assembly).protectedFile.convertPersonalFile(
-      fileId,
-      apply,
     );
   }
 

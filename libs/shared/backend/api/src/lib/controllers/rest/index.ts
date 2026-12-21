@@ -15,8 +15,12 @@ import {
 import { type IService } from "../../service";
 import { DI } from "../../di/constants";
 import type { IController } from "../interface";
-import { RBAC_PRIVILEGED_CONTEXT_KEY } from "@sps/shared-utils";
-import type { IFilter } from "../../query-builder/filters";
+
+interface IRecordServiceProvider<
+  DTO extends Record<string, unknown>,
+> extends IService<DTO> {
+  records?: () => IService<DTO>;
+}
 
 @injectable()
 export class Controller<
@@ -26,10 +30,11 @@ export class Controller<
   httpRoutes: IController<DTO>["httpRoutes"] = [];
   telegramRoutes: IController<DTO>["telegramRoutes"];
   telegramConversations: IController<DTO>["telegramConversations"];
-  protected nonOperatorReadFilters: IFilter[] = [];
+  protected readonly recordService: IService<DTO>;
 
-  constructor(@inject(DI.IService) service: IService<DTO>) {
+  constructor(@inject(DI.IService) service: IRecordServiceProvider<DTO>) {
     this.service = service;
+    this.recordService = service.records?.() ?? service;
     this.bindHttpRoutes([
       {
         method: "GET",
@@ -84,72 +89,45 @@ export class Controller<
   }
 
   public async find(c: Context, next: any): Promise<Response> {
-    const handler = new FindHandler<Context, DTO>(this.service);
-    this.restrictRegistryQuery(c);
+    const handler = new FindHandler<Context, DTO>(this.recordService);
     return handler.execute(c, next);
   }
 
   public async count(c: Context, next: any): Promise<Response> {
-    const handler = new CountHandler<Context, DTO>(this.service);
-    this.restrictRegistryQuery(c);
+    const handler = new CountHandler<Context, DTO>(this.recordService);
     return handler.execute(c, next);
   }
 
   public async findById(c: Context, next: any): Promise<Response> {
-    const handler = new FindByIdHandler<Context, DTO>(this.service);
-    return handler.execute(c, next, this.registryReadFilters(c));
-  }
-
-  private registryReadFilters(c: Context) {
-    if (
-      this.nonOperatorReadFilters.length &&
-      !c.get(RBAC_PRIVILEGED_CONTEXT_KEY)
-    ) {
-      return this.nonOperatorReadFilters;
-    }
-    return [];
-  }
-
-  private restrictRegistryQuery(c: Context) {
-    const required = this.registryReadFilters(c);
-    if (!required.length) {
-      return;
-    }
-    const query = c.get("parsedQuery");
-    c.set("parsedQuery", {
-      ...query,
-      filters: {
-        ...query?.filters,
-        and: [...(query?.filters?.and ?? []), ...required],
-      },
-    });
+    const handler = new FindByIdHandler<Context, DTO>(this.recordService);
+    return handler.execute(c, next);
   }
 
   public async create(c: Context, next: any): Promise<Response> {
-    const handler = new CreateHandler<Context, DTO>(this.service);
+    const handler = new CreateHandler<Context, DTO>(this.recordService);
     return handler.execute(c, next);
   }
 
   public async findOrCreate(c: Context, next: any): Promise<Response> {
-    const handler = new FindOrCreateHandler<Context, DTO>(this.service);
+    const handler = new FindOrCreateHandler<Context, DTO>(this.recordService);
     return handler.execute(c, next);
   }
 
   async bulkCreate(c: Context, next: any): Promise<Response> {
-    return new BulkCreateHandler(this.service).execute(c, next);
+    return new BulkCreateHandler(this.recordService).execute(c, next);
   }
 
   async bulkUpdate(c: Context, next: any): Promise<Response> {
-    return new BulkUpdateHandler(this.service).execute(c, next);
+    return new BulkUpdateHandler(this.recordService).execute(c, next);
   }
 
   public async update(c: Context, next: any): Promise<Response> {
-    const handler = new UpdateHandler<Context, DTO>(this.service);
+    const handler = new UpdateHandler<Context, DTO>(this.recordService);
     return handler.execute(c, next);
   }
 
   public async delete(c: Context, next: any): Promise<Response> {
-    const handler = new DeleteHandler<Context, DTO>(this.service);
+    const handler = new DeleteHandler<Context, DTO>(this.recordService);
     return handler.execute(c, next);
   }
 
@@ -164,38 +142,6 @@ export class Controller<
         handler,
       });
     }
-  }
-
-  /** Keep existing custom routes and grant the missing standard operations to administrators. */
-  protected administrativeHttpRoutes(
-    routes: IController<DTO>["httpRoutes"],
-    administrativeWrites?: IService<DTO>,
-    includeAdministrativeReads = false,
-  ) {
-    const defaults = administrativeWrites
-      ? [
-          ...this.httpRoutes.filter(
-            (route) => route.method === "GET" && !includeAdministrativeReads,
-          ),
-          ...new Controller(administrativeWrites).httpRoutes.filter(
-            (route) => includeAdministrativeReads || route.method !== "GET",
-          ),
-        ]
-      : this.httpRoutes;
-    const additional = defaults
-      .filter(
-        (route) =>
-          !routes.some(
-            (custom) =>
-              custom.method === route.method && custom.path === route.path,
-          ),
-      )
-      .map((route) => ({ ...route, administratorOnly: true }));
-    const merged = [...routes, ...additional];
-    return [
-      ...merged.filter((route) => route.path !== "/:uuid"),
-      ...merged.filter((route) => route.path === "/:uuid"),
-    ];
   }
 
   protected bindTelegramRoutes(routes: IController<DTO>["telegramRoutes"]) {

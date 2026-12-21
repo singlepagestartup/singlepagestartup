@@ -4,8 +4,8 @@ import type { Service } from ".";
 
 type TRecord = { [K in keyof IAdminRecord]: IAdminRecord[K] };
 
-/** Administrative records also include tasks whose workflow links need repair. */
-export class AdministrativeRecords extends CRUDService<TRecord> {
+/** Stored task records include tasks whose workflow links need repair. */
+export class Records extends CRUDService<TRecord> {
   constructor(private readonly task: Service) {
     super(task.repository);
   }

@@ -5,6 +5,4 @@ import { Table } from "@sps/social/relations/actions-to-crm-module-tasks-to-stag
 
 @injectable()
 @injectFromBase()
-export class Controller extends RESTController<typeof Table.$inferSelect> {
-  override httpRoutes = this.administrativeHttpRoutes([]);
-}
+export class Controller extends RESTController<typeof Table.$inferSelect> {}

@@ -18,5 +18,5 @@ the wallet’s operations. A transfer links to the counterparty wallet when
 Billing has a wallet ID for that party.
 
 The admin view reads `GET /api/billing/wallets` for the list and
-`GET /api/billing/wallets/admin-records/{id}`. Both reads require an exact grant assigned to a role or the operator credential.
+`GET /api/billing/wallets/admin-records/{id}`. The collection uses the standard RBAC permissions. The balance and movement projection has its own read permission.
 The detail returns up to 50 operations at a time. Supply `nextCursor` as `before` to read the previous operations.

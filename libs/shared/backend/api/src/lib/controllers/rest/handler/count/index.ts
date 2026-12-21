@@ -9,7 +9,6 @@ import { type IParseQueryMiddlewareGeneric } from "../../../../middleware";
 import { getHttpErrorType } from "@sps/backend-utils";
 import {
   isRecordCollection,
-  isAdministrativeRoute,
   recordRouteFor,
   withRecordReadScope,
 } from "../../../../repository/database/record-access";
@@ -39,7 +38,7 @@ export class Handler<
           route,
           c,
           count,
-          isAdministrativeRoute(c.req.path, c.req.method),
+          false,
           this.service.repository?.appAssembly,
         );
         return c.json({ data });

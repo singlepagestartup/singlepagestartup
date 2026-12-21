@@ -22,80 +22,49 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
 
     this.service = service;
 
-    this.bindHttpRoutes(
-      this.administrativeHttpRoutes([
-        {
-          method: "GET",
-          path: "/",
-          handler: this.find,
-        },
-        {
-          method: "GET",
-          path: "/count",
-          handler: this.count,
-        },
-        {
-          method: "GET",
-          path: "/:uuid",
-          handler: this.findById,
-        },
-        {
-          method: "GET",
-          path: "/:uuid/checkout-attributes",
-          handler: this.checkoutAttributes,
-        },
-        {
-          method: "GET",
-          path: "/:uuid/checkout-attributes/:billingModuleCurrencyId",
-          handler: this.checkoutAttributesByCurrency,
-        },
-        {
-          method: "POST",
-          path: "/",
-          handler: this.create,
-        },
-        {
-          method: "PATCH",
-          path: "/:uuid",
-          handler: this.update,
-        },
-        {
-          method: "DELETE",
-          path: "/:uuid",
-          handler: this.delete,
-        },
-        {
-          method: "POST",
-          path: "/:uuid/check",
-          handler: this.check,
-        },
-        {
-          method: "POST",
-          path: "/clear-old-orders",
-          handler: this.clearOldOrders,
-        },
-        {
-          method: "GET",
-          path: "/:id/total",
-          handler: this.total,
-        },
-        {
-          method: "GET",
-          path: "/:id/quantity",
-          handler: this.quantity,
-        },
-        {
-          method: "GET",
-          path: "/:id/extended",
-          handler: this.extended,
-        },
-        {
-          method: "PATCH",
-          path: "/:id/orders-to-products/:orderToProductId",
-          handler: this.ordersToProductsUpdate,
-        },
-      ]),
-    );
+    this.bindHttpRoutes([
+      {
+        method: "GET",
+        path: "/:uuid/checkout-attributes",
+        handler: this.checkoutAttributes,
+      },
+      {
+        method: "GET",
+        path: "/:uuid/checkout-attributes/:billingModuleCurrencyId",
+        handler: this.checkoutAttributesByCurrency,
+      },
+      {
+        method: "POST",
+        path: "/:uuid/check",
+        handler: this.check,
+      },
+      {
+        method: "POST",
+        path: "/clear-old-orders",
+        handler: this.clearOldOrders,
+      },
+      {
+        method: "GET",
+        path: "/:id/total",
+        handler: this.total,
+      },
+      {
+        method: "GET",
+        path: "/:id/quantity",
+        handler: this.quantity,
+      },
+      {
+        method: "GET",
+        path: "/:id/extended",
+        handler: this.extended,
+      },
+      {
+        method: "PATCH",
+        path: "/:id/orders-to-products/:orderToProductId",
+        handler: this.ordersToProductsUpdate,
+      },
+      ...this.httpRoutes,
+    ]);
   }
 
   async update(c: Context, next: any): Promise<Response> {

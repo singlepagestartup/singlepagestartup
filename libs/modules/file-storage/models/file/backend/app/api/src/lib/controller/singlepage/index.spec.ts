@@ -585,6 +585,9 @@ describe("exact File reads", () => {
     className: null,
     extension: "svg",
     alt: null,
+    title: {},
+    privateDigest: null as string | null,
+    legacyOriginId: null as string | null,
   };
   const dialect = new PgDialect();
   const originalBun = Object.getOwnPropertyDescriptor(globalThis, "Bun");
@@ -619,8 +622,13 @@ describe("exact File reads", () => {
         const { params, sql: query } = dialect.sqlToQuery(
           db.where.mock.lastCall[0],
         );
+        if (params.includes(false)) return [];
+        if (db.select.mock.lastCall.length === 0) {
+          expect(query).toContain('"id" =');
+          return rows;
+        }
         expect(query).toContain('"private_digest" is null');
-        return params.includes(false) ? [] : rows;
+        return rows.filter(({ privateDigest }) => privateDigest === null);
       }),
     };
     const service = new Service(repository);

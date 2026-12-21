@@ -6,7 +6,7 @@
  * Then: identity, subject, subjects-to-identities and role reads match and unrelated reads do not.
  */
 
-import { registerAdministrativeRoute } from "@sps/shared-backend-api";
+import { registerRecordRoute } from "@sps/shared-backend-api";
 import { Service } from ".";
 
 function createService() {
@@ -324,12 +324,11 @@ it.each([
   "/api/billing/transactions-to-transactions",
   "/api/billing/transactions",
   "/api/billing/wallets",
-  "/api/billing/wallets/admin-records/3f2504e0-4f89-11d3-9a0c-0305e82c3301",
   "/api/billing/transactions-to-wallets",
   "/api/billing/wallets-to-currencies",
   "/api/ecommerce/orders-to-billing-module-transactions",
   "/api/rbac/subjects-to-crm-module-tasks",
-  "/api/rbac/subjects-to-identities/admin-records",
+  "/api/rbac/subjects-to-identities",
   "/api/rbac/subjects-to-social-module-chats",
   "/api/social/chats-to-crm-module-tasks",
   "/api/rbac/subjects-to-billing-module-wallets",
@@ -340,11 +339,13 @@ it.each([
   "/api/rbac/executions-to-crm-module-tasks-to-stages",
   "/api/rbac/executions-to-social-module-messages",
   "/api/ecommerce/orders-to-billing-module-payment-intents-to-billing-module-wallets",
-])("requires a granted role to read %s", async (path) => {
-  registerAdministrativeRoute(path, "GET");
-  await expect(createService().isSensitiveRoute(path, "GET")).resolves.toBe(
-    true,
+])("accepts an exact registered collection GET of %s", async (path) => {
+  registerRecordRoute(path);
+  const service = createService();
+  await expect(service.isSensitiveRoute(path, "GET", path)).resolves.toBe(
+    false,
   );
+  await expect(service.isSensitiveRoute(path, "GET", "*")).resolves.toBe(true);
 });
 
 it.each(["POST", "PATCH", "PUT", "DELETE"] as const)(

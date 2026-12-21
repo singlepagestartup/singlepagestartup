@@ -209,36 +209,6 @@ export class Service {
     return this.validateChatScope(actorId, chat, requestedThreadId);
   }
 
-  /** Resolve the sole eligible operator for explicit legacy scoped-grant conversion. */
-  async scopeRecipients(chat: TChatIdentity): Promise<string[]> {
-    const identity = chatIdentitySchema.safeParse(
-      chat.sourceSystemId?.split(":"),
-    );
-    if (!identity.success) {
-      return [];
-    }
-    const [, actorId] = identity.data;
-    const owners = await this.subject.module.subjectsToSocialModuleChats.find(
-      criteria({ socialModuleChatId: chat.id, variant: "owner" }),
-    );
-    if (owners.length !== 1 || owners[0].subjectId !== actorId) {
-      return [];
-    }
-    try {
-      await this.validateChatScope(actorId, chat);
-      return [actorId];
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        error.message ===
-          "Not Found error. Store employee conversation is unavailable"
-      ) {
-        return [];
-      }
-      throw error;
-    }
-  }
-
   private async validateChatScope(
     actorId: string,
     chat: TChatIdentity,
@@ -415,7 +385,7 @@ export class Service {
     });
     const grants = new ChatGrants(this.subject);
     await grants.grantScoped(actorId, chat.id);
-    await grants.markManaged(chat.id);
+
     await this.ensureProfileManagement(actorId, {
       chatId: chat.id,
       actorProfileId,

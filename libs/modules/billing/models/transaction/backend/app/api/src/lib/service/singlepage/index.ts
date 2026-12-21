@@ -68,6 +68,12 @@ interface IFinancialRecord {
 
 @injectable()
 export class Service extends CRUDService<ITransactionDetails> {
+  records() {
+    return new CRUDService<ITransactionDetails>(
+      this.repository,
+    ).withAppAssembly(this.appAssembly);
+  }
+
   declare repository: Repository;
 
   constructor(@inject(DI.IRepository) repository: Repository) {

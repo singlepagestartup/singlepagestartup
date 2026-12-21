@@ -13,7 +13,6 @@ import {
 } from "../../../../output-schema";
 import {
   isRecordCollection,
-  isAdministrativeRoute,
   recordRouteFor,
   withRecordReadScope,
 } from "../../../../repository/database/record-access";
@@ -42,7 +41,7 @@ export class Handler<
           route,
           c,
           find,
-          isAdministrativeRoute(c.req.path, c.req.method),
+          false,
           this.service.repository?.appAssembly,
         );
         const result = recordCollectionMetadata(

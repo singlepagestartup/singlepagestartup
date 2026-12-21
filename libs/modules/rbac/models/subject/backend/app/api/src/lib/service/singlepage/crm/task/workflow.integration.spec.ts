@@ -13,7 +13,6 @@ import { eq } from "drizzle-orm";
 import qs from "qs";
 import {
   createAppAssembly,
-  registerAdministrativeRoute,
   registerRecordRoute,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
@@ -259,13 +258,6 @@ it("lists and opens incomplete tasks in admin without allowing workflow reads", 
     const config = service.repository.configuration?.repository;
     if (!config) throw new Error("Missing Task repository configuration");
     registerRecordRoute(taskRoute, config);
-    for (const operation of app.controller.httpRoutes) {
-      if (operation.administratorOnly)
-        registerAdministrativeRoute(
-          taskRoute + operation.path,
-          operation.method,
-        );
-    }
     const http = new Hono<{
       Variables: { [RBAC_PRIVILEGED_CONTEXT_KEY]: boolean };
     }>();

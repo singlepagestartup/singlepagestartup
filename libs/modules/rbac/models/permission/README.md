@@ -29,12 +29,13 @@ respective startup files.
 
 ## Role-less permissions
 
-An exact HTTP GET permission without roles publishes the public fields of one
-registered record. For example, an administrator can publish a single Role
-by granting `GET /api/rbac/roles/<uuid>`. The Role list and count remain
-protected. The sensitive-route policy still covers collection operations,
-historic templates and specialized endpoints. A handler can require ownership,
-a signature or a service credential.
+A role-less exact HTTP permission publishes the corresponding ordinary CRUD
+operation. For example, `GET /api/rbac/roles/<uuid>` publishes the public
+fields of one Role. Listing and counting Roles require separate permissions.
+Role-less write templates remain closed on ordinary CRUD routes. Assigned
+roles can authorize write templates. Specialized endpoints retain their
+own authorization policy and may require ownership, a signature or a service
+credential.
 
 In **Admin v2 → Settings → Public API permissions**, choose a module, select the exact methods and paths to enable and click **Create selected**. The picker reads the project's Permission, RolesToPermissions and PermissionsToBillingModuleCurrencies snapshots on demand. It omits role-bound, paid and sensitive routes, wildcards and grants for a specific UUID. Existing permissions, including ones the project has restricted, appear as already configured. Only selected missing rows are created through the Permission SDK.
 
@@ -47,8 +48,8 @@ access to a particular file or text block.
 
 For registered record reads, Subject checks the HTTP method and path, including
 the UUID. A missing GET permission denies ordinary readers even when a
-template matches. A caller with a role linked to `HTTP * *` can read all
-records that expose a detail endpoint. A valid session can also read its own
+template matches. A caller with a role linked to `HTTP * *` can execute
+all registered CRUD operations. A valid session can also read its own
 [Subject](../subject/README.md#reading-the-current-subject).
 Any one of the linked roles grants access. To close a record to everyone
 except its owner, keep the owner's personal role. To close it to all ordinary
@@ -76,7 +77,7 @@ fetches the resulting IDs in bounded groups and omits unavailable records.
 Use `metadataOnly: true` to skip those detail requests. A page of IDs can
 produce fewer visible items. A metadata count measures discoverable records.
 
-Registered administrative collections and their counts require an exact collection grant assigned to a role or the HTTP wildcard permission. The metadata and counts include only records that the caller has permission to open. The SDK hydrates records through exact detail grants. Specialized projections, such as a Billing transaction receipt or redacted provider identity relationships, have independent read policies.
+All registered CRUD collections and individual records use the same permission resolver. A role-less exact GET grant makes the corresponding collection metadata or record available to a guest. Permissions on `/count` are independent of permissions on `find`. Specialized projections, such as a Billing transaction receipt or redacted provider identity relationships, retain their own read policies.
 
 Each module registers the CRUD routes it mounts. The API checks the exact
 permission before reusing a public response. A role-bound response, an
@@ -89,8 +90,8 @@ on insert, including inserts outside the admin panel. An ordinary insert
 without this configuration leaves the record closed to ordinary readers.
 
 Both admin forms send `publicRead=true` or `publicRead=false` on a collection POST.
-The middleware verifies the administrator or operator before applying the
-choice to that collection. A checked box requests a grant even for an
+The middleware requires a signed-in Subject whose role grants `HTTP * *`, or
+an operator credential, before applying the choice to that collection. A checked box requests a grant even for an
 opt-in resource. Clearing it suppresses the initial grant. Protected text,
 private placements and private files keep their publication rules.
 Editing a record leaves
@@ -167,34 +168,13 @@ registered collections trigger this conversion. Keep them out of future
 seeds so a rerun preserves revoked permissions. Projects can override
 the conversion in the [Subject Startup service](../subject/backend/app/api/src/lib/service/startup/record-permissions-migration.ts).
 
-For legacy private files that used the owner association for access, inspect
-specific File IDs with `bun src/db/record-permissions.ts personal-file FILE_ID [FILE_ID ...]`.
-Review eligible files before running
-`bun src/db/record-permissions.ts personal-file --apply FILE_ID [FILE_ID ...]`.
-A File needs one personal owner, private storage (`default` or `protected`), no Article or Message placement
-and no existing content Permission. The converter grants the owner's personal
-role exact GET and HEAD for
-`/api/rbac/subjects/<subjectId>/file-storage-module/files/<fileId>/content`.
-New customer-work uploads receive these grants with their owner association.
-A permanent Action record prevents the converter from restoring a revoked
-grant. Files with shared placements or existing content grants need individual
-review.
-
-For legacy Chats, use `bun src/db/record-permissions.ts chat CHAT_ID [CHAT_ID ...]`
-and, after reviewing the eligible audience, run
-`bun src/db/record-permissions.ts chat --apply CHAT_ID [CHAT_ID ...]`.
-Ordinary Chats receive exact record and file grants according to membership
-and invitation history. Employee training, placed-order support and customer-work Chats
-receive exact Subject-scoped GET grants for each verified participant's
-threads route. Their current business scope is also checked on every read.
-The converter skips ambiguous ownership, existing content permissions and
-previously initialized Chats. Its Action record preserves later revocations.
-For a Chat without a unique owner or with an unrecognized membership,
-verify the current Subject–Chat and Profile associations before converting it.
-Review existing explicit Permission records separately. Removing one Permission
-through CRUD leaves grants on other message or attachment records in effect.
-Both commands inspect data by default and write grants only for eligible IDs
-passed with `--apply`.
+New customer-work uploads receive exact GET and HEAD grants for the owner's
+personal Subject content route. Ordinary Chats grant readable records and
+files according to membership and invitation history. Employee training,
+placed-order support and customer-work Chats grant each verified participant
+an exact Subject-scoped GET for the threads route, with the current business
+scope checked on every read. Existing records without a required grant stay
+unavailable until an operator issues the intended permission.
 
 Update the API, Host and both SDKs together. Check Startup overrides and
 [external clients that consume collection responses](../../../../shared/frontend/api/README.md#finding-records).
@@ -222,11 +202,11 @@ Its constructor takes its repository and PermissionsToBillingModuleCurrencies.
 The public site reads widget composition, links crediting profiles on Blog articles,
 and the `/api/social/profiles/authors` projection. The author projection returns
 the selected image for a publishable author. Chat participants use avatars
-supplied by their Subject-scoped chat reads. The raw profile-to-file relation
-list and count require an assigned role. Publishing one relation requires
-an explicit GET permission for its UUID.
+supplied by their Subject-scoped chat reads. An exact GET permission without
+roles on the profile-to-file relation or Chat collection publishes the list
+metadata. A separate permission controls the count. Publishing one relation
+requires an explicit GET permission for its UUID.
 
-An empty role list on the raw Chat collection or count grants no access.
 Publishing one demo chat requires a GET permission whose path names that exact
 Chat UUID. A template does not publish the other chats. Host route enumeration
 can discover exact public grants through the Role SDK. Private chat

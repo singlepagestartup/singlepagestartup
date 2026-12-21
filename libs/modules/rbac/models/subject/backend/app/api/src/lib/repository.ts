@@ -7,7 +7,6 @@ import { injectFromBase, injectable } from "inversify";
 import {
   DatabaseRepository,
   consistencyContext,
-  isAdministrativeRoute,
   trackRepositoryRead,
   withConsistencySnapshot,
   withConsistencyTransaction,
@@ -320,8 +319,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
                     RecordPermission.path,
                     sql`${route + "/"}::text || ${id}::text || ${options.suffix ?? ""}::text`,
                   ),
-                  options.requireRole ||
-                    isAdministrativeRoute(route + "/:uuid", "GET")
+                  options.requireRole
                     ? (own ?? sql`false`)
                     : or(notExists(attached), own),
                 ),

@@ -147,7 +147,6 @@ function fixture() {
       withChatSettingsLock: jest.fn(async (_input, run) => run()),
     },
     module: {
-      action: { createOperation: jest.fn() },
       subjectsToEcommerceModuleOrders: collection(orderBuyers),
       subjectsToEcommerceModuleStores: collection(storeOwners),
       subjectsToSocialModuleProfiles: collection(profileOwners),

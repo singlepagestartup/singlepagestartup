@@ -3,11 +3,7 @@ import { createModule } from "../module";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import {
-  CRUDService,
-  isAdministrativeRoute,
-  isRecordRoute,
-} from "@sps/shared-backend-api";
+import { CRUDService, isRecordOperation } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/permission/backend/repository/database";
 import {
   RouteMatcher,
@@ -23,6 +19,7 @@ import {
   providerIdentityAdminDeleteRoute,
   providerIdentityAdminListRoute,
   transactionReceiptRoute,
+  walletHistoryRoute,
   sensitiveRoutes,
 } from "./sensitive-routes";
 
@@ -32,6 +29,7 @@ const sensitiveRoutesMatcher = new RouteMatcher(sensitiveRoutes);
 const exactProjectionMatcher = new RouteMatcher([
   providerIdentityAdminListRoute,
   transactionReceiptRoute,
+  walletHistoryRoute,
 ]);
 const providerIdentityAdminDeleteMatcher = new RouteMatcher([
   providerIdentityAdminDeleteRoute,
@@ -85,8 +83,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     permissionPath?: string,
   ): Promise<boolean> {
     const path = normalizeRoutePath(route).replace(/\/$/, "");
-    if (isAdministrativeRoute(path, method)) {
-      return true;
+    if (isRecordOperation(path, method)) {
+      return permissionPath !== path;
     }
     if (
       ["GET", "HEAD"].includes(method.toUpperCase()) &&
@@ -278,8 +276,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     if (
       props.exactOnly ||
       exactProjectionMatcher.matches(path, method) ||
-      (["GET", "HEAD"].includes(method) &&
-        (isRecordRoute(path) || isAdministrativeRoute(path, method)))
+      (["GET", "HEAD"].includes(method) && isRecordOperation(path, method))
     ) {
       matchedPermission = await this.findExactPermission({
         path,
@@ -301,7 +298,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       }
     } else {
       matchedPermission = await this.findRoutePermission({
-        route,
+        route: isRecordOperation(path, method) ? path : route,
         method,
         type,
       });

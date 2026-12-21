@@ -1,7 +1,7 @@
 /**
  * BDD Suite: Exact personal content grants.
- * Given: a legacy private File with an owner association and a new uploaded attachment.
- * When: personal grants are initialized, revoked, or converted again.
+ * Given: a private File with an owner association and a newly uploaded attachment.
+ * When: exact content grants are issued and revoked.
  * Then: only the current role on the matching subject-scoped path opens the bytes.
  */
 import { mkdtemp, rm } from "node:fs/promises";
@@ -37,7 +37,7 @@ afterAll(async () => {
   if (kv.client && "disconnect" in kv.client) kv.client.disconnect();
 });
 
-it("converts an unambiguous owner once and denies revoked, cross-subject and shared-file access", async () => {
+it("grants a new personal File and denies ownership-only, cross-subject and revoked access", async () => {
   expect(["localhost", "127.0.0.1", "::1"]).toContain(DATABASE_OPTIONS.host);
   const assembly = createAppAssembly();
   const subject = createService(assembly);
@@ -69,29 +69,48 @@ it("converts an unambiguous owner once and denies revoked, cross-subject and sha
             current: false,
             request: new Request("http://localhost/content", { method }),
           });
-        const legacy = await files.createPrivateFile(
-          new File(["legacy"], "legacy.txt"),
+        const ungranted = await files.createPrivateFile(
+          new File(["ungranted"], "ungranted.txt"),
           "default",
         );
-        await own(legacy.id);
-        const path = protectedFileContentPath(owner.id, legacy.id);
-        await expect(read(legacy.id)).rejects.toThrow("File not found");
-        await expect(
-          access.convertPersonalFile(legacy.id),
-        ).resolves.toMatchObject({ status: "eligible" });
-        expect(
-          (await subject.protectedContent.grants([path], ["GET", "HEAD"]))
-            .permissions,
-        ).toEqual([]);
-        await expect(read(legacy.id)).rejects.toThrow("File not found");
-        await expect(
-          access.convertPersonalFile(legacy.id, true),
-        ).resolves.toMatchObject({ status: "converted" });
-        expect(await (await read(legacy.id)).text()).toBe("legacy");
-        expect((await read(legacy.id, owner.id, "HEAD")).status).toBe(200);
-        await expect(read(legacy.id, peer.id)).rejects.toThrow(
+        await own(ungranted.id);
+        await expect(read(ungranted.id)).rejects.toThrow("File not found");
+        await expect(read(ungranted.id, owner.id, "HEAD")).rejects.toThrow(
           "File not found",
         );
+        const article = await subject.modules.blog.article.create({ data: {} });
+        const shared = await files.createPrivateFile(
+          new File(["article"], "shared.txt"),
+          "default",
+        );
+        await subject.modules.blog.articlesToFileStorageModuleFiles.create({
+          data: {
+            articleId: article.id,
+            fileStorageModuleFileId: shared.id,
+            variant: "private",
+          },
+        });
+        await expect(
+          access.grantNewPersonalFile(owner.id, shared.id),
+        ).rejects.toThrow("shared");
+        await expect(read(shared.id)).rejects.toThrow("File not found");
+
+        const fresh = await storeCustomerWorkAttachment(
+          subject,
+          {
+            name: "fresh.txt",
+            mimeType: "application/octet-stream",
+            bytes: new TextEncoder().encode("fresh"),
+          },
+          owner.id,
+        );
+        const path = protectedFileContentPath(owner.id, fresh.id);
+        const role = await subject.protectedContent.existingPersonalRoleId(
+          owner.id,
+        );
+        expect(await (await read(fresh.id)).text()).toBe("fresh");
+        expect((await read(fresh.id, owner.id, "HEAD")).status).toBe(200);
+        await expect(read(fresh.id, peer.id)).rejects.toThrow("File not found");
         const app = new Hono();
         app.get(
           "/:id/file-storage-module/files/:fileId/content",
@@ -115,82 +134,21 @@ it("converts an unambiguous owner once and denies revoked, cross-subject and sha
             })
           ).status,
         ).toBe(401);
-
-        const role = await subject.protectedContent.existingPersonalRoleId(
-          owner.id,
-        );
         await subject.protectedContent.setRole(
           path,
           ["GET", "HEAD"],
           role,
           false,
         );
-        await own(legacy.id, peer.id);
         await expect(
-          access.convertPersonalFile(legacy.id, true),
-        ).resolves.toMatchObject({ status: "already-managed" });
-        await expect(read(legacy.id)).rejects.toThrow("File not found");
-        await expect(read(legacy.id, peer.id)).rejects.toThrow(
-          "File not found",
-        );
-        await expect(read(legacy.id, owner.id, "HEAD")).rejects.toThrow(
-          "File not found",
-        );
-
-        const existing = await files.createPrivateFile(
-          new File(["grant"], "existing.txt"),
-          "default",
-        );
-        await own(existing.id);
-        const foreignPath = protectedFileContentPath(peer.id, existing.id);
-        await subject.protectedContent.setRole(
-          foreignPath,
-          ["GET"],
-          role,
-          true,
-        );
-        await expect(
-          access.convertPersonalFile(existing.id, true),
-        ).resolves.toMatchObject({ status: "existing-permissions" });
-        await expect(read(existing.id)).rejects.toThrow("File not found");
-
-        const article = await subject.modules.blog.article.create({ data: {} });
-        const shared = await files.createPrivateFile(
-          new File(["article"], "shared.txt"),
-          "default",
-        );
-        await own(shared.id);
-        await subject.modules.blog.articlesToFileStorageModuleFiles.create({
-          data: {
-            articleId: article.id,
-            fileStorageModuleFileId: shared.id,
-            variant: "private",
-          },
-        });
-        await expect(
-          access.convertPersonalFile(shared.id, true),
-        ).resolves.toMatchObject({ status: "ambiguous" });
-
-        const fresh = await storeCustomerWorkAttachment(
-          subject,
-          {
-            name: "fresh.txt",
-            mimeType: "application/octet-stream",
-            bytes: new TextEncoder().encode("fresh"),
-          },
-          owner.id,
-        );
-        expect(await (await read(fresh.id)).text()).toBe("fresh");
-        await subject.protectedContent.setRole(
-          protectedFileContentPath(owner.id, fresh.id),
-          ["GET", "HEAD"],
-          role,
-          false,
-        );
+          access.grantNewPersonalFile(owner.id, fresh.id),
+        ).rejects.toThrow("initialized");
+        await own(fresh.id, peer.id);
         await expect(read(fresh.id)).rejects.toThrow("File not found");
-        await expect(
-          access.convertPersonalFile(fresh.id, true),
-        ).resolves.toMatchObject({ status: "already-managed" });
+        await expect(read(fresh.id, peer.id)).rejects.toThrow("File not found");
+        await expect(read(fresh.id, owner.id, "HEAD")).rejects.toThrow(
+          "File not found",
+        );
         throw rollback;
       }),
     ).rejects.toBe(rollback);

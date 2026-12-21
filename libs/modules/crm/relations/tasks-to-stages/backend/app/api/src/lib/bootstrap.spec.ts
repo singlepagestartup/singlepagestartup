@@ -7,7 +7,7 @@ jest.mock("@sps/shared-backend-database-config", () => ({
   getDrizzle: jest.fn(() => ({})),
 }));
 
-it("mounts the inherited Startup controller with standard administrative CRUD and preserves workflow immutability", async () => {
+it("mounts the inherited Startup controller with standard CRUD and preserves workflow immutability", async () => {
   const assembly = createAppAssembly();
   const service = createService(assembly);
   const events = {
@@ -29,20 +29,17 @@ it("mounts the inherited Startup controller with standard administrative CRUD an
   expect(events.find).toHaveBeenCalledTimes(1);
 
   const id = "00000000-0000-4000-8000-000000000001";
-  const routes = app.controller.httpRoutes.map(
-    ({ method, path, administratorOnly }) => ({
-      method,
-      path,
-      administratorOnly,
-    }),
-  );
+  const routes = app.controller.httpRoutes.map(({ method, path }) => ({
+    method,
+    path,
+  }));
   expect(routes).toEqual(
     expect.arrayContaining([
-      { method: "GET", path: "/", administratorOnly: true },
-      { method: "GET", path: "/:uuid", administratorOnly: true },
-      { method: "POST", path: "/", administratorOnly: true },
-      { method: "PATCH", path: "/:uuid", administratorOnly: true },
-      { method: "DELETE", path: "/:uuid", administratorOnly: true },
+      { method: "GET", path: "/" },
+      { method: "GET", path: "/:uuid" },
+      { method: "POST", path: "/" },
+      { method: "PATCH", path: "/:uuid" },
+      { method: "DELETE", path: "/:uuid" },
     ]),
   );
   expect(routes.some(({ path }) => path === "/admin-records")).toBe(false);

@@ -3,7 +3,6 @@ import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src
 import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
 import { publicationArticleOwnerVariant } from "@sps/rbac/relations/subjects-to-blog-module-articles/sdk/model";
 import { publicationFileOwnerVariant } from "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/model";
-import { v5 as uuidV5 } from "uuid";
 import { withConsistencySnapshot } from "@sps/shared-backend-api";
 import { Service as ChatAttachments } from "../startup/social-module/chat/attachments";
 
@@ -21,11 +20,6 @@ export interface IFileAccess extends Omit<IContentRequest, "request"> {
 export class Service {
   constructor(protected readonly subject: Subject) {}
 
-  private ownerGrantOperation(fileId: string) {
-    const type = "personal-file-record-grants";
-    return { type, id: uuidV5(type, fileId) };
-  }
-
   private async issueOwnerGrant(subjectId: string, fileId: string) {
     const roleId =
       await this.subject.protectedContent.personalRoleId(subjectId);
@@ -35,11 +29,6 @@ export class Service {
       roleId,
       true,
     );
-    const operation = this.ownerGrantOperation(fileId);
-    await this.subject.module.action.createOperation({
-      id: operation.id,
-      payload: { type: operation.type, subjectId, fileId },
-    });
   }
 
   private async personalFileCandidates(fileId: string) {
@@ -95,11 +84,8 @@ export class Service {
     return this.subject.repository.withArticleFileLock(
       [`file:${fileId}`],
       async () => {
-        const existing = await this.subject.module.action.findOperation(
-          this.ownerGrantOperation(fileId),
-        );
         const { owners, eligible } = await this.personalFileCandidates(fileId);
-        if (existing || owners.length || !eligible) {
+        if (owners.length || !eligible) {
           throw new Error(
             "Conflict error. Personal file grant already initialized or shared",
           );
@@ -112,58 +98,6 @@ export class Service {
           },
         });
         await this.issueOwnerGrant(subjectId, fileId);
-      },
-    );
-  }
-
-  /** Explicit one-time conversion from the legacy personal owner shortcut. */
-  async convertPersonalFile(fileId: string, apply = false) {
-    return this.subject.repository.withArticleFileLock(
-      [`file:${fileId}`],
-      async () => {
-        if (
-          await this.subject.module.action.findOperation(
-            this.ownerGrantOperation(fileId),
-          )
-        ) {
-          return { fileId, status: "already-managed" as const };
-        }
-        const { owners, eligible } = await this.personalFileCandidates(fileId);
-        if (owners.length !== 1 || owners[0].variant !== "owner" || !eligible) {
-          return { fileId, status: "ambiguous" as const };
-        }
-        const subjectId = owners[0].subjectId;
-        const permissions =
-          await this.subject.module.role.module.permission.find({
-            params: {
-              filters: {
-                and: [
-                  { column: "type", method: "eq", value: "HTTP" },
-                  {
-                    column: "method",
-                    method: "inArray",
-                    value: ["GET", "HEAD"],
-                  },
-                  {
-                    column: "path",
-                    method: "like",
-                    value: `/file-storage-module/files/${fileId}/content`,
-                  },
-                ],
-              },
-            },
-          });
-        if (permissions.length) {
-          return { fileId, status: "existing-permissions" as const };
-        }
-        if (apply) {
-          await this.issueOwnerGrant(subjectId, fileId);
-        }
-        return {
-          fileId,
-          subjectId,
-          status: apply ? ("converted" as const) : ("eligible" as const),
-        };
       },
     );
   }
