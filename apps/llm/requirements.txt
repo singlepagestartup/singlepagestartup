@@ -1,4 +1,4 @@
-fastapi==0.168.1
+fastapi==0.168.3
 openai==3.69.1
 anthropic==2.21.0
 uvicorn[standard]==0.57.0
