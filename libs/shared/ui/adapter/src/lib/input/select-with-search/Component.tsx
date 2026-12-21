@@ -66,7 +66,9 @@ export function Component(props: IComponentProps) {
                 key={option[0]}
                 value={itemValue}
                 onSelect={() => {
-                  props.form.setValue(props.field.name, option[0]);
+                  props.form.setValue(props.field.name, option[0], {
+                    shouldDirty: true,
+                  });
                   if (props.searchValue === undefined) {
                     setInternalSearchValue("");
                   }

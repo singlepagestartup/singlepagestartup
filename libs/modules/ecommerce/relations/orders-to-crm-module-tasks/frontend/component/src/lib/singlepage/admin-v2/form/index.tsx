@@ -10,8 +10,8 @@ import {
   variants,
 } from "@sps/ecommerce/relations/orders-to-crm-module-tasks/sdk/model";
 import { SchemaForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/schema";
-import { Component as CrmTask } from "@sps/crm/models/task/frontend/component/admin-v2-select-input";
-import { Component as EcommerceOrder } from "@sps/ecommerce/models/order/frontend/component/admin-v2-select-input";
+import { Component as CrmTask } from "@sps/crm/models/task/frontend/component";
+import { Component as EcommerceOrder } from "@sps/ecommerce/models/order/frontend/component";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {

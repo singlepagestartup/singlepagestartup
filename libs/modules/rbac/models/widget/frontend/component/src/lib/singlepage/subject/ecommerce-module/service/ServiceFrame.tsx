@@ -1,8 +1,5 @@
 import type { ReactNode } from "react";
-import {
-  Default as WidgetsToWebsiteBuilderModuleWidgetsDefault,
-  Find as WidgetsToWebsiteBuilderModuleWidgetsFind,
-} from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component/src/lib/presentation";
+import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component";
 import type { IModel as IWidget } from "@sps/rbac/models/widget/sdk/model";
 import type { IPresentationSlots } from "@sps/website-builder/models/widget/frontend/component";
 
@@ -31,7 +28,7 @@ export function ServiceFrame({
       data-variant={variant}
       className="w-full min-w-0"
     >
-      <WidgetsToWebsiteBuilderModuleWidgetsFind
+      <WidgetsToWebsiteBuilderModuleWidgets
         language={language}
         variant="find"
         isServer={isServer}
@@ -45,7 +42,7 @@ export function ServiceFrame({
       >
         {({ data }) =>
           data?.length === 1 && (
-            <WidgetsToWebsiteBuilderModuleWidgetsDefault
+            <WidgetsToWebsiteBuilderModuleWidgets
               isServer={isServer}
               variant="default"
               dataSource="props"
@@ -54,10 +51,10 @@ export function ServiceFrame({
               slots={slots}
             >
               {children}
-            </WidgetsToWebsiteBuilderModuleWidgetsDefault>
+            </WidgetsToWebsiteBuilderModuleWidgets>
           )
         }
-      </WidgetsToWebsiteBuilderModuleWidgetsFind>
+      </WidgetsToWebsiteBuilderModuleWidgets>
     </div>
   );
 }

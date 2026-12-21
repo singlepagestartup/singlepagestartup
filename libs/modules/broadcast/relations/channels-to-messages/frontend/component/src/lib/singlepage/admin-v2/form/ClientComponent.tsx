@@ -11,8 +11,8 @@ import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
-import { Component as ChannelSelectInput } from "@sps/broadcast/models/channel/frontend/component/admin-v2-select-input";
-import { Component as MessageSelectInput } from "@sps/broadcast/models/message/frontend/component/admin-v2-select-input";
+import { Component as ChannelSelectInput } from "@sps/broadcast/models/channel/frontend/component";
+import { Component as MessageSelectInput } from "@sps/broadcast/models/message/frontend/component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {

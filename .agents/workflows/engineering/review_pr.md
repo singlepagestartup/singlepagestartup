@@ -54,6 +54,11 @@ For a review-only request, report findings and leave the files unchanged.
   default behavior with empty project registries and then exercise an actual
   project override through the public entrypoint. A downstream project owns
   its Startup code and can register custom behavior there.
+- Check that each model and relation exposes one `frontend/component/index.ts`.
+  Consumers select the view through `variant`. Reject per-variant package
+  entrypoints and imports of an endpoint's private reader from a relation
+  form. In Admin V2 change an endpoint, inspect the saved ID in PATCH, then
+  reopen the form. Repeat with a Startup variant registered by the project.
 
 - For MCP changes, verify the published operation through a client and check that a project override still inherits other framework entries. For API changes consumed by MCP, trace the call through the owning server SDK. Select the applicable scenarios in the [MCP development contract](../../contracts/engineering/mcp.md#verify-the-client-contract).
 

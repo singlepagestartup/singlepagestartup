@@ -10,8 +10,8 @@ import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Component as Source } from "@sps/knowledge/models/source/frontend/component/admin-v2-select-input";
-import { Component as Chunk } from "@sps/knowledge/models/chunk/frontend/component/admin-v2-select-input";
+import { Component as Source } from "@sps/knowledge/models/source/frontend/component";
+import { Component as Chunk } from "@sps/knowledge/models/chunk/frontend/component";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 

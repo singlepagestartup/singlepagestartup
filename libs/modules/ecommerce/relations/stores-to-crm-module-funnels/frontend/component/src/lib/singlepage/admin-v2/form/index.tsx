@@ -10,8 +10,8 @@ import {
   variants,
 } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/sdk/model";
 import { SchemaForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/schema";
-import { Component as CrmFunnel } from "@sps/crm/models/funnel/frontend/component/admin-v2-select-input";
-import { Component as EcommerceStore } from "@sps/ecommerce/models/store/frontend/component/admin-v2-select-input";
+import { Component as CrmFunnel } from "@sps/crm/models/funnel/frontend/component";
+import { Component as EcommerceStore } from "@sps/ecommerce/models/store/frontend/component";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {

@@ -1,7 +1,14 @@
+/**
+ * BDD Suite: clean framework distribution and effective component entrypoints.
+ *
+ * Given: a framework source tree with public packages and extension layers.
+ * When: the framework distribution audit runs.
+ * Then: it reports source files that bypass inheritance or ship project behavior.
+ */
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
 import { checkFrameworkStartup } from "./framework-startup.mjs";
 
@@ -13,6 +20,8 @@ const model = `${entity}/sdk/model/src/lib`;
 const service = `${entity}/backend/app/api/src/lib/service`;
 const controller = `${entity}/backend/app/api/src/lib/controller`;
 const database = `${entity}/backend/repository/database/src/lib`;
+const relation = "libs/modules/billing/relations/transactions-to-wallets";
+const relationForm = `${relation}/frontend/component/src/lib/singlepage/admin-v2/form`;
 
 function check(changes = {}) {
   const root = mkdtempSync(join(tmpdir(), "sps-framework-startup-"));
@@ -101,6 +110,87 @@ test("rejects direct Singlepage imports of private project readers and registrie
     result.violations.map(({ file }) => file),
     [file, file, file],
   );
+});
+
+test("reports alternate source entrypoints for model and relation component packages", () => {
+  const alternateEntrypoints = {
+    [`${entity}/frontend/component/admin-v2-select-input.ts`]:
+      'export { Component } from "./src/lib/singlepage/admin-v2/select-input";',
+    [`${relation}/frontend/component/form.js`]:
+      'export { Component } from "./src/lib/singlepage/admin-v2/form";',
+    [`${relation}/frontend/component/picker/index.ts`]:
+      'export { Component } from "../src/lib/singlepage/admin-v2/select-input";',
+  };
+  const result = check({
+    ...alternateEntrypoints,
+    [`${entity}/frontend/component/index.ts`]:
+      'export { Component } from "./src/lib";',
+    [`${entity}/frontend/component/admin-v2-select-input.spec.tsx`]:
+      'import { Component } from "./src/lib/singlepage/admin-v2/select-input";',
+    "libs/modules/billing/frontend/component/overview.ts":
+      "export function Component() {}",
+  });
+  assert.deepEqual(
+    new Set(result.violations.map(({ file }) => file)),
+    new Set(Object.keys(alternateEntrypoints)),
+  );
+});
+
+test("reports runtime imports of private model and relation components from an Admin V2 relation form", () => {
+  const file = `${relationForm}/ClientComponent.tsx`;
+  const wallet = "@sps/billing/models/wallet/frontend/component";
+  const foreignRelation =
+    "@sps/billing/relations/wallets-to-currencies/frontend/component";
+  const relativeWalletClient = relative(
+    dirname(file),
+    `${component}/singlepage/admin-v2/select-input/client`,
+  );
+  const privateImports = [
+    `import { Component } from "${wallet}/admin-v2-select-input";`,
+    `import { Component as Reader, type IProps } from "${wallet}/src/lib/singlepage/admin-v2/select-input/client";`,
+    `export { Component as Picker } from "${foreignRelation}/src/lib";`,
+    `export const load = () => import("${relativeWalletClient}");`,
+    'const StartupWidget = require("@sps/startup/models/widget/frontend/component/src/lib/singlepage/default");',
+    `import "${wallet}/src/lib/singlepage/admin-v2/select-input";`,
+    `import Wallet = require("${wallet}/src/lib/singlepage/admin-v2/select-input");`,
+  ];
+  assert.deepEqual(
+    check({ [file]: privateImports.join("\n") }).violations.map(
+      ({ file, line }) => ({ file, line }),
+    ),
+    privateImports.map((_, index) => ({ file, line: index + 1 })),
+  );
+});
+
+test("accepts effective endpoint components, local and shared readers, type-only references and form tests", () => {
+  const file = `${relationForm}/ClientComponent.tsx`;
+  const wallet = "@sps/billing/models/wallet/frontend/component";
+  const relativePublicWallet = relative(
+    dirname(file),
+    `${entity}/frontend/component/index.ts`,
+  );
+  const result = check({
+    [file]: `import { Component as Wallet } from "${wallet}";
+      import { Component as RelativeWallet } from "${relativePublicWallet}";
+      import { Component as Widget } from "@sps/startup/models/widget/frontend/component";
+      import { Component as LocalPicker } from "../../select-input";
+      import { Component as OwnReader } from "@sps/billing/relations/transactions-to-wallets/frontend/component/src/lib/singlepage/admin-v2/form";
+      import { SchemaForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/schema";
+      import type { IComponentProps } from "${wallet}/src/lib/singlepage/admin-v2/select-input/interface";
+      import { type IInlineProps } from "${wallet}/src/lib/singlepage/admin-v2/select-input/interface";
+      import { ILegacyProps } from "${wallet}/src/lib/singlepage/admin-v2/select-input/interface";
+      export type Props = ILegacyProps;
+      export { type IType } from "${wallet}/src/lib/singlepage/admin-v2/select-input/interface";
+      export type WalletProps = import("${wallet}/src/lib/singlepage/admin-v2/select-input/interface").IComponentProps;
+      export function Component() { return <Wallet variant="admin-v2-select-input"/>; }`,
+    [`${relationForm}/index.spec.tsx`]: `import { variants } from "${wallet}/src/lib/singlepage/variants";`,
+    [`${relationForm}/__fixtures__/picker.tsx`]: `import { Component } from "${wallet}/src/lib/singlepage/admin-v2/select-input/client";`,
+    "libs/modules/startup/models/widget/frontend/component/index.ts":
+      'export { Component } from "./src/lib";',
+    "libs/modules/startup/models/widget/frontend/component/src/lib/singlepage/default/Component.tsx":
+      "export function Component() { return <div/>; }",
+  });
+  assert.deepEqual(result.violations, []);
 });
 
 test("accepts the Startup business module in Singlepage and keeps project overrides outside the framework audit", () => {

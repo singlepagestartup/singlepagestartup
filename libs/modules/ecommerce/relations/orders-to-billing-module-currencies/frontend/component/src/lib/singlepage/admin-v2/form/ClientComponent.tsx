@@ -10,8 +10,8 @@ import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Component as Order } from "@sps/ecommerce/models/order/frontend/component/admin-v2-select-input";
-import { Component as BillingModuleCurrency } from "@sps/billing/models/currency/frontend/component/admin-v2-select-input";
+import { Component as Order } from "@sps/ecommerce/models/order/frontend/component";
+import { Component as BillingModuleCurrency } from "@sps/billing/models/currency/frontend/component";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 

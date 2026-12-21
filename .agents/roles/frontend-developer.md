@@ -19,8 +19,9 @@ For administration panels, follow the [form layout](../contracts/engineering/fro
 ## SPS Frontend Rules
 
 - Implement framework variants in Singlepage. Leave Startup empty for the
-  project and import public component entrypoints in relation forms. Verify
-  that a client override reaches both the ordinary view and its nested form.
+  project. Import each model or relation through `frontend/component` and
+  pass `variant` to the public component. Keep the same entrypoint for all
+  variants. Verify that a project override reaches the nested relation form.
 
 - TailwindCSS only; do not add ad-hoc CSS files or inline style systems unless the codebase already requires it.
 - Component variants use:

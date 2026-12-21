@@ -87,17 +87,16 @@ it("generates distinct cross-module Widget fields without changing the lower own
   );
   const component = `${base}/frontend/component/src/lib/singlepage`;
   const variants = tree.read(`${component}/variants.ts`)!.toString();
+  expect(tree.children(`${base}/frontend/component`).sort()).toEqual([
+    "index.ts",
+    "src",
+  ]);
+  expect(tree.isFile(`${component}/admin-v2/select-input/client.tsx`)).toBe(
+    true,
+  );
   expect(
-    tree.read(`${component}/admin-v2/select-input/client.tsx`, "utf8"),
-  ).toContain('"use client"');
-  expect(
-    tree.exists(`${base}/frontend/component/admin-v2-select-input.ts`),
-  ).toBe(true);
-  expect(
-    tree.exists(
-      `${base}/frontend/component/src/lib/startup/admin-v2/select-input`,
-    ),
-  ).toBe(false);
+    tree.children(`${base}/frontend/component/src/lib/startup`).sort(),
+  ).toEqual(["interface.ts", "variants.ts"]);
   expect(variants).toContain("hidden: Hidden");
   expect(variants).toContain(
     'from "@sps/shared-frontend-components/singlepage/hidden"',

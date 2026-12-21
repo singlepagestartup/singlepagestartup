@@ -1,9 +1,13 @@
 /** @jest-environment jsdom */
+import { PassThrough } from "node:stream";
+import { setImmediate, clearImmediate } from "node:timers";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
-import { queryClient } from "@sps/billing/models/wallet/sdk/client";
-import { Component } from "./admin-v2-select-input";
+import { renderToPipeableStream } from "react-dom/server.node";
+import { api, queryClient } from "@sps/billing/models/wallet/sdk/client";
+import { Component } from "@sps/billing/models/wallet/frontend/component";
 
+jest.mock("server-only", () => ({}));
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
   API_SERVICE_URL: "https://internal.sps.test",
@@ -32,6 +36,7 @@ function WalletPicker({ isServer }: { isServer: boolean }) {
 }
 
 beforeAll(() => {
+  Object.assign(globalThis, { setImmediate, clearImmediate });
   global.ResizeObserver = class {
     observe() {}
     unobserve() {}
@@ -52,7 +57,11 @@ it("keeps the selected wallet and searches by ID through the public SDK host", a
     requests.push(url);
     const data = url.pathname.endsWith(selectedId)
       ? { id: selectedId }
-      : [{ id: searchId }];
+      : url.pathname.endsWith(searchId)
+        ? { id: searchId }
+        : decodeURIComponent(url.search).includes(searchId)
+          ? [{ id: searchId }]
+          : [];
     return new Response(JSON.stringify({ data }), {
       headers: { "Content-Type": "application/json" },
     });
@@ -81,10 +90,25 @@ it("keeps the selected wallet and searches by ID through the public SDK host", a
   expect(screen.getByTestId("selected-wallet").textContent).toBe(searchId);
 });
 
-it("does not mount a client reader when called in server mode", () => {
+it("does not mount a client reader when called in server mode", async () => {
   const fetch = jest.spyOn(globalThis, "fetch");
-  render(<WalletPicker isServer />);
+  const find = jest.spyOn(api, "find");
+  const findById = jest.spyOn(api, "findById");
+  const output = new PassThrough();
+  const chunks: Buffer[] = [];
+  const html = await new Promise<string>((resolve, reject) => {
+    output.on("data", (chunk: Buffer) => chunks.push(chunk));
+    output.on("end", () => resolve(Buffer.concat(chunks).toString()));
+    output.on("error", reject);
+    const stream = renderToPipeableStream(<WalletPicker isServer />, {
+      onAllReady: () => stream.pipe(output),
+      onError: reject,
+    });
+  });
 
-  expect(screen.queryByPlaceholderText("Select wallet")).toBeNull();
+  expect(html).toContain(selectedId);
+  expect(html).not.toContain("Select wallet");
+  expect(find).not.toHaveBeenCalled();
+  expect(findById).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
 });

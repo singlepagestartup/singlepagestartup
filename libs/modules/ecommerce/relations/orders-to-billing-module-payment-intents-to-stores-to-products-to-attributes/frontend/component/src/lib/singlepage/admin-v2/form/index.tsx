@@ -10,8 +10,8 @@ import {
   variants,
 } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-products-to-attributes/sdk/model";
 import { SchemaForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/schema";
-import { Component as EcommerceOrdersToBillingModulePaymentIntents } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/frontend/component/admin-v2-select-input";
-import { Component as EcommerceStoresToProductsToAttributes } from "@sps/ecommerce/relations/stores-to-products-to-attributes/frontend/component/admin-v2-select-input";
+import { Component as EcommerceOrdersToBillingModulePaymentIntents } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/frontend/component";
+import { Component as EcommerceStoresToProductsToAttributes } from "@sps/ecommerce/relations/stores-to-products-to-attributes/frontend/component";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {

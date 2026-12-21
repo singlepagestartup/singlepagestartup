@@ -10,8 +10,8 @@ import {
   variants,
 } from "@sps/rbac/relations/subjects-to-crm-module-tasks/sdk/model";
 import { SchemaForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/schema";
-import { Component as RbacSubject } from "@sps/rbac/models/subject/frontend/component/admin-v2-select-input";
-import { Component as CrmTask } from "@sps/crm/models/task/frontend/component/admin-v2-select-input";
+import { Component as RbacSubject } from "@sps/rbac/models/subject/frontend/component";
+import { Component as CrmTask } from "@sps/crm/models/task/frontend/component";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {

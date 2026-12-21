@@ -10,8 +10,8 @@ import {
   variants,
 } from "@sps/billing/relations/transactions-to-currencies/sdk/model";
 import { SchemaForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/schema";
-import { Component as BillingTransaction } from "@sps/billing/models/transaction/frontend/component/admin-v2-select-input";
-import { Component as BillingCurrency } from "@sps/billing/models/currency/frontend/component/admin-v2-select-input";
+import { Component as BillingTransaction } from "@sps/billing/models/transaction/frontend/component";
+import { Component as BillingCurrency } from "@sps/billing/models/currency/frontend/component";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {

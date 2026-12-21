@@ -14,8 +14,8 @@ import { Component as ParentAdminForm } from "@sps/shared-frontend-components/si
 import { Component as AgregatedInput } from "@sps/shared-frontend-components/singlepage/admin-v2/agregated-input/Component";
 import { internationalization } from "@sps/shared-configuration";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
-import { Component as Subject } from "@sps/rbac/models/subject/frontend/component/admin-v2-select-input";
-import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component/admin-v2-select-input";
+import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
+import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
   const updateEntity = api.update({

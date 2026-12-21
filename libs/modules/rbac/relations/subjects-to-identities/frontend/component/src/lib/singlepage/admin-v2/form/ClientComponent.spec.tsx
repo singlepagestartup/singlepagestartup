@@ -13,22 +13,16 @@ jest.mock("@sps/rbac/relations/subjects-to-identities/sdk/client", () => ({
     create: () => ({ status: "idle", mutate: mockCreate }),
   },
 }));
-jest.mock(
-  "@sps/rbac/models/subject/frontend/component/admin-v2-select-input",
-  () => ({
-    Component: ({ form }: { form: UseFormReturn }) => (
-      <input aria-label="Subject" {...form.register("subjectId")} />
-    ),
-  }),
-);
-jest.mock(
-  "@sps/rbac/models/identity/frontend/component/admin-v2-select-input",
-  () => ({
-    Component: ({ form }: { form: UseFormReturn }) => (
-      <input aria-label="Identity" {...form.register("identityId")} />
-    ),
-  }),
-);
+jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
+  Component: ({ form }: { form: UseFormReturn }) => (
+    <input aria-label="Subject" {...form.register("subjectId")} />
+  ),
+}));
+jest.mock("@sps/rbac/models/identity/frontend/component", () => ({
+  Component: ({ form }: { form: UseFormReturn }) => (
+    <input aria-label="Identity" {...form.register("identityId")} />
+  ),
+}));
 jest.mock(
   "@sps/shared-frontend-components/singlepage/admin-v2/form/Component",
   () => ({

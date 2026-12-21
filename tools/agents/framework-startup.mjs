@@ -3,6 +3,19 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 
+const entityComponentPattern =
+  /^(libs\/modules\/[^/]+\/(models|relations)\/[^/]+\/frontend\/component)(?:\/(.*))?$/;
+const sourcePattern = /\.(?:[cm]?[jt]s|[jt]sx)$/;
+const testPattern =
+  /\.(?:spec|test)\.(?:[cm]?[jt]s|[jt]sx)$|(?:^|\/)(?:__tests__|__mocks__|fixtures|__fixtures__|test-fixtures)\//;
+
+function entityComponent(root, file) {
+  return relative(root, file)
+    .split(sep)
+    .join("/")
+    .match(entityComponentPattern);
+}
+
 function* files(directory) {
   if (!existsSync(directory)) return;
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -146,7 +159,13 @@ function typeOnlyImport(statement) {
   const clause = statement.importClause;
   if (clause?.isTypeOnly) return true;
   const bindings = clause?.namedBindings;
-  if (!bindings || !ts.isNamedImports(bindings) || clause.name) return false;
+  if (
+    !bindings ||
+    !ts.isNamedImports(bindings) ||
+    !bindings.elements.length ||
+    clause.name
+  )
+    return false;
   return bindings.elements.every((binding) => {
     if (binding.isTypeOnly) return true;
     let used = false;
@@ -467,6 +486,32 @@ function isPrivateFrontendStartup(root, file, name) {
   );
 }
 
+function isPrivateEndpointComponent(root, file, owner, specifier) {
+  const target = dependency(root, file, specifier.text);
+  const component = target && entityComponent(root, target);
+  if (
+    !component ||
+    component[1] === owner ||
+    [undefined, "index", "index.ts"].includes(component[3])
+  ) {
+    return false;
+  }
+  const parent = specifier.parent;
+  if (ts.isImportDeclaration(parent)) return !typeOnlyImport(parent);
+  if (ts.isExportDeclaration(parent)) {
+    const clause = parent.exportClause;
+    return !(
+      parent.isTypeOnly ||
+      (clause &&
+        ts.isNamedExports(clause) &&
+        clause.elements.length &&
+        clause.elements.every((entry) => entry.isTypeOnly))
+    );
+  }
+  if (ts.isExternalModuleReference(parent)) return !parent.parent.isTypeOnly;
+  return !ts.isLiteralTypeNode(parent);
+}
+
 function directDependencies(node, report) {
   if (
     (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
@@ -476,12 +521,19 @@ function directDependencies(node, report) {
     report(node.moduleSpecifier);
   }
   if (
+    ts.isImportEqualsDeclaration(node) &&
+    ts.isExternalModuleReference(node.moduleReference) &&
+    ts.isStringLiteral(node.moduleReference.expression)
+  ) {
+    report(node.moduleReference.expression);
+  }
+  if (
     ts.isCallExpression(node) &&
     (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
       (ts.isIdentifier(node.expression) && node.expression.text === "require"))
   ) {
     const argument = node.arguments[0];
-    if (argument && ts.isStringLiteral(argument)) report(argument);
+    if (argument && ts.isStringLiteralLike(argument)) report(argument);
   }
   if (
     ts.isImportTypeNode(node) &&
@@ -508,6 +560,25 @@ export function checkFrameworkStartup(root = process.cwd()) {
   for (const file of scope.flatMap((directory) => [
     ...files(join(root, directory)),
   ])) {
+    const component = entityComponent(root, file);
+    const componentPath = component?.[3];
+    const productionComponent =
+      componentPath &&
+      sourcePattern.test(file) &&
+      !testPattern.test(componentPath);
+    const report = (message, line = 1) =>
+      violations.push({ file: relative(root, file), line, message });
+    if (
+      productionComponent &&
+      componentPath !== "index.ts" &&
+      !componentPath.startsWith("src/")
+    ) {
+      report("Entity frontend component packages expose only index.ts.");
+    }
+    const relationForm =
+      productionComponent &&
+      component[2] === "relations" &&
+      componentPath.startsWith("src/lib/singlepage/admin-v2/form/");
     const info = frameworkSource(root, file);
     if (!info) continue;
     const { area, path } = info;
@@ -517,33 +588,38 @@ export function checkFrameworkStartup(root = process.cwd()) {
     const typescript = file.endsWith(".ts") || file.endsWith(".tsx");
     if (layer === undefined) {
       if (
-        area === "frontend" &&
-        typescript &&
-        path.includes("singlepage") &&
-        !/\.(?:spec|test)\.tsx?$/.test(file)
+        relationForm ||
+        (area === "frontend" &&
+          typescript &&
+          path.includes("singlepage") &&
+          !/\.(?:spec|test)\.tsx?$/.test(file))
       ) {
         const text = readFileSync(file, "utf8");
-        if (!text.includes("startup")) continue;
+        if (!relationForm && !text.includes("startup")) continue;
         const tree = source(file, text);
         directDependencies(tree, (specifier) => {
-          if (isPrivateFrontendStartup(root, file, specifier.text)) {
-            violations.push({
-              file: relative(root, file),
-              line:
-                tree.getLineAndCharacterOfPosition(specifier.getStart(tree))
-                  .line + 1,
-              message:
-                "Read the frontend variant through its effective public entrypoint.",
-            });
-          }
+          const line =
+            tree.getLineAndCharacterOfPosition(specifier.getStart(tree)).line +
+            1;
+          if (isPrivateFrontendStartup(root, file, specifier.text))
+            report(
+              "Read the frontend variant through its effective public entrypoint.",
+              line,
+            );
+          else if (
+            relationForm &&
+            isPrivateEndpointComponent(root, file, component[1], specifier)
+          )
+            report(
+              "Import relation endpoint components from @sps/.../frontend/component and select the variant through props.",
+              line,
+            );
         });
       }
       continue;
     }
     if (!typescript && !file.endsWith(".json")) continue;
     checked += 1;
-    const report = (message, line = 1) =>
-      violations.push({ file: relative(root, file), line, message });
     if (
       area === "frontend" &&
       (layer.length !== 1 ||

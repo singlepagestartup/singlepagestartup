@@ -102,19 +102,18 @@ describe("GIVEN: an SPS module tree exists", () => {
 
     expect(variants).toContain('"admin-v2-table-row"');
     expect(variants).toContain('"admin-v2-table"');
-    expect(variants).toContain('"admin-v2-select-input"');
-    expect(
-      readTreeFile(
-        tree,
-        "libs/modules/ecommerce/models/codex-probe/frontend/component/src/lib/singlepage/admin-v2/select-input/client.tsx",
-      ),
-    ).toContain('"@sps/ecommerce/models/codex-probe/sdk/client"');
     const component =
       "libs/modules/ecommerce/models/codex-probe/frontend/component";
-    expect(tree.exists(`${component}/admin-v2-select-input.ts`)).toBe(true);
+    expect(tree.children(component).sort()).toEqual(["index.ts", "src"]);
     expect(
-      tree.exists(`${component}/src/lib/startup/admin-v2/select-input`),
-    ).toBe(false);
+      tree.isFile(
+        `${component}/src/lib/singlepage/admin-v2/select-input/client.tsx`,
+      ),
+    ).toBe(true);
+    expect(tree.children(`${component}/src/lib/startup`).sort()).toEqual([
+      "interface.ts",
+      "variants.ts",
+    ]);
     expect(variants).toContain('"admin-v2-form"');
     expect(variants).toContain('"admin-v2-card"');
     expect(variants).toContain('"admin-v2-sidebar-item"');

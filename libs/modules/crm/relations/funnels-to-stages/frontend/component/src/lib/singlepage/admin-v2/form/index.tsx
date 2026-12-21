@@ -7,8 +7,8 @@ import {
   variants,
 } from "@sps/crm/relations/funnels-to-stages/sdk/model";
 import { SchemaForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/schema";
-import { Component as CrmFunnel } from "@sps/crm/models/funnel/frontend/component/admin-v2-select-input";
-import { Component as CrmStage } from "@sps/crm/models/stage/frontend/component/admin-v2-select-input";
+import { Component as CrmFunnel } from "@sps/crm/models/funnel/frontend/component";
+import { Component as CrmStage } from "@sps/crm/models/stage/frontend/component";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {

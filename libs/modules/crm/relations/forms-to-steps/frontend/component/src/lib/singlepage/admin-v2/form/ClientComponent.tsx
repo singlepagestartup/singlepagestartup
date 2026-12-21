@@ -14,8 +14,8 @@ import { Component as ParentAdminForm } from "@sps/shared-frontend-components/si
 import { Component as AgregatedInput } from "@sps/shared-frontend-components/singlepage/admin-v2/agregated-input/Component";
 import { internationalization } from "@sps/shared-configuration";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
-import { Component as Form } from "@sps/crm/models/form/frontend/component/admin-v2-select-input";
-import { Component as Step } from "@sps/crm/models/step/frontend/component/admin-v2-select-input";
+import { Component as Form } from "@sps/crm/models/form/frontend/component";
+import { Component as Step } from "@sps/crm/models/step/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
   const updateEntity = api.update();

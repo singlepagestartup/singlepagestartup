@@ -5,56 +5,39 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { queryClient } from "@sps/billing/relations/transactions-to-wallets/sdk/client";
-import { Component as Wallet } from "@sps/billing/models/wallet/frontend/component";
 import type { IComponentProps as IWalletPickerProps } from "@sps/billing/models/wallet/frontend/component/src/lib/singlepage/admin-v2/select-input/interface";
-import { useForm } from "react-hook-form";
 import { Component } from "./index";
 
+jest.mock("server-only", () => ({}));
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
   API_SERVICE_URL: "https://internal.sps.test",
   NEXT_PUBLIC_API_SERVICE_URL: "https://public.sps.test",
 }));
 jest.mock(
-  "@sps/billing/models/transaction/frontend/component/admin-v2-select-input",
-  () => ({ Component: () => null }),
-);
-jest.mock(
-  "@sps/billing/models/wallet/frontend/component/src/lib/singlepage/variants",
-  () => ({
-    variants: {
-      "admin-v2-select-input": () => <p>Inherited wallet</p>,
-    },
-  }),
-);
-jest.mock(
   "@sps/billing/models/wallet/frontend/component/src/lib/startup/variants",
-  () => ({
-    variants: {
-      "admin-v2-select-input": function ProjectWalletPicker({
-        form,
-        formFieldName,
-      }: IWalletPickerProps) {
-        return (
-          <input
-            aria-label="Project wallet"
-            {...form.register(formFieldName)}
-          />
-        );
+  () => {
+    const { Component: WalletPicker } = jest.requireActual(
+      "@sps/billing/models/wallet/frontend/component/src/lib/singlepage/admin-v2/select-input",
+    );
+    return {
+      variants: {
+        "admin-v2-select-input": function ProjectWalletPicker(
+          props: IWalletPickerProps,
+        ) {
+          return (
+            <fieldset aria-label="Project wallet">
+              <WalletPicker {...props} searchDebounceMs={0} />
+            </fieldset>
+          );
+        },
       },
-    },
-  }),
+    };
+  },
 );
-jest.mock("@sps/shared-ui-shadcn", () => ({
-  ...jest.requireActual(
-    "@sps/shared-frontend-components/singlepage/admin-v2/test-utils/shadcn-mocks",
-  ).adminV2ShadcnMocks,
-  Input: "input",
-  Textarea: "textarea",
-}));
-
 const route = "/api/billing/transactions-to-wallets";
 const record = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -62,6 +45,16 @@ const record = {
   transactionId: "00000000-0000-4000-8000-000000000003",
   variant: "sender",
 };
+const nextWalletId = "00000000-0000-4000-8000-000000000004";
+
+beforeAll(() => {
+  global.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  Element.prototype.scrollIntoView = jest.fn();
+});
 
 afterEach(() => {
   cleanup();
@@ -69,18 +62,33 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("selects and saves a persisted participant role other than the current one", async () => {
+it("selects a wallet by ID through the project picker and saves both changed fields", async () => {
+  const transaction = { id: record.transactionId, purpose: "Transfer" };
   const fetch = jest
     .spyOn(globalThis, "fetch")
-    .mockImplementation(async (_request, options) => {
-      const data =
-        options?.method === "PATCH"
-          ? { ...record, variant: "recipient" }
-          : record;
+    .mockImplementation(async (request, options) => {
+      const url = new URL(String(request));
+      let data: unknown = record;
+      if (url.pathname === "/api/billing/wallets") {
+        data = decodeURIComponent(url.search).includes(nextWalletId)
+          ? [{ id: nextWalletId }]
+          : [];
+      } else if (url.pathname.startsWith("/api/billing/wallets/")) {
+        data = { id: url.pathname.split("/").at(-1) };
+      } else if (url.pathname === "/api/billing/transactions") {
+        data = [transaction];
+      } else if (
+        url.pathname === `/api/billing/transactions/${transaction.id}`
+      ) {
+        data = transaction;
+      } else if (options?.method === "PATCH") {
+        data = { ...record, walletId: nextWalletId, variant: "recipient" };
+      }
       return new Response(JSON.stringify({ data }), {
         headers: { "Content-Type": "application/json" },
       });
     });
+
   render(
     <Component
       data={{ id: record.id }}
@@ -90,9 +98,12 @@ it("selects and saves a persisted participant role other than the current one", 
     />,
   );
   const select = (await screen.findByLabelText("Variant")) as HTMLSelectElement;
+  const picker = within(screen.getByRole("group", { name: "Project wallet" }));
   expect(
-    (screen.getByLabelText("Project wallet") as HTMLInputElement).value,
-  ).toBe(record.walletId);
+    (await picker.findByRole("option", { name: record.walletId })).getAttribute(
+      "data-is-selected",
+    ),
+  ).toBe("true");
   expect(select.value).toBe("sender");
   expect(Array.from(select.options, ({ value }) => value)).toEqual(
     expect.arrayContaining([
@@ -103,49 +114,35 @@ it("selects and saves a persisted participant role other than the current one", 
       "advance-recipient",
     ]),
   );
+
+  fireEvent.change(picker.getByPlaceholderText("Select wallet"), {
+    target: { value: nextWalletId },
+  });
+  fireEvent.click(await picker.findByRole("option", { name: nextWalletId }));
   fireEvent.change(select, { target: { value: "recipient" } });
   fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+
   await waitFor(() => {
+    const mutation = fetch.mock.calls.find(
+      ([, options]) => options?.method === "PATCH",
+    );
+    expect(mutation).toBeDefined();
+    const [request, options] = mutation!;
+    const url = new URL(String(request));
+    expect(url.origin).toBe("https://public.sps.test");
+    expect(url.pathname).toBe(`${route}/${record.id}`);
     expect(
-      fetch.mock.calls.map(([request, options]) => ({
-        path: new URL(String(request)).pathname,
-        origin: new URL(String(request)).origin,
-        method: options?.method,
-        body:
-          options?.body instanceof FormData
-            ? String(options.body.get("data"))
-            : String(options?.body),
-      })),
-    ).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          path: `${route}/${record.id}`,
-          origin: "https://public.sps.test",
-          method: "PATCH",
-          body: expect.stringContaining("recipient"),
-        }),
-      ]),
-    );
+      JSON.parse(
+        options?.body instanceof FormData
+          ? String(options.body.get("data"))
+          : String(options?.body),
+      ),
+    ).toEqual({ walletId: nextWalletId, variant: "recipient" });
   });
-});
-
-it("renders the project picker through the ordinary variant entrypoint", () => {
-  function Form() {
-    const form = useForm({ defaultValues: { walletId: record.walletId } });
-    return (
-      <Wallet
-        language="en"
-        isServer={false}
-        variant="admin-v2-select-input"
-        form={form}
-        formFieldName="walletId"
-      />
-    );
-  }
-
-  render(<Form />);
-
   expect(
-    (screen.getByLabelText("Project wallet") as HTMLInputElement).value,
-  ).toBe(record.walletId);
+    fetch.mock.calls.every(
+      ([request]) =>
+        new URL(String(request)).origin === "https://public.sps.test",
+    ),
+  ).toBe(true);
 });

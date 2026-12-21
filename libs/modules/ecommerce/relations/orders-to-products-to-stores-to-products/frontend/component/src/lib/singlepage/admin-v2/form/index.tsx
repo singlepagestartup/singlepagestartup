@@ -10,8 +10,8 @@ import {
   variants,
 } from "@sps/ecommerce/relations/orders-to-products-to-stores-to-products/sdk/model";
 import { SchemaForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/schema";
-import { Component as EcommerceOrdersToProducts } from "@sps/ecommerce/relations/orders-to-products/frontend/component/admin-v2-select-input";
-import { Component as EcommerceStoresToProducts } from "@sps/ecommerce/relations/stores-to-products/frontend/component/admin-v2-select-input";
+import { Component as EcommerceOrdersToProducts } from "@sps/ecommerce/relations/orders-to-products/frontend/component";
+import { Component as EcommerceStoresToProducts } from "@sps/ecommerce/relations/stores-to-products/frontend/component";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {

@@ -10,8 +10,8 @@ import {
   variants,
 } from "@sps/billing/relations/invoices-to-transactions/sdk/model";
 import { SchemaForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/schema";
-import { Component as BillingTransaction } from "@sps/billing/models/transaction/frontend/component/admin-v2-select-input";
-import { Component as BillingInvoice } from "@sps/billing/models/invoice/frontend/component/admin-v2-select-input";
+import { Component as BillingTransaction } from "@sps/billing/models/transaction/frontend/component";
+import { Component as BillingInvoice } from "@sps/billing/models/invoice/frontend/component";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {

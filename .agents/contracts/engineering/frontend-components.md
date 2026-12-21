@@ -16,11 +16,15 @@ Startup. Apply the same rule to Studio and generator output. Only backend
 controllers, handlers and services need empty subclasses or dependency
 injection bindings in Startup.
 
-The public entrypoint composes the layers. A project can add a new variant
-or override a base variant in its own registry. Keep the framework usable
-with no custom variants. A Singlepage form must never import another
-component's private Startup files. Preserve all project files and their
-registrations during generation and updates.
+Each model and relation exposes one component through `frontend/component/index.ts`.
+Keep the package root limited to `index.ts` and `src/`. Import the component
+from `@sps/<module>/<models|relations>/<entity>/frontend/component` and
+select the view with `variant`. Keep the choice of reader inside the variant.
+Do not add a per-variant entrypoint, import another entity's internal reader
+or build a second registry for a caller. The public component uses
+`src/lib/variants.ts` to combine the Singlepage and Startup registrations.
+A project can add a new variant or override a base variant there through
+its own registry. Preserve project files and registrations on regeneration.
 
 For framework changes, run `npm run check:framework-startup` and exercise a
 project override separately. The source check applies to the clean framework
@@ -38,6 +42,8 @@ When creating an editable association from either endpoint form, initialize
 the matching foreign key with the open record's ID and let the editor select
 the other endpoint. Forward the defaults explicitly to the owning relation
 form. Editing an existing relation uses the two IDs stored on that row.
+Selecting a different endpoint must mark the field as changed. Verify the
+new ID in the PATCH payload and reopen the saved relation to check it.
 
 Page SEO settings belong to Host Page. Dynamic Metadata masks use localized
 fields such as Article, Product and Profile titles and descriptions. Keep
@@ -431,12 +437,13 @@ as untyped objects.
   reader in another copy of its Provider or duplicate its requests. A visual
   component must not repeat a reader query or use a constant query function
   that prevents subsequent refetch from loading current data.
-- In an Admin V2 relation form, use the endpoint's public client entrypoint
-  for `admin-v2-select-input`. It selects the project's registered variant
-  or the Singlepage client reader. Keep server SDKs out of the browser bundle.
-  Register a custom picker once in the project's `startup/variants.ts` and
-  check both the regular component and the relation form. Keep imports in
-  registries that run in the browser compatible with client rendering.
+- In an Admin V2 relation form, import each endpoint from its standard
+  `frontend/component` package and pass `variant="admin-v2-select-input"`,
+  `isServer={false}`, `form` and `formFieldName`. Register a custom picker
+  once in the project's `startup/variants.ts` with its matching props in
+  `startup/interface.ts`. Check the default and override through the public
+  component in a client render. Verify the browser calls the client SDK on
+  the public API origin and the server reader stays on the server.
 - Preserve the module dependency order, explicit client-boundary props, query
   subscriptions and mutation cache handling. Specialization changes which SDK
   operations run, not those contracts.

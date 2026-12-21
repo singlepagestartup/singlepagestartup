@@ -11,8 +11,8 @@ import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Component as Article } from "@sps/blog/models/article/frontend/component/admin-v2-select-input";
-import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component/admin-v2-select-input";
+import { Component as Article } from "@sps/blog/models/article/frontend/component";
+import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 

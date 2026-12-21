@@ -19,18 +19,18 @@ import {
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import type { IComponentProps as ISelectInputProps } from "@sps/shared-frontend-components/singlepage/admin-v2/select-input/interface";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
-import { Component as Widget } from "@sps/host/models/widget/frontend/component/admin-v2-select-input";
-import { Component as AnalyticModuleWidget } from "@sps/analytic/models/widget/frontend/component/admin-v2-select-input";
-import { Component as BillingModuleWidget } from "@sps/billing/models/widget/frontend/component/admin-v2-select-input";
-import { Component as BlogModuleWidget } from "@sps/blog/models/widget/frontend/component/admin-v2-select-input";
-import { Component as CrmModuleWidget } from "@sps/crm/models/widget/frontend/component/admin-v2-select-input";
-import { Component as EcommerceModuleWidget } from "@sps/ecommerce/models/widget/frontend/component/admin-v2-select-input";
-import { Component as FileStorageModuleWidget } from "@sps/file-storage/models/widget/frontend/component/admin-v2-select-input";
-import { Component as NotificationModuleWidget } from "@sps/notification/models/widget/frontend/component/admin-v2-select-input";
-import { Component as RbacModuleWidget } from "@sps/rbac/models/widget/frontend/component/admin-v2-select-input";
-import { Component as SocialModuleWidget } from "@sps/social/models/widget/frontend/component/admin-v2-select-input";
-import { Component as StartupModuleWidget } from "@sps/startup/models/widget/frontend/component/admin-v2-select-input";
-import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component/admin-v2-select-input";
+import { Component as Widget } from "@sps/host/models/widget/frontend/component";
+import { Component as AnalyticModuleWidget } from "@sps/analytic/models/widget/frontend/component";
+import { Component as BillingModuleWidget } from "@sps/billing/models/widget/frontend/component";
+import { Component as BlogModuleWidget } from "@sps/blog/models/widget/frontend/component";
+import { Component as CrmModuleWidget } from "@sps/crm/models/widget/frontend/component";
+import { Component as EcommerceModuleWidget } from "@sps/ecommerce/models/widget/frontend/component";
+import { Component as FileStorageModuleWidget } from "@sps/file-storage/models/widget/frontend/component";
+import { Component as NotificationModuleWidget } from "@sps/notification/models/widget/frontend/component";
+import { Component as RbacModuleWidget } from "@sps/rbac/models/widget/frontend/component";
+import { Component as SocialModuleWidget } from "@sps/social/models/widget/frontend/component";
+import { Component as StartupModuleWidget } from "@sps/startup/models/widget/frontend/component";
+import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
 import { IComponentPropsExtended, variant, IModel } from "./interface";
 
 const externalWidgets = new Map<

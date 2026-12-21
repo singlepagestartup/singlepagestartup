@@ -5,10 +5,7 @@ import {
   Tree,
 } from "@nx/devkit";
 import { Coder as FrontendCoder } from "../Coder";
-import {
-  util as createSpsReactLibrary,
-  writeAdminV2SelectInputEntrypoint,
-} from "../../../../../../../../../utils/create-sps-react-library";
+import { util as createSpsReactLibrary } from "../../../../../../../../../utils/create-sps-react-library";
 import path from "path";
 import { util as getNameStyles } from "../../../../../../../../utils/get-name-styles";
 import { RegexCreator } from "tools/plugins/sps-generator-plugin/src/utils/regex-utils/RegexCreator";
@@ -101,7 +98,6 @@ export class Coder {
       this.tree.isFile(`${variantRoot}/index.tsx`) &&
       this.tree.isFile(`${variantRoot}/client.tsx`)
     ) {
-      writeAdminV2SelectInputEntrypoint(this.tree, this.baseDirectory);
       return;
     }
 
@@ -155,10 +151,6 @@ export class Coder {
     this.tree.delete(
       this.baseDirectory + `/src/lib/${props.level}/${props.path}/index.ts`,
     );
-
-    if (isBasePicker) {
-      writeAdminV2SelectInputEntrypoint(this.tree, this.baseDirectory);
-    }
 
     const variantsPath =
       this.baseDirectory + `/src/lib/${props.level}/variants.ts`;
@@ -365,14 +357,6 @@ export class Coder {
     this.tree.delete(
       this.baseDirectory + `/src/lib/${props.level}/${props.path}`,
     );
-
-    if (
-      props.level === "singlepage" &&
-      variantNameStyled.kebabCased.base === "admin-v2-select-input" &&
-      props.path === "admin-v2/select-input"
-    ) {
-      this.tree.delete(`${this.baseDirectory}/admin-v2-select-input.ts`);
-    }
   }
 
   async remove() {

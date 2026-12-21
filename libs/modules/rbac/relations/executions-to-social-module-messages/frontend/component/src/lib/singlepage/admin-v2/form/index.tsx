@@ -10,8 +10,8 @@ import {
   variants,
 } from "@sps/rbac/relations/executions-to-social-module-messages/sdk/model";
 import { SchemaForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/schema";
-import { Component as RbacExecution } from "@sps/rbac/models/execution/frontend/component/admin-v2-select-input";
-import { Component as SocialMessage } from "@sps/social/models/message/frontend/component/admin-v2-select-input";
+import { Component as RbacExecution } from "@sps/rbac/models/execution/frontend/component";
+import { Component as SocialMessage } from "@sps/social/models/message/frontend/component";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {

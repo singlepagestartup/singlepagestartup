@@ -12,8 +12,8 @@ import {
 import { FormField } from "@sps/ui-adapter";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
-import { Component as WidgetV2SelectInput } from "@sps/rbac/models/widget/frontend/component/admin-v2-select-input";
-import { Component as EcommerceModuleWidget } from "@sps/ecommerce/models/widget/frontend/component/admin-v2-select-input";
+import { Component as WidgetV2SelectInput } from "@sps/rbac/models/widget/frontend/component";
+import { Component as EcommerceModuleWidget } from "@sps/ecommerce/models/widget/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
   const updateEntity = api.update();

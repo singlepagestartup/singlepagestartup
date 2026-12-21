@@ -121,25 +121,36 @@ and project histories differ, use the
 
 ## Admin V2 relation forms
 
-The model and relation generators create the default picker under
-`frontend/component/src/lib/singlepage/admin-v2/select-input`. The client
-entrypoint is `frontend/component/admin-v2-select-input.ts`. It selects the
-project's registered `admin-v2-select-input` or the Singlepage client reader.
-Import that public entrypoint in a relation form. Keep the framework's
-Startup registry empty. Only backend services, controllers and handlers
-need forwarding classes for dependency injection.
+The model and relation generators keep `index.ts` and `src/` at the root of
+`frontend/component`. The default picker lives in
+`src/lib/singlepage/admin-v2/select-input`. A form uses the same component
+import as every other variant.
+
+```tsx
+import { Component as Currency } from "@sps/billing/models/currency/frontend/component";
+
+<Currency
+  variant="admin-v2-select-input"
+  isServer={false}
+  language={props.language}
+  form={form}
+  formFieldName="currencyId"
+/>;
+```
 
 If a project customized the earlier `startup/admin-v2/select-input` files,
 keep its implementation and register the component in `startup/variants.ts`
 with its matching props in `startup/interface.ts`. Keep that registry safe to
-import from a browser. Replace direct imports of private Startup files with
-the public client entrypoint. In older Admin V2 forms that used
+import from a browser. Replace private reader imports and variant-specific
+package paths with the standard component import shown above. Keep the
+framework Startup registry empty. In older Admin V2 forms that used
 `admin-select-input`, check whether a custom picker also needs the
 `admin-v2-select-input` key. Legacy Admin still uses its own key.
 
 Regenerate the model and relation twice. Confirm that the existing picker,
 project registration and public entrypoint survive. Open an existing relation,
 verify both selected IDs, then change a selection and check the PATCH payload.
+Reopen the relation and confirm that the new selection is displayed.
 Run `npm run check:framework-startup` on the framework distribution only.
 Customer installations can have their own variants and business logic.
 
