@@ -63,6 +63,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   ) {
     const routeSegments = route.split("/");
     const segments = path.split("/");
+    const restParameterIndex = segments.findIndex((segment) =>
+      segment.startsWith("[..."),
+    );
+    if (
+      restParameterIndex !== -1 &&
+      (restParameterIndex !== segments.length - 1 ||
+        !/^\[\.\.\.[A-Za-z_][A-Za-z0-9_.-]*\]$/.test(
+          segments[restParameterIndex],
+        ))
+    ) {
+      return false;
+    }
     if (
       segments.some(
         (segment, index) =>
@@ -72,10 +84,15 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     ) {
       return false;
     }
-    const template = path.replace(
-      /\[(.+?)\]/g,
-      (_, parameter) => `:${parameter.replace(/[.\-]/g, "_")}`,
-    );
+    const template = path
+      .replace(
+        /\/\[\.\.\.([^/\]]+)\]$/,
+        (_, parameter) => `/*${parameter.replace(/[.\-]/g, "_")}`,
+      )
+      .replace(
+        /\[(.+?)\]/g,
+        (_, parameter) => `:${parameter.replace(/[.\-]/g, "_")}`,
+      );
     const matcher = match(template, { decode: false, end: true });
     const matched = matcher(route);
     if (!matched) {
@@ -85,7 +102,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     // A final identifier parameter denotes a concrete UUID. Earlier path
     // parameters can be ordinary strings (e.g. a store selector).
     const terminalId =
-      validateTerminalId && path.match(/\[((?:[^/\]]+\.)?id)\]$/);
+      validateTerminalId && path.match(/\[(?!\.\.\.)((?:[^/\]]+\.)?id)\]$/);
     if (terminalId) {
       const name = terminalId[1].replace(/[.\-]/g, "_");
       const value = matched.params[name];
@@ -131,7 +148,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       method: "GET",
       type: "HTTP",
       matchesTemplate: (path) => {
-        const prefix = path.match(/^(.*)\/\[[^/\]]+\]$/);
+        const prefix = path.match(/^(.*)\/\[(?!\.\.\.)[^/\]]+\]$/);
         return Boolean(
           prefix && this.matchTemplate(prefix[1], collection, false),
         );

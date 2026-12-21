@@ -19,9 +19,8 @@ import { createAllowedRoutesMatcher } from "./routes";
 export type IMiddlewareGeneric = unknown;
 
 /**
- * Project extension seam: framework consumers register routes allowed without
- * authentication via constructor options, merged with the framework defaults
- * (`routes/singlepage.ts`) and the project layer (`routes/startup.ts`).
+ * `allowedRoutes` accepts deny rules that narrow the framework exceptions.
+ * Public access to additional routes is granted through RBAC Permission records.
  */
 export interface IMiddlewareOptions {
   allowedRoutes?: IRouteRule[];
@@ -79,6 +78,7 @@ export class Middleware {
         }
         c.set(RBAC_PUBLIC_CONTEXT_KEY, decision.public === true);
       } catch (error: any) {
+        c.header("Cache-Control", "private, no-store");
         const { status, message, details } = getHttpErrorType(error);
         throw new HTTPException(status, { message, cause: details });
       }

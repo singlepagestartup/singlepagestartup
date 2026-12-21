@@ -34,10 +34,13 @@ The RBAC module defines authentication subjects, identities, roles, permissions,
   roles-to-permissions, and subjects-to-roles services through Subject DI. It
   uses filtered service `find` calls; it must not call the local HTTP API or
   issue handwritten SQL.
-- The global middleware checks the three layers of `allowedRoutes` (constructor,
-  Startup, Singlepage). They include the authorization endpoint itself.
-  Every other request uses the Subject SDK and the mounted authorization
-  handler. A verified operator key identifies a trusted server request.
+- Only the authentication endpoints listed in Singlepage, `GET /favicon.ico`
+  and `GET /api/host/pages/seo` skip the global Permission check.
+  `authentication/is-authorized` must stay exempt to avoid recursion.
+  Startup and constructor options can narrow the exceptions with `deny: true`.
+  All other application routes use the Subject SDK and the mounted authorization
+  handler, including public files and Consistency. A verified operator key
+  identifies a trusted server request.
 - CRUD and additional operations use the same HTTP method and path lookup.
   A matching permission with no roles is public. Otherwise one matching
   role or a role linked to `HTTP * *` grants access. Missing permissions

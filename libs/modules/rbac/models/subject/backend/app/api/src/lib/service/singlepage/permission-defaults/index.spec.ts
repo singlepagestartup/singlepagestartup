@@ -35,19 +35,40 @@ describe("public permission defaults", () => {
     };
   }
 
-  function createService() {
+  interface IPermissionRow {
+    id: string;
+    method: string;
+    path: string;
+    type: string;
+  }
+
+  interface IPermissionLink {
+    permissionId: string;
+  }
+
+  function createService(
+    props: {
+      installed?: IPermissionRow[];
+      roleLinks?: IPermissionLink[];
+      billingLinks?: IPermissionLink[];
+    } = {},
+  ) {
     const permission = {
       repository: repository("permissions"),
       module: {
         permissionsToBillingModuleCurrencies: {
           repository: repository("billing"),
+          find: async () => props.billingLinks ?? [],
         },
       },
-      find: async () => [{ method: "GET", path: "/api/demo/installed" }],
+      find: async () => props.installed ?? [],
     };
     return new Service(
       permission as unknown as Permission,
-      { repository: repository("roles") } as unknown as RolesToPermissions,
+      {
+        repository: repository("roles"),
+        find: async () => props.roleLinks ?? [],
+      } as unknown as RolesToPermissions,
     );
   }
 
@@ -58,9 +79,12 @@ describe("public permission defaults", () => {
       "/api/demo/paid",
       "/api/demo/restricted/:uuid",
       "/api/demo/restricted/[demo.id]",
-      "/api/rbac/identities/[rbac.identities.id]",
+      "/api/demo/linked-role/[demo.id]",
+      "/api/demo/linked-billing",
       "/api/demo/11111111-1111-4111-8111-111111111111",
       "*",
+      "/api/demo/*",
+      "/demo/legacy",
     ];
     for (const [id, path] of routes.entries()) {
       await write("permissions", String(id), {
@@ -70,9 +94,44 @@ describe("public permission defaults", () => {
         path,
       });
     }
+    await write("permissions", "method-wildcard", {
+      id: "method-wildcard",
+      type: "HTTP",
+      method: "*",
+      path: "/api/demo/any-method",
+    });
+    await write("permissions", "other-type", {
+      id: "other-type",
+      type: "OTHER",
+      method: "GET",
+      path: "/api/demo/other-type",
+    });
     await write("billing", "paid", { permissionId: "2" });
     await write("roles", "admin", { permissionId: "3" });
-    const result = await createService().execute();
+    const result = await createService({
+      installed: [
+        {
+          id: "installed-public",
+          type: "HTTP",
+          method: "GET",
+          path: "/api/demo/installed",
+        },
+        {
+          id: "installed-role",
+          type: "HTTP",
+          method: "GET",
+          path: "/api/demo/linked-role/:uuid",
+        },
+        {
+          id: "installed-paid",
+          type: "HTTP",
+          method: "GET",
+          path: "/api/demo/linked-billing",
+        },
+      ],
+      roleLinks: [{ permissionId: "installed-role" }],
+      billingLinks: [{ permissionId: "installed-paid" }],
+    }).execute();
     expect(result).toEqual([
       {
         type: "HTTP",
@@ -84,40 +143,13 @@ describe("public permission defaults", () => {
     ]);
   });
 
-  it("excludes sensitive and infrastructure defaults from the public picker using their path and method", async () => {
-    const restricted = [
-      ["GET", "/api/rbac/identities"],
-      ["GET", "/api/rbac/identities/count"],
-      ["GET", "/api/rbac/subjects/[rbac.subjects.id]/identities"],
-      ["GET", "/api/rbac/roles"],
-      ["GET", "/api/rbac/subjects-to-identities/admin-records"],
-      ["GET", "/api/social/chats"],
-      ["HEAD", "/api/social/messages/[social.messages.id]"],
-      ["GET", "/api/knowledge/chunks/count"],
-      ["GET", "/api/billing/transactions/receipts/[billing.transactions.id]"],
-      ["GET", "/api/billing/wallets/admin-records/[billing.wallets.id]"],
-      ["GET", "/api/ecommerce/orders/count"],
-      [
-        "DELETE",
-        "/api/rbac/subjects-to-ecommerce-module-orders/[rbac.subjects-to-ecommerce-module-orders.id]",
-      ],
-      ["POST", "/api/ecommerce/products"],
-      ["POST", "/api/file-storage/files/private"],
-      ["POST", "/api/agent/agents/cron"],
-    ];
+  it("selects defaults by their data and permission links regardless of business module", async () => {
     const publicDefaults = [
-      ["GET", "/api/blog/articles"],
-      ["GET", "/api/ecommerce/products"],
-      [
-        "POST",
-        "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/orders/checkout",
-      ],
-      ["GET", "/api/social/profiles/authors/[social.profiles.id]"],
+      ["GET", "/api/knowledge/chunks"],
+      ["GET", "/api/rbac/identities"],
+      ["HEAD", "/api/file-storage/files/private"],
     ];
-    for (const [index, [method, path]] of [
-      ...restricted,
-      ...publicDefaults,
-    ].entries()) {
+    for (const [index, [method, path]] of publicDefaults.entries()) {
       await write("permissions", String(index), {
         id: String(index),
         method,
@@ -136,6 +168,17 @@ describe("public permission defaults", () => {
       ),
     );
     expect(await createService().execute()).toHaveLength(publicDefaults.length);
+
+    await write("roles", "custom-role", { permissionId: "0" });
+    await write("billing", "custom-price", { permissionId: "2" });
+    expect(await createService().execute()).toEqual([
+      {
+        method: "GET",
+        path: "/api/rbac/identities",
+        type: "HTTP",
+        configured: false,
+      },
+    ]);
   });
 
   it("fails closed when a restriction snapshot is unreadable", async () => {

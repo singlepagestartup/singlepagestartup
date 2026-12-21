@@ -40,12 +40,20 @@ not cover a sibling named `count`. A `:uuid` segment always requires a UUID.
 Avoid overlapping bracket templates. The resolver uses the first match
 in ascending Permission ID order.
 
-Keep the list of routes that skip global authorization in
-[`allowedRoutes`](../../../../middlewares/src/lib/is-authorized/routes/index.ts).
-The list includes the authorization endpoint to prevent recursion. Operations
-can still require a signature, valid session or ownership of the resource.
+Only [the listed authentication endpoints, favicon and Page SEO](../../../../middlewares/src/lib/is-authorized/routes/singlepage.ts)
+skip global authorization. The authorization endpoint itself must stay exempt
+to prevent recursion. Configure all other application routes in `rbac.permissions`.
+The middleware checks access before the controller validates the session,
+signature, membership or ownership. A route denial returns 403 even if its
+controller would have returned 404. Cache and observer exclusions never grant access.
 
-In **Admin v2 → Settings → Public API permissions**, choose a module, select the exact methods and paths to enable and click **Create selected**. The picker reads the project's Permission, RolesToPermissions and PermissionsToBillingModuleCurrencies snapshots on demand. It omits role-bound, paid and sensitive routes, wildcards and grants for a specific UUID. Existing permissions, including ones the project has restricted, appear as already configured. Only selected missing rows are created through the Permission SDK.
+The framework snapshot includes separate GET and HEAD permissions for
+`/public/[...name]`. The final `[...name]` matches one or more path segments.
+File Storage still decides whether the requested asset is public. Review
+`POST /api/consistency/check` and `GET /ws/revalidation` when configuring
+live updates. The browser needs both for subscriptions and recovery.
+
+In **Admin v2 → Settings → Public API permissions**, choose a module, select the exact methods and paths to enable and click **Create selected**. The picker reads the project's Permission, RolesToPermissions and PermissionsToBillingModuleCurrencies snapshots on demand. It suggests public `/api/` paths and omits grants linked to roles or billing in either the snapshots or the installed database. It skips `*` and concrete UUIDs. Existing public rows appear as configured. Only selected missing rows are created through the Permission SDK.
 
 Use **RBAC → Permissions** and role assignments to configure other routes. Export the intended records with the standard dump and load them in another installation with the standard seed. Project-specific paths need no entry in TypeScript.
 

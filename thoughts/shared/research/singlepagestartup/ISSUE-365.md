@@ -626,6 +626,14 @@ Research complete: `thoughts/shared/research/singlepagestartup/ISSUE-365.md`
 - `libs/modules/ecommerce/models/store/frontend/component/src/lib/singlepage/product-price-default/client.tsx:38-41,59-64` выбирает доступную валюту из ответа. Пустой список оставлял обе карточки без цены.
 - `apps/api/specs/scenario/singlepagestartup/youtube-cover/test-utils/finance.ts:144-159` и `funnel.ts:182-193` теперь выдают точные GET на созданные связи. Для уже созданных записей те же права добавлены через SDK Permission. Штатный экспорт исключает пути с локальными UUID.
 
+## Маршруты с собственной аутентификацией
+
+На `f1d1595dd1` массив `controllerGuardedRoutes` в `libs/modules/rbac/models/permission/backend/app/api/src/lib/service/singlepage/sensitive-routes.ts:33-140` исключал из RBAC целые группы операций. Удаление Permission не закрывало маршрут. Другие списки в том же файле ограничивали кэш или подсказки в админке. Упоминание там финансовой операции само по себе не давало права её вызывать. В `apps/api/app.ts:123-137` выдача файлов и регистрация маршрутов Consistency предшествовали проверке доступа.
+
+После исправления `apps/api/app.ts:123-144` подключает авторизацию до этих обработчиков. В `libs/middlewares/src/lib/is-authorized/routes/singlepage.ts:14-53` остались операции аутентификации, favicon и GET страницы SEO. Остальные прикладные запросы передаются в Subject через `libs/middlewares/src/lib/is-authorized/index.ts:52-79`. Предварительный запрос CORS не вызывает прикладной обработчик. Для доверенного серверного ключа сохранена проверка в `libs/modules/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/authentication/is-authorized/index.ts:22-36`.
+
+Сверка с 2 542 маршрутами Hono дала 68 недостающих пар метода и пути. В их числе отдельные GET и HEAD для файлов и три вида справочников магазина. В API нет прежних GET содержимого статьи по пути с окончанием `/articles/:articleId/content` и POST на `/orders/:orderId/work`. Выдавать права на эти пути не потребовалось. В `libs/modules/rbac/models/permission/backend/app/api/src/lib/service/singlepage/index.ts:63-111,221-245` точный путь имеет приоритет над шаблоном, включая конечный параметр `[...name]`. В `libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/permission-defaults/index.ts:55-103` подсказки зависят от выгрузки и действующих связей с ролями и оплатой.
+
 ## Known Pitfalls (from implementation)
 
 ### Конфигурация GitHub Project в checkout

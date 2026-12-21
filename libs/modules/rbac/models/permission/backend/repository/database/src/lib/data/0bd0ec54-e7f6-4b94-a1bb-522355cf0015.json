@@ -1,0 +1,9 @@
+{
+  "id": "0bd0ec54-e7f6-4b94-a1bb-522355cf0015",
+  "createdAt": "2026-12-21T08:42:40.222Z",
+  "updatedAt": "2026-12-21T08:42:40.222Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/crm-module/workspace/intake"
+}

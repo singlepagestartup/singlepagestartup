@@ -1,0 +1,9 @@
+{
+  "id": "83762822-a11c-46b0-ba50-d3e91607f154",
+  "createdAt": "2026-12-21T08:42:40.289Z",
+  "updatedAt": "2026-12-21T08:42:40.289Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/blog-module/articles"
+}

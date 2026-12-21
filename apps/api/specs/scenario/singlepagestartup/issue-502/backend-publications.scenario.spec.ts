@@ -385,7 +385,7 @@ it("isolates managed publication reads, edits and private bytes across accounts 
   expect(Buffer.from(await ownFile.arrayBuffer())).toEqual(png.subarray(0, 8));
   for (const method of ["GET", "HEAD"]) {
     const res = await fetch(host + path, { ...other.options, method });
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(403);
     expect(res.headers.has("content-disposition")).toBe(false);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
   }

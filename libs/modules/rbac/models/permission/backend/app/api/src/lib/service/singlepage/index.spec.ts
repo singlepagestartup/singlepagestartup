@@ -1,3 +1,9 @@
+/**
+ * BDD Suite: Permission route resolution.
+ * Given stored HTTP permissions
+ * When a request resolves its method and path
+ * Then the selected grant follows path precedence and observes revocation.
+ */
 import { type FindServiceProps } from "@sps/shared-backend-api";
 import { Service } from ".";
 
@@ -212,6 +218,87 @@ it("enforces UUID masks even in mixed templates", async () => {
     resolve(`/api/knowledge/${recordId}/source`),
   ).resolves.toMatchObject({ permission: template });
   await expect(resolve("/api/knowledge/count/source")).resolves.toMatchObject({
+    permission: undefined,
+  });
+});
+
+it.each(["GET", "HEAD"])(
+  "matches a %s terminal rest template for public asset names and observes its removal",
+  async (method) => {
+    const rest = grant("rest", "/public/[...name]", method);
+    const exact = grant("exact", "/public/favicon.png", method);
+    const permissions = [rest, exact];
+    const { resolve } = setup(permissions);
+
+    await expect(resolve("/public/favicon.png", method)).resolves.toMatchObject(
+      {
+        permission: exact,
+      },
+    );
+    permissions.pop();
+    for (const route of [
+      "/public/favicon.png",
+      "/public/file-storage/static/photo.png",
+    ]) {
+      await expect(resolve(route, method)).resolves.toMatchObject({
+        permission: rest,
+      });
+      await expect(resolve(route, "POST")).resolves.toMatchObject({
+        permission: undefined,
+      });
+    }
+    for (const route of [
+      "/public",
+      "/public/",
+      "/publicity/photo.png",
+      "/public/[...name]",
+    ]) {
+      await expect(resolve(route, method)).resolves.toMatchObject({
+        permission: undefined,
+      });
+    }
+    permissions.pop();
+    await expect(
+      resolve("/public/file-storage/static/photo.png", method),
+    ).resolves.toMatchObject({ permission: undefined });
+  },
+);
+
+it("keeps terminal rest templates separate from UUID collection-read fallback", async () => {
+  const collection = "/api/knowledge/chunks";
+  const rest = grant("rest", `${collection}/[...name]`);
+  const ordinary = grant("single", `${collection}/[id]`);
+  const permissions = [rest, ordinary];
+  const { service, resolve } = setup(permissions);
+
+  await expect(service.resolveCollectionReadFallback(collection)).resolves.toBe(
+    ordinary,
+  );
+  permissions.pop();
+  await expect(resolve(`${collection}/nested/path`)).resolves.toMatchObject({
+    permission: rest,
+  });
+  await expect(
+    service.resolveCollectionReadFallback(collection),
+  ).resolves.toBeUndefined();
+});
+
+it.each([
+  "/public/[...1name]",
+  "/public/[...name+]",
+  "/public/[...name",
+  "/public/[...name]/child",
+  "/public/[...name]/[...name]",
+])("ignores malformed rest template %s when resolving routes", async (path) => {
+  const collection = "/api/knowledge/chunks";
+  const malformed = grant("a", path);
+  const record = grant("b", `${collection}/[id]`);
+  const { resolve } = setup([malformed, record]);
+
+  await expect(resolve(`${collection}/${recordId}`)).resolves.toMatchObject({
+    permission: record,
+  });
+  await expect(resolve("/public/file.txt")).resolves.toMatchObject({
     permission: undefined,
   });
 });

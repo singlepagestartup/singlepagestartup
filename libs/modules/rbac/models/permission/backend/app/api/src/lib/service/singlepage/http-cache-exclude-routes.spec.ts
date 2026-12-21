@@ -18,6 +18,7 @@ it.each([
   "/api/rbac/subjects/blog-module/articles/3f2504e0-4f89-11d3-9a0c-0305e82c3301/private-files",
   `${subject}/social-module/profiles/profile-id/chats/chat-id/messages`,
   `${subject}/social-module/profiles/profile-id/chats/chat-id/threads/thread-id/messages`,
+  `${subject}/social-module/profiles/profile-id/chats/chat-id/threads/thread-id/presence`,
   `${subject}/social-module/profiles/profile-id/chats/chat-id/openrouter/model-favorites`,
   `${subject}/blog-module/articles/article-id/content`,
   `${crm}/overview`,
@@ -57,6 +58,13 @@ it.each([
   `${commerce}/orders/total`,
   `${commerce}/orders/order-id/quantity`,
   `${commerce}/orders/order-id/total`,
+  `${commerce}/orders/order-id/work`,
+  `${commerce}/orders/order-id/work/artifacts/artifact-id`,
+  `${commerce}/stores/store-id/products`,
+  `${commerce}/stores/store-id/products/product-id`,
+  `${commerce}/stores/store-id/directories/categories/category-id`,
+  `${subject}/provider-connections`,
+  `${subject}/stores/store-id/provider-connections`,
 ])("bypasses the HTTP cache for GET %s", (path) => {
   expect(matcher.matches(path, "GET")).toBe(true);
 });
@@ -70,6 +78,9 @@ it.each([
   [`${commerce}/other`, "GET"],
   [`${commerce}/orders/order-id/total/extra`, "GET"],
   [`${commerce}/orders`, "POST"],
+  [`${commerce}/orders/order-id/work`, "POST"],
+  [`${commerce}/stores/store-id/products/product-id`, "PATCH"],
+  [`${subject}/host-cache/revalidate`, "POST"],
   ["/api/website-builder/widgets-to-features", "GET"],
   ["/api/blog/articles", "GET"],
   ["/api/website-builder/widgets", "GET"],

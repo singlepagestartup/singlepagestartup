@@ -1,0 +1,9 @@
+{
+  "id": "255d952e-9130-4c10-aa65-44f1a7b79498",
+  "createdAt": "2026-12-21T08:42:40.196Z",
+  "updatedAt": "2026-12-21T08:42:40.196Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/host/pages/url-segment-value"
+}

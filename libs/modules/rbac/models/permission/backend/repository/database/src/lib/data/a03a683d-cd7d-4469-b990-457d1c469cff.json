@@ -1,0 +1,9 @@
+{
+  "id": "a03a683d-cd7d-4469-b990-457d1c469cff",
+  "createdAt": "2026-12-21T08:42:40.263Z",
+  "updatedAt": "2026-12-21T08:42:40.263Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "HEAD",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/crm-module/workspace/artifact"
+}

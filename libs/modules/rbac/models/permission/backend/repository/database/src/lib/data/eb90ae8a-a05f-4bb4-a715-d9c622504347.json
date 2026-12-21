@@ -1,0 +1,9 @@
+{
+  "id": "eb90ae8a-a05f-4bb4-a715-d9c622504347",
+  "createdAt": "2026-12-21T08:42:40.283Z",
+  "updatedAt": "2026-12-21T08:42:40.283Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/host/pages/seo-preview/page"
+}

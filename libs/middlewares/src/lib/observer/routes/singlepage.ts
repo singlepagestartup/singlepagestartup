@@ -1,8 +1,4 @@
 import { IRouteRule } from "@sps/shared-utils";
-import {
-  privateArticleFileSettingsRoute,
-  publicationRoutes,
-} from "@sps/rbac/models/permission/backend/app/api/src/lib/service/singlepage/sensitive-routes";
 
 /**
  * Framework-default routes the observer pipeline SKIPS (singlepage layer).
@@ -13,8 +9,26 @@ import {
  */
 export const skippedRoutes: IRouteRule[] = [
   // Mutation responses may contain unpublished text, file names and grants.
-  privateArticleFileSettingsRoute,
-  ...publicationRoutes,
+  {
+    regexPath:
+      /^\/api\/rbac\/subjects\/blog-module\/articles\/[^/]+\/private-files\/?$/i,
+    methods: ["POST"],
+  },
+  {
+    regexPath:
+      /^\/api\/rbac\/subjects\/[^/]+\/social-module\/profiles\/[^/]+\/publication-products\/?$/i,
+    methods: ["POST"],
+  },
+  {
+    regexPath:
+      /^\/api\/rbac\/subjects\/[^/]+\/social-module\/profiles\/[^/]+\/publications(?:\/[^/]+\/(?:widgets|files))?\/?$/i,
+    methods: ["POST"],
+  },
+  {
+    regexPath:
+      /^\/api\/rbac\/subjects\/[^/]+\/social-module\/profiles\/[^/]+\/publications\/[^/]+\/?$/i,
+    methods: ["PATCH", "DELETE"],
+  },
   {
     regexPath: /\/api\/broadcast/,
   },

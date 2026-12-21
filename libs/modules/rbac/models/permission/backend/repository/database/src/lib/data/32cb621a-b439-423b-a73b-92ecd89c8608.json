@@ -1,0 +1,9 @@
+{
+  "id": "32cb621a-b439-423b-a73b-92ecd89c8608",
+  "createdAt": "2026-12-21T08:42:40.350Z",
+  "updatedAt": "2026-12-21T08:42:40.350Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "HEAD",
+  "path": "/public/[...name]"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "a0e263c8-5753-481e-a173-ccf8d6729be0",
+  "createdAt": "2026-12-21T08:42:40.278Z",
+  "updatedAt": "2026-12-21T08:42:40.278Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/host/pages/indexing"
+}

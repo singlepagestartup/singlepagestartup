@@ -100,6 +100,8 @@ try{
  const category=await create("blog/categories",{slug:prefix+"-category",title:{en:"Frontend"}});
  const rich=text=>JSON.stringify({type:"doc",content:[{type:"paragraph",content:[{type:"text",text}]}]});
  const input=requestId=>({requestId,title:{en:"An actual transaction"},subtitle:{en:rich("One author, one article")},description:{en:JSON.stringify({type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"Owned publication"}]},{type:"codeBlock",attrs:{language:"typescript"},content:[{type:"text",text:"const owner = currentSubject.id;"}]}]})},categoryId:category.id});
+ const controlPath="/api/account-cache-control-"+token;
+ await create("rbac/permissions",{path:controlPath,method:"GET",type:"HTTP"});
  const apps=[];
  {
   const mode="consistency";
@@ -107,20 +109,20 @@ try{
   const runtime=createConsistencyRuntime({verifyAuthorization:async value=>{if(value)await verify(value.replace(/^Bearer\s+/i,""),RBAC_JWT_SECRET,"HS256");}});
   app.use(runtime.middleware());
   // Profile reads use the normal database-backed RBAC policy.
-  app.use(new IsAuthorized({dispatchAuthorizationRequest:rbac.dispatchAuthorizationRequest,allowedRoutes:[{regexPath:/^\/api\/account-cache-control$/,methods:["GET"]}]}).init());
+  app.use(new IsAuthorized({dispatchAuthorizationRequest:rbac.dispatchAuthorizationRequest}).init());
   app.use(new ParseQueryMiddleware().init());
   app.use(new HTTPCache({runtime,excludedRoutes:rbacHttpCacheExcludeRoutes}).init());
-  let calls=0;app.get("/api/account-cache-control",async c=>{calls++;const key=resourceIdentity(profileService.repository.Table)+"|reset",version=(await runtime.store.versions([key]))[key],context=consistencyContext.getStore();context.complete=true;context.dependencies.set(key,version);return c.json({data:{calls}});});
+  let calls=0;app.get(controlPath,async c=>{calls++;const key=resourceIdentity(profileService.repository.Table)+"|reset",version=(await runtime.store.versions([key]))[key],context=consistencyContext.getStore();context.complete=true;context.dependencies.set(key,version);return c.json({data:{calls}});});
   const readExecutions=new Map();
   app.use(async(context,next)=>{if(context.req.method==="GET"&&context.req.path.startsWith("/api/social/profiles/authors"))readExecutions.set(context.req.url,(readExecutions.get(context.req.url)||0)+1);await next();});
   for(const [name,owner] of Object.entries(modules))app.route("/api/"+name,owner.hono);
   const request=async(path,who="anonymous",options={})=>{currentApp=app;return app.request("http://account-"+token+"-"+mode+".test"+path,{...options,headers:{...(tokens[who]?{Authorization:"Bearer "+tokens[who]}:{}),...(who==="operator"?{"X-RBAC-SECRET-KEY":RBAC_SECRET_KEY}:{}),...(options.headers||{})}});};
   const publish=(data,who="a",subject=a.id)=>request("/api/rbac/subjects/"+subject+"/blog-module/articles",who,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({data})});
   const beforeSets=cacheSets;
-  assert.equal((await(await request("/api/account-cache-control")).json()).data.calls,1);
+  assert.equal((await(await request(controlPath)).json()).data.calls,1);
   for(let attempt=0;cacheSets===beforeSets&&attempt<100;attempt++)await new Promise(done=>setTimeout(done,10));
   assert(cacheSets>beforeSets,"Enabled "+mode+" cache must persist a control");
-  const control=await request("/api/account-cache-control");assert.equal((await control.json()).data.calls,1);assert.equal(calls,1);assert.equal(control.headers.get("X-SPS-Cache"),"hit");
+  const control=await request(controlPath);assert.equal((await control.json()).data.calls,1);assert.equal(calls,1);assert.equal(control.headers.get("X-SPS-Cache"),"hit");
   apps.push({mode,request,publish,runtime,readExecutions});
  }
  const {publish,request}=apps[0];

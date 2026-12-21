@@ -120,7 +120,7 @@ async function expectPrivate(
 
 async function expectPrivateDenial(
   path: string,
-  status: 401 | 404,
+  status: 401 | 403 | 404,
   headers?: HeadersInit,
   method = "GET",
 ) {
@@ -346,16 +346,16 @@ it("serves one protected File UUID to two members and applies each role and meth
   for (const member of [first, second]) {
     await expectPrivate(path, member.headers);
     await expectPrivateDenial(path, 404, member.headers, "HEAD");
-    await expectPrivateDenial(contentPath(other.id), 404, member.headers);
+    await expectPrivateDenial(contentPath(other.id), 403, member.headers);
   }
   const headGrant = await grant("HEAD", path, sharedRole.id);
   await expectPrivate(path, first.headers, "HEAD");
   await expectPrivate(path, second.headers, "HEAD");
   await expectPrivate(contentPath(other.id), outsider.headers);
-  await expectPrivateDenial(path, 404, outsider.headers);
-  await expectPrivateDenial(path, 404, outsider.headers, "HEAD");
+  await expectPrivateDenial(path, 403, outsider.headers);
+  await expectPrivateDenial(path, 403, outsider.headers, "HEAD");
   await expectPrivateDenial(path, 401, guest.headers);
-  await expectPrivateDenial(path, 401);
+  await expectPrivateDenial(path, 403);
   await expectPrivateDenial(path, 401, { Authorization: "Bearer" });
   await expectPrivateDenial(path, 401, bearer("malformed-token"));
   await expectPrivateDenial(path, 401, bearer(await tokenFor(first.id, -60)));
@@ -388,7 +388,7 @@ it("serves one protected File UUID to two members and applies each role and meth
   );
   expect(unsatisfiable.headers.get("cache-control")).toBe("private, no-store");
   expect(unsatisfiable.body).toBe("");
-  await expectPrivateDenial(path, 404, {
+  await expectPrivateDenial(path, 403, {
     ...outsider.headers,
     Range: "bytes=0-7",
   });
@@ -408,16 +408,16 @@ it("serves one protected File UUID to two members and applies each role and meth
 
   const { subjectsToRoles, subjectsToFileStorageModuleFiles } = subject.module;
   await removeRow(subjectsToRoles, firstGrant.id);
-  await expectPrivateDenial(path, 404, first.headers);
-  await expectPrivateDenial(path, 404, first.headers, "HEAD");
+  await expectPrivateDenial(path, 403, first.headers);
+  await expectPrivateDenial(path, 403, first.headers, "HEAD");
   await expectPrivate(path, second.headers);
   await expectPrivate(path, second.headers, "HEAD");
   await assignRole(first.id, sharedRole.id);
   await removeRow(subjectsToRoles, secondGrant.id);
   await expectPrivate(path, first.headers);
   await expectPrivate(path, first.headers, "HEAD");
-  await expectPrivateDenial(path, 404, second.headers);
-  await expectPrivateDenial(path, 404, second.headers, "HEAD");
+  await expectPrivateDenial(path, 403, second.headers);
+  await expectPrivateDenial(path, 403, second.headers, "HEAD");
   await assignRole(second.id, sharedRole.id);
   await expectPrivate(path, second.headers);
   await expectPrivate(path, second.headers, "HEAD");
@@ -433,7 +433,7 @@ it("serves one protected File UUID to two members and applies each role and meth
     }),
   );
   const oldPath = contentPath(target.id, owner.id);
-  await expectPrivateDenial(path, 404, owner.headers);
+  await expectPrivateDenial(path, 403, owner.headers);
   await expectPrivateDenial(oldPath, 404, owner.headers);
   const personal = await newRole();
   await assignRole(owner.id, personal.id);
@@ -830,7 +830,7 @@ it("stores a scoped Social message upload privately and checks current group mem
   await assignRole(outsider.id, unrelatedRole.id);
   await expectPrivateDenial(path, 404, outsider.headers);
   await expectPrivate(path, author.headers);
-  await expectPrivateDenial(path, 404, reader.headers);
+  await expectPrivateDenial(path, 403, reader.headers);
   await expectStatus(`${filesRoute}/${id}`, 403, { headers: reader.headers });
   await join(reader.id, readerProfile);
   await expectHistory(readerPath, reader.headers);
@@ -839,7 +839,7 @@ it("stores a scoped Social message upload privately and checks current group mem
   const seek = { ...reader.headers, Range: "bytes=0-7" };
   await expectPrivateRange(path, seek);
   await expectPrivateDenial(path, 404, outsider.headers);
-  await expectPrivateDenial(path, 401);
+  await expectPrivateDenial(path, 403);
   await expectPrivateDenial(contentPath(id, author.id), 404, author.headers);
   for (const headers of [operatorHeaders(), author.headers, reader.headers]) {
     const result = await expectStatus(`${filesRoute}/${id}`, 200, { headers });
@@ -863,9 +863,9 @@ it("stores a scoped Social message upload privately and checks current group mem
   const revoked = await request(timeline, { headers: reader.headers });
   expect([401, 403, 404]).toContain(revoked.status);
   expect(await revoked.text()).not.toContain(name);
-  await expectPrivateDenial(path, 404, reader.headers);
-  await expectPrivateDenial(path, 404, reader.headers, "HEAD");
-  await expectPrivateDenial(path, 404, seek);
+  await expectPrivateDenial(path, 403, reader.headers);
+  await expectPrivateDenial(path, 403, reader.headers, "HEAD");
+  await expectPrivateDenial(path, 403, seek);
   await expectStatus(`${filesRoute}/${id}`, 403, { headers: reader.headers });
   await expectPrivate(path, author.headers);
   await join(reader.id, readerProfile);
@@ -931,9 +931,9 @@ it("lets a root administrator read an ordinary chat and its files without joinin
     expect(body).not.toContain(name);
     expect(body).not.toContain(message.id);
   }
-  await expectPrivateDenial(path, 404, admin.headers);
-  await expectPrivateDenial(path, 404, admin.headers, "HEAD");
-  await expectPrivateDenial(path, 404, seek);
+  await expectPrivateDenial(path, 403, admin.headers);
+  await expectPrivateDenial(path, 403, admin.headers, "HEAD");
+  await expectPrivateDenial(path, 403, seek);
 });
 
 it("lets an active Blog administrator manage private files and exact read permissions for each lesson", async () => {
@@ -1194,9 +1194,9 @@ it("lets an active Blog administrator manage private files and exact read permis
   for (const method of ["GET", "HEAD"] as const) {
     await expectPrivate(firstPath, firstReader.headers, method);
     await expectPrivate(secondPath, secondReader.headers, method);
-    await expectPrivateDenial(firstPath, 404, secondReader.headers, method);
-    await expectPrivateDenial(secondPath, 404, firstReader.headers, method);
-    await expectPrivateDenial(firstPath, 401, undefined, method);
+    await expectPrivateDenial(firstPath, 403, secondReader.headers, method);
+    await expectPrivateDenial(secondPath, 403, firstReader.headers, method);
+    await expectPrivateDenial(firstPath, 403, undefined, method);
   }
 
   const grantSecondRole = {
@@ -1219,7 +1219,7 @@ it("lets an active Blog administrator manage private files and exact read permis
       ...adminRequest,
     }),
   ).rejects.toMatchObject({ status: 404 });
-  await expectPrivateDenial(firstPath, 404, secondReader.headers);
+  await expectPrivateDenial(firstPath, 403, secondReader.headers);
   // Two editors can save the same role at once. Both should observe one
   // complete pair of grants, or no grants after a concurrent revoke.
   for (const action of ["grant", "revoke"] as const) {
@@ -1254,7 +1254,7 @@ it("lets an active Blog administrator manage private files and exact read permis
       if (action === "grant") {
         await expectPrivate(firstPath, secondReader.headers, method);
       } else {
-        await expectPrivateDenial(firstPath, 404, secondReader.headers, method);
+        await expectPrivateDenial(firstPath, 403, secondReader.headers, method);
       }
       await expectPrivate(firstPath, firstReader.headers, method);
       await expectPrivate(secondPath, secondReader.headers, method);
@@ -1322,7 +1322,7 @@ it("lets an active Blog administrator manage private files and exact read permis
     );
     expect([401, 403]).toContain(status);
   }
-  await expectPrivateDenial(firstPath, 404, secondReader.headers);
+  await expectPrivateDenial(firstPath, 403, secondReader.headers);
 });
 
 it("checks exact widget and placement grants on every ordinary read, search and edit", async () => {
