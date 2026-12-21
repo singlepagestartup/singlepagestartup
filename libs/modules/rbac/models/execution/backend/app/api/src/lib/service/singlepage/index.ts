@@ -40,12 +40,7 @@ import { consistencyContext, CRUDService, DI } from "@sps/shared-backend-api";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import { createService as createSubject } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { createService as createStageLinks } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/backend/app/api/src/lib/bootstrap";
-import {
-  adminRecordUpdateSchema,
-  canUpdateAdminRecord,
-  isTerminalExecution,
-  type IModel,
-} from "@sps/rbac/models/execution/sdk/model";
+import { type IModel } from "@sps/rbac/models/execution/sdk/model";
 import {
   estimateImageWork,
   estimateWorkWithFiles,
@@ -75,6 +70,7 @@ import {
   type IProviderOperationsForTaskScope,
 } from "../../repository";
 import { Maintenance } from "../startup/maintenance";
+import { Records } from "../startup/records";
 import { StageDecisions } from "../startup/stage-decisions";
 import {
   SkillSelection,
@@ -182,41 +178,8 @@ export class Service extends CRUDService<IModel> {
     return createStageLinks(this.appAssembly);
   }
 
-  private async terminalAdminRecord(id: string) {
-    const record = await this.repository.lockAdminRecord(id);
-    if (!record) {
-      throw new Error("Not found. Execution");
-    }
-    if (!isTerminalExecution(record)) {
-      throw new Error("Conflict error. The execution is still in progress");
-    }
-    return record;
-  }
-
-  async updateAdminRecord(id: string, input: unknown) {
-    const { decisionInput } = adminRecordUpdateSchema.parse(input);
-    return this.repository.atomic(id, async () => {
-      const row = await this.terminalAdminRecord(id);
-      if (!canUpdateAdminRecord(row)) {
-        throw new Error(
-          "Conflict error. This execution has no stage decision request",
-        );
-      }
-      return this.update({ id, data: { decisionInput } });
-    });
-  }
-
-  async deleteAdminRecord(id: string) {
-    return this.repository.atomic(id, async () => {
-      await this.terminalAdminRecord(id);
-      const dependency = await this.repository.adminDeletionDependency(id);
-      if (dependency) {
-        throw new Error(
-          `Conflict error. The execution is linked to ${dependency}`,
-        );
-      }
-      return this.delete({ id });
-    });
+  records() {
+    return new Records(this).withAppAssembly(this.appAssembly);
   }
 
   async findExecution(id: string) {

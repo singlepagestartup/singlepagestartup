@@ -18,5 +18,7 @@ the wallet’s operations. A transfer links to the counterparty wallet when
 Billing has a wallet ID for that party.
 
 The admin view reads `GET /api/billing/wallets` for the list and
-`GET /api/billing/wallets/admin-records/{id}`. The collection uses the standard RBAC permissions. The balance and movement projection has its own read permission.
+`GET /api/billing/wallets/populate/{id}`. The collection uses the standard RBAC permissions. The balance and movement projection has its own read permission.
+The client and server SDKs expose the detail through `api.findByIdPopulate({ id, params: { before } })`.
 The detail returns up to 50 operations at a time. Supply `nextCursor` as `before` to read the previous operations.
+The response contains the wallet, its balance relations, derived balances, currency metadata and wallet-scoped movements with their transaction and relation IDs. For a participant in a fee or exchange movement only, the original operation's principal amount and denomination are null. The movement preserves the participant's amount, currency and counterparty wallet ID. Settlement, reservation, allocation and refund links are returned when both transactions involve the selected wallet. Each relation appears once per history page. An unknown cursor or one outside the wallet history returns an empty page. Receipt, invoice and provider data require their own authorized operations.

@@ -1,11 +1,6 @@
 /** @jest-environment jsdom */
 import { act, cleanup, renderHook } from "@testing-library/react";
-import {
-  Provider,
-  queryClient,
-  useDeleteAdminRecord,
-  useUpdateAdminRecord,
-} from "./index";
+import { Provider, queryClient, api } from "./index";
 
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
@@ -22,18 +17,14 @@ jest.mock("./src/lib/startup", () => {
     queryClient: parent.queryClient,
     api: {
       ...parent.api,
-      updateAdminRecord: (
-        props: Parameters<typeof parent.api.updateAdminRecord>[0],
-      ) =>
-        parent.api.updateAdminRecord({
+      update: (props: Parameters<typeof parent.api.update>[0]) =>
+        parent.api.update({
           ...props,
           id: props?.id,
           params: { ...props?.params, project: "update" },
         }),
-      deleteAdminRecord: (
-        props: Parameters<typeof parent.api.deleteAdminRecord>[0],
-      ) =>
-        parent.api.deleteAdminRecord({
+      delete: (props: Parameters<typeof parent.api.delete>[0]) =>
+        parent.api.delete({
           ...props,
           params: { ...props?.params, project: "delete" },
         }),
@@ -47,7 +38,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("runs the effective admin mutation hooks through the public Execution SDK", async () => {
+it("runs the effective CRUD mutation hooks through the public Execution SDK", async () => {
   const record = { id: "00000000-0000-4000-8000-000000000001" };
   const fetch = jest.spyOn(globalThis, "fetch").mockImplementation(
     async () =>
@@ -57,8 +48,8 @@ it("runs the effective admin mutation hooks through the public Execution SDK", a
   );
   const { result } = renderHook(
     () => ({
-      update: useUpdateAdminRecord(),
-      delete: useDeleteAdminRecord(),
+      update: api.update(),
+      delete: api.delete(),
     }),
     { wrapper: Provider },
   );
@@ -85,13 +76,13 @@ it("runs the effective admin mutation hooks through the public Execution SDK", a
   ).toEqual([
     {
       origin: "https://public.sps.test",
-      pathname: `/api/rbac/executions/admin-records/${record.id}`,
+      pathname: `/api/rbac/executions/${record.id}`,
       marker: "update",
       method: "PATCH",
     },
     {
       origin: "https://public.sps.test",
-      pathname: `/api/rbac/executions/admin-records/${record.id}`,
+      pathname: `/api/rbac/executions/${record.id}`,
       marker: "delete",
       method: "DELETE",
     },

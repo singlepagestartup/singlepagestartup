@@ -52,7 +52,7 @@ const detailForms = new Map<string, ComponentType<IAdminRelationEndpointProps>>(
       function ExecutionEndpoint({ id, language }) {
         return (
           <RbacExecution
-            variant="admin-v2-records"
+            variant="admin-v2-details"
             isServer={false}
             language={language}
             executionId={id}

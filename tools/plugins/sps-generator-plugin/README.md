@@ -84,14 +84,14 @@ flat Controller that imported `./service` uses `../../service` in
 move its former file to that directory's `index.ts` without leaving the
 old same-named file. Use the same public path at existing call sites.
 
-Start from the full factory API in both `sdk/client` and `sdk/server`. Add
-specialized readers and commands in Singlepage. In Startup, a project can
-spread the inherited API and override individual methods. Bind named exports
-to the effective API in `src/lib/index.ts`. For example, the Billing Wallet
-client exports `useAdminRecord` from `api.findAdminRecord`. Standard lists
-use `api.find`. Preserve the Provider, shared query
-client, route and request options for each method. Verify both the standard
-methods and a specialized method through the public package.
+Start from the full CRUD factory in both `sdk/client` and `sdk/server`.
+Export one `api`. Add specialized readers and commands to this object in
+Singlepage and override individual methods in Startup. Preserve the Provider,
+query client, route and request options. A collection uses `api.find` and a
+single ID uses `api.findById`. For example, Wallet reads the typed graph at
+`GET /api/billing/wallets/populate/{id}` through `api.findByIdPopulate`.
+Check the permissions for the full graph before exposing nested data. Verify
+the standard and specialized methods through the public package.
 
 An older generated public Markdown registry may inherit every effective SDK
 variant. Refresh it after the variant split so its default policy uses

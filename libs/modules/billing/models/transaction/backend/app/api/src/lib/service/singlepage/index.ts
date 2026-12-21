@@ -8,6 +8,7 @@ import type {
   IInsertSchema,
   ITransactionDetails,
   IWalletPosting,
+  IWalletOperation,
   IWalletOperationType,
 } from "@sps/billing/models/transaction/sdk/model";
 import type { ISelectSchema } from "@sps/billing/models/transaction/backend/repository/database";
@@ -306,25 +307,44 @@ export class Service extends CRUDService<ITransactionDetails> {
     return record;
   }
 
-  async listWalletOperations(
+  private async walletOperationPage(
     walletIds: string[],
     params?: { before?: string; limit?: number },
   ) {
     const limit = Math.max(1, Math.min(100, params?.limit ?? 50));
+    const rows = await this.repository.walletOperationRows(
+      walletIds,
+      limit + 1,
+      params?.before,
+    );
+    return {
+      rows: rows.slice(0, limit),
+      nextCursor: rows.length > limit ? rows[limit - 1].id : null,
+    };
+  }
+
+  async listWalletOperations(
+    walletIds: string[],
+    params?: { before?: string; limit?: number },
+  ) {
     if (!walletIds.length) {
       return { items: [], nextCursor: null };
     }
     return withConsistencySnapshot(async () => {
-      const rows = await this.repository.walletOperationRows(
-        walletIds,
-        limit + 1,
-        params?.before,
-      );
-      const items = await this.walletReceipt.history(rows.slice(0, limit));
-      return {
-        items,
-        nextCursor: rows.length > limit ? items[limit - 1].id : null,
-      };
+      const page = await this.walletOperationPage(walletIds, params);
+      const items = await this.walletReceipt.history(page.rows);
+      return { items, nextCursor: page.nextCursor };
+    });
+  }
+
+  async listWalletOperationsPopulate(
+    walletId: string,
+    params?: { before?: string; limit?: number },
+  ): Promise<{ items: IWalletOperation[]; nextCursor: string | null }> {
+    return withConsistencySnapshot(async () => {
+      const page = await this.walletOperationPage([walletId], params);
+      const items = await this.walletReceipt.walletHistory(page.rows, walletId);
+      return { items, nextCursor: page.nextCursor };
     });
   }
 

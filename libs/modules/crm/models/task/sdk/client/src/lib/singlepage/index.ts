@@ -2,7 +2,7 @@
 
 import { factory, queryClient } from "@sps/shared-frontend-client-api";
 import {
-  type IAdminRecord,
+  type ITaskRecord,
   route,
   clientHost,
   query,
@@ -15,7 +15,7 @@ export type IProps = {};
 export type IResult = {};
 
 export const api = {
-  ...factory<IAdminRecord>({
+  ...factory<ITaskRecord>({
     queryClient,
     route,
     host: clientHost,

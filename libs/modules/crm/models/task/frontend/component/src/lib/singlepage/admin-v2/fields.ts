@@ -1,10 +1,10 @@
-import type { IAdminRecord } from "@sps/crm/models/task/sdk/model";
+import type { ITaskRecord } from "@sps/crm/models/task/sdk/model";
 import type {
   IReadOnlyTableColumn,
   IReadOnlyTableSearchField,
 } from "@sps/shared-frontend-components/singlepage/admin-v2/table/interface";
 
-export const columns: readonly IReadOnlyTableColumn<IAdminRecord>[] = [
+export const columns: readonly IReadOnlyTableColumn<ITaskRecord>[] = [
   { label: "ID", cell: (record) => record.id },
   { label: "Status", cell: (record) => record.status },
   { label: "Stage", cell: (record) => record.stageId },

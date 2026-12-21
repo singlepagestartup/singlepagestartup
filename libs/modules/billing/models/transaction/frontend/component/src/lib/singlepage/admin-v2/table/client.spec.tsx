@@ -9,6 +9,9 @@ import {
 import { queryClient } from "@sps/shared-frontend-client-api";
 import { Component as Transaction } from "@sps/billing/models/transaction/frontend/component";
 
+jest.mock("server-only", () => ({}), { virtual: true });
+jest.mock("client-only", () => ({}), { virtual: true });
+
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
   API_SERVICE_URL: "https://internal.sps.test",
@@ -87,4 +90,47 @@ it("corrects a detached transaction even when the receipt projection is unavaila
       new URL(String(request)).pathname.startsWith(`${route}/receipts`),
     ),
   ).toBe(false);
+});
+
+it("reads the selected receipt and denomination through the public SDK when opening transaction details", async () => {
+  const currencyId = "00000000-0000-4000-8000-000000000002";
+  const receipt = {
+    ...record,
+    currencyId,
+    walletPosting: null,
+    settlement: null,
+    fundingPrecision: null,
+  };
+  const fetch = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (request) => {
+      const url = new URL(String(request));
+      expect(url.origin).toBe("https://public.sps.test");
+      let data: unknown;
+      if (url.pathname === `${route}/receipts/${id}`) {
+        data = receipt;
+      } else if (url.pathname === `/api/billing/currencies/${currencyId}`) {
+        data = { id: currencyId, slug: "usd" };
+      } else {
+        throw new Error(`Unexpected request: ${url.pathname}`);
+      }
+      return new Response(JSON.stringify({ data }), {
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+  render(
+    <Transaction
+      variant="admin-v2-details"
+      transactionId={id}
+      isServer={false}
+      language="en"
+    />,
+  );
+  await screen.findByDisplayValue("10 USD");
+  expect(
+    fetch.mock.calls.map(([request]) => new URL(String(request)).pathname),
+  ).toEqual([
+    `${route}/receipts/${id}`,
+    `/api/billing/currencies/${currencyId}`,
+  ]);
 });

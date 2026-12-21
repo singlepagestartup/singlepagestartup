@@ -25,13 +25,12 @@ export const options = {
 } as NextRequestOptions;
 export const route = "/api/rbac/executions";
 export * from "./variants";
-export const adminRecordsRoute = `${route}/admin-records`;
 
 export function isTerminalExecution(record: Pick<ISelectSchema, "state">) {
   return ["delivered", "failed", "stale"].includes(record.state);
 }
 
-export function canUpdateAdminRecord(
+export function canUpdateDecisionInput(
   record: Pick<ISelectSchema, "state" | "capability" | "stepKey">,
 ) {
   return (
@@ -49,7 +48,7 @@ const messages = z.array(
   }),
 );
 
-export const adminRecordUpdateSchema = z.strictObject({
+export const decisionInputUpdateSchema = z.strictObject({
   decisionInput: z.union([
     messages,
     z.strictObject({

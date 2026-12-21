@@ -2,12 +2,9 @@
 
 import "client-only";
 import { useCallback } from "react";
-import {
-  api,
-  useAdminRecords,
-} from "@sps/rbac/relations/subjects-to-identities/sdk/client";
+import { api } from "@sps/rbac/relations/subjects-to-identities/sdk/client";
 import { PaginatedTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/paginated";
-import type { IAdminRecord } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
+import type { IModel } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import type {
   IPaginatedTableProps,
   IReadOnlyTableQueryProps,
@@ -26,7 +23,7 @@ const searchableFields = [
 
 export function useRecords(
   props: IReadOnlyTableQueryProps,
-): ReturnType<IPaginatedTableProps<IAdminRecord>["useRecords"]> {
+): ReturnType<IPaginatedTableProps<IModel>["useRecords"]> {
   const options = {
     ...props.options,
     headers: {
@@ -34,21 +31,11 @@ export function useRecords(
       "Cache-Control": "no-store",
     },
   };
-  const admin = useAdminRecords({
+  return api.find({
     params: props.params,
     options,
     reactQueryOptions: { retry: false },
   });
-  const accessDenied =
-    admin.status === "error" &&
-    (admin.error as { status?: number } | null)?.status === 403;
-  const login = api.find({
-    params: props.params,
-    options,
-    reactQueryOptions: { enabled: accessDenied },
-  });
-
-  return accessDenied ? login : admin;
 }
 
 export function Component(props: IComponentProps) {

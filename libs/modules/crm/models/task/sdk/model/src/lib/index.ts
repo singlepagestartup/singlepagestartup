@@ -41,7 +41,7 @@ export interface IModel
   storeId: string;
 }
 
-export interface IAdminRecord extends Omit<
+export interface ITaskRecord extends Omit<
   IModel,
   "funnelId" | "publicationId" | "storeId" | "customerId"
 > {

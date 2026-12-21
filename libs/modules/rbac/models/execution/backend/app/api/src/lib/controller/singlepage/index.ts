@@ -3,7 +3,7 @@ import { inject, injectable } from "inversify";
 import { DI, RESTController } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/execution/backend/repository/database";
 import { RequestSignedInSubject } from "@sps/rbac/models/subject/backend/app/middlewares";
-import { getHttpErrorType, parseJsonFormData } from "@sps/backend-utils";
+import { getHttpErrorType } from "@sps/backend-utils";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -17,16 +17,6 @@ export class Controller extends RESTController<typeof Table.$inferSelect> {
     super(work);
     const rbac = work.modules.rbac.subject;
     this.bindHttpRoutes([
-      {
-        method: "PATCH",
-        path: "/admin-records/:uuid",
-        handler: this.modifyAdminRecord,
-      },
-      {
-        method: "DELETE",
-        path: "/admin-records/:uuid",
-        handler: this.modifyAdminRecord,
-      },
       {
         method: "POST",
         path: "/cron",
@@ -50,29 +40,6 @@ export class Controller extends RESTController<typeof Table.$inferSelect> {
       },
       ...this.httpRoutes,
     ]);
-  }
-
-  private async modifyAdminRecord(context: Context) {
-    try {
-      const id = z.uuid().parse(context.req.param("uuid"));
-      if (context.req.method === "DELETE") {
-        return context.json({ data: await this.work.deleteAdminRecord(id) });
-      }
-      const body = await context.req.parseBody();
-      const data = await this.work.updateAdminRecord(
-        id,
-        parseJsonFormData(body.data),
-      );
-      return context.json({ data });
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        throw new HTTPException(422, {
-          message: "Invalid execution ID or decision input",
-        });
-      }
-      const { status, message, details } = getHttpErrorType(error);
-      throw new HTTPException(status, { message, cause: details });
-    }
   }
 
   private async cron(context: Context) {

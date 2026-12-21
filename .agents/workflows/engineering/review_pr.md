@@ -246,6 +246,20 @@ findings outside the change separately.
 
 ### Client and server SDK execution
 
+Check [operation names and ownership](../../contracts/engineering/backend-code-style.md#operation-names-and-ownership).
+Trace a collection to `api.find` and an ID to `api.findById`, including
+specializations. Require the complete factory API on both sides. Reject a
+parallel CRUD route, permission check or SDK alias introduced just for an
+admin screen. Check that the component dispatcher handles a missing variant
+like Currency and still picks a Startup replacement.
+
+For `findByIdPopulate` inspect the declared result type and follow each nested
+relation to the owning service. Verify the pagination and cycle boundaries,
+the permission on the operation, the fields a caller can actually see, and
+invalidation after an associated row changes. Test that reading the base
+record alone does not grant the populated response. Check that the response
+contains no data outside the declared graph.
+
 For changes to frontend code, shared helpers or SDKs, trace the affected
 operation from the entrypoint to the request. Include unchanged callers when
 moving a component under `"use client"`. Follow imports, reexports, effects,

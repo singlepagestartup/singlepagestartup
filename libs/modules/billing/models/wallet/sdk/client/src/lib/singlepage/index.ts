@@ -2,10 +2,10 @@
 
 import { factory, queryClient } from "@sps/shared-frontend-client-api";
 import {
-  adminRecordsRoute,
+  populateRoute,
   clientHost,
   type IModel,
-  type IWalletAdminRecord,
+  type IWalletPopulate,
   route,
   query,
   options,
@@ -16,10 +16,6 @@ export type IProps = {};
 
 export type IResult = {};
 
-const config = { host: clientHost, route: adminRecordsRoute, queryClient };
-
-export const { findById: useAdminRecord } = factory<IWalletAdminRecord>(config);
-
 export const api = {
   ...factory<IModel>({
     queryClient,
@@ -28,5 +24,9 @@ export const api = {
     params: query,
     options,
   }),
-  findAdminRecord: useAdminRecord,
+  findByIdPopulate: factory<IWalletPopulate>({
+    host: clientHost,
+    route: populateRoute,
+    queryClient,
+  }).findById,
 };

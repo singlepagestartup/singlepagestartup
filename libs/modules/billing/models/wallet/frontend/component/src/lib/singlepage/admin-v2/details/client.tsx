@@ -1,6 +1,6 @@
 "use client";
 
-import { useAdminRecord } from "@sps/billing/models/wallet/sdk/client";
+import { api } from "@sps/billing/models/wallet/sdk/client";
 import { useCallback, useState } from "react";
 import { Component as ChildComponent } from "./Component";
 import type { IComponentProps } from "./interface";
@@ -8,7 +8,7 @@ import type { IComponentProps } from "./interface";
 export function Component(props: IComponentProps) {
   const [pages, setPages] = useState<string[]>([]);
   const before = pages.at(-1);
-  const query = useAdminRecord({
+  const query = api.findByIdPopulate({
     id: props.walletId,
     ...(before && { params: { before } }),
   });

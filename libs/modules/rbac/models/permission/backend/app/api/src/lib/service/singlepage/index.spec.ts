@@ -54,8 +54,8 @@ function setup(permissions: IGrant[]) {
 describe.each([
   "/api/knowledge/chunks",
   "/api/billing/transactions/receipts",
-  "/api/billing/wallets/admin-records",
-  "/api/rbac/subjects-to-identities/admin-records",
+  "/api/billing/wallets/populate",
+  "/api/rbac/subjects-to-identities",
 ])("route resolution for %s", (base) => {
   it("resolves exact, template, UUID, and wildcard grants consistently and observes their removal", async () => {
     const route = `${base}/${recordId}`;
@@ -106,7 +106,7 @@ it("does not consume count, bulk, action or mask literals as terminal record IDs
   for (const suffix of [
     "count",
     "bulk",
-    "admin-records",
+    "populate",
     ":uuid",
     "not-a-uuid",
     "[rbac.roles.id]",

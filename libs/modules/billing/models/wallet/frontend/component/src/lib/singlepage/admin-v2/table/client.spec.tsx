@@ -5,6 +5,9 @@ import { api } from "@sps/billing/models/wallet/sdk/client";
 import { render, screen } from "@testing-library/react";
 import { Component } from "@sps/billing/models/wallet/frontend/component";
 
+jest.mock("server-only", () => ({}), { virtual: true });
+jest.mock("client-only", () => ({}), { virtual: true });
+
 jest.mock("@sps/billing/models/currency/sdk/client", () => ({
   api: { find: jest.fn() },
 }));

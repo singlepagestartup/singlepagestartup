@@ -9,6 +9,7 @@ import { createService as createTransactions } from "@sps/billing/models/transac
 import type { ITransactionDetails as ITransaction } from "@sps/billing/models/transaction/sdk/model";
 import type { IWorkReceipt } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
 import { Repository } from "../../repository";
+import { Records } from "../startup/records";
 
 type ReceiptRow = Awaited<ReturnType<Repository["byTransactionIds"]>>[number];
 const Money = Decimal.clone({ precision: 64 });
@@ -20,11 +21,25 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     super(repository);
   }
 
+  records() {
+    return new Records(this).withAppAssembly(this.appAssembly);
+  }
+
   override async find(
     props?: Parameters<CRUDService<typeof Table.$inferSelect>["find"]>[0],
   ) {
     const records = await super.find(props);
-    const associations = await this.repository.adminAssociations(
+    return this.withParticipants(records);
+  }
+
+  override async findById(props: { id: string }) {
+    const record = await super.findById(props);
+    const [projected] = await this.withParticipants(record ? [record] : []);
+    return projected ?? null;
+  }
+
+  async withParticipants(records: (typeof Table.$inferSelect)[]) {
+    const associations = await this.repository.transactionParticipants(
       records.map((row) => row.transactionId),
     );
     const rows = new Map(associations.map((row) => [row.transactionId, row]));

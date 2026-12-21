@@ -35,7 +35,7 @@ export interface IProviderOperationsForTaskScope {
 @injectable()
 @injectFromBase()
 export class Repository extends DatabaseRepository<typeof Table> {
-  async lockAdminRecord(id: string) {
+  async lockById(id: string) {
     const [record] = await this.db
       .select()
       .from(Table)
@@ -44,7 +44,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return record;
   }
 
-  async adminDeletionDependency(id: string) {
+  async deletionDependency(id: string) {
     const [payment] = await this.db
       .select({ id: TransactionLink.id })
       .from(TransactionLink)

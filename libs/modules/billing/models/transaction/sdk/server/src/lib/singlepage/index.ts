@@ -19,7 +19,7 @@ export const api = {
     params: query,
     options: { cache: "no-store" },
   }),
-  findReceipt: factory<ITransactionDetails>({
+  findByIdReceipt: factory<ITransactionDetails>({
     host: serverHost,
     route: receiptRoute,
     options: { cache: "no-store" },

@@ -56,11 +56,6 @@ it("hydrates only authorized wallet association details through the standard col
       `${route}/${deniedId}`,
     ]),
   );
-  expect(
-    fetch.mock.calls.some(
-      ([url]) => new URL(String(url)).pathname === `${route}/admin-records`,
-    ),
-  ).toBe(false);
 });
 
 it("corrects the wallet association through standard SDK CRUD", async () => {

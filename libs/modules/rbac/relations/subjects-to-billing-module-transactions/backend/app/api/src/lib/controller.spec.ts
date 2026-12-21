@@ -129,6 +129,106 @@ it("keeps a transaction without a CRM task on the same admin page as work", asyn
   expect(values.slice(-2)).toEqual([workTransaction, accountTransaction]);
 });
 
+it("returns the participants of the exact association when opening a transaction without a task", async () => {
+  const id = "00000000-0000-4000-8000-000000000450";
+  const transactionId = "00000000-0000-4000-8000-000000000452";
+  const recipientId = "00000000-0000-4000-8000-000000000454";
+  const date = "2026-11-28 09:00:00+00";
+  const { app } = setup(
+    [
+      [
+        id,
+        "account",
+        transactionId,
+        date,
+        date,
+        subjectId,
+        "posting-key",
+        null,
+        null,
+      ],
+    ],
+    [[transactionId, null, null, recipientId, null]],
+  );
+  const response = await app.request(`/${id}`);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    data: {
+      id,
+      transactionId,
+      subjectId,
+      storeId: null,
+      senderId: null,
+      recipientId,
+      advanceRecipientId: null,
+    },
+  });
+});
+
+it.each([
+  { method: "POST", path: "/", status: 201, reads: 0 },
+  {
+    method: "PATCH",
+    path: "/00000000-0000-4000-8000-000000000450",
+    status: 200,
+    reads: 1,
+  },
+  {
+    method: "DELETE",
+    path: "/00000000-0000-4000-8000-000000000450",
+    status: 200,
+    reads: 1,
+  },
+  { method: "POST", path: "/find-or-create", status: 200, reads: 0 },
+])(
+  "returns the projected association after $method $path without privileged context",
+  async ({ method, path, status, reads }) => {
+    const id = "00000000-0000-4000-8000-000000000450";
+    const transactionId = "00000000-0000-4000-8000-000000000452";
+    const recipientId = "00000000-0000-4000-8000-000000000454";
+    const date = "2026-11-28 09:00:00+00";
+    const stored = [
+      id,
+      "account",
+      transactionId,
+      date,
+      date,
+      subjectId,
+      "posting-key",
+      null,
+      null,
+    ];
+    const { app } = setup(
+      ...Array.from({ length: reads + 1 }, () => [stored]),
+      [[transactionId, null, null, recipientId, null]],
+    );
+    const body = new FormData();
+    body.set(
+      "data",
+      JSON.stringify({ transactionId, subjectId, variant: "account" }),
+    );
+    const response = await app.request(path, {
+      method,
+      ...(method === "DELETE" ? {} : { body }),
+    });
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({
+      data: {
+        id,
+        transactionId,
+        subjectId,
+        variant: "account",
+        createdAt: "2026-11-28T09:00:00.000Z",
+        updatedAt: "2026-11-28T09:00:00.000Z",
+        storeId: null,
+        senderId: null,
+        recipientId,
+        advanceRecipientId: null,
+      },
+    });
+  },
+);
+
 it("rejects a grouped filter on a work receipt field outside the projection", async () => {
   const { app, query } = setup();
   const params = new URLSearchParams({

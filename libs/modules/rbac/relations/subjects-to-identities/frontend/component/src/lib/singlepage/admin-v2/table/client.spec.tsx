@@ -1,15 +1,11 @@
 /** @jest-environment jsdom */
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import {
-  api,
-  useAdminRecords,
-  useDeleteAdminRecord,
-} from "@sps/rbac/relations/subjects-to-identities/sdk/client";
+import { api } from "@sps/rbac/relations/subjects-to-identities/sdk/client";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { Component as IdentityOverview } from "@sps/rbac/frontend/component/src/lib/admin-v2/overview/identity/admin-v2-form/ClientComponent";
 import { Component as SubjectsToIdentities } from "@sps/rbac/relations/subjects-to-identities/frontend/component";
-import type { IAdminRecord } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
+import type { IModel } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import type { ReactNode } from "react";
 
 jest.mock("server-only", () => ({}), { virtual: true });
@@ -20,10 +16,8 @@ jest.mock("@sps/shared-ui-shadcn", () => ({
   ...jest.requireActual("@sps/shared-ui-shadcn/tabs"),
 }));
 jest.mock("@sps/rbac/relations/subjects-to-identities/sdk/client", () => ({
-  api: { delete: jest.fn(), find: jest.fn() },
+  api: { delete: jest.fn(), find: jest.fn(), findById: jest.fn() },
   Provider: ({ children }: { children: ReactNode }) => children,
-  useAdminRecords: jest.fn(),
-  useDeleteAdminRecord: jest.fn(),
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
@@ -38,9 +32,23 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
       <p>Subject {data.id}</p>
     ),
 }));
-jest.mock("@sps/rbac/models/identity/frontend/component", () => ({
-  Component: ({ data }: { data: { id: string } }) => <p>Identity {data.id}</p>,
-}));
+jest.mock("@sps/rbac/models/identity/frontend/component", () => {
+  const { ProviderDetails } = jest.requireActual(
+    "@sps/rbac/models/identity/frontend/component/src/lib/singlepage/admin-v2/form/ProviderDetails",
+  );
+  return {
+    Component: ({ data, providerIdentity, language, relationSections }: any) =>
+      providerIdentity ? (
+        <ProviderDetails
+          id={data.id}
+          language={language}
+          relationSections={relationSections}
+        />
+      ) : (
+        <p>Identity {data.id}</p>
+      ),
+  };
+});
 jest.mock(
   "@sps/rbac/frontend/component/src/lib/admin-v2/overview/identity",
   () => ({
@@ -77,22 +85,29 @@ const scopeId = "00000000-0000-4000-8000-000000000448";
 const filters = {
   and: [{ column: "subjectId", method: "eq", value: scopeId }],
 };
-const login: IAdminRecord = {
+const association = {
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  orderIndex: 0,
+  className: null,
+};
+const login: IModel = {
+  ...association,
   id: "login-relation",
   variant: "default",
   subjectId: scopeId,
   identityId: "login-identity",
 };
-const provider: IAdminRecord = {
+const provider: IModel = {
+  ...association,
   id: "provider-relation",
   variant: "provider-connection",
   subjectId: scopeId,
   identityId: "provider-identity",
 };
-const adminRecords = useAdminRecords as jest.Mock;
-const loginRecords = api.find as jest.Mock;
+const records = api.find as jest.Mock;
+const detail = api.findById as jest.Mock;
 const mutateAsync = jest.fn().mockResolvedValue(undefined);
-const deleteAdminRecord = jest.fn().mockResolvedValue(undefined);
 const changeProvider = subjectApi.changeProviderConnection as jest.Mock;
 
 function renderTable(props: { subjectId?: string; identityId?: string } = {}) {
@@ -124,23 +139,19 @@ function standaloneRow(readOnly = false) {
 beforeEach(() => {
   jest.clearAllMocks();
   (api.delete as jest.Mock).mockReturnValue({ mutateAsync });
-  (useDeleteAdminRecord as jest.Mock).mockReturnValue({
-    mutateAsync: deleteAdminRecord,
-  });
   changeProvider.mockResolvedValue(undefined);
-  loginRecords.mockReturnValue({ status: "pending" });
-  adminRecords.mockReturnValue({ status: "success", data: [provider, login] });
+  records.mockReturnValue({ status: "success", data: [provider, login] });
+  detail.mockReturnValue({ status: "success", data: provider });
 });
 
 it("deletes the exact provider relation from the Subject table without Store owner settings", async () => {
   renderTable();
 
-  expect(adminRecords.mock.lastCall?.[0].params).toEqual({
+  expect(records.mock.lastCall?.[0].params).toEqual({
     filters,
     offset: 0,
     limit: 101,
   });
-  expect(loginRecords.mock.lastCall?.[0].reactQueryOptions.enabled).toBe(false);
   const providerRow = within(screen.getByText(provider.id).closest("article")!);
   expect(providerRow.getByText("provider-connection")).toBeTruthy();
   expect(providerRow.getByText(scopeId)).toBeTruthy();
@@ -153,8 +164,7 @@ it("deletes the exact provider relation from the Subject table without Store own
   expect(screen.getByText("1 selected")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Delete selected" }));
   await act(async () => fireEvent.click(screen.getByTestId("alert-action")));
-  expect(deleteAdminRecord.mock.calls).toEqual([[{ id: provider.id }]]);
-  expect(mutateAsync).not.toHaveBeenCalled();
+  expect(mutateAsync.mock.calls).toEqual([[{ id: provider.id }]]);
   expect(changeProvider).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole("button", { name: "Add new" }));
@@ -164,7 +174,10 @@ it("deletes the exact provider relation from the Subject table without Store own
   expect(loginRow.getByText(`Editing ${login.id}`)).toBeTruthy();
   fireEvent.click(loginRow.getByRole("button", { name: "Delete" }));
   await act(async () => fireEvent.click(loginRow.getByTestId("alert-action")));
-  expect(mutateAsync.mock.calls).toEqual([[{ id: login.id }]]);
+  expect(mutateAsync.mock.calls).toEqual([
+    [{ id: provider.id }],
+    [{ id: login.id }],
+  ]);
 });
 
 it("keeps historical connections readable and excludes them from bulk deletion", async () => {
@@ -173,7 +186,7 @@ it("keeps historical connections readable and excludes them from bulk deletion",
     id: "history-relation",
     variant: "provider-connection-history",
   };
-  adminRecords.mockReturnValue({
+  records.mockReturnValue({
     status: "success",
     data: [historical, login],
   });
@@ -187,12 +200,11 @@ it("keeps historical connections readable and excludes them from bulk deletion",
   expect(screen.getByText("1 selected")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Delete selected" }));
   await act(async () => fireEvent.click(screen.getByTestId("alert-action")));
-  expect(deleteAdminRecord).not.toHaveBeenCalled();
-  expect(mutateAsync).toHaveBeenCalledWith({ id: login.id });
+  expect(mutateAsync.mock.calls).toEqual([[{ id: login.id }]]);
 });
 
 it("retains a failed provider removal in the selection after another row succeeds", async () => {
-  deleteAdminRecord.mockRejectedValueOnce(
+  mutateAsync.mockRejectedValueOnce(
     Object.assign(
       new Error(
         "Conflict error. The provider connection is retained for its history",
@@ -232,7 +244,7 @@ it("retains a failed provider removal in the selection after another row succeed
 });
 
 it("deletes the relation from the reverse provider Identity Subjects tab", async () => {
-  adminRecords.mockReturnValue({ status: "success", data: [provider] });
+  records.mockReturnValue({ status: "success", data: [provider] });
   render(
     <IdentityOverview
       language="en"
@@ -246,7 +258,7 @@ it("deletes the relation from the reverse provider Identity Subjects tab", async
     button: 0,
   });
   expect(screen.getByRole("tab", { name: "Subjects" })).toBeTruthy();
-  expect(adminRecords.mock.lastCall?.[0].params).toEqual({
+  expect(records.mock.lastCall?.[0].params).toEqual({
     filters: {
       and: [{ column: "identityId", method: "eq", value: provider.identityId }],
     },
@@ -261,7 +273,7 @@ it("deletes the relation from the reverse provider Identity Subjects tab", async
   expect(row.getByText(`Identity ${provider.identityId}`)).toBeTruthy();
   fireEvent.click(row.getByRole("button", { name: "Delete" }));
   await act(async () => fireEvent.click(row.getByTestId("alert-action")));
-  expect(deleteAdminRecord.mock.calls).toEqual([[{ id: provider.id }]]);
+  expect(mutateAsync.mock.calls).toEqual([[{ id: provider.id }]]);
 });
 
 it.each([
@@ -280,17 +292,12 @@ it.each([
 ])(
   "shows a standalone provider delete failure ($status) and permits retry",
   async ({ status, message, expected }) => {
-    deleteAdminRecord.mockRejectedValueOnce(
+    mutateAsync.mockRejectedValueOnce(
       Object.assign(new Error(message), { status }),
     );
-    adminRecords.mockReturnValue({ status: "success", data: [provider] });
     const { rerender } = render(standaloneRow());
 
-    expect(adminRecords.mock.lastCall?.[0].params).toEqual({
-      filters: { and: [{ column: "id", method: "eq", value: provider.id }] },
-      offset: 0,
-      limit: 1,
-    });
+    expect(detail.mock.lastCall?.[0].id).toBe(provider.id);
     expect(screen.queryByRole("checkbox")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     await act(async () => fireEvent.click(screen.getByTestId("alert-action")));
@@ -299,16 +306,23 @@ it.each([
 
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     await act(async () => fireEvent.click(screen.getByTestId("alert-action")));
-    expect(deleteAdminRecord.mock.calls).toEqual([
+    expect(mutateAsync.mock.calls).toEqual([
       [{ id: provider.id }],
       [{ id: provider.id }],
     ]);
-    adminRecords.mockReturnValue({ status: "success", data: [] });
+    detail.mockReturnValue({ status: "error", error: { status: 404 } });
     rerender(standaloneRow());
     expect(screen.queryByText(provider.id)).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   },
 );
+
+it("shows a loading state while the standard detail query is pending", () => {
+  detail.mockReturnValue({ isLoading: true, isPending: true });
+  render(standaloneRow());
+  expect(screen.getByTestId("skeleton")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+});
 
 it("keeps both endpoints available on a read-only standalone provider relation", () => {
   render(standaloneRow(true));
@@ -324,31 +338,23 @@ it.each([
 ] as const)(
   "passes the scoped %s into Add on an empty page",
   (field, label) => {
-    adminRecords.mockReturnValue({ status: "success", data: [] });
+    records.mockReturnValue({ status: "success", data: [] });
     renderTable({ [field]: scopeId });
     fireEvent.click(screen.getByRole("button", { name: "Add new" }));
     expect(screen.getByLabelText(label).textContent).toBe(scopeId);
   },
 );
 
-it("uses the ordinary relation endpoint when projection permission is denied", () => {
-  adminRecords.mockReturnValue({
+it("does not render a stale provider row after the list grant is revoked", () => {
+  records.mockReturnValue({
     status: "error",
     isError: true,
     error: { status: 403 },
     data: [provider],
   });
-  loginRecords.mockReturnValue({ status: "success", data: [login] });
 
   renderTable();
-
-  expect(loginRecords.mock.lastCall?.[0]).toMatchObject({
-    params: { filters, offset: 0, limit: 101 },
-    reactQueryOptions: { enabled: true },
-  });
   expect(screen.queryByText(provider.id)).toBeNull();
-  expect(screen.getByText(login.id)).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
 });
 
 it("retains the Subject filter when searching by variant", () => {
@@ -364,7 +370,7 @@ it("retains the Subject filter when searching by variant", () => {
     });
     act(() => jest.advanceTimersByTime(300));
 
-    expect(adminRecords.mock.lastCall?.[0].params.filters).toEqual({
+    expect(records.mock.lastCall?.[0].params.filters).toEqual({
       ...filters,
       and: [
         ...filters.and,

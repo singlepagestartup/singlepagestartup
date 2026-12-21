@@ -1,7 +1,7 @@
+import type { IWalletOperation } from "@sps/billing/models/transaction/sdk/model";
 import type {
-  IWalletAdminBalance,
-  IWalletAdminOperation,
-  IWalletAdminRecord,
+  IWalletBalance,
+  IWalletPopulate,
 } from "@sps/billing/models/wallet/sdk/model";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { Component as Form } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
@@ -15,7 +15,7 @@ import Link from "next/link";
 import { memo } from "react";
 import type { IComponentPropsExtended } from "./interface";
 
-interface IWalletBalanceRow extends IWalletAdminBalance {
+interface IWalletBalanceRow extends IWalletBalance {
   id: string;
 }
 
@@ -26,10 +26,7 @@ const states = {
   posted: "Posted",
 };
 
-function currencyCode(
-  currencies: IWalletAdminRecord["currencies"],
-  id: string,
-) {
+function currencyCode(currencies: IWalletPopulate["currencies"], id: string) {
   return (
     currencies
       .find(({ id: currencyId }) => currencyId === id)
@@ -46,7 +43,7 @@ const WalletTables = memo(function WalletTables({
   IComponentPropsExtended,
   "language" | "walletHref" | "transactionHref"
 > & {
-  record: IWalletAdminRecord;
+  record: IWalletPopulate;
 }) {
   const balances = record.balances.map((balance) => ({
     id: balance.currencyId,
@@ -70,7 +67,7 @@ const WalletTables = memo(function WalletTables({
       cell: (row) => formatCurrencyAmount(row.available, language),
     },
   ];
-  const operationColumns: IReadOnlyTableColumn<IWalletAdminOperation>[] = [
+  const operationColumns: IReadOnlyTableColumn<IWalletOperation>[] = [
     {
       label: "Transaction ID",
       cell: ({ id }) =>
@@ -123,12 +120,12 @@ const WalletTables = memo(function WalletTables({
               </li>
             ))}
           </ul>
-        ) : (
+        ) : operation.amount !== null && operation.currencyId !== null ? (
           <span className="whitespace-nowrap tabular-nums text-muted-foreground">
             {formatCurrencyAmount(operation.amount, language)}{" "}
             {currencyCode(record.currencies, operation.currencyId)}
           </span>
-        ),
+        ) : null,
     },
   ];
 

@@ -6,7 +6,6 @@ import {
   type NextRequestOptions,
 } from "@sps/shared-utils";
 import {
-  adminRecordsRoute,
   cronRoute,
   knowledgeIndexRoute,
   type IKnowledgeIndexInput,
@@ -65,11 +64,6 @@ async function runCron({
   }
 }
 
-const adminRecords = factory<IModel>({
-  host: API_SERVICE_URL,
-  route: adminRecordsRoute,
-});
-
 export const api = {
   ...factory<IModel>({
     route,
@@ -77,8 +71,6 @@ export const api = {
     params: query,
     options: { cache: "no-store" },
   }),
-  updateAdminRecord: adminRecords.update,
-  deleteAdminRecord: adminRecords.delete,
   queueKnowledgeIndex,
   runCron,
 };

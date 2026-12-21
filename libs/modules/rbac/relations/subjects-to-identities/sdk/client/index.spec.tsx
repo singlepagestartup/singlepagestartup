@@ -1,11 +1,6 @@
 /** @jest-environment jsdom */
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import {
-  Provider,
-  queryClient,
-  useAdminRecords,
-  useDeleteAdminRecord,
-} from "./index";
+import { Provider, queryClient, api } from "./index";
 
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
@@ -22,17 +17,13 @@ jest.mock("./src/lib/startup", () => {
     queryClient: parent.queryClient,
     api: {
       ...parent.api,
-      findAdminRecords: (
-        props: Parameters<typeof parent.api.findAdminRecords>[0],
-      ) =>
-        parent.api.findAdminRecords({
+      find: (props: Parameters<typeof parent.api.find>[0]) =>
+        parent.api.find({
           ...props,
           params: { ...props?.params, limit: 3 },
         }),
-      deleteAdminRecord: (
-        props: Parameters<typeof parent.api.deleteAdminRecord>[0],
-      ) =>
-        parent.api.deleteAdminRecord({
+      delete: (props: Parameters<typeof parent.api.delete>[0]) =>
+        parent.api.delete({
           ...props,
           params: { ...props?.params, project: "delete" },
         }),
@@ -46,15 +37,19 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("runs the effective admin collection and deletion hooks through the public Subjects to Identities SDK", async () => {
+it("runs the effective collection and deletion hooks through the public Subjects to Identities SDK", async () => {
   const record = { id: "00000000-0000-4000-8000-000000000001" };
-  const route = "/api/rbac/subjects-to-identities/admin-records";
+  const route = "/api/rbac/subjects-to-identities";
   const fetch = jest
     .spyOn(globalThis, "fetch")
     .mockImplementation(async (request) => {
       const url = new URL(String(request));
       return new Response(
-        JSON.stringify({ data: url.pathname === route ? [record] : record }),
+        JSON.stringify(
+          url.pathname === route
+            ? { data: [record], metadataOnly: true }
+            : { data: record },
+        ),
         {
           headers: { "Content-Type": "application/json" },
         },
@@ -62,8 +57,8 @@ it("runs the effective admin collection and deletion hooks through the public Su
     });
   const { result } = renderHook(
     () => ({
-      list: useAdminRecords({ params: { limit: 1 } }),
-      delete: useDeleteAdminRecord(),
+      list: api.find({ params: { limit: 1 } }),
+      delete: api.delete(),
     }),
     { wrapper: Provider },
   );
@@ -79,6 +74,9 @@ it("runs the effective admin collection and deletion hooks through the public Su
   expect(listUrl.origin).toBe("https://public.sps.test");
   expect(listUrl.pathname).toBe(route);
   expect(listUrl.searchParams.get("limit")).toBe("3");
+  expect(new URL(String(fetch.mock.calls[1][0])).pathname).toBe(
+    `${route}/${record.id}`,
+  );
   const [deleteRequest, options] = fetch.mock.calls.at(-1)!;
   const deleteUrl = new URL(String(deleteRequest));
   expect(deleteUrl.origin).toBe("https://public.sps.test");

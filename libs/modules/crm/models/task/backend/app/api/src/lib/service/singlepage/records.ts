@@ -1,8 +1,8 @@
 import { CRUDService } from "@sps/shared-backend-api";
-import type { IAdminRecord } from "@sps/crm/models/task/sdk/model";
+import type { ITaskRecord } from "@sps/crm/models/task/sdk/model";
 import type { Service } from ".";
 
-type TRecord = { [K in keyof IAdminRecord]: IAdminRecord[K] };
+type TRecord = { [K in keyof ITaskRecord]: ITaskRecord[K] };
 
 /** Stored task records include tasks whose workflow links need repair. */
 export class Records extends CRUDService<TRecord> {
@@ -11,7 +11,7 @@ export class Records extends CRUDService<TRecord> {
   }
 
   override find(props?: Parameters<CRUDService<TRecord>["find"]>[0]) {
-    return this.task.findAdminRecords(props);
+    return this.task.findTaskRecords(props);
   }
 
   override count(props?: Parameters<CRUDService<TRecord>["count"]>[0]) {

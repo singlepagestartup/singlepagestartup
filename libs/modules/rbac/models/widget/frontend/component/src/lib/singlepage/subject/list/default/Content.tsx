@@ -1,3 +1,4 @@
+import { providerIdentityRelationVariants } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as RbacModuleSubjectsToIdentities } from "@sps/rbac/relations/subjects-to-identities/frontend/component";
 import type { IContentProps } from "./interface";
@@ -21,6 +22,11 @@ export function Component(props: IContentProps) {
                     params: {
                       filters: {
                         and: [
+                          {
+                            column: "variant",
+                            method: "notInArray",
+                            value: [...providerIdentityRelationVariants],
+                          },
                           {
                             column: "subjectId",
                             method: "eq",

@@ -31,7 +31,7 @@ export function Component({
                 title: "Execution details",
                 content: (
                   <Execution
-                    variant="admin-v2-records"
+                    variant="admin-v2-details"
                     language={language}
                     isServer={false}
                     executionId={id}

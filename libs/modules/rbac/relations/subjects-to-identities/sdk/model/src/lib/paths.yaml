@@ -4,7 +4,7 @@ paths:
       tags:
         - "rbac-subjects-to-identities"
       summary: Get all entities
-      description: Retrieve a list of all entities with optional filtering, sorting and pagination
+      description: Retrieve association metadata for filtering, sorting and pagination. The permitted detail route returns endpoint IDs and variant. Provider connections require a matching record read grant.
       parameters:
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/offset.yaml"
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/limit.yaml"
@@ -13,13 +13,33 @@ paths:
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/middleware/no-cache.yaml"
       responses:
         "200":
-          description: List of entities
+          description: Collection metadata
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "rbac-subjects-to-identities.yaml"
+                type: object
+                required: [metadataOnly, data]
+                properties:
+                  metadataOnly:
+                    type: boolean
+                    enum: [true]
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, createdAt, updatedAt, orderIndex]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        createdAt:
+                          type: string
+                          format: date-time
+                        updatedAt:
+                          type: string
+                          format: date-time
+                        orderIndex:
+                          type: integer
 
     post:
       tags:
@@ -43,14 +63,18 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "rbac-subjects-to-identities.yaml"
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: "rbac-subjects-to-identities.yaml"
 
   /rbac/subjects-to-identities/count:
     get:
       tags:
         - "rbac-subjects-to-identities"
       summary: Count entities
-      description: Retrieve a count of all entities with optional filtering
+      description: Count associations with optional filtering, excluding provider connections the caller cannot read.
       parameters:
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/filters.yaml"
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/middleware/no-cache.yaml"
@@ -67,54 +91,12 @@ paths:
                   data:
                     type: integer
 
-  /rbac/subjects-to-identities/admin-records/{id}:
-    delete:
-      tags:
-        - "rbac-subjects-to-identities"
-      summary: Delete a provider identity relation
-      description: Requires a specific DELETE grant or administrator access. Deletes a current provider connection without execution or transaction references.
-      parameters:
-        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
-      responses:
-        "200":
-          description: The deleted relation
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [data]
-                properties:
-                  data:
-                    type: object
-                    required: [id, variant, subjectId, identityId]
-                    properties:
-                      id:
-                        type: string
-                        format: uuid
-                      variant:
-                        type: string
-                        enum: [provider-connection]
-                      subjectId:
-                        type: string
-                        format: uuid
-                      identityId:
-                        type: string
-                        format: uuid
-        "400":
-          description: Invalid relation ID
-        "403":
-          description: The caller lacks the deletion grant
-        "404":
-          description: Provider identity relation not found
-        "409":
-          description: The connection belongs to history or an execution or transaction references it.
-
   /rbac/subjects-to-identities/{id}:
     get:
       tags:
         - "rbac-subjects-to-identities"
       summary: Get by ID
-      description: Retrieve a specific entity by its ID
+      description: Retrieve association fields by ID according to the caller’s record read grant.
       parameters:
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/middleware/no-cache.yaml"
@@ -124,7 +106,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "rbac-subjects-to-identities.yaml"
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: "rbac-subjects-to-identities.yaml"
 
     patch:
       tags:
@@ -150,19 +136,31 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "rbac-subjects-to-identities.yaml"
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: "rbac-subjects-to-identities.yaml"
 
     delete:
       tags:
         - "rbac-subjects-to-identities"
       summary: Delete entity
-      description: Delete a specific entity
+      description: Delete a specific entity. Archived provider connections and connections referenced by Executions are retained.
       parameters:
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
       responses:
-        "204":
+        "200":
           description: Deleted successfully
           content:
             application/json:
               schema:
-                $ref: "rbac-subjects-to-identities.yaml"
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: "rbac-subjects-to-identities.yaml"
+        "403":
+          description: The caller lacks the deletion grant
+        "409":
+          description: The provider connection is retained for its history

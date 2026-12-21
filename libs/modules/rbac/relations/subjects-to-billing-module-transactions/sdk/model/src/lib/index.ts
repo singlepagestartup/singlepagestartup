@@ -8,7 +8,7 @@ import {
 import type { z } from "zod";
 import type { ITransactionDetails as Transaction } from "@sps/billing/models/transaction/sdk/model";
 import type {
-  adminRecordSchema,
+  subjectTransactionSchema,
   IProviderWork,
   IWorkFundingSnapshot,
 } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database";
@@ -31,7 +31,7 @@ export const options = {
 } as NextRequestOptions;
 export const route = "/api/rbac/subjects-to-billing-module-transactions";
 export * from "./variants";
-export type IModel = z.infer<typeof adminRecordSchema>;
+export type IModel = z.infer<typeof subjectTransactionSchema>;
 
 export type IWorkReceipt = Omit<Transaction, "operationKey" | "settlement"> & {
   storeId: string;

@@ -4,7 +4,7 @@ import { useCallback, type ComponentProps } from "react";
 import { AdminV2Wallet } from "@sps/billing/models/wallet/frontend/component";
 import {
   route as walletRoute,
-  adminRecordsRoute as walletAdminRecordsRoute,
+  populateRoute as walletPopulateRoute,
 } from "@sps/billing/models/wallet/sdk/model";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import {
@@ -30,7 +30,7 @@ function WalletAccountForm({
   const accounts = subjectApi.walletAccounts({ id: subjectId });
   const refresh = useCallback(() => {
     void invalidateRouteQueries(queryClient, ownershipRoute);
-    void invalidateRouteQueries(queryClient, walletAdminRecordsRoute);
+    void invalidateRouteQueries(queryClient, walletPopulateRoute);
     void invalidateRouteQueries(queryClient, walletRoute);
   }, []);
 

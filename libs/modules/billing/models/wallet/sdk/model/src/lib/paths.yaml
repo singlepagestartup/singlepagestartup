@@ -43,9 +43,9 @@ paths:
                           format: date-time
         "403":
           description: The caller has no permission to read wallets.
-  /billing/wallets/admin-records/{id}:
+  /billing/wallets/populate/{id}:
     get:
-      operationId: billingGetWalletAdminRecord
+      operationId: billingGetWalletPopulate
       tags: [billing-wallet]
       summary: Read wallet balances and movements
       description: Access requires a role with permission to read this route or the operator key.
@@ -77,7 +77,14 @@ paths:
                   data:
                     type: object
                     required:
-                      [wallet, balances, currencies, operations, nextCursor]
+                      [
+                        wallet,
+                        balances,
+                        walletsToCurrencies,
+                        currencies,
+                        operations,
+                        nextCursor,
+                      ]
                     properties:
                       wallet:
                         $ref: "billing-wallet.yaml"
@@ -96,11 +103,40 @@ paths:
                               type: string
                             available:
                               type: string
+                      walletsToCurrencies:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            [
+                              id,
+                              walletId,
+                              currencyId,
+                              variant,
+                              amount,
+                              orderIndex,
+                            ]
+                          properties:
+                            id:
+                              type: string
+                              format: uuid
+                            walletId:
+                              type: string
+                              format: uuid
+                            currencyId:
+                              type: string
+                              format: uuid
+                            variant:
+                              type: string
+                            amount:
+                              type: string
+                            orderIndex:
+                              type: integer
                       currencies:
                         type: array
                         items:
                           type: object
-                          required: [id, slug, title, symbol]
+                          required: [id, slug, title, symbol, minorUnitDigits]
                           properties:
                             id:
                               type: string
@@ -111,6 +147,9 @@ paths:
                               type: string
                             symbol:
                               type: string
+                            minorUnitDigits:
+                              type: integer
+                              nullable: true
                       operations:
                         type: array
                         items:
@@ -126,6 +165,9 @@ paths:
                               amount,
                               operationType,
                               movements,
+                              transactionsToWallets,
+                              transactionsToCurrencies,
+                              transactionsToTransactions,
                             ]
                           properties:
                             id:
@@ -137,9 +179,17 @@ paths:
                             currencyId:
                               type: string
                               format: uuid
+                              nullable: true
                             kind:
                               type: string
-                              enum: [reserve, transfer]
+                              enum:
+                                [
+                                  reserve,
+                                  transfer,
+                                  allocation,
+                                  payment,
+                                  payment-application,
+                                ]
                             state:
                               type: string
                               enum: [held, released, settled, posted]
@@ -147,6 +197,7 @@ paths:
                               type: string
                             amount:
                               type: string
+                              nullable: true
                             operationType:
                               type: string
                               nullable: true
@@ -156,12 +207,16 @@ paths:
                                 type: object
                                 required:
                                   [
+                                    transactionId,
                                     currencyId,
                                     amount,
                                     direction,
                                     counterpartyWalletId,
                                   ]
                                 properties:
+                                  transactionId:
+                                    type: string
+                                    format: uuid
                                   currencyId:
                                     type: string
                                     format: uuid
@@ -173,6 +228,77 @@ paths:
                                   counterpartyWalletId:
                                     type: string
                                     format: uuid
+                                    nullable: true
+                            transactionsToWallets:
+                              type: array
+                              items:
+                                type: object
+                                required: [id, transactionId, walletId, variant]
+                                properties:
+                                  id:
+                                    type: string
+                                    format: uuid
+                                  transactionId:
+                                    type: string
+                                    format: uuid
+                                  walletId:
+                                    type: string
+                                    format: uuid
+                                  variant:
+                                    type: string
+                            transactionsToCurrencies:
+                              type: array
+                              items:
+                                type: object
+                                required:
+                                  [
+                                    id,
+                                    transactionId,
+                                    currencyId,
+                                    variant,
+                                    precision,
+                                  ]
+                                properties:
+                                  id:
+                                    type: string
+                                    format: uuid
+                                  transactionId:
+                                    type: string
+                                    format: uuid
+                                  currencyId:
+                                    type: string
+                                    format: uuid
+                                  variant:
+                                    type: string
+                                  precision:
+                                    type: integer
+                                    nullable: true
+                            transactionsToTransactions:
+                              type: array
+                              items:
+                                type: object
+                                required:
+                                  [
+                                    id,
+                                    sourceTransactionId,
+                                    targetTransactionId,
+                                    variant,
+                                    orderIndex,
+                                  ]
+                                properties:
+                                  id:
+                                    type: string
+                                    format: uuid
+                                  sourceTransactionId:
+                                    type: string
+                                    format: uuid
+                                  targetTransactionId:
+                                    type: string
+                                    format: uuid
+                                  variant:
+                                    type: string
+                                  orderIndex:
+                                    type: integer
                                     nullable: true
                       nextCursor:
                         type: string

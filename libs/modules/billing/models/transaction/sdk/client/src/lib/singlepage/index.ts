@@ -24,7 +24,7 @@ export const api = {
     params: query,
     options,
   }),
-  findReceipt: factory<ITransactionDetails>({
+  findByIdReceipt: factory<ITransactionDetails>({
     host: clientHost,
     route: receiptRoute,
     queryClient,

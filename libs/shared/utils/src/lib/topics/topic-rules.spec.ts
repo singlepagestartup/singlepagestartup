@@ -95,19 +95,54 @@ describe("defaultCompiledTopicRules — framework action endpoints", () => {
     );
   });
 
-  it("maps provider identity relation deletion to association readers", () => {
+  it.each([
+    ["rbac/subjects-to-identities", "rbac.subjects-to-identities"],
+    ["rbac/executions", "rbac.executions"],
+  ])(
+    "maps standard mutations on %s to collection and record readers",
+    (route, topic) => {
+      const id = "303302a0-4eb7-4cef-af04-74d7e8e72442";
+      const path = `/api/${route}`;
+      const readTopics = resolveTopicsForPath(path, defaultCompiledTopicRules);
+      const deletedTopics = resolveTopicsForPath(
+        `${path}/${id}`,
+        defaultCompiledTopicRules,
+      );
+      expect(deletedTopics).toEqual([topic, `${topic}.${id}`]);
+      expect(deletedTopics).toEqual(expect.arrayContaining(readTopics));
+    },
+  );
+
+  it("refreshes a populated wallet when its records or currency change", () => {
     const id = "303302a0-4eb7-4cef-af04-74d7e8e72442";
-    const path = "/api/rbac/subjects-to-identities/admin-records";
-    const readTopics = resolveTopicsForPath(path, defaultCompiledTopicRules);
-    const deletedTopics = resolveTopicsForPath(
-      `${path}/${id}`,
+    const topics = resolveTopicsForPath(
+      `/api/billing/wallets/populate/${id}`,
       defaultCompiledTopicRules,
     );
-    expect(deletedTopics).toEqual([
-      "rbac.subjects-to-identities",
-      `rbac.subjects-to-identities.${id}`,
+    expect(topics).toEqual([
+      `billing.wallets.${id}`,
+      "billing.currencies",
+      "billing.wallets-to-currencies",
+      "billing.transactions",
+      "billing.transactions-to-wallets",
+      "billing.transactions-to-currencies",
+      "billing.transactions-to-transactions",
     ]);
-    expect(deletedTopics).toEqual(expect.arrayContaining(readTopics));
+    for (const route of [
+      `wallets/${id}`,
+      "currencies",
+      "wallets-to-currencies",
+      "transactions",
+      "transactions-to-wallets",
+      "transactions-to-currencies",
+      "transactions-to-transactions",
+    ]) {
+      const mutationTopics = resolveTopicsForPath(
+        `/api/billing/${route}`,
+        defaultCompiledTopicRules,
+      );
+      expect(mutationTopics.some((topic) => topics.includes(topic))).toBe(true);
+    }
   });
 
   it("maps generic credential changes onto the Identity collection and detail readers", () => {

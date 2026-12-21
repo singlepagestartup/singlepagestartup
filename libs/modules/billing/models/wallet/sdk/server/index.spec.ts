@@ -1,4 +1,4 @@
-import { adminRecord, api } from "@sps/billing/models/wallet/sdk/server";
+import { api } from "@sps/billing/models/wallet/sdk/server";
 import * as startup from "./src/lib/startup";
 
 jest.mock("@sps/shared-utils", () => ({
@@ -14,10 +14,10 @@ jest.mock("./src/lib/startup", () => {
   return {
     api: {
       ...parent.api,
-      findAdminRecord: (
-        props: Parameters<typeof parent.api.findAdminRecord>[0],
+      findByIdPopulate: (
+        props: Parameters<typeof parent.api.findByIdPopulate>[0],
       ) =>
-        parent.api.findAdminRecord({
+        parent.api.findByIdPopulate({
           ...props,
           params: { ...props.params, before: "project-cursor" },
         }),
@@ -31,7 +31,7 @@ const record = { id: "00000000-0000-4000-8000-000000000001" };
 
 afterEach(() => jest.restoreAllMocks());
 
-it("uses the Startup server list and preserves the named Wallet detail request", async () => {
+it("uses the Startup server list and preserves the populated Wallet detail request", async () => {
   const parent = startup.api.find;
   const override = jest
     .spyOn(startup.api, "find")
@@ -57,11 +57,13 @@ it("uses the Startup server list and preserves the named Wallet detail request",
   expect(listUrl.searchParams.get("limit")).toBe("3");
   expect(listOptions?.cache).toBe("no-store");
 
-  await expect(adminRecord({ id: record.id })).resolves.toEqual(record);
+  await expect(api.findByIdPopulate({ id: record.id })).resolves.toEqual(
+    record,
+  );
   const [detailRequest, detailOptions] = fetch.mock.calls.at(-1)!;
   const detailUrl = new URL(String(detailRequest));
   expect(detailUrl.origin).toBe(host);
-  expect(detailUrl.pathname).toBe(`${route}/admin-records/${record.id}`);
+  expect(detailUrl.pathname).toBe(`${route}/populate/${record.id}`);
   expect(detailUrl.searchParams.get("before")).toBe("project-cursor");
   expect(detailOptions?.cache).toBe("no-store");
 });

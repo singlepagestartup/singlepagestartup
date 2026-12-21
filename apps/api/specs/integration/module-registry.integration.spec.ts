@@ -58,7 +58,7 @@ for (const entry of entities) {
   const [, , module, kind, name] = entry.split("/");
   const root = "./libs/modules/" + module;
   const entity = root + "/" + kind + "/" + name;
-  const { route, receiptRoute } = await import(entity + "/sdk/model");
+  const { route, receiptRoute, populateRoute } = await import(entity + "/sdk/model");
   const resource = registered.get(route);
   assert(resource, "Missing resource " + route);
   registered.delete(route);
@@ -98,8 +98,16 @@ for (const entry of entities) {
   });
   assert.equal(requestedPath, route, entity);
   assert(Array.isArray(records) && records.length <= 1, "Invalid collection for " + route);
-  if (receiptRoute) assert(routes.has("GET " + receiptRoute + "/:uuid"), receiptRoute);
-  if (route !== "/api/rbac/subjects-to-identities") assert(!routes.has("GET " + route + "/admin-records"), route);
+  if (receiptRoute) {
+    assert(routes.has("GET " + receiptRoute + "/:uuid"), receiptRoute);
+    assert.equal(typeof client.findByIdReceipt, "function", receiptRoute);
+    assert.equal(typeof server.findByIdReceipt, "function", receiptRoute);
+  }
+  if (populateRoute) {
+    assert(routes.has("GET " + populateRoute + "/:uuid"), populateRoute);
+    assert.equal(typeof client.findByIdPopulate, "function", populateRoute);
+    assert.equal(typeof server.findByIdPopulate, "function", populateRoute);
+  }
 }
 assert.deepEqual([...registered.keys()], []);
 for (const action of ["search", "generate", "index"]) {

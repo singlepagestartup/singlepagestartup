@@ -571,9 +571,6 @@ describe.each(relationAdministrativeControllers)(
           ["DELETE", "/:uuid"],
         ]),
       );
-      expect(
-        controller.httpRoutes.some(({ path }) => path === "/admin-records"),
-      ).toBe(false);
 
       const app = new Hono();
       app.use(new ParseQueryMiddleware().init());
@@ -642,9 +639,6 @@ describe.each(administrativeControllers)(
           ["DELETE", "/:uuid"],
         ]),
       );
-      expect(
-        controller.httpRoutes.some(({ path }) => path === "/admin-records"),
-      ).toBe(false);
     });
   },
 );
@@ -656,7 +650,15 @@ describe.each([
     "GET",
     "/api/billing/transactions/receipts/00000000-0000-4000-8000-000000000075",
   ],
-  ["GET", "/api/rbac/subjects-to-identities/admin-records"],
+  [
+    "GET",
+    "/api/rbac/subjects-to-identities/00000000-0000-4000-8000-000000000075",
+  ],
+  [
+    "DELETE",
+    "/api/rbac/subjects-to-identities/00000000-0000-4000-8000-000000000075",
+  ],
+  ["GET", "/api/billing/wallets/populate/00000000-0000-4000-8000-000000000075"],
 ])("authorization of %s %s", (method, route) => {
   it("applies the same role-less, role-assigned, and root decision to every path", async () => {
     const actor = "record-access-actor";

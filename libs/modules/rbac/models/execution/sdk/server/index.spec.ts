@@ -43,6 +43,26 @@ it.each([
   },
 );
 
+it("updates and deletes the execution at the standard detail route", async () => {
+  const fetch = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => Response.json({ data: { id } }));
+  await expect(
+    api.update({ id, data: { decisionInput: null }, options }),
+  ).resolves.toMatchObject({ id });
+  await expect(api.delete({ id, options })).resolves.toMatchObject({ id });
+  const [updated, deleted] = fetch.mock.calls;
+  expect(
+    [updated, deleted].map(([url, init]) => ({
+      path: new URL(String(url), host).pathname,
+      method: init?.method,
+    })),
+  ).toEqual([
+    { path: `/api/rbac/executions/${id}`, method: "PATCH" },
+    { path: `/api/rbac/executions/${id}`, method: "DELETE" },
+  ]);
+});
+
 it("uses POST for owner maintenance and accepts the cron's empty response", async () => {
   const fetch = jest
     .spyOn(globalThis, "fetch")

@@ -13,6 +13,27 @@ Keep existing project overrides when regenerating a model or relation.
 
 ## Operation names and ownership
 
+- Expose the standard CRUD factory through one `api` in each SDK. Add
+  domain methods to that object in Singlepage. Let Startup override them.
+  An admin screen uses the same methods and paths as other callers.
+  Configure access through RBAC permissions. Keep business invariants
+  such as transaction locks and reference checks in the owning service.
+- `find` returns a collection. `findById` reads one record by ID. Preserve
+  that distinction in specialized names, such as `findByIdReceipt`.
+  Use `findByIdPopulate` for a deeply populated record and `findPopulate`
+  for a populated collection when one is needed. Declare the full result
+  type in SDK Model before implementing either reader.
+- Implement `populate` in the owning services. Follow the declared relations
+  down through the services that own the next records. Define the fields,
+  leaves, pagination and cycle boundaries explicitly. For a single record,
+  use the factory's `findById` on the entity's `/populate` route. Test a
+  missing ID, the allowed response, denied access and cache invalidation.
+  A permission for the outer operation can reveal every nested field.
+  Check the entire response against its audience. When nested records
+  have separate audiences, read them through their own authorized SDKs
+  or coordinate them in a higher service with the caller's permissions.
+  Never infer access to the graph from a grant on the base record.
+
 - Name a function or file for the model or relation and the operation its
   callers perform. Check the name against what it actually selects. For
   example, `selectStoreOfferForProduct` applies to goods and standalone

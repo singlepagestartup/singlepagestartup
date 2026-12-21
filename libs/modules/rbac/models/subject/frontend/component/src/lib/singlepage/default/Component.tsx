@@ -1,3 +1,4 @@
+import { providerIdentityRelationVariants } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import Link from "next/link";
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
@@ -32,6 +33,11 @@ export function Component(props: IComponentPropsExtended) {
               params: {
                 filters: {
                   and: [
+                    {
+                      column: "variant",
+                      method: "notInArray",
+                      value: [...providerIdentityRelationVariants],
+                    },
                     {
                       column: "subjectId",
                       method: "eq",

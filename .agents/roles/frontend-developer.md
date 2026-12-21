@@ -18,6 +18,12 @@ For administration panels, follow the [form layout](../contracts/engineering/fro
 
 ## SPS Frontend Rules
 
+- Follow the Currency dispatcher for models and relations, including the
+  empty fragment for a missing variant. Use the same factory API in admin
+  and public components. Use `find` for a list, `findById` for one ID and
+  `findByIdPopulate` for the typed nested graph of one record. Verify that
+  a project override is used through the public SDK.
+
 - Implement framework variants in Singlepage. Leave Startup empty for the
   project. Import each model or relation through `frontend/component` and
   pass `variant` to the public component. Keep the same entrypoint for all

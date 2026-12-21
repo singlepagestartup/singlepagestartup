@@ -168,7 +168,7 @@ export interface IListDueTasks extends z.infer<typeof listDueTasksSchema> {}
 
 import type {
   IModel as ICrmTask,
-  IAdminRecord as ICrmTaskAdminRecord,
+  ITaskRecord as ICrmTaskRecord,
 } from "@sps/crm/models/task/sdk/model";
 interface ITaskCommerce {
   productId: string | null;
@@ -178,4 +178,4 @@ interface ITaskCommerce {
   orderIds: string[];
 }
 export interface IModel extends ICrmTask, ITaskCommerce {}
-export interface IAdminRecord extends ICrmTaskAdminRecord, ITaskCommerce {}
+export interface ITaskRecord extends ICrmTaskRecord, ITaskCommerce {}

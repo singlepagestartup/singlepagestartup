@@ -6,7 +6,7 @@ export * from "./schema";
 
 export const insertSchema = createInsertSchema(Table);
 export const selectSchema = createSelectSchema(Table);
-export const adminRecordSchema = selectSchema
+export const subjectTransactionSchema = selectSchema
   .pick({
     id: true,
     createdAt: true,

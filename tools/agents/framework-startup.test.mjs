@@ -83,7 +83,7 @@ test("rejects framework implementations in Startup registries, SDK, database and
       "export const content = { variants: { default: false } };",
     [`${client}/startup/index.ts`]: `import { api as parentApi } from "../singlepage";
       export const api = parentApi;
-      export const useAdminRecord = api.findAdminRecord;`,
+      export const usePopulate = api.findByIdPopulate;`,
     [`${model}/variants/startup.ts`]: "export const variants = ['default'];",
     [`${model}/startup/labels.json`]: '{"en":{"status":"Active"}}',
     [`${database}/fields/startup.ts`]: `import { fields as parentFields } from "./singlepage";

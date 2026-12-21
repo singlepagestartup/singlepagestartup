@@ -119,12 +119,6 @@ describe("deriveTopicsFromPath", () => {
     ]);
   });
 
-  it("uses the relation collection topic for the redacted provider identity projection", () => {
-    expect(
-      deriveTopicsFromPath("/api/rbac/subjects-to-identities/admin-records"),
-    ).toEqual(deriveTopicsFromPath("/api/rbac/subjects-to-identities"));
-  });
-
   /**
    * BDD Scenario: Numeric ids are recognized.
    */

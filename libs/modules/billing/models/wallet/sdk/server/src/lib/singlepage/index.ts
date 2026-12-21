@@ -1,9 +1,9 @@
 import { factory } from "@sps/shared-frontend-server-api";
 import {
-  adminRecordsRoute,
+  populateRoute,
   serverHost,
   type IModel,
-  type IWalletAdminRecord,
+  type IWalletPopulate,
   route,
   query,
 } from "@sps/billing/models/wallet/sdk/model";
@@ -12,14 +12,6 @@ export type IProps = {};
 
 export type IResult = {};
 
-const config = {
-  host: serverHost,
-  route: adminRecordsRoute,
-  options: { cache: "no-store" } as const,
-};
-
-export const { findById: adminRecord } = factory<IWalletAdminRecord>(config);
-
 export const api = {
   ...factory<IModel>({
     route,
@@ -27,5 +19,9 @@ export const api = {
     params: query,
     options: { cache: "no-store" },
   }),
-  findAdminRecord: adminRecord,
+  findByIdPopulate: factory<IWalletPopulate>({
+    host: serverHost,
+    route: populateRoute,
+    options: { cache: "no-store" },
+  }).findById,
 };

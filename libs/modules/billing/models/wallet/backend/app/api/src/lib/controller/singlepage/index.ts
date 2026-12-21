@@ -7,7 +7,7 @@ import { DI, RESTController } from "@sps/shared-backend-api";
 import type { IModel } from "@sps/billing/models/wallet/sdk/model";
 import { Service } from "../../service";
 
-const adminRecord = z.object({
+const findByIdPopulate = z.object({
   id: z.uuid(),
   before: z.uuid().optional(),
 });
@@ -19,16 +19,16 @@ export class Controller extends RESTController<IModel> {
     this.bindHttpRoutes([
       {
         method: "GET",
-        path: "/admin-records/:uuid",
-        handler: (context) => this.adminRecord(context),
+        path: "/populate/:uuid",
+        handler: (context) => this.findByIdPopulate(context),
       },
       ...this.httpRoutes,
     ]);
   }
 
-  private async adminRecord(context: Context) {
+  private async findByIdPopulate(context: Context) {
     context.header("Cache-Control", "private, no-store");
-    const result = adminRecord.safeParse({
+    const result = findByIdPopulate.safeParse({
       id: context.req.param("uuid"),
       before: context.req.query("before"),
     });
@@ -38,7 +38,7 @@ export class Controller extends RESTController<IModel> {
       });
     }
     try {
-      const data = await this.wallet.adminRecord(
+      const data = await this.wallet.findByIdPopulate(
         result.data.id,
         result.data.before,
       );

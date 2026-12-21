@@ -3,30 +3,23 @@ import {
   and,
   asc,
   eq,
-  getOperators,
   inArray,
   isNotNull,
   notLike,
+  or,
+  type SQL,
   sql,
 } from "drizzle-orm";
 import { injectFromBase, injectable } from "inversify";
 import {
   DatabaseRepository,
-  type FindServiceProps,
-  queryBuilder,
-  recordReadScope,
+  Configuration,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
 import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
 import { Table as Execution } from "@sps/rbac/models/execution/backend/repository/database";
-import {
-  Table,
-  adminRecordColumns,
-} from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
-import {
-  route,
-  providerIdentityRelationVariants,
-} from "@sps/rbac/relations/subjects-to-identities/sdk/model";
+import { Table } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
+import { providerIdentityRelationVariants } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 
 interface IProviderModel {
   capability: string;
@@ -65,34 +58,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .orderBy(asc(Table.orderIndex), asc(Table.createdAt), asc(Table.id))
       .limit(1);
     return identity?.email ?? undefined;
-  }
-
-  async adminRecords(params?: FindServiceProps["params"]) {
-    const filters = queryBuilder.filters<typeof Table>({
-      table: adminRecordColumns,
-      queryFunctions: getOperators(),
-      filters: params?.filters,
-    });
-    const orderBy = params?.orderBy;
-    if (Array.isArray(orderBy?.and)) {
-      for (const item of orderBy.and) {
-        if (item?.column && !Object.hasOwn(adminRecordColumns, item.column)) {
-          throw new Error(`Validation error. Unknown column '${item.column}'`);
-        }
-      }
-    }
-    const order = this.prepareOrderBy(
-      orderBy?.and ? orderBy : { and: [{ column: "id", method: "asc" }] },
-    );
-    await this.trackRead(params?.filters);
-    const visibility = await recordReadScope(route, Table.id);
-    return this.db
-      .select(adminRecordColumns)
-      .from(Table)
-      .where(and(visibility, ...(filters ?? [])))
-      .limit(Number(params?.limit))
-      .offset(Number(params?.offset))
-      .orderBy(...order);
   }
 
   withProviderSubjectLock<T>(subjectId: string, operation: () => Promise<T>) {
@@ -215,33 +180,47 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return updated ? this.providerConnection(subjectId) : undefined;
   }
 
-  async deleteAdminRecord(id: string) {
-    const record = await this.historicalProviderConnection(id);
-    if (!record) throw new Error("Not found. Provider identity relation");
-    return this.withProviderSubjectLock(record.subjectId, async () => {
-      const [row] = await this.db
-        .select(adminRecordColumns)
-        .from(Table)
-        .where(
-          and(
-            eq(Table.id, id),
-            inArray(Table.variant, providerIdentityRelationVariants),
-          ),
-        )
-        .for("update");
-      if (!row) throw new Error("Not found. Provider identity relation");
-      const [execution] = await this.db
-        .select({ id: Execution.id })
-        .from(Execution)
-        .where(eq(Execution.providerConnectionId, id))
-        .limit(1);
-      if (row.variant === "provider-connection-history" || execution) {
-        throw new Error(
-          "Conflict error. The provider connection is retained for its history",
-        );
-      }
-      await this.db.delete(Table).where(eq(Table.id, id));
-      return row;
-    });
+  async lockProviderConnection(id: string) {
+    const [row] = await this.db
+      .select({ id: Table.id, variant: Table.variant })
+      .from(Table)
+      .where(
+        and(
+          eq(Table.id, id),
+          inArray(Table.variant, providerIdentityRelationVariants),
+        ),
+      )
+      .for("update");
+    return row;
+  }
+
+  async hasConnectionExecution(id: string) {
+    const [execution] = await this.db
+      .select({ id: Execution.id })
+      .from(Execution)
+      .where(eq(Execution.providerConnectionId, id))
+      .limit(1);
+    return Boolean(execution);
+  }
+}
+
+/** The standard record API uses the effective configuration and database for its request. */
+export class RecordsRepository extends DatabaseRepository<typeof Table> {
+  constructor(
+    owner: Repository,
+    private readonly visibility?: SQL,
+  ) {
+    super(
+      new Configuration({ repository: owner.configuration.repository }),
+      owner.appAssembly,
+    );
+    this.db = owner.db;
+  }
+
+  protected override get readScope() {
+    if (this.visibility) {
+      return or(notLike(this.Table.variant, "provider-%"), this.visibility);
+    }
+    return undefined;
   }
 }

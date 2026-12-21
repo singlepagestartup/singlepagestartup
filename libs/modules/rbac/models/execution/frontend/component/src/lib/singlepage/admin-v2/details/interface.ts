@@ -4,14 +4,12 @@ import type { IModel as ISubjectParticipation } from "@sps/rbac/relations/subjec
 import type { IReadOnlyTableNavigation } from "@sps/shared-frontend-components/singlepage/admin-v2/table/interface";
 import type { ISpsComponentBase } from "@sps/ui-adapter";
 
-export const variant = "admin-v2-records" as const;
+export const variant = "admin-v2-details" as const;
 
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
   isServer: false;
-  executionId?: string;
-  executionListHref?: string;
-  executionHref?: (id: string) => string;
+  executionId: string;
   billingModuleTransactionHref?: (id: string) => string;
   subjectAdminForm?: IReadOnlyTableNavigation<ISubjectParticipation>["leftModelAdminForm"];
 }

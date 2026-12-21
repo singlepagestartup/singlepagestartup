@@ -39,7 +39,7 @@ import {
   taskScopeSchema,
   transferTaskCustomerSchema,
   transitionTaskSchema,
-  type IAdminRecord,
+  type ITaskRecord,
   type IApplyTaskStageDecision,
   type IApplyTimer,
   type IModel,
@@ -176,7 +176,7 @@ export class Service extends CRUDService<TTask> {
   }
 
   private async project(rows: TRawTask[]): Promise<TTask[]> {
-    return (await this.projectAdminRecords(rows)).map((row) => {
+    return (await this.projectTaskRecords(rows)).map((row) => {
       const { customerId, funnelId, publicationId, storeId } = row;
       if (!customerId || !funnelId || !publicationId || !storeId) {
         throw new Error(
@@ -187,7 +187,7 @@ export class Service extends CRUDService<TTask> {
     });
   }
 
-  private async projectAdminRecords(rows: TRawTask[]): Promise<IAdminRecord[]> {
+  private async projectTaskRecords(rows: TRawTask[]): Promise<ITaskRecord[]> {
     if (!rows.length) {
       return [];
     }
@@ -333,9 +333,9 @@ export class Service extends CRUDService<TTask> {
     return this.project(rows);
   }
 
-  async findAdminRecords(props?: Parameters<CRUDService<TTask>["find"]>[0]) {
+  async findTaskRecords(props?: Parameters<CRUDService<TTask>["find"]>[0]) {
     const query = await this.query(props);
-    return this.projectAdminRecords(await super.find(query));
+    return this.projectTaskRecords(await super.find(query));
   }
 
   override async count(props?: Parameters<CRUDService<TTask>["count"]>[0]) {
@@ -663,7 +663,7 @@ export class Service extends CRUDService<TTask> {
       }
     }
     // Workspace cards require a customer. Incomplete historic rows are
-    // accessible in the admin records view and must not consume a page slot.
+    // accessible through Task CRUD and must not consume a page slot.
     const people = await this.participants.getForTasks(ids);
     ids = ids.filter((id) => people.has(id));
     let searchIds: string[] = [];

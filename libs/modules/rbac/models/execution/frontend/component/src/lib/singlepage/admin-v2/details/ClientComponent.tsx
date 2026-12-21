@@ -1,13 +1,13 @@
 "use client";
 
-import { adminRecordUpdateSchema } from "@sps/rbac/models/execution/sdk/model";
+import { decisionInputUpdateSchema } from "@sps/rbac/models/execution/sdk/model";
 import { useForm } from "react-hook-form";
-import { useUpdateAdminRecord } from "@sps/rbac/models/execution/sdk/client";
+import { api } from "@sps/rbac/models/execution/sdk/client";
 import { Component as View } from "./Component";
 import type { IComponentPropsExtended } from "./interface";
 
 export function Component(props: IComponentPropsExtended) {
-  const update = useUpdateAdminRecord();
+  const update = api.update();
   const form = useForm({
     defaultValues: {
       decisionInput: JSON.stringify(
@@ -25,7 +25,9 @@ export function Component(props: IComponentPropsExtended) {
       form.setError("decisionInput", { message: "Enter valid JSON." });
       return;
     }
-    const parsed = adminRecordUpdateSchema.safeParse({ decisionInput: input });
+    const parsed = decisionInputUpdateSchema.safeParse({
+      decisionInput: input,
+    });
     if (!parsed.success) {
       form.setError("decisionInput", {
         message: "Enter a message array, a Decisions request, or null.",

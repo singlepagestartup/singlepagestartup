@@ -1,7 +1,7 @@
 import { Component as Form } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { RecordFields } from "@sps/shared-frontend-components/singlepage/admin-v2/form/RecordFields";
 import {
-  canUpdateAdminRecord,
+  canUpdateDecisionInput,
   type IModel,
 } from "@sps/rbac/models/execution/sdk/model";
 import { Textarea } from "@sps/shared-ui-shadcn";
@@ -51,7 +51,7 @@ export function Component({
   error?: string;
 }) {
   const { decisionInput, ...fields } = execution;
-  const editable = canUpdateAdminRecord(execution);
+  const editable = canUpdateDecisionInput(execution);
   return (
     <Form
       module="rbac"

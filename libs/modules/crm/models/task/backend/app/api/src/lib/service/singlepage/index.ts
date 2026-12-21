@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
-import type { IModel, IAdminRecord } from "@sps/crm/models/task/sdk/model";
+import type { IModel, ITaskRecord } from "@sps/crm/models/task/sdk/model";
 import { Records } from "../startup/records";
 
 type TTask = { [K in keyof IModel]: IModel[K] };
@@ -9,7 +9,7 @@ type TFind = Parameters<CRUDService<TTask>["find"]>[0];
 
 interface ITaskReader {
   find(props?: TFind): Promise<TTask[]>;
-  findAdminRecords(props?: TFind): Promise<IAdminRecord[]>;
+  findTaskRecords(props?: TFind): Promise<ITaskRecord[]>;
   count(props?: Parameters<CRUDService<TTask>["count"]>[0]): Promise<number>;
   findById(input: { id: string }): Promise<TTask | null>;
 }
@@ -36,8 +36,8 @@ export class Service extends CRUDService<TTask> {
   override find(props?: TFind) {
     return this.projection.find(props);
   }
-  findAdminRecords(props?: TFind) {
-    return this.projection.findAdminRecords(props);
+  findTaskRecords(props?: TFind) {
+    return this.projection.findTaskRecords(props);
   }
   override count(props?: Parameters<CRUDService<TTask>["count"]>[0]) {
     return this.projection.count(props);

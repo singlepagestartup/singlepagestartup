@@ -2,12 +2,15 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Component as Execution } from "@sps/rbac/models/execution/frontend/component";
+import { AdminV2Overview } from "@sps/rbac/frontend/component";
 import { api } from "@sps/rbac/models/execution/sdk/client";
 import type { IModel } from "@sps/rbac/models/execution/sdk/model";
 import { SubjectExecutions } from "@sps/rbac/relations/subjects-to-executions/frontend/component";
 import { api as subjectsToExecutionsApi } from "@sps/rbac/relations/subjects-to-executions/sdk/client";
 import { api as executionsToCrmModuleTasksToStagesApi } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/client";
 import { api as executionsToBillingModuleTransactionsApi } from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/client";
+
+jest.mock("server-only", () => ({}));
 
 const mockReplace = jest.fn();
 const mockDelete = jest.fn();
@@ -20,12 +23,11 @@ jest.mock("@sps/rbac/models/execution/sdk/client", () => {
   const actual = jest.requireActual("@sps/rbac/models/execution/sdk/client");
   return {
     ...actual,
-    useUpdateAdminRecord: () => ({ mutate: mockUpdate, status: "idle" }),
-    useDeleteAdminRecord: () => ({ mutateAsync: mockDelete }),
     api: {
       ...actual.api,
       find: jest.fn(),
       findById: jest.fn(),
+      update: () => ({ mutate: mockUpdate, status: "idle" }),
       delete: () => ({ mutateAsync: mockDelete }),
     },
   };
@@ -110,7 +112,7 @@ it("opens executions from a paginated administrative list", async () => {
   render(
     <Execution
       language="ru"
-      variant="admin-v2-records"
+      variant="admin-v2-table"
       isServer={false}
       executionHref={(id) => `/custom/record/${id}/execution`}
     />,
@@ -190,7 +192,7 @@ it("opens each relationship tab with records scoped to the execution", async () 
   render(
     <Execution
       language="ru"
-      variant="admin-v2-records"
+      variant="admin-v2-details"
       isServer={false}
       executionId={execution.id}
       billingModuleTransactionHref={(id) => `/custom/record/${id}/transaction`}
@@ -198,12 +200,7 @@ it("opens each relationship tab with records scoped to the execution", async () 
     />,
   );
 
-  expect(api.find).toHaveBeenCalledWith({
-    params: {
-      filters: { and: [{ column: "id", method: "eq", value: execution.id }] },
-      limit: 1,
-    },
-  });
+  expect(api.findById).toHaveBeenCalledWith({ id: execution.id });
   expect(subjectsToExecutionsApi.find).not.toHaveBeenCalled();
   await user.click(screen.getByRole("tab", { name: /^Relations/ }));
   expect(screen.getByText("requester")).toBeTruthy();
@@ -278,29 +275,27 @@ it("avoids reading an execution or its relationships for a malformed ID", () => 
   render(
     <Execution
       language="ru"
-      variant="admin-v2-records"
+      variant="admin-v2-details"
       isServer={false}
       executionId="invalid"
     />,
   );
 
   expect(screen.getByText("Execution not found.")).toBeTruthy();
-  expect(api.find).not.toHaveBeenCalled();
+  expect(api.findById).not.toHaveBeenCalled();
   expect(subjectsToExecutionsApi.find).not.toHaveBeenCalled();
   expect(executionsToCrmModuleTasksToStagesApi.find).not.toHaveBeenCalled();
   expect(executionsToBillingModuleTransactionsApi.find).not.toHaveBeenCalled();
   expect(screen.queryByRole("region", { name: "Relations" })).toBeNull();
 });
 
-it("hides cached admin records when a refresh is denied", () => {
+it("hides cached execution rows when a refresh is denied", () => {
   jest.mocked(api.find).mockReturnValue({
     status: "error",
     data: [execution],
   } as ReturnType<typeof api.find>);
 
-  render(
-    <Execution language="ru" variant="admin-v2-records" isServer={false} />,
-  );
+  render(<Execution language="ru" variant="admin-v2-table" isServer={false} />);
 
   expect(screen.getByRole("alert")).toBeTruthy();
   expect(screen.queryByRole("link", { name: execution.id })).toBeNull();
@@ -314,9 +309,10 @@ it("opens a bookmarked execution over its list and closes to the supplied list U
       typeof api.find
     >);
   render(
-    <Execution
+    <AdminV2Overview
       language="ru"
-      variant="admin-v2-records"
+      url={`/admin/rbac/execution/${execution.id}`}
+      showExecutions
       isServer={false}
       executionId={execution.id}
       executionListHref="/custom/executions"
@@ -344,7 +340,7 @@ it("validates the edited decision input and sends only the edited field when sav
   render(
     <Execution
       language="ru"
-      variant="admin-v2-records"
+      variant="admin-v2-details"
       isServer={false}
       executionId={execution.id}
     />,

@@ -22,7 +22,16 @@ const props: IComponentPropsExtended = {
       currencyMode: "single",
       allowedCurrencyIds: ["usd"],
     },
-    currencies: [{ id: "usd", slug: "usd", title: "US Dollar", symbol: "$" }],
+    currencies: [
+      {
+        id: "usd",
+        slug: "usd",
+        title: "US Dollar",
+        symbol: "$",
+        minorUnitDigits: 2,
+      },
+    ],
+    walletsToCurrencies: [],
     balances: [
       {
         currencyId: "usd",
@@ -41,8 +50,12 @@ const props: IComponentPropsExtended = {
         amount: "1.23456789",
         operationType: null,
         createdAt: "2026-01-01T12:00:00Z",
+        transactionsToWallets: [],
+        transactionsToCurrencies: [],
+        transactionsToTransactions: [],
         movements: [
           {
+            transactionId: "posted-transfer",
             amount: "1.23456789",
             currencyId: "usd",
             direction: "credit",
@@ -102,4 +115,14 @@ it("uses the shared page controls for the current history cursor", () => {
   fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
   fireEvent.click(screen.getByRole("button", { name: "Next page" }));
   expect(actions).toEqual(["previous", "next"]);
+});
+
+it("displays a fee movement when the operation principal is unavailable to the wallet", () => {
+  const source = props.record!;
+  const operation = { ...source.operations[0], amount: null, currencyId: null };
+  render(
+    <Component {...props} record={{ ...source, operations: [operation] }} />,
+  );
+  expect(screen.getByText("+1,23456789 USD")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "store-wallet" })).toBeTruthy();
 });

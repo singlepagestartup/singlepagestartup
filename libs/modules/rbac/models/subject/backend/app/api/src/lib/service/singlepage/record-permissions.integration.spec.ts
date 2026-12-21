@@ -10,10 +10,14 @@ import { Table as Article } from "@sps/blog/models/article/backend/repository/da
 import { route as articles } from "@sps/blog/models/article/sdk/model";
 import { route as bylines } from "@sps/social/relations/profiles-to-blog-module-articles/sdk/model";
 import { route as bindings } from "@sps/rbac/relations/roles-to-permissions/sdk/model";
+import { route as identityLinks } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
+import { Table as IdentityLink } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
+import { Table as Identity } from "@sps/rbac/models/identity/backend/repository/database";
+import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/database";
 import { route as roles } from "@sps/rbac/models/role/sdk/model";
 import { Table as Permission } from "@sps/rbac/models/permission/backend/repository/database";
 import { Table as RoleGrant } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api } from "@sps/rbac/models/subject/sdk/server";
 import { App as RbacApp } from "@sps/rbac/backend/app/api/src/lib/app";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import {
@@ -69,7 +73,7 @@ it("dispatches the SDK query to Subject and tracks its reads in the outer transa
       context.isCovered = async () => true;
       context.dependencies.clear();
       const route = articles + "/" + article.id + "?preview=1&sort=date";
-      const decision = await subjectApi.authenticationIsAuthorized({
+      const decision = await api.authenticationIsAuthorized({
         request: dispatchAuthorizationRequest,
         params: { permission: { route, method: "GET", type: "HTTP" } },
       });
@@ -297,7 +301,7 @@ it("applies the exact GET choice to a Role and its row visibility independently 
   const subject = configureSubjectRecordAccess(assembly);
   const { role } = subject.module;
   registerRecordRoute(roles, role.repository.configuration?.repository);
-  const rollback = new Error("Rollback guarded admin records");
+  const rollback = new Error("Rollback guarded role fixtures");
   await expect(
     withConsistencyTransaction(getDrizzle({}), async () => {
       for (const checked of [true, false]) {
@@ -333,6 +337,89 @@ it("applies the exact GET choice to a Role and its row visibility independently 
         );
         expect(rows.map(({ id }) => id)).toEqual(checked ? [row.id] : []);
       }
+      throw rollback;
+    }),
+  ).rejects.toBe(rollback);
+});
+
+it("keeps outbound connection metadata private until an exact read is granted and clears grants on deletion", async () => {
+  const assembly = createAppAssembly();
+  const subject = configureSubjectRecordAccess(assembly);
+  const service = subject.module.subjectsToIdentities;
+  registerRecordRoute(
+    identityLinks,
+    service.repository.configuration.repository,
+  );
+  const records = service.records();
+  const rollback = new Error("Rollback private provider connection");
+  await expect(
+    withConsistencyTransaction(getDrizzle({}), async () => {
+      const tx = consistencyContext.getStore()!.database!;
+      const subjectId = randomUUID();
+      const identityId = randomUUID();
+      const id = randomUUID();
+      const path = `${identityLinks}/${id}`;
+      await tx.insert(Subject).values({ id: subjectId, slug: subjectId });
+      await tx
+        .insert(Identity)
+        .values({ id: identityId, provider: "openai", usage: "outbound_api" });
+      await tx.insert(IdentityLink).values({
+        id,
+        subjectId,
+        identityId,
+        variant: "provider-connection",
+        active: true,
+        label: "test",
+        externalAccount: "private account",
+        version: randomUUID(),
+      });
+
+      const params = {
+        filters: {
+          and: [
+            { column: "subjectId", method: "eq" as const, value: subjectId },
+          ],
+        },
+      };
+      const read = () =>
+        withRecordReadScope(
+          identityLinks,
+          undefined,
+          async () => ({
+            records: await records.find({ params }),
+            count: await records.count({ params }),
+          }),
+          false,
+          assembly,
+        );
+      const authorize = () =>
+        subject.isAuthorizedService.execute({
+          permission: { type: "HTTP", method: "GET", route: path },
+          authorization: {},
+        });
+
+      await expect(authorize()).rejects.toThrow("Permission error");
+      await expect(read()).resolves.toEqual({ records: [], count: 0 });
+      await subject.repository.issueRecordPermissions([path]);
+      await expect(authorize()).resolves.toEqual({ ok: true, public: true });
+      await expect(read()).resolves.toEqual({
+        records: [
+          expect.objectContaining({
+            id,
+            subjectId,
+            identityId,
+            variant: "provider-connection",
+          }),
+        ],
+        count: 1,
+      });
+      await subject.repository.removeRecordPermissions([path]);
+      await expect(authorize()).rejects.toThrow("Permission error");
+      await expect(read()).resolves.toEqual({ records: [], count: 0 });
+      await subject.repository.issueRecordPermissions([path]);
+      await records.delete({ id });
+      await expect(authorize()).rejects.toThrow("Permission error");
+      await expect(read()).resolves.toEqual({ records: [], count: 0 });
       throw rollback;
     }),
   ).rejects.toBe(rollback);

@@ -169,6 +169,36 @@ it("signs in to the existing account instead of using a caller's visitor Subject
   ).toEqual(expect.objectContaining({ id: "existing-account" }));
 });
 
+it("cannot sign in when the Identity is linked only to an outbound connection", async () => {
+  mockLinkFind.mockImplementation(async ({ params }) => {
+    const inbound = params.filters.and.some(
+      ({ column, method, value }) =>
+        column === "variant" &&
+        method === "notInArray" &&
+        value.includes("provider-connection") &&
+        value.includes("provider-connection-history"),
+    );
+    return inbound
+      ? []
+      : [
+          {
+            subjectId: "provider-owner",
+            identityId: "identity",
+            variant: "provider-connection",
+          },
+        ];
+  });
+  await expect(
+    registration().execute({
+      type: "authentication",
+      data: { login: "test@example.com", password: "test-password" },
+    }),
+  ).rejects.toThrow(
+    "No authentications subjects associated with this identity",
+  );
+  expect(mockSubjectFind).not.toHaveBeenCalled();
+});
+
 it("cannot use the legacy call to create an unverified password", async () => {
   await expect(
     registration().execute({

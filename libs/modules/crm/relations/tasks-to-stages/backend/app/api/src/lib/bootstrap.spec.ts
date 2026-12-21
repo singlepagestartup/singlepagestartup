@@ -42,7 +42,6 @@ it("mounts the inherited Startup controller with standard CRUD and preserves wor
       { method: "DELETE", path: "/:uuid" },
     ]),
   );
-  expect(routes.some(({ path }) => path === "/admin-records")).toBe(false);
   expect((await app.hono.request(`/${id}`)).status).toBe(404);
   await expect(service.create()).rejects.toThrow(
     "Task history is written by task commands",

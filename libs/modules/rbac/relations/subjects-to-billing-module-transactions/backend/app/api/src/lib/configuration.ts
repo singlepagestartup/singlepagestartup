@@ -4,7 +4,7 @@ import {
   insertSchema,
   selectSchema,
   dataDirectory,
-  adminRecordSchema,
+  subjectTransactionSchema,
 } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database";
 import { injectable } from "inversify";
 
@@ -17,7 +17,7 @@ export class Configuration extends ParentConfiguration {
         Table: Table,
         insertSchema,
         selectSchema,
-        outputSchema: adminRecordSchema,
+        outputSchema: subjectTransactionSchema,
         dump: {
           active: false,
           type: "json",

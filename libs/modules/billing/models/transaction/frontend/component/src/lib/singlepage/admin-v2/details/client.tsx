@@ -6,7 +6,7 @@ import { Component as ChildComponent } from "./Component";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {
-  const record = api.findReceipt({ id: props.transactionId });
+  const record = api.findByIdReceipt({ id: props.transactionId });
   const transaction = record.isSuccess ? record.data : undefined;
   const currency = currencyApi.findById({ id: transaction?.currencyId ?? "" });
 

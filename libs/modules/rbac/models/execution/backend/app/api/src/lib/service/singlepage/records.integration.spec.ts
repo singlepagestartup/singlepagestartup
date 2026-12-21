@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { Provider as KvProvider } from "@sps/providers-kv";
+import { KV_PROVIDER } from "@sps/shared-utils";
 import { eq } from "drizzle-orm";
 import {
   createAppAssembly,
@@ -13,11 +15,26 @@ import { Table as Transaction } from "@sps/billing/models/transaction/backend/re
 import { Table as Execution } from "@sps/rbac/models/execution/backend/repository/database";
 import { Table as BillingLink } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/repository/database";
 import { createService } from "../../bootstrap";
+import { Controller } from "../../controller";
+import { Hono } from "hono";
 
 it("edits the decision request copy and deletes only an unreferenced terminal execution", async () => {
   const service = createService(createAppAssembly());
+  const controller = new Controller(service);
+  const app = new Hono();
+  for (const { method, path, handler } of controller.httpRoutes) {
+    app.on(method, path, handler);
+  }
+  function patch(id: string, data: unknown) {
+    const body = new FormData();
+    body.set("data", JSON.stringify(data));
+    return app.request(`/${id}`, { method: "PATCH", body });
+  }
+  function remove(id: string) {
+    return app.request(`/${id}`, { method: "DELETE" });
+  }
   const db = getDrizzle({});
-  const undo = new Error("Rollback admin record test");
+  const undo = new Error("Rollback execution record test");
   const id = randomUUID();
   try {
     await expect(
@@ -48,7 +65,7 @@ it("edits the decision request copy and deletes only an unreferenced terminal ex
             .insert(Execution)
             .values([
               row,
-              { ...row, id: randomUUID() },
+              { ...row, id: randomUUID(), stepKey: "skill-selection" },
               { ...row, id: randomUUID(), state: "dispatching" },
             ])
             .returning();
@@ -68,31 +85,46 @@ it("edits the decision request copy and deletes only an unreferenced terminal ex
           const decisionInput = [
             { role: "user" as const, content: "Redacted" },
           ];
-          await expect(
-            service.updateAdminRecord(paid.id, { decisionInput }),
-          ).resolves.toMatchObject({
-            decisionInput,
-            requestDigest: row.requestDigest,
-            state: row.state,
-          });
-          await expect(
-            service.updateAdminRecord(paid.id, {
+          const edited = await patch(paid.id, { decisionInput });
+          expect(edited.status).toBe(200);
+          expect(await edited.json()).toMatchObject({
+            data: {
               decisionInput,
-              state: "reserved",
-            }),
-          ).rejects.toThrow();
-          await expect(service.deleteAdminRecord(paid.id)).rejects.toThrow(
-            "billing transaction",
+              requestDigest: row.requestDigest,
+              state: row.state,
+            },
+          });
+          const detail = await app.request(`/${paid.id}`);
+          expect(detail.status).toBe(200);
+          expect(await detail.json()).toMatchObject({
+            data: { decisionInput },
+          });
+          const ordinary = await patch(independent.id, {
+            model: "corrected",
+            decisionInput,
+          });
+          expect(ordinary.status).toBe(200);
+          expect(await ordinary.json()).toMatchObject({
+            data: {
+              model: "corrected",
+              stepKey: "skill-selection",
+              decisionInput,
+            },
+          });
+          expect((await patch(paid.id, { decisionInput: {} })).status).toBe(
+            422,
           );
-          await expect(
-            service.updateAdminRecord(running.id, { decisionInput }),
-          ).rejects.toThrow("in progress");
-          await expect(service.deleteAdminRecord(running.id)).rejects.toThrow(
-            "in progress",
+          expect((await patch(paid.id, { state: "reserved" })).status).toBe(
+            409,
           );
-          await expect(
-            service.deleteAdminRecord(independent.id),
-          ).resolves.toMatchObject({ id: independent.id });
+          expect((await remove(paid.id)).status).toBe(409);
+          expect((await patch(running.id, { decisionInput })).status).toBe(409);
+          expect((await remove(running.id)).status).toBe(409);
+          const bulk = await patch("bulk", [
+            { id: running.id, data: { model: "bypass" } },
+          ]);
+          expect(bulk.status).toBe(409);
+          expect((await remove(independent.id)).status).toBe(200);
           expect(
             await tx
               .select({ id: Execution.id })
@@ -117,5 +149,9 @@ it("edits the decision request copy and deletes only an unreferenced terminal ex
   } finally {
     await getPostgresClient().end();
     resetPostgresClient();
+    const kv = new KvProvider({ type: KV_PROVIDER }).client;
+    if (kv.client && "disconnect" in kv.client) {
+      kv.client.disconnect();
+    }
   }
 }, 30000);

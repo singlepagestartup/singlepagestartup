@@ -22,3 +22,6 @@ export const endpointColumns = {
     "crmModuleTaskStageId",
   ],
 } as const;
+
+// The standalone execution table is an unscoped list. Related records use the filtered SDK reader.
+export const standaloneScopedReaders = ["execution"] as const;

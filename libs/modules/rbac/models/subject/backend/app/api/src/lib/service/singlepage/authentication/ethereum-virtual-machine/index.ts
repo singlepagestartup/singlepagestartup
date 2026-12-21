@@ -1,3 +1,4 @@
+import { providerIdentityRelationVariants } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import { withConsistencyTransaction } from "@sps/shared-backend-api";
 import type { SubjectServiceDependencies } from "../../index";
 import {
@@ -238,6 +239,11 @@ export class Service {
               column: "identityId",
               method: "eq",
               value: identity.id,
+            },
+            {
+              column: "variant",
+              method: "notInArray",
+              value: [...providerIdentityRelationVariants],
             },
           ],
         },

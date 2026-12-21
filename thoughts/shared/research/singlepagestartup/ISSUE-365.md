@@ -650,7 +650,7 @@ Research complete: `thoughts/shared/research/singlepagestartup/ISSUE-365.md`
 
 | Область | Где теперь находится реализация |
 |---|---|
-| Семь именованных экспортов SDK у Wallet, Execution и SubjectsToIdentities | Публичный вход берёт методы из итогового API, например `libs/modules/billing/models/wallet/sdk/client/src/lib/index.ts:5`. Проект меняет только соответствующий метод. |
+| Методы Wallet, Execution и SubjectsToIdentities | Публичный SDK экспортирует единый `api`. Проект меняет нужный метод в Startup. Отдельные имена промежуточной версии удалены. |
 | Команды Telegram | `libs/modules/agent/models/agent/backend/app/api/src/lib/service/singlepage/index.ts:192` и `:297`. Сервис объединяет список один раз, проект возвращает свои определения. |
 | Доставка | `libs/modules/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/quote/routing.ts:269`. Startup передаёт класс адаптера в фабрику. |
 | LLM | `apps/llm/singlepage/catalog.py:76` и `apps/llm/singlepage/service.py:170`. В `apps/llm/services/gateway.py:8` подключается проектный каталог. |
@@ -658,6 +658,14 @@ Research complete: `thoughts/shared/research/singlepagestartup/ISSUE-365.md`
 | Studio | `apps/studio/modules/website-builder/widget/singlepage/content-default/Component.stories.tsx:48`. Пример с другим текстом доступен в Storybook без автоматической замены базового Widget. |
 
 Бизнес-модуль `libs/modules/startup`, запуск процесса Telegram и материалы проекта в Studio имеют другое назначение. Их нельзя считать реализацией слоя Startup по совпадению имени. В `package.json:83` зарегистрирована проверка поставки `check:framework-startup`. Её запускают до добавления клиентских настроек. Сценарий в `tools/plugins/sps-generator-plugin/src/generators/frontend-component-variant/generator.spec.ts:233` отдельно воспроизводит повторную генерацию с клиентскими изменениями.
+
+## Чтение по ID и выбор варианта после ревью Wallet
+
+На ревизии `1c74359e65` у 49 из 213 компонентов приведение к `ComponentType<IComponentProps>` скрывало от TypeScript потерю связи между ключом и типом пропсов. На выполнение приведение не влияет. При неизвестном ключе React получал неопределённый тип компонента. Эталон `libs/modules/billing/models/currency/frontend/component/src/lib/index.tsx:5` проверяет результат поиска. Такое поведение теперь охватывает все модели и связи в `tools/plugins/sps-generator-plugin/src/generators/frontend-component-variant/hidden.spec.ts:31`.
+
+В 167 списках выбора у двух веток общий дочерний компонент. Например, `libs/modules/billing/models/wallet/frontend/component/src/lib/singlepage/admin-v2/select-input/index.tsx:11` выбирает способ чтения, а `client.tsx:9` передаёт отображение клиентскому компоненту с SDK браузера. Каждый вызов проходит по одной ветке.
+
+В `libs/modules/billing/models/wallet/sdk/server/src/lib/singlepage/index.ts:15` базовая фабрика типизирована записью, а метод `findByIdPopulate` использует `IWalletPopulate`. Состав ответа описан в `libs/modules/billing/models/wallet/sdk/model/src/lib/index.ts:37`. Дочерние сервисы вызываются из `libs/modules/billing/models/wallet/backend/app/api/src/lib/service/singlepage/index.ts:22`. Право на этот GET открывает весь описанный результат. Назначение роли и её отзыв проверены в `apps/api/specs/integration/admin-crud.integration.spec.ts:142`.
 
 ## Known Pitfalls (from implementation)
 

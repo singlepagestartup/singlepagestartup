@@ -129,7 +129,7 @@ describe("REST Controller", () => {
       data: [{ id: row.id }],
     });
     expect(visibility).toHaveBeenCalled();
-    expect(isRecordCollection(route + "/admin-records")).toBe(false);
+    expect(isRecordCollection(route + "/populate")).toBe(false);
     expect(isRecordCollection(route)).toBe(true);
     const id = "bb9f7fe5-e34e-42a4-983b-ccc8ebcae307";
     expect(isRecordRoute(route + "/" + id)).toBe(true);

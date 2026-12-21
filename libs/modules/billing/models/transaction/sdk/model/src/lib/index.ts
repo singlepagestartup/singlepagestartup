@@ -1,3 +1,6 @@
+import type { IModel as TransactionsToWallets } from "@sps/billing/relations/transactions-to-wallets/sdk/model";
+import type { IModel as TransactionsToCurrencies } from "@sps/billing/relations/transactions-to-currencies/sdk/model";
+import type { IModel as TransactionsToTransactions } from "@sps/billing/relations/transactions-to-transactions/sdk/model";
 import type { ISelectSchema } from "@sps/billing/models/transaction/backend/repository/database";
 import {
   API_SERVICE_URL,
@@ -77,6 +80,40 @@ export type ITransactionDetails = Omit<
   providerBalanceTransactionId?: string;
   providerConfirmation?: string;
 };
+
+export interface IWalletOperationMovement {
+  transactionId: string;
+  currencyId: string;
+  amount: string;
+  direction: "debit" | "credit";
+  counterpartyWalletId: string | null;
+}
+
+export interface IWalletOperation extends Pick<
+  ITransactionDetails,
+  "id" | "kind" | "state" | "purpose" | "operationType"
+> {
+  createdAt: string;
+  currencyId: string | null;
+  amount: string | null;
+  movements: IWalletOperationMovement[];
+  transactionsToWallets: Pick<
+    TransactionsToWallets,
+    "id" | "transactionId" | "walletId" | "variant"
+  >[];
+  transactionsToCurrencies: Pick<
+    TransactionsToCurrencies,
+    "id" | "transactionId" | "currencyId" | "variant" | "precision"
+  >[];
+  transactionsToTransactions: Pick<
+    TransactionsToTransactions,
+    | "id"
+    | "sourceTransactionId"
+    | "targetTransactionId"
+    | "variant"
+    | "orderIndex"
+  >[];
+}
 
 export {
   type IInsertSchema,

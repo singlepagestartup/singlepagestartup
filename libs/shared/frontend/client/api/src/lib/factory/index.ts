@@ -35,7 +35,11 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { globalActionsStore, IAction } from "@sps/shared-frontend-client-store";
-import { deriveTopicsFromPath } from "@sps/shared-utils";
+import {
+  deriveTopicsFromPath,
+  defaultCompiledTopicRules,
+  resolveTopicsForPath,
+} from "@sps/shared-utils";
 import { createId } from "@paralleldrive/cuid2";
 import QueryString from "qs";
 import { useEffect } from "react";
@@ -383,22 +387,20 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
             props,
           }),
       });
+      const meta = props.id
+        ? {
+            topics: resolveTopicsForPath(route, defaultCompiledTopicRules),
+            ...(userMeta ?? {}),
+          }
+        : undefined;
       return useQuery<T | undefined>({
         queryKey,
-        meta: props.id
-          ? { topics: deriveTopicsFromPath(route), ...(userMeta ?? {}) }
-          : undefined,
+        meta,
         queryFn: props.id ? (customQueryFn ?? queryFn) : skipToken,
         enabled: props.id ? enabled : false,
         ...readOptions,
         ...restReactQueryOptions,
-        ...scopedQueryOptions(
-          queryScope,
-          queryKey,
-          props.id
-            ? { topics: deriveTopicsFromPath(route), ...(userMeta ?? {}) }
-            : {},
-        ),
+        ...scopedQueryOptions(queryScope, queryKey, meta ?? {}),
       });
     },
     find: (props?: {

@@ -308,8 +308,6 @@ paths:
     $ref: "../../libs/modules/rbac/relations/subjects-to-identities/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-identities"
   /rbac/subjects-to-identities/count:
     $ref: "../../libs/modules/rbac/relations/subjects-to-identities/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-identities~1count"
-  /rbac/subjects-to-identities/admin-records/{id}:
-    $ref: "../../libs/modules/rbac/relations/subjects-to-identities/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-identities~1admin-records~1{id}"
   /rbac/subjects-to-identities/{id}:
     $ref: "../../libs/modules/rbac/relations/subjects-to-identities/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-identities~1{id}"
 
@@ -350,10 +348,10 @@ paths:
     $ref: "../../libs/modules/rbac/relations/subjects-to-social-module-profiles/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-social-module-profiles~1{id}"
 
   # rbac/models/execution
-  /rbac/executions/admin-records/{id}:
-    $ref: "../../libs/modules/rbac/models/execution/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions~1admin-records~1{id}"
   /rbac/executions:
     $ref: "../../libs/modules/rbac/models/execution/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions"
+  /rbac/executions/{id}:
+    $ref: "../../libs/modules/rbac/models/execution/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions~1{id}"
   /rbac/executions/{id}/knowledge-index:
     $ref: "../../libs/modules/rbac/models/execution/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions~1{id}~1knowledge-index"
   /rbac/executions/cron:
@@ -438,8 +436,8 @@ paths:
   # billing/models/wallet
   /billing/wallets:
     $ref: "../../libs/modules/billing/models/wallet/sdk/model/src/lib/paths.yaml#/paths/~1billing~1wallets"
-  /billing/wallets/admin-records/{id}:
-    $ref: "../../libs/modules/billing/models/wallet/sdk/model/src/lib/paths.yaml#/paths/~1billing~1wallets~1admin-records~1{id}"
+  /billing/wallets/populate/{id}:
+    $ref: "../../libs/modules/billing/models/wallet/sdk/model/src/lib/paths.yaml#/paths/~1billing~1wallets~1populate~1{id}"
 
   # billing/models/transaction
   /billing/transactions:

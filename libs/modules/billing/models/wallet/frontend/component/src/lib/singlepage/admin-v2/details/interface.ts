@@ -1,4 +1,4 @@
-import type { IWalletAdminRecord } from "@sps/billing/models/wallet/sdk/model";
+import type { IWalletPopulate } from "@sps/billing/models/wallet/sdk/model";
 import type { ISpsComponentBase } from "@sps/ui-adapter";
 
 export const variant = "admin-v2-details";
@@ -13,7 +13,7 @@ export interface IComponentProps extends ISpsComponentBase {
 }
 
 export interface IComponentPropsExtended extends IComponentProps {
-  record?: IWalletAdminRecord;
+  record?: IWalletPopulate;
   busy: boolean;
   error: boolean;
   invalidId?: boolean;

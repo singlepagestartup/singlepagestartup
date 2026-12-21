@@ -5,11 +5,7 @@ import {
   consistencyQueryKey,
   queryClient,
 } from "@sps/shared-frontend-client-api";
-import {
-  Provider,
-  useAdminRecord,
-  api,
-} from "@sps/billing/models/wallet/sdk/client";
+import { Provider, api } from "@sps/billing/models/wallet/sdk/client";
 import * as startup from "./src/lib/startup";
 
 jest.mock("@sps/shared-utils", () => ({
@@ -27,10 +23,10 @@ jest.mock("./src/lib/startup", () => {
     queryClient: parent.queryClient,
     api: {
       ...parent.api,
-      findAdminRecord: (
-        props: Parameters<typeof parent.api.findAdminRecord>[0],
+      findByIdPopulate: (
+        props: Parameters<typeof parent.api.findByIdPopulate>[0],
       ) =>
-        parent.api.findAdminRecord({
+        parent.api.findByIdPopulate({
           ...props,
           params: { ...props.params, before: "project-cursor" },
         }),
@@ -48,7 +44,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("uses the Startup list hook, named detail hook and shared cache through the public Wallet SDK", async () => {
+it("uses the Startup list hook, populated detail method and shared cache through the public Wallet SDK", async () => {
   const parent = startup.api.find;
   const override = jest
     .spyOn(startup.api, "find")
@@ -86,13 +82,31 @@ it("uses the Startup list hook, named detail hook and shared cache through the p
   expect(listUrl.pathname).toBe(route);
   expect(listUrl.searchParams.get("limit")).toBe("3");
 
-  const detail = renderHook(() => useAdminRecord({ id: record.id }), {
+  const detail = renderHook(() => api.findByIdPopulate({ id: record.id }), {
     wrapper: Provider,
   });
   await waitFor(() => expect(detail.result.current.data).toEqual(record));
   const [detailRequest] = fetch.mock.calls.at(-1)!;
   const detailUrl = new URL(String(detailRequest));
   expect(detailUrl.origin).toBe(host);
-  expect(detailUrl.pathname).toBe(`${route}/admin-records/${record.id}`);
+  expect(detailUrl.pathname).toBe(`${route}/populate/${record.id}`);
   expect(detailUrl.searchParams.get("before")).toBe("project-cursor");
+  const populatedQuery = queryClient.getQueryCache().find({
+    queryKey: consistencyQueryKey(
+      `${route}/populate/${record.id}`,
+      { before: "project-cursor" },
+      host,
+    ),
+  });
+  expect(populatedQuery?.meta?.topics).toEqual(
+    expect.arrayContaining([
+      `billing.wallets.${record.id}`,
+      "billing.wallets-to-currencies",
+      "billing.currencies",
+      "billing.transactions",
+      "billing.transactions-to-wallets",
+      "billing.transactions-to-currencies",
+      "billing.transactions-to-transactions",
+    ]),
+  );
 });

@@ -15,7 +15,7 @@ export const rbacHttpCacheExcludeRoutes: IRouteRule[] = [
   /^\/api\/rbac\/subjects\/[^/]+\/social-module\/profiles\/[^/]+\/chats\/[^/]+\/threads\/[^/]+\/presence\/?$/i,
   /^\/api\/rbac\/subjects\/[^/]+\/social-module\/profiles\/[^/]+\/chats\/[^/]+\/openrouter\/model-favorites\/?$/i,
   /^\/api\/rbac\/(?:subjects\/[^/]+\/)?identities(?:\/|$)/i,
-  /^\/api\/rbac\/subjects-to-identities\/admin-records\/?$/i,
+  /^\/api\/rbac\/subjects-to-identities(?:\/.*)?$/i,
   /^\/api\/rbac\/subjects-to-file-storage-module-files(?:\/.*)?$/i,
   /^\/api\/file-storage\/files(?:\/.*)?$/i,
   /^\/api\/billing\/(?:wallets|transactions|transactions-to-transactions|transactions-to-wallets|invoices|payment-intents|payment-intents-to-(?:invoices|currencies))(?:\/.*)?$/i,

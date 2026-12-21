@@ -26,6 +26,14 @@ or build a second registry for a caller. The public component uses
 A project can add a new variant or override a base variant there through
 its own registry. Preserve project files and registrations on regeneration.
 
+Use the Currency component and the model and relation templates as the
+reference for dispatch. Look up `variants[props.variant]` once, return an
+empty fragment for a missing key and pass the original props to the selected
+component. Keep the discriminated union on the public props. Exercise an
+unknown key, a registered view and a project replacement through that entry.
+In an Admin V2 picker the client reader and the server reader both supply
+the same local view to their shared reader. Only the selected branch runs.
+
 For framework changes, run `npm run check:framework-startup` and exercise a
 project override separately. The source check applies to the clean framework
 distribution. Downstream installations can populate their own Startup layer.
@@ -68,9 +76,13 @@ selection, pagination and totals must use the same parent filter as the rows.
 Name the tab after the related model and show the relation's variant on the row.
 
 Keep the table and form variants in the relation's `frontend/component`
-package. Bind reads and mutations to its public client SDK. A dedicated
-listing method can supply the rows while the form uses the standard create
-and update methods and the table deletes by saved ID. Host composes endpoint
+package. Bind reads and mutations to the public client SDK's factory.
+Use `api.find` for collections and `api.findById` for one stored ID.
+The form uses `api.create` and `api.update`. The table calls `api.delete`
+with the saved ID. Keep the same operations across screens. A typed detail
+that includes a graph of related data uses `api.findByIdPopulate` with
+permission for that entire response. See the [service and SDK contract](backend-code-style.md#operation-names-and-ownership).
+Host composes endpoint
 actions and supplies the parent filter through the relation's public entrypoint.
 Show models in the module overview and sidebar. Open relation tables from
 the Relations tab on their endpoint records.
@@ -86,8 +98,8 @@ composition layer.
 
 For administrators with write permission, expose Add, Edit, both endpoint actions, Delete,
 per-row selection and confirmed deletion of selected rows. Delete removes the
-selected relation by its stored ID. The owning API enforces the administrative
-DELETE permission and reports any dependencies that prevent removal. Use the
+selected relation by its stored ID. RBAC checks the standard DELETE path.
+The owning service reports any dependencies that prevent removal. Use the
 same delete action for a row reached from either endpoint. Expose domain
 commands such as revoking a provider connection under their own names. A
 revoked connection remains eligible for explicit deletion. Keep endpoint
