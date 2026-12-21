@@ -3,7 +3,7 @@ issue_number: 365
 issue_title: "Завершить разделение Controller и Service на singlepage/startup и проверять структуру из #108"
 repository: singlepagestartup
 created_at: 2026-12-20T13:03:45Z
-last_updated: 2026-12-21T19:54:42Z
+last_updated: 2026-12-21T21:01:19Z
 status: active
 current_phase: complete
 ---
@@ -21,7 +21,7 @@ current_phase: complete
 - Plan: completed
 - Implement: completed
 - Current phase: complete
-- Next step: повторное ревью [PR #551](https://github.com/singlepagestartup/singlepagestartup/pull/551).
+- Next step: сверить итоговую ревизию [PR #551](https://github.com/singlepagestartup/singlepagestartup/pull/551) и проверки GitHub перед слиянием.
 
 ## Phase Notes
 
@@ -53,6 +53,8 @@ current_phase: complete
 - Черновик привязки плана к issue: Implementation plan: `thoughts/shared/plans/singlepagestartup/ISSUE-365.md`. Этапы охватывают генераторы модели и связи, backend и DI, поля Drizzle, публичные SDK и проверку обновления дочернего проекта.
 
 ### Implement
+
+Проверка перед слиянием. Статус In Dev подтверждён повторным чтением. В исходной ревизии `7dc74f4f0a` TypeScript нашёл восемь разных ошибок. После исправлений в шести файлах компилятор успешно проверил Host, API, Telegram, MCP, OpenAPI и Studio. Проверки доступа, настройки кеширования и строгость компилятора сохранены. Сборка Host без кэша прошла за 6 минут 16 секунд. В собранном приложении шесть страниц вернули HTTP 200. В браузере проверены расчёт цены услуги и список товаров в Admin.
 
 Имена слоёв в реестрах. Доска подтвердила переход из Code Review в In Dev. По пункту 14 три агента GPT‑6.2 Sol (xhigh) обновили компоненты, Host, Studio и генераторы в одном каталоге. При ревью 464 исходных файла и шаблона сверены с `a86a47be32`. Изменились только локальные имена и переносы строк. Отдельно проверены генератор Studio и два его тестовых файла. Приоритет Startup сохранён во всех реестрах и обоих шаблонах. [Проверки пункта 14](../../handoffs/singlepagestartup/ISSUE-365-progress.md#реестры-вариантов)
 
@@ -91,7 +93,17 @@ current_phase: complete
 
 ## Incident Log
 
-<!-- incident-count: 25 -->
+<!-- incident-count: 26 -->
+
+### Incident 26 — Проверка типов приложений
+
+- **Phase**: Implement
+- **Occurrences**: 1
+- **Symptom**: Компиляция Host, API и Telegram завершалась с кодом 2.
+- **Root Cause**: Вызов `getSubjectId` передавал удалённый второй аргумент. Типы ответов HTTP, тестовых данных Telegram и параметров Next.js расходились с типами установленных библиотек и Bun.
+- **Fix**: Привязка кошелька использует текущую сигнатуру проверки сессии. Параметры запроса приватных файлов типизированы через `NextRequestOptions`. В тестах учтены поля `BotFullInfo`, проверяются форма JSON и строковые идентификаторы. В сценариях API указаны оба допустимых формата тела запроса.
+- **Preventive Action**: Проверять все шесть конфигураций приложений. Один и тот же SDK собирается с разными типами `fetch` в Next.js и Bun.
+- **References**: `tsc --noEmit -p apps/<app>/tsconfig.json`, `apps/api/specs/integration/startup-fields.integration.spec.ts`.
 
 ### Incident 25 — Расширенная проверка Studio
 

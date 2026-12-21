@@ -50,7 +50,7 @@ export async function request<T>(
   if (input.cookie) {
     headers.set("Cookie", input.cookie);
   }
-  let body: BodyInit | undefined;
+  let body: URLSearchParams | string | undefined;
   if (input.data) {
     body = new URLSearchParams({ data: JSON.stringify(input.data) });
   } else if (input.json) {
