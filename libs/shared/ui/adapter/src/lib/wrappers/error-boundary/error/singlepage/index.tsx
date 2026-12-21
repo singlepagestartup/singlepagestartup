@@ -5,7 +5,7 @@ export const variants = {
   simple: Simple,
 };
 
-export default function SpsLite(props: IError) {
+export default function Singlepage(props: IError) {
   const Comp = variants[props.variant as keyof typeof variants];
 
   if (!Comp) {

@@ -71,6 +71,10 @@ For a review-only request, report findings and leave the files unchanged.
 - Trace a list, one row and a standalone opening. A partial record or metadata
   needs a detail reader. Keep table rows extensible. Trace repeated requests
   with actual SDK options before changing a reader. Verify both admin versions.
+- Check [variant registration](../../contracts/engineering/frontend-components.md#framework-and-project-ownership)
+  in components and generator output. The merged registry spreads `singlepage`
+  first and `startup` last. Verify that a project can replace one key and
+  still render another inherited view.
 - Resolve variants through the effective registry. Keep empty Startup service
   subclasses that provide overrides. Look for equivalent logic before adding a
   helper. Share domain behavior in its owning service and generic behavior in

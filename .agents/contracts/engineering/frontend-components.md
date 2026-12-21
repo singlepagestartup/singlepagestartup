@@ -23,8 +23,22 @@ select the view with `variant`. Keep the choice of reader inside the variant.
 Do not add a per-variant entrypoint, import another entity's internal reader
 or build a second registry for a caller. The public component uses
 `src/lib/variants.ts` to combine the Singlepage and Startup registrations.
-A project can add a new variant or override a base variant there through
-its own registry. Preserve project files and registrations on regeneration.
+Import each registry as its layer name and spread Startup last so a project
+can replace a component under the same key.
+
+```ts
+import { variants as singlepage } from "./singlepage/variants";
+import { variants as startup } from "./startup/variants";
+
+export const variants = {
+  ...singlepage,
+  ...startup,
+};
+```
+
+Use the same names in Host, Studio and the generators. Alias the layers'
+`IComponentProps` types as `ISinglepageComponentProps` and
+`IStartupComponentProps`. Preserve project files and registrations on regeneration.
 
 Use the Currency component and the model and relation templates as the
 reference for dispatch. Look up `variants[props.variant]` once, return an

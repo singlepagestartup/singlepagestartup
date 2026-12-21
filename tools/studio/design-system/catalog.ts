@@ -372,7 +372,7 @@ export async function assembleEntity(directory: string) {
   }
   await write(
     path.join(directory, "variants.ts"),
-    'import { variants as singlepageVariants } from "./singlepage/variants";\nimport { variants as startupVariants } from "./startup/variants";\n\nexport const variants = {\n  ...singlepageVariants,\n  ...startupVariants,\n};',
+    'import { variants as singlepage } from "./singlepage/variants";\nimport { variants as startup } from "./startup/variants";\n\nexport const variants = {\n  ...singlepage,\n  ...startup,\n};',
   );
   for (const layer of ["singlepage", "startup", ""]) {
     const owner = layer ? path.join(directory, layer) : directory;

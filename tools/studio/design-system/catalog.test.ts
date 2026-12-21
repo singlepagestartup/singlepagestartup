@@ -179,7 +179,11 @@ test("JSON arrays retain their shape in local records", () => {
 });
 
 test("assembling keeps variant aliases, startup overrides and authored files", async () => {
-  const directory = mkdtempSync(path.join(tmpdir(), "studio-entries-"));
+  const temporaryDirectory = path.join(root, "tmp");
+  mkdirSync(temporaryDirectory, { recursive: true });
+  const directory = mkdtempSync(
+    path.join(temporaryDirectory, "studio-entries-"),
+  );
   temporary.push(directory);
   const registry =
     'import { Component as Example } from "./example"; export const variants = { "owned-variant": Example };';
@@ -187,7 +191,7 @@ test("assembling keeps variant aliases, startup overrides and authored files", a
     mkdirSync(path.join(directory, layer, "example"), { recursive: true });
     writeFileSync(
       path.join(directory, layer, "example/Component.tsx"),
-      'import type { IComponentProps } from "./interface"; export function Component(_props: IComponentProps) { return <p>Owned view</p>; }',
+      `import type { IComponentProps } from "./interface"; export function Component(_props: IComponentProps) { return "${layer} view"; }`,
     );
     writeFileSync(
       path.join(directory, layer, "example/interface.ts"),
@@ -206,20 +210,17 @@ test("assembling keeps variant aliases, startup overrides and authored files", a
         path.join(directory, layer, "example/Component.tsx"),
         "utf8",
       ),
-    ).toContain("Owned view");
-    expect(
-      readFileSync(path.join(directory, layer, "example/index.ts"), "utf8"),
-    ).toContain('Component } from "./Component"');
+    ).toContain(`${layer} view`);
   }
+  const { variants } = await import(path.join(directory, "variants.ts"));
+  expect(Object.keys(variants)).toEqual(["owned-variant"]);
+  const { Component: Model } = await import(path.join(directory, "index.ts"));
   expect(
-    readFileSync(path.join(directory, "variants.ts"), "utf8").indexOf(
-      "...startupVariants",
-    ),
-  ).toBeGreaterThan(
-    readFileSync(path.join(directory, "variants.ts"), "utf8").indexOf(
-      "...singlepageVariants",
-    ),
-  );
+    renderToStaticMarkup(createElement(Model, { variant: "owned-variant" })),
+  ).toBe("startup view");
+  expect(
+    renderToStaticMarkup(createElement(Model, { variant: "unknown" })),
+  ).toBe("");
 });
 
 test("reassembling nested variants preserves custom keys and startup rendering", async () => {
@@ -340,10 +341,10 @@ test("scaffolding preserves authored data and UI and skips relations and Telegra
   await scaffoldEntity(directory, entity);
   for (const [file, content] of generatedSources)
     expect(readFileSync(file, "utf8"), file).toBe(content);
-  const { variants: startupVariants } = await import(
+  const { variants: startup } = await import(
     path.join(modelDirectory, "startup/variants.ts")
   );
-  expect(Object.keys(startupVariants)).toEqual([]);
+  expect(Object.keys(startup)).toEqual([]);
   const { Component: Model } = await import(
     path.join(modelDirectory, "Component.tsx")
   );
