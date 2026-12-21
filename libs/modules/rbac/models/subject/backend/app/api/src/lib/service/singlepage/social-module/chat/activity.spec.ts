@@ -7,6 +7,8 @@ import { Service } from "./activity";
 import {
   insertSchema,
   selectSchema,
+  storedSelectSchema,
+  storedInsertSchema,
 } from "@sps/rbac/models/subject/backend/repository/database";
 import { signJwt } from "@sps/backend-utils";
 import { decode } from "hono/jwt";
@@ -98,7 +100,17 @@ it("keeps read state out of ordinary Subject reads, writes and JWT claims", asyn
   ]) {
     expect(result).not.toHaveProperty("socialThreadReadsSince");
     expect(result).not.toHaveProperty("socialThreadReadCursors");
+    expect(result).not.toHaveProperty("tokensValidAfter");
   }
+  const revokedAt = new Date("2026-01-01T00:00:00Z");
+  expect(
+    storedSelectSchema.parse({ ...untrusted, tokensValidAfter: revokedAt })
+      .tokensValidAfter,
+  ).toEqual(revokedAt);
+  expect(
+    storedInsertSchema.parse({ ...untrusted, tokensValidAfter: revokedAt })
+      .tokensValidAfter,
+  ).toEqual(revokedAt);
   const token = await signJwt(
     { subjectId: untrusted.id, type: "access", lifetimeInSeconds: 300 },
     "test-signing-secret",

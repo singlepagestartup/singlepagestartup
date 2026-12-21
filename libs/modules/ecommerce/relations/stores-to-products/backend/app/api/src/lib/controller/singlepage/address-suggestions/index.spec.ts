@@ -1,3 +1,8 @@
+import {
+  configureRecordAccess,
+  registerRecordRoute,
+} from "@sps/shared-backend-api";
+import { route } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import { Hono } from "hono";
 import { READ_ONLY_OPERATION_CONTEXT_KEY } from "@sps/shared-utils";
 import { Handler } from "./index";
@@ -5,6 +10,12 @@ import { Handler } from "./index";
 const suggest = jest.fn();
 const uuid = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
 let readOnly: unknown;
+registerRecordRoute(route);
+configureRecordAccess({
+  visibility: async () => () => undefined,
+  create: jest.fn(),
+  remove: jest.fn(),
+});
 const app = new Hono<{
   Variables: Record<typeof READ_ONLY_OPERATION_CONTEXT_KEY, boolean>;
 }>();
@@ -13,7 +24,9 @@ app.use("*", async (c, next) => {
   readOnly = c.get(READ_ONLY_OPERATION_CONTEXT_KEY);
 });
 app.post("/:uuid/address-suggestions", (c) =>
-  new Handler({ addressSuggestions: suggest } as any).execute(c),
+  new Handler({ addressSuggestions: suggest, repository: {} } as any).execute(
+    c,
+  ),
 );
 beforeEach(() => {
   suggest.mockReset().mockResolvedValue({ suggestions: ["Main Street 1"] });

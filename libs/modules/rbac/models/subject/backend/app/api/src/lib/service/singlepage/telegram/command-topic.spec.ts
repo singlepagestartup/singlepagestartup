@@ -32,7 +32,24 @@ function fixture() {
     ),
   };
   const thread = {
-    find: jest.fn(async () => [...threads.values()]),
+    find: jest.fn(async ({ params }) =>
+      [...threads.values()].filter((row) =>
+        params.filters.and.every(
+          ({
+            column,
+            method,
+            value,
+          }: {
+            column: string;
+            method: string;
+            value: string | string[];
+          }) =>
+            method === "inArray" && Array.isArray(value)
+              ? value.includes(String(row[column]))
+              : row[column] === value,
+        ),
+      ),
+    ),
     findById: jest.fn(async ({ id }) => threads.get(id)),
     create: jest.fn(async ({ data }) => {
       const created = { ...data, id: `thread-${threads.size + 1}` };
@@ -42,8 +59,15 @@ function fixture() {
   };
   const withLock = async <T>(_key: string, operation: () => Promise<T>) =>
     operation();
+  const placements: {
+    id: string;
+    chatId: string;
+    threadId: string;
+    variant: string;
+  }[] = [];
   const owner = {
     module: { action },
+    protectedContent: { grants: jest.fn().mockResolvedValue({ links: [] }) },
     modules: {
       social: {
         thread,
@@ -55,8 +79,24 @@ function fixture() {
           })),
         },
         chatsToThreads: {
-          find: jest.fn().mockResolvedValue([]),
-          create: jest.fn(),
+          find: jest.fn(async ({ params }) =>
+            placements.filter((row) =>
+              params.filters.and.every(
+                ({
+                  column,
+                  value,
+                }: {
+                  column: keyof typeof row;
+                  value: string;
+                }) => row[column] === value,
+              ),
+            ),
+          ),
+          create: jest.fn(async ({ data }) => {
+            const placement = { ...data, id: `placement-${placements.length}` };
+            placements.push(placement);
+            return placement;
+          }),
         },
       },
     },

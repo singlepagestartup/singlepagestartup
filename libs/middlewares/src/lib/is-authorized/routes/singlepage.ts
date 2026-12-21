@@ -1,23 +1,17 @@
 import { IRouteRule } from "@sps/shared-utils";
-import { controllerGuardedRoutes } from "@sps/rbac/models/permission/backend/app/api/src/lib/service/singlepage/sensitive-routes";
-
-export { controllerGuardedRoutes };
 
 /**
- * Framework routes that skip the global role check (singlepage layer).
+ * Framework routes that skip the permission check (Singlepage layer).
  *
- * Public endpoints accept anonymous requests; controller-guarded routes still
- * enforce their own authentication and ownership checks. Projects add rules
- * in `./startup.ts` or via constructor options.
+ * Authentication endpoints handle their own credentials. The favicon and
+ * Page SEO GET routes also run before RBAC. All other routes require the
+ * permission service's decision before controller-level checks.
  *
- * Every rule is anchored at both ends and names the routes it opens: the
- * matcher tests the lowercased path, so a rule without `^` and `$` also opens
- * any sub-route, any sibling whose name starts the same way and any path that
- * embeds the same segments (issue #308). A route that leaves this list is
- * decided by the permission service like every other route.
+ * Anchor rules at both ends to confine each exception to its named paths
+ * and methods. Projects may narrow the list through Startup or constructor
+ * deny rules.
  */
 export const allowedRoutes: IRouteRule[] = [
-  ...controllerGuardedRoutes,
   {
     regexPath: /^\/favicon\.ico$/,
     methods: ["GET"],
@@ -55,17 +49,5 @@ export const allowedRoutes: IRouteRule[] = [
       /^\/api\/rbac\/subjects\/authentication\/oauth\/[a-z0-9-]+\/callback$/,
     methods: ["GET"],
   },
-  /** Operations which resolve the public Host page. */
-  {
-    regexPath: /^\/api\/host\/pages\/(find-by-url|urls|url-segment-value)$/,
-    methods: ["GET"],
-  },
   { regexPath: /^\/api\/host\/pages\/seo\/?$/, methods: ["GET"] },
-  { regexPath: /^\/api\/host\/pages\/content\/?$/, methods: ["GET"] },
-  { regexPath: /^\/api\/host\/pages\/seo-preview\/?$/, methods: ["POST"] },
-  // The Page draft operation verifies the authenticated administrator itself.
-  {
-    regexPath: /^\/api\/host\/pages\/seo-preview\/page\/?$/,
-    methods: ["POST"],
-  },
 ];

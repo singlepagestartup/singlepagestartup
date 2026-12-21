@@ -1,5 +1,17 @@
 {
   "extends": "../../../tsconfig.spec.json",
+  "compilerOptions": {
+    "declaration": false,
+    "lib": [
+      "es2023",
+      "dom",
+      "dom.iterable",
+      "dom.asynciterable",
+      "webworker.importscripts",
+      "scripthost"
+    ]
+  },
+  "files": ["../../../node_modules/next/types/global.d.ts"],
   "include": ["**/*.spec.ts", "**/*.spec.tsx", "**/*.d.ts"],
   "exclude": ["node_modules", "dist"]
 }

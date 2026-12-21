@@ -195,7 +195,7 @@ unless the scenario should explicitly apply this configuration.
 - Module structure:
   - `backend/repository/database`: Drizzle schema (`fields/`, `schema.ts`), migration config, optional seed/dump data, exported via `index.ts`.
   - `backend/app/api`: Inversify bootstrap binding `Repository`, `Service`, `Controller`, `Configuration`, `App`; controllers extend `RESTController`, services extend `CRUDService`, repositories extend `DatabaseRepository`.
-- Middlewares reside in `libs/middlewares` and are instantiated **only** inside `apps/api` (order: request id → observer → CORS → session → authorization → cache → revalidation, etc.). Modules must never import them directly.
+- Instantiate global middleware from `libs/middlewares` only in `apps/api`. CORS handles preflight. The API opens the Consistency context and checks RBAC before serving public files, Consistency requests or module routes. Observer, revalidation, action logging and the HTTP cache wrap module routes. Modules must never import global middleware directly.
 - When adding a model/relation:
   1. Implement repository schema/migrations.
   2. Implement backend app (bootstrap + DI bindings).

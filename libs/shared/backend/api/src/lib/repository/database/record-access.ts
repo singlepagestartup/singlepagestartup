@@ -17,7 +17,9 @@ export interface IRecordAccess {
   visibility(
     c: Context | undefined,
     route: string,
-  ): Promise<(route: string, id: PgColumn) => SQL | undefined>;
+  ): Promise<
+    (route: string, id: PgColumn) => SQL | undefined | Promise<SQL | undefined>
+  >;
 }
 
 const routes = new Set<string>();
@@ -94,14 +96,9 @@ export function isRecordRoute(path: string) {
   );
 }
 
-export function isAdminRecordCollection(path: string, route?: string) {
-  const parent = path.replace(/\/admin-records\/?$/, "");
-  return parent !== path && routes.has(parent) && (!route || route === parent);
-}
-
 export function isRecordCollection(path: string) {
   const route = path.replace(/\/(?:count\/?)?$/, "");
-  return routes.has(route) || isAdminRecordCollection(path);
+  return routes.has(route);
 }
 
 export function recordAccess(
@@ -141,8 +138,9 @@ export async function withRecordReadScope<T>(
   // needs grant changes. Server readers tag each detail independently.
   if (!metadata) await visibility();
   const data = await scope.run({ required, visibility }, operation);
-  if (metadata && !pending && context?.publicCollection === "authorized")
-    context.publicCollection = "metadata";
+  if (metadata && !pending && context) {
+    context.publicMetadata = true;
+  }
   return data;
 }
 

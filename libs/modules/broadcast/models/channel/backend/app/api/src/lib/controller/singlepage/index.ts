@@ -1,14 +1,14 @@
-import { Handler as Delivery } from "./delivery";
+import { Handler as Delivery } from "../startup/delivery";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import { DI, RESTController } from "@sps/shared-backend-api";
 import { Table } from "@sps/broadcast/models/channel/backend/repository/database";
 import { Context, Next } from "hono";
 import { Service } from "../../service";
-import { Handler as MessageCreate } from "./message/create";
-import { Handler as MessageDelete } from "./message/delete";
-import { Handler as MessageFind } from "./message/find";
-import { Handler as PushMessage } from "./push-message";
+import { Handler as MessageCreate } from "../startup/message/create";
+import { Handler as MessageDelete } from "../startup/message/delete";
+import { Handler as MessageFind } from "../startup/message/find";
+import { Handler as PushMessage } from "../startup/push-message";
 
 @injectable()
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
@@ -20,39 +20,14 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
     this.bindHttpRoutes([
       { method: "POST", path: "/delivery", handler: this.delivery },
       {
-        method: "GET",
-        path: "/",
-        handler: this.find,
-      },
-      {
         method: "POST",
         path: "/push-message",
         handler: this.pushMessage,
       },
       {
         method: "GET",
-        path: "/count",
-        handler: this.count,
-      },
-      {
-        method: "GET",
-        path: "/:uuid",
-        handler: this.findById,
-      },
-      {
-        method: "GET",
         path: "/:id/messages",
         handler: this.messageFind,
-      },
-      {
-        method: "POST",
-        path: "/",
-        handler: this.create,
-      },
-      {
-        method: "PATCH",
-        path: "/:uuid",
-        handler: this.update,
       },
       {
         method: "POST",
@@ -64,11 +39,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/:id/messages/:messageId",
         handler: this.messageDelete,
       },
-      {
-        method: "DELETE",
-        path: "/:uuid",
-        handler: this.delete,
-      },
+      ...this.httpRoutes,
     ]);
   }
 

@@ -60,7 +60,10 @@ function fixture(populate?: string, attachmentMessageId?: string) {
   const service = {
     socialModuleChatLifecycleAssertThreadBelongsToChat: threadAccess,
     socialModuleChatLifecycleIsSubjectAdmin: jest.fn().mockResolvedValue(false),
-    repository: { chatHistory: jest.fn().mockResolvedValue(null) },
+    repository: {
+      chatHistory: jest.fn().mockResolvedValue(null),
+      readableChatMessageIds: jest.fn(async (_scope, ids) => new Set(ids)),
+    },
     isAuthorizedService: {
       hasRootPermission: jest.fn().mockResolvedValue(false),
     },
@@ -69,7 +72,11 @@ function fixture(populate?: string, attachmentMessageId?: string) {
     },
     modules: {
       social: {
-        chat: { findById: jest.fn().mockResolvedValue({ variant: "ai-chat" }) },
+        chat: {
+          findById: jest
+            .fn()
+            .mockResolvedValue({ id: "chat", variant: "ai-chat" }),
+        },
         profilesToChats: { find: membership },
         threadsToMessages: { find: placements },
         message: { find: findMessages },

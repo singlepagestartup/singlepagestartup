@@ -1,0 +1,9 @@
+{
+  "id": "cfd162b0-914d-40db-a700-e86756b8183f",
+  "createdAt": "2026-12-21T08:42:40.256Z",
+  "updatedAt": "2026-12-21T08:42:40.256Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/provider-connections"
+}

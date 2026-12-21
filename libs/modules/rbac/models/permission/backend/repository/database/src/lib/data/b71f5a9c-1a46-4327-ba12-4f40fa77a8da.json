@@ -1,0 +1,9 @@
+{
+  "id": "b71f5a9c-1a46-4327-ba12-4f40fa77a8da",
+  "createdAt": "2026-12-21T08:42:40.303Z",
+  "updatedAt": "2026-12-21T08:42:40.303Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/provider-connections"
+}

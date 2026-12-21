@@ -21,8 +21,6 @@ export const moduleListResource = defineResource(
           uri: uri.href,
           text: JSON.stringify(
             okEnvelope("module-list", describeContentEntities()),
-            null,
-            2,
           ),
         },
       ],

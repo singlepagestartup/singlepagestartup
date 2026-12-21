@@ -1,8 +1,34 @@
+import type { IOrderLineSelection } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 import { Service } from "./total";
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
   RBAC_SECRET_KEY: "test-secret",
 }));
+function selectedLine(
+  overrides: Partial<IOrderLineSelection> = {},
+): IOrderLineSelection {
+  const now = new Date("2026-01-01T00:00:00Z");
+  return {
+    id: "line",
+    orderId: "order",
+    productId: "product",
+    createdAt: now,
+    updatedAt: now,
+    orderIndex: 0,
+    variant: "default",
+    quantity: 1,
+    destination: {},
+    recurrence: "each",
+    selectionUpdatedAt: now,
+    quoteVersion: null,
+    quoteExpiresAt: null,
+    className: null,
+    offerId: null,
+    parentLineId: null,
+    ...overrides,
+  };
+}
+
 function fixture(
   results: Record<
     string,
@@ -15,7 +41,8 @@ function fixture(
   return new Service(
     { find: async () => [{ id: "price" }] } as any,
     {
-      find: async () => Object.keys(results).map((id) => ({ id })),
+      findSelection: async () =>
+        Object.keys(results).map((id) => selectedLine({ id })),
       getTotal: async ({ id }: { id: string }) => results[id],
     } as any,
   );
@@ -52,7 +79,9 @@ it("does not offer a partially priced currency when one line has no price", asyn
 });
 
 it("passes verified renewal fulfillment context to the offer totals reader", async () => {
-  const lines = [{ id: "main", offerId: "offer", productId: "product" }];
+  const lines = [
+    selectedLine({ id: "main", offerId: "offer", productId: "product" }),
+  ];
   const offerTotals = jest.fn().mockResolvedValue({
     totals: [],
     availableCurrencyIds: ["rub"],
@@ -60,7 +89,7 @@ it("passes verified renewal fulfillment context to the offer totals reader", asy
   });
   const service = new Service(
     { find: jest.fn() } as any,
-    { find: async () => lines, offerTotals } as any,
+    { findSelection: async () => lines, offerTotals } as any,
   );
   const options = { fulfilledLineIds: ["main"] };
   await service.execute({ id: "renewal-cart" }, options);

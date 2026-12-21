@@ -109,10 +109,8 @@ export class Challenge {
           "Authentication error. A link requires an active session",
         );
       }
-      subjectId = await this.service.isAuthorizedService.getSubjectId(
-        authorization,
-        true,
-      );
+      subjectId =
+        await this.service.isAuthorizedService.getSubjectId(authorization);
     }
     const issuedAt = new Date();
     const expirationTime = new Date(

@@ -211,7 +211,7 @@ export class Service {
       );
     }
     const profiles = social.profilesToKnowledgeModuleSources;
-    const links = await profiles.find({
+    const links = await profiles.findWithScopes({
       params: {
         ...criteria({ knowledgeModuleSourceId: source.id }).params,
         limit: 2,

@@ -11,7 +11,7 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { createService } from "@sps/rbac/models/action/backend/app/api/src/lib/bootstrap";
-import { Challenge } from "./challenge";
+import { Challenge } from "../../../startup/authentication/ethereum-virtual-machine/challenge";
 
 const action = createService(createAppAssembly());
 const owner = randomUUID();

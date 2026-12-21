@@ -14,7 +14,7 @@ describe("Knowledge Source find", () => {
       modules: {
         social: {
           profilesToKnowledgeModuleSources: {
-            find: jest.fn().mockResolvedValue([]),
+            findWithScopes: jest.fn().mockResolvedValue([]),
           },
         },
       },
@@ -71,7 +71,7 @@ describe("Knowledge Source find", () => {
       socialModuleProfileKnowledgeAccessEnsure: jest.fn(),
       modules: {
         social: {
-          profilesToKnowledgeModuleSources: { find: relationsFind },
+          profilesToKnowledgeModuleSources: { findWithScopes: relationsFind },
         },
       },
       module: {
@@ -111,7 +111,7 @@ it("keeps the employee sidebar within its store and ignores offer and project so
     modules: {
       social: {
         profilesToKnowledgeModuleSources: {
-          find: jest.fn().mockResolvedValue([
+          findWithScopes: jest.fn().mockResolvedValue([
             { knowledgeModuleSourceId: "employee", storeId: "store" },
             { knowledgeModuleSourceId: "legacy" },
             { knowledgeModuleSourceId: "other", storeId: "other-store" },

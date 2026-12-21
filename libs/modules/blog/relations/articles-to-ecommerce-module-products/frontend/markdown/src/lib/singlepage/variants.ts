@@ -6,6 +6,7 @@ import {
   render as renderSubscription,
 } from "./subscription";
 import { render as renderHidden } from "./hidden";
+import { render as renderAccess } from "./access";
 
 export const content = {
   api,
@@ -17,5 +18,6 @@ export const content = {
     default: renderDefault,
     subscription: renderSubscription,
     hidden: renderHidden,
+    access: renderAccess,
   },
 } satisfies IContentRelation;

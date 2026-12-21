@@ -1,5 +1,5 @@
 import type { IModel as IOrder } from "@sps/ecommerce/models/order/sdk/model";
-import type { IModel as IOrderIntent } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
+import type { IPaymentAllocationSelection as IOrderIntent } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import type { IModel as IIntentInvoice } from "@sps/billing/relations/payment-intents-to-invoices/sdk/model";
 import type { IModel as IPaymentIntent } from "@sps/billing/models/payment-intent/sdk/model";
 import type { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
@@ -18,7 +18,7 @@ export interface IExecuteProps {
 }
 
 interface IBillingRecords {
-  walletPaidOrderIds:string[];
+  walletPaidOrderIds: string[];
   orderIntents: IOrderIntent[];
   intents: IPaymentIntent[];
   invoiceLinks: IIntentInvoice[];
@@ -101,14 +101,17 @@ export class Service {
         settled.add(link.paymentIntentId);
       }
     }
-    return new Set([...records.walletPaidOrderIds,...records.orderIntents
+    return new Set([
+      ...records.walletPaidOrderIds,
+      ...records.orderIntents
         .filter((link) => settled.has(link.billingModulePaymentIntentId))
-        .map((link) => link.orderId)]);
+        .map((link) => link.orderId),
+    ]);
   }
 
   private async billingRecords(orderIds: string[]): Promise<IBillingRecords> {
     const records: IBillingRecords = {
-      walletPaidOrderIds:[],
+      walletPaidOrderIds: [],
       orderIntents: [],
       intents: [],
       invoiceLinks: [],
@@ -118,10 +121,19 @@ export class Service {
       return records;
     }
     const { ecommerce, billing } = this.dependencies.modules;
-    const allocations=await ecommerce.ordersToBillingModuleTransactions.find({params:{filters:{and:[{column:"orderId",method:"inArray",value:orderIds},{column:"variant",method:"eq",value:"purchase"}]}}});
-    records.walletPaidOrderIds=allocations.map(row=>row.orderId);
+    const allocations = await ecommerce.ordersToBillingModuleTransactions.find({
+      params: {
+        filters: {
+          and: [
+            { column: "orderId", method: "inArray", value: orderIds },
+            { column: "variant", method: "eq", value: "purchase" },
+          ],
+        },
+      },
+    });
+    records.walletPaidOrderIds = allocations.map((row) => row.orderId);
     records.orderIntents =
-      await ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      await ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
         this.filterByIds("orderId", orderIds),
       );
     if (!records.orderIntents.length) {
@@ -191,7 +203,7 @@ export class Service {
       return paymentUrls;
     }
     const linkedOrders: IOrderIntent[] =
-      await ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      await ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
         this.filterByIds("billingModulePaymentIntentId", intentIds),
       );
     const orderIds = linkedOrders.map((link) => link.orderId);

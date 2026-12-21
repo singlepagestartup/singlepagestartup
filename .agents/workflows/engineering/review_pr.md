@@ -47,6 +47,19 @@ For a review-only request, report findings and leave the files unchanged.
 
 ### SPS checks for every affected module
 
+- For framework changes, run `npm run check:framework-startup`. Inspect the
+  generator output, public imports, apps and shared packages as well as the
+  module tree. Keep behavior in Singlepage. Only backend inheritance and
+  dependency injection may need forwarding classes in Startup. Check the
+  default behavior with empty project registries and then exercise an actual
+  project override through the public entrypoint. A downstream project owns
+  its Startup code and can register custom behavior there.
+- Check that each model and relation exposes one `frontend/component/index.ts`.
+  Consumers select the view through `variant`. Reject per-variant package
+  entrypoints and imports of an endpoint's private reader from a relation
+  form. In Admin V2 change an endpoint, inspect the saved ID in PATCH, then
+  reopen the form. Repeat with a Startup variant registered by the project.
+
 - For MCP changes, verify the published operation through a client and check that a project override still inherits other framework entries. For API changes consumed by MCP, trace the call through the owning server SDK. Select the applicable scenarios in the [MCP development contract](../../contracts/engineering/mcp.md#verify-the-client-contract).
 
 - Check the [migration baseline](../../contracts/engineering/backend-code-style.md#migration-baseline)
@@ -58,6 +71,10 @@ For a review-only request, report findings and leave the files unchanged.
 - Trace a list, one row and a standalone opening. A partial record or metadata
   needs a detail reader. Keep table rows extensible. Trace repeated requests
   with actual SDK options before changing a reader. Verify both admin versions.
+- Check [variant registration](../../contracts/engineering/frontend-components.md#framework-and-project-ownership)
+  in components and generator output. The merged registry spreads `singlepage`
+  first and `startup` last. Verify that a project can replace one key and
+  still render another inherited view.
 - Resolve variants through the effective registry. Keep empty Startup service
   subclasses that provide overrides. Look for equivalent logic before adding a
   helper. Share domain behavior in its owning service and generic behavior in
@@ -232,6 +249,32 @@ Inspect other imports and loaded variables manually. Run
 findings outside the change separately.
 
 ### Client and server SDK execution
+
+Check [operation names and ownership](../../contracts/engineering/backend-code-style.md#operation-names-and-ownership).
+Trace a collection to `api.find` and an ID to `api.findById`, including
+specializations. Require the complete factory API on both sides. Reject a
+parallel CRUD route, permission check or SDK alias introduced just for an
+admin screen. Check that the component dispatcher handles a missing variant
+like Currency and still picks a Startup replacement.
+
+Compare the repository's public `ISelectSchema` with `IModel`, both CRUD
+factories, the App, Controller, Service and the serialized record. Check the
+detail and mutation responses with a project field. Keep private repository
+state outside the public schema. Reject a receipt, table projection or
+computed participant field used in place of the stored record. Check the
+method and permission for a separate calculation.
+
+For `findPopulate` and `findByIdPopulate`, require the owning SDK to export
+`interface IModelPopulate extends IModel`. Import it under the consuming
+entity's local name, for example `IModelPopulate as ITransactionPopulate`.
+Compare a base row and its populated result by value, including nulls,
+Startup fields and the row's own ID. Check full link and endpoint records
+too. Reject fields dropped by a projection or replaced by a computed value.
+Follow each nested relation to the owning service. Verify pagination,
+cycle boundaries, permissions, the fields a caller can actually see, and
+invalidation after an associated row changes. Test that reading the base
+record alone does not grant the populated response. Check that the response
+contains no data outside the declared graph.
 
 For changes to frontend code, shared helpers or SDKs, trace the affected
 operation from the entrypoint to the request. Include unchanged callers when

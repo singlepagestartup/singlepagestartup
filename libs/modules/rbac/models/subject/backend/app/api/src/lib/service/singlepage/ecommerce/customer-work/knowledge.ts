@@ -1,4 +1,4 @@
-import { type IModel as CrmTask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import { type ITaskWorkflow as CrmTask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { KnowledgeService } from "@sps/knowledge/backend/app/api/src/lib/service";
 import type {
   ICustomerWorkMemory,
@@ -7,7 +7,7 @@ import type {
 } from "@sps/rbac/models/subject/sdk/model";
 import { orderResultKnowledgeOrigin } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import type { Service as SubjectService } from "../../index";
-import { Service as OrderSummary } from "./order-summary";
+import { Service as OrderSummary } from "../../../startup/ecommerce/customer-work/order-summary";
 import { Service as SkillSelection } from "../../../startup/ecommerce/customer-work/skill-selection";
 import type { ISkillReferenceScope } from "./skill-selection";
 import { criteria, isStorefrontConsultation } from "./utils";
@@ -112,18 +112,19 @@ export class Service {
   private async personalSourceIds(
     scope: Pick<IMemoryScope, "profileId"> & { storeId?: string },
   ) {
-    const links = await this.social.profilesToKnowledgeModuleSources.find({
-      params: {
-        filters: {
-          and: [
-            ...criteria({
-              profileId: scope.profileId,
-              variant: "customer-memory",
-            }).params.filters.and,
-          ],
+    const links =
+      await this.social.profilesToKnowledgeModuleSources.findWithScopes({
+        params: {
+          filters: {
+            and: [
+              ...criteria({
+                profileId: scope.profileId,
+                variant: "customer-memory",
+              }).params.filters.and,
+            ],
+          },
         },
-      },
-    });
+      });
     return links
       .filter(
         ({ projectId, offerId, storeId }) =>
@@ -217,9 +218,10 @@ export class Service {
         "Conflict error. This request key belongs to another personal note",
       );
     }
-    const links = await this.social.profilesToKnowledgeModuleSources.find(
-      criteria({ knowledgeModuleSourceId: source.id }),
-    );
+    const links =
+      await this.social.profilesToKnowledgeModuleSources.findWithScopes(
+        criteria({ knowledgeModuleSourceId: source.id }),
+      );
     if (links.length) {
       if (
         links.some(
@@ -288,9 +290,10 @@ export class Service {
   }
 
   private async profileSourceIds(task: CrmTask, profileId: string) {
-    const links = await this.social.profilesToKnowledgeModuleSources.find(
-      criteria({ profileId }),
-    );
+    const links =
+      await this.social.profilesToKnowledgeModuleSources.findWithScopes(
+        criteria({ profileId }),
+      );
     const storefront = isStorefrontConsultation(task);
     return links
       .filter(

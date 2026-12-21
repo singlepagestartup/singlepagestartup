@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
   variants,
+  protectedTextWidgetVariant,
   insertSchema,
 } from "@sps/website-builder/models/widget/sdk/model";
 import { api } from "@sps/website-builder/models/widget/sdk/client";
@@ -204,7 +205,11 @@ export function Component(props: IComponentPropsExtended) {
           name="variant"
           form={form}
           placeholder="Select variant"
-          options={getAdminVariantOptions(variants, props.data?.variant)}
+          disabled={props.data?.variant === protectedTextWidgetVariant}
+          options={getAdminVariantOptions(
+            variants.filter((value) => value !== protectedTextWidgetVariant),
+            props.data?.variant,
+          )}
         />
       </div>
     </ParentAdminForm>

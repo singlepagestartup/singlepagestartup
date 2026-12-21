@@ -65,7 +65,7 @@ projection.
 Call the CRM services through the application assembly. RBAC owns the
 authenticated storefront and staff routes. It verifies the store grant and
 derives the actor, customer and assignment identity from server-side records.
-The workflow models and relations expose a read-only `GET /admin-records` list for both administration interfaces. RBAC requires an explicit role grant or root access. Changes to workflow records go through the authenticated workspace commands.
+The workflow models and relations provide the standard CRUD routes under RBAC permissions. Standard CRUD reads also cover detached task records. Funnel and stage configuration writes validate the workflow and reconcile its open tasks. Callers with the applicable write permissions can correct stored task records and historical relations. The authenticated workspace commands coordinate normal workflow execution and its associated records.
 
 - `funnel.save` validates the ordered stages of services and applies the configuration to
   new and open tasks. To edit an existing funnel, pass its current revision.
@@ -93,8 +93,8 @@ The workflow models and relations expose a read-only `GET /admin-records` list f
 
 A store may link several offers to a funnel. Select the offer explicitly when a
 product has several offers in one store. A task can link to multiple offers
-and orders. The task read model provides their IDs and retains the primary
-selection for existing callers. RBAC owns the customer and assignee links.
+and orders. The Subject workflow result provides their IDs and retains the primary
+selection. RBAC owns the customer and assignee links.
 
 The assigned RBAC Subject handles incoming messages and confirmed payments.
 It runs the decision, checks the current revision and writes the next stage.

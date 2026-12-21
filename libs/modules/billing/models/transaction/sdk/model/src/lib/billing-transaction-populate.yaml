@@ -1,0 +1,35 @@
+allOf:
+  - $ref: "./billing-transaction.yaml"
+  - type: object
+    required:
+      [
+        transactionsToWallets,
+        transactionsToCurrencies,
+        currencies,
+        transactionsToTransactions,
+        transactions,
+      ]
+    properties:
+      transactionsToWallets:
+        type: array
+        description: Wallet associations for the transaction and its directly linked transactions. Wallet IDs are the traversal boundary.
+        items:
+          $ref: "../../../../../../relations/transactions-to-wallets/sdk/model/src/lib/billing-transactions-to-wallets.yaml"
+      transactionsToCurrencies:
+        type: array
+        items:
+          $ref: "../../../../../../relations/transactions-to-currencies/sdk/model/src/lib/billing-transactions-to-currencies.yaml"
+      currencies:
+        type: array
+        items:
+          $ref: "../../../../../currency/sdk/model/src/lib/billing-currency.yaml"
+      transactionsToTransactions:
+        type: array
+        description: Links in both directions incident to the transaction.
+        items:
+          $ref: "../../../../../../relations/transactions-to-transactions/sdk/model/src/lib/billing-transactions-to-transactions.yaml"
+      transactions:
+        type: array
+        description: Full directly linked transaction rows.
+        items:
+          $ref: "./billing-transaction.yaml"

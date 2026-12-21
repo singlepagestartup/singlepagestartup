@@ -59,6 +59,7 @@ function createService(props: { agentVariant?: string } = {}) {
     protectedContent: {
       personalRoleId: jest.fn().mockResolvedValue("personal-role"),
       setRole: jest.fn(),
+      issueRecordPermissions: jest.fn(),
     },
     chatOwnership: { assertOwner: jest.fn() },
     socialModuleChatLifecycleAssertSubjectOwnsChat: jest
@@ -72,6 +73,9 @@ function createService(props: { agentVariant?: string } = {}) {
     modules: {
       social: {
         chat: { findById: jest.fn().mockResolvedValue({ variant: "ai-chat" }) },
+        chatsToThreads: { find: jest.fn().mockResolvedValue([]) },
+        chatsToMessages: { find: jest.fn().mockResolvedValue([]) },
+        chatsToCrmModuleTasks: { find: jest.fn().mockResolvedValue([]) },
         profile: {
           create: mockSocialModuleProfileCreate,
           findById: jest.fn(),

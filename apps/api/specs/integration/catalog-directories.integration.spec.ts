@@ -43,7 +43,12 @@ it("pages shared categories and keys, restricts writes and selects only eligible
       configureSubjectRecordAccess(assembly);
       const { app, service: subject } = await bootstrap(assembly);
       const http = new Hono();
-      http.use(new IsAuthorizedMiddleware().init());
+      http.use(
+        new IsAuthorizedMiddleware({
+          dispatchAuthorizationRequest: (url, init) =>
+            Promise.resolve(http.request(url.pathname + url.search, init)),
+        }).init(),
+      );
       http.route("/api/rbac/subjects", app.hono);
       const ecommerce = subject.modules.ecommerce;
       const directory = subject.storeCatalogDirectories;
@@ -301,7 +306,6 @@ it("pages shared categories and keys, restricts writes and selects only eligible
       await subject.module.subjectsToRoles.create({
         data: { subjectId: owner.id, roleId: role.id },
       });
-      subject.isAuthorizedService.invalidateSubjectRoleCache(owner.id);
       const authorized = await directory.detail(
         owner.id,
         store.id,

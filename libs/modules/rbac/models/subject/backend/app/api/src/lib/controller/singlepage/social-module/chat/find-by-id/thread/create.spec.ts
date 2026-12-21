@@ -52,6 +52,11 @@ function createContext(data: Record<string, unknown> = { title: "Support" }) {
 
 function createService() {
   return {
+    repository: {
+      withChatSettingsLock: (_id: string, operation: () => Promise<unknown>) =>
+        operation(),
+    },
+    protectedContent: { grants: jest.fn().mockResolvedValue({ links: [] }) },
     socialModuleChatLifecycleAssertSubjectOwnsChat: jest
       .fn()
       .mockResolvedValue(undefined),
@@ -65,10 +70,21 @@ function createService() {
           }),
         },
         chatsToThreads: {
-          find: jest.fn().mockResolvedValue([]),
+          find: jest
+            .fn()
+            .mockResolvedValueOnce([])
+            .mockResolvedValue([
+              {
+                id: "chat-to-thread-1",
+                chatId: "chat-1",
+                threadId: "thread-1",
+              },
+            ]),
+          create: mockSocialModuleChatsToThreadsCreate,
         },
         thread: {
           find: jest.fn().mockResolvedValue([]),
+          create: mockSocialModuleThreadCreate,
         },
       },
     },
@@ -169,22 +185,12 @@ describe("Given: Telegram-backed SPS chat thread creation", () => {
         variant: "telegram",
         sourceSystemId: "42",
       },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": "rbac-secret",
-        },
-      },
     });
     expect(mockSocialModuleChatsToThreadsCreate).toHaveBeenCalledWith({
       data: {
         chatId: "chat-1",
         threadId: "thread-1",
         variant: "telegram",
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": "rbac-secret",
-        },
       },
     });
   });
@@ -196,7 +202,7 @@ describe("Given: Telegram-backed SPS chat thread creation", () => {
    * Then: the handler immediately renames the Telegram topic to the SPS title.
    */
   it("When: Telegram returns fallback topic name Then: renames topic to SPS title", async () => {
-    (global.fetch as jest.Mock).mockResolvedValueOnce({
+    jest.mocked(global.fetch).mockResolvedValueOnce({
       ok: true,
       json: jest.fn().mockResolvedValue({
         ok: true,
@@ -207,7 +213,7 @@ describe("Given: Telegram-backed SPS chat thread creation", () => {
         },
       }),
       statusText: "OK",
-    });
+    } as unknown as Response);
     const handler = new Handler(createService());
 
     await handler.execute(createContext(), jest.fn());

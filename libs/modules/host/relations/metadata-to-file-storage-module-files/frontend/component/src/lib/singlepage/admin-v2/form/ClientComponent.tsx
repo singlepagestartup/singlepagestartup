@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as metadataToFileStorageModuleFilesApi } from "@sps/host/relations/metadata-to-file-storage-module-files/sdk/client";
+import { api } from "@sps/host/relations/metadata-to-file-storage-module-files/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -16,8 +16,8 @@ import { Component as Metadata } from "@sps/host/models/metadata/frontend/compon
 import { Component as FileStorageModuleFile } from "@sps/file-storage/models/file/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = metadataToFileStorageModuleFilesApi.update();
-  const createEntity = metadataToFileStorageModuleFilesApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -87,14 +87,14 @@ export function Component(props: IComponentPropsExtended) {
         />
         <Metadata
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="metadataId"
           form={form}
         />
         <FileStorageModuleFile
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="fileStorageModuleFileId"
           form={form}

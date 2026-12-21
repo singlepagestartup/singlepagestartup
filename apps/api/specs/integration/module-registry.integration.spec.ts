@@ -13,10 +13,24 @@ import assert from "node:assert/strict";
 import { globSync } from "node:fs";
 import { defaultAppAssembly } from "@sps/shared-backend-api";
 import { factory } from "@sps/shared-frontend-server-api";
+import { factory as clientFactory, Provider, queryClient } from "@sps/shared-frontend-client-api";
 import { API_SERVICE_URL, RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { app, apiModules } from "./apps/api/app";
 
 const routes = new Set(app.routes.map(({ method, path }) => method + " " + path));
+const factoryOperations = {
+  find: ["GET", ""],
+  count: ["GET", "/count"],
+  findById: ["GET", "/:uuid"],
+  create: ["POST", ""],
+  update: ["PATCH", "/:uuid"],
+  delete: ["DELETE", "/:uuid"],
+  findOrCreate: ["POST", "/find-or-create"],
+  bulkCreate: ["POST", "/bulk"],
+  bulkUpdate: ["PATCH", "/bulk"],
+};
+const clientMethods = Object.keys(clientFactory({host: API_SERVICE_URL, route: "/api/example/record", queryClient}));
+const serverMethods = Object.keys(factory({host: API_SERVICE_URL, route: "/api/example/record"}));
 const registered = new Map();
 for (const [module, owner] of Object.entries(apiModules)) {
   for (const { type, route, app: resource } of owner.apps.apps) {
@@ -44,7 +58,7 @@ for (const entry of entities) {
   const [, , module, kind, name] = entry.split("/");
   const root = "./libs/modules/" + module;
   const entity = root + "/" + kind + "/" + name;
-  const { route, adminRecordsRoute } = await import(entity + "/sdk/model");
+  const { route, receiptRoute, populateRoute } = await import(entity + "/sdk/model");
   const resource = registered.get(route);
   assert(resource, "Missing resource " + route);
   registered.delete(route);
@@ -65,26 +79,35 @@ for (const entry of entities) {
   const markdown = await import(entity + "/frontend/markdown");
   assert.deepEqual(content[kind][name], markdown.content, "Wrong Markdown policy for " + route);
 
-  const collection = routes.has("GET " + route);
-  const path = collection ? route : adminRecordsRoute ?? route + "/admin-records";
-  let reader;
-  if (collection) {
-    const { api: client } = await import(entity + "/sdk/client");
-    const { api: server } = await import(entity + "/sdk/server");
-    assert.equal(client.route, route, entity);
-    reader = server;
-  } else {
-    // Some administrative collections have only a client hook.
-    reader = factory({ host: API_SERVICE_URL, route: path });
+  const { api: client, Provider: entityProvider, queryClient: entityQueryClient } = await import(entity + "/sdk/client");
+  const { api: server } = await import(entity + "/sdk/server");
+  assert.equal(client.route, route, entity);
+  assert.equal(entityProvider, Provider, entity);
+  assert.equal(entityQueryClient, queryClient, entity);
+  for (const method of clientMethods) assert(method in client, entity + " client " + method);
+  for (const method of serverMethods) {
+    assert(method in server, entity + " server " + method);
+    const [verb, suffix] = factoryOperations[method];
+    assert(routes.has(verb + " " + route + suffix), entity + " " + method);
   }
   requestedPath = undefined;
-  const records = await reader.find({
-    metadataOnly: collection,
+  const records = await server.find({
+    metadataOnly: true,
     params: { limit: 1 },
     options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },
   });
-  assert.equal(requestedPath, path, entity);
-  assert(Array.isArray(records) && records.length <= 1, "Invalid collection for " + path);
+  assert.equal(requestedPath, route, entity);
+  assert(Array.isArray(records) && records.length <= 1, "Invalid collection for " + route);
+  if (receiptRoute) {
+    assert(routes.has("GET " + receiptRoute + "/:uuid"), receiptRoute);
+    assert.equal(typeof client.findByIdReceipt, "function", receiptRoute);
+    assert.equal(typeof server.findByIdReceipt, "function", receiptRoute);
+  }
+  if (populateRoute) {
+    assert(routes.has("GET " + populateRoute + "/:uuid"), populateRoute);
+    assert.equal(typeof client.findByIdPopulate, "function", populateRoute);
+    assert.equal(typeof server.findByIdPopulate, "function", populateRoute);
+  }
 }
 assert.deepEqual([...registered.keys()], []);
 for (const action of ["search", "generate", "index"]) {
@@ -104,7 +127,7 @@ process.exit(0);
     {
       cwd: resolve(__dirname, "../../../.."),
       encoding: "utf8",
-      timeout: 60000,
+      timeout: 180000,
       env: {
         ...process.env,
         API_SERVICE_URL: "http://module-registry.test",
@@ -122,4 +145,4 @@ process.exit(0);
   if (result.status !== 0) {
     throw new Error(result.stderr || result.stdout || String(result.signal));
   }
-}, 65000);
+}, 185000);

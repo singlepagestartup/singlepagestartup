@@ -85,7 +85,7 @@ describe("rbac profile-scoped Knowledge Source deletion", () => {
             find: profilesToChatsFind,
           },
           profilesToKnowledgeModuleSources: {
-            find: profilesToKnowledgeModuleSourcesFind,
+            findWithScopes: profilesToKnowledgeModuleSourcesFind,
           },
         },
       },
@@ -150,7 +150,7 @@ describe("rbac profile-scoped Knowledge Source deletion", () => {
               .mockResolvedValueOnce([{ id: "target-chat-link" }]),
           },
           profilesToKnowledgeModuleSources: {
-            find: jest.fn().mockResolvedValue([]),
+            findWithScopes: jest.fn().mockResolvedValue([]),
           },
         },
       },

@@ -6,7 +6,7 @@ import type { Service as TotalService } from "./total";
 import type { Service as OrdersToCurrenciesService } from "@sps/ecommerce/relations/orders-to-billing-module-currencies/backend/app/api/src/lib/service";
 
 export interface IConstructorProps {
-  ordersToProducts: Pick<OrdersToProductsService, "find">;
+  ordersToProducts: Pick<OrdersToProductsService, "findSelection">;
   product: Pick<ProductService, "find">;
   total: (props: {
     id: string;
@@ -18,7 +18,7 @@ export interface IConstructorProps {
 export class Service {
   constructor(private readonly dependencies: IConstructorProps) {}
   async execute(props: { id: string }): Promise<ICartDetails> {
-    const lines = await this.dependencies.ordersToProducts.find({
+    const lines = await this.dependencies.ordersToProducts.findSelection({
       params: {
         filters: {
           and: [{ column: "orderId", method: "eq", value: props.id }],

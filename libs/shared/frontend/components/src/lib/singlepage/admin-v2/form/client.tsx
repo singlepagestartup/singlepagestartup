@@ -9,8 +9,13 @@ import {
 import { IComponentProps, IComponentPropsExtended } from "./interface";
 import { Component as Skeleton } from "./Skeleton";
 import { ReactNode, useContext } from "react";
-import { UUID_VALUE_REGEX } from "@sps/shared-utils";
-import { EditorContext, EditorProvider, EditorUnavailable } from "./editor";
+import {
+  canEditEditorRecord,
+  matchesEditorRecord,
+  EditorContext,
+  EditorProvider,
+  EditorUnavailable,
+} from "./editor";
 
 function SavedRecord<M extends { id: string }>({
   id,
@@ -29,15 +34,7 @@ function SavedRecord<M extends { id: string }>({
   const { data, isLoading, error } = api.findById({ ...apiProps, id });
   if (isLoading) return fallback;
   if (editor) {
-    const status = error && "status" in error ? error.status : undefined;
-    if (
-      !data ||
-      data.id !== editor.id ||
-      status === 401 ||
-      status === 403 ||
-      status === 404 ||
-      (editor.canEdit && !editor.canEdit(data))
-    ) {
+    if (!canEditEditorRecord(editor, data, error)) {
       return <EditorUnavailable language={editor.language} />;
     }
     return (
@@ -60,7 +57,7 @@ export function Component<M extends { id: string }, V>(
 ) {
   const editor = useContext(EditorContext);
   const { Component: Child, api, data, Skeleton: fallback, ...view } = props;
-  if (editor && (!UUID_VALUE_REGEX.test(editor.id) || data?.id !== editor.id)) {
+  if (editor && !matchesEditorRecord(editor, data?.id)) {
     return <EditorUnavailable language={editor.language} />;
   }
   if (data?.id) {

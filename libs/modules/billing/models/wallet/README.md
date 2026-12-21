@@ -17,7 +17,26 @@ ID. Its detail page shows balances, open holds, available amounts and
 the wallet’s operations. A transfer links to the counterparty wallet when
 Billing has a wallet ID for that party.
 
-The admin view reads `GET /api/billing/wallets/admin-records` and
-`GET /api/billing/wallets/admin-records/{id}`. The detail read returns up to 50
-operations at a time. Supply its `nextCursor` as `before` to read the previous
-operations. Both reads require a role granted access to the route or the operator key.
+The admin view reads `GET /api/billing/wallets` for the list and
+`GET /api/billing/wallets/statement/{id}` for balances and history. The client
+and server SDKs expose the statement through
+`api.findByIdStatement({ id, params: { before } })`.
+
+The stored wallet record is available through `api.findById({ id })`.
+`GET /api/billing/wallets/populate/{id}` and
+`api.findByIdPopulate({ id, params: { before } })` return the wallet's full
+record at the root of `IModelPopulate`, its complete balance relations and
+currency records, and populated transactions. Transaction graphs include their
+stored association rows, currencies and linked transactions, with wallet IDs
+as the cycle boundary. Permission to read the populate route grants access to
+the entire graph, including provider fields stored on its transactions. Grant
+it separately from standard CRUD and the statement readers.
+
+Both specialized reads return up to 50 transactions per page. Supply
+`nextCursor` as `before` to read the previous page. An unknown cursor or one
+outside the wallet history returns an empty page. The statement returns the
+wallet, calculated balances, currency metadata and the wallet's
+movements. For a participant in a fee or exchange movement only, the original
+operation's principal amount and denomination are null. The movement preserves
+the participant's amount, currency and counterparty wallet ID.
+Read receipt and invoice details through their own authorized operations.

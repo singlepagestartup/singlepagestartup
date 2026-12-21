@@ -1,0 +1,9 @@
+{
+  "id": "cbca27d9-6037-4b92-a6da-a14d8ad2683a",
+  "createdAt": "2026-12-21T08:42:40.219Z",
+  "updatedAt": "2026-12-21T08:42:40.219Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/crm-module/workspace/funnels"
+}

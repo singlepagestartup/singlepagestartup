@@ -1,25 +1,25 @@
-import { Handler as AuthorPublications } from "./blog/article/publications";
-import { Handler as AuthorPublicationProducts } from "./ecommerce-module/publication-products";
-import { Handler as BlogArticlePrivateFiles } from "./blog/article/private-files";
+import { Handler as AuthorPublications } from "../startup/blog/article/publications";
+import { Handler as AuthorPublicationProducts } from "../startup/ecommerce-module/publication-products";
+import { Handler as BlogArticlePrivateFiles } from "../startup/blog/article/private-files";
 import { RequestBodyFitsUploadLimit } from "@sps/file-storage/models/file/backend/app/middlewares";
-import { Handler as ProtectedFile } from "./protected-file";
-import { Handler as OrderPaymentProvider } from "./ecommerce-module/order/payment-intent/provider";
-import { Handler as OrderPaymentCheck } from "./ecommerce-module/order/payment-intent/check";
-import { Handler as OrderPaymentWebhook } from "./ecommerce-module/order/payment-intent/provider-webhook";
-import { Handler as ProviderConnections } from "./provider-connections";
-import { Handler as CustomerWork } from "./ecommerce-module/customer-work";
-import { Handler as EcommerceCatalog } from "./ecommerce-module/catalog";
-import { Handler as StoreCatalogDirectories } from "./ecommerce-module/catalog/directories";
-import { Handler as StoreProducts } from "./ecommerce-module/product/store-management";
-import { Handler as BlogArticleCreate } from "./blog/article/create";
-import { Handler as FreezeSubscriptionPeriod } from "./ecommerce-module/order/freeze-subscription-period";
-import { Handler as SubjectProfileAvatarUpdate } from "./social-module/profile/find-by-id/avatar/update";
-import { Handler as SubjectBalance } from "./billing-module/balance";
-import { Handler as SubjectProfileAvatarFind } from "./social-module/profile/find-by-id/avatar/find";
-import { Handler as SubjectProfileUpdate } from "./social-module/profile/find-by-id/update";
-import { Handler as SocialModuleProfileFind } from "./social-module/profile/find";
-import { Handler as IdentityChangeEmail } from "./identity/change-email";
-import { Handler as KnowledgeSourceFiles } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find-by-id/files";
+import { Handler as ProtectedFile } from "../startup/protected-file";
+import { Handler as OrderPaymentProvider } from "../startup/ecommerce-module/order/payment-intent/provider";
+import { Handler as OrderPaymentCheck } from "../startup/ecommerce-module/order/payment-intent/check";
+import { Handler as OrderPaymentWebhook } from "../startup/ecommerce-module/order/payment-intent/provider-webhook";
+import { Handler as ProviderConnections } from "../startup/provider-connections";
+import { Handler as CustomerWork } from "../startup/ecommerce-module/customer-work";
+import { Handler as EcommerceCatalog } from "../startup/ecommerce-module/catalog";
+import { Handler as StoreCatalogDirectories } from "../startup/ecommerce-module/catalog/directories";
+import { Handler as StoreProducts } from "../startup/ecommerce-module/product/store-management";
+import { Handler as BlogArticleCreate } from "../startup/blog/article/create";
+import { Handler as FreezeSubscriptionPeriod } from "../startup/ecommerce-module/order/freeze-subscription-period";
+import { Handler as SubjectProfileAvatarUpdate } from "../startup/social-module/profile/find-by-id/avatar/update";
+import { Handler as SubjectBalance } from "../startup/billing-module/balance";
+import { Handler as SubjectProfileAvatarFind } from "../startup/social-module/profile/find-by-id/avatar/find";
+import { Handler as SubjectProfileUpdate } from "../startup/social-module/profile/find-by-id/update";
+import { Handler as SocialModuleProfileFind } from "../startup/social-module/profile/find";
+import { Handler as IdentityChangeEmail } from "../startup/identity/change-email";
+import { Handler as KnowledgeSourceFiles } from "../startup/social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find-by-id/files";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import {
@@ -53,105 +53,105 @@ import {
   RequestSubjectOwnsIdentity,
 } from "../../../../../middlewares";
 
-import { Handler as AuthenticationMe } from "./authentication/me";
-import { Handler as AuthenticationIsAuthorized } from "./authentication/is-authorized";
-import { Handler as AuthenticationLogout } from "./authentication/logout";
-import { Handler as AuthenticationEmailAndPasswordForgotPassword } from "./authentication/email-and-password/forgot-password";
-import { Handler as AuthenticationEmailAndPasswordResetPassword } from "./authentication/email-and-password/reset-password";
-import { Handler as AuthenticationEmailAndPasswordRegistraion } from "./authentication/email-and-password/registration";
-import { Handler as AuthenticationInit } from "./authentication/init";
-import { Handler as AuthenticationEmailAndPasswordAuthentication } from "./authentication/email-and-password/authentication";
-import { Handler as AuthenticationRefresh } from "./authentication/refresh";
-import { Handler as AuthenticationEthereumVirtualMachineNonce } from "./authentication/ethereum-virtual-machine/nonce";
-import { Handler as AuthenticationEthereumVirtualMachine } from "./authentication/ethereum-virtual-machine";
-import { Handler as AuthenticationOAuthStart } from "./authentication/oauth/start";
-import { Handler as AuthenticationOAuthCallback } from "./authentication/oauth/callback";
-import { Handler as AuthenticationOAuthExchange } from "./authentication/oauth/exchange";
+import { Handler as AuthenticationMe } from "../startup/authentication/me";
+import { Handler as AuthenticationIsAuthorized } from "../startup/authentication/is-authorized";
+import { Handler as AuthenticationLogout } from "../startup/authentication/logout";
+import { Handler as AuthenticationEmailAndPasswordForgotPassword } from "../startup/authentication/email-and-password/forgot-password";
+import { Handler as AuthenticationEmailAndPasswordResetPassword } from "../startup/authentication/email-and-password/reset-password";
+import { Handler as AuthenticationEmailAndPasswordRegistraion } from "../startup/authentication/email-and-password/registration";
+import { Handler as AuthenticationInit } from "../startup/authentication/init";
+import { Handler as AuthenticationEmailAndPasswordAuthentication } from "../startup/authentication/email-and-password/authentication";
+import { Handler as AuthenticationRefresh } from "../startup/authentication/refresh";
+import { Handler as AuthenticationEthereumVirtualMachineNonce } from "../startup/authentication/ethereum-virtual-machine/nonce";
+import { Handler as AuthenticationEthereumVirtualMachine } from "../startup/authentication/ethereum-virtual-machine";
+import { Handler as AuthenticationOAuthStart } from "../startup/authentication/oauth/start";
+import { Handler as AuthenticationOAuthCallback } from "../startup/authentication/oauth/callback";
+import { Handler as AuthenticationOAuthExchange } from "../startup/authentication/oauth/exchange";
 
-import { Handler as PermissionDefaults } from "./permission-defaults";
-import { Handler as RevalidateHostCache } from "./revalidate-host-cache";
-import { Handler as Notify } from "./notify";
-import { Handler as Check } from "./check";
-import { Handler as DeleteAnonymous } from "./delete-anonymous";
-import { Handler as FindByIdCheck } from "./findById/check";
+import { Handler as PermissionDefaults } from "../startup/permission-defaults";
+import { Handler as RevalidateHostCache } from "../startup/revalidate-host-cache";
+import { Handler as Notify } from "../startup/notify";
+import { Handler as Check } from "../startup/check";
+import { Handler as DeleteAnonymous } from "../startup/delete-anonymous";
+import { Handler as FindByIdCheck } from "../startup/findById/check";
 
-import { Handler as IdentitiesList } from "./identity/find";
-import { Handler as IdentitiesUpdate } from "./identity/update";
-import { Handler as IdentitiesCreate } from "./identity/create";
-import { Handler as IdentitiesDelete } from "./identity/delete";
+import { Handler as IdentitiesList } from "../startup/identity/find";
+import { Handler as IdentitiesUpdate } from "../startup/identity/update";
+import { Handler as IdentitiesCreate } from "../startup/identity/create";
+import { Handler as IdentitiesDelete } from "../startup/identity/delete";
 
-import { Handler as EcommerceModuleProductsEnforce } from "./ecommerce-module/product/enforce";
-import { Handler as EcommerceModuleOrderCreate } from "./ecommerce-module/order/create";
-import { Handler as EcommerceModuleOrderRepeat } from "./ecommerce-module/order/id/repeat";
-import { Handler as EcommerceModuleOrderSelection } from "./ecommerce-module/order/id/selection";
-import { Handler as EcommerceModuleOrderIdUpdate } from "./ecommerce-module/order/id/update";
-import { Handler as EcommerceModuleOrderIdDelete } from "./ecommerce-module/order/id/delete";
-import { Handler as EcommerceModuleOrderList } from "./ecommerce-module/order/list";
-import { Handler as EcommerceModuleOrderTotal } from "./ecommerce-module/order/total";
-import { Handler as EcommerceModuleOrderQuantity } from "./ecommerce-module/order/quantity";
-import { Handler as EcommerceModuleOrdersToProductsList } from "./ecommerce-module/orders-to-products/list";
-import { Handler as EcommerceModuleOrderIdTotal } from "./ecommerce-module/order/id/total";
-import { Handler as EcommerceModuleOrderIdQuantity } from "./ecommerce-module/order/id/quantity";
-import { Handler as EcommerceModuleProductIdCheckout } from "./ecommerce-module/product/id/checkout";
-import { Handler as EcommerceModuleOrderCheckout } from "./ecommerce-module/order/checkout";
+import { Handler as EcommerceModuleProductsEnforce } from "../startup/ecommerce-module/product/enforce";
+import { Handler as EcommerceModuleOrderCreate } from "../startup/ecommerce-module/order/create";
+import { Handler as EcommerceModuleOrderRepeat } from "../startup/ecommerce-module/order/id/repeat";
+import { Handler as EcommerceModuleOrderSelection } from "../startup/ecommerce-module/order/id/selection";
+import { Handler as EcommerceModuleOrderIdUpdate } from "../startup/ecommerce-module/order/id/update";
+import { Handler as EcommerceModuleOrderIdDelete } from "../startup/ecommerce-module/order/id/delete";
+import { Handler as EcommerceModuleOrderList } from "../startup/ecommerce-module/order/list";
+import { Handler as EcommerceModuleOrderTotal } from "../startup/ecommerce-module/order/total";
+import { Handler as EcommerceModuleOrderQuantity } from "../startup/ecommerce-module/order/quantity";
+import { Handler as EcommerceModuleOrdersToProductsList } from "../startup/ecommerce-module/orders-to-products/list";
+import { Handler as EcommerceModuleOrderIdTotal } from "../startup/ecommerce-module/order/id/total";
+import { Handler as EcommerceModuleOrderIdQuantity } from "../startup/ecommerce-module/order/id/quantity";
+import { Handler as EcommerceModuleProductIdCheckout } from "../startup/ecommerce-module/product/id/checkout";
+import { Handler as EcommerceModuleOrderCheckout } from "../startup/ecommerce-module/order/checkout";
 
-import { Handler as CrmModuleFromRequestCreate } from "./crm-module/from/request/create";
-import { Handler as OrderSupport } from "./ecommerce-module/order/id/support";
-import { Handler as OrderWork } from "./ecommerce-module/order/id/work";
-import { Handler as CrmWorkspace } from "./crm-module/workspace";
+import { Handler as CrmModuleFromRequestCreate } from "../startup/crm-module/from/request/create";
+import { Handler as OrderSupport } from "../startup/ecommerce-module/order/id/support";
+import { Handler as OrderWork } from "../startup/ecommerce-module/order/id/work";
+import { Handler as CrmWorkspace } from "../startup/crm-module/workspace";
 
-import { Handler as SocialModuleProfileFindByIdChatFind } from "./social-module/profile/find-by-id/chat/find";
-import { Handler as SocialModuleChatCoverContent } from "./social-module/profile/find-by-id/chat/find-by-id/cover";
-import { Handler as SocialModuleProfileFindByIdChatFindById } from "./social-module/profile/find-by-id/chat/find-by-id";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdMessageFind } from "./social-module/profile/find-by-id/chat/find-by-id/message/find";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdMessageCreate } from "./social-module/profile/find-by-id/chat/find-by-id/message/create";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdMessageUpdate } from "./social-module/profile/find-by-id/chat/find-by-id/message/update";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdMessageDelete } from "./social-module/profile/find-by-id/chat/find-by-id/message/delete";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdOpenrouterModelFind } from "./social-module/profile/find-by-id/chat/find-by-id/openrouter/models";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdOpenrouterModelFavorites } from "./social-module/profile/find-by-id/chat/find-by-id/openrouter/model-favorites";
-import { Handler as PersonalKnowledgeSources } from "./social-module/profile/find-by-id/knowledge/source/personal";
-import { Handler as SocialModuleProfileFindByIdKnowledgeSourceFind } from "./social-module/profile/find-by-id/knowledge/source/find";
-import { Handler as SocialModuleProfileFindByIdKnowledgeSourceCreate } from "./social-module/profile/find-by-id/knowledge/source/create";
-import { Handler as SocialModuleProfileFindByIdKnowledgeSourceFindByIdUpdate } from "./social-module/profile/find-by-id/knowledge/source/find-by-id/update";
-import { Handler as SocialModuleProfileFindByIdKnowledgeSourceFindByIdReindex } from "./social-module/profile/find-by-id/knowledge/source/find-by-id/reindex";
-import { Handler as SocialModuleProfileFindByIdKnowledgeSourceFindByIdDelete } from "./social-module/profile/find-by-id/knowledge/source/find-by-id/delete";
-import { Handler as SocialModuleProfileFindByIdMcpServerFind } from "./social-module/profile/find-by-id/mcp/server/find";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdThreadFindByIdSkillFindByIdRun } from "./social-module/profile/find-by-id/chat/find-by-id/thread/find-by-id/skill/find-by-id/run";
-import { Handler as SocialModuleProfileFindByIdChatCreate } from "./social-module/profile/find-by-id/chat/create";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdDelete } from "./social-module/profile/find-by-id/chat/find-by-id/delete";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdActionCreate } from "./social-module/profile/find-by-id/chat/find-by-id/action/create";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdActionFind } from "./social-module/profile/find-by-id/chat/find-by-id/action/find";
-import { Handler as SocialModuleChatCreate } from "./social-module/chat/create";
-import { Handler as SocialModuleChatFindByIdUpdate } from "./social-module/chat/find-by-id/update";
-import { Handler as ChatPresence } from "./social-module/chat/find-by-id/thread/presence";
-import { Handler as SocialModuleChatFindByIdThreadFind } from "./social-module/chat/find-by-id/thread/find";
-import { Handler as SocialModuleChatFindByIdThreadCreate } from "./social-module/chat/find-by-id/thread/create";
-import { Handler as SocialModuleChatFindByIdThreadUpdate } from "./social-module/chat/find-by-id/thread/update";
-import { Handler as SocialModuleChatFindByIdThreadDelete } from "./social-module/chat/find-by-id/thread/delete";
-import { Handler as ChatTyping } from "./social-module/chat/find-by-id/thread/typing";
-import { Handler as SocialModuleChatFindByIdThreadMarkRead } from "./social-module/chat/find-by-id/thread/mark-read";
-import { Handler as SocialModuleChatFindByIdProfileCreate } from "./social-module/chat/find-by-id/profile/create";
-import { Handler as SocialModuleChatFindByIdProfileSearch } from "./social-module/chat/find-by-id/profile/search";
-import { Handler as SocialModuleChatFindByIdProfileDelete } from "./social-module/chat/find-by-id/profile/delete";
-import { Handler as SocialModuleChatFindByIdAgentSubjectSearch } from "./social-module/chat/find-by-id/agent-subject/search";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdUpdate } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/update";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFind } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdAvatarUpdate } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/avatar/update";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillFind } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/skill/find";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillCreate } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/skill/create";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillUpdate } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/skill/update";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillAvailable } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/skill/available";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillLink } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/skill/link";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillUnlink } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/skill/unlink";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFind } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceCreate } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/create";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdUpdate } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find-by-id/update";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdReindex } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find-by-id/reindex";
-import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdDelete } from "./social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find-by-id/delete";
-import { Handler as TelegramStorefront } from "./telegram/storefront";
-import { Handler as WalletAccounts } from "./billing-module/accounts";
-import { Handler as TelegramBootstrap } from "./telegram/bootstrap";
-import { Handler as TelegramSyncMembership } from "./telegram/sync-membership";
+import { Handler as SocialModuleProfileFindByIdChatFind } from "../startup/social-module/profile/find-by-id/chat/find";
+import { Handler as SocialModuleChatCoverContent } from "../startup/social-module/profile/find-by-id/chat/find-by-id/cover";
+import { Handler as SocialModuleProfileFindByIdChatFindById } from "../startup/social-module/profile/find-by-id/chat/find-by-id";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdMessageFind } from "../startup/social-module/profile/find-by-id/chat/find-by-id/message/find";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdMessageCreate } from "../startup/social-module/profile/find-by-id/chat/find-by-id/message/create";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdMessageUpdate } from "../startup/social-module/profile/find-by-id/chat/find-by-id/message/update";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdMessageDelete } from "../startup/social-module/profile/find-by-id/chat/find-by-id/message/delete";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdOpenrouterModelFind } from "../startup/social-module/profile/find-by-id/chat/find-by-id/openrouter/models";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdOpenrouterModelFavorites } from "../startup/social-module/profile/find-by-id/chat/find-by-id/openrouter/model-favorites";
+import { Handler as PersonalKnowledgeSources } from "../startup/social-module/profile/find-by-id/knowledge/source/personal";
+import { Handler as SocialModuleProfileFindByIdKnowledgeSourceFind } from "../startup/social-module/profile/find-by-id/knowledge/source/find";
+import { Handler as SocialModuleProfileFindByIdKnowledgeSourceCreate } from "../startup/social-module/profile/find-by-id/knowledge/source/create";
+import { Handler as SocialModuleProfileFindByIdKnowledgeSourceFindByIdUpdate } from "../startup/social-module/profile/find-by-id/knowledge/source/find-by-id/update";
+import { Handler as SocialModuleProfileFindByIdKnowledgeSourceFindByIdReindex } from "../startup/social-module/profile/find-by-id/knowledge/source/find-by-id/reindex";
+import { Handler as SocialModuleProfileFindByIdKnowledgeSourceFindByIdDelete } from "../startup/social-module/profile/find-by-id/knowledge/source/find-by-id/delete";
+import { Handler as SocialModuleProfileFindByIdMcpServerFind } from "../startup/social-module/profile/find-by-id/mcp/server/find";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdThreadFindByIdSkillFindByIdRun } from "../startup/social-module/profile/find-by-id/chat/find-by-id/thread/find-by-id/skill/find-by-id/run";
+import { Handler as SocialModuleProfileFindByIdChatCreate } from "../startup/social-module/profile/find-by-id/chat/create";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdDelete } from "../startup/social-module/profile/find-by-id/chat/find-by-id/delete";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdActionCreate } from "../startup/social-module/profile/find-by-id/chat/find-by-id/action/create";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdActionFind } from "../startup/social-module/profile/find-by-id/chat/find-by-id/action/find";
+import { Handler as SocialModuleChatCreate } from "../startup/social-module/chat/create";
+import { Handler as SocialModuleChatFindByIdUpdate } from "../startup/social-module/chat/find-by-id/update";
+import { Handler as ChatPresence } from "../startup/social-module/chat/find-by-id/thread/presence";
+import { Handler as SocialModuleChatFindByIdThreadFind } from "../startup/social-module/chat/find-by-id/thread/find";
+import { Handler as SocialModuleChatFindByIdThreadCreate } from "../startup/social-module/chat/find-by-id/thread/create";
+import { Handler as SocialModuleChatFindByIdThreadUpdate } from "../startup/social-module/chat/find-by-id/thread/update";
+import { Handler as SocialModuleChatFindByIdThreadDelete } from "../startup/social-module/chat/find-by-id/thread/delete";
+import { Handler as ChatTyping } from "../startup/social-module/chat/find-by-id/thread/typing";
+import { Handler as SocialModuleChatFindByIdThreadMarkRead } from "../startup/social-module/chat/find-by-id/thread/mark-read";
+import { Handler as SocialModuleChatFindByIdProfileCreate } from "../startup/social-module/chat/find-by-id/profile/create";
+import { Handler as SocialModuleChatFindByIdProfileSearch } from "../startup/social-module/chat/find-by-id/profile/search";
+import { Handler as SocialModuleChatFindByIdProfileDelete } from "../startup/social-module/chat/find-by-id/profile/delete";
+import { Handler as SocialModuleChatFindByIdAgentSubjectSearch } from "../startup/social-module/chat/find-by-id/agent-subject/search";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdUpdate } from "../startup/social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/update";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFind } from "../startup/social-module/profile/find-by-id/chat/find-by-id/profile/find";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdAvatarUpdate } from "../startup/social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/avatar/update";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillFind } from "../startup/social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/skill/find";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillCreate } from "../startup/social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/skill/create";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillUpdate } from "../startup/social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/skill/update";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillAvailable } from "../startup/social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/skill/available";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillLink } from "../startup/social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/skill/link";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillUnlink } from "../startup/social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/skill/unlink";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFind } from "../startup/social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceCreate } from "../startup/social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/create";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdUpdate } from "../startup/social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find-by-id/update";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdReindex } from "../startup/social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find-by-id/reindex";
+import { Handler as SocialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdDelete } from "../startup/social-module/profile/find-by-id/chat/find-by-id/profile/find-by-id/knowledge/source/find-by-id/delete";
+import { Handler as TelegramStorefront } from "../startup/telegram/storefront";
+import { Handler as WalletAccounts } from "../startup/billing-module/accounts";
+import { Handler as TelegramBootstrap } from "../startup/telegram/bootstrap";
+import { Handler as TelegramSyncMembership } from "../startup/telegram/sync-membership";
 
 @injectable()
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
@@ -688,11 +688,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "GET",
-        path: "/",
-        handler: this.find,
-      },
-      {
-        method: "GET",
         path: "/authentication/is-authorized",
         handler: this.authenticationIsAuthorized,
       },
@@ -809,24 +804,9 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "GET",
-        path: "/count",
-        handler: this.count,
-      },
-      {
-        method: "GET",
-        path: "/:uuid",
-        handler: this.findById,
-      },
-      {
-        method: "GET",
         path: "/:uuid/identities",
         handler: this.identitiesList,
         middlewares: [new RequestSubjectIdOwner().init()],
-      },
-      {
-        method: "POST",
-        path: "/",
-        handler: this.create,
       },
       {
         method: "POST",
@@ -902,16 +882,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           new RequestProfileSubjectIdOwner().init(),
           new RequestSubjectOwnsSocialModuleChat(this.service).init(),
         ],
-      },
-      {
-        method: "PATCH",
-        path: "/:uuid",
-        handler: this.update,
-      },
-      {
-        method: "DELETE",
-        path: "/:uuid",
-        handler: this.delete,
       },
       {
         method: "GET",
@@ -1510,8 +1480,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       ["POST " + chatPath + "/profiles", "members"],
       ["DELETE " + chatPath + "/profiles/:socialModuleProfileId", "members"],
     ]);
-    this.bindHttpRoutes(
-      routes.map((route) => {
+    this.bindHttpRoutes([
+      ...routes.map((route) => {
         if (!route.path.includes(":socialModuleChatId")) {
           return route;
         }
@@ -1537,7 +1507,8 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
           ],
         };
       }),
-    );
+      ...this.httpRoutes,
+    ]);
   }
 
   async authenticationMe(c: Context, next: any): Promise<Response> {

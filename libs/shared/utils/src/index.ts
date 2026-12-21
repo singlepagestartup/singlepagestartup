@@ -9,6 +9,8 @@ export * from "./lib/secret-strength";
 export * from "./lib/constants";
 export * from "./lib/constants/agent-search";
 export * from "./lib/constants/seo";
+export * from "./lib/constants/publication-material";
+export * from "./lib/publication-material-file-ids";
 export * from "./lib/ai-chat-attachments";
 export * from "./lib/topics";
 export * from "./lib/routes";

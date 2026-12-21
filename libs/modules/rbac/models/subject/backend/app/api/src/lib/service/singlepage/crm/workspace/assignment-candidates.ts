@@ -1,4 +1,4 @@
-import type { IModel as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import type { ITaskWorkflow as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { IModel as IStoreGrant } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/sdk/model";
 import {
   taskChatStaffAuthor,
@@ -7,6 +7,7 @@ import {
 } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-workspace";
 import type { Service as Subject } from "../../index";
 import { criteria, inIds } from "../../ecommerce/customer-work/utils";
+import { Service as ChatGrants } from "../../../startup/social-module/chat/grants";
 
 const humanRoles = new Set([
   "owner",
@@ -288,11 +289,14 @@ export class Service {
     return identitySubjects.size === 1 && identitySubjects.has(subjectId);
   }
 
-  async attach(chatId: string, profileId: string) {
+  async attach(chatId: string, profileId: string, subjectId?: string) {
     const relation = this.subject.modules.social.profilesToChats;
     const [current] = await relation.find(criteria({ chatId, profileId }));
     if (!current) {
       await relation.create({ data: { chatId, profileId } });
+    }
+    if (subjectId) {
+      await new ChatGrants(this.subject).grantScoped(subjectId, chatId);
     }
   }
 
@@ -338,7 +342,7 @@ export class Service {
       profile &&
       !["artificial-intelligence", "hidden"].includes(profile.variant)
     ) {
-      await this.attach(chatId, profileId);
+      await this.attach(chatId, profileId, subjectId);
     }
   }
 }

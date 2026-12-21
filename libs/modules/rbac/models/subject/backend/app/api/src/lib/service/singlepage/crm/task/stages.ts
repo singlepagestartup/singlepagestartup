@@ -1,4 +1,3 @@
-import type { IModel } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
 import "reflect-metadata";
 
 import { createService as createExecutionMessages } from "@sps/rbac/relations/executions-to-social-module-messages/backend/app/api/src/lib/bootstrap";
@@ -8,29 +7,27 @@ import {
   readOrderPaymentNotice,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { createService as createRequests } from "@sps/crm/relations/requests-to-tasks-to-stages/backend/app/api/src/lib/bootstrap";
-import type {
-  ITaskEventDetail,
-  ITaskEventReferenceInput,
-  ITaskEventReferenceDetail,
-  ITaskEventReferenceStore,
-} from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
-
 import { injectFromBase, injectable } from "inversify";
-import type { FindServiceProps } from "@sps/shared-backend-api";
+import type { FindServiceProps, IAppAssembly } from "@sps/shared-backend-api";
 import { Table } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
 import {
   type IPageInput,
   type TEvidenceKind,
 } from "@sps/crm/models/funnel/sdk/model";
-import { taskEvidenceSchema } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
-import { Service as StageState } from "@sps/crm/relations/tasks-to-stages/backend/app/api/src/lib/service/singlepage";
+import {
+  taskEvidenceSchema,
+  type ITaskHistoryEvent,
+  type ITaskEventDetail,
+  type ITaskEventReferenceInput,
+  type ITaskEventReferenceDetail,
+  type ITaskEventReferenceStore,
+} from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
+import { Service as StageState } from "@sps/crm/relations/tasks-to-stages/backend/app/api/src/lib/service";
 import { createService as createStageState } from "@sps/crm/relations/tasks-to-stages/backend/app/api/src/lib/bootstrap";
-import type { IAppAssembly } from "@sps/shared-backend-api";
 
-export function createTaskEvents(assembly: IAppAssembly) {
+export function createTaskEvents(assembly: IAppAssembly, Events = Service) {
   const state = createStageState(assembly);
-  const events = new Service(state.repository).withAppAssembly(assembly);
-  state.configureEvents(events);
+  const events = new Events(state.repository).withAppAssembly(assembly);
   return events;
 }
 
@@ -184,22 +181,18 @@ export class Service extends StageState {
     });
   }
 
-  override async find(props?: FindServiceProps) {
+  async findEvents(props?: FindServiceProps) {
     return this.projectReferences(await this.owner().find(props));
   }
 
-  override async count(props?: FindServiceProps) {
-    return this.owner().count(props);
-  }
-
-  override async findById(props: { id: string }) {
+  async findByIdEvent(props: { id: string }) {
     const row: typeof Table.$inferSelect | null =
       await this.owner().findFirstByField("id", props.id);
     return row ? (await this.projectReferences([row]))[0] : null;
   }
 
   async byOperation(taskId: string, operationKey: string) {
-    const [row] = await this.find({
+    const [row] = await this.findEvents({
       params: {
         filters: {
           and: [
@@ -233,7 +226,7 @@ export class Service extends StageState {
   async finishPending(
     id: string,
     onFinish: (actionId?: string) => Promise<void>,
-    beforeFinish?: (event: IModel) => Promise<boolean>,
+    beforeFinish?: (event: ITaskHistoryEvent) => Promise<boolean>,
   ) {
     const finish = async () => {
       const actionId = await this.referenceStores
@@ -375,7 +368,7 @@ export class Service extends StageState {
           );
         }
       }
-      const row = await this.owner().appendHistory({
+      const row = await this.appendHistory({
         ...fields,
         externalCause: storedExternalCause,
         detail: {

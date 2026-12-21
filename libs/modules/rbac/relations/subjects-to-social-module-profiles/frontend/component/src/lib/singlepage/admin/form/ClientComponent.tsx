@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as subjectsToSocialModuleProfilesApi } from "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/client";
+import { api } from "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,8 +18,8 @@ import { Component as Subject } from "@sps/rbac/models/subject/frontend/componen
 import { Component as SocialModuleProfile } from "@sps/social/models/profile/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = subjectsToSocialModuleProfilesApi.update();
-  const createEntity = subjectsToSocialModuleProfilesApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -86,7 +86,13 @@ export function Component(props: IComponentPropsExtended) {
           name="variant"
           form={form}
           placeholder="Type title"
-          options={variants.map((variant) => [variant, variant])}
+          options={Array.from(
+            new Set<string>([
+              ...variants,
+              ...(props.data?.variant ? [props.data.variant] : []),
+            ]),
+            (value) => [value, value],
+          )}
         />
 
         <Subject

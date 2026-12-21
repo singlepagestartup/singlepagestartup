@@ -28,6 +28,19 @@ describe("observer skipped routes", () => {
     expect(matcher.matches("/api/social/messages")).toBe(false);
   });
 
+  it("keeps private publication mutations outside observer pipelines", () => {
+    const profile = "/api/rbac/subjects/aaaa/social-module/profiles/bbbb";
+    expect(matcher.matches(`${profile}/publication-products`, "POST")).toBe(
+      true,
+    );
+    expect(matcher.matches(`${profile}/publications/cccc`, "DELETE")).toBe(
+      true,
+    );
+    expect(matcher.matches(`${profile}/publications/cccc/other`, "POST")).toBe(
+      false,
+    );
+  });
+
   /**
    * BDD Scenario: Project/option extensions are honored.
    */

@@ -28,7 +28,7 @@ import { bootstrap as bootstrapOwner } from "@sps/rbac/relations/subjects-to-eco
 import { bootstrap as bootstrapStoresToOrders } from "@sps/ecommerce/relations/stores-to-orders/backend/app/api/src/lib/bootstrap";
 import { Repository } from "../../../../repository";
 import { Configuration } from "../../../../configuration";
-import { Service } from "./repeat";
+import { Service } from "../../../startup/ecommerce/order/repeat";
 
 const cleanups: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
@@ -193,13 +193,11 @@ async function fixture() {
       .insert(AcceptedOffer)
       .values({ orderPaymentAllocationId: payment.id, offerId });
     if (index > 0) {
-      await db
-        .insert(AcceptedLine)
-        .values({
-          orderPaymentAllocationId: payment.id,
-          orderLineId: mainLineId,
-          variant: "accepted-parent",
-        });
+      await db.insert(AcceptedLine).values({
+        orderPaymentAllocationId: payment.id,
+        orderLineId: mainLineId,
+        variant: "accepted-parent",
+      });
     }
   }
   cleanups.push(() =>

@@ -51,7 +51,9 @@ function fixture() {
     }),
   };
   jest.spyOn(service, "modules", "get").mockReturnValue({
-    crm: { tasksToStages: { findById: jest.fn().mockResolvedValue(null) } },
+    crm: {
+      tasksToStages: { findByIdEvent: jest.fn().mockResolvedValue(null) },
+    },
     rbac: { subject: { customerWork: intake } },
   } as never);
   const dispatch = jest

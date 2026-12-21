@@ -5,7 +5,7 @@
  * When: logout runs with a valid access token, no token, a refresh token, an
  * invalid token or an already revoked one.
  * Then: only a valid, unrevoked access token writes the revocation mark,
- * drops the cached one and reports the subject; every other case revokes
+ * and reports the subject; every other case revokes
  * nothing.
  */
 
@@ -31,14 +31,12 @@ const storedSubject = {
 function createService(subject: typeof storedSubject | null = storedSubject) {
   const findById = jest.fn().mockResolvedValue(subject);
   const update = jest.fn().mockResolvedValue(subject);
-  const invalidateSubjectRevocationCache = jest.fn();
   const service = new Service({
     me: (props) => new Me({ findById }).execute(props),
     update,
-    invalidateSubjectRevocationCache,
   });
 
-  return { service, update, invalidateSubjectRevocationCache };
+  return { service, update };
 }
 
 function signToken(type: "access" | "refresh") {
@@ -53,12 +51,11 @@ describe("Given: a logout request", () => {
    * BDD Scenario
    * Given: a valid access token.
    * When: logout runs.
-   * Then: the subject's revocation mark is set to the current time, the
-   * cached mark is dropped, and the revoked subject is reported.
+   * Then: the subject's revocation mark is set to the current time, and the
+   * revoked subject is reported.
    */
   it("When: a valid access token is presented Then: writes the revocation mark", async () => {
-    const { service, update, invalidateSubjectRevocationCache } =
-      createService();
+    const { service, update } = createService();
     const before = Date.now();
 
     await expect(
@@ -72,9 +69,6 @@ describe("Given: a logout request", () => {
     expect(id).toBe(storedSubject.id);
     expect(data.tokensValidAfter).toBeInstanceOf(Date);
     expect(data.tokensValidAfter.getTime()).toBeGreaterThanOrEqual(before);
-    expect(invalidateSubjectRevocationCache).toHaveBeenCalledWith(
-      storedSubject.id,
-    );
   });
 
   /**
@@ -84,8 +78,7 @@ describe("Given: a logout request", () => {
    * Then: nothing is written and no subject is reported.
    */
   it("When: no usable access token is presented Then: writes nothing", async () => {
-    const { service, update, invalidateSubjectRevocationCache } =
-      createService();
+    const { service, update } = createService();
 
     await expect(service.execute({})).resolves.toEqual({ subject: null });
     await expect(
@@ -96,7 +89,6 @@ describe("Given: a logout request", () => {
     });
 
     expect(update).not.toHaveBeenCalled();
-    expect(invalidateSubjectRevocationCache).not.toHaveBeenCalled();
   });
 
   /**

@@ -8,9 +8,10 @@ export {
 } from "./blog-article-create";
 export * from "./ecommerce-cart-selection";
 export * from "./ecommerce-product-purchase";
+import type { ISelectSchema } from "@sps/rbac/models/subject/backend/repository/database";
+export type IModel = ISelectSchema;
 export {
   type IInsertSchema,
-  type ISelectSchema as IModel,
   insertSchema,
   selectSchema,
 } from "@sps/rbac/models/subject/backend/repository/database";
@@ -34,35 +35,7 @@ export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 
 export { route };
 export const orderPaymentIntentsRoute = `${route}/ecommerce-module/orders/payment-intents`;
-export const variants = [
-  "hidden",
-  "me-account",
-  "me-blog-module-article-create-default",
-
-  "authentication-email-and-password-reset-password-form-default",
-  "authentication-email-and-password-forgot-password-form-default",
-  "authentication-email-and-password-registration-form-default",
-  "authentication-email-and-password-authentication-form-default",
-  "me-social-module-profile-id-update-ai-chat",
-  "me-social-module-profile-id-avatar-update-ai-chat",
-  "me-identity-id-settings-ai-chat",
-  "me-social-module-profile-list-settings-ai-chat",
-  "me-identity-list-settings-ai-chat",
-
-  "me-social-module-profile-id-chat-id-thread-id-message-list-ai-chat",
-  "me-social-module-profile-id-chat-id-thread-id-message-create-ai-chat",
-  "me-social-module-profile-id-chat-id-thread-id-knowledge-module-source-id-update-ai-chat",
-  "me-social-module-profile-id-chat-id-thread-id-knowledge-module-source-list-document-ai-chat",
-  "me-social-module-profile-id-chat-id-thread-id-download-ai-chat",
-
-  "me-crm-module-form-request-create",
-  "me-ecommerce-module-order-list-ai-chat",
-  "me-account-menu-default",
-  "me-social-module-profile-id-chat-id-thread-id-ai-chat",
-  "default",
-  "agent",
-  "provider-agent",
-];
+export * from "./variants";
 export const query = {};
 export const options = {
   next: {

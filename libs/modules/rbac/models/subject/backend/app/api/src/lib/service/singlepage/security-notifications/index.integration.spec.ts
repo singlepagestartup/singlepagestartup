@@ -5,7 +5,7 @@ import { createAppAssembly } from "@sps/shared-backend-api";
 import { Repository as TopicRepository } from "@sps/notification/models/topic/backend/app/api/src/lib/repository";
 import { Configuration as TopicConfiguration } from "@sps/notification/models/topic/backend/app/api/src/lib/configuration";
 import { DeliveryRepository } from "@sps/broadcast/models/channel/backend/app/api/src/lib/repository/delivery";
-import { Service as DeliveryQueue } from "@sps/broadcast/models/channel/backend/app/api/src/lib/service/singlepage/delivery-queue";
+import { Service as DeliveryQueue } from "@sps/broadcast/models/channel/backend/app/api/src/lib/service/startup/delivery-queue";
 import type { IModel as ITemplate } from "@sps/notification/models/template/sdk/model";
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
@@ -26,12 +26,12 @@ import { Service as NotificationService } from "@sps/notification/models/notific
 import { Service as TemplateService } from "@sps/notification/models/template/backend/app/api/src/lib/service/singlepage";
 import { Repository as TemplateRepository } from "@sps/notification/models/template/backend/app/api/src/lib/repository";
 import { Configuration as TemplateConfiguration } from "@sps/notification/models/template/backend/app/api/src/lib/configuration";
-import { api as templateApi } from "@sps/notification/models/template/sdk/server";
-import { api as topicsToNotificationsApi } from "@sps/notification/relations/topics-to-notifications/sdk/server";
-import { api as notificationsToTemplatesApi } from "@sps/notification/relations/notifications-to-templates/sdk/server";
+import { api as notificationModuleTemplateApi } from "@sps/notification/models/template/sdk/server";
+import { api as notificationModuleTopicsToNotificationsApi } from "@sps/notification/relations/topics-to-notifications/sdk/server";
+import { api as notificationModuleNotificationsToTemplatesApi } from "@sps/notification/relations/notifications-to-templates/sdk/server";
 import { securityNotificationTemplateSlugs } from "@sps/shared-utils";
 import { Middleware } from "@sps/rbac/models/subject/backend/app/middlewares/src/lib/request-password-attempts";
-import { Service } from ".";
+import { Service } from "../../startup/security-notifications";
 
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),
@@ -140,7 +140,7 @@ describe("Security summaries and password limits with real storage", () => {
         }
         return "<html><body>" + body.template.content + "</body></html>";
       });
-    jest.spyOn(templateApi, "render").mockImplementation(async (props) => {
+    jest.spyOn(notificationModuleTemplateApi, "render").mockImplementation(async (props) => {
       const type = props.id === emailTemplateId ? "email" : "telegram";
       return templateService.render({
         id: props.id,
@@ -149,7 +149,7 @@ describe("Security summaries and password limits with real storage", () => {
       });
     });
     jest
-      .spyOn(topicsToNotificationsApi, "find")
+      .spyOn(notificationModuleTopicsToNotificationsApi, "find")
       .mockImplementation(async (props: any) => {
         const id = props.params.filters.and.find(
           (filter: any) => filter.column === "notificationId",
@@ -159,14 +159,14 @@ describe("Security summaries and password limits with real storage", () => {
         return rows as any;
       });
     jest
-      .spyOn(topicsToNotificationsApi, "create")
+      .spyOn(notificationModuleTopicsToNotificationsApi, "create")
       .mockImplementation(async (props: any) => {
         const [row] =
           await sql`insert into sps_nn_ts_to_ns_v8d(nn_id, tc_id) values(${props.data.notificationId}, ${props.data.topicId}) returning id`;
         return row as any;
       });
     jest
-      .spyOn(notificationsToTemplatesApi, "find")
+      .spyOn(notificationModuleNotificationsToTemplatesApi, "find")
       .mockImplementation(async (props: any) => {
         const id = props.params.filters.and.find(
           (filter: any) => filter.column === "notificationId",
@@ -179,7 +179,7 @@ describe("Security summaries and password limits with real storage", () => {
         return rows as any;
       });
     jest
-      .spyOn(notificationsToTemplatesApi, "create")
+      .spyOn(notificationModuleNotificationsToTemplatesApi, "create")
       .mockImplementation(async (props: any) => {
         const [row] =
           await sql`insert into sps_nn_ns_to_ts_g3c(nn_id, te_id) values(${props.data.notificationId}, ${props.data.templateId}) returning id`;

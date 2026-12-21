@@ -17,8 +17,8 @@ import {
 } from "@sps/social/models/message/sdk/model";
 import type { Service as Subject } from "../../index";
 import { criteria, inIds } from "../../ecommerce/customer-work/utils";
-import { TelegramMessageDelivery } from "../../telegram/message-delivery";
-import { MessageNotification } from "./message-notification";
+import { TelegramMessageDelivery } from "../../../startup/telegram/message-delivery";
+import { MessageNotification } from "../../../startup/social-module/chat/message-notification";
 import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
 
 const channelSlug = "rbac-social-message-delivery";

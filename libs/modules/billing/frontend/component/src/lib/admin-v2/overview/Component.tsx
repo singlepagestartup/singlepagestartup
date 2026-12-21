@@ -38,13 +38,12 @@ export function Component({
             walletHref={walletHref}
           />
           {walletId && (
-            <RecordSheet listHref={modelHrefs.wallet} title="View Wallet">
+            <RecordSheet listHref={modelHrefs.wallet} title="Edit Wallet">
               <Wallet
                 language={language}
                 isServer={false}
-                variant="admin-v2-details"
-                walletId={walletId}
-                walletListHref={modelHrefs.wallet}
+                variant="admin-v2-form"
+                data={{ id: walletId }}
                 walletHref={walletHref}
                 transactionHref={transactionHref}
               />
@@ -65,14 +64,13 @@ export function Component({
           {transactionId && (
             <RecordSheet
               listHref={modelHrefs.transaction}
-              title="View Transaction"
+              title="Edit Transaction"
             >
               <Transaction
                 language={language}
                 isServer={false}
-                variant="admin-v2-details"
-                transactionId={transactionId}
-                transactionListHref={modelHrefs.transaction}
+                variant="admin-v2-form"
+                data={{ id: transactionId }}
               />
             </RecordSheet>
           )}

@@ -1,0 +1,9 @@
+{
+  "id": "359100ad-2617-45ce-a32c-4e3653fb6da8",
+  "createdAt": "2026-12-21T08:42:40.287Z",
+  "updatedAt": "2026-12-21T08:42:40.287Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/executions/[rbac.executions.id]/knowledge-index"
+}

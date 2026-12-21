@@ -481,7 +481,11 @@ it("replays the recorded decision for a closed task after its output format chan
   jest.spyOn(service, "modules", "get").mockReturnValue({
     crm: {
       tasksToStages: {
-        findById: async () => ({ ...input, id: input.eventId, pending: false }),
+        findByIdEvent: async () => ({
+          ...input,
+          id: input.eventId,
+          pending: false,
+        }),
       },
       task: {
         get: async () => ({
@@ -680,7 +684,7 @@ it.each(["message", "system"])(
     jest.spyOn(service, "modules", "get").mockReturnValue({
       crm: {
         tasksToStages: {
-          findById: jest.fn().mockImplementation(async ({ id }) => {
+          findByIdEvent: jest.fn().mockImplementation(async ({ id }) => {
             expect(id).toBe("work-stage-state");
             return {
               taskId: "task",

@@ -8,10 +8,7 @@ import { getHttpErrorType } from "@sps/backend-utils";
 import { Service as KnowledgeService } from "@sps/knowledge/backend/app/api/src/lib/service";
 import { LlmChatClient } from "@sps/knowledge/backend/app/api/src/lib/generation";
 import { getKnowledgeConfiguration } from "@sps/knowledge/backend/app/api/src/lib/configuration";
-import { api as socialModuleMessageApi } from "@sps/social/models/message/sdk/server";
-import { api as socialModuleProfilesToMessagesApi } from "@sps/social/relations/profiles-to-messages/sdk/server";
-import { api as socialModuleChatsToMessagesApi } from "@sps/social/relations/chats-to-messages/sdk/server";
-import { api as socialModuleThreadsToMessagesApi } from "@sps/social/relations/threads-to-messages/sdk/server";
+import { Service as MessageCreate } from "../../../../../../../../../../../service/startup/social-module/chat/message-create";
 import { IModel as ISocialModuleMessage } from "@sps/social/models/message/sdk/model";
 import { getLocalizedProfilePlainText } from "@sps/social/models/profile/sdk/model";
 import { createHash } from "node:crypto";
@@ -255,25 +252,27 @@ export class Handler {
     knowledgeModuleSourceId: string;
   }) {
     const existing =
-      await this.service.modules.social.profilesToKnowledgeModuleSources.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "profileId",
-                method: "eq",
-                value: props.socialModuleProfileId,
-              },
-              {
-                column: "knowledgeModuleSourceId",
-                method: "eq",
-                value: props.knowledgeModuleSourceId,
-              },
-            ],
+      await this.service.modules.social.profilesToKnowledgeModuleSources.findWithScopes(
+        {
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "profileId",
+                  method: "eq",
+                  value: props.socialModuleProfileId,
+                },
+                {
+                  column: "knowledgeModuleSourceId",
+                  method: "eq",
+                  value: props.knowledgeModuleSourceId,
+                },
+              ],
+            },
+            limit: 1,
           },
-          limit: 1,
         },
-      });
+      );
 
     if (existing?.length) {
       return existing[0];
@@ -390,51 +389,15 @@ export class Handler {
       });
       return message;
     }
-    const message = await socialModuleMessageApi.create({
+    const { message } = await new MessageCreate(this.service).create({
+      subjectId: props.subjectId,
+      profileId: props.profileId,
+      chatId: props.chatId,
+      threadId: props.threadId,
+      chatVariant: chat?.variant,
       data,
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": rbacSecretKey,
-        },
-      },
+      files: [],
     });
-
-    await Promise.all([
-      socialModuleProfilesToMessagesApi.create({
-        data: {
-          profileId: props.profileId,
-          messageId: message.id,
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": rbacSecretKey,
-          },
-        },
-      }),
-      socialModuleChatsToMessagesApi.create({
-        data: {
-          chatId: props.chatId,
-          messageId: message.id,
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": rbacSecretKey,
-          },
-        },
-      }),
-      socialModuleThreadsToMessagesApi.create({
-        data: {
-          threadId: props.threadId,
-          messageId: message.id,
-        },
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": rbacSecretKey,
-          },
-        },
-      }),
-    ]);
-
     return message;
   }
 }

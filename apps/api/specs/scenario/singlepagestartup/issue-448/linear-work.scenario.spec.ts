@@ -7,7 +7,7 @@ import { Table as TaskStage } from "@sps/crm/relations/tasks-to-stages/backend/r
 import { Hono } from "hono";
 import { signJwt } from "@sps/backend-utils";
 import { RequestSignedInSubject } from "@sps/rbac/models/subject/backend/app/middlewares";
-import { Handler as WorkspaceHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/crm-module/workspace";
+import { Handler as WorkspaceHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/crm-module/workspace";
 import type {
   TCrmWorkspaceCommand,
   TCrmWorkspaceCommandResult,
@@ -28,13 +28,13 @@ import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/da
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { createService as createAgent } from "@sps/agent/models/agent/backend/app/api/src/lib/bootstrap";
-import { TelegramMessage } from "@sps/agent/models/agent/backend/app/api/src/lib/service/singlepage/telegram-message";
-import { TelegramMessageDelivery } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/telegram/message-delivery";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { TelegramMessage } from "@sps/agent/models/agent/backend/app/api/src/lib/service/startup/telegram-message";
+import { TelegramMessageDelivery } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/telegram/message-delivery";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { readOrderCheckoutButtons } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import { bindTelegramCustomerWorkThread } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/delivery";
-import { Handler as MessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
-import { MessageNotification } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/chat/message-notification";
+import { Handler as MessageHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/create";
+import { MessageNotification } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/message-notification";
 import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
 import { workAccounts } from "../../test-utils/work-accounts";
 
@@ -267,13 +267,13 @@ it("applies the Telegram subscription guard to a Social post without an HTTP Act
   const paidWork = jest.spyOn(rbac.subject, "executeAssignedMessage");
   const createReply = jest
     .spyOn(
-      subjectApi,
+      rbacModuleSubjectApi,
       "socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate",
     )
     .mockResolvedValue(
       {} as Awaited<
         ReturnType<
-          typeof subjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate
+          typeof rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate
         >
       >,
     );
@@ -784,7 +784,7 @@ it.each([
                 );
               }
               expect(
-                await crm.tasksToStages.findById({ id: request.eventId }),
+                await crm.tasksToStages.findByIdEvent({ id: request.eventId }),
               ).toMatchObject({ kind: "stage-entry" });
               return request;
             };
@@ -1066,7 +1066,7 @@ it.each([
             });
             expect(handbackWork).toHaveLength(1);
             const [assessment] = handbackWork;
-            const event = await crm.tasksToStages.findById({
+            const event = await crm.tasksToStages.findByIdEvent({
               id: assessment.eventId,
             });
             expect(event).toMatchObject({
@@ -1390,7 +1390,7 @@ it.each([
             const pendingAssessment =
               await subject.customerWork.listPendingWork(scope);
             expect(pendingAssessment).toHaveLength(1);
-            const returnEvent = await crm.tasksToStages.findById({
+            const returnEvent = await crm.tasksToStages.findByIdEvent({
               id: pendingAssessment[0].eventId,
             });
             expect(returnEvent?.kind).toBe("customer-work-resumed");
@@ -1524,7 +1524,7 @@ it.each([
               if (handBackBeforeArrival)
                 expect(
                   (
-                    await crm.tasksToStages.findById({
+                    await crm.tasksToStages.findByIdEvent({
                       id: handbackWork[0].eventId,
                     })
                   )?.kind,
@@ -1553,7 +1553,7 @@ it.each([
               const [charge] = await payments();
               expect(
                 new Decimal(
-                  (await billing.transaction.findById({
+                  (await billing.transaction.findByIdReceipt({
                     id: charge.billingModuleTransactionId,
                   }))!.amount,
                 ).isZero(),
@@ -1637,7 +1637,7 @@ it.each([
             });
             await waitForDue();
             const timerEvents = () =>
-              crm.tasksToStages.find({
+              crm.tasksToStages.findEvents({
                 params: {
                   filters: {
                     and: [
@@ -1727,7 +1727,7 @@ it.each([
               );
               const transactions = await worker.transactionIds(execution.id);
               expect(transactions.get("reservation")).toBeTruthy();
-              const charge = await billing.transaction.findById({
+              const charge = await billing.transaction.findByIdReceipt({
                 id: transactions.get("customer-payment")!,
               });
               expect(new Decimal(charge!.amount).isZero()).toBe(true);
@@ -2129,7 +2129,7 @@ it.each([
                 (await actorLinks(telegramAction)).map((row) => row.profileId),
               ).toEqual([discussion.buyerProfileId]);
               expect(await buyerFields()).toEqual(beforeClick);
-              const lines = await ecommerce.ordersToProducts.find({
+              const lines = await ecommerce.ordersToProducts.findSelection({
                 params: {
                   filters: {
                     and: [{ column: "orderId", method: "eq", value: orderId }],

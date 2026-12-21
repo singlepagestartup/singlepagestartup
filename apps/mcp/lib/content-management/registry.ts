@@ -76,6 +76,17 @@ function toLabel(value: string) {
     .join(" ");
 }
 
+// Keep each endpoint readable in the compact directory. The complete relation
+// name and full label remain available in relation-schema and the ID.
+function summarizeRelationLabel(ref: IContentEntityRef) {
+  return ref.name
+    .split("-to-")
+    .map((endpoint) =>
+      toLabel(endpoint.replaceAll("-module-", "-")).replaceAll(" ", ""),
+    )
+    .join("/");
+}
+
 function listDirectories(directory: string) {
   if (!existsSync(directory)) {
     return [];
@@ -434,7 +445,7 @@ export function summarizeContentModules(
 
     const entitySummary = {
       id: ref.name,
-      label: ref.label,
+      label: ref.kind === "relation" ? summarizeRelationLabel(ref) : ref.label,
       operations: ref.operations,
     };
 

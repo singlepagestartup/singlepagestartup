@@ -3,6 +3,7 @@ import { api } from "@sps/crm/models/form/sdk/server";
 import { policy as policyDefault, render as renderDefault } from "./default";
 import { render as renderHidden } from "./hidden";
 import { render as renderRequestFieldsDefault } from "./request-fields-default";
+import { render as renderSupportAiChat } from "./support-ai-chat";
 
 export const content = {
   api,
@@ -13,5 +14,6 @@ export const content = {
     default: renderDefault,
     hidden: renderHidden,
     "request-fields-default": renderRequestFieldsDefault,
+    "support-ai-chat": renderSupportAiChat,
   },
 } satisfies IContentModel;

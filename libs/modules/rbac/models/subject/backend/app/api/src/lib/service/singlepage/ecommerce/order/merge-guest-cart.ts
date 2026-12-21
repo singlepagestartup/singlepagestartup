@@ -4,10 +4,10 @@ import { RBAC_JWT_SECRET } from "@sps/shared-utils";
 import { isRbacSubjectTokenRevoked } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as IOwner } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/sdk/model";
 import type { IModel as IOrder } from "@sps/ecommerce/models/order/sdk/model";
-import type { IModel as IOrderIntent } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
-import type { IModel as ILine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
+import type { IPaymentAllocationSelection as IOrderIntent } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
+import type { IOrderLineSelection as ILine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 import type { SubjectServiceDependencies } from "../../index";
-import { PurchaseAttempts } from "./purchase-attempt";
+import { PurchaseAttempts } from "../../../startup/ecommerce/order/purchase-attempt";
 
 interface ICart {
   id: string;
@@ -153,8 +153,11 @@ export class Service {
       },
     });
     const payments: IOrderIntent[] =
-      await ecommerce.order.ordersToBillingModulePaymentIntents.find(byOrder);
-    const lines: ILine[] = await ecommerce.ordersToProducts.find(byOrder);
+      await ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
+        byOrder,
+      );
+    const lines: ILine[] =
+      await ecommerce.ordersToProducts.findSelection(byOrder);
     const carts: ICart[] = [];
     for (const order of orders) {
       const orderOwners = owners.filter(

@@ -61,7 +61,7 @@ function setup() {
       create: jest.fn(async ({ data }) => {
         profileLinks.push(data);
       }),
-      find: jest.fn(async () => profileLinks),
+      findWithScopes: jest.fn(async () => profileLinks),
     },
     messagesToKnowledgeModuleSources: {
       create: jest.fn(async ({ data }) => {
@@ -142,9 +142,11 @@ function setup() {
       size: bytes.length,
     };
   });
-  const createFileOwnership = jest.fn(async (_input: unknown) => {
-    expect(withinTransaction).toBe(true);
-  });
+  const grantNewPersonalFile = jest.fn(
+    async (_subjectId: string, _fileId: string) => {
+      expect(withinTransaction).toBe(true);
+    },
+  );
   const subject = {
     repository: {
       withSubjectLock: jest.fn(async (_scope, callback) => {
@@ -181,8 +183,8 @@ function setup() {
         file: { privateContent: { writeOpaque } },
       },
     },
+    protectedFile: { grantNewPersonalFile },
     module: {
-      subjectsToFileStorageModuleFiles: { create: createFileOwnership },
       subjectsToEcommerceModuleStores: {
         find: jest.fn(async () => [{ variant: "owner" }]),
       },
@@ -221,7 +223,7 @@ function setup() {
     indexAuthorizedSource,
     searchAuthorizedSources,
     writeOpaque,
-    createFileOwnership,
+    grantNewPersonalFile,
   };
 }
 
@@ -231,7 +233,7 @@ describe("Store employee training", () => {
       service,
       request,
       writeOpaque,
-      createFileOwnership,
+      grantNewPersonalFile,
       source,
       social,
       crm,
@@ -272,16 +274,8 @@ describe("Store employee training", () => {
     const uploaded = await Promise.all(
       writeOpaque.mock.results.map(({ value }) => value),
     );
-    expect(createFileOwnership.mock.calls).toEqual(
-      uploaded.map(({ id }) => [
-        {
-          data: {
-            subjectId: input.actorId,
-            fileStorageModuleFileId: id,
-            variant: "owner",
-          },
-        },
-      ]),
+    expect(grantNewPersonalFile.mock.calls).toEqual(
+      uploaded.map(({ id }) => [input.actorId, id]),
     );
     expect(social.message.createWorkMessage).toHaveBeenCalledTimes(1);
     expect(source.upsertSourceBySlug).not.toHaveBeenCalled();
@@ -526,7 +520,7 @@ describe("Store employee training", () => {
       variant: "default",
       ...fields,
     });
-    social.profilesToKnowledgeModuleSources.find.mockResolvedValue([
+    social.profilesToKnowledgeModuleSources.findWithScopes.mockResolvedValue([
       link("employee", scope.profileId),
       link("manager", scope.actorProfileId, { storeId: null }),
       link("manager-note", scope.actorProfileId, {

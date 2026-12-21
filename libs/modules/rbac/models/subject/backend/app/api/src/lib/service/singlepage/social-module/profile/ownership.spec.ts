@@ -50,7 +50,6 @@ function dependencies() {
   const role = records("role", ["slug"]);
   const permission = {
     ...records("permission", ["path", "method", "type"]),
-    invalidateRouteResolutionCache: jest.fn(),
   };
   const subjectsToRoles = records("subject-role", ["subjectId", "roleId"]);
   const rolesToPermissions = records("role-permission", [
@@ -76,7 +75,6 @@ function dependencies() {
     },
     findById: jest.fn(async () => subject),
     modules: { social: { profile: profiles } },
-    isAuthorizedService: { invalidateSubjectRoleCache: jest.fn() },
     module: {
       subjectsToIdentities: {
         find: jest.fn(async () => [

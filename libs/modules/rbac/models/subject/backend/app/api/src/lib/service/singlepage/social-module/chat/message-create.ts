@@ -5,6 +5,7 @@ import type { IModel as ISocialModuleMessage } from "@sps/social/models/message/
 import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import type { Service as SubjectService } from "../../index";
 import { Service as Membership } from "../../../startup/social-module/chat/membership";
+import { Service as Grants } from "../../../startup/social-module/chat/grants";
 
 interface ICreateInput {
   subjectId: string;
@@ -122,6 +123,13 @@ export class Service {
       async () => {
         const social = this.service.modules.social;
         await new Membership(this.service).assertProfileCanAccessChat(input);
+        await this.service.customerWork.assertChatAccess({
+          subjectId: input.subjectId,
+          chatId: input.chatId,
+          threadId: input.threadId,
+          viewerProfileId: input.profileId,
+          edit: false,
+        });
         const chat = await social.chat.findById({ id: input.chatId });
         if (chat?.variant !== input.chatVariant) {
           throw new Error("Conflict error. The chat changed during submission");
@@ -173,6 +181,7 @@ export class Service {
             },
           });
         }
+        await new Grants(this.service).newMessage(input.chatId, message.id);
         return { message, existing: false };
       },
     );

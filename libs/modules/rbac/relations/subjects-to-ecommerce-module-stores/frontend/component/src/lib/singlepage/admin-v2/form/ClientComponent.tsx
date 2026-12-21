@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as subjectsToEcommerceModuleStoresApi } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/sdk/client";
+import { api } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -16,10 +16,10 @@ import { Component as Subject } from "@sps/rbac/models/subject/frontend/componen
 import { Component as EcommerceModuleStore } from "@sps/ecommerce/models/store/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = subjectsToEcommerceModuleStoresApi.update({
+  const updateEntity = api.update({
     id: props.data?.id ?? "",
   });
-  const createEntity = subjectsToEcommerceModuleStoresApi.create();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,

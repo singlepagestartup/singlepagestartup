@@ -1,0 +1,9 @@
+{
+  "id": "c5fc63db-4aaf-4439-8cc7-b0f36119cea6",
+  "createdAt": "2026-12-21T08:42:40.314Z",
+  "updatedAt": "2026-12-21T08:42:40.314Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/host-cache/revalidate"
+}

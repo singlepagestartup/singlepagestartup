@@ -1,6 +1,57 @@
+import type { IOrderLineSelection } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
+import type { IPaymentAllocationSelection } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import { Service as PaymentIntent } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 import { Service } from "./extended";
 import { Service as CheckoutAttributes } from "./checkout-attributes";
+
+function selectedLine(
+  overrides: Partial<IOrderLineSelection> = {},
+): IOrderLineSelection {
+  const now = new Date("2026-01-01T00:00:00Z");
+  return {
+    id: "line",
+    orderId: "order",
+    productId: "product",
+    createdAt: now,
+    updatedAt: now,
+    orderIndex: 0,
+    variant: "default",
+    quantity: 1,
+    destination: {},
+    recurrence: "each",
+    selectionUpdatedAt: now,
+    quoteVersion: null,
+    quoteExpiresAt: null,
+    className: null,
+    offerId: null,
+    parentLineId: null,
+    ...overrides,
+  };
+}
+
+function allocationSelection(
+  id: string,
+  orderId: string,
+  intentId: string,
+): IPaymentAllocationSelection {
+  const now = new Date("2026-01-01T00:00:00Z");
+  return {
+    id,
+    orderId,
+    billingModulePaymentIntentId: intentId,
+    createdAt: now,
+    updatedAt: now,
+    variant: "default",
+    orderIndex: 0,
+    className: null,
+    reservationQuantity: 0,
+    reservationStatus: "none",
+    depositCreditedAt: null,
+    purchaseSnapshot: null,
+    offerId: null,
+    orderLineId: null,
+  };
+}
 
 function currentCheckout() {
   const keys = { price: "price-key", interval: "interval-key" };
@@ -19,7 +70,7 @@ function currentCheckout() {
         return [{ id: keys.interval }];
       },
     } as any,
-    { find: async () => [{ productId: "pro", quantity: 1 }] } as any,
+    { findSelection: async () => [selectedLine({ productId: "pro" })] } as any,
     { findById: async () => ({ id: "pro", type: "subscription" }) } as any,
     {
       find: async () =>
@@ -95,13 +146,7 @@ function fixture() {
         status: "succeeded",
       },
     ],
-    orderIntents: [
-      {
-        id: "order-intent",
-        orderId: "order",
-        billingModulePaymentIntentId: "intent",
-      },
-    ],
+    orderIntents: [allocationSelection("order-intent", "order", "intent")],
     intentCurrencies: [
       { id: "intent-currency", paymentIntentId: "intent", currencyId: "star" },
     ],
@@ -128,19 +173,20 @@ function fixture() {
     findByIdCheckoutAttributes: checkout,
     findByIdExtendedProduct: jest.fn(async () => product),
     ordersToProducts: {
-      find: jest.fn(async () => [
-        { id: "line", orderId: "order", productId: "pro", quantity: 1 },
-      ]),
+      findSelection: jest.fn(async () => [selectedLine({ productId: "pro" })]),
     },
     ordersToBillingModuleCurrencies: {
       find: jest.fn(async () => [state.orderCurrency]),
     },
     ordersToFileStorageModuleFiles: { find: jest.fn(async () => []) },
     ordersToBillingModulePaymentIntents: {
-      find: jest.fn(async () => state.orderIntents),
+      findSelection: jest.fn(async () => state.orderIntents),
     },
     currency: { find: jest.fn(async () => state.currencies) },
-    paymentIntent: { isConfirmedInvoice: PaymentIntent.prototype.isConfirmedInvoice, find: jest.fn(async () => state.intents) },
+    paymentIntent: {
+      isConfirmedInvoice: PaymentIntent.prototype.isConfirmedInvoice,
+      find: jest.fn(async () => state.intents),
+    },
     paymentIntentsToCurrencies: {
       find: jest.fn(async () => state.intentCurrencies),
     },
@@ -234,11 +280,9 @@ describe("Order payment history after a Product price cutover", () => {
       const { state, service, unbilled } = fixture();
       unbilled("requested_cancelation");
       state.order.type = type;
-      state.orderIntents.push({
-        id: "open-link",
-        orderId: "order",
-        billingModulePaymentIntentId: "open-intent",
-      });
+      state.orderIntents.push(
+        allocationSelection("open-link", "order", "open-intent"),
+      );
       state.intents.push({
         id: "open-intent",
         type: "one_off",
@@ -326,11 +370,9 @@ describe("Order payment history after a Product price cutover", () => {
     "handles a newer %s Invoice in another currency without mixing its interval with the accepted payment",
     async (status) => {
       const { state, service } = fixture();
-      state.orderIntents.push({
-        id: "foreign-link",
-        orderId: "order",
-        billingModulePaymentIntentId: "foreign-intent",
-      });
+      state.orderIntents.push(
+        allocationSelection("foreign-link", "order", "foreign-intent"),
+      );
       state.intents.push({
         id: "foreign-intent",
         type: "subscription",
@@ -374,11 +416,9 @@ describe("Order payment history after a Product price cutover", () => {
 
   it("uses the latest paid Invoice's own saved contract without moving an existing period anchor", async () => {
     const { state, service } = fixture();
-    state.orderIntents.push({
-      id: "new-link",
-      orderId: "order",
-      billingModulePaymentIntentId: "new-intent",
-    });
+    state.orderIntents.push(
+      allocationSelection("new-link", "order", "new-intent"),
+    );
     state.intents.push({
       id: "new-intent",
       type: "subscription",
@@ -527,11 +567,9 @@ describe("Order payment history after a Product price cutover", () => {
           currencyId: "rub",
         });
       if (kind === "invoice-ambiguity") {
-        state.orderIntents.push({
-          id: "other-link",
-          orderId: "order",
-          billingModulePaymentIntentId: "other",
-        });
+        state.orderIntents.push(
+          allocationSelection("other-link", "order", "other"),
+        );
         state.intents.push({
           id: "other",
           type: "subscription",

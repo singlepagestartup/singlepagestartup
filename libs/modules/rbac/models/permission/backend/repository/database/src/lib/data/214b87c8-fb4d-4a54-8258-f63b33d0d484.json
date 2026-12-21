@@ -1,0 +1,9 @@
+{
+  "id": "214b87c8-fb4d-4a54-8258-f63b33d0d484",
+  "createdAt": "2026-12-21T08:42:40.192Z",
+  "updatedAt": "2026-12-21T08:42:40.192Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/host/pages/find-by-url"
+}

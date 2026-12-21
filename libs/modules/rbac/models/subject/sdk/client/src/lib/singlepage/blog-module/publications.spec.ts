@@ -1,9 +1,11 @@
+/** @jest-environment jsdom */
 /**
  * BDD Suite: publication deletion in the Subject SDK.
  * Given: an author has an article open in both the workspace and Blog readers.
  * When: the author deletes that article through the signed-in session.
  * Then: the readers drop its detail and keep the other articles.
  */
+import { renderHook, waitFor } from "@testing-library/react";
 import { route as articles } from "@sps/blog/models/article/sdk/model";
 import {
   clientHost,
@@ -14,7 +16,7 @@ import {
   consistencyQueryKey,
   queryClient,
 } from "@sps/shared-frontend-client-api";
-import { deletePublication } from "./publications";
+import { deletePublication, publicationWorkspace } from "./publications";
 
 jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
   api: jest.requireActual(
@@ -48,9 +50,11 @@ it("deletes through the signed-in Subject and drops only that article from works
   });
   queryClient.setQueryData(key(articles), [first, second]);
   queryClient.setQueryData(blogDetail, first);
-  const fetch = jest
-    .spyOn(globalThis, "fetch")
-    .mockResolvedValue(Response.json({ data: first }));
+  const fetch = jest.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ data: first }), {
+      headers: { "Content-Type": "application/json" },
+    }),
+  );
   await expect(deletePublication(selection)).resolves.toEqual(first);
   expect(fetch).toHaveBeenCalledWith(
     clientHost + publicationsPath(profile, first.id),
@@ -71,4 +75,35 @@ it("deletes through the signed-in Subject and drops only that article from works
   }
   expect(queryClient.getQueryData(key(articles))).toEqual([second]);
   expect(queryClient.getQueryData(blogDetail)).toBeUndefined();
+});
+
+it("clears a warmed private detail when its exact grant has been revoked", async () => {
+  const selection = {
+    id: "owner",
+    socialModuleProfileId: "profile",
+    articleId: "first",
+  };
+  const key = consistencyQueryKey(
+    publicationWorkspacePath(selection),
+    undefined,
+    clientHost,
+  );
+  queryClient.setQueryData(key, {
+    profiles: [],
+    articles: [{ id: "first" }],
+    article: { id: "first", description: "private" },
+  });
+  jest.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ message: "Publication is unavailable" }), {
+      status: 404,
+      headers: { "Content-Type": "application/json" },
+    }),
+  );
+  const { result, unmount } = renderHook(() => publicationWorkspace(selection));
+  await waitFor(() =>
+    expect(result.current.error).toMatchObject({ status: 404 }),
+  );
+  expect(result.current.data).toBeUndefined();
+  expect(queryClient.getQueryData(key)).toBeUndefined();
+  unmount();
 });

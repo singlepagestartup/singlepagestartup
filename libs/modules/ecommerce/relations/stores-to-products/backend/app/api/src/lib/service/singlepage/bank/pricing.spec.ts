@@ -1,4 +1,5 @@
 import { BankPricing, type IBankPricing } from "./pricing";
+import { BankPricing as StartupBankPricing } from "../../startup/bank/pricing";
 const terms: IBankPricing = {
   fees: [],
   rate: "1",
@@ -9,6 +10,22 @@ const terms: IBankPricing = {
   targetCurrencyId: "USD",
 };
 describe("bank offer monetary quantity", () => {
+  it("uses Startup amount validation from the inherited pricing operation", () => {
+    const amount = jest
+      .spyOn(StartupBankPricing, "amount")
+      .mockImplementation((_text, precision, zeroAllowed) =>
+        BankPricing.amount("2", precision, zeroAllowed),
+      );
+    try {
+      expect(new StartupBankPricing(terms).calculate("1", "debit").debit).toBe(
+        "2",
+      );
+      expect(new BankPricing(terms).calculate("1", "debit").debit).toBe("1");
+      expect(amount).toHaveBeenCalledWith("1", terms.sourcePrecision);
+    } finally {
+      amount.mockRestore();
+    }
+  });
   it.each([
     ["debit", "sender", "29.6", "29.9", "29.6"],
     ["debit", "recipient", "29.9", "29.9", "29.6"],

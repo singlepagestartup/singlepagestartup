@@ -200,7 +200,7 @@ function resumptionFixture() {
           ...queue,
           stateForTask: async () => ({ variant: "current" }),
           hasEarlierStageWork: jest.fn().mockResolvedValue(false),
-          find: jest.fn(async ({ params }) =>
+          findEvents: jest.fn(async ({ params }) =>
             params.filters.and.some(
               (filter: { column: string; method: string }) =>
                 filter.column === "id" && filter.method === "inArray",
@@ -208,7 +208,7 @@ function resumptionFixture() {
               ? [await findEvent()]
               : [source],
           ),
-          findById: findEvent,
+          findByIdEvent: findEvent,
         },
       },
       ecommerce: {
@@ -603,7 +603,7 @@ function ordinaryChat() {
           ]),
       },
       subjectsToEcommerceModuleStores: {
-        find: jest
+        findWithCustomers: jest
           .fn()
           .mockResolvedValue([
             { ecommerceModuleStoreId: "store", variant: "crm-agent" },
@@ -750,14 +750,19 @@ function assignmentFixture() {
     findById: jest
       .fn()
       .mockResolvedValue({ id: assigned.assigneeId, variant: "agent" }),
-    module: { subjectsToEcommerceModuleStores: { find: grants } },
+    module: {
+      subjectsToEcommerceModuleStores: {
+        find: grants,
+        findWithCustomers: grants,
+      },
+    },
     modules: {
       crm: {
         task: {
           assign: assignment,
           getFunnel: jest.fn().mockResolvedValue({ kind: "consultation" }),
         },
-        tasksToStages: { find: events },
+        tasksToStages: { findEvents: events },
       },
     },
   } as unknown as ConstructorParameters<typeof Service>[0]);
@@ -915,7 +920,7 @@ function workspaceOrder() {
         },
         storesToOrders: { find: findsStores },
         ordersToProducts: {
-          find: jest.fn(async () => [{ productId, offerId }]),
+          findSelection: jest.fn(async () => [{ productId, offerId }]),
         },
       },
       crm: { task: { find: findTasks, get: jest.fn(async () => task) } },
@@ -1009,7 +1014,7 @@ it("opens a closed offer only for the order that already has the exact saved off
             price: "500",
           }),
         },
-        ordersToProducts: { find: lines },
+        ordersToProducts: { findSelection: lines },
         storesToOrders: { find: jest.fn().mockResolvedValue([{ storeId }]) },
         order: {
           lockForLifecycle: jest.fn(),
@@ -1026,7 +1031,7 @@ it("opens a closed offer only for the order that already has the exact saved off
             startServiceDiscussion,
           },
           ordersToBillingModulePaymentIntents: {
-            find: jest.fn().mockResolvedValue([]),
+            findSelection: jest.fn().mockResolvedValue([]),
           },
         },
       },
@@ -1399,7 +1404,7 @@ it("resolves the exact product on each question independently of other cards, re
           find: jest.fn(async () => [{ profileId: buyerProfiles.get(sender) }]),
         },
         threadsToMessages: { find: jest.fn(async () => [{ threadId }]) },
-        profilesToKnowledgeModuleSources: { find: sources },
+        profilesToKnowledgeModuleSources: { findWithScopes: sources },
         profilesToSkills: { linkedSkills },
         skillsToKnowledgeModuleSources: {
           find: jest.fn().mockResolvedValue([]),

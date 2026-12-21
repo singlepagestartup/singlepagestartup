@@ -1,10 +1,5 @@
 export type JsonValue =
-  | null
-  | string
-  | number
-  | boolean
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+  null | string | number | boolean | JsonValue[] | { [key: string]: JsonValue };
 
 export interface IRecord {
   id: string;
@@ -15,7 +10,7 @@ export interface IRecord {
   paymentUrl: string;
   successUrl: string;
   cancelUrl: string;
-  amount: number;
+  amount: number | string;
   providerId: string | null;
   provider: string | null;
 }

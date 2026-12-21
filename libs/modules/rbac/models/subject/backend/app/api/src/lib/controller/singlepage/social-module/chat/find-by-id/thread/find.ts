@@ -6,8 +6,8 @@ import { Service } from "../../../../../../service";
 import { getHttpErrorType } from "@sps/backend-utils";
 import { withConsistencySnapshot } from "@sps/shared-backend-api";
 import { SUPPORT_THREAD_VARIANT } from "@sps/social/models/thread/sdk/model";
-import { Service as ChatActivity } from "../../../../../../service/singlepage/social-module/chat/activity";
-import { Service as ThreadContext } from "../../../../../../service/singlepage/social-module/chat/thread-context";
+import { Service as ChatActivity } from "../../../../../../service/startup/social-module/chat/activity";
+import { Service as ThreadContext } from "../../../../../../service/startup/social-module/chat/thread-context";
 
 export class Handler {
   service: Service;

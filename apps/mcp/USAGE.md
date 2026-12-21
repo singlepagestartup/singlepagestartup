@@ -43,7 +43,8 @@ plugin when a tool response is empty or unclear.
 ## Discover the Contract Before Reading Data
 
 1. Call `module-list` to discover available modules, models, relations, and
-   supported operations.
+   supported operations. Relation display labels join compact endpoint names
+   with `/`. Use the complete `id` for selectors.
 2. Call `model-schema` or `relation-schema` before constructing filters or
    write data.
 3. Use `model-record-count` / `relation-record-count` when the number of

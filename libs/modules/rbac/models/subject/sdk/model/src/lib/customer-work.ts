@@ -1,5 +1,5 @@
 import type { IModel as IEcommerceModuleProduct } from "@sps/ecommerce/models/product/sdk/model";
-import type { IModel as ICrmTask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import type { ITaskWorkflow as ICrmTask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { IModel as ISocialModuleThread } from "@sps/social/models/thread/sdk/model";
 import { z } from "zod";
 import {

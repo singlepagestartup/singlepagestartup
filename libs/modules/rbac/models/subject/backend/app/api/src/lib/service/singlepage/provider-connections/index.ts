@@ -29,7 +29,7 @@ import {
   OPEN_AI_STAGE_TEXT_REASONING,
   providerModelFavoriteId,
 } from "@sps/shared-utils";
-import { WorkRate } from "../billing/work-rate";
+import { WorkRate } from "../../startup/billing/work-rate";
 import type { SubjectServiceDependencies } from "../index";
 import { type ICustomerWorkFunding } from "../ecommerce/customer-work/utils";
 import type { IOfferWorkTariff } from "@sps/ecommerce/relations/stores-to-products/sdk/model";

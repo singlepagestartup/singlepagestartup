@@ -8,6 +8,7 @@ import { route as articleWidgets } from "@sps/blog/relations/articles-to-website
 import { route as products } from "@sps/ecommerce/models/product/sdk/model";
 import { route as widgets } from "@sps/website-builder/models/widget/sdk/model";
 import {
+  articleAccessTopics,
   clientHost,
   publicationProductsPath,
   publicationWorkspacePath,
@@ -32,25 +33,48 @@ export interface IRead {
 }
 
 const topics = [
-  "rbac.subjects-to-social-module-profiles",
-  "rbac.subjects-to-blog-module-articles",
-  "social.profiles",
-  "social.profiles-to-blog-module-articles",
-  "social.profiles-to-ecommerce-module-products",
-  "blog.articles",
-  "blog.articles-to-ecommerce-module-products",
-  "blog.articles-to-website-builder-module-widgets",
-  "blog.articles-to-file-storage-module-files",
-  "website-builder.widgets",
-  "ecommerce.products",
-  "ecommerce.stores",
-  "ecommerce.stores-to-products",
-  "ecommerce.attributes",
-  "billing.currencies",
+  ...new Set([
+    ...articleAccessTopics,
+    "social.profiles",
+    "file-storage.files",
+    "website-builder.buttons",
+    "website-builder.buttons-arrays",
+    "website-builder.features",
+    "website-builder.logotypes",
+    "website-builder.slides",
+    "website-builder.sliders",
+    "website-builder.buttons-arrays-to-buttons",
+    "website-builder.buttons-to-file-storage-module-files",
+    "website-builder.features-to-buttons-arrays",
+    "website-builder.features-to-file-storage-module-files",
+    "website-builder.logotypes-to-file-storage-module-files",
+    "website-builder.sliders-to-slides",
+    "website-builder.slides-to-buttons-arrays",
+    "website-builder.slides-to-file-storage-module-files",
+    "website-builder.widgets-to-buttons-arrays",
+    "website-builder.widgets-to-features",
+    "website-builder.widgets-to-file-storage-module-files",
+    "website-builder.widgets-to-logotypes",
+    "website-builder.widgets-to-sliders",
+    "ecommerce.products",
+    "ecommerce.stores",
+    "ecommerce.stores-to-products",
+    "ecommerce.attributes",
+    "billing.currencies",
+  ]),
 ];
 
 function options(signal?: AbortSignal) {
   return { host: clientHost, options: { signal, headers: saturateHeaders() } };
+}
+
+function isAccessError(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    [401, 403, 404].includes(Number(error.status))
+  );
 }
 
 function usePublicationRead<T>(
@@ -62,16 +86,29 @@ function usePublicationRead<T>(
     () => (enabled ? subscription(path, queryClient) : undefined),
     [path, enabled],
   );
+  const queryKey = consistencyQueryKey(path, undefined, clientHost);
   return useQuery<T>(
     {
       enabled,
-      queryKey: consistencyQueryKey(path, undefined, clientHost),
+      queryKey,
       gcTime: 0,
       retry: false,
       refetchOnMount: "always",
       refetchOnWindowFocus: "always",
       meta: { topics },
-      queryFn: ({ signal }) => read(signal),
+      queryFn: async ({ signal }) => {
+        try {
+          return await read(signal);
+        } catch (error) {
+          if (isAccessError(error)) {
+            queryClient
+              .getQueryCache()
+              .find({ queryKey, exact: true })
+              ?.setState({ data: undefined });
+          }
+          throw error;
+        }
+      },
     },
     queryClient,
   );
@@ -133,11 +170,7 @@ async function changeArticle<T extends IPublicationDetail | { id: string }>(
   });
   const key = consistencyQueryKey(selection, undefined, clientHost);
   const detail = await write().catch(async (error: unknown) => {
-    if (
-      error instanceof Error &&
-      "status" in error &&
-      [401, 403, 404].includes(Number(error.status))
-    ) {
+    if (isAccessError(error)) {
       await queryClient.resetQueries({
         predicate: ({ queryKey }) =>
           typeof queryKey[0] === "string" &&

@@ -62,7 +62,7 @@ function createService() {
     modules: {
       ecommerce: {
         ordersToProducts: {
-          find: jest
+          findSelection: jest
             .fn()
             .mockResolvedValue([{ id: "otp-1", productId: "product-1" }]),
         },

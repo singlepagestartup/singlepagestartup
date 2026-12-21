@@ -111,7 +111,9 @@ function fixture() {
             .mockResolvedValue([{ billingModuleCurrencyId: "rub" }]),
         },
         ordersToProducts: {
-          create: jest.fn().mockResolvedValue({ id: "created-primary" }),
+          createSelection: jest
+            .fn()
+            .mockResolvedValue({ id: "created-primary" }),
         },
         order: {
           fulfillmentQuoteOptions: jest
@@ -136,7 +138,7 @@ function fixture() {
           delete: jest.fn(),
           ordersToBillingModulePaymentIntents: {
             lockOffers: jest.fn(),
-            find: jest.fn().mockResolvedValue(
+            findSelection: jest.fn().mockResolvedValue(
               snapshots.map((snapshot, index) => ({
                 id: `saved-${index}`,
                 billingModulePaymentIntentId: "intent",
@@ -205,10 +207,10 @@ it("creates one next-period cart under concurrent retry and retains only recurri
     }),
   );
   expect(
-    f.service.modules.ecommerce.ordersToProducts.create,
+    f.service.modules.ecommerce.ordersToProducts.createSelection,
   ).toHaveBeenCalledTimes(2);
   expect(
-    f.service.modules.ecommerce.ordersToProducts.create.mock.calls.map(
+    f.service.modules.ecommerce.ordersToProducts.createSelection.mock.calls.map(
       ([args]) => args.data.offerId,
     ),
   ).toEqual(["coffee-offer", "delivery-offer"]);
@@ -251,9 +253,9 @@ it("rejects a closed saved offer even when a successor cart already exists", asy
 it("blocks an old subscription without a saved offer when only closed offers match", async () => {
   const f = fixture();
   const ecommerce = f.service.modules.ecommerce;
-  ecommerce.order.ordersToBillingModulePaymentIntents.find.mockResolvedValue([
-    { orderId: f.source.id, billingModulePaymentIntentId: "intent" },
-  ]);
+  ecommerce.order.ordersToBillingModulePaymentIntents.findSelection.mockResolvedValue(
+    [{ orderId: f.source.id, billingModulePaymentIntentId: "intent" }],
+  );
   ecommerce.order.findByIdExtended.mockResolvedValue({
     ordersToProducts: [
       { productId: "coffee", quantity: 1, product: { kind: "digital" } },

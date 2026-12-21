@@ -87,6 +87,10 @@ function fixture() {
   const create = jest.fn(async ({ data }) => memberships.push(data));
   const ensureActorProfile = jest.fn(async () => owner.profileId);
   const subject = {
+    protectedContent: {
+      personalRoleId: jest.fn().mockResolvedValue("personal-role"),
+      issueRecordPermissions: jest.fn(),
+    },
     find: reader(
       entries.map(({ id, name, variant }) => ({ id, slug: name, variant })),
     ),
@@ -114,7 +118,7 @@ function fixture() {
       },
       crm: {
         tasksToStages: {
-          find: reader([
+          findEvents: reader([
             {
               taskId: task.id,
               kind: "assigned",

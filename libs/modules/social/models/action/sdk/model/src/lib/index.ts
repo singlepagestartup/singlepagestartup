@@ -14,12 +14,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/social/actions";
-export const variants = [
-  "hidden",
-  "default",
-  "ai-execution",
-  "typing",
-] as const;
+export * from "./variants";
 export const query = {};
 export {
   CHAT_BUTTON_ACTION_VARIANT,

@@ -16,7 +16,11 @@ interface IConstructorProps {
   repository: Repository;
   service: Pick<
     PaymentRelationService,
-    "find" | "create" | "update" | "stockForOffers" | "reservedQuantities"
+    | "findSelection"
+    | "createSelection"
+    | "update"
+    | "stockForOffers"
+    | "reservedQuantities"
   > & {
     walletsByAllocation: (ids: string[]) => Promise<Map<string, string>>;
     bindDepositWallet: (id: string, walletId: string) => Promise<unknown>;
@@ -31,7 +35,7 @@ export class Service {
     const { repository, service } = this.dependencies;
     const offerIds = props.lines.map((line) => line.offerId);
     await repository.lockOffers({ offerIds });
-    const existing = await service.find({
+    const existing = await service.findSelection({
       params: {
         filters: {
           and: [
@@ -111,7 +115,7 @@ export class Service {
       if (existing.some((row) => row.orderLineId === line.orderLineId)) {
         continue;
       }
-      const allocation = await service.create({
+      const allocation = await service.createSelection({
         data: {
           orderId: line.orderId,
           billingModulePaymentIntentId: props.paymentIntentId,
@@ -137,7 +141,7 @@ export class Service {
     requiresReconciliation?: boolean;
   }): Promise<{ reconciliationPaymentIntentIds: string[] }> {
     const { repository, service } = this.dependencies;
-    const rows = await service.find({
+    const rows = await service.findSelection({
       params: {
         filters: {
           and: [
@@ -163,7 +167,7 @@ export class Service {
     await repository.lockOffers({
       offerIds: reservations.map((row) => row.offerId!),
     });
-    const current = await service.find({
+    const current = await service.findSelection({
       params: {
         filters: {
           and: [
@@ -243,7 +247,7 @@ export class Service {
 
   async release(props: { paymentIntentIds: string[] }) {
     const { repository, service } = this.dependencies;
-    const rows = await service.find({
+    const rows = await service.findSelection({
       params: {
         filters: {
           and: [
@@ -261,7 +265,7 @@ export class Service {
       offerIds: rows.flatMap((row) => row.offerId ?? []),
     });
     for (const row of rows) {
-      const [current] = await service.find({
+      const [current] = await service.findSelection({
         params: {
           filters: { and: [{ column: "id", method: "eq", value: row.id }] },
         },

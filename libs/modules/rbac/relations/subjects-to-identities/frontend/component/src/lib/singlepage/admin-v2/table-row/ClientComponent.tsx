@@ -6,18 +6,17 @@ import { RowFields } from "@sps/shared-frontend-components/singlepage/admin-v2/t
 import { Component as AdminForm } from "../form";
 import type { ISubjectsToIdentitiesRowProps } from "./interface";
 import {
-  type IAdminRecord,
+  type IModel,
   providerIdentityRelationVariants,
 } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { Component as Identity } from "@sps/rbac/models/identity/frontend/component";
-import { ProviderDetails } from "@sps/rbac/models/identity/frontend/component/src/lib/singlepage/admin-v2/form/ProviderDetails";
 
 const providerVariants: ReadonlySet<string> = new Set(
   providerIdentityRelationVariants,
 );
 
-function Row<M extends IAdminRecord>(props: ISubjectsToIdentitiesRowProps<M>) {
+function Row<M extends IModel>(props: ISubjectsToIdentitiesRowProps<M>) {
   const { data, onDelete } = props;
   const isProvider = providerVariants.has(data.variant);
   const canEdit = !props.readOnly && !isProvider;
@@ -44,17 +43,15 @@ function Row<M extends IAdminRecord>(props: ISubjectsToIdentitiesRowProps<M>) {
     [props.language, data.subjectId],
   );
   const renderIdentity = useCallback(
-    () =>
-      isProvider ? (
-        <ProviderDetails language={props.language} id={data.identityId} />
-      ) : (
-        <Identity
-          language={props.language}
-          isServer={false}
-          variant="admin-v2-form"
-          data={{ id: data.identityId }}
-        />
-      ),
+    () => (
+      <Identity
+        language={props.language}
+        isServer={false}
+        variant="admin-v2-form"
+        data={{ id: data.identityId }}
+        providerIdentity={isProvider}
+      />
+    ),
     [isProvider, props.language, data.identityId],
   );
   const deleteRow = useCallback(() => onDelete?.(data.id), [onDelete, data.id]);

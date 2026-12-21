@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as messagesToKnowledgeModuleSourcesApi } from "@sps/social/relations/messages-to-knowledge-module-sources/sdk/client";
+import { api } from "@sps/social/relations/messages-to-knowledge-module-sources/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -16,8 +16,8 @@ import { Component as Message } from "@sps/social/models/message/frontend/compon
 import { Component as KnowledgeModuleSource } from "@sps/knowledge/models/source/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = messagesToKnowledgeModuleSourcesApi.update();
-  const createEntity = messagesToKnowledgeModuleSourcesApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -87,14 +87,14 @@ export function Component(props: IComponentPropsExtended) {
         />
         <Message
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="messageId"
           form={form}
         />
         <KnowledgeModuleSource
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="knowledgeModuleSourceId"
           form={form}

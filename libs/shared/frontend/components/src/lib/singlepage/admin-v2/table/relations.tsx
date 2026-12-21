@@ -1,7 +1,11 @@
 "use client";
 
 import { memo, useCallback, type ComponentType, type ReactNode } from "react";
-import { Provider as DefaultProvider } from "@sps/shared-frontend-client-api";
+import {
+  invalidateRouteQueries,
+  Provider as DefaultProvider,
+  queryClient,
+} from "@sps/shared-frontend-client-api";
 import { ErrorBoundary } from "@sps/ui-adapter";
 import { Component as Error } from "./Error";
 import type { IRelationScope } from "../form/relations";
@@ -227,6 +231,39 @@ export function readOnlyRelationTable(
         <ErrorBoundary fallback={<Error />}>
           <Provider>
             <ScopedRelationTable {...props} useRecords={useRecords} />
+          </Provider>
+        </ErrorBoundary>
+      );
+    },
+  };
+}
+
+export function editableRelationTable(
+  useRecords: IRelationRecords,
+  deleteRecord: (props?: {
+    reactQueryOptions?: { onSuccess?: () => Promise<void> };
+  }) => IRelationDelete,
+  route: string,
+  Provider: ComponentType<{ children: ReactNode }> = DefaultProvider,
+): IAdminRelationBinding {
+  function useDelete() {
+    return deleteRecord({
+      reactQueryOptions: {
+        onSuccess: () => invalidateRouteQueries(queryClient, route),
+      },
+    });
+  }
+
+  return {
+    Table: function EditableRelationTable(props) {
+      return (
+        <ErrorBoundary fallback={<Error />}>
+          <Provider>
+            <ScopedRelationTable
+              {...props}
+              useRecords={useRecords}
+              useDelete={useDelete}
+            />
           </Provider>
         </ErrorBoundary>
       );

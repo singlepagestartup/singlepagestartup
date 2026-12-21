@@ -33,16 +33,16 @@ jest.mock("../../admin-v2/relations/bindings", () => {
     "@sps/shared-frontend-components/singlepage/admin-v2/table/relations",
   );
   const Article = jest.requireActual(
-    "@sps/blog/models/article/frontend/component/src/lib/singlepage/admin-v2/form",
+    "@sps/blog/models/article/frontend/component",
   ).Component;
   const Placement = jest.requireActual(
-    "@sps/blog/relations/widgets-to-articles/frontend/component/src/lib/singlepage/admin-v2/form",
+    "@sps/blog/relations/widgets-to-articles/frontend/component",
   ).Component;
   const Cover = jest.requireActual(
-    "@sps/blog/relations/articles-to-file-storage-module-files/frontend/component/src/lib/singlepage/admin-v2/form",
+    "@sps/blog/relations/articles-to-file-storage-module-files/frontend/component",
   ).Component;
   const FileForm = jest.requireActual(
-    "@sps/file-storage/models/file/frontend/component/src/lib/singlepage/admin-v2/form",
+    "@sps/file-storage/models/file/frontend/component",
   ).Component;
   return {
     adminModules: {
@@ -64,24 +64,9 @@ jest.mock("../../admin-v2/relations/bindings", () => {
     },
   };
 });
-jest.mock("@sps/file-storage/models/file/frontend/component", () =>
-  jest.requireActual(
-    "@sps/file-storage/models/file/frontend/component/src/lib/singlepage/admin-v2/select-input",
-  ),
-);
 jest.mock(
   "@sps/file-storage/models/file/frontend/component/src/lib/singlepage/default",
   () => ({ Component: () => null }),
-);
-jest.mock("@sps/blog/models/article/frontend/component", () =>
-  jest.requireActual(
-    "@sps/blog/models/article/frontend/component/src/lib/singlepage/admin-v2/select-input",
-  ),
-);
-jest.mock("@sps/blog/models/widget/frontend/component", () =>
-  jest.requireActual(
-    "@sps/blog/models/widget/frontend/component/src/lib/singlepage/admin-v2/select-input",
-  ),
 );
 
 const article = {

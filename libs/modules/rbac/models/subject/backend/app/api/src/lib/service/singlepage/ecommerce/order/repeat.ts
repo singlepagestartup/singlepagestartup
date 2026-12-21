@@ -3,13 +3,13 @@ import type { FindServiceProps } from "@sps/shared-backend-api";
 import { assertSingleUnitPerOrder } from "@sps/backend-utils";
 import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/shared-utils";
 import type { IModel as IOrder } from "@sps/ecommerce/models/order/sdk/model";
-import type { IModel as IOrderLine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
+import type { IOrderLineSelection as IOrderLine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 import type { IOfferQuote } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { Repository } from "../../../../repository";
 import type { SubjectServiceDependencies } from "../../index";
 import { randomUUID } from "node:crypto";
-import type { IModel as IPaymentLink } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
-import { PurchaseAttempts } from "./purchase-attempt";
+import type { IPaymentAllocationSelection as IPaymentLink } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
+import { PurchaseAttempts } from "../../../startup/ecommerce/order/purchase-attempt";
 
 export interface IExecuteProps {
   subjectId: string;
@@ -108,7 +108,7 @@ export class Service {
           and: [{ column: "orderId", method: "eq", value: source.id }],
         };
         const lines: IOrderLine[] =
-          await service.modules.ecommerce.ordersToProducts.find({
+          await service.modules.ecommerce.ordersToProducts.findSelection({
             params: { filters: sourceFilters },
           });
         if (!lines.length) {
@@ -270,7 +270,7 @@ export class Service {
             destination = currentDestination;
           }
           const created =
-            await service.modules.ecommerce.ordersToProducts.create({
+            await service.modules.ecommerce.ordersToProducts.createSelection({
               data: {
                 orderId: order.id,
                 productId: line.productId,
@@ -341,7 +341,7 @@ export class Service {
       );
     }
     const paymentLinks: IPaymentLink[] =
-      await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
         {
           params: {
             filters: {
@@ -410,13 +410,14 @@ export class Service {
         );
       }
       const { lines, currencyId, interval, destination } = payment.terms;
-      const products = await service.modules.ecommerce.ordersToProducts.find({
-        params: {
-          filters: {
-            and: [{ column: "orderId", method: "eq", value: source.id }],
+      const products =
+        await service.modules.ecommerce.ordersToProducts.findSelection({
+          params: {
+            filters: {
+              and: [{ column: "orderId", method: "eq", value: source.id }],
+            },
           },
-        },
-      });
+        });
       const primary = products.find((line) => !line.parentLineId);
       if (
         !primary ||
@@ -636,7 +637,7 @@ export class Service {
             );
           }
           const created =
-            await service.modules.ecommerce.ordersToProducts.create({
+            await service.modules.ecommerce.ordersToProducts.createSelection({
               data: {
                 orderId: order.id,
                 productId: charge.productId,
@@ -690,19 +691,21 @@ export class Service {
       );
     }
     const [shared, currencies, stores] = await Promise.all([
-      service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "billingModulePaymentIntentId",
-                method: "eq",
-                value: intentId,
-              },
-            ],
+      service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
+        {
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "billingModulePaymentIntentId",
+                  method: "eq",
+                  value: intentId,
+                },
+              ],
+            },
           },
         },
-      }),
+      ),
       service.modules.ecommerce.ordersToBillingModuleCurrencies.find({
         params: {
           filters: {
@@ -811,7 +814,7 @@ export class Service {
             data: { orderId: order.id, storeId: store.storeId },
           });
         }
-        await service.modules.ecommerce.ordersToProducts.create({
+        await service.modules.ecommerce.ordersToProducts.createSelection({
           data: {
             orderId: order.id,
             productId: line.productId,
@@ -921,7 +924,7 @@ export class Service {
   private async assertNoPaymentAttempt(orderId: string): Promise<void> {
     const { ecommerce } = this.dependencies.service.modules;
     const links =
-      await ecommerce.order.ordersToBillingModulePaymentIntents.find({
+      await ecommerce.order.ordersToBillingModulePaymentIntents.findSelection({
         params: {
           filters: {
             and: [{ column: "orderId", method: "eq", value: orderId }],

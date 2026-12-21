@@ -3,7 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import { getHttpErrorType } from "@sps/backend-utils";
 import { Service as KnowledgeService } from "@sps/knowledge/backend/app/api/src/lib/service";
 import type { Service } from "../../../../../../../service";
-import { Service as PersonalSources } from "../../../../../../../service/singlepage/social-module/profile/knowledge/personal";
+import { Service as PersonalSources } from "../../../../../../../service/startup/social-module/profile/knowledge/personal";
 import { z } from "zod";
 import {
   findProfileKnowledgeSourceRelations,

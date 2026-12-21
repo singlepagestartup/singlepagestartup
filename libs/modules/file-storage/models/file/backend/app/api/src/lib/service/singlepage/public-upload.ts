@@ -30,6 +30,7 @@ interface IUploadInput {
   upload: { name: string; file: File };
   metadata?: Record<string, unknown>;
   requestId?: string;
+  recreateMissingRecord?: boolean;
 }
 
 function digest(value: string | Buffer) {
@@ -319,13 +320,25 @@ export class PublicUpload {
         throw new Error("Conflict error. File upload state has changed");
       }
       const saved = cleanupPayload.parse(JSON.parse(state.payload));
-      if (saved.hash !== hash || !input.requestId) {
+      const existing = saved.fileId
+        ? await this.service.findById({ id: saved.fileId })
+        : undefined;
+      const recreate =
+        input.recreateMissingRecord &&
+        saved.fileId &&
+        (!existing || existing.slug !== input.metadata?.slug);
+      if (input.recreateMissingRecord && existing && !recreate) {
+        if (await this.service.isProtectedPublicReceipt(existing)) {
+          throw new Error("Not Found error. File not found");
+        }
+        return existing;
+      }
+      if ((!recreate && saved.hash !== hash) || !input.requestId) {
         throw new Error(
           "Conflict error. Upload key belongs to a different file",
         );
       }
-      if (saved.fileId) {
-        const existing = await this.service.findById({ id: saved.fileId });
+      if (saved.fileId && !recreate) {
         if (!existing) {
           throw new Error(
             "Not Found error. The file from this upload no longer exists",

@@ -7,7 +7,7 @@ export interface IExecuteProps {
 }
 export interface IConstructorProps {
   subjectsToOrders: Pick<SubjectsToOrdersService, "find">;
-  ordersToProducts: Pick<OrdersToProducts, "find">;
+  ordersToProducts: Pick<OrdersToProducts, "findSelection">;
 }
 export class Service {
   constructor(private readonly dependencies: IConstructorProps) {}
@@ -37,7 +37,7 @@ export class Service {
         "Permission error. Order does not belong to the current subject",
       );
     if (props.lineIds) {
-      const lines = await this.dependencies.ordersToProducts.find({
+      const lines = await this.dependencies.ordersToProducts.findSelection({
         params: {
           filters: {
             and: [{ column: "orderId", method: "eq", value: props.orderId }],

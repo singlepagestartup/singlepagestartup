@@ -1,6 +1,62 @@
 # SPS backend implementation
 
+## Ownership of defaults
+
+Keep the implementation of each framework operation, its defaults and
+its selection rules in Singlepage. In the framework distribution, Startup
+controllers, handlers and services can inherit their base class and connect
+dependencies so a project override reaches the original caller. Keep the
+constructor or binding limited to that wiring. Put provider choices, command
+merging, data access, validation and fallbacks in the base implementation.
+Test the public service once with its defaults and once with a replacement.
+Keep existing project overrides when regenerating a model or relation.
+
 ## Operation names and ownership
+
+- The public record for a model or relation is the effective repository
+  `ISelectSchema`. Re-export it from SDK Model as `IModel` or declare
+  `export type IModel = ISelectSchema`. Use the same record for the CRUD
+  factory on both clients and for the record operations on the server.
+  Keep password material, private credentials and internal worker state out
+  of the public schema. Leave those fields with the code that owns them.
+  Preserve the repository's public Startup fields. A list restricted to
+  metadata still needs an authorized detail read to obtain the record.
+- When a model or relation has a populated reader, declare
+  `export interface IModelPopulate extends IModel` in its SDK Model.
+  Spread the complete record at the root and add full related records,
+  including the links. Use the related entity's `IModel` at a leaf and
+  its `IModelPopulate` for further expansion. Import them with local
+  names such as `IModel as ITransaction` and
+  `IModelPopulate as ITransactionPopulate`. Keep the original field names,
+  values, nullability and project fields. Do not select, omit, substitute
+  or repeat the base fields inside a wrapper. Bound recursion at a complete
+  row or association and document the stopping point.
+- A calculation such as a receipt or a statement has a named service
+  operation, an explicit result type and, when exposed, a separate controller
+  route and SDK method. Keep the meaning of the stored amount and currency
+  intact in CRUD and populate. Test which fields the specialized reader
+  actually returns, including when a wallet receives only a fee.
+
+- Expose the standard CRUD factory through one `api` in each SDK. Add
+  domain methods to that object in Singlepage. Let Startup override them.
+  An admin screen uses the same methods and paths as other callers.
+  Configure access through RBAC permissions. Keep business invariants
+  such as transaction locks and reference checks in the owning service.
+- `find` returns a collection. `findById` reads one record by ID. Preserve
+  that distinction in specialized names, such as `findByIdReceipt`.
+  Use `findByIdPopulate` for a deeply populated record and `findPopulate`
+  for a populated collection when one is needed. Declare the full result
+  type in SDK Model before implementing either reader.
+- Implement `populate` in the owning services. Follow the declared relations
+  down through the services that own the next records. Define the fields,
+  leaves, pagination and cycle boundaries explicitly. For a single record,
+  use the factory's `findById` on the entity's `/populate` route. Test a
+  missing ID, the allowed response, denied access and cache invalidation.
+  A permission for the outer operation can reveal every nested field.
+  Check the entire response against its audience. When nested records
+  have separate audiences, read them through their own authorized SDKs
+  or coordinate them in a higher service with the caller's permissions.
+  Never infer access to the graph from a grant on the base record.
 
 - Name a function or file for the model or relation and the operation its
   callers perform. Check the name against what it actually selects. For
@@ -18,6 +74,35 @@
   resource owner or service credential at the route that needs it. Before
   adding a global URL rule, trace the mounted middleware and test the route
   with each applicable kind of caller.
+
+## Entity inheritance
+
+- The owning model or relation exposes its effective Controller and Service from
+  `backend/app/api/src/lib/controller/index.ts` and `service/index.ts`.
+  Their Startup classes extend the corresponding Singlepage classes. The
+  bootstrap imports the public entrypoints and binds the effective classes.
+  Additional independently overridden service operations follow the same
+  Singlepage and Startup selection at their call site.
+- A base controller or service imports its dependencies from their owning
+  entrypoints. Its own public entrypoint resolves back through Startup. Put project
+  routes, overrides and injections in the owning Startup class. Preserve the
+  inherited route bindings and dependency-injection metadata.
+- Define the entity's columns and relation foreign keys in
+  `backend/repository/database/src/lib/fields/singlepage.ts`. Startup extends
+  or overrides the fields in `fields/startup.ts`, and `fields/index.ts`
+  exports the effective fields. The existing `schema.ts` builds the sole
+  physical Table. The entity's public schema and repository exports use it.
+- The owning Client and Server SDK packages export their effective Startup
+  implementations. Build the public `api` from the standard CRUD factory for
+  that runtime, then add domain methods. Keep named hooks, types and Provider
+  available at the same public import. SDK Model exports its effective
+  `variants` through `src/lib/variants/index.ts`. Declare saved keys in the
+  Singlepage list and extend it in `variants/startup.ts`. A named compatibility
+  export must keep its meaning when a project reorders the list. Markdown
+  publication requires a registered policy.
+
+See the [generator upgrade instructions](../../../tools/plugins/sps-generator-plugin/README.md#upgrading-an-existing-project) for moving
+customized flat implementations while keeping the public imports.
 
 ## Project data and business rules
 
@@ -95,12 +180,14 @@ only in the connected development database does not establish a deployed version
   Keep foreign keys to the actual endpoints.
 - Give each independently stored domain model or relation an owning API and SDK.
   Register its effective table and route with Consistency. Follow a returned ID
-  through the SDK to a record of that same kind. A read-only resource can expose
-  reads while its owning service controls writes. For operator-managed data,
-  wire the resource into the admin and verify that an authorized operator can
-  reach it, change a setting and read back the result. For historical records,
-  verify the read path. Apply this rule to domain records with their own identity
-  and lifecycle, including those declared inside another entity's schema.
+  through the SDK to a record of that same kind. Mount standard CRUD alongside
+  scoped readers and domain commands. Admin V2 uses the owning API and the
+  operator's permissions to create, read, update and delete records, including
+  historical associations. Enforce authorization and field constraints on the
+  server. Preserve the permissions on existing business operations. Verify
+  an authorized edit by reading the saved record, and verify denial for a
+  caller without write permission. Apply this to independently stored records,
+  including those declared inside another entity's schema.
 - Keep one writable owner for each fact. Read values through existing relations
   when their IDs determine the answer. A relation stores facts specific to that
   association. Before storing a quantity or amount, show which independently

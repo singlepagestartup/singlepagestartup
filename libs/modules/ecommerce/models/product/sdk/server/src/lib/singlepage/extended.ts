@@ -58,9 +58,8 @@ export async function action(props: IProps): Promise<IResult> {
     credentials: "include",
     method: "GET",
     ...options,
-    next: {
-      ...options?.next,
-    },
+    cache: "no-store",
+    next: { ...options?.next, revalidate: 0 },
   };
 
   const res = await fetch(
