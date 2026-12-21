@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { IModel as CrmTask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import type { ITaskWorkflow as CrmTask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { canDiscussCompletedOrder } from "@sps/rbac/models/subject/sdk/model";
 import { withSocialMessageSystemMetadata } from "@sps/social/models/message/sdk/model";
 import {

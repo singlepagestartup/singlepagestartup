@@ -1,5 +1,5 @@
+import type { ISelectSchema } from "@sps/billing/relations/wallets-to-currencies/backend/repository/database";
 export {
-  type ISelectSchema as IModel,
   type IInsertSchema,
   insertSchema,
   selectSchema,
@@ -10,6 +10,8 @@ import {
   NextRequestOptions,
   REVALIDATE,
 } from "@sps/shared-utils";
+
+export type IModel = ISelectSchema;
 
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;

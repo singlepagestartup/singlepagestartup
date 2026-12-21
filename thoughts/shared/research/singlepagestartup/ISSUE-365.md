@@ -665,7 +665,19 @@ Research complete: `thoughts/shared/research/singlepagestartup/ISSUE-365.md`
 
 В 167 списках выбора у двух веток общий дочерний компонент. Например, `libs/modules/billing/models/wallet/frontend/component/src/lib/singlepage/admin-v2/select-input/index.tsx:11` выбирает способ чтения, а `client.tsx:9` передаёт отображение клиентскому компоненту с SDK браузера. Каждый вызов проходит по одной ветке.
 
-В `libs/modules/billing/models/wallet/sdk/server/src/lib/singlepage/index.ts:15` базовая фабрика типизирована записью, а метод `findByIdPopulate` использует `IWalletPopulate`. Состав ответа описан в `libs/modules/billing/models/wallet/sdk/model/src/lib/index.ts:37`. Дочерние сервисы вызываются из `libs/modules/billing/models/wallet/backend/app/api/src/lib/service/singlepage/index.ts:22`. Право на этот GET открывает весь описанный результат. Назначение роли и её отзыв проверены в `apps/api/specs/integration/admin-crud.integration.spec.ts:142`.
+## Единая запись в SDK, CRUD и populate
+
+В `1b59d399c6` у 205 из 213 сущностей SDK Model уже экспортировал `ISelectSchema` как `IModel`. Остальные восемь определяли тип отдельно. Это были CRM Task, Funnel и TasksToStages, две связи Ecommerce с позицией заказа и платёжным намерением, Billing PaymentIntent, RBAC Identity и SubjectsToBillingModuleTransactions. Причины различались. У Identity и PaymentIntent публичные ответы исключали служебные поля. У остальных к полям записи добавлялись данные из других таблиц или вычисляемые значения. Transaction входил в первые 205, но базовые классы сервера использовали тип квитанции. Сравнение только двух экспортов SDK не выявило бы подмену.
+
+| Что проверять | Реализация после исправления |
+| --- | --- |
+| Запись и вызовы CRUD | `libs/modules/billing/models/transaction/sdk/model/src/lib/index.ts:60` и `backend/app/api/src/lib/app.ts:8`, `controller/singlepage/index.ts:15`, `service/singlepage/index.ts:72` в той же модели. У всех базовых классов один тип записи. |
+| Полные связанные записи | `libs/modules/billing/models/transaction/sdk/model/src/lib/index.ts:63` и `libs/modules/billing/models/wallet/sdk/model/src/lib/index.ts:35`. Корневая запись сохраняет все поля. Соседняя транзакция остаётся полной строкой. Обход завершается на связях с ID кошельков. |
+| Расчёт | `libs/modules/billing/models/transaction/backend/app/api/src/lib/service/singlepage/index.ts:99` собирает квитанцию. `libs/modules/billing/models/wallet/backend/app/api/src/lib/service/singlepage/index.ts:52` вычисляет остатки и движения для выбранного кошелька. Сумма комиссии участника может отличаться от суммы всей операции. |
+| Права и назначение полей | `apps/api/specs/integration/admin-crud.integration.spec.ts:142` сравнивает обычный ответ с базовыми полями графа и проверяет отдельные права. `libs/modules/billing/models/transaction/backend/app/api/src/lib/service/singlepage/wallet-posting.integration.spec.ts:639` проверяет комиссию и исходные записи. |
+| Выбор предложения и привязка товара | `libs/modules/ecommerce/relations/orders-to-products/backend/app/api/src/lib/service/singlepage/index.ts:81`. Сервис подставляет предложение и родителя только в операции выбора. Источник этих ID — отдельные связи. |
+| Дополнительные поля участников | `libs/modules/rbac/relations/subjects-to-billing-module-transactions/backend/app/api/src/lib/service/singlepage/index.ts:35`, `libs/modules/rbac/relations/subjects-to-ecommerce-module-stores/backend/app/api/src/lib/service/singlepage/index.ts:78` и `libs/modules/social/relations/profiles-to-knowledge-module-sources/backend/app/api/src/lib/service/singlepage/index.ts:30`. Потребители запрашивают расчёт явно. |
+| Повторная генерация | `tools/plugins/sps-generator-plugin/src/generators/relation/generator.spec.ts:365` проверяет поля Startup у модели и связи. В том же файле с 445-й строки компилятор сравнивает установленные SDK с их схемами, включая типы и допустимость null. |
 
 ## Known Pitfalls (from implementation)
 

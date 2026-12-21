@@ -1175,7 +1175,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       ? applications
       : links.filter((row) => row.variant === "payment");
     if (!relevant.length) return true;
-    const receipts = await this.module.transaction.find({
+    const receipts = await this.module.transaction.findReceipt({
       params: {
         filters: {
           and: [

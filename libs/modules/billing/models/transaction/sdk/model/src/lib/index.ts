@@ -1,6 +1,7 @@
-import type { IModel as TransactionsToWallets } from "@sps/billing/relations/transactions-to-wallets/sdk/model";
-import type { IModel as TransactionsToCurrencies } from "@sps/billing/relations/transactions-to-currencies/sdk/model";
-import type { IModel as TransactionsToTransactions } from "@sps/billing/relations/transactions-to-transactions/sdk/model";
+import type { IModel as ICurrency } from "@sps/billing/models/currency/sdk/model";
+import type { IModel as ITransactionsToWallets } from "@sps/billing/relations/transactions-to-wallets/sdk/model";
+import type { IModel as ITransactionsToCurrencies } from "@sps/billing/relations/transactions-to-currencies/sdk/model";
+import type { IModel as ITransactionsToTransactions } from "@sps/billing/relations/transactions-to-transactions/sdk/model";
 import type { ISelectSchema } from "@sps/billing/models/transaction/backend/repository/database";
 import {
   API_SERVICE_URL,
@@ -58,7 +59,16 @@ export interface IWalletPostingReceipt extends IWalletPosting {
 
 export type IModel = ISelectSchema;
 
-export type ITransactionDetails = Omit<
+/** Adjacent transactions include their wallet and currency links. Wallet IDs are the cycle boundary. */
+export interface IModelPopulate extends IModel {
+  transactionsToWallets: ITransactionsToWallets[];
+  transactionsToCurrencies: ITransactionsToCurrencies[];
+  currencies: ICurrency[];
+  transactionsToTransactions: ITransactionsToTransactions[];
+  transactions: IModel[];
+}
+
+export type ITransactionReceipt = Omit<
   IModel,
   | "workAmount"
   | "providerAmount"
@@ -89,30 +99,16 @@ export interface IWalletOperationMovement {
   counterpartyWalletId: string | null;
 }
 
-export interface IWalletOperation extends Pick<
-  ITransactionDetails,
-  "id" | "kind" | "state" | "purpose" | "operationType"
-> {
+export interface IWalletHistoryOperation {
+  id: IModel["id"];
+  kind: IModel["kind"];
+  state: IModel["state"];
+  purpose: IModel["purpose"];
+  operationType: IModel["operationType"];
   createdAt: string;
   currencyId: string | null;
   amount: string | null;
   movements: IWalletOperationMovement[];
-  transactionsToWallets: Pick<
-    TransactionsToWallets,
-    "id" | "transactionId" | "walletId" | "variant"
-  >[];
-  transactionsToCurrencies: Pick<
-    TransactionsToCurrencies,
-    "id" | "transactionId" | "currencyId" | "variant" | "precision"
-  >[];
-  transactionsToTransactions: Pick<
-    TransactionsToTransactions,
-    | "id"
-    | "sourceTransactionId"
-    | "targetTransactionId"
-    | "variant"
-    | "orderIndex"
-  >[];
 }
 
 export {
@@ -124,6 +120,7 @@ export {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/billing/transactions";
+export const populateRoute = `${route}/populate`;
 export const receiptRoute = `${route}/receipts`;
 export * from "./variants";
 export const query = {};

@@ -118,7 +118,7 @@ function fixture() {
       },
       crm: {
         tasksToStages: {
-          find: reader([
+          findEvents: reader([
             {
               taskId: task.id,
               kind: "assigned",

@@ -74,9 +74,11 @@ export async function checkChatCover(subject: Service, scope: IScope) {
   }
   const read = () => request(scope.buyerId, scope.buyerProfileId);
   assert.equal((await read()).status, 404);
-  assert.equal(
-    (await request(scope.buyerId, undefined, upload(png))).status,
-    403,
+  const refused = await request(scope.buyerId, undefined, upload(png));
+  assert.equal(refused.status, 403, await refused.clone().text());
+  assert.match(
+    await refused.text(),
+    /Only the chat owner can manage this chat/,
   );
   const save = await request(scope.ownerId, undefined, upload(png));
   assert.equal(save.status, 200, await save.clone().text());

@@ -6,7 +6,7 @@ import type {
   IOfferQuote,
   IOfferQuoteInput,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
-import type { IModel as ILine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
+import type { IOrderLineSelection as ILine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 import type {
   IEcommerceCartSelection,
   IEcommerceCartSelectionInput,
@@ -536,7 +536,7 @@ export class Service {
       id: props.orderId,
     });
     const payments =
-      await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
         {
           params: {
             filters: {
@@ -555,13 +555,14 @@ export class Service {
         "Conflict error. Only an editable cart order can change selection",
       );
     }
-    const lines = await service.modules.ecommerce.ordersToProducts.find({
-      params: {
-        filters: {
-          and: [{ column: "orderId", method: "eq", value: props.orderId }],
+    const lines =
+      await service.modules.ecommerce.ordersToProducts.findSelection({
+        params: {
+          filters: {
+            and: [{ column: "orderId", method: "eq", value: props.orderId }],
+          },
         },
-      },
-    });
+      });
     let fulfilledLineIds: string[] = [];
     if (order.subscriptionSourceOrderId) {
       const fulfillment =
@@ -611,7 +612,7 @@ export class Service {
       return quantities;
     }
     const paymentLinks =
-      await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
         {
           params: {
             filters: {
@@ -639,13 +640,14 @@ export class Service {
     if (!editableIds.length) {
       return quantities;
     }
-    const lines = await service.modules.ecommerce.ordersToProducts.find({
-      params: {
-        filters: {
-          and: [{ column: "orderId", method: "inArray", value: editableIds }],
+    const lines =
+      await service.modules.ecommerce.ordersToProducts.findSelection({
+        params: {
+          filters: {
+            and: [{ column: "orderId", method: "inArray", value: editableIds }],
+          },
         },
-      },
-    });
+      });
     for (const line of lines) {
       if (line.offerId) {
         quantities.set(
@@ -677,10 +679,11 @@ export class Service {
       quoteVersion: props.quote.version,
       quoteExpiresAt: new Date(props.quote.expiresAt),
     };
-    const primary = await service.modules.ecommerce.ordersToProducts.update({
-      id: props.primary.id,
-      data,
-    });
+    const primary =
+      await service.modules.ecommerce.ordersToProducts.updateSelection({
+        id: props.primary.id,
+        data,
+      });
     if (!primary) {
       throw new Error("Internal error. Failed to save primary cart line");
     }
@@ -700,7 +703,7 @@ export class Service {
           "Validation error. Selected service has no quoted charge",
         );
       }
-      await service.modules.ecommerce.ordersToProducts.create({
+      await service.modules.ecommerce.ordersToProducts.createSelection({
         data: {
           orderId: props.orderId,
           productId: charge.productId,

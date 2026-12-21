@@ -1,5 +1,5 @@
 import type { IModel as Chat } from "@sps/social/models/chat/sdk/model";
-import type { IModel as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import type { ITaskWorkflow as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
 import type { Service as Subject } from "../../index";
 import { Service as ChatGrants } from "../../../startup/social-module/chat/grants";

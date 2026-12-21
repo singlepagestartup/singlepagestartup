@@ -4,6 +4,8 @@ import { factory, queryClient } from "@sps/shared-frontend-client-api";
 import {
   route,
   type IModel,
+  type ISubjectTransactionParticipants,
+  participantsRoute,
   clientHost,
   query,
   options,
@@ -22,4 +24,9 @@ export const api = {
     params: query,
     options,
   }),
+  findParticipants: factory<ISubjectTransactionParticipants>({
+    queryClient,
+    route: participantsRoute,
+    host: clientHost,
+  }).find,
 };

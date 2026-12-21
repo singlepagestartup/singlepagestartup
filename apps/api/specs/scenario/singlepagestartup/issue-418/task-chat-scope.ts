@@ -7,6 +7,7 @@ import {
   RequestSubjectIdOwner,
 } from "@sps/rbac/models/subject/backend/app/middlewares";
 import type { Service } from "@sps/rbac/models/subject/backend/app/api/src/lib/service";
+import { Service as ChatGrants } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/grants";
 import { Handler as Detail } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id";
 import { Handler as Threads } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/chat/find-by-id/thread/find";
 import { Handler as Messages } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/find";
@@ -51,6 +52,8 @@ export async function checkTaskChatScope(subject: Service, scope: IScope) {
       data: { profileId, chatId: chat.id },
     });
   }
+  const grants = new ChatGrants(subject);
+  await grants.invite(chat.id, scope.otherSubjectId, true);
   const auth = new RequestSubjectIdOwner().init({
     requireJwt: true,
     activeSubjectId: (token) => subject.isAuthorizedService.getSubjectId(token),
@@ -146,6 +149,7 @@ export async function checkTaskChatScope(subject: Service, scope: IScope) {
   await social.chatsToCrmModuleTasks.create({
     data: { chatId: chat.id, crmModuleTaskId: task.id },
   });
+  await grants.grantScoped(scope.buyerId, chat.id);
   const taskScope = {
     storeId: scope.storeId,
     taskId: task.id,

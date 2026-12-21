@@ -784,7 +784,7 @@ it.each([
                 );
               }
               expect(
-                await crm.tasksToStages.findById({ id: request.eventId }),
+                await crm.tasksToStages.findByIdEvent({ id: request.eventId }),
               ).toMatchObject({ kind: "stage-entry" });
               return request;
             };
@@ -1066,7 +1066,7 @@ it.each([
             });
             expect(handbackWork).toHaveLength(1);
             const [assessment] = handbackWork;
-            const event = await crm.tasksToStages.findById({
+            const event = await crm.tasksToStages.findByIdEvent({
               id: assessment.eventId,
             });
             expect(event).toMatchObject({
@@ -1390,7 +1390,7 @@ it.each([
             const pendingAssessment =
               await subject.customerWork.listPendingWork(scope);
             expect(pendingAssessment).toHaveLength(1);
-            const returnEvent = await crm.tasksToStages.findById({
+            const returnEvent = await crm.tasksToStages.findByIdEvent({
               id: pendingAssessment[0].eventId,
             });
             expect(returnEvent?.kind).toBe("customer-work-resumed");
@@ -1524,7 +1524,7 @@ it.each([
               if (handBackBeforeArrival)
                 expect(
                   (
-                    await crm.tasksToStages.findById({
+                    await crm.tasksToStages.findByIdEvent({
                       id: handbackWork[0].eventId,
                     })
                   )?.kind,
@@ -1553,7 +1553,7 @@ it.each([
               const [charge] = await payments();
               expect(
                 new Decimal(
-                  (await billing.transaction.findById({
+                  (await billing.transaction.findByIdReceipt({
                     id: charge.billingModuleTransactionId,
                   }))!.amount,
                 ).isZero(),
@@ -1637,7 +1637,7 @@ it.each([
             });
             await waitForDue();
             const timerEvents = () =>
-              crm.tasksToStages.find({
+              crm.tasksToStages.findEvents({
                 params: {
                   filters: {
                     and: [
@@ -1727,7 +1727,7 @@ it.each([
               );
               const transactions = await worker.transactionIds(execution.id);
               expect(transactions.get("reservation")).toBeTruthy();
-              const charge = await billing.transaction.findById({
+              const charge = await billing.transaction.findByIdReceipt({
                 id: transactions.get("customer-payment")!,
               });
               expect(new Decimal(charge!.amount).isZero()).toBe(true);
@@ -2129,7 +2129,7 @@ it.each([
                 (await actorLinks(telegramAction)).map((row) => row.profileId),
               ).toEqual([discussion.buyerProfileId]);
               expect(await buyerFields()).toEqual(beforeClick);
-              const lines = await ecommerce.ordersToProducts.find({
+              const lines = await ecommerce.ordersToProducts.findSelection({
                 params: {
                   filters: {
                     and: [{ column: "orderId", method: "eq", value: orderId }],

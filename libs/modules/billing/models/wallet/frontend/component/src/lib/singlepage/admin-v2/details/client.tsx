@@ -8,7 +8,7 @@ import type { IComponentProps } from "./interface";
 export function Component(props: IComponentProps) {
   const [pages, setPages] = useState<string[]>([]);
   const before = pages.at(-1);
-  const query = api.findByIdPopulate({
+  const query = api.findByIdStatement({
     id: props.walletId,
     ...(before && { params: { before } }),
   });

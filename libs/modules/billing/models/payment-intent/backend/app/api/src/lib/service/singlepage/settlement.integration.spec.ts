@@ -709,7 +709,7 @@ it.each(["split", "credit", "out-of-band"])(
     expect(links.filter((link) => link.variant === "payment")).toHaveLength(1);
     const amounts: number[] = [];
     for (const link of links) {
-      const record = await f.service.module.transaction.findById({
+      const record = await f.service.module.transaction.findByIdReceipt({
         id: link.transactionId,
       });
       if (link.variant === "payment") {
@@ -1034,7 +1034,9 @@ it("keeps one provider payment across redelivery, adds late IDs and rejects conf
     .where(eq(InvoiceTransactions.invoiceId, f.invoice.id));
   expect(links).toHaveLength(1);
   expect(
-    await f.service.module.transaction.findById({ id: links[0].transactionId }),
+    await f.service.module.transaction.findByIdReceipt({
+      id: links[0].transactionId,
+    }),
   ).toMatchObject({
     kind: "payment",
     state: "posted",

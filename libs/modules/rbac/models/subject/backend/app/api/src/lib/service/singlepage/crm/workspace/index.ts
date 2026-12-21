@@ -1,7 +1,7 @@
-import type { IModel as IFunnel } from "@sps/crm/models/funnel/sdk/model";
+import type { IFunnelConfiguration as IFunnel } from "@sps/crm/models/funnel/sdk/model";
 import {
   isStoreEmployeeTraining,
-  type IModel as ITask,
+  type ITaskWorkflow as ITask,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { funnelDefinitionSchema } from "@sps/crm/models/funnel/sdk/model";
 import type {
@@ -426,7 +426,10 @@ export class Service {
     if (!canManageTasks && actorId !== subjectId) {
       throw new Error("Permission error. Store employee access is required");
     }
-    const grants = await this.grants({ storeId, subjectId });
+    const grants =
+      await this.subject.module.subjectsToEcommerceModuleStores.findWithCustomers(
+        criteria({ subjectId, ecommerceModuleStoreId: storeId }),
+      );
     if (grants.some(({ variant }) => variant === "crm-agent")) {
       const employee = await this.storeAgent(storeId, subjectId);
       if (employee) {

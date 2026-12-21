@@ -61,7 +61,7 @@ function setup() {
       create: jest.fn(async ({ data }) => {
         profileLinks.push(data);
       }),
-      find: jest.fn(async () => profileLinks),
+      findWithScopes: jest.fn(async () => profileLinks),
     },
     messagesToKnowledgeModuleSources: {
       create: jest.fn(async ({ data }) => {
@@ -520,7 +520,7 @@ describe("Store employee training", () => {
       variant: "default",
       ...fields,
     });
-    social.profilesToKnowledgeModuleSources.find.mockResolvedValue([
+    social.profilesToKnowledgeModuleSources.findWithScopes.mockResolvedValue([
       link("employee", scope.profileId),
       link("manager", scope.actorProfileId, { storeId: null }),
       link("manager-note", scope.actorProfileId, {

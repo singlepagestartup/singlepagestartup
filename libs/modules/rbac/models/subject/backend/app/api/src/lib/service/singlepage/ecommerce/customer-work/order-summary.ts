@@ -63,7 +63,7 @@ export class Service {
       }
       const [order, lines] = await Promise.all([
         ecommerce.order.findById({ id: orderId }),
-        ecommerce.ordersToProducts.find(criteria({ orderId })),
+        ecommerce.ordersToProducts.findSelection(criteria({ orderId })),
       ]);
       if (!order || order.variant === "hidden") {
         continue;
@@ -136,7 +136,7 @@ export class Service {
     const ecommerce = this.subject.modules.ecommerce;
     const [order, lines] = await Promise.all([
       ecommerce.order.findById({ id: orderId }),
-      ecommerce.ordersToProducts.find(criteria({ orderId })),
+      ecommerce.ordersToProducts.findSelection(criteria({ orderId })),
     ]);
     if (!order) {
       return undefined;
@@ -181,7 +181,7 @@ export class Service {
       }
       if (type === "history") {
         const [payments, resultPrice] = await Promise.all([
-          ecommerce.ordersToBillingModulePaymentIntents.find(
+          ecommerce.ordersToBillingModulePaymentIntents.findSelection(
             criteria({ orderId }),
           ),
           ecommerce.order.work.resultPriceForOrder(orderId),

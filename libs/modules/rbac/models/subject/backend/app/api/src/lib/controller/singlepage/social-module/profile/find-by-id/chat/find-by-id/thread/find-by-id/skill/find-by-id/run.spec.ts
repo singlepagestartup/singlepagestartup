@@ -158,7 +158,7 @@ function createService(
           findOrCreate: jest.fn().mockResolvedValue({}),
         },
         profilesToKnowledgeModuleSources: {
-          find: jest.fn().mockResolvedValue([]),
+          findWithScopes: jest.fn().mockResolvedValue([]),
           create: jest.fn().mockResolvedValue({
             id: "profile-document-relation-1",
           }),

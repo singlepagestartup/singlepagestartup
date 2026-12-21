@@ -6,7 +6,7 @@
  */
 import { createTreeWithEmptyWorkspace } from "@nx/devkit/testing";
 import type { Tree } from "@nx/devkit";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { relationGenerator } from "./generator";
@@ -343,10 +343,16 @@ it("preserves public imports and typed project extensions across the legacy upgr
       import { api as widgetClientApi, Provider, queryClient } from "@sps/owner/models/widget/sdk/client";
       import { api as widgetServerApi } from "@sps/owner/models/widget/sdk/server";
       import { variants as widgetVariants, type IModel as Widget, type IInsertSchema as WidgetInsert } from "@sps/owner/models/widget/sdk/model";
+      import type { ISelectSchema as WidgetSelect } from "@sps/owner/models/widget/backend/repository/database";
+      // @ts-expect-error a model without a populate operation exports only its record type
+      import type { IModelPopulate as WidgetPopulate } from "@sps/owner/models/widget/sdk/model";
       import { Service as WidgetService } from "@sps/owner/models/widget/backend/app/api/src/lib/service";
       import { Controller as WidgetController } from "@sps/owner/models/widget/backend/app/api/src/lib/controller";
       import { content as widgetMarkdown } from "@sps/owner/models/widget/frontend/markdown";
       import { variants as widgetsToCatalogModuleWidgetsVariants, type IModel as WidgetsToCatalogModuleWidgets, type IInsertSchema as WidgetsToCatalogModuleWidgetsInsert } from "@sps/owner/relations/widgets-to-catalog-module-widgets/sdk/model";
+      import type { ISelectSchema as WidgetsToCatalogModuleWidgetsSelect } from "@sps/owner/relations/widgets-to-catalog-module-widgets/backend/repository/database";
+      // @ts-expect-error a relation without a populate operation exports only its record type
+      import type { IModelPopulate as WidgetsToCatalogModuleWidgetsPopulate } from "@sps/owner/relations/widgets-to-catalog-module-widgets/sdk/model";
       import { api as widgetsToCatalogModuleWidgetsClientApi } from "@sps/owner/relations/widgets-to-catalog-module-widgets/sdk/client";
       import { api as widgetsToCatalogModuleWidgetsServerApi } from "@sps/owner/relations/widgets-to-catalog-module-widgets/sdk/server";
       import { Service as WidgetsToCatalogModuleWidgetsService } from "@sps/owner/relations/widgets-to-catalog-module-widgets/backend/app/api/src/lib/service";
@@ -359,7 +365,13 @@ it("preserves public imports and typed project extensions across the legacy upgr
       type SavedVariants = readonly ["default", "hidden", "project-card"];
       type WidgetVariants = Assert<Equal<typeof widgetVariants, SavedVariants>>;
       type RelationVariants = Assert<Equal<typeof widgetsToCatalogModuleWidgetsVariants, SavedVariants>>;
+      type WidgetPersistedFields = Assert<Equal<Widget, WidgetSelect>>;
+      type RelationPersistedFields = Assert<Equal<WidgetsToCatalogModuleWidgets, WidgetsToCatalogModuleWidgetsSelect>>;
       type WidgetField = Assert<Equal<Widget["projectLabel"], string>>;
+      type WidgetNullableField = Assert<Equal<Widget["projectNote"], string | null>>;
+      type RelationNullableField = Assert<Equal<WidgetsToCatalogModuleWidgets["projectNote"], string | null>>;
+      type WidgetNullableInsertField = Assert<Equal<WidgetInsert["projectNote"], string | null | undefined>>;
+      type RelationNullableInsertField = Assert<Equal<WidgetsToCatalogModuleWidgetsInsert["projectNote"], string | null | undefined>>;
       type RelationField = Assert<Equal<WidgetsToCatalogModuleWidgets["projectLabel"], string>>;
       type WidgetInsertField = Assert<Equal<WidgetInsert["projectLabel"], string | undefined>>;
       type RelationInsertField = Assert<Equal<WidgetsToCatalogModuleWidgetsInsert["projectLabel"], string | undefined>>;
@@ -430,6 +442,115 @@ it("preserves public imports and typed project extensions across the legacy upgr
   }
 }, 60_000);
 
+it("exports every installed model and relation as its effective persisted schema", () => {
+  const tree = createTreeWithEmptyWorkspace();
+  tree.write("tsconfig.base.json", readFileSync("tsconfig.base.json"));
+  const modules = "libs/modules";
+  const entities = readdirSync(modules, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .flatMap(({ name: module }) =>
+      ["models", "relations"].flatMap((kind) => {
+        const directory = `${modules}/${module}/${kind}`;
+        if (!existsSync(directory)) {
+          return [];
+        }
+        return readdirSync(directory, { withFileTypes: true })
+          .filter((entry) => entry.isDirectory())
+          .map(({ name }) => ({ module, kind, name }))
+          .filter(({ module, kind, name }) =>
+            existsSync(
+              `${modules}/${module}/${kind}/${name}/sdk/model/index.ts`,
+            ),
+          );
+      }),
+    );
+  expect(entities.length).toBeGreaterThan(0);
+  const imports = entities.map(({ module, kind, name }, index) => {
+    const entity = `@sps/${module}/${kind}/${name}`;
+    return `
+      import type { IModel as Model${index} } from "${entity}/sdk/model";
+      import type { ISelectSchema as Row${index} } from "${entity}/backend/repository/database";
+      type Exact${index} = Assert<Equal<Model${index}, Row${index}>>;
+    `;
+  });
+  const entry = "installed-sdk-consumer.ts";
+  tree.write(
+    entry,
+    `
+    type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends
+      (<T>() => T extends B ? 1 : 2) ? true : false;
+    type Assert<T extends true> = T;
+    ${imports.join("\n")}
+    import type { IModel as ITransaction, IModelPopulate as ITransactionPopulate } from "@sps/billing/models/transaction/sdk/model";
+    import type { IModel as IWallet, IModelPopulate as IWalletPopulate } from "@sps/billing/models/wallet/sdk/model";
+    type TransactionBase = Assert<Equal<Pick<ITransactionPopulate, keyof ITransaction>, ITransaction>>;
+    type WalletBase = Assert<Equal<Pick<IWalletPopulate, keyof IWallet>, IWallet>>;
+  `,
+  );
+  expect(
+    compile(tree, entry, (program) => {
+      const checker = program.getTypeChecker();
+      for (const { module, kind, name } of entities) {
+        const entity = `${modules}/${module}/${kind}/${name}/sdk/model/index.ts`;
+        const source = program.getSourceFile(
+          path.resolve(process.cwd(), entity),
+        );
+        if (!source) {
+          throw new Error(`Missing SDK model in compiler: ${entity}`);
+        }
+        const symbol = checker.getSymbolAtLocation(source);
+        if (!symbol) {
+          throw new Error(`Missing module symbol: ${entity}`);
+        }
+        const exports = checker.getExportsOfModule(symbol);
+        const populated = exports.find(({ name }) => name === "IModelPopulate");
+        if (!populated) {
+          continue;
+        }
+        const model = exports.find(({ name }) => name === "IModel");
+        if (!model) {
+          throw new Error(`Missing record type: ${entity}`);
+        }
+        const declaredType = (symbol: ts.Symbol) =>
+          checker.getDeclaredTypeOfSymbol(
+            symbol.flags & ts.SymbolFlags.Alias
+              ? checker.getAliasedSymbol(symbol)
+              : symbol,
+          );
+        const recordType = declaredType(model);
+        const populatedType = declaredType(populated);
+        expect(checker.isTypeAssignableTo(populatedType, recordType)).toBe(
+          true,
+        );
+        for (const field of checker.getPropertiesOfType(recordType)) {
+          const populatedField = checker.getPropertyOfType(
+            populatedType,
+            field.name,
+          );
+          if (!populatedField) {
+            throw new Error(
+              `Missing populated record field: ${entity}:${field.name}`,
+            );
+          }
+          const base = checker.getTypeOfSymbolAtLocation(field, source);
+          const actual = checker.getTypeOfSymbolAtLocation(
+            populatedField,
+            source,
+          );
+          const exact =
+            checker.isTypeAssignableTo(base, actual) &&
+            checker.isTypeAssignableTo(actual, base);
+          if (!exact) {
+            throw new Error(
+              `Changed populated record field type: ${entity}:${field.name}`,
+            );
+          }
+        }
+      }
+    }),
+  ).toBe("");
+}, 60_000);
+
 function read(tree: Tree, file: string) {
   const source = tree.read(file, "utf8");
   if (source === null) {
@@ -459,6 +580,7 @@ function customizeStartup(tree: Tree, entity: string) {
         "export const fields = {",
         "  ...parentFields,",
         '  projectLabel: text("project_label").notNull().default("startup"),',
+        '  projectNote: text("project_note"),',
         "};",
         "",
       ].join("\n"),
@@ -624,7 +746,7 @@ function legacyLayout(tree: Tree, entity: string) {
         .replace(
           "  ...fields,",
           columns.trimEnd().replace(/};$/, "").trimEnd() +
-            '\n  projectLabel: pgCore.text("project_label").notNull().default("startup"),',
+            '\n  projectLabel: pgCore.text("project_label").notNull().default("startup"),\n  projectNote: pgCore.text("project_note"),',
         );
     flatten(`${lib}/fields`, schema, inline);
   }
@@ -644,7 +766,11 @@ function legacyLayout(tree: Tree, entity: string) {
   };
 }
 
-function compile(tree: Tree, entry: string) {
+function compile(
+  tree: Tree,
+  entry: string,
+  verify?: (program: ts.Program) => void,
+) {
   const root = process.cwd();
   const config = ts.parseConfigFileTextToJson(
     "tsconfig.base.json",
@@ -681,8 +807,9 @@ function compile(tree: Tree, entry: string) {
     );
   };
   const program = ts.createProgram([path.resolve(root, entry)], options, host);
-  return ts.formatDiagnosticsWithColorAndContext(
-    [...errors, ...ts.getPreEmitDiagnostics(program)],
-    host,
-  );
+  const diagnostics = [...errors, ...ts.getPreEmitDiagnostics(program)];
+  if (!diagnostics.length) {
+    verify?.(program);
+  }
+  return ts.formatDiagnosticsWithColorAndContext(diagnostics, host);
 }

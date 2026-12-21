@@ -43,7 +43,6 @@ function createCrmWorkspace(assembly: IAppAssembly) {
   );
   const task = new TaskWorkflow(crm.task.repository).withAppAssembly(assembly);
   task.configureParticipants(createTaskParticipants(assembly));
-  crm.task.configureReader(task);
   return { ...crm, task, tasksToStages };
 }
 

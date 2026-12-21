@@ -1,10 +1,8 @@
-import type { z } from "zod";
-import type { outputSchema } from "@sps/billing/models/payment-intent/backend/repository/database";
-export type IModel = z.infer<typeof outputSchema>;
 export {
+  type ISelectSchema as IModel,
   type IInsertSchema,
   insertSchema,
-  selectSchema,
+  outputSchema as selectSchema,
   outputSchema,
 } from "@sps/billing/models/payment-intent/backend/repository/database";
 import {

@@ -64,7 +64,7 @@ function createService() {
           }),
         },
         ordersToProducts: {
-          find: jest.fn().mockResolvedValue([
+          findSelection: jest.fn().mockResolvedValue([
             { id: "otp-1", orderId: "order-1" },
             { id: "otp-2", orderId: "order-1" },
           ]),

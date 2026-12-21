@@ -1,3 +1,4 @@
+import type { ITransactionReceipt } from "@sps/billing/models/transaction/sdk/model";
 import { randomUUID } from "node:crypto";
 import type {
   IBankQuote,
@@ -37,7 +38,7 @@ function fixture() {
     quantity: "10",
     purpose: "Store account funding",
   };
-  let fundingWalletId = recipientWalletId;
+  let fundingWalletId: string = recipientWalletId;
   let fundingRole = "work-funding";
   let assignmentLocked = false;
   const reads: { filters: IAssignmentFilter; locked: boolean }[] = [];
@@ -71,7 +72,23 @@ function fixture() {
     { terms: IBankQuote; receiptId: string | null }
   >();
   const operationKey = "fund-store";
-  const receipt = { id: randomUUID(), operationKey };
+  const receipt: ITransactionReceipt = {
+    id: randomUUID(),
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    operationKey,
+    operationType: "transfer",
+    purpose: request.purpose,
+    kind: "transfer",
+    state: "posted",
+    amount: request.quantity,
+    advanceAmount: "0",
+    currencyId,
+    fundingPrecision: null,
+    settlement: null,
+    walletPosting: null,
+  };
+  const findByIdReceipt = jest.fn(async () => receipt);
   const postWalletOperation = jest.fn().mockResolvedValue(receipt);
   const acceptBankQuote = jest.fn(async (id: string, receiptId: string) => {
     quotes.get(id)!.receiptId = receiptId;
@@ -89,7 +106,7 @@ function fixture() {
           repository: { lockOperation: async () => undefined },
           walletOperationByKey: async () => undefined,
           postWalletOperation,
-          findById: async () => receipt,
+          findByIdReceipt,
         },
       },
     },
@@ -118,13 +135,17 @@ function fixture() {
       },
     },
   } as unknown as ConstructorParameters<typeof BankOffers>[0]);
+  const startsAt = new Date();
+  const validUntil = new Date(startsAt.getTime() + 60_000);
   jest.spyOn(bank, "forStore").mockResolvedValue([
     {
       id: randomUUID(),
       offerId,
       storeId: bankId,
       sku: "transfer",
-      startsAt: new Date(),
+      startsAt,
+      endsAt: validUntil,
+      validUntil,
       quoteSeconds: 60,
       baseCurrencyId: currencyId,
       quoteCurrencyId: currencyId,
@@ -132,7 +153,7 @@ function fixture() {
       ask: null,
       fees: [],
     },
-  ] as Awaited<ReturnType<BankOffers["forStore"]>>);
+  ]);
 
   return {
     bank,
@@ -148,6 +169,7 @@ function fixture() {
     },
     reads,
     receipt,
+    findByIdReceipt,
     withAssignmentLocks,
     postWalletOperation,
     acceptBankQuote,
@@ -215,6 +237,7 @@ it("confirms a renewed assignment for the original recipient and replays its rec
 
   f.reassign(randomUUID());
   await expect(f.bank.confirm(command)).resolves.toEqual(original);
+  expect(f.findByIdReceipt).toHaveBeenCalledWith({ id: f.receipt.id });
   expect(f.postWalletOperation).toHaveBeenCalledTimes(1);
   expect(f.withAssignmentLocks).toHaveBeenCalledTimes(1);
 });

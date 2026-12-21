@@ -435,7 +435,10 @@ export function factory<T>(factoryProps: IFactoryProps<T>) {
         ? [...baseKey, { metadataOnly: true }]
         : baseKey;
       const meta = {
-        topics: deriveTopicsFromPath(factoryProps.route),
+        topics: resolveTopicsForPath(
+          factoryProps.route,
+          defaultCompiledTopicRules,
+        ),
         ...(userMeta ?? {}),
         ...(props?.metadataOnly ? { reconcileOnListPatch: true } : {}),
       };

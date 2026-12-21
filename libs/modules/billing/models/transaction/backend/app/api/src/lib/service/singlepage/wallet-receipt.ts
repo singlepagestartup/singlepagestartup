@@ -1,15 +1,15 @@
 import Decimal from "decimal.js";
 import type {
-  ITransactionDetails,
+  IModel as ITransaction,
+  ITransactionReceipt,
   IWalletCharge,
   IWalletMovement,
-  IWalletOperation,
+  IWalletHistoryOperation,
   IWalletPostingReceipt,
 } from "@sps/billing/models/transaction/sdk/model";
 import type { Service as Denominations } from "@sps/billing/relations/transactions-to-currencies/backend/app/api/src/lib/service";
 import type { Service as TransactionLinks } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/service";
 import type { Service as Parties } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/service";
-import type { ISelectSchema as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
 import type { Repository } from "../../repository";
 import { WalletPosting } from "../startup/wallet-posting";
 
@@ -31,8 +31,8 @@ export class WalletReceipt {
   ) {}
 
   private async load(
-    rows: Transaction[],
-    mode: "records" | "history" | "holds" | "populate",
+    rows: ITransaction[],
+    mode: "records" | "history" | "holds" | "wallet-history",
   ) {
     const ids = rows.map(({ id }) => id);
     const postingIds = rows
@@ -197,9 +197,8 @@ export class WalletReceipt {
     return {
       denominationsById,
       linksBySource,
-      parties,
       partiesById,
-      childrenById: new Map<string, Transaction>(
+      childrenById: new Map<string, ITransaction>(
         children.map((child) => [child.id, child] as const),
       ),
       parentsByChild: new Map<string, TransactionLink["variant"]>(
@@ -247,7 +246,7 @@ export class WalletReceipt {
   }
 
   private posting(
-    row: Transaction,
+    row: ITransaction,
     data: ReceiptRows,
   ): IWalletPostingReceipt | null {
     if (!row.operationType) {
@@ -409,7 +408,7 @@ export class WalletReceipt {
     };
   }
 
-  private project(row: Transaction, data: ReceiptRows): ITransactionDetails {
+  private project(row: ITransaction, data: ReceiptRows): ITransactionReceipt {
     const {
       workAmount,
       providerAmount,
@@ -463,7 +462,7 @@ export class WalletReceipt {
     };
   }
 
-  async read(rows: Transaction[]) {
+  async read(rows: ITransaction[]) {
     if (!rows.length) {
       return [];
     }
@@ -471,7 +470,7 @@ export class WalletReceipt {
     return rows.map((row) => this.project(row, data));
   }
 
-  async holds(rows: Transaction[]) {
+  async holds(rows: ITransaction[]) {
     if (!rows.length) {
       return [];
     }
@@ -493,110 +492,14 @@ export class WalletReceipt {
     });
   }
 
-  private async walletHistoryLinks(
-    data: ReceiptRows,
-    rowIds: string[],
-    walletId: string,
-  ) {
-    const pageIds = new Set(
-      rowIds.filter((id) => {
-        const roles = data.partiesById.get(id);
-        return (
-          roles?.get("sender") === walletId ||
-          roles?.get("recipient") === walletId ||
-          roles?.get("advance-recipient") === walletId
-        );
-      }),
-    );
-    const linksByTransaction = new Map<string, TransactionLink[]>();
-    if (!pageIds.size) {
-      return linksByTransaction;
-    }
-    const [outgoing, incoming] = await Promise.all(
-      ["sourceTransactionId", "targetTransactionId"].map((column) =>
-        this.links.find({
-          params: {
-            filters: {
-              and: [
-                { column, method: "inArray", value: [...pageIds] },
-                {
-                  column: "variant",
-                  method: "inArray",
-                  value: ["settlement", "request-hold", "allocation", "refund"],
-                },
-              ],
-            },
-          },
-        }),
-      ),
-    );
-    const links = new Map(
-      [...outgoing, ...incoming].map((link) => [link.id, link]),
-    );
-    const relatedIds = new Set<string>();
-    for (const { sourceTransactionId, targetTransactionId } of links.values()) {
-      if (!pageIds.has(sourceTransactionId)) {
-        relatedIds.add(sourceTransactionId);
-      }
-      if (!pageIds.has(targetTransactionId)) {
-        relatedIds.add(targetTransactionId);
-      }
-    }
-    const scopedParties = relatedIds.size
-      ? await this.parties.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "transactionId",
-                  method: "inArray",
-                  value: [...relatedIds],
-                },
-                { column: "walletId", method: "eq", value: walletId },
-                {
-                  column: "variant",
-                  method: "inArray",
-                  value: ["sender", "recipient", "advance-recipient"],
-                },
-              ],
-            },
-          },
-        })
-      : [];
-    const scopedIds = new Set([
-      ...pageIds,
-      ...scopedParties.map(({ transactionId }) => transactionId),
-    ]);
-    for (const link of links.values()) {
-      if (
-        !scopedIds.has(link.sourceTransactionId) ||
-        !scopedIds.has(link.targetTransactionId)
-      ) {
-        continue;
-      }
-      const transactionId = pageIds.has(link.sourceTransactionId)
-        ? link.sourceTransactionId
-        : link.targetTransactionId;
-      const current = linksByTransaction.get(transactionId) ?? [];
-      current.push(link);
-      linksByTransaction.set(transactionId, current);
-    }
-    return linksByTransaction;
-  }
-
   async walletHistory(
-    rows: Transaction[],
+    rows: ITransaction[],
     walletId: string,
-  ): Promise<IWalletOperation[]> {
+  ): Promise<IWalletHistoryOperation[]> {
     if (!rows.length) {
       return [];
     }
-    const data = await this.load(rows, "populate");
-    const historyLinks = await this.walletHistoryLinks(
-      data,
-      rows.map(({ id }) => id),
-      walletId,
-    );
+    const data = await this.load(rows, "wallet-history");
     return rows.map((row) => {
       const record = this.project(row, data);
       const {
@@ -615,12 +518,8 @@ export class WalletReceipt {
       const principal =
         senderWalletId === walletId || recipientWalletId === walletId;
       const advance = roles?.get("advance-recipient") === walletId;
-      const visibleTransactions = new Set<string>();
-      if (principal || advance) {
-        visibleTransactions.add(id);
-      }
       const links = data.linksBySource.get(id) ?? [];
-      const movements: IWalletOperation["movements"] = [];
+      const movements: IWalletHistoryOperation["movements"] = [];
       if (operationType === "deposit" && recipientWalletId === walletId) {
         movements.push({
           transactionId: id,
@@ -642,7 +541,6 @@ export class WalletReceipt {
           );
           const transactionId = link?.targetTransactionId ?? id;
           if (movement.fromWalletId === walletId) {
-            visibleTransactions.add(transactionId);
             movements.push({
               transactionId,
               currencyId: movement.currencyId,
@@ -652,7 +550,6 @@ export class WalletReceipt {
             });
           }
           if (movement.toWalletId === walletId) {
-            visibleTransactions.add(transactionId);
             movements.push({
               transactionId,
               currencyId: movement.currencyId,
@@ -692,52 +589,11 @@ export class WalletReceipt {
         currencyId: principal || advance ? currencyId : null,
         amount: principal ? amount : advance ? record.advanceAmount : null,
         movements,
-        transactionsToWallets: data.parties
-          .filter(
-            (party) =>
-              party.walletId === walletId &&
-              visibleTransactions.has(party.transactionId),
-          )
-          .map(({ id, transactionId, walletId, variant }) => ({
-            id,
-            transactionId,
-            walletId,
-            variant,
-          })),
-        transactionsToCurrencies: [...visibleTransactions].map(
-          (transactionId) => {
-            const { id, currencyId, variant, precision } = this.denomination(
-              data,
-              transactionId,
-            );
-            return { id, transactionId, currencyId, variant, precision };
-          },
-        ),
-        transactionsToTransactions: [
-          ...links.filter((link) =>
-            visibleTransactions.has(link.targetTransactionId),
-          ),
-          ...(historyLinks.get(id) ?? []),
-        ].map(
-          ({
-            id,
-            sourceTransactionId,
-            targetTransactionId,
-            variant,
-            orderIndex,
-          }) => ({
-            id,
-            sourceTransactionId,
-            targetTransactionId,
-            variant,
-            orderIndex,
-          }),
-        ),
       };
     });
   }
 
-  async history(rows: Transaction[]) {
+  async history(rows: ITransaction[]) {
     if (!rows.length) {
       return [];
     }

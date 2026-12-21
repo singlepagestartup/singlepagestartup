@@ -3,55 +3,54 @@ import Decimal from "decimal.js";
 import { sql } from "drizzle-orm";
 import { v5 as uuidFromKey } from "uuid";
 import { inject, injectable } from "inversify";
-import { CRUDService, DI } from "@sps/shared-backend-api";
-import { Table } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database";
+import {
+  CRUDService,
+  DI,
+  withConsistencySnapshot,
+  type FindServiceProps,
+} from "@sps/shared-backend-api";
+import {
+  Table,
+  selectSchema,
+} from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database";
 import { createService as createTransactions } from "@sps/billing/models/transaction/backend/app/api/src/lib/bootstrap";
-import type { ITransactionDetails as ITransaction } from "@sps/billing/models/transaction/sdk/model";
-import type { IWorkReceipt } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
+import type { ITransactionReceipt } from "@sps/billing/models/transaction/sdk/model";
+import type {
+  IModel,
+  ISubjectTransactionParticipants,
+  IWorkReceipt,
+} from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
 import { Repository } from "../../repository";
-import { Records } from "../startup/records";
 
 type ReceiptRow = Awaited<ReturnType<Repository["byTransactionIds"]>>[number];
 const Money = Decimal.clone({ precision: 64 });
 
 @injectable()
-export class Service extends CRUDService<typeof Table.$inferSelect> {
+export class Service extends CRUDService<IModel> {
   declare repository: Repository;
   constructor(@inject(DI.IRepository) repository: Repository) {
     super(repository);
   }
 
-  records() {
-    return new Records(this).withAppAssembly(this.appAssembly);
-  }
-
-  override async find(
-    props?: Parameters<CRUDService<typeof Table.$inferSelect>["find"]>[0],
-  ) {
-    const records = await super.find(props);
-    return this.withParticipants(records);
-  }
-
-  override async findById(props: { id: string }) {
-    const record = await super.findById(props);
-    const [projected] = await this.withParticipants(record ? [record] : []);
-    return projected ?? null;
-  }
-
-  async withParticipants(records: (typeof Table.$inferSelect)[]) {
-    const associations = await this.repository.transactionParticipants(
-      records.map((row) => row.transactionId),
-    );
-    const rows = new Map(associations.map((row) => [row.transactionId, row]));
-    return records.map((record) => {
-      const row = rows.get(record.transactionId);
-      return {
-        ...record,
-        storeId: row?.storeId ?? null,
-        senderId: row?.senderId ?? null,
-        recipientId: row?.recipientId ?? null,
-        advanceRecipientId: row?.advanceRecipientId ?? null,
-      };
+  async findParticipants(
+    props?: FindServiceProps,
+  ): Promise<ISubjectTransactionParticipants[]> {
+    return withConsistencySnapshot(async () => {
+      const records = await this.find(props);
+      const associations = await this.repository.transactionParticipants(
+        records.map((row) => row.transactionId),
+      );
+      const rows = new Map(associations.map((row) => [row.transactionId, row]));
+      return records.map((record) => {
+        const row = rows.get(record.transactionId);
+        return {
+          ...selectSchema.parse(record),
+          storeId: row?.storeId ?? null,
+          senderId: row?.senderId ?? null,
+          recipientId: row?.recipientId ?? null,
+          advanceRecipientId: row?.advanceRecipientId ?? null,
+        };
+      });
     });
   }
   async record({
@@ -98,11 +97,13 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       return [];
     }
     const ids = [...new Set(rows.map((row) => row.transactionId))];
-    const transactions = await createTransactions(this.appAssembly).find({
-      params: {
-        filters: { and: [{ column: "id", method: "inArray", value: ids }] },
+    const transactions = await createTransactions(this.appAssembly).findReceipt(
+      {
+        params: {
+          filters: { and: [{ column: "id", method: "inArray", value: ids }] },
+        },
       },
-    });
+    );
     const byId = new Map(
       transactions.map((transaction) => [transaction.id, transaction]),
     );
@@ -126,7 +127,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
 
   protected receipt(
     row: ReceiptRow,
-    transaction: ITransaction,
+    transaction: ITransactionReceipt,
   ): IWorkReceipt & {
     executionId: string | null;
     subjectTransactionId: string;
@@ -292,13 +293,11 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         });
       }
     }
-    await this.update({
-      id: receipt.subjectTransactionId,
-      data: {
-        providerWork: { ...details, resolution: storedResolution },
-        updatedAt: new Date(),
-      },
-    });
+    const data = {
+      providerWork: { ...details, resolution: storedResolution },
+      updatedAt: new Date(),
+    } satisfies Partial<typeof Table.$inferInsert>;
+    await this.update({ id: receipt.subjectTransactionId, data });
   }
   async byKey(storeId: string, key: string) {
     const row = await this.repository.byKey(storeId, key);

@@ -370,7 +370,9 @@ export class AccountOverview {
       this.ecommerce.order.walletSettlement.acceptedForReceipts(acceptedIds),
       this.ecommerce.storesToProducts.bank.acceptedForReceipts(acceptedIds),
       missing.size
-        ? this.subject.modules.billing.transaction.find(inIds("id", missing))
+        ? this.subject.modules.billing.transaction.findReceipt(
+            inIds("id", missing),
+          )
         : [],
     ]);
     for (const receipt of earlierReceipts) {

@@ -1,6 +1,6 @@
 import type {
   IUnpricedOrderToProduct,
-  IModel as IOrdersToProducts,
+  IOrderLineSelection as IOrdersToProducts,
 } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 import type { IModel as IProduct } from "@sps/ecommerce/models/product/sdk/model";
 import type {

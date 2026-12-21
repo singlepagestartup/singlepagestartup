@@ -5,7 +5,7 @@ import type {
 } from "@sps/ecommerce/models/order/sdk/model";
 import type { SubjectServiceDependencies } from "../../index";
 import type { IModel as IEcommerceModuleProduct } from "@sps/ecommerce/models/product/sdk/model";
-import type { IModel as IPaymentLink } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
+import type { IPaymentAllocationSelection as IPaymentLink } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import { moneyFromMinorUnits, moneyMinorUnits } from "@sps/backend-utils";
 
 export interface IExecuteProps {
@@ -282,7 +282,7 @@ export class Service {
     const closedOrders = new Set<string>();
     if (!orderIds.size) return closedOrders;
     const { ecommerce } = this.dependencies.service.modules;
-    const lines = await ecommerce.ordersToProducts.find({
+    const lines = await ecommerce.ordersToProducts.findSelection({
       params: {
         filters: {
           and: [{ column: "orderId", method: "inArray", value: [...orderIds] }],
@@ -328,7 +328,7 @@ export class Service {
       return result;
     }
     const links: IPaymentLink[] =
-      await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
         {
           params: {
             filters: {
@@ -378,7 +378,7 @@ export class Service {
             },
           },
         }),
-        service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+        service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
           {
             params: {
               filters: {
@@ -445,7 +445,7 @@ export class Service {
       ...new Set(fullInvoiceLinks.map((link) => link.paymentIntentId)),
     ];
     const fullOrderLinks: IPaymentLink[] = fullIntentIds.length
-      ? await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      ? await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
           {
             params: {
               filters: {

@@ -27,7 +27,7 @@ it("renders a paid order with the project's receipt template and the settled pri
       fulfillmentWork: { expertArchive: [] },
     }),
     module: {
-      ordersToProducts: { find: jest.fn().mockResolvedValue([line]) },
+      ordersToProducts: { findSelection: jest.fn().mockResolvedValue([line]) },
       ordersToBillingModuleCurrencies: {
         find: jest
           .fn()

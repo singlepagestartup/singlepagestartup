@@ -253,9 +253,21 @@ parallel CRUD route, permission check or SDK alias introduced just for an
 admin screen. Check that the component dispatcher handles a missing variant
 like Currency and still picks a Startup replacement.
 
-For `findByIdPopulate` inspect the declared result type and follow each nested
-relation to the owning service. Verify the pagination and cycle boundaries,
-the permission on the operation, the fields a caller can actually see, and
+Compare the repository's public `ISelectSchema` with `IModel`, both CRUD
+factories, the App, Controller, Service and the serialized record. Check the
+detail and mutation responses with a project field. Keep private repository
+state outside the public schema. Reject a receipt, table projection or
+computed participant field used in place of the stored record. Check the
+method and permission for a separate calculation.
+
+For `findPopulate` and `findByIdPopulate`, require the owning SDK to export
+`interface IModelPopulate extends IModel`. Import it under the consuming
+entity's local name, for example `IModelPopulate as ITransactionPopulate`.
+Compare a base row and its populated result by value, including nulls,
+Startup fields and the row's own ID. Check full link and endpoint records
+too. Reject fields dropped by a projection or replaced by a computed value.
+Follow each nested relation to the owning service. Verify pagination,
+cycle boundaries, permissions, the fields a caller can actually see, and
 invalidation after an associated row changes. Test that reading the base
 record alone does not grant the populated response. Check that the response
 contains no data outside the declared graph.

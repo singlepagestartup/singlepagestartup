@@ -1,7 +1,9 @@
 import { factory } from "@sps/shared-frontend-server-api";
 import {
   type IModel,
-  type ITransactionDetails,
+  type IModelPopulate,
+  populateRoute,
+  type ITransactionReceipt,
   receiptRoute,
   route,
   serverHost,
@@ -12,6 +14,12 @@ export type IProps = {};
 
 export type IResult = {};
 
+const populate = factory<IModelPopulate>({
+  host: serverHost,
+  route: populateRoute,
+  options: { cache: "no-store" },
+});
+
 export const api = {
   ...factory<IModel>({
     route,
@@ -19,7 +27,9 @@ export const api = {
     params: query,
     options: { cache: "no-store" },
   }),
-  findByIdReceipt: factory<ITransactionDetails>({
+  findPopulate: populate.find,
+  findByIdPopulate: populate.findById,
+  findByIdReceipt: factory<ITransactionReceipt>({
     host: serverHost,
     route: receiptRoute,
     options: { cache: "no-store" },

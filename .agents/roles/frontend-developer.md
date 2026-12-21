@@ -22,7 +22,9 @@ For administration panels, follow the [form layout](../contracts/engineering/fro
   empty fragment for a missing variant. Use the same factory API in admin
   and public components. Use `find` for a list, `findById` for one ID and
   `findByIdPopulate` for the typed nested graph of one record. Verify that
-  a project override is used through the public SDK.
+  a project override is used through the public SDK. Import the owning
+  `IModel` or `IModelPopulate` under the entity name at the call site.
+  Use the dedicated SDK method for a calculated result such as a statement.
 
 - Implement framework variants in Singlepage. Leave Startup empty for the
   project. Import each model or relation through `frontend/component` and

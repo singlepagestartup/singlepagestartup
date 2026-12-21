@@ -16,10 +16,50 @@ export const topicRules: ITopicRule[] = [
   {
     routeTemplate: "/api/billing/wallets/populate/[billing.wallets.id]",
     topics: [
+      "billing.wallets",
       "billing.wallets.[billing.wallets.id]",
       "billing.currencies",
       "billing.wallets-to-currencies",
       "billing.transactions",
+      "billing.transactions-to-wallets",
+      "billing.transactions-to-currencies",
+      "billing.transactions-to-transactions",
+    ],
+    stop: true,
+  },
+  {
+    routeTemplate: "/api/billing/wallets/statement/[billing.wallets.id]",
+    topics: [
+      "billing.wallets.[billing.wallets.id]",
+      "billing.currencies",
+      "billing.wallets-to-currencies",
+      "billing.transactions",
+      "billing.transactions-to-wallets",
+      "billing.transactions-to-currencies",
+      "billing.transactions-to-transactions",
+    ],
+    stop: true,
+  },
+  {
+    routeTemplate:
+      "/api/billing/transactions/populate/[billing.transactions.id]",
+    topics: [
+      "billing.transactions",
+      "billing.transactions.[billing.transactions.id]",
+      "billing.wallets",
+      "billing.currencies",
+      "billing.transactions-to-wallets",
+      "billing.transactions-to-currencies",
+      "billing.transactions-to-transactions",
+    ],
+    stop: true,
+  },
+  {
+    routeTemplate: "/api/billing/transactions/populate",
+    topics: [
+      "billing.transactions",
+      "billing.wallets",
+      "billing.currencies",
       "billing.transactions-to-wallets",
       "billing.transactions-to-currencies",
       "billing.transactions-to-transactions",
@@ -41,6 +81,28 @@ export const topicRules: ITopicRule[] = [
   {
     routeTemplate: "/api/rbac/identities/[rbac.identities.id]/change-password",
     topics: ["rbac.identities", "rbac.identities.[rbac.identities.id]"],
+    stop: true,
+  },
+  {
+    routeTemplate:
+      "/api/rbac/subjects-to-billing-module-transactions/participants",
+    topics: [
+      "rbac.subjects-to-billing-module-transactions",
+      "rbac.subjects-to-billing-module-wallets",
+      "billing.transactions",
+      "billing.transactions-to-wallets",
+      "billing.transactions-to-transactions",
+      "rbac.executions",
+      "rbac.executions-to-billing-module-transactions",
+      "rbac.executions-to-crm-module-tasks-to-stages",
+      "rbac.executions-to-social-module-messages",
+      "crm.tasks-to-stages",
+      "crm.stages",
+      "crm.funnels-to-tasks",
+      "ecommerce.orders",
+      "ecommerce.orders-to-billing-module-transactions",
+      "ecommerce.stores-to-crm-module-funnels",
+    ],
     stop: true,
   },
   ...["find-by-url", "url-segment-value", "urls"].map(

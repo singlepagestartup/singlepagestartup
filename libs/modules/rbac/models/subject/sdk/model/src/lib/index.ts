@@ -8,9 +8,10 @@ export {
 } from "./blog-article-create";
 export * from "./ecommerce-cart-selection";
 export * from "./ecommerce-product-purchase";
+import type { ISelectSchema } from "@sps/rbac/models/subject/backend/repository/database";
+export type IModel = ISelectSchema;
 export {
   type IInsertSchema,
-  type ISelectSchema as IModel,
   insertSchema,
   selectSchema,
 } from "@sps/rbac/models/subject/backend/repository/database";

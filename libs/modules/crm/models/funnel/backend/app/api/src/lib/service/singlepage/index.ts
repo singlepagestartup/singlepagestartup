@@ -5,6 +5,8 @@ import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/crm/models/funnel/backend/repository/database";
 import {
   funnelDefinitionSchema,
+  funnelBindingsSchema,
+  funnelKindSchema,
   serviceFunnelAssignee,
   funnelEditCommandSchema,
   linearFunnelDefinition,
@@ -13,7 +15,7 @@ import {
   type IFunnelDefinition,
   type IFunnelStage,
   type TFunnelEditCommand,
-  type IModel as IFunnel,
+  type IFunnelConfiguration as IFunnel,
   type ISaveFunnel,
 } from "@sps/crm/models/funnel/sdk/model";
 import { createModule } from "../module";
@@ -22,8 +24,7 @@ import {
   enterStage,
   nextTimer,
 } from "@sps/crm/models/task/backend/app/api/src/lib/service/singlepage/utils";
-import { validateFunnelDefinition } from "./utils";
-import { Records } from "../startup/records";
+import { validateFunnelDefinition, validateFunnelMetadata } from "./utils";
 
 interface IStageRemoval {
   onMigrated?: (taskId: string, stage: IFunnelStage) => Promise<void>;
@@ -34,10 +35,6 @@ interface IStageRemoval {
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
-  records() {
-    return new Records(this).withAppAssembly(this.appAssembly);
-  }
-
   get module() {
     return this.appAssembly.getOrCreate(createModule);
   }
@@ -46,14 +43,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     return this.repository as Repository;
   }
 
-  override async find(
-    props?: Parameters<CRUDService<typeof Table.$inferSelect>["find"]>[0],
-  ) {
-    const rows = await super.find(props);
-    return this.owner().configurations(rows);
-  }
-
-  override async findById(input: { id: string }) {
+  async findByIdConfiguration(input: { id: string }) {
     const row = await super.findById(input);
     const [funnel] = await this.owner().configurations(row ? [row] : []);
     return funnel ?? null;
@@ -112,6 +102,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
           after.kind,
         );
         if (
+          before.definition.stages.length > 0 &&
           before.kind === "individual-service" &&
           serviceFunnelAssignee(before.definition) !==
             serviceFunnelAssignee(after.definition)
@@ -161,7 +152,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
   }
 
   async get(id: string) {
-    const stored = await this.findById({ id });
+    const stored = await this.findByIdConfiguration({ id });
     if (!stored) throw new Error("Not Found error. Funnel does not exist");
     return stored;
   }
@@ -318,7 +309,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         });
         const stage = await progress.stageForTask(task.id, target.id);
         const operationKey = `funnel-stage-removal:${current.id}:${current.revision}`;
-        await progress.append({
+        await progress.appendHistory({
           taskId: task.id,
           stageId: stage.id,
           status: patch.status,
@@ -328,7 +319,8 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
           kind: "migrated",
           operationKey,
           operationDigest: operationKey,
-          detail: { previousStageId: task.stageId, stageId: target.id },
+          detail: {},
+          externalCause: null,
         });
         await removal.onMigrated?.(task.id, target);
         continue;
@@ -596,7 +588,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         const id = creationId;
         if (id) {
           await owner.lockCreation(id);
-          const existing = await this.findById({ id });
+          const existing = await this.findByIdConfiguration({ id });
           if (existing) {
             const current = existing;
             if (!this.matches(current, configuration)) {
@@ -620,7 +612,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       }
 
       await this.lock(data.funnelId, "update");
-      const stored = await this.findById({ id: data.funnelId });
+      const stored = await this.findByIdConfiguration({ id: data.funnelId });
       if (!stored) {
         throw new Error("Not Found error. Funnel does not exist");
       }
@@ -682,21 +674,108 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     );
   }
 
-  override async create(): Promise<never> {
-    throw new Error("Forbidden error. Use save to create a funnel");
+  private recordDefinition(data: unknown) {
+    if (typeof data === "object" && data && Object.hasOwn(data, "stages")) {
+      throw new Error(
+        "Validation error. Manage funnel stages through their relations or the funnel save command",
+      );
+    }
+    return funnelDefinitionSchema.omit({ stages: true }).parse(data);
   }
 
-  override async findOrCreate(): Promise<never> {
-    throw new Error("Forbidden error. Use save to create a funnel");
+  private recordData(data: typeof Table.$inferInsert) {
+    const definition = this.recordDefinition(data.definition);
+    const bindings = funnelBindingsSchema.parse(data.bindings);
+    const kind = funnelKindSchema.parse(data.kind);
+    const name = saveFunnelSchema.shape.name.parse(data.name);
+    validateFunnelMetadata(definition, kind);
+    return { ...data, definition, bindings, kind, name };
   }
 
-  override async update(): Promise<never> {
-    throw new Error("Forbidden error. Use funnel commands to change a funnel");
+  protected override async insert(data: typeof Table.$inferInsert) {
+    const record = this.recordData(data);
+    await this.validateBindings(record.bindings);
+    return super.insert(record);
   }
 
-  override async delete(): Promise<never> {
-    throw new Error(
-      "Forbidden error. Funnel records are retained for linked tasks",
-    );
+  override findOrCreate(props: { data: typeof Table.$inferInsert }) {
+    return super.findOrCreate({ data: this.recordData(props.data) });
+  }
+
+  override async update(props: {
+    id: string;
+    data: Partial<typeof Table.$inferSelect>;
+  }) {
+    const owner = this.owner();
+    return owner.transaction(async () => {
+      await this.lock(props.id, "update");
+      const stored = await super.findById({ id: props.id });
+      if (!stored) {
+        return null;
+      }
+      if (props.data.kind !== undefined && props.data.kind !== stored.kind) {
+        throw new Error("Validation error. An existing funnel keeps its kind");
+      }
+      const definition =
+        props.data.definition === undefined
+          ? stored.definition
+          : this.recordDefinition(props.data.definition);
+      const bindings =
+        props.data.bindings === undefined
+          ? stored.bindings
+          : funnelBindingsSchema.parse(props.data.bindings);
+      const name =
+        props.data.name === undefined
+          ? stored.name
+          : saveFunnelSchema.shape.name.parse(props.data.name);
+      const configurationChanged =
+        name !== stored.name ||
+        !isDeepStrictEqual(definition, stored.definition) ||
+        !isDeepStrictEqual(bindings, stored.bindings);
+      if (
+        configurationChanged &&
+        props.data.revision !== undefined &&
+        props.data.revision !== stored.revision
+      ) {
+        throw new Error("Conflict error. Reload the funnel before saving");
+      }
+      let previous: IFunnel | undefined;
+      let next: IFunnelDefinition | undefined;
+      if (configurationChanged) {
+        validateFunnelMetadata(definition, stored.kind);
+        await this.validateBindings(funnelBindingsSchema.parse(bindings));
+        previous = await this.get(props.id);
+        next = {
+          ...funnelDefinitionSchema.omit({ stages: true }).parse(definition),
+          stages: previous.definition.stages,
+        };
+        if (next.stages.length) {
+          validateFunnelDefinition(next, stored.kind);
+        }
+      }
+      const row = await super.update({
+        id: props.id,
+        data: {
+          ...props.data,
+          name,
+          definition,
+          bindings,
+          revision: stored.revision + (configurationChanged ? 1 : 0),
+        },
+      });
+      if (previous && next?.stages.length) {
+        await this.reconcileTasks(previous, next, new Date());
+      }
+      return row;
+    });
+  }
+
+  override async delete({ id }: { id: string }) {
+    const owner = this.owner();
+    return owner.transaction(async () => {
+      await this.lock(id, "update");
+      await owner.deleteStageLinks(id);
+      return super.delete({ id });
+    });
   }
 }

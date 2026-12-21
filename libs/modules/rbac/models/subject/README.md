@@ -919,6 +919,11 @@ After logout commits, each API instance checks the current `tokensValidAfter`
 when authorizing the next request. The middleware keeps no token or decision
 cache. Logout has no per-process invalidation step.
 
+The public Subject SDK exposes the public fields in `IModel`. Both ordinary
+record responses and `authentication/me` omit the revocation mark. Session
+services use the stored Subject schema when validating access and refresh
+tokens.
+
 ## OAuth Configuration
 
 - `RBAC_OAUTH_GOOGLE_CLIENT_ID`: Google OAuth client id.

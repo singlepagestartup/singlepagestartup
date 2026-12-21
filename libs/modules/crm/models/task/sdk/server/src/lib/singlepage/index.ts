@@ -1,6 +1,6 @@
 import { factory } from "@sps/shared-frontend-server-api";
 import {
-  type ITaskRecord,
+  type IModel,
   route,
   serverHost,
   query,
@@ -11,7 +11,7 @@ export type IProps = {};
 export type IResult = {};
 
 export const api = {
-  ...factory<ITaskRecord>({
+  ...factory<IModel>({
     route,
     host: serverHost,
     params: query,

@@ -15,8 +15,6 @@ Links one primary Product and its selected services to an Order, including the e
 - `className`: optional CSS class name.
 - `orderId`: linked order ID.
 - `productId`: linked product ID.
-- `offerId`: exact retail Store–Product offer; nullable for historical rows.
-- `parentLineId`: primary line for a selected service; primary lines have no parent.
 - `destination`: shipping address, region and optional coordinates on the primary line. The primary offer identifies the store for pickup.
 - `recurrence`: `first` or `each`, copied from the service quote.
 - `selectionUpdatedAt`: timestamp of the buyer's last selection edit.
@@ -24,7 +22,7 @@ Links one primary Product and its selected services to an Order, including the e
 
 ## Prices and API reads
 
-The CRUD routes return the stored relation, including `orderId`, `productId` and `quantity`. The `getTotal` service calculates prices per currency. Its `IOrderLineTotals` result has `totals` and `unpriced`; neither is a database column. The dedicated `GET /api/ecommerce/orders-to-products/{id}/total` returns `{ data: totals, unpriced }`. The cart reads a different response from the Subject route: each owned line includes `total`, an array of amounts per currency.
+The CRUD routes return the stored relation, including `orderId`, `productId` and `quantity`. The selected offer and parent line belong to the separate Orders to Products to Stores to Products and Orders to Products to Orders to Products relations. The service operations `findSelection`, `findByIdSelection`, `createSelection` and `updateSelection` coordinate those rows for the cart. The `getTotal` service calculates prices per currency. Its `IOrderLineTotals` result has `totals` and `unpriced`; neither is a database column. The dedicated `GET /api/ecommerce/orders-to-products/{id}/total` returns `{ data: totals, unpriced }`. The cart reads a different response from the Subject route: each owned line includes `total`, an array of amounts per currency.
 
 ## Variants
 

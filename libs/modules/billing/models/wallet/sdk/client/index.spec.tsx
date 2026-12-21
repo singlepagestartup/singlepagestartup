@@ -110,3 +110,46 @@ it("uses the Startup list hook, populated detail method and shared cache through
     ]),
   );
 });
+
+it("keeps the paginated statement in its own cache and requests the selected cursor", async () => {
+  const first = { wallet: record, operations: [], nextCursor: "previous" };
+  const previous = { wallet: record, operations: [], nextCursor: null };
+  const fetch = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (request) => {
+      const url = new URL(String(request));
+      return new Response(
+        JSON.stringify({
+          data: url.searchParams.has("before") ? previous : first,
+        }),
+        { headers: { "Content-Type": "application/json" } },
+      );
+    });
+  const statement = renderHook(
+    ({ before }: { before?: string }) =>
+      api.findByIdStatement({ id: record.id, params: { before } }),
+    {
+      wrapper: Provider,
+      initialProps: { before: undefined as string | undefined },
+    },
+  );
+  await waitFor(() => expect(statement.result.current.data).toEqual(first));
+  statement.rerender({ before: first.nextCursor });
+  await waitFor(() => expect(statement.result.current.data).toEqual(previous));
+  const [request] = fetch.mock.calls.at(-1)!;
+  const url = new URL(String(request));
+  expect(url.origin).toBe(host);
+  expect(url.pathname).toBe(`${route}/statement/${record.id}`);
+  expect(url.searchParams.get("before")).toBe("previous");
+  expect(
+    queryClient.getQueryData(
+      consistencyQueryKey(
+        `${route}/populate/${record.id}`,
+        { before: "previous" },
+        host,
+      ),
+    ),
+  ).toBeUndefined();
+  statement.rerender({ before: undefined });
+  await waitFor(() => expect(statement.result.current.data).toEqual(first));
+});

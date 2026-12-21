@@ -57,7 +57,7 @@ function fixture() {
             },
           ),
           ordersToBillingModulePaymentIntents: {
-            find: jest.fn(async ({ params }) => {
+            findSelection: jest.fn(async ({ params }) => {
               const filter = params.filters.and[0];
               return filter.column === "billingModulePaymentIntentId"
                 ? [

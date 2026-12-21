@@ -3,7 +3,9 @@ import {
   populateRoute,
   serverHost,
   type IModel,
-  type IWalletPopulate,
+  type IModelPopulate,
+  type IWalletStatement,
+  statementRoute,
   route,
   query,
 } from "@sps/billing/models/wallet/sdk/model";
@@ -19,9 +21,14 @@ export const api = {
     params: query,
     options: { cache: "no-store" },
   }),
-  findByIdPopulate: factory<IWalletPopulate>({
+  findByIdPopulate: factory<IModelPopulate>({
     host: serverHost,
     route: populateRoute,
+    options: { cache: "no-store" },
+  }).findById,
+  findByIdStatement: factory<IWalletStatement>({
+    host: serverHost,
+    route: statementRoute,
     options: { cache: "no-store" },
   }).findById,
 };

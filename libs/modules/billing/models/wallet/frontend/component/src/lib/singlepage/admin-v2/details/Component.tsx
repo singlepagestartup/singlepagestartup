@@ -1,7 +1,7 @@
-import type { IWalletOperation } from "@sps/billing/models/transaction/sdk/model";
+import type { IWalletHistoryOperation } from "@sps/billing/models/transaction/sdk/model";
 import type {
   IWalletBalance,
-  IWalletPopulate,
+  IWalletStatement,
 } from "@sps/billing/models/wallet/sdk/model";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { Component as Form } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
@@ -26,7 +26,7 @@ const states = {
   posted: "Posted",
 };
 
-function currencyCode(currencies: IWalletPopulate["currencies"], id: string) {
+function currencyCode(currencies: IWalletStatement["currencies"], id: string) {
   return (
     currencies
       .find(({ id: currencyId }) => currencyId === id)
@@ -43,7 +43,7 @@ const WalletTables = memo(function WalletTables({
   IComponentPropsExtended,
   "language" | "walletHref" | "transactionHref"
 > & {
-  record: IWalletPopulate;
+  record: IWalletStatement;
 }) {
   const balances = record.balances.map((balance) => ({
     id: balance.currencyId,
@@ -67,7 +67,7 @@ const WalletTables = memo(function WalletTables({
       cell: (row) => formatCurrencyAmount(row.available, language),
     },
   ];
-  const operationColumns: IReadOnlyTableColumn<IWalletOperation>[] = [
+  const operationColumns: IReadOnlyTableColumn<IWalletHistoryOperation>[] = [
     {
       label: "Transaction ID",
       cell: ({ id }) =>

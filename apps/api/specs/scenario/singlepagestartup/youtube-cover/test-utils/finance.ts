@@ -428,7 +428,7 @@ export async function verifyCover({
     );
     assert(work.paid?.transactionId && view.receipt);
     assert.equal(work.paid.invoiceId, work.resultInvoice?.id);
-    const payment = await subject.modules.billing.transaction.findById({
+    const payment = await subject.modules.billing.transaction.findByIdReceipt({
       id: work.paid.transactionId,
     });
     assert.equal(payment?.state, "posted");
@@ -470,7 +470,7 @@ export async function verifyCover({
   assert.equal(new Set(ids).size, ids.length);
   const { transaction, transactionsToWallets } = subject.modules.billing;
   const [payouts, links] = await Promise.all([
-    transaction.find({
+    transaction.findReceipt({
       params: {
         filters: { and: [{ column: "id", method: "inArray", value: ids }] },
         limit: ids.length,

@@ -1,18 +1,12 @@
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService, type FindServiceProps } from "@sps/shared-backend-api";
+import { CRUDService } from "@sps/shared-backend-api";
 import { stageSchema } from "@sps/crm/models/funnel/sdk/model";
 import type { TTaskStatus } from "@sps/crm/models/task/sdk/model";
-import type {
-  IModel,
-  ITaskEventDetail,
-  ITaskEventReferenceInput,
-  TTaskStageState,
-} from "@sps/crm/relations/tasks-to-stages/sdk/model";
+import type { TTaskStageState } from "@sps/crm/relations/tasks-to-stages/sdk/model";
 import { Table } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
 import type { Repository } from "../../repository";
-import { Records } from "../startup/records";
 
 interface IStageStateTask {
   id: string;
@@ -20,44 +14,15 @@ interface IStageStateTask {
   revision: number;
   assignmentRevision: number;
 }
-type TTaskEvent = IModel & Record<string, unknown>;
-type TEventInput = typeof Table.$inferInsert & ITaskEventReferenceInput;
-interface ITaskEvents {
-  find(props?: FindServiceProps): Promise<TTaskEvent[]>;
-  count(props?: FindServiceProps): Promise<number>;
-  findById(input: { id: string }): Promise<TTaskEvent | null>;
-  append(input: TEventInput): Promise<unknown>;
-}
 @injectable()
 @injectFromBase()
-export class Service extends CRUDService<TTaskEvent> {
-  records() {
-    return new Records(this).withAppAssembly(this.appAssembly);
-  }
-
-  private projection?: ITaskEvents;
-  configureEvents(events: ITaskEvents) {
-    this.projection = events;
-  }
-  private get events() {
-    if (!this.projection)
-      throw new Error("Configuration error. Task event reader is unavailable");
-    return this.projection;
-  }
+export class Service extends CRUDService<typeof Table.$inferSelect> {
   protected owner() {
     return this.repository as Repository;
   }
-  override find(props?: FindServiceProps) {
-    return this.events.find(props);
-  }
-  override count(props?: FindServiceProps) {
-    return this.events.count(props);
-  }
-  override findById(input: { id: string }) {
-    return this.events.findById(input);
-  }
-  append(data: TEventInput) {
-    return this.events.append(data);
+
+  appendHistory(data: typeof Table.$inferInsert) {
+    return this.owner().appendHistory(data);
   }
 
   async stageStates(taskId: string): Promise<Record<string, TTaskStageState>> {
@@ -163,25 +128,5 @@ export class Service extends CRUDService<TTaskEvent> {
 
   setPending(id: string, pending: boolean) {
     return this.owner().setPending(id, pending);
-  }
-
-  override async create(): Promise<never> {
-    throw new Error(
-      "Forbidden error. Task history is written by task commands",
-    );
-  }
-
-  override async findOrCreate(): Promise<never> {
-    throw new Error(
-      "Forbidden error. Task history is written by task commands",
-    );
-  }
-
-  override async update(): Promise<never> {
-    throw new Error("Forbidden error. Task history is immutable");
-  }
-
-  override async delete(): Promise<never> {
-    throw new Error("Forbidden error. Task history is immutable");
   }
 }

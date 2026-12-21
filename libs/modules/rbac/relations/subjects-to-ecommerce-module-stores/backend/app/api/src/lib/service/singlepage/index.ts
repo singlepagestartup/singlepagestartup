@@ -75,13 +75,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     }));
   }
 
-  override async find(props?: Parameters<Repository["find"]>[0]) {
+  async findWithCustomers(props?: Parameters<Repository["find"]>[0]) {
     return this.withCustomers(await super.find(props));
-  }
-
-  override async findById(props: { id: string }) {
-    const row = await super.findById(props);
-    return row ? (await this.withCustomers([row]))[0] : null;
   }
 
   async bindAssistant(input: {

@@ -93,8 +93,8 @@ The workflow models and relations provide the standard CRUD routes under RBAC pe
 
 A store may link several offers to a funnel. Select the offer explicitly when a
 product has several offers in one store. A task can link to multiple offers
-and orders. The task read model provides their IDs and retains the primary
-selection for existing callers. RBAC owns the customer and assignee links.
+and orders. The Subject workflow result provides their IDs and retains the primary
+selection. RBAC owns the customer and assignee links.
 
 The assigned RBAC Subject handles incoming messages and confirmed payments.
 It runs the decision, checks the current revision and writes the next stage.

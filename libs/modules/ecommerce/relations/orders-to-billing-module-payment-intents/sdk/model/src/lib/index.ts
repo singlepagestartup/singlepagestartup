@@ -1,9 +1,20 @@
 import type {
   ISelectSchema,
-  IPaymentAllocationSelection,
+  IPurchaseSnapshot,
 } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
-export type IModel = ISelectSchema & IPaymentAllocationSelection;
+
+/** Accepted purchase reconstructed from the stored terms and owning relations. */
+export interface IPaymentAllocationSelection extends Omit<
+  ISelectSchema,
+  "purchaseSnapshot"
+> {
+  offerId: string | null;
+  orderLineId: string | null;
+  purchaseSnapshot: IPurchaseSnapshot | null;
+}
+
 export {
+  type ISelectSchema as IModel,
   type IInsertSchema,
   insertSchema,
   selectSchema,

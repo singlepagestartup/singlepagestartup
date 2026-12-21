@@ -263,8 +263,8 @@ export class Service {
             ecommerceModuleOrderId: order.id,
           },
         });
-        const primary = await service.modules.ecommerce.ordersToProducts.create(
-          {
+        const primary =
+          await service.modules.ecommerce.ordersToProducts.createSelection({
             data: {
               orderId: order.id,
               productId: props.productId,
@@ -275,13 +275,12 @@ export class Service {
               quoteVersion: quote.version,
               quoteExpiresAt: new Date(quote.expiresAt),
             },
-          },
-        );
+          });
         if (!primary) {
           throw new Error("Not Found error. No orders to products found");
         }
         for (const selected of selectedServices) {
-          await service.modules.ecommerce.ordersToProducts.create({
+          await service.modules.ecommerce.ordersToProducts.createSelection({
             data: {
               orderId: order.id,
               productId: selected.productId,

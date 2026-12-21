@@ -252,25 +252,27 @@ export class Handler {
     knowledgeModuleSourceId: string;
   }) {
     const existing =
-      await this.service.modules.social.profilesToKnowledgeModuleSources.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "profileId",
-                method: "eq",
-                value: props.socialModuleProfileId,
-              },
-              {
-                column: "knowledgeModuleSourceId",
-                method: "eq",
-                value: props.knowledgeModuleSourceId,
-              },
-            ],
+      await this.service.modules.social.profilesToKnowledgeModuleSources.findWithScopes(
+        {
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "profileId",
+                  method: "eq",
+                  value: props.socialModuleProfileId,
+                },
+                {
+                  column: "knowledgeModuleSourceId",
+                  method: "eq",
+                  value: props.knowledgeModuleSourceId,
+                },
+              ],
+            },
+            limit: 1,
           },
-          limit: 1,
         },
-      });
+      );
 
     if (existing?.length) {
       return existing[0];

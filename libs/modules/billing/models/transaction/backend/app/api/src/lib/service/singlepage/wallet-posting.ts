@@ -463,7 +463,7 @@ export class WalletPosting {
       });
     }
 
-    const [posted] = await this.records.readRecords([receipt]);
+    const [posted] = await this.records.readReceipts([receipt]);
     return posted;
   }
 

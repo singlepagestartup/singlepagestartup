@@ -5,10 +5,9 @@ import {
   REVALIDATE,
 } from "@sps/shared-utils";
 
-import type { z } from "zod";
-import type { ITransactionDetails as Transaction } from "@sps/billing/models/transaction/sdk/model";
+import type { ITransactionReceipt } from "@sps/billing/models/transaction/sdk/model";
 import type {
-  subjectTransactionSchema,
+  ISelectSchema,
   IProviderWork,
   IWorkFundingSnapshot,
 } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database";
@@ -30,10 +29,21 @@ export const options = {
   },
 } as NextRequestOptions;
 export const route = "/api/rbac/subjects-to-billing-module-transactions";
+export const participantsRoute = `${route}/participants`;
 export * from "./variants";
-export type IModel = z.infer<typeof subjectTransactionSchema>;
+export type IModel = ISelectSchema;
 
-export type IWorkReceipt = Omit<Transaction, "operationKey" | "settlement"> & {
+export interface ISubjectTransactionParticipants extends IModel {
+  storeId: string | null;
+  senderId: string | null;
+  recipientId: string | null;
+  advanceRecipientId: string | null;
+}
+
+export type IWorkReceipt = Omit<
+  ITransactionReceipt,
+  "operationKey" | "settlement"
+> & {
   storeId: string;
   senderWalletId: string;
   recipientWalletId: string;
@@ -53,6 +63,8 @@ export type IWorkReceipt = Omit<Transaction, "operationKey" | "settlement"> & {
   providerWalletId: string | null;
   workFunding: IWorkFundingSnapshot | null;
   settlement:
-    | (NonNullable<Transaction["settlement"]> & { providerSubjectId?: string })
+    | (NonNullable<ITransactionReceipt["settlement"]> & {
+        providerSubjectId?: string;
+      })
     | null;
 };

@@ -87,7 +87,7 @@ export class Handler {
         const expiredPayment =
           updatedAt < Date.now() - PAYMENT_EXPIRATION_PERIOD_MS;
         const orderIntents =
-          await this.service.ordersToBillingModulePaymentIntents.find({
+          await this.service.ordersToBillingModulePaymentIntents.findSelection({
             params: {
               filters: {
                 and: [{ column: "orderId", method: "eq", value: uuid }],

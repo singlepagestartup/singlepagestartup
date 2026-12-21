@@ -15,7 +15,7 @@ import { z } from "zod";
 import {
   isStoreEmployeeTraining,
   type IApplyTimer,
-  type IModel as CrmTask,
+  type ITaskWorkflow as CrmTask,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import {
   canInvoiceApprovedResult,
@@ -1920,7 +1920,7 @@ export class Service {
       this.subject.module.subjectsToEcommerceModuleOrders.find(
         criteria({ ecommerceModuleOrderId: orderId }),
       ),
-      ecommerce.ordersToProducts.find(criteria({ orderId })),
+      ecommerce.ordersToProducts.findSelection(criteria({ orderId })),
       this.crm.task.find(criteria({ orderId })),
       ecommerce.order.work.findByOrder(orderId),
     ]);
@@ -2296,9 +2296,9 @@ export class Service {
       throw new Error("Conflict error. This order is no longer an open cart");
     }
     const [lines, stores, payments] = await Promise.all([
-      ecommerce.ordersToProducts.find(criteria({ orderId })),
+      ecommerce.ordersToProducts.findSelection(criteria({ orderId })),
       ecommerce.storesToOrders.find(criteria({ orderId })),
-      ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
         criteria({ orderId }),
       ),
     ]);
@@ -2457,7 +2457,7 @@ export class Service {
 
     let previous;
     if (task.assigneeId && enteringStage !== "migration") {
-      const [assignment] = await this.crm.tasksToStages.find({
+      const [assignment] = await this.crm.tasksToStages.findEvents({
         params: {
           limit: 1,
           filters: {
@@ -2796,9 +2796,10 @@ export class Service {
     if (!product.singleUnitPerOrder) {
       return;
     }
-    const lines = await this.subject.modules.ecommerce.ordersToProducts.find(
-      criteria({ orderId, productId: product.id }),
-    );
+    const lines =
+      await this.subject.modules.ecommerce.ordersToProducts.findSelection(
+        criteria({ orderId, productId: product.id }),
+      );
     const primary = lines.filter((line) => !line.parentLineId);
     assertSingleUnitPerOrder(
       product,
@@ -3035,7 +3036,7 @@ export class Service {
     ) {
       return false;
     }
-    const [handoff] = await this.crm.tasksToStages.find({
+    const [handoff] = await this.crm.tasksToStages.findEvents({
       params: {
         limit: 1,
         filters: {
@@ -3056,7 +3057,7 @@ export class Service {
 
   private async storeWorker(task: CrmTask, subjectId: string) {
     const roles =
-      await this.subject.module.subjectsToEcommerceModuleStores.find(
+      await this.subject.module.subjectsToEcommerceModuleStores.findWithCustomers(
         criteria({ subjectId, ecommerceModuleStoreId: task.storeId }),
       );
     return roles.some(
@@ -3265,7 +3266,7 @@ export class Service {
       eventId === event.id
         ? event
         : ((await this.messageInput(eventId, task)) ??
-          (await this.crm.tasksToStages.findById({ id: eventId })));
+          (await this.crm.tasksToStages.findByIdEvent({ id: eventId })));
     if (
       !origin ||
       origin.taskId !== task.id ||
@@ -5260,7 +5261,7 @@ export class Service {
         continue;
       }
       const stores =
-        await this.subject.module.subjectsToEcommerceModuleStores.find(
+        await this.subject.module.subjectsToEcommerceModuleStores.findWithCustomers(
           criteria({ subjectId }),
         );
       for (const store of stores) {
@@ -6408,7 +6409,7 @@ export class Service {
   ) {
     const event: WorkInput | null | undefined = inputMessageId
       ? await this.messageInput(inputMessageId)
-      : await this.crm.tasksToStages.findById({ id: eventId });
+      : await this.crm.tasksToStages.findByIdEvent({ id: eventId });
     if (
       !event ||
       (!event.messageId && event.pending) ||
@@ -6847,7 +6848,7 @@ export class Service {
             ? current
             : undefined,
         )
-      : await stages.findById({ id: input.eventId });
+      : await stages.findByIdEvent({ id: input.eventId });
     if (event?.messageId && current) {
       const task =
         current.assignmentRevision === input.assignmentRevision
@@ -9343,7 +9344,7 @@ ${text.slice(0, 16000)}`,
       ) {
         return false;
       }
-      const visit = await this.crm.tasksToStages.findById({
+      const visit = await this.crm.tasksToStages.findByIdEvent({
         id: event.causeId,
       });
       return (
@@ -9426,7 +9427,7 @@ ${text.slice(0, 16000)}`,
         ? await this.messageInput(input.messageId, effective, scope)
         : input.messageId
           ? undefined
-          : await this.crm.tasksToStages.findById({ id: input.eventId });
+          : await this.crm.tasksToStages.findByIdEvent({ id: input.eventId });
     if (
       !event ||
       event.taskId !== input.taskId ||
@@ -9466,12 +9467,14 @@ ${text.slice(0, 16000)}`,
     if (input.messageId) {
       return;
     }
-    const queued = await this.crm.tasksToStages.findById({ id: input.eventId });
+    const queued = await this.crm.tasksToStages.findByIdEvent({
+      id: input.eventId,
+    });
     if (queued?.kind !== "stage-entry" || !queued.causeId) {
       return;
     }
     const [visit, links] = await Promise.all([
-      this.crm.tasksToStages.findById({ id: queued.causeId }),
+      this.crm.tasksToStages.findByIdEvent({ id: queued.causeId }),
       this.subject.executionStages.find(
         criteria({
           variant: "queued-stage-entry",
@@ -9522,7 +9525,7 @@ ${text.slice(0, 16000)}`,
       ));
     const event = input.messageId
       ? await this.messageInput(input.messageId, current)
-      : await this.crm.tasksToStages.findById({ id: input.eventId });
+      : await this.crm.tasksToStages.findByIdEvent({ id: input.eventId });
     if (
       !entry ||
       !event?.pending ||
@@ -9821,7 +9824,7 @@ ${text.slice(0, 16000)}`,
       this.subject.executionMessages.find(
         criteria({ executionId: execution.id, variant: "input" }),
       ),
-      this.crm.tasksToStages.find({
+      this.crm.tasksToStages.findEvents({
         params: {
           filters: {
             and: [
@@ -9851,7 +9854,7 @@ ${text.slice(0, 16000)}`,
           stageId: execution.stageId,
           assignmentRevision: execution.assignmentRevision,
         })
-      : await this.crm.tasksToStages.findById({ id: execution.eventId });
+      : await this.crm.tasksToStages.findByIdEvent({ id: execution.eventId });
     if (
       order?.kind !== "individual-service" ||
       order.orderId !== task.orderId ||
@@ -10218,7 +10221,7 @@ ${text.slice(0, 16000)}`,
 
   async deliverReminder(input: ICustomerWorkScope & { eventId: string }) {
     return this.crm.task.withTask(input, async (task) => {
-      const event = await this.crm.tasksToStages.findById({
+      const event = await this.crm.tasksToStages.findByIdEvent({
         id: input.eventId,
       });
       if (

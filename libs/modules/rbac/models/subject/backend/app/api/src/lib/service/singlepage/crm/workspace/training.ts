@@ -5,7 +5,7 @@ import { z } from "zod";
 import {
   isStoreEmployeeTraining,
   STORE_EMPLOYEE_TRAINING_KEY_PREFIX,
-  type IModel as ITask,
+  type ITaskWorkflow as ITask,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { IModel as IChat } from "@sps/social/models/chat/sdk/model";
 import { withSocialMessageSystemMetadata } from "@sps/social/models/message/sdk/model";
@@ -373,9 +373,10 @@ export class Service {
     }
     const id = links[0].knowledgeModuleSourceId;
     const [source] = await knowledge.source.lock([id]);
-    const profileLinks = await social.profilesToKnowledgeModuleSources.find(
-      criteria({ knowledgeModuleSourceId: id }),
-    );
+    const profileLinks =
+      await social.profilesToKnowledgeModuleSources.findWithScopes(
+        criteria({ knowledgeModuleSourceId: id }),
+      );
     const [link] = profileLinks;
     if (
       source?.variant !== "default" ||
@@ -555,7 +556,7 @@ export class Service {
 
   async knowledgeScope(scope: IStoreEmployeeTrainingScope) {
     const { knowledge, social } = this.subject.modules;
-    const links = await social.profilesToKnowledgeModuleSources.find({
+    const links = await social.profilesToKnowledgeModuleSources.findWithScopes({
       params: {
         filters: {
           and: [

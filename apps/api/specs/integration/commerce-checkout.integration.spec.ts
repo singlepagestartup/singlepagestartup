@@ -426,7 +426,7 @@ try{
    assert.equal(invoice.provider,"dummy");assert.equal(invoice.status,"open");assert.equal(Number(invoice.amount),amount);assert(invoice.providerId);assert.equal(invoice.paymentUrl,NEXT_PUBLIC_HOST_SERVICE_URL);
    const savedInvoice=await byId("billing/invoices",invoice.id);assert.equal(Number(savedInvoice.amount),amount);assert.equal(savedInvoice.paymentUrl,NEXT_PUBLIC_HOST_SERVICE_URL);
    const order=await byId("ecommerce/orders",orderId);assert.equal(order.type,"history");assert.equal(order.status,"paying");assert.equal(order.comment,comment);
-   const lines=await find("ecommerce/orders-to-products",[eq("orderId",orderId)]);assert.equal(lines.length,1);assert.equal(lines[0].offerId,offer.id);assert.equal(lines[0].productId,product.id);assert.equal(lines[0].quantity,quantity);if(lineId)assert.equal(lines[0].id,lineId);
+   const lines=await find("ecommerce/orders-to-products",[eq("orderId",orderId)]);assert.equal(lines.length,1);assert.equal((await find("ecommerce/orders-to-products-to-stores-to-products",[eq("orderLineId",lines[0].id),eq("variant","selected")]))[0].offerId,offer.id);assert.equal(lines[0].productId,product.id);assert.equal(lines[0].quantity,quantity);if(lineId)assert.equal(lines[0].id,lineId);
    assert.equal((await find("ecommerce/stores-to-orders",[eq("orderId",orderId)]))[0].storeId,store.id);
    assert.equal((await find("ecommerce/orders-to-billing-module-currencies",[eq("orderId",orderId)]))[0].billingModuleCurrencyId,currencyId);
    assert.equal((await find("rbac/subjects-to-ecommerce-module-orders",[eq("ecommerceModuleOrderId",orderId)]))[0].subjectId,subject.id);
@@ -444,8 +444,10 @@ try{
     assert.equal(index?price.string.ru:price.number,index?"225":"125");
    }
    const snapshot=orderIntent[0].purchaseSnapshot;
-   assert.equal(snapshot.currencyId,currencyId);
-   assert.equal(snapshot.amount,amount.toFixed(2));
+   assert(!Object.hasOwn(snapshot,"currencyId"));
+   assert.equal(snapshot.charge.amount,amount.toFixed(2));
+   assert.equal((await find("ecommerce/orders-to-billing-module-payment-intents-to-stores-to-products",[eq("orderPaymentAllocationId",orderIntent[0].id),eq("variant","accepted")]))[0].offerId,offer.id);
+   assert.equal((await find("ecommerce/orders-to-billing-module-payment-intents-to-orders-to-products",[eq("orderPaymentAllocationId",orderIntent[0].id),eq("variant","accepted")]))[0].orderLineId,lines[0].id);
    assert.equal(snapshot.charge.formula,"unit_price * quantity");
    assert.equal(snapshot.charge.formulaVersion,"1");
    assert.deepEqual(snapshot.charge.inputs,{quantity:String(quantity),unit_price:String(amount/quantity)});

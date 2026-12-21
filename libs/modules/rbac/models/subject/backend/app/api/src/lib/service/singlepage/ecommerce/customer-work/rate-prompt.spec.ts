@@ -3,9 +3,9 @@ import { customerWorkRatePromptKey } from "@sps/rbac/models/subject/sdk/model";
 import { Service } from ".";
 import { customerWorkRateNotice } from "./utils";
 import { withSocialMessageSystemMetadata } from "@sps/social/models/message/sdk/model";
-import type { IModel as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import type { ITaskWorkflow as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { IOrderPaymentConversation } from "@sps/ecommerce/models/order/sdk/model";
-import type { IModel as ITaskEvent } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
+import type { ITaskHistoryEvent as ITaskEvent } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
 import type { TCustomerWorkCommand } from "@sps/rbac/models/subject/sdk/model";
 
 function fixture() {
@@ -318,7 +318,7 @@ function meteredOrderFixture() {
         },
         tasksToStages: {
           byOperation: async () => undefined,
-          findById: async () => event,
+          findByIdEvent: async () => event,
         },
       },
       ecommerce: {

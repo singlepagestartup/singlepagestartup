@@ -43,12 +43,71 @@ paths:
                           format: date-time
         "403":
           description: The caller has no permission to read wallets.
+  /billing/wallets/{id}:
+    get:
+      operationId: billingGetWallet
+      tags: [billing-wallet]
+      summary: Read a wallet record
+      security:
+        - bearerAuth: []
+        - rbacServiceKey: []
+      parameters:
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
+      responses:
+        "200":
+          description: The stored wallet record.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: "billing-wallet.yaml"
+        "403":
+          description: The caller has no permission to read the wallet.
+        "404":
+          description: No wallet exists for this ID.
   /billing/wallets/populate/{id}:
     get:
       operationId: billingGetWalletPopulate
       tags: [billing-wallet]
-      summary: Read wallet balances and movements
-      description: Access requires a role with permission to read this route or the operator key.
+      summary: Read a wallet and its related records
+      description: Requires read permission for the populate route, which permits the entire returned graph, or the operator key.
+      security:
+        - bearerAuth: []
+        - rbacServiceKey: []
+      parameters:
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
+        - name: before
+          in: query
+          description: Transaction ID returned as nextCursor on the previous page.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The full wallet, related currency records and up to 50 populated transactions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: "billing-wallet-populate.yaml"
+        "403":
+          description: The caller has no permission to read the graph.
+        "404":
+          description: No wallet exists for this ID.
+        "422":
+          description: The wallet ID or transaction cursor is invalid.
+  /billing/wallets/statement/{id}:
+    get:
+      operationId: billingGetWalletStatement
+      tags: [billing-wallet]
+      summary: Read the wallet statement
+      description: Requires read permission for the statement route or the operator key.
       security:
         - bearerAuth: []
         - rbacServiceKey: []
@@ -77,14 +136,7 @@ paths:
                   data:
                     type: object
                     required:
-                      [
-                        wallet,
-                        balances,
-                        walletsToCurrencies,
-                        currencies,
-                        operations,
-                        nextCursor,
-                      ]
+                      [wallet, balances, currencies, operations, nextCursor]
                     properties:
                       wallet:
                         $ref: "billing-wallet.yaml"
@@ -103,53 +155,10 @@ paths:
                               type: string
                             available:
                               type: string
-                      walletsToCurrencies:
-                        type: array
-                        items:
-                          type: object
-                          required:
-                            [
-                              id,
-                              walletId,
-                              currencyId,
-                              variant,
-                              amount,
-                              orderIndex,
-                            ]
-                          properties:
-                            id:
-                              type: string
-                              format: uuid
-                            walletId:
-                              type: string
-                              format: uuid
-                            currencyId:
-                              type: string
-                              format: uuid
-                            variant:
-                              type: string
-                            amount:
-                              type: string
-                            orderIndex:
-                              type: integer
                       currencies:
                         type: array
                         items:
-                          type: object
-                          required: [id, slug, title, symbol, minorUnitDigits]
-                          properties:
-                            id:
-                              type: string
-                              format: uuid
-                            slug:
-                              type: string
-                            title:
-                              type: string
-                            symbol:
-                              type: string
-                            minorUnitDigits:
-                              type: integer
-                              nullable: true
+                          $ref: "../../../../../currency/sdk/model/src/lib/billing-currency.yaml"
                       operations:
                         type: array
                         items:
@@ -165,9 +174,6 @@ paths:
                               amount,
                               operationType,
                               movements,
-                              transactionsToWallets,
-                              transactionsToCurrencies,
-                              transactionsToTransactions,
                             ]
                           properties:
                             id:
@@ -187,6 +193,8 @@ paths:
                                   reserve,
                                   transfer,
                                   allocation,
+                                  movement,
+                                  charge,
                                   payment,
                                   payment-application,
                                 ]
@@ -228,77 +236,6 @@ paths:
                                   counterpartyWalletId:
                                     type: string
                                     format: uuid
-                                    nullable: true
-                            transactionsToWallets:
-                              type: array
-                              items:
-                                type: object
-                                required: [id, transactionId, walletId, variant]
-                                properties:
-                                  id:
-                                    type: string
-                                    format: uuid
-                                  transactionId:
-                                    type: string
-                                    format: uuid
-                                  walletId:
-                                    type: string
-                                    format: uuid
-                                  variant:
-                                    type: string
-                            transactionsToCurrencies:
-                              type: array
-                              items:
-                                type: object
-                                required:
-                                  [
-                                    id,
-                                    transactionId,
-                                    currencyId,
-                                    variant,
-                                    precision,
-                                  ]
-                                properties:
-                                  id:
-                                    type: string
-                                    format: uuid
-                                  transactionId:
-                                    type: string
-                                    format: uuid
-                                  currencyId:
-                                    type: string
-                                    format: uuid
-                                  variant:
-                                    type: string
-                                  precision:
-                                    type: integer
-                                    nullable: true
-                            transactionsToTransactions:
-                              type: array
-                              items:
-                                type: object
-                                required:
-                                  [
-                                    id,
-                                    sourceTransactionId,
-                                    targetTransactionId,
-                                    variant,
-                                    orderIndex,
-                                  ]
-                                properties:
-                                  id:
-                                    type: string
-                                    format: uuid
-                                  sourceTransactionId:
-                                    type: string
-                                    format: uuid
-                                  targetTransactionId:
-                                    type: string
-                                    format: uuid
-                                  variant:
-                                    type: string
-                                  orderIndex:
-                                    type: integer
                                     nullable: true
                       nextCursor:
                         type: string

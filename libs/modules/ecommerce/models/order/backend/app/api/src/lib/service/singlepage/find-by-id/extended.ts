@@ -1,11 +1,11 @@
 import { IModel as IEcommerceModuleOrder } from "@sps/ecommerce/models/order/sdk/model";
-import { IModel as IEcommerceModuleOrdersToProducts } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
+import { IOrderLineSelection as IEcommerceModuleOrdersToProducts } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 import { IModel as IEcommerceModuleProduct } from "@sps/ecommerce/models/product/sdk/model";
 import { IModel as IBillingModuleCurrency } from "@sps/billing/models/currency/sdk/model";
 import { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/sdk/model";
 import { IModel as IEcommerceModuleOrdersToBillingModuleCurrencies } from "@sps/ecommerce/relations/orders-to-billing-module-currencies/sdk/model";
 import { IModel as IEcommerceModuleOrdersToFileStorageModuleFiles } from "@sps/ecommerce/relations/orders-to-file-storage-module-files/sdk/model";
-import { IModel as IEcommerceModuleOrdersToBillingModulePaymentIntents } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
+import { IPaymentAllocationSelection as IEcommerceModuleOrdersToBillingModulePaymentIntents } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import { type IModel as IBillingModulePaymentIntent } from "@sps/billing/models/payment-intent/sdk/model";
 import { IModel as IBillingModulePaymentIntentsToCurrecies } from "@sps/billing/relations/payment-intents-to-currencies/sdk/model";
 import { IModel as IBillingModulePaymentIntentsToInvoices } from "@sps/billing/relations/payment-intents-to-invoices/sdk/model";
@@ -129,7 +129,7 @@ export class Service {
       ordersToFileStorageModuleFiles,
       ordersToBillingModulePaymentIntents,
     ] = await Promise.all([
-      this.ordersToProducts.find({
+      this.ordersToProducts.findSelection({
         params: {
           filters: {
             and: [
@@ -168,7 +168,7 @@ export class Service {
           },
         },
       }),
-      this.ordersToBillingModulePaymentIntents.find({
+      this.ordersToBillingModulePaymentIntents.findSelection({
         params: {
           filters: {
             and: [

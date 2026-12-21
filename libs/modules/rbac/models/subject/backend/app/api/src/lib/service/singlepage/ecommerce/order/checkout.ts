@@ -30,7 +30,7 @@ import type {
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { IReservationLine } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/app/api/src/lib/service/singlepage/reservation";
 import type { IOrderWorkInvoiceCheckout } from "@sps/ecommerce/models/order/sdk/model";
-import type { IModel as IOrderLine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
+import type { IOrderLineSelection as IOrderLine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 
 import { DepositWallets } from "../../../startup/billing/accounts/deposits";
 
@@ -158,8 +158,8 @@ export class Service {
       throw new Error("Conflict error. The selected cart orders changed");
     }
 
-    const ordersToProducts = await this.modules.ecommerce.ordersToProducts.find(
-      {
+    const ordersToProducts =
+      await this.modules.ecommerce.ordersToProducts.findSelection({
         params: {
           filters: {
             and: [
@@ -171,8 +171,7 @@ export class Service {
             ],
           },
         },
-      },
-    );
+      });
 
     if (!ordersToProducts?.length) {
       throw new Error("Not Found error. No orders to products found");
@@ -212,7 +211,7 @@ export class Service {
       ),
     );
     const existingPaymentLinks =
-      await this.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      await this.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
         {
           params: {
             filters: {
@@ -1280,7 +1279,7 @@ export class Service {
                 }
 
                 const existingOrdersToProducts =
-                  await this.modules.ecommerce.ordersToProducts.find({
+                  await this.modules.ecommerce.ordersToProducts.findSelection({
                     params: {
                       filters: {
                         and: [

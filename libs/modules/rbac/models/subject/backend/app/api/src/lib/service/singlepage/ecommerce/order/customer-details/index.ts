@@ -53,7 +53,9 @@ export class Service {
     const { ecommerce, billing } = service.modules;
     const checkout = new Checkout(service);
     const [lines, payments, states] = await Promise.all([
-      ecommerce.ordersToProducts.find(inIds("orderId", ownedHistoryOrderIds)),
+      ecommerce.ordersToProducts.findSelection(
+        inIds("orderId", ownedHistoryOrderIds),
+      ),
       checkout.payments(ownedHistoryOrderIds, subjectId, requestedOrderId),
       ecommerce.order.work.statesForCustomer(subjectId, ownedHistoryOrderIds),
     ]);

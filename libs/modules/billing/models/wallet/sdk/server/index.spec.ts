@@ -67,3 +67,21 @@ it("uses the Startup server list and preserves the populated Wallet detail reque
   expect(detailUrl.searchParams.get("before")).toBe("project-cursor");
   expect(detailOptions?.cache).toBe("no-store");
 });
+
+it("requests the statement from its separately authorized, non-cacheable route", async () => {
+  const statement = { wallet: record, operations: [], nextCursor: null };
+  const fetch = jest.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ data: statement }), {
+      headers: { "Content-Type": "application/json" },
+    }),
+  );
+  await expect(
+    api.findByIdStatement({ id: record.id, params: { before: "cursor" } }),
+  ).resolves.toEqual(statement);
+  const [request, options] = fetch.mock.calls[0];
+  const url = new URL(String(request));
+  expect(url.origin).toBe(host);
+  expect(url.pathname).toBe(`${route}/statement/${record.id}`);
+  expect(url.searchParams.get("before")).toBe("cursor");
+  expect(options?.cache).toBe("no-store");
+});

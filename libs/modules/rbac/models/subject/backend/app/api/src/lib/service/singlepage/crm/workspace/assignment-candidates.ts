@@ -1,4 +1,4 @@
-import type { IModel as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import type { ITaskWorkflow as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { IModel as IStoreGrant } from "@sps/rbac/relations/subjects-to-ecommerce-module-stores/sdk/model";
 import {
   taskChatStaffAuthor,

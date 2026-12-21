@@ -777,7 +777,7 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
               fileId: draft.id,
             }),
           ).toBe(invoiceId);
-          const lines = await ecommerce.ordersToProducts.find(
+          const lines = await ecommerce.ordersToProducts.findSelection(
             by("orderId", orderId),
           );
           const issued = (await work.invoiceCheckout({
@@ -854,7 +854,7 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
             taskId: scope.taskId,
           });
           expect(
-            await crm.tasksToStages.findById({ id: noticeWork.eventId }),
+            await crm.tasksToStages.findByIdEvent({ id: noticeWork.eventId }),
           ).toMatchObject({
             kind: "customer-work-resumed",
             actorKind: "system",
@@ -887,7 +887,7 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
             assigneeId: owner.id,
           });
           expect(
-            await crm.tasksToStages.findById({ id: noticeWork.eventId }),
+            await crm.tasksToStages.findByIdEvent({ id: noticeWork.eventId }),
           ).toMatchObject({ pending: false });
           const calls = jest.mocked(fetch).mock.calls.length;
           const otherWorker = createWorker(createScenarioAssembly());
@@ -929,7 +929,7 @@ it("sends a draft, issues one invoice, and releases originals and corrections on
             assignmentRevision: returned.assignmentRevision,
           });
           expect(
-            await crm.tasksToStages.findById({ id: handback.eventId }),
+            await crm.tasksToStages.findByIdEvent({ id: handback.eventId }),
           ).toMatchObject({
             kind: "customer-work-resumed",
             actorKind: "system",

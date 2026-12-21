@@ -3,7 +3,7 @@ import { STORE_TEST_ORDER_VARIANT } from "@sps/ecommerce/models/order/sdk/model"
 import type { SubjectServiceDependencies } from "../../index";
 import type { IModel as IOrder } from "@sps/ecommerce/models/order/sdk/model";
 import type { Repository } from "../../../../repository";
-import type { IModel as IOrderIntent } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
+import type { IPaymentAllocationSelection as IOrderIntent } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import { moneyMinorUnits } from "@sps/backend-utils";
 import type { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
 
@@ -184,20 +184,22 @@ export class Service {
           ],
         };
         const paymentLinks: IOrderIntent[] =
-          await ecommerce.order.ordersToBillingModulePaymentIntents.find({
-            params: {
-              filters: {
-                and: [
-                  ...filters.and,
-                  {
-                    column: "variant",
-                    method: "ne",
-                    value: walletCheckoutVariant,
-                  },
-                ],
+          await ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
+            {
+              params: {
+                filters: {
+                  and: [
+                    ...filters.and,
+                    {
+                      column: "variant",
+                      method: "ne",
+                      value: walletCheckoutVariant,
+                    },
+                  ],
+                },
               },
             },
-          });
+          );
         const settledIds = await this.dependencies.settledOrderIds({
           orderIds,
         });
@@ -386,7 +388,7 @@ export class Service {
           props.expectedLines &&
           !(props.assertPurchaseCart && existingInvoices)
         ) {
-          const lines = await ecommerce.ordersToProducts.find({
+          const lines = await ecommerce.ordersToProducts.findSelection({
             params: { filters },
           });
           if (
@@ -510,7 +512,7 @@ export class Service {
       }
     }
     const orderLinks: IOrderIntent[] =
-      await ecommerce.order.ordersToBillingModulePaymentIntents.find({
+      await ecommerce.order.ordersToBillingModulePaymentIntents.findSelection({
         params: {
           filters: {
             and: [

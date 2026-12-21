@@ -7,7 +7,7 @@ import { DI, RESTController } from "@sps/shared-backend-api";
 import type { IModel } from "@sps/billing/models/wallet/sdk/model";
 import { Service } from "../../service";
 
-const findByIdPopulate = z.object({
+const walletPage = z.object({
   id: z.uuid(),
   before: z.uuid().optional(),
 });
@@ -20,15 +20,29 @@ export class Controller extends RESTController<IModel> {
       {
         method: "GET",
         path: "/populate/:uuid",
-        handler: (context) => this.findByIdPopulate(context),
+        handler: (context) =>
+          this.readWalletPage(context, (props) =>
+            this.wallet.findByIdPopulate(props),
+          ),
+      },
+      {
+        method: "GET",
+        path: "/statement/:uuid",
+        handler: (context) =>
+          this.readWalletPage(context, (props) =>
+            this.wallet.findByIdStatement(props),
+          ),
       },
       ...this.httpRoutes,
     ]);
   }
 
-  private async findByIdPopulate(context: Context) {
+  private async readWalletPage<T>(
+    context: Context,
+    read: (props: z.infer<typeof walletPage>) => Promise<T>,
+  ) {
     context.header("Cache-Control", "private, no-store");
-    const result = findByIdPopulate.safeParse({
+    const result = walletPage.safeParse({
       id: context.req.param("uuid"),
       before: context.req.query("before"),
     });
@@ -38,10 +52,7 @@ export class Controller extends RESTController<IModel> {
       });
     }
     try {
-      const data = await this.wallet.findByIdPopulate(
-        result.data.id,
-        result.data.before,
-      );
+      const data = await read(result.data);
       return context.json({ data });
     } catch (error) {
       const { status, message, details } = getHttpErrorType(error);

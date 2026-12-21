@@ -607,27 +607,35 @@ it("checks out the buyer-approved 300 RUB selection without publishing the emplo
           { deferProviderCheckout: true },
         );
         const paymentClaims =
-          await ecommerce.order.ordersToBillingModulePaymentIntents.find({
-            params: {
-              filters: {
-                and: [{ column: "orderId", method: "eq", value: orderId! }],
+          await ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
+            {
+              params: {
+                filters: {
+                  and: [{ column: "orderId", method: "eq", value: orderId! }],
+                },
               },
             },
-          });
+          );
         expect(paymentClaims).toHaveLength(1);
         expect(
           (await ecommerce.order.findById({ id: unrelated.orderId }))?.type,
         ).toBe("cart");
         expect(
-          await ecommerce.order.ordersToBillingModulePaymentIntents.find({
-            params: {
-              filters: {
-                and: [
-                  { column: "orderId", method: "eq", value: unrelated.orderId },
-                ],
+          await ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
+            {
+              params: {
+                filters: {
+                  and: [
+                    {
+                      column: "orderId",
+                      method: "eq",
+                      value: unrelated.orderId,
+                    },
+                  ],
+                },
               },
             },
-          }),
+          ),
         ).toHaveLength(0);
 
         const purchase = await ecommerce.order.work.findByOrder(orderId!);

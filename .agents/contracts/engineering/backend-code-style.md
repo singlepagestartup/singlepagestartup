@@ -13,6 +13,30 @@ Keep existing project overrides when regenerating a model or relation.
 
 ## Operation names and ownership
 
+- The public record for a model or relation is the effective repository
+  `ISelectSchema`. Re-export it from SDK Model as `IModel` or declare
+  `export type IModel = ISelectSchema`. Use the same record for the CRUD
+  factory on both clients and for the record operations on the server.
+  Keep password material, private credentials and internal worker state out
+  of the public schema. Leave those fields with the code that owns them.
+  Preserve the repository's public Startup fields. A list restricted to
+  metadata still needs an authorized detail read to obtain the record.
+- When a model or relation has a populated reader, declare
+  `export interface IModelPopulate extends IModel` in its SDK Model.
+  Spread the complete record at the root and add full related records,
+  including the links. Use the related entity's `IModel` at a leaf and
+  its `IModelPopulate` for further expansion. Import them with local
+  names such as `IModel as ITransaction` and
+  `IModelPopulate as ITransactionPopulate`. Keep the original field names,
+  values, nullability and project fields. Do not select, omit, substitute
+  or repeat the base fields inside a wrapper. Bound recursion at a complete
+  row or association and document the stopping point.
+- A calculation such as a receipt or a statement has a named service
+  operation, an explicit result type and, when exposed, a separate controller
+  route and SDK method. Keep the meaning of the stored amount and currency
+  intact in CRUD and populate. Test which fields the specialized reader
+  actually returns, including when a wallet receives only a fee.
+
 - Expose the standard CRUD factory through one `api` in each SDK. Add
   domain methods to that object in Singlepage. Let Startup override them.
   An admin screen uses the same methods and paths as other callers.

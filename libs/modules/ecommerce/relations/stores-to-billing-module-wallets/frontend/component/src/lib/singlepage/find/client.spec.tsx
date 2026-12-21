@@ -6,6 +6,7 @@ import { api } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/s
 import { api as storesToBillingModuleWalletsToBillingModuleCurrenciesApi } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/sdk/client";
 import { api as billingModuleCurrencyApi } from "@sps/billing/models/currency/sdk/client";
 
+jest.mock("server-only", () => ({}));
 jest.mock(
   "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/client",
   () => ({ api: { find: jest.fn() } }),

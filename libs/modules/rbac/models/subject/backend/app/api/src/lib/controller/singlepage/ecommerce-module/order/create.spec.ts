@@ -88,7 +88,7 @@ function fixture() {
           findById: jest.fn(),
           quotesUnderLock: async (_inputs: any[], previews: any[]) => previews,
         },
-        ordersToProducts: { create: writes.line },
+        ordersToProducts: { createSelection: writes.line },
         storesToOrders: { create: writes.store },
         ordersToBillingModuleCurrencies: { create: writes.currency },
         order: {

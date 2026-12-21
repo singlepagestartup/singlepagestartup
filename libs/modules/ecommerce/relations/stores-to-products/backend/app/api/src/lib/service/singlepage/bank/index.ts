@@ -757,7 +757,7 @@ export class BankOffers {
       const q = accepted.terms;
       await callbacks.authorize?.(q);
       if (accepted.receiptId) {
-        const receipt = await this.billing.transaction.findById({
+        const receipt = await this.billing.transaction.findByIdReceipt({
           id: accepted.receiptId,
         });
         if (!receipt) {
@@ -841,7 +841,7 @@ export class BankOffers {
           const orderLines = await this.offers.module.orderLines();
           const storeOrders = await this.offers.module.storeOrders();
           await storeOrders.create({ data: { orderId, storeId: q.storeId } });
-          await orderLines.create({
+          await orderLines.createSelection({
             data: {
               orderId,
               productId: q.productId,

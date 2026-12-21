@@ -166,16 +166,42 @@ export interface ICloseTask extends z.infer<typeof closeTaskSchema> {}
 export interface IApplyTimer extends z.infer<typeof applyTimerSchema> {}
 export interface IListDueTasks extends z.infer<typeof listDueTasksSchema> {}
 
-import type {
-  IModel as ICrmTask,
-  ITaskRecord as ICrmTaskRecord,
-} from "@sps/crm/models/task/sdk/model";
-interface ITaskCommerce {
+import type { IModel as ICrmTask } from "@sps/crm/models/task/sdk/model";
+
+export interface ITaskParticipants {
+  customerId: string;
+  assigneeId: string | null;
+  assignedAgentId: string | null;
+  openedById: string | null;
+}
+
+export interface ITaskParticipantStore {
+  getForTasks(taskIds: string[]): Promise<Map<string, ITaskParticipants>>;
+  setCustomer(taskId: string, customerId: string): Promise<void>;
+  setAssignee(
+    taskId: string,
+    assigneeId: string | null,
+    retainParticipants?: boolean,
+  ): Promise<void>;
+  setOpenedBy(taskId: string, subjectId: string | null): Promise<void>;
+  linkParticipants(taskId: string, subjectIds: string[]): Promise<void>;
+  listTaskIds(filter: {
+    customerId?: string;
+    assigneeId?: string;
+  }): Promise<string[]>;
+}
+
+/** Result of the Subject's scoped task workflow operations. */
+export interface ITaskWorkflow extends ICrmTask {
+  customerId: string;
+  assigneeId: string | null;
+  assignedAgentId: string | null;
+  funnelId: string;
+  publicationId: string;
+  storeId: string;
   productId: string | null;
   offerId: string | null;
   orderId: string | null;
   offerIds: string[];
   orderIds: string[];
 }
-export interface IModel extends ICrmTask, ITaskCommerce {}
-export interface ITaskRecord extends ICrmTaskRecord, ITaskCommerce {}

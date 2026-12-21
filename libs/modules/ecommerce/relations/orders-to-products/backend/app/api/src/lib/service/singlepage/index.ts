@@ -2,7 +2,12 @@ import { createService as createLineOffers } from "@sps/ecommerce/relations/orde
 import { createService as createLineHierarchy } from "@sps/ecommerce/relations/orders-to-products-to-orders-to-products/backend/app/api/src/lib/bootstrap";
 import { createModule } from "../module";
 import { createModules } from "@sps/ecommerce/backend/app/api/src/lib/modules";
-import type { IOrderLineTotals } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
+import type {
+  IModel,
+  IOrderLineSelection,
+  IOrderLineTotals,
+  IInsertSchema,
+} from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 import type { Service as OfferService } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service";
 import type { IQuoteOptions } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage";
 import type { IOfferQuoteInput } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
@@ -14,20 +19,14 @@ import {
   RelationTarget,
   type FindServiceProps,
 } from "@sps/shared-backend-api";
-import {
-  Table,
-  type IOrderLineSelection,
-} from "@sps/ecommerce/relations/orders-to-products/backend/repository/database";
 import { Repository } from "../../repository";
 import { Service as AttributeKeyService } from "@sps/ecommerce/models/attribute-key/backend/app/api/src/lib/service";
 import { Service as GetTotalService } from "../startup/get-total";
 import type { IExecuteProps as IGetTotalExecuteProps } from "./get-total";
 import { OrdersToProductsDI } from "../../di";
 
-type Line = typeof Table.$inferSelect & IOrderLineSelection;
-
 @injectable()
-export class Service extends CRUDService<Line> {
+export class Service extends CRUDService<IModel> {
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
@@ -63,9 +62,7 @@ export class Service extends CRUDService<Line> {
     );
   }
 
-  private async withSelections(
-    rows: (typeof Table.$inferSelect)[],
-  ): Promise<Line[]> {
+  private async withSelections(rows: IModel[]): Promise<IOrderLineSelection[]> {
     if (!rows.length) {
       return [];
     }
@@ -81,21 +78,22 @@ export class Service extends CRUDService<Line> {
     }));
   }
 
-  override async find(props?: FindServiceProps) {
-    return this.withSelections(await super.find(props));
+  async findSelection(props?: FindServiceProps) {
+    return this.withSelections(await this.find(props));
   }
 
-  override async findById(props: { id: string }) {
-    const row = await super.findById(props);
+  async findByIdSelection(props: { id: string }) {
+    const row = await this.findById(props);
     return row ? (await this.withSelections([row]))[0] : null;
   }
 
-  protected override async insert(
-    data: typeof Table.$inferInsert & Partial<IOrderLineSelection>,
-  ) {
-    const { offerId, parentLineId, ...line } = data;
+  async createSelection(props: {
+    data: IInsertSchema &
+      Partial<Pick<IOrderLineSelection, "offerId" | "parentLineId">>;
+  }) {
+    const { offerId, parentLineId, ...line } = props.data;
     return this.repository.inTransaction(async () => {
-      const row = await super.insert(line);
+      const row = await this.create({ data: line });
       if (offerId) {
         await this.selectedOffer.set(row.id, offerId);
       }
@@ -110,10 +108,31 @@ export class Service extends CRUDService<Line> {
     });
   }
 
-  override async update(props: { id: string; data: Partial<Line> }) {
+  async updateSelection(props: {
+    id: string;
+    data: Partial<IOrderLineSelection>;
+    expectedOrderId?: string;
+  }) {
     const { offerId, parentLineId, ...fields } = props.data;
     return this.repository.inTransaction(async () => {
       await this.repository.lockLine(props.id);
+      if (props.expectedOrderId !== undefined) {
+        const existing = await super.findById({ id: props.id });
+        if (!existing || existing.orderId !== props.expectedOrderId) {
+          return null;
+        }
+        if (
+          (fields.id !== undefined && fields.id !== props.id) ||
+          (fields.orderId !== undefined &&
+            fields.orderId !== props.expectedOrderId)
+        ) {
+          throw new Error(
+            "Validation error. Order line identity cannot be changed through this order",
+          );
+        }
+        delete fields.id;
+        delete fields.orderId;
+      }
       const row = Object.keys(fields).length
         ? await super.update({ id: props.id, data: fields })
         : await super.findById(props);
@@ -127,6 +146,16 @@ export class Service extends CRUDService<Line> {
         await this.parentLine.set(row.id, parentLineId);
       }
       return (await this.withSelections([row]))[0];
+    });
+  }
+
+  override async update(props: { id: string; data: Partial<IModel> }) {
+    return this.repository.inTransaction(async () => {
+      await this.repository.lockLine(props.id);
+      if (!Object.keys(props.data).length) {
+        return super.findById(props);
+      }
+      return super.update(props);
     });
   }
 
@@ -182,7 +211,10 @@ export class Service extends CRUDService<Line> {
     });
   }
 
-  offerSelection(lines: Line[], currencyId: string): IOfferQuoteInput {
+  offerSelection(
+    lines: IOrderLineSelection[],
+    currencyId: string,
+  ): IOfferQuoteInput {
     const mains = lines.filter((line) => !line.parentLineId);
     const main = mains[0];
     if (
@@ -215,7 +247,7 @@ export class Service extends CRUDService<Line> {
   }
 
   async offerTotals(
-    lines: Line[],
+    lines: IOrderLineSelection[],
     lineId?: string,
     options: IQuoteOptions = {},
   ) {
@@ -255,9 +287,9 @@ export class Service extends CRUDService<Line> {
   }
 
   async getTotal(props: IGetTotalExecuteProps) {
-    const entity = await this.findById({ id: props.id });
+    const entity = await this.findByIdSelection({ id: props.id });
     if (entity?.offerId) {
-      const lines = await this.find({
+      const lines = await this.findSelection({
         params: {
           filters: {
             and: [{ column: "orderId", method: "eq", value: entity.orderId }],

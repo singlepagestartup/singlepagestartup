@@ -1,9 +1,11 @@
-import type { IModel as Currency } from "@sps/billing/models/currency/sdk/model";
-import type { IWalletOperation } from "@sps/billing/models/transaction/sdk/model";
-import type { IModel as WalletsToCurrencies } from "@sps/billing/relations/wallets-to-currencies/sdk/model";
-import type { ISelectSchema as Wallet } from "@sps/billing/models/wallet/backend/repository/database";
+import type { IModel as ICurrency } from "@sps/billing/models/currency/sdk/model";
+import type {
+  IModelPopulate as ITransactionPopulate,
+  IWalletHistoryOperation,
+} from "@sps/billing/models/transaction/sdk/model";
+import type { IModel as IWalletsToCurrencies } from "@sps/billing/relations/wallets-to-currencies/sdk/model";
+import type { ISelectSchema } from "@sps/billing/models/wallet/backend/repository/database";
 export {
-  type ISelectSchema as IModel,
   type IInsertSchema,
   insertSchema,
   selectSchema,
@@ -19,6 +21,7 @@ export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/billing/wallets";
 export const populateRoute = `${route}/populate`;
+export const statementRoute = `${route}/statement`;
 export * from "./variants";
 export const query = {};
 export const options = {
@@ -27,6 +30,15 @@ export const options = {
   },
 } as NextRequestOptions;
 
+export type IModel = ISelectSchema;
+
+export interface IModelPopulate extends IModel {
+  walletsToCurrencies: IWalletsToCurrencies[];
+  currencies: ICurrency[];
+  transactions: ITransactionPopulate[];
+  nextCursor: string | null;
+}
+
 export interface IWalletBalance {
   currencyId: string;
   total: string;
@@ -34,25 +46,10 @@ export interface IWalletBalance {
   available: string;
 }
 
-export interface IWalletPopulate {
-  wallet: Pick<
-    Wallet,
-    | "id"
-    | "variant"
-    | "createdAt"
-    | "updatedAt"
-    | "currencyMode"
-    | "allowedCurrencyIds"
-  >;
+export interface IWalletStatement {
+  wallet: IModel;
   balances: IWalletBalance[];
-  walletsToCurrencies: Pick<
-    WalletsToCurrencies,
-    "id" | "walletId" | "currencyId" | "variant" | "amount" | "orderIndex"
-  >[];
-  currencies: Pick<
-    Currency,
-    "id" | "slug" | "title" | "symbol" | "minorUnitDigits"
-  >[];
-  operations: IWalletOperation[];
+  currencies: ICurrency[];
+  operations: IWalletHistoryOperation[];
   nextCursor: string | null;
 }

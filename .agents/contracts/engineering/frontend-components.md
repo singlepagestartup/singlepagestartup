@@ -79,11 +79,14 @@ Keep the table and form variants in the relation's `frontend/component`
 package. Bind reads and mutations to the public client SDK's factory.
 Use `api.find` for collections and `api.findById` for one stored ID.
 The form uses `api.create` and `api.update`. The table calls `api.delete`
-with the saved ID. Keep the same operations across screens. A typed detail
-that includes a graph of related data uses `api.findByIdPopulate` with
-permission for that entire response. See the [service and SDK contract](backend-code-style.md#operation-names-and-ownership).
-Host composes endpoint
-actions and supplies the parent filter through the relation's public entrypoint.
+with the saved ID. Keep the same operations across screens. Use
+`api.findByIdPopulate` when the screen needs a record and its relations.
+Import the full `IModelPopulate` from the owner, for example as
+`ITransactionPopulate`. Read the base fields directly from that record.
+Check permission for the entire graph. A receipt or a statement uses its
+own SDK reader and result type. See the [service and SDK contract](backend-code-style.md#operation-names-and-ownership).
+Host composes endpoint actions and supplies the parent filter through the
+relation's public entrypoint.
 Show models in the module overview and sidebar. Open relation tables from
 the Relations tab on their endpoint records.
 

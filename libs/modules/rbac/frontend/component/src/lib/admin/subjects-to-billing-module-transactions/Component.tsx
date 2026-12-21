@@ -2,7 +2,7 @@
 
 import { memo, useState } from "react";
 import { api as subjectsToBillingModuleTransactionsApi } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/client";
-import type { IModel } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
+import type { ISubjectTransactionParticipants } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
 import { Button } from "@sps/shared-ui-shadcn";
 
 const pageSize = 25;
@@ -14,11 +14,23 @@ const columns = [
   ["senderId", "Sender"],
   ["recipientId", "Recipient"],
   ["advanceRecipientId", "Advance recipient"],
-] as const satisfies ReadonlyArray<readonly [keyof IModel, string]>;
+] as const satisfies ReadonlyArray<
+  readonly [keyof ISubjectTransactionParticipants, string]
+>;
 
-const Row = memo(function Row({ row }: { row: IModel }) {
+const Row = memo(function Row({
+  row,
+}: {
+  row: ISubjectTransactionParticipants;
+}) {
   return (
-    <tr className="border-b align-top">
+    <tr
+      className="border-b align-top"
+      data-module="rbac"
+      data-relation="subjects-to-billing-module-transactions"
+      data-id={row.id}
+      data-variant="admin"
+    >
       {columns.map(([key]) => (
         <td key={key} className="px-3 py-2 font-mono text-xs">
           {row[key] ?? "—"}
@@ -30,7 +42,7 @@ const Row = memo(function Row({ row }: { row: IModel }) {
 
 export function Component() {
   const [page, setPage] = useState(0);
-  const query = subjectsToBillingModuleTransactionsApi.find({
+  const query = subjectsToBillingModuleTransactionsApi.findParticipants({
     params: {
       limit: pageSize + 1,
       offset: page * pageSize,
@@ -42,7 +54,7 @@ export function Component() {
       },
     },
   });
-  const rows = query.data ?? [];
+  const rows = query.isSuccess ? (query.data ?? []) : [];
   return (
     <section aria-label="Subject transactions" className="grid min-w-0 gap-3">
       <h2 className="text-lg font-semibold">Subject transactions</h2>

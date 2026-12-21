@@ -6,30 +6,9 @@ import { stageSchema } from "@sps/crm/models/stage/sdk/model";
 
 import { createService as createFunnel } from "@sps/crm/models/funnel/backend/app/api/src/lib/bootstrap";
 
-type TStage = typeof Table.$inferSelect;
-
-function projectStage(stage: TStage): TStage {
-  const { id, name, ...configuration } = stageSchema.parse({
-    ...stage.configuration,
-    id: stage.key,
-    name: stage.name,
-  });
-  return { ...stage, key: id, name, configuration };
-}
-
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
-  override async find(props?: Parameters<CRUDService<TStage>["find"]>[0]) {
-    const rows = await super.find(props);
-    return rows.map(projectStage);
-  }
-
-  override async findById(props: { id: string }) {
-    const row = await super.findById(props);
-    return row ? projectStage(row) : null;
-  }
-
   protected override insert(data: Partial<typeof Table.$inferInsert>) {
     const { id, name, ...configuration } = stageSchema.parse({
       ...data.configuration,

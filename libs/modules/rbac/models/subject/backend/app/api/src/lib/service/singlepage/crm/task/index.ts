@@ -39,10 +39,9 @@ import {
   taskScopeSchema,
   transferTaskCustomerSchema,
   transitionTaskSchema,
-  type ITaskRecord,
   type IApplyTaskStageDecision,
   type IApplyTimer,
-  type IModel,
+  type ITaskWorkflow,
   type ITaskParticipantStore,
   type IAssignTask,
   type IAttachTaskFunnel,
@@ -77,7 +76,7 @@ import {
   trainEmployeeStage,
 } from "./utils";
 
-type TTask = { [K in keyof IModel]: IModel[K] };
+type TTask = { [K in keyof ITaskWorkflow]: ITaskWorkflow[K] };
 type TRawTask = typeof Table.$inferSelect;
 type TTaskPatch = Partial<TTask>;
 type TServiceManagerCheck = (
@@ -176,18 +175,6 @@ export class Service extends CRUDService<TTask> {
   }
 
   private async project(rows: TRawTask[]): Promise<TTask[]> {
-    return (await this.projectTaskRecords(rows)).map((row) => {
-      const { customerId, funnelId, publicationId, storeId } = row;
-      if (!customerId || !funnelId || !publicationId || !storeId) {
-        throw new Error(
-          `Consistency error. Task ${row.id} has no funnel or customer`,
-        );
-      }
-      return { ...row, customerId, funnelId, publicationId, storeId };
-    });
-  }
-
-  private async projectTaskRecords(rows: TRawTask[]): Promise<ITaskRecord[]> {
     if (!rows.length) {
       return [];
     }
@@ -214,20 +201,25 @@ export class Service extends CRUDService<TTask> {
     return rows.map((row) => {
       const participant = participants.get(row.id);
       const scope = scopesById.get(row.id);
+      if (!participant?.customerId || !scope?.funnelId || !scope.storeId) {
+        throw new Error(
+          `Consistency error. Task ${row.id} has no funnel or customer`,
+        );
+      }
       const offers = commerce.offers.filter((offer) => offer.taskId === row.id);
       const orders = commerce.orders.filter((order) => order.taskId === row.id);
       const opening = primaryById.get(row.id);
       return {
         ...row,
-        customerId: participant?.customerId ?? null,
+        customerId: participant.customerId,
         assigneeId: participant?.assigneeId ?? null,
         assignedAgentId:
           row.assigneeKind === "ai"
             ? (participant?.assigneeId ?? null)
             : (participant?.assignedAgentId ?? null),
-        storeId: scope?.storeId ?? null,
-        funnelId: scope?.funnelId ?? null,
-        publicationId: scope?.funnelId ?? null,
+        storeId: scope.storeId,
+        funnelId: scope.funnelId,
+        publicationId: scope.funnelId,
         offerId: opening?.offerId ?? offers[0]?.offerId ?? null,
         productId: opening?.productId ?? offers[0]?.productId ?? null,
         orderId: opening?.orderId ?? orders[0]?.orderId ?? null,
@@ -331,11 +323,6 @@ export class Service extends CRUDService<TTask> {
     const query = await this.query(props);
     const rows = await super.find(query);
     return this.project(rows);
-  }
-
-  async findTaskRecords(props?: Parameters<CRUDService<TTask>["find"]>[0]) {
-    const query = await this.query(props);
-    return this.projectTaskRecords(await super.find(query));
   }
 
   override async count(props?: Parameters<CRUDService<TTask>["count"]>[0]) {
@@ -473,7 +460,9 @@ export class Service extends CRUDService<TTask> {
       return task;
     const [stage, event] = await Promise.all([
       this.stages.stateForTask(task.id, task.stageId),
-      !messageId && eventId ? this.stages.findById({ id: eventId }) : undefined,
+      !messageId && eventId
+        ? this.stages.findByIdEvent({ id: eventId })
+        : undefined,
     ]);
     if (
       !stage ||
@@ -551,7 +540,7 @@ export class Service extends CRUDService<TTask> {
     );
     const entry =
       !data.messageId && data.eventId
-        ? await this.stages.findById({ id: data.eventId })
+        ? await this.stages.findByIdEvent({ id: data.eventId })
         : undefined;
     if (entry && entry.taskId !== task.id) {
       throw new Error(
@@ -749,7 +738,7 @@ export class Service extends CRUDService<TTask> {
     ) {
       return;
     }
-    const lines = await ecommerce.ordersToProducts.find({
+    const lines = await ecommerce.ordersToProducts.findSelection({
       params: {
         filters: { and: [{ column: "orderId", method: "eq", value: orderId }] },
       },
@@ -1716,7 +1705,7 @@ export class Service extends CRUDService<TTask> {
         ) {
           return;
         }
-        const [state] = await stages.find({
+        const [state] = await stages.findEvents({
           params: {
             limit: 1,
             filters: {
@@ -1734,7 +1723,7 @@ export class Service extends CRUDService<TTask> {
         let operationKey = visitKey;
         const firstEntry = await stages.byOperation(current.id, visitKey);
         if (firstEntry) {
-          const [lastRetry] = await stages.find({
+          const [lastRetry] = await stages.findEvents({
             params: {
               filters: {
                 and: [

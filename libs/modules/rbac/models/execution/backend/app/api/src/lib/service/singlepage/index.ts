@@ -6,7 +6,7 @@ import { createService as createMessageLinks } from "@sps/rbac/relations/executi
 import { createService as createTransactionLinks } from "@sps/rbac/relations/executions-to-billing-module-transactions/backend/app/api/src/lib/bootstrap";
 import type {
   IWorkFundingSnapshot,
-  IWorkReceipt as IWalletOperation,
+  IWorkReceipt,
 } from "@sps/rbac/relations/subjects-to-billing-module-transactions/sdk/model";
 import { failureLocations, logger } from "@sps/backend-utils";
 import { isDeepStrictEqual } from "node:util";
@@ -263,7 +263,7 @@ export class Service extends CRUDService<IModel> {
     limit?: number;
     skillSelections?: boolean;
   }) {
-    const stages = await this.modules.crm.tasksToStages.find({
+    const stages = await this.modules.crm.tasksToStages.findEvents({
       params: {
         filters: {
           and: [
@@ -355,7 +355,7 @@ export class Service extends CRUDService<IModel> {
     }
     const { crm, rbac } = this.modules;
     const [stage, people] = await Promise.all([
-      crm.tasksToStages.findById({ id: stageLink.crmModuleTaskStageId }),
+      crm.tasksToStages.findByIdEvent({ id: stageLink.crmModuleTaskStageId }),
       rbac.subject.workParticipants.find({
         params: {
           filters: {
@@ -428,7 +428,7 @@ export class Service extends CRUDService<IModel> {
         if (!originInputId) {
           const origin =
             eventLink &&
-            (await crm.tasksToStages.findById({
+            (await crm.tasksToStages.findByIdEvent({
               id: eventLink.crmModuleTaskStageId,
             }));
           if (!origin?.detail.messageId) {
@@ -2051,7 +2051,7 @@ export class Service extends CRUDService<IModel> {
 
   private async recordCustomerCharge(
     execution: IExecution,
-    reservation?: IWalletOperation,
+    reservation?: IWorkReceipt,
   ) {
     const { crm, ecommerce, rbac } = this.modules;
     const task = await crm.task.get({
@@ -2543,7 +2543,7 @@ export class Service extends CRUDService<IModel> {
     input: IDispatch,
   ): Promise<{ id: string; state: IModel["state"] } | undefined> {
     if (!input.messageId) {
-      const event = await this.modules.crm.tasksToStages.findById({
+      const event = await this.modules.crm.tasksToStages.findByIdEvent({
         id: input.eventId,
       });
       if (
@@ -3104,7 +3104,7 @@ export class Service extends CRUDService<IModel> {
   }
 
   private async reconcileOne(
-    record: IWalletOperation & { executionId: string | null },
+    record: IWorkReceipt & { executionId: string | null },
   ) {
     const ledger = this.modules.rbac.subject.workLedger;
     const info = record.providerWork;
@@ -3386,8 +3386,11 @@ export class Service extends CRUDService<IModel> {
         ? await this.modules.rbac.subject.customerWork.preparationFailures(
             item.messageId,
           )
-        : ((await this.modules.crm.tasksToStages.findById({ id: item.eventId }))
-            ?.detail.preparationFailures ?? 0);
+        : ((
+            await this.modules.crm.tasksToStages.findByIdEvent({
+              id: item.eventId,
+            })
+          )?.detail.preparationFailures ?? 0);
       const fallback = await this.recoverDispatchError(item, failures, error);
       return {
         id: item.eventId,

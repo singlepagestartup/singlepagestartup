@@ -30,6 +30,7 @@ import { api as stages } from "@sps/crm/models/stage/sdk/server";
 import { api as funnels } from "@sps/crm/models/funnel/sdk/server";
 import { api as funnelStages } from "@sps/crm/relations/funnels-to-stages/sdk/server";
 import { api as tasks } from "@sps/crm/models/task/sdk/server";
+import { api as tasksToStages } from "@sps/crm/relations/tasks-to-stages/sdk/server";
 import { api as steps } from "@sps/crm/models/step/sdk/server";
 import { api as sources } from "@sps/knowledge/models/source/sdk/server";
 import { api as chunks } from "@sps/knowledge/models/chunk/sdk/server";
@@ -41,7 +42,7 @@ const rbac = subject.module;
 const billing = subject.modules.billing;
 const crm = subject.modules.crm;
 const knowledge = subject.modules.knowledge;
-const taskRecords = createTask(defaultAppAssembly).records();
+const taskRecords = createTask(defaultAppAssembly);
 const marker = process.env.SPS_ADMIN_CRUD_FIXTURE;
 const filter = (column, value) => ({ filters: { and: [{ column, method: "eq", value }] } });
 const cleanup = [];
@@ -102,7 +103,7 @@ try {
   });
   assert.equal(receipt.state, "posted");
   defer(async () => {
-    await billing.transaction.records().delete({ id: receipt.id });
+    await billing.transaction.delete({ id: receipt.id });
     for (const balance of await billing.walletsToCurrencies.find({ params: filter("walletId", wallet.id) })) {
       await billing.walletsToCurrencies.delete({ id: balance.id });
     }
@@ -141,26 +142,38 @@ try {
   assert.equal((await walletLinks.findById({ id: original.id, options })).walletId, wallet.id);
   const walletPath = "/api/billing/wallets/" + wallet.id;
   const populatePath = "/api/billing/wallets/populate/" + wallet.id;
+  const statementPath = "/api/billing/wallets/statement/" + wallet.id;
   const walletDetail = await assertStatus(await request(populatePath, "GET"), 200);
+  const walletStatement = await assertStatus(await request(statementPath, "GET"), 200);
+  assert.equal((await request("/api/billing/wallets/populate/" + randomUUID(),"GET")).status,404);
+  assert.equal((await request("/api/billing/wallets/statement/" + randomUUID(),"GET")).status,404);
   assert.equal((await request(walletPath,"GET",undefined,{})).status,403);
   assert.equal((await request(populatePath,"GET",undefined,guestOptions.headers)).status,403);
+  assert.equal((await request(statementPath,"GET",undefined,guestOptions.headers)).status,403);
   const walletGrant = await record(permission,{type:"HTTP",method:"GET",path:walletPath});
   const ordinaryWallet = await assertStatus(await request(walletPath,"GET",undefined,{}),200);
   assert.equal(ordinaryWallet.id,wallet.id);
   assert.equal(ordinaryWallet.currencyMode,"single");
   assert.deepEqual(ordinaryWallet.allowedCurrencyIds,[currency.id]);
-  assert(!("operations" in ordinaryWallet));
+  assert(!("transactions" in ordinaryWallet));
+  const { walletsToCurrencies: populatedBalances, currencies: populatedCurrencies, transactions: populatedTransactions, nextCursor, ...populatedWallet } = walletDetail;
+  assert.deepEqual(populatedWallet, ordinaryWallet);
+  assert.equal(nextCursor,null);
+  assert.equal(populatedBalances.length,1);
+  assert.deepEqual(populatedBalances[0],await assertStatus(await request("/api/billing/wallets-to-currencies/"+populatedBalances[0].id,"GET"),200));
+  assert.deepEqual(populatedCurrencies,[await assertStatus(await request("/api/billing/currencies/"+currency.id,"GET"),200)]);
+  assert.deepEqual(populatedTransactions,[await assertStatus(await request("/api/billing/transactions/populate/"+receipt.id,"GET"),200)]);
+  assert(!("balances" in walletDetail));
+  assert(!("operations" in walletDetail));
+  assert.equal(walletStatement.wallet.id,wallet.id);
+  assert.deepEqual(walletStatement.balances,[{ currencyId:currency.id,total:"5",held:"0",available:"5" }]);
+  assert(walletStatement.operations.some((operation) => operation.id === receipt.id));
   assert.equal((await assertStatus(await request(walletPath,"GET",undefined,guestOptions.headers),200)).id,wallet.id);
   assert.equal((await request("/api/billing/wallets/" + correctedWallet.id,"GET",undefined,{})).status,403);
   assert.equal((await request(populatePath,"GET",undefined,{})).status,403);
   assert.equal((await request(populatePath,"GET",undefined,guestOptions.headers)).status,403);
-
-  const populateGrant = await record(permission,{type:"HTTP",method:"GET",path:populatePath});
-  assert.equal((await assertStatus(await request(populatePath,"GET",undefined,{}),200)).wallet.id,wallet.id);
-  assert.equal((await request("/api/billing/wallets/populate/" + correctedWallet.id,"GET",undefined,{})).status,403);
-  await permission.delete({id:populateGrant.id});
-  assert.equal((await request(populatePath,"GET",undefined,{})).status,403);
-  assert.equal((await assertStatus(await request(walletPath,"GET",undefined,{}),200)).id,wallet.id);
+  assert.equal((await request(statementPath,"GET",undefined,{})).status,403);
+  assert.equal((await request(statementPath,"GET",undefined,guestOptions.headers)).status,403);
 
   const walletReaderRole = await record(rbac.role,{slug:marker+"-wallet-reader",title:marker+"-wallet-reader"});
   const rolePopulateGrant = await record(permission,{type:"HTTP",method:"GET",path:populatePath});
@@ -168,18 +181,27 @@ try {
   assert.equal((await request(populatePath,"GET",undefined,{})).status,403);
   assert.equal((await request(populatePath,"GET",undefined,guestOptions.headers)).status,403);
   const walletReaderMembership = await record(rbac.subjectsToRoles,{subjectId:visitor.id,roleId:walletReaderRole.id});
-  assert.equal((await assertStatus(await request(populatePath,"GET",undefined,guestOptions.headers),200)).wallet.id,wallet.id);
+  assert.deepEqual(await assertStatus(await request(populatePath,"GET",undefined,guestOptions.headers),200),walletDetail);
   assert.equal((await request("/api/billing/wallets/populate/" + correctedWallet.id,"GET",undefined,guestOptions.headers)).status,403);
   assert.equal((await request(populatePath,"GET",undefined,{})).status,403);
+  assert.equal((await request(statementPath,"GET",undefined,guestOptions.headers)).status,403);
+  const roleStatementGrant = await record(permission,{type:"HTTP",method:"GET",path:statementPath});
+  await record(rolesToPermissions,{roleId:walletReaderRole.id,permissionId:roleStatementGrant.id});
+  assert.deepEqual(await assertStatus(await request(statementPath,"GET",undefined,guestOptions.headers),200),walletStatement);
+  assert.equal((await request("/api/billing/wallets/statement/" + correctedWallet.id,"GET",undefined,guestOptions.headers)).status,403);
+  assert.equal((await request(statementPath,"GET",undefined,{})).status,403);
   await permission.delete({id:rolePopulateGrant.id});
   assert(!(await rolesToPermissions.findById({id:walletReaderGrant.id})));
   assert.equal((await request(populatePath,"GET",undefined,guestOptions.headers)).status,403);
+  assert.equal((await request(statementPath,"GET",undefined,guestOptions.headers)).status,200);
+  await permission.delete({id:roleStatementGrant.id});
+  assert.equal((await request(statementPath,"GET",undefined,guestOptions.headers)).status,403);
   assert.equal((await assertStatus(await request(walletPath,"GET",undefined,guestOptions.headers),200)).id,wallet.id);
   await rbac.subjectsToRoles.delete({id:walletReaderMembership.id});
   await permission.delete({id:walletGrant.id});
   assert.equal((await request(walletPath,"GET",undefined,{})).status,403);
   assert.equal((await request(walletPath,"GET",undefined,guestOptions.headers)).status,403);
-  assert.equal(walletDetail.wallet.id, wallet.id);
+  assert.equal(walletDetail.id, wallet.id);
   const receiptPath = "/api/billing/transactions/receipts/" + receipt.id;
   const transactionReceipt = await assertStatus(await request(receiptPath, "GET"), 200);
   assert.equal(transactionReceipt.id, receipt.id);
@@ -188,7 +210,33 @@ try {
   assert.equal((await assertStatus(await request(receiptPath,"GET",undefined,{}),200)).id,receipt.id);
   await permission.delete({id:receiptGrant.id});
   assert.equal((await request(receiptPath,"GET",undefined,{})).status,403);
-  assert(walletDetail.operations.some((operation) => operation.id === receipt.id));
+
+  const subjectTransactions = rbac.subjectsToBillingModuleTransactions;
+  const subjectTransaction = await record(subjectTransactions,{subjectId:administrator.id,transactionId:receipt.id,variant:"account",operationKey:marker+"-private-key",workFunding:{payer:"store-owner"}});
+  const subjectTransactionPath = "/api/rbac/subjects-to-billing-module-transactions";
+  const subjectTransactionDetail = subjectTransactionPath + "/" + subjectTransaction.id;
+  const participantPath = subjectTransactionPath + "/participants";
+  const participantQuery = "?filters[and][0][column]=subjectId&filters[and][0][method]=eq&filters[and][0][value]=" + administrator.id + "&limit=1&offset=0&orderBy[and][0][column]=createdAt&orderBy[and][0][method]=desc";
+  const publicTransaction = await assertStatus(await request(subjectTransactionDetail,"GET"),200);
+  assert.deepEqual(publicTransaction,JSON.parse(JSON.stringify(subjectTransaction)));
+  assert(!("providerWork" in publicTransaction));
+  assert(!("workFunding" in publicTransaction));
+  assert(!("operationKey" in publicTransaction));
+  assert(!("senderId" in publicTransaction));
+  const participant = {...publicTransaction,storeId:null,senderId:null,recipientId:null,advanceRecipientId:null};
+  assert.deepEqual(await assertStatus(await request(participantPath+participantQuery,"GET"),200),[participant]);
+  assert.equal((await request(participantPath+participantQuery,"GET",undefined,guestOptions.headers)).status,403);
+  const participantRoleGrant = await record(permission,{type:"HTTP",method:"GET",path:participantPath});
+  await record(rolesToPermissions,{roleId:walletReaderRole.id,permissionId:participantRoleGrant.id});
+  await record(rbac.subjectsToRoles,{subjectId:visitor.id,roleId:walletReaderRole.id});
+  assert.deepEqual(await assertStatus(await request(participantPath+participantQuery,"GET",undefined,guestOptions.headers),200),[]);
+  const associationGrant = await record(permission,{type:"HTTP",method:"GET",path:subjectTransactionDetail});
+  await record(rolesToPermissions,{roleId:walletReaderRole.id,permissionId:associationGrant.id});
+  assert.deepEqual(await assertStatus(await request(participantPath+participantQuery,"GET",undefined,guestOptions.headers),200),[participant]);
+  await permission.delete({id:participantRoleGrant.id});
+  assert.equal((await request(participantPath+participantQuery,"GET",undefined,guestOptions.headers)).status,403);
+  assert.equal((await assertStatus(await request(subjectTransactionDetail,"GET",undefined,guestOptions.headers),200)).id,subjectTransaction.id);
+  await permission.delete({id:associationGrant.id});
 
   const stagePath = "/api/crm/stages";
   const stage = await stages.create({ data: { key: marker + "-draft", name: "Draft", configuration: { actions: [] } }, params: { publicRead:false }, options });
@@ -362,34 +410,60 @@ try {
   await subject.update({id:visitor.id,data:{tokensValidAfter:new Date(Date.now()+1000)}});
   assert.equal((await request(mePath,"GET",undefined,guestOptions.headers)).status,401);
 
+  const firstStage = await stages.create({ data: { key: marker + "-first", name: "First", configuration: { actions: [] } }, options });
+  defer(async () => { if (await crm.stage.findById({id: firstStage.id})) await crm.stage.delete({ id: firstStage.id }); });
   const funnel = await funnels.create({ data: {
     name: marker + "-funnel", kind: "consultation", bindings: { formIds: [] },
-    definition: { initialStageId: marker + "-first", stages: [{ id: marker + "-first", name: "First", actions: [] }] },
+    definition: { initialStageId: marker + "-first" },
   }, options });
-  const [firstLink] = await funnelStages.find({ params: filter("funnelId", funnel.id), options });
-  assert(firstLink, "The configured stage must have its own association");
-  defer(async () => { if (await crm.stage.findById({id: firstLink.stageId})) await crm.stage.delete({ id: firstLink.stageId }); });
   defer(async () => { if (await crm.funnel.findById({id: funnel.id})) await funnels.delete({id: funnel.id, options}); });
-  assert.equal((await funnels.findById({id: funnel.id, options})).definition.stages[0].id, marker + "-first");
+  assert.deepEqual((await funnels.findById({id: funnel.id, options})).definition, { initialStageId: marker + "-first" });
+  const retryFunnel = await funnels.findOrCreate({ data: {
+    name: " " + marker + "-funnel ", kind: "consultation", bindings: { formIds: [] },
+    definition: { initialStageId: marker + "-first" },
+  }, options });
+  defer(async () => { if (await crm.funnel.findById({id:retryFunnel.id})) await funnels.delete({id:retryFunnel.id,options}); });
+  assert.equal(retryFunnel.id, funnel.id);
+  assert.equal((await crm.funnel.findByIdConfiguration({id: funnel.id})).definition.stages.length, 0);
+  const firstLink = await funnelStages.create({ data: { funnelId: funnel.id, stageId: firstStage.id, position: 0 }, options });
+  assert.equal((await crm.funnel.findByIdConfiguration({id: funnel.id})).definition.stages[0].id, firstStage.key);
   const secondStage = await stages.create({ data: { key: marker + "-second", name: "Second", configuration: { actions: [] } }, options });
   defer(async () => { if (await crm.stage.findById({id: secondStage.id})) await crm.stage.delete({ id: secondStage.id }); });
   const association = await funnelStages.create({ data: { funnelId: funnel.id, stageId: secondStage.id, position: 1 }, options });
   defer(async () => { if (await crm.funnelsToStages.findById({id: association.id})) await crm.funnelsToStages.delete({id: association.id}); });
-  assert.equal((await funnels.findById({id: funnel.id, options})).definition.stages.length, 2);
+  assert.equal((await crm.funnel.findByIdConfiguration({id: funnel.id})).definition.stages.length, 2);
   await funnelStages.update({ id: association.id, data: { position: 2 }, options });
   assert.equal((await funnelStages.findById({ id: association.id, options })).position, 2);
   await funnelStages.delete({id: association.id, options});
-  assert.equal((await funnels.findById({id: funnel.id, options})).definition.stages.length, 1);
+  assert.equal((await crm.funnel.findByIdConfiguration({id: funnel.id})).definition.stages.length, 1);
   await funnels.update({ id: funnel.id, data: { name: marker + "-corrected" }, options });
   assert.equal((await funnels.findById({id: funnel.id, options})).name, marker + "-corrected");
+  assert.deepEqual((await funnels.findById({id: funnel.id, options})).definition, { initialStageId: marker + "-first" });
   await funnels.delete({ id: funnel.id, options });
 
   const task = await tasks.create({data:{openingKey:marker, openingDigest:randomUUID(), status:"closed", stageId:"fixture"}, options});
   defer(async () => { if (await taskRecords.findById({id: task.id})) await taskRecords.delete({id:task.id}); });
-  assert.equal((await tasks.findById({id: task.id, options})).funnelId, null);
+  const otherTask = await tasks.create({data:{openingKey:marker+"-other", openingDigest:randomUUID(), status:"closed", stageId:"fixture"}, options});
+  defer(async () => { if (await taskRecords.findById({id:otherTask.id})) await taskRecords.delete({id:otherTask.id}); });
+  const rawTask = await tasks.findById({id: task.id, options});
+  assert.equal(rawTask.stageId,"fixture");
+  for (const field of ["funnelId","customerId","publicationId","storeId","orderIds"]) assert(!(field in rawTask));
   await tasks.update({id: task.id, data:{stageId:"corrected"}, options});
   assert.equal((await tasks.findById({id: task.id, options})).stageId,"corrected");
+  const event = await tasksToStages.create({data:{taskId:task.id, stageId:firstStage.id, status:"closed", revision:1, assignmentRevision:0, kind:"opened", operationKey:marker, operationDigest:randomUUID(), externalCause:marker, detail:{}},options});
+  defer(async () => { if (await crm.tasksToStages.findById({id:event.id})) await tasksToStages.delete({id:event.id,options}); });
+  const editedEvent = await tasksToStages.update({id:event.id,data:{taskId:otherTask.id,stageId:secondStage.id},options});
+  assert.equal(editedEvent.taskId,otherTask.id);
+  assert.equal(editedEvent.stageId,secondStage.id);
+  const savedEvent = await tasksToStages.findById({id:event.id,options});
+  assert.equal(savedEvent.taskId,otherTask.id);
+  assert.equal(savedEvent.stageId,secondStage.id);
+  assert.equal(savedEvent.externalCause,marker);
+  assert(!("causeId" in savedEvent));
+  assert.deepEqual(savedEvent.detail,{});
+  await tasksToStages.delete({id:event.id,options});
   await tasks.delete({id:task.id, options});
+  await tasks.delete({id:otherTask.id, options});
 
   const [step] = await steps.bulkCreate({data:[{data:{slug: marker + "-step", adminTitle:"Admin batch"}}], options});
   defer(async () => { if (await crm.step.findById({id: step.id})) await crm.step.delete({id: step.id}); });
@@ -411,23 +485,34 @@ try {
   const storage = subject.modules.fileStorage.file;
   defer(async () => {
     const pg = getPostgresClient();
-    await pg.begin(async (tx) => {
-      const fixtureMessages = await tx.unsafe(
-        "SELECT DISTINCT m.id, m.payload FROM sps_bt_message m " +
-        "JOIN sps_bt_cs_to_ms_34z l ON l.me_id=m.id JOIN sps_bt_channel c ON c.id=l.cl_id " +
-        "WHERE m.expires_at IS NULL AND c.slug IN ('file-storage-object-cleanup','file-storage-keyed-uploads') AND m.payload LIKE $1",
-        ["%"+FILE_STORAGE_FOLDER+"%"],
-      );
-      const ids = fixtureMessages.filter((message) => {
-        const payload = JSON.parse(message.payload);
-        return payload.storage === JSON.stringify(["local", FILE_STORAGE_FOLDER, null]);
-      }).map(({id}) => id);
-      if (ids.length) {
-        await tx.unsafe("DELETE FROM sps_bt_message WHERE id=ANY($1::uuid[])",[ids]);
-        const [remaining] = await tx.unsafe("SELECT COUNT(*)::int AS count FROM sps_bt_message WHERE id=ANY($1::uuid[])",[ids]);
-        assert.equal(remaining.count,0,"Fixture upload messages remain");
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        await pg.begin(async (tx) => {
+          const fixtureMessages = await tx.unsafe(
+            "SELECT DISTINCT m.id, m.payload FROM sps_bt_message m " +
+            "JOIN sps_bt_cs_to_ms_34z l ON l.me_id=m.id JOIN sps_bt_channel c ON c.id=l.cl_id " +
+            "WHERE m.expires_at IS NULL AND c.slug IN ('file-storage-object-cleanup','file-storage-keyed-uploads') AND m.payload LIKE $1",
+            ["%"+FILE_STORAGE_FOLDER+"%"],
+          );
+          const ids = fixtureMessages.filter((message) => {
+            const payload = JSON.parse(message.payload);
+            return payload.storage === JSON.stringify(["local", FILE_STORAGE_FOLDER, null]);
+          }).map(({id}) => id);
+          if (ids.length) {
+            await tx.unsafe("DELETE FROM sps_bt_message WHERE id=ANY($1::uuid[])",[ids]);
+            const [remaining] = await tx.unsafe("SELECT COUNT(*)::int AS count FROM sps_bt_message WHERE id=ANY($1::uuid[])",[ids]);
+            assert.equal(remaining.count,0,"Fixture upload messages remain");
+          }
+        });
+        return;
+      } catch (error) {
+        if (error?.code !== "40P01" || attempt === maxAttempts) {
+          throw error;
+        }
+        await delay(50 * attempt);
       }
-    });
+    }
   });
   const upload = (text) => new File([text], "fixture.txt", {type:"text/plain"});
   const rememberFile = (file) => defer(async () => {

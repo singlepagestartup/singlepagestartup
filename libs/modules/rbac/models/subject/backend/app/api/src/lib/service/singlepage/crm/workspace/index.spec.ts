@@ -903,6 +903,20 @@ it("resolves employee profiles only in the requested store and keeps training pe
     variant: "artificial-intelligence",
     title: { ru: "Редактор" },
   };
+  const findEmployeeGrants = jest.fn(
+    async ({
+      params,
+    }: {
+      params: {
+        filters: {
+          and: { column: keyof (typeof links)[number]; value: string }[];
+        };
+      };
+    }) =>
+      links.filter((link) =>
+        params.filters.and.every(({ column, value }) => link[column] === value),
+      ),
+  );
   const service = new Service({
     workPayment: { agentPayoutOptions: jest.fn().mockResolvedValue(undefined) },
     isAdmin: jest.fn().mockResolvedValue(false),
@@ -917,22 +931,8 @@ it("resolves employee profiles only in the requested store and keeps training pe
     })),
     module: {
       subjectsToEcommerceModuleStores: {
-        find: jest.fn(
-          async ({
-            params,
-          }: {
-            params: {
-              filters: {
-                and: { column: keyof (typeof links)[number]; value: string }[];
-              };
-            };
-          }) =>
-            links.filter((link) =>
-              params.filters.and.every(
-                ({ column, value }) => link[column] === value,
-              ),
-            ),
-        ),
+        find: findEmployeeGrants,
+        findWithCustomers: findEmployeeGrants,
       },
       subjectsToSocialModuleProfiles: {
         find: jest.fn(

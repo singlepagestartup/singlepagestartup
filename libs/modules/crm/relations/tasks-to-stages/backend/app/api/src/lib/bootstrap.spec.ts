@@ -7,47 +7,72 @@ jest.mock("@sps/shared-backend-database-config", () => ({
   getDrizzle: jest.fn(() => ({})),
 }));
 
-it("mounts the inherited Startup controller with standard CRUD and preserves workflow immutability", async () => {
+it("returns stored history and writes the actual task and stage IDs without a Subject event projector", async () => {
   const assembly = createAppAssembly();
   const service = createService(assembly);
-  const events = {
-    find: jest.fn(async () => []),
-    count: jest.fn(async () => 0),
-    findById: jest.fn(async () => null),
-    append: jest.fn(async () => ({})),
+  const id = "00000000-0000-4000-8000-000000000001";
+  const taskId = "00000000-0000-4000-8000-000000000002";
+  const stageId = "00000000-0000-4000-8000-000000000003";
+  const nextTaskId = "00000000-0000-4000-8000-000000000004";
+  const nextStageId = "00000000-0000-4000-8000-000000000005";
+  const record = {
+    id,
+    taskId,
+    stageId,
+    createdAt: new Date("2026-01-01"),
+    variant: "history",
+    pending: false,
+    queuedAt: null,
+    comment: null,
+    status: "active",
+    kind: "opened",
+    assignmentRevision: 0,
+    revision: 1,
+    actorKind: null,
+    externalCause: "saved-cause",
+    operationKey: "fixture",
+    operationDigest: "fixture",
+    detail: {},
   };
-  service.configureEvents(events);
-
+  const find = jest
+    .spyOn(service.repository, "find")
+    .mockResolvedValue([record]);
+  const detail = jest
+    .spyOn(service.repository, "findFirstByField")
+    .mockResolvedValue(record);
+  const update = jest
+    .spyOn(service.repository, "updateFirstByField")
+    .mockImplementation(async (_field, _value, patch) => ({
+      ...record,
+      ...patch,
+    }));
   const { app, service: resolved } = await bootstrap(assembly);
   expect(resolved).toBe(service);
   expect(app.controller).toBeInstanceOf(Controller);
   expect(app.controller.service).toBe(service);
-
   const read = await app.hono.request("/");
   expect(read.status).toBe(200);
-  expect(await read.json()).toEqual({ data: [] });
-  expect(events.find).toHaveBeenCalledTimes(1);
-
-  const id = "00000000-0000-4000-8000-000000000001";
-  const routes = app.controller.httpRoutes.map(({ method, path }) => ({
-    method,
-    path,
-  }));
-  expect(routes).toEqual(
-    expect.arrayContaining([
-      { method: "GET", path: "/" },
-      { method: "GET", path: "/:uuid" },
-      { method: "POST", path: "/" },
-      { method: "PATCH", path: "/:uuid" },
-      { method: "DELETE", path: "/:uuid" },
-    ]),
-  );
+  expect(find).toHaveBeenCalled();
+  const opened = await app.hono.request(`/${id}`);
+  expect(opened.status).toBe(200);
+  const data = (await opened.json()).data;
+  expect(data).toMatchObject({
+    taskId,
+    stageId,
+    externalCause: "saved-cause",
+    detail: {},
+  });
+  expect(data).not.toHaveProperty("causeId");
+  expect(
+    await service.update({
+      id,
+      data: { taskId: nextTaskId, stageId: nextStageId },
+    }),
+  ).toMatchObject({ taskId: nextTaskId, stageId: nextStageId });
+  expect(update).toHaveBeenCalledWith("id", id, {
+    taskId: nextTaskId,
+    stageId: nextStageId,
+  });
+  detail.mockResolvedValue(null);
   expect((await app.hono.request(`/${id}`)).status).toBe(404);
-  await expect(service.create()).rejects.toThrow(
-    "Task history is written by task commands",
-  );
-  await expect(service.update()).rejects.toThrow("Task history is immutable");
-  await expect(service.delete()).rejects.toThrow("Task history is immutable");
-  expect(events.find).toHaveBeenCalledTimes(1);
-  expect(events.append).not.toHaveBeenCalled();
 });

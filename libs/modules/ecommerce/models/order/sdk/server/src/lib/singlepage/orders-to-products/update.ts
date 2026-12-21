@@ -1,8 +1,5 @@
-import {
-  serverHost,
-  route,
-  IModel,
-} from "@sps/ecommerce/models/order/sdk/model";
+import { serverHost, route } from "@sps/ecommerce/models/order/sdk/model";
+import type { IOrderLineSelection } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 import {
   NextRequestOptions,
   prepareFormDataToSend,
@@ -18,13 +15,13 @@ export interface IProps {
   tag?: string;
   revalidate?: number;
   params?: {
-    [key: string]: any;
+    [key: string]: unknown;
   };
   options?: Partial<NextRequestOptions>;
-  data?: any;
+  data: Partial<Omit<IOrderLineSelection, "id" | "orderId">>;
 }
 
-export interface IResult extends IModel {}
+export interface IResult extends IOrderLineSelection {}
 
 export async function action(props: IProps): Promise<IResult> {
   const {

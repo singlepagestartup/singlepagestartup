@@ -25,13 +25,17 @@ const props: IComponentPropsExtended = {
     currencies: [
       {
         id: "usd",
+        variant: "default",
+        isDefault: false,
+        createdAt: new Date("2026-01-01"),
+        updatedAt: new Date("2026-01-01"),
+        adminTitle: "US Dollar",
         slug: "usd",
         title: "US Dollar",
         symbol: "$",
         minorUnitDigits: 2,
       },
     ],
-    walletsToCurrencies: [],
     balances: [
       {
         currencyId: "usd",
@@ -50,9 +54,6 @@ const props: IComponentPropsExtended = {
         amount: "1.23456789",
         operationType: null,
         createdAt: "2026-01-01T12:00:00Z",
-        transactionsToWallets: [],
-        transactionsToCurrencies: [],
-        transactionsToTransactions: [],
         movements: [
           {
             transactionId: "posted-transfer",

@@ -26,10 +26,12 @@ import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import { configureSubjectRecordAccess } from "../../../../bootstrap";
 import { Table as Task } from "@sps/crm/models/task/backend/repository/database";
 import { bootstrap as bootstrapTask } from "@sps/crm/models/task/backend/app/api/src/lib/bootstrap";
-import type { ITaskParticipants } from "@sps/crm/models/task/sdk/model";
+import type {
+  ITaskParticipants,
+  IApplyTaskStageDecision,
+} from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { type ISaveFunnel } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/sdk/model";
 import { createService as createStoreFunnels } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/backend/app/api/src/lib/bootstrap";
-import type { IApplyTaskStageDecision } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 
 const stores: string[] = [];
 const originalStages = new Map<string, string[]>();
@@ -297,8 +299,7 @@ it("lists and opens incomplete tasks in admin without allowing workflow reads", 
     };
     const incomplete = {
       id: incompleteId,
-      funnelId: null,
-      customerId: null,
+      stageId: task.stageId,
     };
     const records = await read([task.id, incompleteId]);
     expect(records).toHaveLength(2);
@@ -307,11 +308,18 @@ it("lists and opens incomplete tasks in admin without allowing workflow reads", 
         expect.objectContaining(incomplete),
         expect.objectContaining({
           id: task.id,
-          funnelId: task.funnelId,
-          customerId: task.customerId,
+          stageId: task.stageId,
         }),
       ]),
     );
+    for (const row of records) {
+      expect(row).not.toHaveProperty("funnelId");
+      expect(row).not.toHaveProperty("customerId");
+    }
+    expect(await workflow.task.findById({ id: task.id })).toMatchObject({
+      funnelId: task.funnelId,
+      customerId: task.customerId,
+    });
     expect(await read([incompleteId])).toEqual([
       expect.objectContaining(incomplete),
     ]);
@@ -1473,7 +1481,7 @@ it("keeps an unassigned funnel with its store and rolls back creation for a miss
   const missingFunnel = await createModules(assembly).crm.funnel.findById({
     id: stageUuid(saveInput.operationKey, missingStore),
   });
-  expect(missingFunnel).toBeNull();
+  expect(missingFunnel).toBeUndefined();
   await expect(
     workflow.funnel.get(scope.storeId, funnel.id),
   ).resolves.toMatchObject({ id: funnel.id, storeId: scope.storeId });
@@ -2100,15 +2108,15 @@ it("reads the published payment notice from its order payment operation", async 
         detail: { evidence: { kind: "external-event", referenceId: eventId } },
       });
       expect(
-        (await history.findById({ id: row.id }))?.detail.messageId,
+        (await history.findByIdEvent({ id: row.id }))?.detail.messageId,
       ).toBeUndefined();
       await social.message.bindWorkReply(
         notice.id,
         orderPaymentMessageKey(eventId),
       );
-      expect((await history.findById({ id: row.id }))?.detail.messageId).toBe(
-        notice.id,
-      );
+      expect(
+        (await history.findByIdEvent({ id: row.id }))?.detail.messageId,
+      ).toBe(notice.id);
       throw rollback;
     }),
   ).rejects.toBe(rollback);
@@ -2148,7 +2156,7 @@ it("keeps queued work on the original request within the same task", async () =>
     causeType: "task-event",
     detail: { workRequestEventId: event.id },
   });
-  const restored = await history.findById({ id: check.id });
+  const restored = await history.findByIdEvent({ id: check.id });
   expect(restored).toMatchObject({
     causeId: event.id,
     detail: { workRequestEventId: event.id },
@@ -2165,7 +2173,7 @@ it("keeps queued work on the original request within the same task", async () =>
   await history.completeWorkReply(check.id);
   expect(await history.hasCompletedWorkReply(task.id, event.id)).toBe(true);
   await history.cancelPendingWorkChecks(task.id, event.id, event.id);
-  expect((await history.findById({ id: check.id }))?.pending).toBe(false);
+  expect((await history.findByIdEvent({ id: check.id }))?.pending).toBe(false);
 });
 
 it("reviews a returned assignment once from its current stage without a Social message event", async () => {
@@ -2310,7 +2318,7 @@ it("links every stage once, resumes earlier inserted work, and freezes completed
     status: "active",
     timer: null,
   });
-  const [visit] = await workflow.tasksToStages.find({
+  const [visit] = await workflow.tasksToStages.findEvents({
     params: {
       filters: {
         and: [

@@ -1,6 +1,5 @@
-import type { z } from "zod";
-import type { outputSchema } from "@sps/rbac/models/identity/backend/repository/database";
 export {
+  type ISelectSchema as IModel,
   type IInsertSchema,
   insertSchema,
   outputSchema as selectSchema,
@@ -23,6 +22,3 @@ export const options = {
     revalidate: REVALIDATE,
   },
 } as NextRequestOptions;
-
-/** Identity credentials are write-only across HTTP and MCP, including for operators. */
-export type IModel = z.infer<typeof outputSchema>;

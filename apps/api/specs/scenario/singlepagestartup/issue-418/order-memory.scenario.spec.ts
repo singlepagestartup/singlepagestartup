@@ -18,7 +18,7 @@ import { useFixtureEmbeddings } from "../../test-utils/knowledge-embeddings";
 import { Service as CustomerKnowledge } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/ecommerce/customer-work/knowledge";
 import { Service as PersonalKnowledge } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/knowledge/personal";
 import { orderArtifactPath } from "@sps/rbac/models/subject/sdk/model";
-import type { IModel as Task } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import type { ITaskWorkflow as Task } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { jsPDF } from "jspdf";
 
 useFixtureEmbeddings();
@@ -116,7 +116,7 @@ it("commits an order note, its profile link and its current vectors together on 
         operationKey: randomUUID(),
       };
       const links = () =>
-        social.profilesToKnowledgeModuleSources.find(
+        social.profilesToKnowledgeModuleSources.findWithScopes(
           criteria({ profileId, variant: "customer-memory" }),
         );
       const stored = () =>
@@ -291,7 +291,7 @@ it("copies the paid delivered original privately and exposes its facts to the ne
     await ecommerce.storesToProductsToAttributes.create({
       data: { storesToProductsId: offer.id, attributeId: price.id },
     });
-    await ecommerce.ordersToProducts.create({
+    await ecommerce.ordersToProducts.createSelection({
       data: { orderId: order.id, productId: product.id, offerId: offer.id },
     });
     const work = ecommerce.order.work;
@@ -397,7 +397,7 @@ it("copies the paid delivered original privately and exposes its facts to the ne
       await expect(save()).rejects.toThrow("OpenAI could not analyze");
       expect(await sources()).toEqual([]);
       expect(
-        await social.profilesToKnowledgeModuleSources.find(
+        await social.profilesToKnowledgeModuleSources.findWithScopes(
           criteria({ profileId: profile.id }),
         ),
       ).toEqual([]);

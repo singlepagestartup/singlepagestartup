@@ -315,6 +315,10 @@ paths:
   /rbac/subjects-to-billing-module-wallets:
     $ref: "../../libs/modules/rbac/relations/subjects-to-billing-module-wallets/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-billing-module-wallets"
 
+  # rbac/relations/subjects-to-billing-module-transactions
+  /rbac/subjects-to-billing-module-transactions/participants:
+    $ref: "../../libs/modules/rbac/relations/subjects-to-billing-module-transactions/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-billing-module-transactions~1participants"
+
   # rbac/relations/subjects-to-file-storage-module-files
   /rbac/subjects-to-file-storage-module-files:
     $ref: "../../libs/modules/rbac/relations/subjects-to-file-storage-module-files/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-file-storage-module-files"
@@ -436,12 +440,22 @@ paths:
   # billing/models/wallet
   /billing/wallets:
     $ref: "../../libs/modules/billing/models/wallet/sdk/model/src/lib/paths.yaml#/paths/~1billing~1wallets"
+  /billing/wallets/{id}:
+    $ref: "../../libs/modules/billing/models/wallet/sdk/model/src/lib/paths.yaml#/paths/~1billing~1wallets~1{id}"
   /billing/wallets/populate/{id}:
     $ref: "../../libs/modules/billing/models/wallet/sdk/model/src/lib/paths.yaml#/paths/~1billing~1wallets~1populate~1{id}"
+  /billing/wallets/statement/{id}:
+    $ref: "../../libs/modules/billing/models/wallet/sdk/model/src/lib/paths.yaml#/paths/~1billing~1wallets~1statement~1{id}"
 
   # billing/models/transaction
   /billing/transactions:
     $ref: "../../libs/modules/billing/models/transaction/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions"
+  /billing/transactions/{id}:
+    $ref: "../../libs/modules/billing/models/transaction/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions~1{id}"
+  /billing/transactions/populate:
+    $ref: "../../libs/modules/billing/models/transaction/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions~1populate"
+  /billing/transactions/populate/{id}:
+    $ref: "../../libs/modules/billing/models/transaction/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions~1populate~1{id}"
   /billing/transactions/receipts/{id}:
     $ref: "../../libs/modules/billing/models/transaction/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions~1receipts~1{id}"
 

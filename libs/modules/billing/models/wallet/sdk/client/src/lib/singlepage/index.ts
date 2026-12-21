@@ -5,7 +5,9 @@ import {
   populateRoute,
   clientHost,
   type IModel,
-  type IWalletPopulate,
+  type IModelPopulate,
+  type IWalletStatement,
+  statementRoute,
   route,
   query,
   options,
@@ -24,9 +26,14 @@ export const api = {
     params: query,
     options,
   }),
-  findByIdPopulate: factory<IWalletPopulate>({
+  findByIdPopulate: factory<IModelPopulate>({
     host: clientHost,
     route: populateRoute,
+    queryClient,
+  }).findById,
+  findByIdStatement: factory<IWalletStatement>({
+    host: clientHost,
+    route: statementRoute,
     queryClient,
   }).findById,
 };

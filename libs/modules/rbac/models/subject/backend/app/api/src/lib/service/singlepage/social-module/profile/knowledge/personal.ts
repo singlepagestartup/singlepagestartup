@@ -62,7 +62,7 @@ export class Service {
     if (!source) {
       return undefined;
     }
-    const links = await social.profilesToKnowledgeModuleSources.find(
+    const links = await social.profilesToKnowledgeModuleSources.findWithScopes(
       criteria({ knowledgeModuleSourceId: source.id }),
     );
     if (
@@ -158,7 +158,7 @@ export class Service {
     };
     const social = this.subject.modules.social;
     const [profiles, skills, messages] = await Promise.all([
-      social.profilesToKnowledgeModuleSources.find(filter),
+      social.profilesToKnowledgeModuleSources.findWithScopes(filter),
       social.skillsToKnowledgeModuleSources.find(filter),
       social.messagesToKnowledgeModuleSources.find({
         params: {
@@ -252,9 +252,10 @@ export class Service {
             "Conflict error. This request key was used for another personal note",
           );
         }
-        const links = await social.profilesToKnowledgeModuleSources.find(
-          criteria({ knowledgeModuleSourceId: source.id }),
-        );
+        const links =
+          await social.profilesToKnowledgeModuleSources.findWithScopes(
+            criteria({ knowledgeModuleSourceId: source.id }),
+          );
         if (links.some((link) => link.storeId || link.projectId)) {
           throw new Error(
             "Conflict error. The personal note belongs to another scope",

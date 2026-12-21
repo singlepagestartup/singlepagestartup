@@ -14,6 +14,7 @@ import {
 import { KV_PROVIDER } from "@sps/shared-utils";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { Service as StoreOffers } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service";
+import { createService as createPaymentAllocations } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/app/api/src/lib/bootstrap";
 import { createService as createOrderLines } from "@sps/ecommerce/relations/orders-to-products/backend/app/api/src/lib/bootstrap";
 import { createService as createLineOffers } from "@sps/ecommerce/relations/orders-to-products-to-stores-to-products/backend/app/api/src/lib/bootstrap";
 import { createService as createActions } from "@sps/rbac/models/action/backend/app/api/src/lib/bootstrap";
@@ -74,6 +75,8 @@ async function fixture() {
     let service: any;
     if (key === "lines") {
       service = createOrderLines(assembly);
+    } else if (key === "payments") {
+      service = createPaymentAllocations(assembly);
     } else if (key === "action") {
       service = createActions(assembly);
     } else {
@@ -285,11 +288,20 @@ it("reuses one order graph when the same purchase request reaches two instances"
       },
     }),
   ).toEqual([expect.objectContaining({ subjectId: f.props.subjectId })]);
-  expect(await f.services.lines.findById({ id: first.lineId })).toMatchObject({
+  expect(
+    await f.services.lines.findByIdSelection({ id: first.lineId }),
+  ).toMatchObject({
     orderId: first.orderId,
     offerId: f.offer.id,
     quantity: f.props.quantity,
   });
+  const storedLine = await f.services.lines.findById({ id: first.lineId });
+  expect(storedLine).toMatchObject({
+    orderId: first.orderId,
+    quantity: f.props.quantity,
+  });
+  expect(storedLine).not.toHaveProperty("offerId");
+  expect(storedLine).not.toHaveProperty("parentLineId");
   const lineOffers = await f.lineOffers.find({
     params: {
       filters: {
@@ -357,7 +369,9 @@ it("accepts independent offers for the same product at two stores", async () => 
     offerId: offer.id,
   });
   expect(second.orderId).not.toBe(first.orderId);
-  expect(await f.services.lines.findById({ id: second.lineId })).toMatchObject({
+  expect(
+    await f.services.lines.findByIdSelection({ id: second.lineId }),
+  ).toMatchObject({
     offerId: offer.id,
     productId: f.props.productId,
     parentLineId: null,
@@ -407,7 +421,7 @@ it("keeps contractor delivery attached and counts its stock when buying the same
   }));
   const lockOffers = jest.spyOn(f.services.payments, "lockOffers");
   const result = await f.create.execute(f.props);
-  const lines = await f.services.lines.find({
+  const lines = await f.services.lines.findSelection({
     params: {
       filters: {
         and: [{ column: "orderId", method: "eq", value: result.orderId }],
@@ -445,7 +459,7 @@ it("keeps contractor delivery attached and counts its stock when buying the same
   const separate = await f.create.execute(standalone);
   expect(separate.orderId).not.toBe(result.orderId);
   expect(
-    await f.services.lines.findById({ id: separate.lineId }),
+    await f.services.lines.findByIdSelection({ id: separate.lineId }),
   ).toMatchObject({
     orderId: separate.orderId,
     offerId: offer.id,
@@ -492,7 +506,7 @@ it("rejects a direct multiple-fulfillment request before creating a cart graph",
   ).rejects.toThrow("Choose one delivery method");
   expect(await f.owners()).toHaveLength(0);
   expect(
-    await f.services.lines.find({
+    await f.services.lines.findSelection({
       params: {
         filters: {
           and: [
@@ -526,7 +540,7 @@ it("rolls back the complete graph on a relation failure and permits a clean retr
       type: purchaseOperationType,
     }),
   ).toBeUndefined();
-  const lines = await f.services.lines.find({
+  const lines = await f.services.lines.findSelection({
     params: {
       filters: {
         and: [{ column: "productId", method: "eq", value: f.props.productId }],

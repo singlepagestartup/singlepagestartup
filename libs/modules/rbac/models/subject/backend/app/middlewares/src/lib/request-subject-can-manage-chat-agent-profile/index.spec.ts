@@ -31,7 +31,7 @@ function createService() {
         },
         profilesToSkills: { find: jest.fn(async () => []) },
         profilesToKnowledgeModuleSources: {
-          find: jest.fn(async () => []),
+          findWithScopes: jest.fn(async () => []),
         },
       },
     },

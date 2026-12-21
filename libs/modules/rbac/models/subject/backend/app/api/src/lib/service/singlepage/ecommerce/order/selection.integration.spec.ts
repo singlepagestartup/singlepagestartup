@@ -8,6 +8,7 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { Provider as KvProvider } from "@sps/providers-kv";
+import { createService as createPaymentAllocations } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/app/api/src/lib/bootstrap";
 import { createService as createOrderLines } from "@sps/ecommerce/relations/orders-to-products/backend/app/api/src/lib/bootstrap";
 import { createService as createLineHierarchy } from "@sps/ecommerce/relations/orders-to-products-to-orders-to-products/backend/app/api/src/lib/bootstrap";
 import { createService as createActions } from "@sps/rbac/models/action/backend/app/api/src/lib/bootstrap";
@@ -66,6 +67,8 @@ async function fixture() {
     let service: any;
     if (key === "line") {
       service = createOrderLines(appAssembly);
+    } else if (key === "payment") {
+      service = createPaymentAllocations(appAssembly);
     } else {
       const { Repository } = await import(
         `${path}/backend/app/api/src/lib/repository`
@@ -271,7 +274,7 @@ async function fixture() {
     await services.owner.create({
       data: { subjectId: subject.id, ecommerceModuleOrderId: order.id },
     });
-    const primary = await services.line.create({
+    const primary = await services.line.createSelection({
       data: {
         orderId: order.id,
         productId: product.id,
@@ -292,7 +295,9 @@ async function fixture() {
     target: Awaited<ReturnType<typeof order>>,
     selections: IEcommerceCartSelection[],
   ) {
-    const primary = await services.line.findById({ id: target.primary.id });
+    const primary = await services.line.findByIdSelection({
+      id: target.primary.id,
+    });
     const data = { lineId: primary.id, selections };
     const result = await operation().execute({
       subjectId: subject.id,
@@ -374,7 +379,7 @@ it("saves the clicked services with the current price and chains edits by the pe
   const result = await save(originalRevision, [first]);
   expect(result.applied).toBe(true);
   expect(result.quotes[0].charges).toHaveLength(3);
-  const saved = await f.services.line.findById({ id: primary.id });
+  const saved = await f.services.line.findByIdSelection({ id: primary.id });
   expect(result.selectionUpdatedAt).toBe(
     new Date(saved.selectionUpdatedAt).toISOString(),
   );
@@ -390,7 +395,9 @@ it("saves the clicked services with the current price and chains edits by the pe
   const serviceOffers: string[] = [];
   for (const child of children) {
     expect(child.variant).toBe("child");
-    const line = await f.services.line.findById({ id: child.childLineId });
+    const line = await f.services.line.findByIdSelection({
+      id: child.childLineId,
+    });
     expect(line).toMatchObject({ orderId: order.id, parentLineId: primary.id });
     serviceOffers.push(line.offerId);
   }
@@ -405,12 +412,16 @@ it("saves the clicked services with the current price and chains edits by the pe
   const invalid = await save(result.selectionUpdatedAt!, [withoutServices]);
   expect(invalid.applied).toBe(false);
   expect(invalid.quotes[0].issues.length).toBeGreaterThan(0);
-  expect(await f.services.line.find(f.byOrder(order.id))).toHaveLength(3);
+  expect(await f.services.line.findSelection(f.byOrder(order.id))).toHaveLength(
+    3,
+  );
   f.stock(100);
   const last = await save(result.selectionUpdatedAt!, [withoutServices]);
   expect(last.applied).toBe(true);
   expect(last.quotes[0].charges).toHaveLength(1);
-  expect(await f.services.line.find(f.byOrder(order.id))).toHaveLength(1);
+  expect(await f.services.line.findSelection(f.byOrder(order.id))).toHaveLength(
+    1,
+  );
 });
 
 it.each(["preview", "save", "apply"] as const)(
@@ -431,7 +442,9 @@ it.each(["preview", "save", "apply"] as const)(
         data: { ...attempted, action },
       }),
     ).rejects.toThrow("offer is closed to new orders");
-    expect(await f.services.line.findById({ id: primary.id })).toMatchObject({
+    expect(
+      await f.services.line.findByIdSelection({ id: primary.id }),
+    ).toMatchObject({
       offerId: primary.offerId,
       selectionUpdatedAt: primary.selectionUpdatedAt,
     });
@@ -454,7 +467,9 @@ it("keeps a closed offer available to its original cart line", async () => {
       data: selection,
     }),
   ).resolves.toMatchObject({ applied: true, orderIds: [order.id] });
-  expect(await f.services.line.findById({ id: primary.id })).toMatchObject({
+  expect(
+    await f.services.line.findByIdSelection({ id: primary.id }),
+  ).toMatchObject({
     offerId: retained.offerId,
   });
 });
@@ -482,7 +497,9 @@ it("rejects a selection when the replacement offer closes before the cart write"
       data: selection,
     }),
   ).rejects.toThrow("offer is closed to new orders");
-  expect(await f.services.line.findById({ id: primary.id })).toMatchObject({
+  expect(
+    await f.services.line.findByIdSelection({ id: primary.id }),
+  ).toMatchObject({
     offerId: primary.offerId,
   });
 });
@@ -517,9 +534,9 @@ it.each(["preview", "save", "apply"] as const)(
       }),
     ).rejects.toThrow("exactly one fulfillment selection");
     expect(f.services.offer.quote).not.toHaveBeenCalled();
-    expect(await f.services.line.findById({ id: source.primary.id })).toEqual(
-      source.primary,
-    );
+    expect(
+      await f.services.line.findByIdSelection({ id: source.primary.id }),
+    ).toEqual(source.primary);
     expect(
       await f.services.owner.find({
         params: {
@@ -540,14 +557,16 @@ it("changes one seller atomically while a separate order retains its own address
   await f
     .operation()
     .execute({ subjectId: f.subject.id, orderId: first.order.id, data });
-  const primary = await f.services.line.findById({ id: first.primary.id });
+  const primary = await f.services.line.findByIdSelection({
+    id: first.primary.id,
+  });
   expect(primary.offerId).toBe(f.offers[1][0].id);
   expect(
     (await f.services.storeLink.find(f.byOrder(first.order.id)))[0].storeId,
   ).toBe(f.stores[1].id);
-  expect(await f.services.line.findById({ id: untouched.primary.id })).toEqual(
-    untouched.primary,
-  );
+  expect(
+    await f.services.line.findByIdSelection({ id: untouched.primary.id }),
+  ).toEqual(untouched.primary);
 });
 
 it("clears stale pickup point data when changing the retail store and retains the independent line", async () => {
@@ -561,7 +580,7 @@ it("clears stale pickup point data when changing the retail store and retains th
     coordinates: { latitude: 60, longitude: 30 },
     pickupPointId: "point-at-another-shop",
   };
-  const primary = await f.services.line.update({
+  const primary = await f.services.line.updateSelection({
     id: source.primary.id,
     data: { destination },
   });
@@ -572,15 +591,15 @@ it("clears stale pickup point data when changing the retail store and retains th
     .execute({ subjectId: f.subject.id, orderId: source.order.id, data });
   expect(result.quotes[0].destination).toEqual({});
   expect(result.quotes[0].storeId).toBe(f.stores[1].id);
-  const saved = await f.services.line.findById({ id: primary.id });
+  const saved = await f.services.line.findByIdSelection({ id: primary.id });
   expect(saved.offerId).toBe(f.offers[1][0].id);
   expect(saved.destination).toEqual({});
   expect(
     (await f.services.storeLink.find(f.byOrder(source.order.id)))[0].storeId,
   ).toBe(f.stores[1].id);
-  expect(await f.services.line.findById({ id: untouched.primary.id })).toEqual(
-    untouched.primary,
-  );
+  expect(
+    await f.services.line.findByIdSelection({ id: untouched.primary.id }),
+  ).toEqual(untouched.primary);
   expect(primary.destination).toEqual(destination);
 });
 
@@ -614,7 +633,7 @@ it("retains exact contractor service aliases on a seller change and persists the
     },
   });
   const children = (
-    await f.services.line.find(f.byOrder(source.order.id))
+    await f.services.line.findSelection(f.byOrder(source.order.id))
   ).filter((line: any) => line.parentLineId === source.primary.id);
   expect(children.map((line: any) => line.offerId).sort()).toEqual(
     services!.map((service) => service.offerId).sort(),
@@ -631,7 +650,7 @@ it("retains exact contractor service aliases on a seller change and persists the
   });
   expect(defaulted.applied).toBe(true);
   const defaultChildren = (
-    await f.services.line.find(f.byOrder(source.order.id))
+    await f.services.line.findSelection(f.byOrder(source.order.id))
   ).filter((line: any) => line.parentLineId === source.primary.id);
   expect(defaultChildren).toEqual([
     expect.objectContaining({ offerId: f.offers[0][1].id, quantity: 1 }),
@@ -642,7 +661,7 @@ it("saves an older cart line and its default delivery through the standard selec
   const f = await fixture();
   f.sharedServices();
   const source = await f.order(1);
-  const legacy = await f.services.line.update({
+  const legacy = await f.services.line.updateSelection({
     id: source.primary.id,
     data: { offerId: null },
   });
@@ -658,7 +677,7 @@ it("saves an older cart line and its default delivery through the standard selec
       ).toISOString(),
     },
   });
-  const lines = await f.services.line.find(f.byOrder(source.order.id));
+  const lines = await f.services.line.findSelection(f.byOrder(source.order.id));
   expect(lines).toHaveLength(2);
   expect(lines).toContainEqual(
     expect.objectContaining({
@@ -675,7 +694,7 @@ it("saves an older cart line and its default delivery through the standard selec
     }),
   );
   expect(
-    await f.services.payment.find(f.byOrder(source.order.id)),
+    await f.services.payment.findSelection(f.byOrder(source.order.id)),
   ).toHaveLength(0);
 });
 
@@ -691,9 +710,9 @@ it("rolls back a seller and service change when its store link fails", async () 
       .operation()
       .execute({ subjectId: f.subject.id, orderId: source.order.id, data }),
   ).rejects.toThrow("fixture link failure");
-  expect(await f.services.line.findById({ id: source.primary.id })).toEqual(
-    source.primary,
-  );
+  expect(
+    await f.services.line.findByIdSelection({ id: source.primary.id }),
+  ).toEqual(source.primary);
   expect(
     await f.services.owner.find({
       params: {
@@ -703,9 +722,9 @@ it("rolls back a seller and service change when its store link fails", async () 
       },
     }),
   ).toHaveLength(1);
-  expect(await f.services.line.find(f.byOrder(source.order.id))).toHaveLength(
-    1,
-  );
+  expect(
+    await f.services.line.findSelection(f.byOrder(source.order.id)),
+  ).toHaveLength(1);
 });
 
 it("refuses expired terms and stale buyer selection without changing the cart", async () => {
@@ -719,7 +738,7 @@ it("refuses expired terms and stale buyer selection without changing the cart", 
       .execute({ subjectId: f.subject.id, orderId: source.order.id, data }),
   ).rejects.toThrow("Offer terms changed");
   f.version("terms-1");
-  await f.services.line.update({
+  await f.services.line.updateSelection({
     id: source.primary.id,
     data: { selectionUpdatedAt: new Date(Date.now() + 1000) },
   });
@@ -729,7 +748,8 @@ it("refuses expired terms and stale buyer selection without changing the cart", 
       .execute({ subjectId: f.subject.id, orderId: source.order.id, data }),
   ).rejects.toThrow("Cart selection changed");
   expect(
-    (await f.services.line.findById({ id: source.primary.id })).offerId,
+    (await f.services.line.findByIdSelection({ id: source.primary.id }))
+      .offerId,
   ).toBe(f.offers[0][0].id);
 });
 
@@ -762,7 +782,8 @@ it("serializes concurrent edits so the buyer's independent lines cannot exceed o
   const quantities = await Promise.all(
     [first, second].map(
       async (target) =>
-        (await f.services.line.findById({ id: target.primary.id })).quantity,
+        (await f.services.line.findByIdSelection({ id: target.primary.id }))
+          .quantity,
     ),
   );
   expect(quantities.sort()).toEqual([1, 2]);
@@ -785,9 +806,9 @@ it("refuses a foreign subject and multiple selections before any selection write
   await expect(
     f.preview(source, [f.selected(0, 2), f.selected()]),
   ).rejects.toThrow("exactly one fulfillment selection");
-  expect(await f.services.line.findById({ id: source.primary.id })).toEqual(
-    source.primary,
-  );
+  expect(
+    await f.services.line.findByIdSelection({ id: source.primary.id }),
+  ).toEqual(source.primary);
 });
 
 it("subtracts external service reservations before accepting one service selection", async () => {
@@ -820,7 +841,8 @@ it("subtracts external service reservations before accepting one service selecti
       .execute({ subjectId: f.subject.id, orderId: source.order.id, data }),
   ).rejects.toThrow("resolve quote issues");
   expect(
-    (await f.services.line.findById({ id: source.primary.id })).quantity,
+    (await f.services.line.findByIdSelection({ id: source.primary.id }))
+      .quantity,
   ).toBe(2);
   f.serviceStock(3, 2);
   const confirmed = await f.preview(source, selections);
@@ -846,7 +868,7 @@ it("merges the latest complete Product selection, retaining independent orders a
   const guestSecond = await f.order(1);
   const earlier = new Date("2026-01-01T00:00:00Z");
   const later = new Date("2026-01-02T00:00:00Z");
-  await f.services.line.update({
+  await f.services.line.updateSelection({
     id: account.primary.id,
     data: { selectionUpdatedAt: earlier },
   });
@@ -868,11 +890,11 @@ it("merges the latest complete Product selection, retaining independent orders a
       id: owner.id,
       data: { subjectId: guest.id },
     });
-    await f.services.line.update({
+    await f.services.line.updateSelection({
       id: target.primary.id,
       data: { selectionUpdatedAt: index === 0 ? later : earlier },
     });
-    await f.services.line.create({
+    await f.services.line.createSelection({
       data: {
         orderId: target.order.id,
         productId: f.offers[0][1].productId,
@@ -913,7 +935,9 @@ it("merges the latest complete Product selection, retaining independent orders a
   ).toEqual([guestFirst.order.id, guestSecond.order.id].sort());
   expect(await f.services.order.findById({ id: account.order.id })).toBeFalsy();
   for (const target of [guestFirst, guestSecond]) {
-    const lines = await f.services.line.find(f.byOrder(target.order.id));
+    const lines = await f.services.line.findSelection(
+      f.byOrder(target.order.id),
+    );
     expect(lines).toHaveLength(2);
     expect(
       lines.find((line: { parentLineId: string }) => line.parentLineId),

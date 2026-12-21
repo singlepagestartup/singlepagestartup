@@ -151,7 +151,7 @@ it("restores accepted and delivered files and a confirmed external event on a re
           .from(TaskEvent)
           .where(eq(TaskEvent.id, row.id));
         expect(saved.detail.evidence).toEqual(persisted);
-        const seen = await events.findById({ id: row.id });
+        const seen = await events.findByIdEvent({ id: row.id });
         expect(seen?.detail.evidence).toEqual(evidence);
         expect(
           (await events.byOperation(task.id, row.operationKey))?.detail

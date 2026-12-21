@@ -70,7 +70,7 @@ it.each([
     if (resume) {
       (
         service.modules.ecommerce.order.ordersToBillingModulePaymentIntents
-          .find as jest.Mock
+          .findSelection as jest.Mock
       ).mockResolvedValue([
         {
           id: "legacy-link",
@@ -150,7 +150,7 @@ it.each([
       deliverConfirmedWork: jest.fn(),
       findById: async () => ({ ...order, updatedAt: new Date().toISOString() }),
       ordersToBillingModulePaymentIntents: {
-        find: async () => [
+        findSelection: async () => [
           { billingModulePaymentIntentId: "payment-intent-1" },
         ],
       },
@@ -259,7 +259,9 @@ it("fulfills through the webhook pipeline after an earlier pending check consume
     deliverConfirmedWork: jest.fn(),
     findById: async () => ({ ...order, updatedAt: new Date().toISOString() }),
     ordersToBillingModulePaymentIntents: {
-      find: async () => [{ billingModulePaymentIntentId: "payment-intent-1" }],
+      findSelection: async () => [
+        { billingModulePaymentIntentId: "payment-intent-1" },
+      ],
     },
     paymentIntent: {
       prepareCheckoutDispatch: jest.fn(),

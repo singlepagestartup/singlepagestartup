@@ -90,8 +90,14 @@ Singlepage and override individual methods in Startup. Preserve the Provider,
 query client, route and request options. A collection uses `api.find` and a
 single ID uses `api.findById`. For example, Wallet reads the typed graph at
 `GET /api/billing/wallets/populate/{id}` through `api.findByIdPopulate`.
-Check the permissions for the full graph before exposing nested data. Verify
-the standard and specialized methods through the public package.
+Both model and relation templates re-export the public repository type as
+`IModel`. Keep that type when adding operations. When the entity has a
+populated reader, declare `export interface IModelPopulate extends IModel`
+and add the related model and relation records. The consumer imports
+`IModel as ITransaction` and `IModelPopulate as ITransactionPopulate`.
+At runtime, preserve all base fields, including Startup additions. Expose a
+calculated statement through its own handler and SDK method. Check permission
+for each response and exercise the public imports after regeneration.
 
 An older generated public Markdown registry may inherit every effective SDK
 variant. Refresh it after the variant split so its default policy uses

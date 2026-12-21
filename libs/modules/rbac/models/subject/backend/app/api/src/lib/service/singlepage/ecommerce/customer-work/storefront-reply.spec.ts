@@ -80,7 +80,7 @@ function fixture() {
           withWork: jest.fn(async (_, run) => run({ task, stage })),
         },
         tasksToStages: {
-          findById: jest.fn().mockResolvedValue(event),
+          findByIdEvent: jest.fn().mockResolvedValue(event),
           completeWorkReply,
         },
       },

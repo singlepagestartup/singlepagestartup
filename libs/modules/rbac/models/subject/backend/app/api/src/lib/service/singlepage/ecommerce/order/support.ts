@@ -145,7 +145,7 @@ export class Service {
     ) {
       return;
     }
-    const lines = await ecommerce.ordersToProducts.find(
+    const lines = await ecommerce.ordersToProducts.findSelection(
       criteria({ orderId: order.id }),
     );
     const productIds = lines

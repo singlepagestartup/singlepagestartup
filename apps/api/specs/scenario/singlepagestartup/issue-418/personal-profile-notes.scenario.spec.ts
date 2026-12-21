@@ -366,8 +366,15 @@ it("creates and reindexes the owner's note, rejects shared sources, and preserve
         expectedContentHash: order.contentHash,
         expectedTitle: order.title,
       });
+      const rawLink = await social.profilesToKnowledgeModuleSources.findById({
+        id: link.id,
+      });
+      expect(rawLink).not.toHaveProperty("storeId");
+      expect(rawLink).not.toHaveProperty("projectId");
       expect(
-        await social.profilesToKnowledgeModuleSources.findById({ id: link.id }),
+        await social.profilesToKnowledgeModuleSources.findByIdWithScopes({
+          id: link.id,
+        }),
       ).toMatchObject({
         storeId: store.id,
         projectId: project.id,
