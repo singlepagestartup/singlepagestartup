@@ -618,6 +618,14 @@ Research complete: `thoughts/shared/research/singlepagestartup/ISSUE-365.md`
 
 В подключённой тестовой БД у связи Subject с заказом есть POST на коллекцию и шаблон DELETE по ID без роли. В `5e60d1297f` шаблон DELETE блокировался отдельной проверкой. Теперь оба разрешения публичны. При проверке существующие назначения не меняли, реальные связи с заказами не удаляли. Для дочерних проектов необходима проверка собственных разрешений, включая шаблоны записи.
 
+## Почему пропали цены пополнения и обложки
+
+На `fb4ff1e46d` у обоих предложений работал POST `quote`. Гость получал HTTP 200 и пустой список валют. В БД были и формула, и цены. У пяти связей предложения с атрибутами отсутствовал GET. У пополнения это цена и формула, у обложки ещё и версия формулы.
+
+- `libs/modules/ecommerce/relations/stores-to-products/backend/app/api/src/lib/controller/singlepage/quote/index.ts:58-64` выполняет расчёт с правами читателя. В `service/singlepage/catalog.ts:109-141` того же пакета сервис по связям находит значения, ключи и валюты. Без связи он не получает цену.
+- `libs/modules/ecommerce/models/store/frontend/component/src/lib/singlepage/product-price-default/client.tsx:38-41,59-64` выбирает доступную валюту из ответа. Пустой список оставлял обе карточки без цены.
+- `apps/api/specs/scenario/singlepagestartup/youtube-cover/test-utils/finance.ts:144-159` и `funnel.ts:182-193` теперь выдают точные GET на созданные связи. Для уже созданных записей те же права добавлены через SDK Permission. Штатный экспорт исключает пути с локальными UUID.
+
 ## Known Pitfalls (from implementation)
 
 ### Конфигурация GitHub Project в checkout

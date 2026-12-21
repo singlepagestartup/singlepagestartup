@@ -69,6 +69,13 @@ permission under `/api/ecommerce/stores-to-products/:uuid`. Assign a role to
 one of these permissions to restrict that operation. Saving a cart selection
 uses the buyer’s Subject order route.
 
+A storefront quote reads the offer's pricing links with the caller's permissions.
+For each link the buyer should see, grant
+`GET /api/ecommerce/stores-to-products-to-attributes/<link-id>` to the same
+audience. Use the link's ID in the target database. A public grant also lets
+guests read that link directly. Check that the quote lists the expected
+currency, then request the amount in that currency.
+
 ## Record reads in all modules
 
 The collection permission controls discovery. HTTP `find` returns `id`,

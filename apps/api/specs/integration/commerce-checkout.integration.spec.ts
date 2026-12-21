@@ -76,9 +76,15 @@ let assertionsComplete=false;
 const app=new Hono(),exception=new ExceptionFilter();
 app.onError(exception.catch.bind(exception));
 app.use(new ParseQueryMiddleware().init());
-app.on("PATCH","/api/ecommerce/attributes/:uuid",new IsAuthorizedMiddleware({
+const authorize=new IsAuthorizedMiddleware({
  dispatchAuthorizationRequest: modules.rbac.dispatchAuthorizationRequest,
-}).init());
+}).init();
+app.on("PATCH","/api/ecommerce/attributes/:uuid",authorize);
+if(process.env.SPS_COMMERCE_TEST_SCOPE === "permissions"){
+ app.on("POST","/api/ecommerce/stores-to-products/:uuid/quote",authorize);
+ app.on("GET","/api/ecommerce/stores-to-products-to-attributes/:uuid",authorize);
+ app.on("GET","/api/ecommerce/stores-to-products-to-stores-to-products/:uuid",authorize);
+}
 for(const [module,owner] of Object.entries(modules))app.route("/api/"+module,owner.hono);
 for (const action of ["check", "providers/dummy"]) {
  const path = "/api/rbac/subjects/ecommerce-module/orders/payment-intents/" + randomUUID() + "/" + action;
@@ -230,11 +236,78 @@ try{
   const foreignProps={id:foreign.id,options:{headers:{Authorization:"Bearer "+foreignToken,"Cache-Control":"no-store"}}};
   const carts=(props=ownerProps)=>subjectApi.ecommerceModuleOrderList({...props,params:{includeCartDetails:true}});
   const createCart=(props=ownerProps)=>subjectApi.ecommerceModuleOrderCreate({...props,data:{productId:product.id,offerId:offer.id,storeId:store.id,quantity:2,billingModule:{currency:{id:currencies[0].id}}}});
+  if(process.env.SPS_COMMERCE_TEST_SCOPE === "permissions"){
+   await create("rbac/permissions",{type:"HTTP",method:"POST",path:"/api/ecommerce/stores-to-products/"+offer.id+"/quote"});
+  }
   const storefrontQuote=await offerApi.quote({data:{offerId:offer.id,quantity:2,currencyId:currencies[1].id},options});
   assert.equal(storefrontQuote.amount,"350.00");
   assert.deepEqual(storefrontQuote.issues,[]);
   assert.deepEqual(storefrontQuote.currencyIds,[...currencies.map(({id})=>id)].sort());
   if(process.env.SPS_COMMERCE_TEST_SCOPE === "permissions") {
+  // Visible retail records also require permission on their pricing links.
+  // Granting or revoking these links controls both GET and the calculated tariff.
+  const [existingRub]=await find("billing/currencies",[eq("slug","rub")]);
+  const rub=existingRub||
+   remember("billing/currencies",await create("billing/currencies",{slug:"rub",title:"Russian ruble",symbol:"₽"}));
+  if(!existingRub)await subjectService.repository.issueRecordPermissions(["/api/billing/currencies/"+rub.id]);
+  const [formulaKey]=await find("ecommerce/attribute-keys",[eq("slug","price_formula")]);
+  assert.equal(formulaKey.field,"formula");
+  const quoteStore=remember("ecommerce/stores",await create("ecommerce/stores",{slug:prefix+"-private-tariff-store"}));
+  const tariffOffer=async({slug,kind,settings,price,quantity,expected})=>{
+   const product=remember("ecommerce/products",await create("ecommerce/products",{slug:prefix+"-"+slug,kind,type:"one_off",...(kind==="service"&&{singleUnitPerOrder:true})}));
+   const offer=remember("ecommerce/stores-to-products",await create("ecommerce/stores-to-products",{productId:product.id,storeId:quoteStore.id,sku:product.slug,settings}));
+   const productPath="/api/ecommerce/products/"+product.id;
+   const offerPath="/api/ecommerce/stores-to-products/"+offer.id;
+   await subjectService.repository.issueRecordPermissions([productPath,offerPath]);
+   await create("rbac/permissions",{type:"HTTP",method:"POST",path:offerPath+"/quote"});
+   const linkPaths=[];
+   for(const [key,value] of [[formulaKey,{formula:"unit_price * quantity"}],[priceKey,{number:price}]]){
+    const attribute=remember("ecommerce/attributes",await create("ecommerce/attributes",value));
+    await create("ecommerce/attribute-keys-to-attributes",{attributeKeyId:key.id,attributeId:attribute.id});
+    if(key.id===priceKey.id)await create("ecommerce/attributes-to-billing-module-currencies",{attributeId:attribute.id,billingModuleCurrencyId:rub.id});
+    const link=remember("ecommerce/stores-to-products-to-attributes",await create("ecommerce/stores-to-products-to-attributes",{storesToProductsId:offer.id,attributeId:attribute.id}));
+    linkPaths.push("/api/ecommerce/stores-to-products-to-attributes/"+link.id);
+   }
+   const data={offerId:offer.id,quantity,currencyId:rub.id};
+   const internal=await service("ecommerce/stores-to-products").quote(data);
+   assert.equal(internal.amount,expected,"The stored native tariff must be valid");
+   const expectTariff=async(available)=>{
+    for(const path of linkPaths)assert.equal((await app.request(path,options)).status,available?200:403,slug+" tariff link access");
+    const discovery=await offerApi.quote({data:{...data,currencyId:""},options});
+    assert.deepEqual(discovery.currencyIds,available?[rub.id]:[],slug+" available currencies follow its tariff grants");
+    const priced=await offerApi.quote({data,options});
+    assert.equal(priced.amount,available?expected:null,slug+" price follows its tariff grants");
+    if(available)assert.deepEqual(priced.issues,[]);
+    else assert(priced.issues.length>0,slug+" must report an unavailable tariff");
+   };
+   await subjectService.repository.removeRecordPermissions(linkPaths);
+   await expectTariff(false);
+   await subjectService.repository.issueRecordPermissions(linkPaths);
+   await expectTariff(true);
+   await subjectService.repository.removeRecordPermissions(linkPaths);
+   await expectTariff(false);
+   await subjectService.repository.issueRecordPermissions(linkPaths);
+   await expectTariff(true);
+   return {offer,product,offerPath,data};
+  };
+  const deposit=await tariffOffer({slug:"deposit",kind:"digital",settings:{walletDeposit:true},price:"0.01",quantity:10000,expected:"100.00"});
+  const fixed=await tariffOffer({slug:"fixed-result",kind:"service",settings:{standalone:true,workPaymentMode:"fixed-result"},price:"500",quantity:1,expected:"500.00"});
+
+  // A linked service option still needs its own visible offer and product.
+  const optionLink=remember("ecommerce/stores-to-products-to-stores-to-products",await create("ecommerce/stores-to-products-to-stores-to-products",{sourceStoresToProductsId:deposit.offer.id,targetStoresToProductsId:fixed.offer.id,variant:"add-on"}));
+  const optionPath="/api/ecommerce/stores-to-products-to-stores-to-products/"+optionLink.id;
+  await subjectService.repository.issueRecordPermissions([optionPath]);
+  assert.equal((await app.request(optionPath,options)).status,200);
+  const internalOptions=await service("ecommerce/stores-to-products").quote(deposit.data);
+  assert(internalOptions.serviceOptions.some(option=>option.offerId===fixed.offer.id),"The saved option must be eligible for the selected currency");
+  const withOption=await offerApi.quote({data:deposit.data,options});
+  assert(withOption.serviceOptions.some(option=>option.offerId===fixed.offer.id),"A visible linked option should be available");
+  await subjectService.repository.removeRecordPermissions([fixed.offerPath]);
+  const withoutOption=await offerApi.quote({data:deposit.data,options});
+  assert.equal(withoutOption.amount,"100.00");
+  assert(!withoutOption.serviceOptions.some(option=>option.offerId===fixed.offer.id),"A closed option must not appear in the quote");
+  await assert.rejects(offerApi.quote({data:fixed.data,options}));
+
   const productPath="/api/ecommerce/products/"+product.id;
   const offerPath="/api/ecommerce/stores-to-products/"+offer.id;
   const readExtended=async(requestOptions)=>app.request(productPath+"/extended",requestOptions);

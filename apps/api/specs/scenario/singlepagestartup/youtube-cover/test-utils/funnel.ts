@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { IFunnelStage } from "@sps/crm/models/funnel/sdk/model";
+import { route as storesToProductsToAttributesRoute } from "@sps/ecommerce/relations/stores-to-products-to-attributes/sdk/model";
 import type { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { Service as PersonalSources } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/knowledge/personal";
 import {
@@ -178,6 +179,18 @@ export async function prepareCoverFunnel(
       prices: [{ currencyId: rubId, amount: "500" }],
     },
   });
+  const offerAttributes = await ecommerce.storesToProductsToAttributes.find({
+    params: {
+      filters: {
+        and: [{ column: "storesToProductsId", method: "eq", value: offer.id }],
+      },
+    },
+  });
+  await subject.repository.issueRecordPermissions(
+    offerAttributes.map(
+      ({ id }) => `${storesToProductsToAttributesRoute}/${id}`,
+    ),
+  );
   const funnel = await ecommerce.storesToCrmModuleFunnels.save({
     storeId,
     name: "Обложка для YouTube",
