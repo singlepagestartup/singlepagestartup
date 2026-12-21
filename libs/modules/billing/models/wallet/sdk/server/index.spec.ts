@@ -7,6 +7,24 @@ jest.mock("@sps/shared-utils", () => ({
   NEXT_PUBLIC_API_SERVICE_URL: "https://public.sps.test",
 }));
 
+jest.mock("./src/lib/startup", () => {
+  const parent: typeof import("./src/lib/singlepage") = jest.requireActual(
+    "./src/lib/singlepage",
+  );
+  return {
+    api: {
+      ...parent.api,
+      findAdminRecord: (
+        props: Parameters<typeof parent.api.findAdminRecord>[0],
+      ) =>
+        parent.api.findAdminRecord({
+          ...props,
+          params: { ...props.params, before: "project-cursor" },
+        }),
+    },
+  };
+});
+
 const host = "https://internal.sps.test";
 const route = "/api/billing/wallets";
 const record = { id: "00000000-0000-4000-8000-000000000001" };
@@ -44,5 +62,6 @@ it("uses the Startup server list and preserves the named Wallet detail request",
   const detailUrl = new URL(String(detailRequest));
   expect(detailUrl.origin).toBe(host);
   expect(detailUrl.pathname).toBe(`${route}/admin-records/${record.id}`);
+  expect(detailUrl.searchParams.get("before")).toBe("project-cursor");
   expect(detailOptions?.cache).toBe("no-store");
 });

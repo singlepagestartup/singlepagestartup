@@ -5,19 +5,19 @@ import {
   variants,
   insertSchema,
 } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/sdk/model";
-import { api as widgetsToFileStorageModuleFilesApi } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/sdk/client";
+import { api } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/sdk/client";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
-import { Component as Widget } from "@sps/website-builder/models/widget/frontend/component";
-import { Component as FileStorageModuleFile } from "@sps/file-storage/models/file/frontend/component";
+import { Component as Widget } from "@sps/website-builder/models/widget/frontend/component/admin-v2-select-input";
+import { Component as FileStorageModuleFile } from "@sps/file-storage/models/file/frontend/component/admin-v2-select-input";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = widgetsToFileStorageModuleFilesApi.update();
-  const createEntity = widgetsToFileStorageModuleFilesApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,

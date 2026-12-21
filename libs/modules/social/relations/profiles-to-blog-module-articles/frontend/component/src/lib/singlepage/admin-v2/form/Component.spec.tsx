@@ -65,6 +65,10 @@ jest.mock("@sps/social/models/profile/frontend/component", () => ({
     );
   },
 }));
+jest.mock(
+  "@sps/social/models/profile/frontend/component/admin-v2-select-input",
+  () => jest.requireMock("@sps/social/models/profile/frontend/component"),
+);
 jest.mock("@sps/blog/models/article/frontend/component", () => ({
   Component: (props: any) => {
     expect(props.isServer).toBe(false);
@@ -76,6 +80,10 @@ jest.mock("@sps/blog/models/article/frontend/component", () => ({
     );
   },
 }));
+jest.mock(
+  "@sps/blog/models/article/frontend/component/admin-v2-select-input",
+  () => jest.requireMock("@sps/blog/models/article/frontend/component"),
+);
 jest.mock(
   "@sps/shared-frontend-components/singlepage/admin-v2/form/Component",
   () => ({

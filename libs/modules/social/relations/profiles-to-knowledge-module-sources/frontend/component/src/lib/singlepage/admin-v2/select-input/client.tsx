@@ -14,9 +14,7 @@ export function Component(props: IComponentProps) {
       Provider={Provider}
       Component={ChildComponent}
       api={api}
-
       {...props}
-      isServer={false}
     />
   );
 }

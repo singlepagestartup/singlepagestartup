@@ -6,6 +6,26 @@ its client/server composition. It governs model and relation variants under
 and naming rules also apply to presentation variants in `apps/studio/modules`;
 Studio remains independent of production SDKs and database loading.
 
+## Framework and project ownership
+
+Singlepage owns the framework implementation. Startup belongs to the project.
+The framework ships empty variant registries, type declarations and inherited
+exports where the public contract needs them. Keep default components,
+readers, SDK methods, labels, Markdown policies, tests and examples out of
+Startup. Apply the same rule to Studio and generator output. Only backend
+controllers, handlers and services need empty subclasses or dependency
+injection bindings in Startup.
+
+The public entrypoint composes the layers. A project can add a new variant
+or override a base variant in its own registry. Keep the framework usable
+with no custom variants. A Singlepage form must never import another
+component's private Startup files. Preserve all project files and their
+registrations during generation and updates.
+
+For framework changes, run `npm run check:framework-startup` and exercise a
+project override separately. The source check applies to the clean framework
+distribution. Downstream installations can populate their own Startup layer.
+
 ## Admin form layout
 
 In legacy Admin, render the model's own fields first, then its SEO section
@@ -411,14 +431,12 @@ as untyped objects.
   reader in another copy of its Provider or duplicate its requests. A visual
   component must not repeat a reader query or use a constant query function
   that prevents subsequent refetch from loading current data.
-- A client-only admin relation editor can import the endpoint's effective
-  `startup/admin-v2/select-input/client.tsx` when the endpoint's full component
-  registry also imports server SDKs. That client reader inherits the Singlepage
-  reader and owns the client Provider. The Startup variant registration uses
-  the same reader for client rendering and the inherited reader for server
-  rendering. Projects customizing the picker should override the Startup
-  client reader so the change reaches both normal variant rendering and relation
-  editors.
+- In an Admin V2 relation form, use the endpoint's public client entrypoint
+  for `admin-v2-select-input`. It selects the project's registered variant
+  or the Singlepage client reader. Keep server SDKs out of the browser bundle.
+  Register a custom picker once in the project's `startup/variants.ts` and
+  check both the regular component and the relation form. Keep imports in
+  registries that run in the browser compatible with client rendering.
 - Preserve the module dependency order, explicit client-boundary props, query
   subscriptions and mutation cache handling. Specialization changes which SDK
   operations run, not those contracts.

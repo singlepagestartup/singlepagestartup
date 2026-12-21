@@ -5,20 +5,20 @@ import {
   variants,
   insertSchema,
 } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
-import { api as articlesToFileStorageModuleFilesApi } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/client";
+import { api } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/client";
 import { getAdminVariantOptions } from "@sps/shared-frontend-client-utils";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Component as Article } from "@sps/blog/models/article/frontend/component";
-import { Component as FileStorageModuleFile } from "@sps/file-storage/models/file/frontend/component";
+import { Component as Article } from "@sps/blog/models/article/frontend/component/admin-v2-select-input";
+import { Component as FileStorageModuleFile } from "@sps/file-storage/models/file/frontend/component/admin-v2-select-input";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = articlesToFileStorageModuleFilesApi.update();
-  const createEntity = articlesToFileStorageModuleFilesApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -91,7 +91,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Article
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="articleId"
           form={form}
@@ -99,7 +99,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <FileStorageModuleFile
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="fileStorageModuleFileId"
           form={form}

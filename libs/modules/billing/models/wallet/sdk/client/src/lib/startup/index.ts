@@ -14,5 +14,3 @@ export type IResult = IParentResult & {};
 export const api = {
   ...parentApi,
 };
-
-export const useAdminRecord = api.findAdminRecord;

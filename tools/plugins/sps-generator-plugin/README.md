@@ -85,9 +85,11 @@ move its former file to that directory's `index.ts` without leaving the
 old same-named file. Use the same public path at existing call sites.
 
 Start from the full factory API in both `sdk/client` and `sdk/server`. Add
-specialized readers and commands to this API. In Startup, spread the inherited
-API, override individual methods, and keep existing public aliases bound to
-their effective methods. For example, the Billing Wallet client exposes its specialized balance and movement projection as `useAdminRecord`. Standard lists use `api.find`. Preserve the Provider, shared query
+specialized readers and commands in Singlepage. In Startup, a project can
+spread the inherited API and override individual methods. Bind named exports
+to the effective API in `src/lib/index.ts`. For example, the Billing Wallet
+client exports `useAdminRecord` from `api.findAdminRecord`. Standard lists
+use `api.find`. Preserve the Provider, shared query
 client, route and request options for each method. Verify both the standard
 methods and a specialized method through the public package.
 
@@ -116,6 +118,30 @@ previous revision. A pure column move produces no new DDL. Keep existing
 migration history and data, including project-owned columns. Where framework
 and project histories differ, use the
 [downstream migration contract](../../../.agents/contracts/engineering/downstream-migrations.md).
+
+## Admin V2 relation forms
+
+The model and relation generators create the default picker under
+`frontend/component/src/lib/singlepage/admin-v2/select-input`. The client
+entrypoint is `frontend/component/admin-v2-select-input.ts`. It selects the
+project's registered `admin-v2-select-input` or the Singlepage client reader.
+Import that public entrypoint in a relation form. Keep the framework's
+Startup registry empty. Only backend services, controllers and handlers
+need forwarding classes for dependency injection.
+
+If a project customized the earlier `startup/admin-v2/select-input` files,
+keep its implementation and register the component in `startup/variants.ts`
+with its matching props in `startup/interface.ts`. Keep that registry safe to
+import from a browser. Replace direct imports of private Startup files with
+the public client entrypoint. In older Admin V2 forms that used
+`admin-select-input`, check whether a custom picker also needs the
+`admin-v2-select-input` key. Legacy Admin still uses its own key.
+
+Regenerate the model and relation twice. Confirm that the existing picker,
+project registration and public entrypoint survive. Open an existing relation,
+verify both selected IDs, then change a selection and check the PATCH payload.
+Run `npm run check:framework-startup` on the framework distribution only.
+Customer installations can have their own variants and business logic.
 
 ## Markdown policies
 

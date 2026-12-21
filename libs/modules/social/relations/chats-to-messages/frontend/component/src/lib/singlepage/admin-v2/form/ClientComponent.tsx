@@ -5,19 +5,19 @@ import {
   variants,
   insertSchema,
 } from "@sps/social/relations/chats-to-messages/sdk/model";
-import { api as chatsToMessagesApi } from "@sps/social/relations/chats-to-messages/sdk/client";
+import { api } from "@sps/social/relations/chats-to-messages/sdk/client";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Component as Chat } from "@sps/social/models/chat/frontend/component";
-import { Component as Message } from "@sps/social/models/message/frontend/component";
+import { Component as Chat } from "@sps/social/models/chat/frontend/component/admin-v2-select-input";
+import { Component as Message } from "@sps/social/models/message/frontend/component/admin-v2-select-input";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = chatsToMessagesApi.update();
-  const createEntity = chatsToMessagesApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,

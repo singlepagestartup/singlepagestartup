@@ -10,8 +10,8 @@ import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Component as PaymentIntent } from "@sps/billing/models/payment-intent/frontend/component";
-import { Component as Currency } from "@sps/billing/models/currency/frontend/component";
+import { Component as PaymentIntent } from "@sps/billing/models/payment-intent/frontend/component/admin-v2-select-input";
+import { Component as Currency } from "@sps/billing/models/currency/frontend/component/admin-v2-select-input";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
@@ -90,7 +90,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <PaymentIntent
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="paymentIntentId"
           form={form}
@@ -98,7 +98,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Currency
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="currencyId"
           form={form}

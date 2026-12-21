@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as messagesToFileStorageModuleFilesApi } from "@sps/social/relations/messages-to-file-storage-module-files/sdk/client";
+import { api } from "@sps/social/relations/messages-to-file-storage-module-files/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -14,12 +14,12 @@ import { Component as ParentAdminForm } from "@sps/shared-frontend-components/si
 import { Component as AgregatedInput } from "@sps/shared-frontend-components/singlepage/admin-v2/agregated-input/Component";
 import { internationalization } from "@sps/shared-configuration";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
-import { Component as Message } from "@sps/social/models/message/frontend/component";
-import { Component as FileStorageModuleFile } from "@sps/file-storage/models/file/frontend/component";
+import { Component as Message } from "@sps/social/models/message/frontend/component/admin-v2-select-input";
+import { Component as FileStorageModuleFile } from "@sps/file-storage/models/file/frontend/component/admin-v2-select-input";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = messagesToFileStorageModuleFilesApi.update();
-  const createEntity = messagesToFileStorageModuleFilesApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,

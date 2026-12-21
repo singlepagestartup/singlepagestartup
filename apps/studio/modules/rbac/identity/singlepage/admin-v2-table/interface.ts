@@ -6,6 +6,7 @@ export interface IRecord {
   salt: string | null;
   account: string | null;
   email: string | null;
+  emailVerifiedAt: string | null;
   usage: string;
   provider: string;
   id: string;

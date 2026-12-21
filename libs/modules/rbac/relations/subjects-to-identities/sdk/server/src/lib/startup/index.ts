@@ -11,5 +11,3 @@ export type IResult = IParentResult & {};
 export const api = {
   ...parentApi,
 };
-
-export const deleteAdminRecord = api.deleteAdminRecord;

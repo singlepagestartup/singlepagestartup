@@ -2,9 +2,15 @@ from __future__ import annotations
 
 import time
 import uuid
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable
 
-from .catalog import ModelCatalog, ModelDefinition, ModelTask, UnknownModelError
+from .catalog import (
+    ModelCatalog,
+    ModelDefinition,
+    ModelTask,
+    UnknownModelError,
+    build_catalog,
+)
 from .errors import GatewayError
 from .providers import (
     AnthropicProvider,
@@ -156,3 +162,43 @@ class GatewayService:
             )
 
         return model
+
+
+_service: GatewayService | None = None
+
+
+def get_service(
+    catalog_builder: Callable[..., ModelCatalog] = build_catalog,
+) -> GatewayService:
+    global _service
+
+    from config import settings
+
+    if _service is None:
+        _service = GatewayService(
+            catalog=catalog_builder(
+                embedding_provider_model=settings.ollama_embed_model,
+                embedding_dimensions=settings.ollama_embed_dimensions,
+            ),
+            ollama_url=settings.ollama_url,
+            anthropic_api_key=settings.anthropic_api_key,
+            openai_api_key=settings.openai_api_key or settings.open_ai_api_key,
+            max_loaded_hf_models=settings.llm_max_loaded_hf_models,
+        )
+
+    return _service
+
+
+def preload_configured_models(
+    service_reader: Callable[[], GatewayService] = get_service,
+) -> None:
+    from config import settings
+
+    model_ids = [
+        model_id.strip()
+        for model_id in settings.llm_preload_model_ids.split(",")
+        if model_id.strip()
+    ]
+
+    if model_ids:
+        service_reader().preload(model_ids)

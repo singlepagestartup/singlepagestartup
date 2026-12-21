@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as stepsToInputsApi } from "@sps/crm/relations/steps-to-inputs/sdk/client";
+import { api } from "@sps/crm/relations/steps-to-inputs/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -14,12 +14,12 @@ import { Component as ParentAdminForm } from "@sps/shared-frontend-components/si
 import { Component as AgregatedInput } from "@sps/shared-frontend-components/singlepage/admin-v2/agregated-input/Component";
 import { internationalization } from "@sps/shared-configuration";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
-import { Component as Step } from "@sps/crm/models/step/frontend/component";
-import { Component as Input } from "@sps/crm/models/input/frontend/component";
+import { Component as Step } from "@sps/crm/models/step/frontend/component/admin-v2-select-input";
+import { Component as Input } from "@sps/crm/models/input/frontend/component/admin-v2-select-input";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = stepsToInputsApi.update();
-  const createEntity = stepsToInputsApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,

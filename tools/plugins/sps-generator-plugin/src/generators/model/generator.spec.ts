@@ -109,6 +109,12 @@ describe("GIVEN: an SPS module tree exists", () => {
         "libs/modules/ecommerce/models/codex-probe/frontend/component/src/lib/singlepage/admin-v2/select-input/client.tsx",
       ),
     ).toContain('"@sps/ecommerce/models/codex-probe/sdk/client"');
+    const component =
+      "libs/modules/ecommerce/models/codex-probe/frontend/component";
+    expect(tree.exists(`${component}/admin-v2-select-input.ts`)).toBe(true);
+    expect(
+      tree.exists(`${component}/src/lib/startup/admin-v2/select-input`),
+    ).toBe(false);
     expect(variants).toContain('"admin-v2-form"');
     expect(variants).toContain('"admin-v2-card"');
     expect(variants).toContain('"admin-v2-sidebar-item"');

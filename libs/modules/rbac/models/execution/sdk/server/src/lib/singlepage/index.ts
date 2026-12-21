@@ -21,7 +21,7 @@ export type IProps = {};
 
 export type IResult = {};
 
-interface IRequestOptions {
+export interface IRequestOptions {
   host?: string;
   options?: Partial<NextRequestOptions>;
 }

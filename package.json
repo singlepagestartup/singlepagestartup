@@ -79,7 +79,8 @@
     "check:sdk-imports": "node tools/agents/sdk-imports.mjs",
     "check:record-attributes": "node tools/agents/record-attributes.mjs",
     "check:module-dependencies": "node tools/agents/module-dependencies.mjs",
-    "check:backend-inheritance": "node tools/agents/backend-inheritance.mjs"
+    "check:backend-inheritance": "node tools/agents/backend-inheritance.mjs",
+    "check:framework-startup": "node tools/agents/framework-startup.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1192.0",

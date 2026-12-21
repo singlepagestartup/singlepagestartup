@@ -266,16 +266,23 @@ export class GeoapifyRouting implements IDeliveryRouting {
   }
 }
 
-const defaultAdapter = new GeoapifyRouting();
-export function deliveryRouting(
-  adapters: Record<string, IDeliveryRouting> = { geoapify: defaultAdapter },
-): IDeliveryRouting {
-  const name = process.env.DELIVERY_ROUTING_PROVIDER || "geoapify";
-  if (!Object.hasOwn(adapters, name)) {
-    throw new Error("Unknown delivery routing provider");
-  }
-  return adapters[name];
+export function createDeliveryRouting(Adapter: typeof GeoapifyRouting) {
+  let defaultAdapter: IDeliveryRouting | undefined;
+  return function deliveryRouting(
+    adapters?: Record<string, IDeliveryRouting>,
+  ): IDeliveryRouting {
+    const availableAdapters = adapters ?? {
+      geoapify: (defaultAdapter ??= new Adapter()),
+    };
+    const name = process.env.DELIVERY_ROUTING_PROVIDER || "geoapify";
+    if (!Object.hasOwn(availableAdapters, name)) {
+      throw new Error("Unknown delivery routing provider");
+    }
+    return availableAdapters[name];
+  };
 }
+
+export const deliveryRouting = createDeliveryRouting(GeoapifyRouting);
 
 export class QuoteRoutes implements IDeliveryRouting {
   private readonly addresses = new Map<string, IGeocodedAddress>();

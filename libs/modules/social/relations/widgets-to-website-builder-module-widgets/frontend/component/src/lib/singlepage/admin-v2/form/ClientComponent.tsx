@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as widgetsToWebsiteBuilderModuleWidgetsApi } from "@sps/social/relations/widgets-to-website-builder-module-widgets/sdk/client";
+import { api } from "@sps/social/relations/widgets-to-website-builder-module-widgets/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -12,12 +12,12 @@ import {
 import { FormField } from "@sps/ui-adapter";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
-import { Component as Widget } from "@sps/social/models/widget/frontend/component";
-import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
+import { Component as Widget } from "@sps/social/models/widget/frontend/component/admin-v2-select-input";
+import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component/admin-v2-select-input";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = widgetsToWebsiteBuilderModuleWidgetsApi.update();
-  const createEntity = widgetsToWebsiteBuilderModuleWidgetsApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,

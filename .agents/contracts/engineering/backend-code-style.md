@@ -1,5 +1,16 @@
 # SPS backend implementation
 
+## Ownership of defaults
+
+Keep the implementation of each framework operation, its defaults and
+its selection rules in Singlepage. In the framework distribution, Startup
+controllers, handlers and services can inherit their base class and connect
+dependencies so a project override reaches the original caller. Keep the
+constructor or binding limited to that wiring. Put provider choices, command
+merging, data access, validation and fallbacks in the base implementation.
+Test the public service once with its defaults and once with a replacement.
+Keep existing project overrides when regenerating a model or relation.
+
 ## Operation names and ownership
 
 - Name a function or file for the model or relation and the operation its

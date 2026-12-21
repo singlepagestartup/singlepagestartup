@@ -47,6 +47,14 @@ For a review-only request, report findings and leave the files unchanged.
 
 ### SPS checks for every affected module
 
+- For framework changes, run `npm run check:framework-startup`. Inspect the
+  generator output, public imports, apps and shared packages as well as the
+  module tree. Keep behavior in Singlepage. Only backend inheritance and
+  dependency injection may need forwarding classes in Startup. Check the
+  default behavior with empty project registries and then exercise an actual
+  project override through the public entrypoint. A downstream project owns
+  its Startup code and can register custom behavior there.
+
 - For MCP changes, verify the published operation through a client and check that a project override still inherits other framework entries. For API changes consumed by MCP, trace the call through the owning server SDK. Select the applicable scenarios in the [MCP development contract](../../contracts/engineering/mcp.md#verify-the-client-contract).
 
 - Check the [migration baseline](../../contracts/engineering/backend-code-style.md#migration-baseline)

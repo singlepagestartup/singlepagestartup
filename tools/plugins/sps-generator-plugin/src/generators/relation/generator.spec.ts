@@ -90,6 +90,14 @@ it("generates distinct cross-module Widget fields without changing the lower own
   expect(
     tree.read(`${component}/admin-v2/select-input/client.tsx`, "utf8"),
   ).toContain('"use client"');
+  expect(
+    tree.exists(`${base}/frontend/component/admin-v2-select-input.ts`),
+  ).toBe(true);
+  expect(
+    tree.exists(
+      `${base}/frontend/component/src/lib/startup/admin-v2/select-input`,
+    ),
+  ).toBe(false);
   expect(variants).toContain("hidden: Hidden");
   expect(variants).toContain(
     'from "@sps/shared-frontend-components/singlepage/hidden"',

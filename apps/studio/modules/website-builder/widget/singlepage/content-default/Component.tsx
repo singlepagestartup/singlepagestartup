@@ -6,7 +6,7 @@ export function ContentDefault({
   counterLabel = defaultContentProps.counterLabel,
   counterValue = defaultContentProps.counterValue,
   eyebrow = defaultContentProps.eyebrow,
-  title,
+  title = defaultContentProps.title,
   description,
   descriptionContent,
   media,

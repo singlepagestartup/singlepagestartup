@@ -1,0 +1,72 @@
+{
+  "schema": {
+    "module": "billing",
+    "entity": "wallet",
+    "entityType": "model",
+    "fields": [
+      {
+        "key": "id",
+        "label": "Id",
+        "kind": "uuid",
+        "nullable": false
+      },
+      {
+        "key": "createdAt",
+        "label": "Created At",
+        "kind": "timestamp",
+        "nullable": false
+      },
+      {
+        "key": "updatedAt",
+        "label": "Updated At",
+        "kind": "timestamp",
+        "nullable": false
+      },
+      {
+        "key": "variant",
+        "label": "Variant",
+        "kind": "text",
+        "nullable": false,
+        "default": "default"
+      },
+      {
+        "key": "currencyMode",
+        "label": "Currency Mode",
+        "kind": "text",
+        "nullable": true
+      },
+      {
+        "key": "allowedCurrencyIds",
+        "label": "Allowed Currency Ids",
+        "kind": "uuid[]",
+        "nullable": true
+      }
+    ]
+  },
+  "records": [
+    {
+      "id": "8b134080-4ea3-4e57-a550-a6505073bf5f",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "variant": "default",
+      "currencyMode": null,
+      "allowedCurrencyIds": []
+    },
+    {
+      "id": "e3403de2-f612-41ec-add1-d67f1158154e",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "variant": "default",
+      "currencyMode": null,
+      "allowedCurrencyIds": []
+    },
+    {
+      "id": "838b03c0-6c5e-42d8-a792-2820299c5c90",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "variant": "default",
+      "currencyMode": null,
+      "allowedCurrencyIds": []
+    }
+  ]
+}

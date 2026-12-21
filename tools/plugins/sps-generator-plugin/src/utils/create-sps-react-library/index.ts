@@ -1,5 +1,14 @@
 import { Tree, generateFiles, offsetFromRoot } from "@nx/devkit";
 
+export function writeAdminV2SelectInputEntrypoint(tree: Tree, root: string) {
+  const entrypoint = `${root}/admin-v2-select-input.ts`;
+  if (tree.isFile(entrypoint)) return;
+
+  generateFiles(tree, `${__dirname}/templates/admin-v2-select-input`, root, {
+    template: "",
+  });
+}
+
 export const util = async ({
   root,
   name,

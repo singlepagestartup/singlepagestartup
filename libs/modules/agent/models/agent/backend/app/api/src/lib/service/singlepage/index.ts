@@ -189,8 +189,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
+  protected getStartupTelegramCommandDefinitions(): ITelegramCommandDefinitionOverride[] {
+    return [];
+  }
+
   protected getTelegramCommandDefinitions(): ITelegramCommandDefinition[] {
-    return [
+    const base: ITelegramCommandDefinition[] = [
       {
         command: "/start",
         description: "Начать работу с ботом",
@@ -288,6 +292,10 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
         target: "artificial-intelligence",
       },
     ];
+    return this.mergeTelegramCommandDefinitions({
+      base,
+      overrides: this.getStartupTelegramCommandDefinitions(),
+    });
   }
 
   protected mergeTelegramCommandDefinitions(props: {

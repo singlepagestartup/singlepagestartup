@@ -13,7 +13,6 @@ export function Component(props: IComponentProps) {
       api={api}
       searchField="adminTitle"
       {...props}
-      isServer={false}
     />
   );
 }

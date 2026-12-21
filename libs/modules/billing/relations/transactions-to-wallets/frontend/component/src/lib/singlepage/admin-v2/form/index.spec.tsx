@@ -7,6 +7,9 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { queryClient } from "@sps/billing/relations/transactions-to-wallets/sdk/client";
+import { Component as Wallet } from "@sps/billing/models/wallet/frontend/component";
+import type { IComponentProps as IWalletPickerProps } from "@sps/billing/models/wallet/frontend/component/src/lib/singlepage/admin-v2/select-input/interface";
+import { useForm } from "react-hook-form";
 import { Component } from "./index";
 
 jest.mock("@sps/shared-utils", () => ({
@@ -15,12 +18,34 @@ jest.mock("@sps/shared-utils", () => ({
   NEXT_PUBLIC_API_SERVICE_URL: "https://public.sps.test",
 }));
 jest.mock(
-  "@sps/billing/models/transaction/frontend/component/src/lib/startup/admin-v2/select-input/client",
+  "@sps/billing/models/transaction/frontend/component/admin-v2-select-input",
   () => ({ Component: () => null }),
 );
 jest.mock(
-  "@sps/billing/models/wallet/frontend/component/src/lib/startup/admin-v2/select-input/client",
-  () => ({ Component: () => null }),
+  "@sps/billing/models/wallet/frontend/component/src/lib/singlepage/variants",
+  () => ({
+    variants: {
+      "admin-v2-select-input": () => <p>Inherited wallet</p>,
+    },
+  }),
+);
+jest.mock(
+  "@sps/billing/models/wallet/frontend/component/src/lib/startup/variants",
+  () => ({
+    variants: {
+      "admin-v2-select-input": function ProjectWalletPicker({
+        form,
+        formFieldName,
+      }: IWalletPickerProps) {
+        return (
+          <input
+            aria-label="Project wallet"
+            {...form.register(formFieldName)}
+          />
+        );
+      },
+    },
+  }),
 );
 jest.mock("@sps/shared-ui-shadcn", () => ({
   ...jest.requireActual(
@@ -65,6 +90,9 @@ it("selects and saves a persisted participant role other than the current one", 
     />,
   );
   const select = (await screen.findByLabelText("Variant")) as HTMLSelectElement;
+  expect(
+    (screen.getByLabelText("Project wallet") as HTMLInputElement).value,
+  ).toBe(record.walletId);
   expect(select.value).toBe("sender");
   expect(Array.from(select.options, ({ value }) => value)).toEqual(
     expect.arrayContaining([
@@ -99,4 +127,25 @@ it("selects and saves a persisted participant role other than the current one", 
       ]),
     );
   });
+});
+
+it("renders the project picker through the ordinary variant entrypoint", () => {
+  function Form() {
+    const form = useForm({ defaultValues: { walletId: record.walletId } });
+    return (
+      <Wallet
+        language="en"
+        isServer={false}
+        variant="admin-v2-select-input"
+        form={form}
+        formFieldName="walletId"
+      />
+    );
+  }
+
+  render(<Form />);
+
+  expect(
+    (screen.getByLabelText("Project wallet") as HTMLInputElement).value,
+  ).toBe(record.walletId);
 });

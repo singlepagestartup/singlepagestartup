@@ -1,20 +1,25 @@
-"use client";
-import { Provider, api } from "@sps/billing/models/transaction/sdk/client";
-import { ClientSelectInput } from "@sps/shared-frontend-components/singlepage/admin-v2/select-input/client";
+import {
+  Provider,
+  api as clientApi,
+} from "@sps/billing/models/transaction/sdk/client";
+import { api as serverApi } from "@sps/billing/models/transaction/sdk/server";
+import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin-v2/select-input";
 import { Component as ChildComponent } from "./Component";
-import { variant, type IComponentProps } from "./interface";
-import type { IModel } from "@sps/billing/models/transaction/sdk/model";
+import { Component as ClientComponent } from "./client";
+import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {
+  if (!props.isServer) return <ClientComponent {...props} />;
+
   return (
-    <ClientSelectInput<IModel, typeof variant>
-      Provider={Provider}
+    <ParentComponent
       Component={ChildComponent}
-      api={api}
+      Provider={Provider}
+      clientApi={clientApi}
+      serverApi={serverApi}
       searchField="purpose"
       renderField="purpose"
       {...props}
-      isServer={false}
     />
   );
 }

@@ -14,6 +14,7 @@ import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { frontendComponentVariantGenerator } from "./generator";
+import { selectInputVariant } from "@sps/shared-frontend-components/singlepage/admin-v2/select-input/variants";
 
 describe("GIVEN: existing frontend component registries", () => {
   const previousNxDryRun = process.env.NX_DRY_RUN;
@@ -233,6 +234,78 @@ describe("GIVEN: existing frontend component registries", () => {
     { type: "model", entity: "category" },
     { type: "relation", entity: "categories-to-products" },
   ] as const)(
+    "creates and removes a $type's client picker entrypoint without editing Startup",
+    async ({ type, entity }) => {
+      const tree = createTreeWithEmptyWorkspace();
+      if (type === "model") seedModelComponent(tree);
+      else seedRelationComponent(tree);
+      const entityDirectory = type === "model" ? "models" : "relations";
+      const root = `libs/modules/ecommerce/${entityDirectory}/${entity}/frontend/component`;
+      const startup = `${root}/src/lib/startup/variants.ts`;
+      const startupPicker = `${root}/src/lib/startup/custom-picker.tsx`;
+      const projectRegistry =
+        'import { Component as Picker } from "./custom-picker"; export const variants = { "admin-v2-select-input": Picker };';
+      const projectPicker =
+        '"use client"; export function Component() { return <p>project picker</p>; }';
+      tree.write(startup, projectRegistry);
+      tree.write(startupPicker, projectPicker);
+      const variant = {
+        action: "create",
+        type,
+        entity,
+        module: "ecommerce",
+        level: "singlepage",
+        template: "admin-v2-select-input",
+        name:
+          type === "model" ? "admin v2 select input" : "admin-v2-select-input",
+        path: "admin-v2/select-input",
+      } as const;
+      const entrypoint = `${root}/admin-v2-select-input.ts`;
+      await frontendComponentVariantGenerator(tree, variant);
+      expect(tree.exists(entrypoint)).toBe(true);
+      const generatedEntry = readTreeFile(tree, entrypoint);
+      expect(renderGeneratedPicker(tree, entrypoint, {})).toBe("base picker");
+      expect(
+        renderGeneratedPicker(tree, entrypoint, {
+          "admin-v2-select-input": () => "project picker",
+          custom: () => "other",
+        }),
+      ).toBe("project picker");
+      expect(readTreeFile(tree, startup)).toBe(projectRegistry);
+
+      const customizedEntry = `${generatedEntry}\n// Project annotation\n`;
+      tree.write(entrypoint, customizedEntry);
+      const client = `${root}/src/lib/singlepage/admin-v2/select-input/client.tsx`;
+      const customizedClient = `${readTreeFile(tree, client)}\n// Picker annotation\n`;
+      tree.write(client, customizedClient);
+      const registry = `${root}/src/lib/singlepage/variants.ts`;
+      const generatedRegistry = readTreeFile(tree, registry);
+      await frontendComponentVariantGenerator(tree, variant);
+      expect(readTreeFile(tree, entrypoint)).toBe(customizedEntry);
+      expect(readTreeFile(tree, client)).toBe(customizedClient);
+      expect(readTreeFile(tree, registry)).toBe(generatedRegistry);
+      expect(readTreeFile(tree, startup)).toBe(projectRegistry);
+      expect(readTreeFile(tree, startupPicker)).toBe(projectPicker);
+
+      await frontendComponentVariantGenerator(tree, {
+        ...variant,
+        action: "remove",
+      });
+      expect(tree.exists(entrypoint)).toBe(false);
+      expect(readTreeFile(tree, startup)).toBe(projectRegistry);
+      expect(readTreeFile(tree, startupPicker)).toBe(projectPicker);
+
+      await frontendComponentVariantGenerator(tree, variant);
+      expect(renderGeneratedPicker(tree, entrypoint, {})).toBe("base picker");
+      expect(readTreeFile(tree, startup)).toBe(projectRegistry);
+      expect(readTreeFile(tree, startupPicker)).toBe(projectPicker);
+    },
+  );
+
+  it.each([
+    { type: "model", entity: "category" },
+    { type: "relation", entity: "categories-to-products" },
+  ] as const)(
     "generates a typed find-by-id for a $type and registers startup overrides",
     async ({ type, entity }) => {
       const tree = createTreeWithEmptyWorkspace();
@@ -357,6 +430,37 @@ describe("GIVEN: existing frontend component registries", () => {
     },
   );
 });
+
+function renderGeneratedPicker(
+  tree: Tree,
+  entrypoint: string,
+  variants: Record<string, ComponentType>,
+) {
+  const { outputText } = ts.transpileModule(readTreeFile(tree, entrypoint), {
+    fileName: entrypoint,
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  });
+  const exports: { Component?: ComponentType } = {};
+  runInNewContext(outputText, {
+    exports,
+    require: (module: string) => {
+      switch (module) {
+        case "client-only":
+          return {};
+        case "@sps/shared-frontend-components/singlepage/admin-v2/select-input/variants":
+          return { selectInputVariant };
+        case "./src/lib/singlepage/admin-v2/select-input/client":
+          return { Component: () => "base picker" };
+        case "./src/lib/startup/variants":
+          return { variants };
+        default:
+          throw new Error(`Unexpected picker import: ${module}`);
+      }
+    },
+  });
+  if (!exports.Component) throw new Error("Missing generated picker component");
+  return renderToStaticMarkup(createElement(exports.Component));
+}
 
 function expectRenderedEndpoint(
   tree: Tree,

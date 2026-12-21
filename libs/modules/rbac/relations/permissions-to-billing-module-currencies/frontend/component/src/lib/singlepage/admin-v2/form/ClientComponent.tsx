@@ -11,8 +11,8 @@ import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
-import { Component as Permission } from "@sps/rbac/models/permission/frontend/component";
-import { Component as BillingModuleCurrency } from "@sps/billing/models/currency/frontend/component";
+import { Component as Permission } from "@sps/rbac/models/permission/frontend/component/admin-v2-select-input";
+import { Component as BillingModuleCurrency } from "@sps/billing/models/currency/frontend/component/admin-v2-select-input";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {

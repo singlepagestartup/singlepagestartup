@@ -10,8 +10,8 @@ import {
   variants,
 } from "@sps/social/relations/profiles-to-knowledge-module-sources-to-threads/sdk/model";
 import { SchemaForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/schema";
-import { Component as SocialProfilesToKnowledgeModuleSources } from "@sps/social/relations/profiles-to-knowledge-module-sources/frontend/component/src/lib/startup/admin-v2/select-input/client";
-import { Component as SocialThread } from "@sps/social/models/thread/frontend/component/src/lib/startup/admin-v2/select-input/client";
+import { Component as SocialProfilesToKnowledgeModuleSources } from "@sps/social/relations/profiles-to-knowledge-module-sources/frontend/component/admin-v2-select-input";
+import { Component as SocialThread } from "@sps/social/models/thread/frontend/component/admin-v2-select-input";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {

@@ -10,8 +10,8 @@ import {
   variants,
 } from "@sps/ecommerce/relations/orders-to-products-to-billing-module-transactions/sdk/model";
 import { SchemaForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/schema";
-import { Component as EcommerceOrdersToProducts } from "@sps/ecommerce/relations/orders-to-products/frontend/component/src/lib/startup/admin-v2/select-input/client";
-import { Component as BillingTransaction } from "@sps/billing/models/transaction/frontend/component/src/lib/startup/admin-v2/select-input/client";
+import { Component as EcommerceOrdersToProducts } from "@sps/ecommerce/relations/orders-to-products/frontend/component/admin-v2-select-input";
+import { Component as BillingTransaction } from "@sps/billing/models/transaction/frontend/component/admin-v2-select-input";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {

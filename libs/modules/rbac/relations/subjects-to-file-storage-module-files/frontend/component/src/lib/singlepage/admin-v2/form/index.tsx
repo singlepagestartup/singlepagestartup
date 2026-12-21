@@ -10,8 +10,8 @@ import {
   variants,
 } from "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/model";
 import { SchemaForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/schema";
-import { Component as RbacSubject } from "@sps/rbac/models/subject/frontend/component/src/lib/startup/admin-v2/select-input/client";
-import { Component as FileStorageFile } from "@sps/file-storage/models/file/frontend/component/src/lib/startup/admin-v2/select-input/client";
+import { Component as RbacSubject } from "@sps/rbac/models/subject/frontend/component/admin-v2-select-input";
+import { Component as FileStorageFile } from "@sps/file-storage/models/file/frontend/component/admin-v2-select-input";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {

@@ -16,7 +16,6 @@ export function Component(props: IComponentProps) {
       searchById={true}
       renderField="adminTitle"
       {...props}
-      isServer={false}
     />
   );
 }

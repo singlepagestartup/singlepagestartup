@@ -7,7 +7,7 @@ import {
   variants,
 } from "@sps/crm/relations/tasks-to-tasks/sdk/model";
 import { SchemaForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/schema";
-import { Component as CrmTask } from "@sps/crm/models/task/frontend/component/src/lib/startup/admin-v2/select-input/client";
+import { Component as CrmTask } from "@sps/crm/models/task/frontend/component/admin-v2-select-input";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {

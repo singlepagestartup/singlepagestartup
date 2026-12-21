@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as threadsToEcommerceModuleProductsApi } from "@sps/social/relations/threads-to-ecommerce-module-products/sdk/client";
+import { api } from "@sps/social/relations/threads-to-ecommerce-module-products/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -12,12 +12,12 @@ import {
 import { FormField } from "@sps/ui-adapter";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
-import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
-import { Component as Thread } from "@sps/social/models/thread/frontend/component";
+import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component/admin-v2-select-input";
+import { Component as Thread } from "@sps/social/models/thread/frontend/component/admin-v2-select-input";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = threadsToEcommerceModuleProductsApi.update();
-  const createEntity = threadsToEcommerceModuleProductsApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,

@@ -10,7 +10,7 @@ import {
   variants,
 } from "@sps/social/relations/actions-to-crm-module-tasks-to-stages/sdk/model";
 import { SchemaForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/schema";
-import { Component as SocialAction } from "@sps/social/models/action/frontend/component/src/lib/startup/admin-v2/select-input/client";
+import { Component as SocialAction } from "@sps/social/models/action/frontend/component/admin-v2-select-input";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {

@@ -43,11 +43,13 @@ export function ClientSelectInput<M extends { id?: string }, V>({
   Skeleton: fallback,
   ...props
 }: IClientSelectInputProps<M, V>) {
+  if (props.isServer) return null;
+
   return (
     <ErrorBoundary>
       <Suspense fallback={fallback ?? <Skeleton />}>
         <Provider>
-          <ChildComponent<M, V> {...props} isServer={false} />
+          <ChildComponent<M, V> {...props} />
         </Provider>
       </Suspense>
     </ErrorBoundary>

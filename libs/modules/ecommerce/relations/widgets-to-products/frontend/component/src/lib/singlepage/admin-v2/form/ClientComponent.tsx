@@ -10,8 +10,8 @@ import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Component as Widget } from "@sps/ecommerce/models/widget/frontend/component";
-import { Component as Product } from "@sps/ecommerce/models/product/frontend/component";
+import { Component as Widget } from "@sps/ecommerce/models/widget/frontend/component/admin-v2-select-input";
+import { Component as Product } from "@sps/ecommerce/models/product/frontend/component/admin-v2-select-input";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
@@ -90,7 +90,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Widget
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="widgetId"
           form={form}
@@ -98,7 +98,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Product
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="productId"
           form={form}

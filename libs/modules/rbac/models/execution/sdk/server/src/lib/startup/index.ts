@@ -3,7 +3,7 @@ import {
   type IProps as IParentProps,
   type IResult as IParentResult,
 } from "../singlepage";
-export type { IQueueKnowledgeIndexProps } from "../singlepage";
+export type { IQueueKnowledgeIndexProps, IRequestOptions } from "../singlepage";
 
 export type IProps = IParentProps & {};
 

@@ -11,8 +11,8 @@ import { memo, useCallback } from "react";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Component as Store } from "@sps/ecommerce/models/store/frontend/component";
-import { Component as Product } from "@sps/ecommerce/models/product/frontend/component";
+import { Component as Store } from "@sps/ecommerce/models/store/frontend/component/admin-v2-select-input";
+import { Component as Product } from "@sps/ecommerce/models/product/frontend/component/admin-v2-select-input";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { createId } from "@paralleldrive/cuid2";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
@@ -123,7 +123,7 @@ export function Component(props: IComponentPropsExtended) {
         <fieldset disabled={Boolean(props.data?.id)} className="grid gap-4">
           <Store
             language={props.language}
-            isServer={props.isServer}
+            isServer={false}
             variant="admin-v2-select-input"
             formFieldName="storeId"
             form={form}
@@ -131,7 +131,7 @@ export function Component(props: IComponentPropsExtended) {
 
           <Product
             language={props.language}
-            isServer={props.isServer}
+            isServer={false}
             variant="admin-v2-select-input"
             formFieldName="productId"
             form={form}

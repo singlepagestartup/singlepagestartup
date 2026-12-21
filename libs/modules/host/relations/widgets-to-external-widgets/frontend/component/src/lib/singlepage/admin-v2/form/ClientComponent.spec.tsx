@@ -21,30 +21,7 @@ jest.mock("@sps/shared-utils", () => ({
 }));
 jest.mock("@sps/shared-frontend-server-api", () => ({ factory: () => ({}) }));
 jest.mock("../../variants", () => {
-  // Load the real form, selectors and SDKs without unrelated public views.
-  for (const name of [
-    "host",
-    "analytic",
-    "billing",
-    "blog",
-    "crm",
-    "ecommerce",
-    "file-storage",
-    "notification",
-    "rbac",
-    "social",
-    "startup",
-    "website-builder",
-  ]) {
-    const path = `@sps/${name}/models/widget/frontend/component/src/lib/singlepage`;
-    jest.doMock(`${path}/variants`, () => ({
-      variants: {
-        "admin-v2-select-input": jest.requireActual(
-          `${path}/admin-v2/select-input`,
-        ).Component,
-      },
-    }));
-  }
+  // Load the real form and client-only selectors without unrelated views.
   return {
     variants: { "admin-v2-form": jest.requireActual("./index").Component },
   };

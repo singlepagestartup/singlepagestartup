@@ -634,6 +634,25 @@ Research complete: `thoughts/shared/research/singlepagestartup/ISSUE-365.md`
 
 Сверка с 2 542 маршрутами Hono дала 68 недостающих пар метода и пути. В их числе отдельные GET и HEAD для файлов и три вида справочников магазина. В API нет прежних GET содержимого статьи по пути с окончанием `/articles/:articleId/content` и POST на `/orders/:orderId/work`. Выдавать права на эти пути не потребовалось. В `libs/modules/rbac/models/permission/backend/app/api/src/lib/service/singlepage/index.ts:63-111,221-245` точный путь имеет приоритет над шаблоном, включая конечный параметр `[...name]`. В `libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/permission-defaults/index.ts:55-103` подсказки зависят от выгрузки и действующих связей с ролями и оплатой.
 
+## Кто владеет выбором записей и настройками по умолчанию
+
+В `009672abbc` у 17 моделей и семи связей появились по три файла в `startup/admin-v2/select-input`. В Wallet развилка между клиентом и сервером попала в `libs/modules/billing/models/wallet/frontend/component/src/lib/startup/admin-v2/select-input/index.tsx:5` (состояние `764a961a72`). Этот путь позволял 46 формам получить клиентский компонент без серверных импортов. Он одновременно занимал ключ, которым проект переопределяет вариант. Удаление проектной папки ломало импорты самих форм.
+
+Теперь форму связывает с Wallet публичный клиентский вход `libs/modules/billing/models/wallet/frontend/component/admin-v2-select-input.ts:4`. В нём выбирается зарегистрированный вариант или базовый клиентский компонент. Поиск по ID и Provider определены в `libs/modules/billing/models/wallet/frontend/component/src/lib/singlepage/admin-v2/select-input/client.tsx:9`. Обычный компонент объединяет оба реестра в `libs/modules/billing/models/wallet/frontend/component/src/lib/variants.ts:4`. В форме участников операции оба поля используют тот же ключ через публичные импорты в `libs/modules/billing/relations/transactions-to-wallets/frontend/component/src/lib/singlepage/admin-v2/form/index.tsx:13`. Всего проверены 146 форм и 167 вариантов выбора у 67 моделей и 100 связей.
+
+Другие места, где на стороне проекта оказались штатные операции, проверены отдельно.
+
+| Область | Где теперь находится реализация |
+|---|---|
+| Семь именованных экспортов SDK у Wallet, Execution и SubjectsToIdentities | Публичный вход берёт методы из итогового API, например `libs/modules/billing/models/wallet/sdk/client/src/lib/index.ts:5`. Проект меняет только соответствующий метод. |
+| Команды Telegram | `libs/modules/agent/models/agent/backend/app/api/src/lib/service/singlepage/index.ts:192` и `:297`. Сервис объединяет список один раз, проект возвращает свои определения. |
+| Доставка | `libs/modules/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/quote/routing.ts:269`. Startup передаёт класс адаптера в фабрику. |
+| LLM | `apps/llm/singlepage/catalog.py:76` и `apps/llm/singlepage/service.py:170`. В `apps/llm/services/gateway.py:8` подключается проектный каталог. |
+| Общие компоненты | `libs/shared/ui/adapter/src/lib/wrappers/error-boundary/error/index.tsx:9` и `libs/shared/utils/src/lib/telegram-bot-service-messages/index.ts:4` объединяют реестры. В Startup оба реестра пусты. |
+| Studio | `apps/studio/modules/website-builder/widget/singlepage/content-default/Component.stories.tsx:48`. Пример с другим текстом доступен в Storybook без автоматической замены базового Widget. |
+
+Бизнес-модуль `libs/modules/startup`, запуск процесса Telegram и материалы проекта в Studio имеют другое назначение. Их нельзя считать реализацией слоя Startup по совпадению имени. В `package.json:83` зарегистрирована проверка поставки `check:framework-startup`. Её запускают до добавления клиентских настроек. Сценарий в `tools/plugins/sps-generator-plugin/src/generators/frontend-component-variant/generator.spec.ts:233` отдельно воспроизводит повторную генерацию с клиентскими изменениями.
+
 ## Known Pitfalls (from implementation)
 
 ### Конфигурация GitHub Project в checkout

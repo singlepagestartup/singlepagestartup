@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as profilesToKnowledgeModuleSourcesApi } from "@sps/social/relations/profiles-to-knowledge-module-sources/sdk/client";
+import { api } from "@sps/social/relations/profiles-to-knowledge-module-sources/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -12,12 +12,12 @@ import {
 import { FormField } from "@sps/ui-adapter";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
-import { Component as Profile } from "@sps/social/models/profile/frontend/component";
-import { Component as KnowledgeModuleSource } from "@sps/knowledge/models/source/frontend/component";
+import { Component as Profile } from "@sps/social/models/profile/frontend/component/admin-v2-select-input";
+import { Component as KnowledgeModuleSource } from "@sps/knowledge/models/source/frontend/component/admin-v2-select-input";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = profilesToKnowledgeModuleSourcesApi.update();
-  const createEntity = profilesToKnowledgeModuleSourcesApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -98,14 +98,14 @@ export function Component(props: IComponentPropsExtended) {
           />
           <Profile
             language={props.language}
-            isServer={props.isServer}
+            isServer={false}
             variant="admin-v2-select-input"
             formFieldName="profileId"
             form={form}
           />
           <KnowledgeModuleSource
             language={props.language}
-            isServer={props.isServer}
+            isServer={false}
             variant="admin-v2-select-input"
             formFieldName="knowledgeModuleSourceId"
             form={form}

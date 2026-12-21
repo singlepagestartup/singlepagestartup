@@ -12,8 +12,8 @@ import {
 import { FormField } from "@sps/ui-adapter";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
-import { Component as <%= left_model_name_pascal_cased %> } from "<%= left_model_frontend_component_import_path %>";
-import { Component as <%= right_model_name_pascal_cased %> } from "<%= right_model_frontend_component_import_path %>";
+import { Component as <%= left_model_name_pascal_cased %> } from "<%= left_model_frontend_component_import_path %>/admin-v2-select-input";
+import { Component as <%= right_model_name_pascal_cased %> } from "<%= right_model_frontend_component_import_path %>/admin-v2-select-input";
 
 export function Component(props: IComponentPropsExtended) {
   const updateEntity = api.update();
@@ -87,14 +87,14 @@ export function Component(props: IComponentPropsExtended) {
         />
         <<%= left_model_name_pascal_cased %>
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="<%= left_model_id_field_name %>"
           form={form}
         />
         <<%= right_model_name_pascal_cased %>
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="<%= right_model_id_field_name %>"
           form={form}

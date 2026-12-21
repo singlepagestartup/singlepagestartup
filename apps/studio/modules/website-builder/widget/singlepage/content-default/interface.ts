@@ -6,7 +6,7 @@ export interface ContentDefaultProps {
   counterLabel?: string;
   counterValue?: string | number;
   eyebrow?: string;
-  title: string;
+  title?: string;
   description?: string;
   descriptionContent?: ReactNode;
   media?: ReactNode;

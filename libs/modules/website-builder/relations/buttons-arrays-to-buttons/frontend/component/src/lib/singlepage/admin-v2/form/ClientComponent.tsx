@@ -5,19 +5,19 @@ import {
   variants,
   insertSchema,
 } from "@sps/website-builder/relations/buttons-arrays-to-buttons/sdk/model";
-import { api as buttonsArraysToButtonsApi } from "@sps/website-builder/relations/buttons-arrays-to-buttons/sdk/client";
+import { api } from "@sps/website-builder/relations/buttons-arrays-to-buttons/sdk/client";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Component as ButtonsArraySelectInput } from "@sps/website-builder/models/buttons-array/frontend/component";
-import { Component as ButtonSelectInput } from "@sps/website-builder/models/button/frontend/component";
+import { Component as ButtonsArraySelectInput } from "@sps/website-builder/models/buttons-array/frontend/component/admin-v2-select-input";
+import { Component as ButtonSelectInput } from "@sps/website-builder/models/button/frontend/component/admin-v2-select-input";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = buttonsArraysToButtonsApi.update();
-  const createEntity = buttonsArraysToButtonsApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
