@@ -78,28 +78,25 @@ require publisher setters in the API host or CLI.
 `createConsistencyRuntime.cache()`. Read tracking and mutation delivery run
 independently of this switch. There is no alternate path/topic response cache.
 
-Only Subject can authorize serving a public record. The response identity hashes
-the complete URL, authorization header, cookies, operator credential, language
-and requested representation. Credentials stay out of keys and public metadata.
-Incomplete dependency capture, no-store requests and excluded controller-guarded
-routes bypass response caching.
+The API checks RBAC before serving a cached response. The Subject decision
+belongs to the current request. Consistency reads its public flag from Hono,
+checks for credentials and tracks the database reads behind the decision.
+The response key hashes the URL, method, authorization header, cookies,
+operator credential, language and requested representation.
 
-On the first authorized read the runtime registers the query in PostgreSQL.
-For a public record GET without credentials it remembers the immutable Redis
-key and query reference locally. A repeat can prefetch that exact body and
-reuse its registration and anonymous permission while the process consumes
-consistency events. Subject still decides whether the response can be public.
-A different URL or representation, missing Redis body, expiring reference or
-stalled dispatcher requires validation through PostgreSQL. Concurrent HTTP
-validations share a batched generation lookup. Transactions keep their own
-database snapshots.
+For an anonymous GET, Consistency can prefetch a previously registered
+public answer. Reuse requires a fresh public decision, a current registration
+and matching dependency versions. A missing body, changed dependencies,
+expiring reference or stalled dispatcher forces revalidation. Concurrent
+validations share a batched PostgreSQL generation lookup. Transactions
+keep their own database snapshots. Responses that set cookies or forbid
+storage do not enter the cache.
 
-There is a window between commit and event delivery in which a previously
-public response may still be visible. Each API process invalidates entries
-whose dependency keys changed. An epoch change discards tracked snapshots.
-The runtime also stops taking this shortcut when a notification arrives, until
-the dispatcher catches up. Set `PUBLIC_READ_CACHE_TTL_MS=0` to require database
-verification on every request.
+A commit can precede delivery of the corresponding content change.
+Each process invalidates entries whose dependency keys changed. An epoch
+change discards tracked snapshots. Set `PUBLIC_READ_CACHE_TTL_MS=0` to
+require database verification of cached responses on every request.
+Changing this setting does not affect the per-request permission check.
 
 The [Host data cache](../../frontend/server/api/README.md#guest-reads-in-nextjs)
 uses a separate lifetime and requires working tag delivery. For a tagged

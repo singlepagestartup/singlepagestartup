@@ -1,9 +1,14 @@
 import { readDump } from "@sps/shared-backend-api";
-import { UUID_VALUE_REGEX } from "@sps/shared-utils";
+import { RouteMatcher, UUID_VALUE_REGEX } from "@sps/shared-utils";
 import type { IPermissionDefault } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as IPermission } from "@sps/rbac/models/permission/sdk/model";
 import type { Service as PermissionService } from "@sps/rbac/models/permission/backend/app/api/src/lib/service";
 import type { Service as RolesToPermissionsService } from "@sps/rbac/relations/roles-to-permissions/backend/app/api/src/lib/service";
+
+import {
+  sensitivePermissionSuggestionExclusions,
+  operatorPermissionSuggestionExclusions,
+} from "@sps/rbac/models/permission/backend/app/api/src/lib/service/singlepage/sensitive-routes";
 
 interface ILink {
   permissionId: string;
@@ -60,6 +65,10 @@ export class Service {
       defaults.filter((row) => restrictedIds.has(row.id)).map(routeKey),
     );
     const configured = new Set(installed.map(routeKey));
+    const restrictedSuggestions = new RouteMatcher([
+      ...sensitivePermissionSuggestionExclusions,
+      ...operatorPermissionSuggestionExclusions,
+    ]);
     const suggestions: IPermissionDefault[] = [];
     for (const row of defaults) {
       const key = routeKey(row);
@@ -75,14 +84,12 @@ export class Service {
       ) {
         continue;
       }
-      // Evaluate templates against the same concrete path shape that authorization sees.
+      // Evaluate templates against a concrete path when suggesting defaults.
       const example = row.path.replace(
         /\[[^/\]]+\]|:uuid/g,
         "00000000-0000-4000-8000-000000000000",
       );
-      if (
-        await this.permission.isSensitiveRoute(example, row.method, row.path)
-      ) {
+      if (restrictedSuggestions.matches(example, row.method)) {
         continue;
       }
       suggestions.push({

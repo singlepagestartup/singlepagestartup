@@ -63,7 +63,11 @@ import { Service as StoreCatalogDirectories } from "../startup/ecommerce/catalog
 import { Service as StoreProducts } from "../startup/ecommerce/product/store-management";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
-import { CRUDService, DI } from "@sps/shared-backend-api";
+import {
+  CRUDService,
+  DI,
+  withConsistencySnapshot,
+} from "@sps/shared-backend-api";
 import { Repository } from "../../repository";
 import { verify } from "hono/jwt";
 import { requestHostRevalidation } from "@sps/backend-utils";
@@ -558,7 +562,9 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   async isAuthorized(props: IIsAuthorizedExecuteProps): Promise<any> {
-    return this.isAuthorizedService.execute(props);
+    return withConsistencySnapshot(() =>
+      this.isAuthorizedService.execute(props),
+    );
   }
 
   async socialModuleProfileAvatarUpdate(
@@ -667,8 +673,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     const logout = new Logout({
       me: (meProps) => this.me(meProps),
       update: ({ id, data }) => this.update({ id, data }),
-      invalidateSubjectRevocationCache: (subjectId) =>
-        this.isAuthorizedService.invalidateSubjectRevocationCache(subjectId),
     });
     const result = await logout.execute(props);
 
@@ -1160,10 +1164,6 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       rolesToPermissions: this.module.role.module.rolesToPermissions,
       subjectsToRoles: this.module.subjectsToRoles,
     }).ensure(props);
-
-    this.isAuthorizedService.invalidateSubjectRoleCache(
-      props.ownerRbacSubjectId,
-    );
 
     return result;
   }

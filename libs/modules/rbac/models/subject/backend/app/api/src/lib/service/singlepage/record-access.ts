@@ -20,7 +20,7 @@ export class Service implements IRecordAccess {
   /**
    * Preserve legacy seed and admin creation defaults, including downstream
    * private rows. New private commands disable initial public grants explicitly.
-   * Reads of persisted records use exact Permission records.
+   * Exact permissions take precedence when reading persisted records.
    */
   startsPublic(row: { variant?: unknown; privateDigest?: unknown }) {
     return (
@@ -48,7 +48,10 @@ export class Service implements IRecordAccess {
     return this.subject.repository.removeRecordPermissions([path]);
   }
 
-  async visibility(c: Context | undefined) {
+  async visibility(
+    c: Context | undefined,
+    route: string,
+  ): ReturnType<IRecordAccess["visibility"]> {
     if (c?.get(RBAC_PRIVILEGED_CONTEXT_KEY)) {
       return () => undefined;
     }
@@ -57,6 +60,29 @@ export class Service implements IRecordAccess {
     if (token) {
       subjectId = await this.subject.isAuthorizedService.getSubjectId(token);
     }
-    return this.subject.repository.recordVisibility(subjectId);
+    const visibility =
+      await this.subject.repository.recordVisibility(subjectId);
+    let pendingFallback:
+      | ReturnType<
+          typeof this.subject.module.role.module.permission.resolveCollectionReadFallback
+        >
+      | undefined;
+    return async (collection, id) => {
+      if (collection !== route) {
+        return visibility(collection, id);
+      }
+      pendingFallback ??=
+        this.subject.module.role.module.permission.resolveCollectionReadFallback(
+          route,
+        );
+      const permission = await pendingFallback;
+      return visibility(collection, id, {
+        fallback: permission && {
+          collection: route,
+          permissionId: permission.id,
+          permissionPath: permission.path,
+        },
+      });
+    };
   }
 }

@@ -1,9 +1,7 @@
-import { registerRecordRoute } from "@sps/shared-backend-api";
 import { Service } from "./is-authorized";
 
 it("applies the same concrete record lookup to an individual path and a normalized batch", async () => {
   const collection = "/api/acl-test/records";
-  registerRecordRoute(collection);
   const publicPath = `${collection}/00000000-0000-4000-8000-000000000001`;
   const restrictedPath = `${collection}/00000000-0000-4000-8000-000000000002`;
   const readableRecordPaths = jest

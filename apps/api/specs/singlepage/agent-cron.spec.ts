@@ -12,9 +12,20 @@ jest.mock("@sps/shared-utils", () => ({
 }));
 jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
   api: {
-    authenticationIsAuthorized: jest.fn(async () => {
-      throw new Error("Forbidden error. No permission");
-    }),
+    authenticationIsAuthorized: jest.fn(
+      async (props: { options?: { headers?: HeadersInit } }) => {
+        const key = new Headers(props.options?.headers).get(
+          "X-RBAC-SECRET-KEY",
+        );
+        if (key === "test-internal-key") {
+          return { ok: true, public: false };
+        }
+        if (key) {
+          throw new Error("Validation error. Unauthorized");
+        }
+        throw new Error("Forbidden error. No permission");
+      },
+    ),
   },
 }));
 jest.mock("@sps/rbac/models/execution/sdk/server", () => ({
@@ -130,6 +141,16 @@ it.each([
 ])("keeps %s %s protected", async (method, path) => {
   const { app, service } = await createApp();
   expect((await app.request(path, { method })).status).toBe(403);
+  expect(service.cronQueue.tick).not.toHaveBeenCalled();
+});
+
+it("rejects an incorrect operator key through the global permission gate", async () => {
+  const { app, service } = await createApp();
+  const response = await app.request("/api/agent/agents/cron", {
+    method: "POST",
+    headers: { "X-RBAC-SECRET-KEY": "wrong-key" },
+  });
+  expect(response.status).toBe(400);
   expect(service.cronQueue.tick).not.toHaveBeenCalled();
 });
 

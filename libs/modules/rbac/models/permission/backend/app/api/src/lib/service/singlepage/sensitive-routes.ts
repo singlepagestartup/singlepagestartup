@@ -139,7 +139,7 @@ export const controllerGuardedRoutes: IRouteRule[] = [
   },
 ];
 
-/** Raw financial records require a role. Provider callbacks authenticate their notifications. */
+/** Financial paths excluded from shared HTTP caching and public permission suggestions. */
 export const privateCommerceRoutes: IRouteRule[] = [
   {
     regexPath:
@@ -164,7 +164,7 @@ export const privateCommerceRoutes: IRouteRule[] = [
   },
 ];
 
-/** Catalogue and ownership writes require a granted role, including on role-less permission records. */
+/** Catalogue and ownership writes excluded from suggested public permission defaults. */
 const catalogueWriteRoutes: IRouteRule[] = [
   {
     regexPath:
@@ -182,8 +182,8 @@ export const privateFileOwnershipRoute: IRouteRule = {
   regexPath: /^\/api\/rbac\/subjects-to-file-storage-module-files(?:\/.*)?$/i,
 };
 
-/** End-user permissions cannot grant these infrastructure operations. */
-export const operatorOnlyRoutes: IRouteRule[] = [
+/** Infrastructure operations excluded from suggested public permission defaults. */
+export const operatorPermissionSuggestionExclusions: IRouteRule[] = [
   {
     regexPath: /^\/api\/file-storage\/files\/private\/?$/i,
     methods: ["POST"],
@@ -215,25 +215,6 @@ export const operatorOnlyRoutes: IRouteRule[] = [
   },
 ];
 
-/**
- * Routes that are never public because a permission row happens to carry no
- * role (issue #270).
- *
- * The authorization rule reads an empty `roles-to-permissions` set as "public",
- * and 320 of the 473 seeded permission rows are role-less — the blog, the
- * catalogue, the CRM form and the payment webhooks among them. Inverting the
- * default would close all of them in one commit, so this list SUBTRACTS the
- * few route families that must not fall open by omission. Every other
- * role-less row keeps the behaviour it has today.
- *
- * The expressions are anchored on purpose: a path that merely contains
- * `identities` as part of another segment must not match, and each rule
- * declares its method so the same path under another verb is decided on its
- * own. The subject rule covers the collection, its count and the id form, and
- * separately the identities below a subject, because that route answers with
- * identity rows. The other subject-scoped routes — cart, CRM form and chat —
- * are legitimately anonymous and stay open.
- */
 export const providerIdentityAdminListRoute: IRouteRule = {
   regexPath: /^\/api\/rbac\/subjects-to-identities\/admin-records\/?$/i,
   methods: ["GET", "HEAD"],
@@ -249,9 +230,6 @@ export const walletHistoryRoute: IRouteRule = {
   methods: ["GET", "HEAD"],
 };
 
-export const providerIdentityAdminDeletePermissionPath =
-  "/api/rbac/subjects-to-identities/admin-records/[rbac.subjects-to-identities.id]";
-
 const providerIdentityAdminRecordsPath =
   "/api/rbac/subjects-to-identities/admin-records";
 
@@ -260,7 +238,8 @@ export const providerIdentityAdminDeleteRoute: IRouteRule = {
   methods: ["DELETE"],
 };
 
-export const sensitiveRoutes: IRouteRule[] = [
+/** Paths requiring intentional review in the public permission picker. */
+export const sensitivePermissionSuggestionExclusions: IRouteRule[] = [
   privateFileOwnershipRoute,
   providerIdentityAdminListRoute,
   transactionReceiptRoute,

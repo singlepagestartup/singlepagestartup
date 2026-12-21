@@ -76,7 +76,9 @@ let assertionsComplete=false;
 const app=new Hono(),exception=new ExceptionFilter();
 app.onError(exception.catch.bind(exception));
 app.use(new ParseQueryMiddleware().init());
-app.on("PATCH","/api/ecommerce/attributes/:uuid",new IsAuthorizedMiddleware().init());
+app.on("PATCH","/api/ecommerce/attributes/:uuid",new IsAuthorizedMiddleware({
+ dispatchAuthorizationRequest: modules.rbac.dispatchAuthorizationRequest,
+}).init());
 for(const [module,owner] of Object.entries(modules))app.route("/api/"+module,owner.hono);
 for (const action of ["check", "providers/dummy"]) {
  const path = "/api/rbac/subjects/ecommerce-module/orders/payment-intents/" + randomUUID() + "/" + action;

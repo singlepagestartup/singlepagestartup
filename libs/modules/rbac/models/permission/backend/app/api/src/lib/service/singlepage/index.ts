@@ -1,40 +1,12 @@
-import { route as chats } from "@sps/social/models/chat/sdk/model";
 import { createModule } from "../module";
 import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { CRUDService, isRecordOperation } from "@sps/shared-backend-api";
+import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/permission/backend/repository/database";
-import {
-  RouteMatcher,
-  isExactResourceGrant,
-  UUID_VALUE_REGEX,
-  createMemoryCache,
-  normalizeRoutePath,
-} from "@sps/shared-utils";
+import { UUID_VALUE_REGEX, normalizeRoutePath } from "@sps/shared-utils";
 import { match } from "path-to-regexp";
 import { type IModel as IPermissionsToBillingModuleCurrencies } from "@sps/rbac/relations/permissions-to-billing-module-currencies/sdk/model";
-import {
-  providerIdentityAdminDeletePermissionPath,
-  providerIdentityAdminDeleteRoute,
-  providerIdentityAdminListRoute,
-  transactionReceiptRoute,
-  walletHistoryRoute,
-  sensitiveRoutes,
-} from "./sensitive-routes";
-
-const cache = createMemoryCache({ ttlMs: 30_000, maxSize: 10_000 });
-const matcherCache = new Map<string, ReturnType<typeof match>>();
-const sensitiveRoutesMatcher = new RouteMatcher(sensitiveRoutes);
-const exactProjectionMatcher = new RouteMatcher([
-  providerIdentityAdminListRoute,
-  transactionReceiptRoute,
-  walletHistoryRoute,
-]);
-const providerIdentityAdminDeleteMatcher = new RouteMatcher([
-  providerIdentityAdminDeleteRoute,
-]);
-
 export type IResolveByRouteProps = {
   permission: {
     route: string;
@@ -62,114 +34,110 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.appAssembly.getOrCreate(createModule);
   }
 
-  invalidateRouteResolutionCache() {
-    cache.clear();
-    matcherCache.clear();
-  }
-
-  /**
-   * Whether a route stays closed to a caller holding no role, even when the
-   * permission row it resolves to has no role attached (issue #270).
-   *
-   * Public rather than protected because the is-authorized service asks across
-   * a class boundary; async so a project can back its own policy with a read.
-   * This is the documented seam: override it in the `startup` subclass to
-   * widen the list, or to re-open a route the project deliberately serves to
-   * anonymous callers.
-   */
-  async isSensitiveRoute(
-    route: string,
-    method: string,
-    permissionPath?: string,
-  ): Promise<boolean> {
-    const path = normalizeRoutePath(route).replace(/\/$/, "");
-    if (isRecordOperation(path, method)) {
-      return permissionPath !== path;
-    }
-    if (
-      ["GET", "HEAD"].includes(method.toUpperCase()) &&
-      permissionPath === path &&
-      isExactResourceGrant(chats, path)
-    ) {
-      return false;
-    }
-    return sensitiveRoutesMatcher.matches(path, method);
-  }
-
   protected async getTemplatePermissions(props: {
     method: string;
     type: string;
   }) {
-    const cacheKey = `permissions:templates:${props.type}:${props.method.toUpperCase()}`;
-    let permissions =
-      await cache.getAsync<(typeof Table)["$inferSelect"][]>(cacheKey);
-
-    if (!permissions) {
-      permissions = await this.find({
-        params: {
-          filters: {
-            and: [
-              { column: "type", method: "eq", value: props.type },
-              {
-                column: "method",
-                method: "eq",
-                value: props.method.toUpperCase(),
-              },
-              { column: "path", method: "like", value: "[" },
-            ],
-          },
+    return this.find({
+      params: {
+        orderBy: { and: [{ column: "id", method: "asc" }] },
+        filters: {
+          and: [
+            { column: "type", method: "eq", value: props.type },
+            {
+              column: "method",
+              method: "eq",
+              value: props.method.toUpperCase(),
+            },
+            { column: "path", method: "like", value: "[" },
+          ],
         },
-      });
-      cache.set(cacheKey, permissions);
-    }
-
-    return permissions;
+      },
+    });
   }
 
-  protected findTemplatePermissionByRoute(props: {
-    permissions: (typeof Table)["$inferSelect"][];
-    route: string;
-    method: string;
-    type: string;
-  }) {
-    const { permissions, route, method, type } = props;
-
-    for (const permission of permissions) {
-      if (!permission.path) {
-        continue;
-      }
-
-      if (
-        permission.method.toUpperCase() !== method.toUpperCase() ||
-        permission.type !== type ||
-        !permission.path.includes("[")
-      ) {
-        continue;
-      }
-
-      const matcherCacheKey = permission.path;
-      let matcher = matcherCache.get(matcherCacheKey);
-
-      if (!matcher) {
-        const template = permission.path.replace(
-          /\[(.+?)\]/g,
-          (_, p1) => `:${p1.replace(/[.\-]/g, "_")}`,
-        );
-
-        matcher = match(template, {
-          decode: decodeURIComponent,
-          end: true,
-        });
-
-        matcherCache.set(matcherCacheKey, matcher);
-      }
-
-      if (matcher(route)) {
-        return permission;
-      }
+  protected matchTemplate(
+    path: string,
+    route: string,
+    validateTerminalId = true,
+  ) {
+    const routeSegments = route.split("/");
+    const segments = path.split("/");
+    if (
+      segments.some(
+        (segment, index) =>
+          segment === ":uuid" &&
+          !UUID_VALUE_REGEX.test(routeSegments[index] ?? ""),
+      )
+    ) {
+      return false;
+    }
+    const template = path.replace(
+      /\[(.+?)\]/g,
+      (_, parameter) => `:${parameter.replace(/[.\-]/g, "_")}`,
+    );
+    const matcher = match(template, { decode: false, end: true });
+    const matched = matcher(route);
+    if (!matched) {
+      return false;
     }
 
-    return undefined;
+    // A final identifier parameter denotes a concrete UUID. Earlier path
+    // parameters can be ordinary strings (e.g. a store selector).
+    const terminalId =
+      validateTerminalId && path.match(/\[((?:[^/\]]+\.)?id)\]$/);
+    if (terminalId) {
+      const name = terminalId[1].replace(/[.\-]/g, "_");
+      const value = matched.params[name];
+      return typeof value === "string" && UUID_VALUE_REGEX.test(value);
+    }
+    return true;
+  }
+
+  protected async findFallbackPermission(props: {
+    method: string;
+    type: string;
+    matchesTemplate: (path: string) => boolean;
+    uuidPath?: string;
+  }) {
+    const { method, type, matchesTemplate, uuidPath } = props;
+    const permissions = await this.getTemplatePermissions({ method, type });
+    const template = permissions.find(
+      (permission) =>
+        permission.type === type &&
+        permission.method.toUpperCase() === method.toUpperCase() &&
+        permission.path.includes("[") &&
+        matchesTemplate(permission.path),
+    );
+    if (template) {
+      return template;
+    }
+    if (uuidPath) {
+      const uuid = await this.findExactPermission({
+        path: uuidPath,
+        method,
+        type,
+      });
+      if (uuid) {
+        return uuid;
+      }
+    }
+    return this.findExactPermission({ path: "*", method, type });
+  }
+
+  /** Resolve the fallback shared by UUIDs of one collection for a batched read. */
+  async resolveCollectionReadFallback(collection: string) {
+    return this.findFallbackPermission({
+      method: "GET",
+      type: "HTTP",
+      matchesTemplate: (path) => {
+        const prefix = path.match(/^(.*)\/\[[^/\]]+\]$/);
+        return Boolean(
+          prefix && this.matchTemplate(prefix[1], collection, false),
+        );
+      },
+      uuidPath: `${collection}/:uuid`,
+    });
   }
 
   protected async findExactPermission(props: {
@@ -198,31 +166,18 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   }
 
   protected async getPermissionBillingRequirements(permissionId: string) {
-    const cacheKey = `permission:${permissionId}:billing-requirements`;
-    let requirements =
-      await cache.getAsync<IPermissionsToBillingModuleCurrencies[]>(cacheKey);
-
-    if (!requirements) {
-      const fetched =
-        await this.module.permissionsToBillingModuleCurrencies.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "permissionId",
-                  method: "eq",
-                  value: permissionId,
-                },
-              ],
-            },
+    const fetched = await this.module.permissionsToBillingModuleCurrencies.find(
+      {
+        params: {
+          filters: {
+            and: [
+              { column: "permissionId", method: "eq", value: permissionId },
+            ],
           },
-        });
-
-      requirements = Array.isArray(fetched) ? fetched : [];
-      cache.set(cacheKey, requirements);
-    }
-
-    return requirements;
+        },
+      },
+    );
+    return Array.isArray(fetched) ? fetched : [];
   }
 
   protected async findRoutePermission({
@@ -230,36 +185,16 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     method,
     type,
   }: IResolveByRouteProps["permission"]) {
-    const segments = route.split("/");
-    if (segments.includes(":uuid")) {
-      return undefined;
-    }
-
-    const exact = await this.findExactPermission({ path: route, method, type });
-    if (exact) {
-      return exact;
-    }
-
-    const permissions = await this.getTemplatePermissions({ method, type });
-    const template = this.findTemplatePermissionByRoute({
-      permissions,
-      route,
+    const uuidPath = route
+      .split("/")
+      .map((segment) => (UUID_VALUE_REGEX.test(segment) ? ":uuid" : segment))
+      .join("/");
+    return this.findFallbackPermission({
       method,
       type,
+      matchesTemplate: (path) => this.matchTemplate(path, route),
+      uuidPath: uuidPath === route ? undefined : uuidPath,
     });
-    if (template) {
-      return template;
-    }
-
-    const uuidPath = segments
-      .map((segment) => {
-        return UUID_VALUE_REGEX.test(segment) ? ":uuid" : segment;
-      })
-      .join("/");
-    if (uuidPath !== route) {
-      return this.findExactPermission({ path: uuidPath, method, type });
-    }
-    return undefined;
   }
 
   async resolveRootPermission(type: string) {
@@ -272,43 +207,23 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     const { route, type } = props.permission;
     const method = props.permission.method.toUpperCase();
     const path = normalizeRoutePath(route).replace(/\/$/, "");
+    const literalMask = path
+      .split("/")
+      .some((segment) => segment === ":uuid" || /^\[[^/]+\]$/.test(segment));
     let matchedPermission: IResolveByRouteResult["permission"];
-    if (
-      props.exactOnly ||
-      exactProjectionMatcher.matches(path, method) ||
-      (["GET", "HEAD"].includes(method) && isRecordOperation(path, method))
-    ) {
+    if (!literalMask) {
       matchedPermission = await this.findExactPermission({
         path,
         method,
         type,
       });
-    } else if (providerIdentityAdminDeleteMatcher.matches(path, method)) {
-      matchedPermission = await this.findExactPermission({
-        path,
-        method,
-        type,
-      });
-      if (!matchedPermission) {
-        matchedPermission = await this.findExactPermission({
-          path: providerIdentityAdminDeletePermissionPath,
-          method,
-          type,
-        });
-      }
-    } else {
+    }
+    if (!literalMask && !matchedPermission && !props.exactOnly) {
       matchedPermission = await this.findRoutePermission({
-        route: isRecordOperation(path, method) ? path : route,
+        route: path,
         method,
         type,
       });
-      if (!matchedPermission) {
-        matchedPermission = await this.findExactPermission({
-          path: "*",
-          method,
-          type,
-        });
-      }
     }
     const rootPermission = await this.resolveRootPermission(type);
 

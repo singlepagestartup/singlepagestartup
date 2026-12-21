@@ -29,7 +29,11 @@ import {
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import type { Context } from "hono";
-import { configureRecordAccess, withRecordReadScope } from "./record-access";
+import {
+  configureRecordAccess,
+  withRecordReadScope,
+  type IRecordAccess,
+} from "./record-access";
 import { consistencyContext, type IConsistencyReadContext } from "./context";
 
 it("returns no rows for an invalid UUID path before querying PostgreSQL", async () => {
@@ -113,7 +117,10 @@ describe("Database", () => {
     });
 
     function setup(type: "model" | "relation" = "relation") {
-      const visibility = jest.fn(async () => (_route, id) => eq(id, readable));
+      const readVisibility: IRecordAccess["visibility"] =
+        async () => (_route, id) =>
+          eq(id, readable);
+      const visibility = jest.fn(readVisibility);
       configureRecordAccess({
         create: jest.fn(),
         remove: jest.fn(),
@@ -193,7 +200,6 @@ describe("Database", () => {
           isCovered: async () => true,
           dependencies: new Map(),
           resources: new Set(),
-          publicCollection: "authorized",
           queryTag: tagged ? "sps:q:" + "a".repeat(64) : undefined,
         };
         const c = { req: { path: route + (count ? "/count" : "") } } as Context;
@@ -214,15 +220,15 @@ describe("Database", () => {
         expect([...context.dependencies.keys()]).toContainEqual(
           expect.stringContaining("|left_id|"),
         );
-        return context.publicCollection;
+        return context.publicMetadata;
       };
-      expect(await read(false, true)).toBe("metadata");
-      expect(await read(true, false)).toBe("metadata");
+      expect(await read(false, true)).toBe(true);
+      expect(await read(true, false)).toBe(true);
       expect(visibility).not.toHaveBeenCalled();
-      expect(await read(false, false)).toBe("authorized");
+      expect(await read(false, false)).toBeUndefined();
       expect(visibility).toHaveBeenCalledTimes(1);
-      expect(await read(false, true, true)).toBe("authorized");
-      expect(await read(true, true, true)).toBe("authorized");
+      expect(await read(false, true, true)).toBeUndefined();
+      expect(await read(true, true, true)).toBeUndefined();
       expect(visibility).toHaveBeenCalledTimes(3);
       expect(queryParams()).toEqual([
         [leftId],

@@ -34,13 +34,17 @@ The RBAC module defines authentication subjects, identities, roles, permissions,
   roles-to-permissions, and subjects-to-roles services through Subject DI. It
   uses filtered service `find` calls; it must not call the local HTTP API or
   issue handwritten SQL.
-- Each standard CRUD operation checks its HTTP method and path. An exact
-  permission without roles makes that operation public. If the permission
-  has roles, the caller needs one of them. The HTTP wildcard permission
-  (`*` for both method and path) authorizes all standard CRUD operations.
-  Lists, counts and individual records have separate GET permissions.
-  Specialized operations can require ownership, a session or an operator
-  credential.
+- The global middleware checks the three layers of `allowedRoutes` (constructor,
+  Startup, Singlepage). They include the authorization endpoint itself.
+  Every other request uses the Subject SDK and the mounted authorization
+  handler. A verified operator key identifies a trusted server request.
+- CRUD and additional operations use the same HTTP method and path lookup.
+  A matching permission with no roles is public. Otherwise one matching
+  role or a role linked to `HTTP * *` grants access. Missing permissions
+  deny ordinary callers. Ownership, signatures and session checks remain
+  with the operations that require them.
+- No middleware or Subject decision survives the request. Consistency tracks
+  reads of permissions, role links and data and manages response reuse.
 - Manage permissions and role assignments in the database. In **Admin v2 → Settings → Public API permissions**, an administrator can select missing public permissions from the project's RBAC dump. See the [permission model](models/permission/README.md#role-less-permissions).
 - Add route access through `rbac.permissions`; keep resource ownership and module-specific checks in `backend/app/middlewares/src/lib/*` middleware for that module.
 - Controllers should compose exported middleware instances, not define middleware bodies inline.

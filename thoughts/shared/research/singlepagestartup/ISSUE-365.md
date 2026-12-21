@@ -606,6 +606,18 @@ Research complete: `thoughts/shared/research/singlepagestartup/ISSUE-365.md`
 
 Обычная коллекция, её счётчик и конкретная запись требуют отдельных разрешений. Зарегистрированную операцию определяет `libs/shared/backend/api/src/lib/repository/database/record-access.ts:103`. Сервис Permission сверяет точный путь в `libs/modules/rbac/models/permission/backend/app/api/src/lib/service/singlepage/index.ts:83`. Прямое разрешение без ролей делает стандартную операцию публичной. Шаблон без ролей не публикует все записи. Subject проверяет роли, включая разрешение на все пути и методы, в `libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/is-authorized.ts:206,232,423`. В тестовой БД найдено точное публичное разрешение POST на связь Subject с заказом. Эту настройку нужно учитывать при проверке доступности записей.
 
+## Единое правило для всех HTTP-методов после ревью `5e60d1297f`
+
+В исходной ревизии middleware различал зарегистрированный CRUD и дополнительные методы. Первые обходили список исключений, вторые могли получить предыдущее решение из памяти процесса. Отдельно Subject запоминал разрешения, роли и время отзыва токена. Эти ветки находились в `libs/middlewares/src/lib/is-authorized/index.ts:61-143` и `libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/is-authorized.ts:232-333` на `5e60d1297f`.
+
+Владелец подтвердил единые правила для всех HTTP-методов.
+
+- `libs/middlewares/src/lib/is-authorized/routes/singlepage.ts:31` исключает из повторной проверки саму авторизацию. В `libs/middlewares/src/lib/is-authorized/index.ts:53-79` остальные пути проходят через один вызов SDK, включая запрос с внутренним ключом. Обработчик Subject проверяет ключ в `libs/modules/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/authentication/is-authorized/index.ts:22-36`.
+- `libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/index.ts:564-567` использует снимок Consistency для одного решения. В `is-authorized.ts:42,107,179` проверяются токен, разрешение и назначения ролей. В `libs/modules/rbac/models/permission/backend/app/api/src/lib/service/singlepage/index.ts:97,129,204` поиск учитывает точный путь, шаблоны и маски. При поиске и сортировке по скрытым полям ограничение на конкретный UUID сохраняет приоритет.
+- `libs/shared/backend/api/src/lib/mutation-effects/consistency.ts:77,509,719,760` управляет кэшированием ответа. Проверка без рекурсии и повторные запросы к двум видам маршрутов с настоящими PostgreSQL и Redis находятся в `apps/api/specs/integration/admin-crud.integration.spec.ts:242-308`.
+
+В подключённой тестовой БД у связи Subject с заказом есть POST на коллекцию и шаблон DELETE по ID без роли. В `5e60d1297f` шаблон DELETE блокировался отдельной проверкой. Теперь оба разрешения публичны. При проверке существующие назначения не меняли, реальные связи с заказами не удаляли. Для дочерних проектов необходима проверка собственных разрешений, включая шаблоны записи.
+
 ## Known Pitfalls (from implementation)
 
 ### Конфигурация GitHub Project в checkout

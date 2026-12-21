@@ -16,11 +16,13 @@ import { readdir } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { signJwt } from "@sps/backend-utils";
 import { API_SERVICE_URL, FILE_STORAGE_FOLDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
-import { createAppAssembly, defaultAppAssembly, ExceptionFilter, registerRecordRoute, withConsistencyTransaction } from "@sps/shared-backend-api";
+import { createAppAssembly, createConsistencyRuntime, defaultAppAssembly, ExceptionFilter, registerRecordRoute, withConsistencyTransaction } from "@sps/shared-backend-api";
 import { getDrizzle, getPostgresClient } from "@sps/shared-backend-database-config";
 import { createService as createSubject, configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { bootstrap as bootstrapStage } from "@sps/crm/models/stage/backend/app/api/src/lib/bootstrap";
 import { IsAuthorizedMiddleware } from "@sps/middlewares";
+import { Provider as KVProvider } from "@sps/providers-kv";
+import { api as subjects } from "@sps/rbac/models/subject/sdk/server";
 import { Hono } from "hono";
 import { createService as createTask } from "@sps/crm/models/task/backend/app/api/src/lib/bootstrap";
 import { api as walletLinks } from "@sps/billing/relations/transactions-to-wallets/sdk/server";
@@ -84,6 +86,11 @@ try {
   const request = (path, method, data, headers = options.headers) => app.request(path, {
     method, headers, ...(data !== undefined ? { body: body(data) } : {}),
   });
+  const ownSubjectPath = "/api/rbac/subjects/" + visitor.id;
+  await subject.repository.removeRecordPermissions([ownSubjectPath]);
+  assert.equal((await request(ownSubjectPath,"GET",undefined,guestOptions.headers)).status,403);
+  const mePath = "/api/rbac/subjects/authentication/me";
+  assert.equal((await assertStatus(await request(mePath,"GET",undefined,guestOptions.headers),200)).id,visitor.id);
 
   const currency = await record(billing.currency, { slug: marker + "-currency", title: marker, symbol: "T", minorUnitDigits: 2 });
   const wallet = await record(billing.wallet, {variant: marker});
@@ -135,9 +142,14 @@ try {
   assert.equal((await walletLinks.findById({ id: original.id, options })).walletId, wallet.id);
   const walletDetail = await assertStatus(await request("/api/billing/wallets/admin-records/" + wallet.id, "GET"), 200);
   assert.equal(walletDetail.wallet.id, wallet.id);
-  const transactionReceipt = await assertStatus(await request("/api/billing/transactions/receipts/" + receipt.id, "GET"), 200);
+  const receiptPath = "/api/billing/transactions/receipts/" + receipt.id;
+  const transactionReceipt = await assertStatus(await request(receiptPath, "GET"), 200);
   assert.equal(transactionReceipt.id, receipt.id);
-  assert.equal((await request("/api/billing/transactions/receipts/" + receipt.id, "GET", undefined, guestOptions.headers)).status,403);
+  assert.equal((await request(receiptPath,"GET",undefined,guestOptions.headers)).status,403);
+  const receiptGrant = await record(permission,{type:"HTTP",method:"GET",path:receiptPath});
+  assert.equal((await assertStatus(await request(receiptPath,"GET",undefined,{}),200)).id,receipt.id);
+  await permission.delete({id:receiptGrant.id});
+  assert.equal((await request(receiptPath,"GET",undefined,{})).status,403);
   assert(walletDetail.operations.some((operation) => operation.id === receipt.id));
 
   const stagePath = "/api/crm/stages";
@@ -148,6 +160,8 @@ try {
   assert.equal(missingDetail.permissions.length, 0);
   assert.equal((await request(stageDetail, "GET", undefined, {})).status, 403);
   assert.equal((await stages.findById({ id: stage.id, options })).name, "Draft");
+  const templateStage = await stages.create({data:{key:marker+"-template",name:"Draft",configuration:{actions:[]}},params:{publicRead:false},options});
+  defer(async () => { if (await crm.stage.findById({id:templateStage.id})) await crm.stage.delete({id:templateStage.id}); });
 
   // Use the real Stage RESTController on a process-local route. A temporary
   // collection grant must never publish this installation's live Stage list.
@@ -176,9 +190,121 @@ try {
     assert.equal(publicMetadata[0].id,stage.id);
     for (const field of ["name","key","configuration"]) assert(!(field in publicMetadata[0]), "Metadata disclosed " + field);
     assert.equal((await isolatedApp.request(isolatedDetail)).status,403);
+
+    // A public template opens both fixtures. An exact role-bound grant then
+    // overrides that template for its own record, including hidden-field
+    // filters and sorting on the collection.
+    await permission.create({data:{type:"HTTP",method:"GET",path:isolatedPath+"/[fixture.id]"}});
+    const otherDetail = isolatedPath + "/" + templateStage.id;
+    for (const [detail,id] of [[isolatedDetail,stage.id],[otherDetail,templateStage.id]]) {
+      assert.equal((await assertStatus(await isolatedApp.request(detail),200)).id,id);
+    }
+    const fixtureList = isolatedPath + "?filters[and][0][column]=id&filters[and][0][method]=inArray&filters[and][0][value][0]="+stage.id+"&filters[and][0][value][1]="+templateStage.id;
+    const filteredList = fixtureList + "&filters[and][1][column]=name&filters[and][1][method]=eq&filters[and][1][value]=Draft";
+    const sortedList = fixtureList + "&orderBy[and][0][column]=name&orderBy[and][0][method]=asc";
+    const ids = async (path,headers={}) => (await assertStatus(await isolatedApp.request(path,{headers}),200)).map(row=>row.id).sort();
+    const both = [stage.id,templateStage.id].sort();
+    assert.deepEqual(await ids(filteredList),both);
+    assert.deepEqual(await ids(sortedList),both);
+    const closed = await permission.create({data:{type:"HTTP",method:"GET",path:isolatedDetail}});
+    await rolesToPermissions.create({data:{roleId:rootRole.id,permissionId:closed.id}});
+    assert.equal((await isolatedApp.request(isolatedDetail)).status,403);
+    assert.equal((await assertStatus(await isolatedApp.request(otherDetail),200)).id,templateStage.id);
+    assert.deepEqual(await ids(fixtureList),both,"Collection metadata remains available");
+    for (const path of [filteredList,sortedList]) {
+      assert.deepEqual(await ids(path),[templateStage.id]);
+      assert.deepEqual(await ids(path,options.headers),both);
+    }
     throw rollbackCollection;
   }), (error) => error === rollbackCollection);
   assert.equal((await subject.protectedContent.grants([isolatedPath],["GET"])).permissions.length,0);
+
+  // Both a real record controller and an additional method read through the
+  // same Stage Service. Their unique process-local URLs can be granted and
+  // revoked without altering permissions for any existing installation URL.
+  const cacheOrigin = "http://authorization-" + randomUUID() + ".test";
+  const cachePrefix = marker + ":authorization:";
+  const kv = new KVProvider({type:"redis"});
+  await kv.connect();
+  defer(() => kv.delByPrefix({prefix:cachePrefix}));
+  defer(() => getPostgresClient().unsafe("DELETE FROM sps_consistency.query WHERE identity LIKE $1", [cacheOrigin + "/%"]));
+  const runtime = createConsistencyRuntime({
+    cache: {
+      get: (props) => kv.get({...props, prefix:cachePrefix + props.prefix}),
+      set: (props) => kv.set({...props, prefix:cachePrefix + props.prefix}),
+      delByPrefix: (props) => kv.delByPrefix({...props, prefix:cachePrefix + props.prefix}),
+    },
+    verifyAuthorization: async (value) => {
+      if (value) await apiModules.rbac.resolveSubjectId(value);
+    },
+  });
+  let dispatches = 0;
+  const cachedApp = new Hono();
+  cachedApp.onError(exceptions.catch.bind(exceptions));
+  cachedApp.use(runtime.middleware());
+  cachedApp.use(new IsAuthorizedMiddleware({
+    dispatchAuthorizationRequest: (url, init) => {
+      dispatches++;
+      return apiModules.rbac.dispatchAuthorizationRequest(url, init);
+    },
+  }).init());
+  cachedApp.use(runtime.cache());
+  cachedApp.get(isolatedPath + "/summary/:uuid", async (c) => {
+    const row = await isolatedStage.findById({id:c.req.param("uuid")});
+    return c.json({data:{id:row.id, name:row.name}});
+  });
+  cachedApp.route(isolatedPath, stageResource.hono);
+  cachedApp.route("/api/rbac", apiModules.rbac.hono);
+  const cachedRequest = (path, headers = {}) => cachedApp.request(cacheOrigin + path, {headers});
+  const cachedReader = await record(rbac.role, {slug:marker+"-cached-reader", title:marker+"-cached-reader"});
+  for (const target of [isolatedDetail, isolatedPath + "/summary/" + stage.id]) {
+    assert.equal((await cachedRequest(target)).status,403,target);
+    assert.equal((await cachedRequest(target,guestOptions.headers)).status,403,target);
+    assert.equal((await assertStatus(await cachedRequest(target,options.headers),200)).id,stage.id);
+
+    const grant = await record(permission, {type:"HTTP", method:"GET", path:target});
+    const first = await cachedRequest(target);
+    assert.equal((await assertStatus(first,200)).id,stage.id);
+    const encoded = first.headers.get("x-sps-consistency");
+    assert(encoded,"Expected Consistency metadata for " + target);
+    const metadata = JSON.parse(Buffer.from(encoded,"base64url").toString());
+    const tracked = await runtime.store.readDependencies(metadata.ref);
+    assert(tracked && Object.keys(tracked.dependencies).length,"Expected tracked dependencies for " + target);
+    const warm = await cachedRequest(target);
+    assert.equal((await assertStatus(warm,200)).id,stage.id);
+    assert.equal(warm.headers.get("X-SPS-Cache"),"hit","Expected a warmed Consistency cache for " + target);
+
+    // Calling the authorization endpoint directly through the global middleware
+    // must succeed without dispatching a second authorization request.
+    const before = dispatches;
+    const decision = await subjects.authenticationIsAuthorized({
+      request: (url,init) => cachedApp.request(new Request(cacheOrigin + url.pathname + url.search,init)),
+      params: {permission:{route:target,method:"GET",type:"HTTP"}},
+      options: {headers:{"Cache-Control":"no-store"}},
+    });
+    assert.deepEqual(decision,{ok:true,public:true});
+    assert.equal(dispatches,before);
+
+    const binding = await record(rolesToPermissions, {roleId:cachedReader.id,permissionId:grant.id});
+    const versions = await runtime.store.versions(Object.keys(tracked.dependencies));
+    assert(Object.entries(tracked.dependencies).some(([key,version]) => versions[key] !== version),
+      "Binding a role must change tracked authorization dependencies for " + target);
+    const denied = await cachedRequest(target);
+    assert.equal(denied.status,403,target);
+    assert.equal(denied.headers.get("X-SPS-Cache"),null);
+    assert.equal((await cachedRequest(target,guestOptions.headers)).status,403,target);
+    const membership = await record(rbac.subjectsToRoles,{subjectId:visitor.id,roleId:cachedReader.id});
+    for (let attempt=0;attempt<2;attempt++) {
+      assert.equal((await assertStatus(await cachedRequest(target,guestOptions.headers),200)).id,stage.id);
+    }
+    await rbac.subjectsToRoles.delete({id:membership.id});
+    assert.equal((await cachedRequest(target,guestOptions.headers)).status,403,target);
+    await permission.delete({id:grant.id});
+    assert(!(await rolesToPermissions.findById({id:binding.id})));
+    assert.equal((await cachedRequest(target)).status,403,target);
+    assert.equal((await assertStatus(await cachedRequest(target,options.headers),200)).id,stage.id);
+  }
+
   await record(permission, {type:"HTTP",method:"GET",path:stageDetail});
   assert.equal((await assertStatus(await request(stageDetail, "GET", undefined, {}), 200)).name, "Draft");
   const readerRole=await record(rbac.role,{slug:marker+"-stage-reader",title:marker+"-stage-reader"});
@@ -195,6 +321,8 @@ try {
   assert.equal((await stages.findById({ id: stage.id, options })).name, "Reviewed");
   await stages.delete({ id: stage.id, options });
   assert.equal((await request("/api/crm/stages/" + stage.id, "GET")).status, 404);
+  await subject.update({id:visitor.id,data:{tokensValidAfter:new Date(Date.now()+1000)}});
+  assert.equal((await request(mePath,"GET",undefined,guestOptions.headers)).status,401);
 
   const funnel = await funnels.create({ data: {
     name: marker + "-funnel", kind: "consultation", bindings: { formIds: [] },

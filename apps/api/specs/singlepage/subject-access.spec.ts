@@ -56,7 +56,6 @@ function fixture(props: IFixtureProps = {}) {
   };
   const permission = {
     resolveByRoute: jest.fn().mockResolvedValue({}),
-    isSensitiveRoute: jest.fn().mockResolvedValue(true),
     resolveRootPermission: jest.fn(),
   };
   const grants = { find: jest.fn().mockResolvedValue([]) };
@@ -118,7 +117,7 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
-it("lets a guest read its own Subject with an access header", async () => {
+it("requires a Permission to read even the caller's own Subject", async () => {
   const { app, service } = fixture();
   const jwt = await token();
   const headers = { Authorization: `Bearer ${jwt}` };
@@ -127,23 +126,14 @@ it("lets a guest read its own Subject with an access header", async () => {
     { headers },
   );
 
-  expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({
-    data: {
-      id: ownerId,
-      variant: "default",
-      slug: "test-subject",
-      createdAt: new Date(0).toISOString(),
-      updatedAt: new Date(0).toISOString(),
-    },
-  });
-  expect(service.findById).toHaveBeenCalledWith({ id: ownerId });
+  expect(response.status).toBe(403);
+  expect(service.findById).not.toHaveBeenCalled();
   expect(service.isAuthorized).toHaveBeenCalledTimes(1);
   expect(globalAuthorization).toHaveBeenCalledTimes(1);
 });
 
 it.each(["PATCH", "DELETE", "HEAD"])(
-  "keeps self-read access out of %s",
+  "requires its own permission for %s on the caller's Subject",
   async (method) => {
     const { app, service } = fixture();
     const response = await app.request(subjectRoute + "/" + ownerId, {
@@ -280,7 +270,10 @@ it.each(["header", "cookie"])(
 
 it("rejects a previously accepted bearer token after logout", async () => {
   const state: IFixtureProps = { tokensValidAfter: null };
-  const { app, service } = fixture(state);
+  const { app, service, permission } = fixture(state);
+  permission.resolveByRoute.mockResolvedValue({
+    permission: { id: "record", path: subjectRoute + "/" + ownerId },
+  });
   const access = await token();
   const headers = { Authorization: `Bearer ${access}` };
   const first = await app.request(`/api/rbac/subjects/${ownerId}`, {
@@ -319,6 +312,7 @@ it("preserves operator reads without a session JWT", async () => {
 
   expect(response.status).toBe(200);
   expect(service.findById).toHaveBeenCalledWith({ id: otherId });
+  expect(globalAuthorization).toHaveBeenCalledTimes(1);
   expect(service.isAuthorized).not.toHaveBeenCalled();
 });
 

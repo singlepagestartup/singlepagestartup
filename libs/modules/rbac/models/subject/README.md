@@ -318,16 +318,17 @@ to calculate against the saved Order currency and current server offer quotes.
 
 ### Reading the current Subject
 
-`GET /api/rbac/subjects/:id` goes through `Subject.isAuthorized`. The current
-Subject can read its own record with a valid access token, including a guest
-session without identities or roles. The service verifies the session holder
-still exists and checks token revocation before granting this access.
+Use `GET /api/rbac/subjects/authentication/me` for the current session.
+It checks the token itself and returns the current Subject or null when
+there is no session. The global list of allowed routes includes this
+endpoint and `GET /api/rbac/subjects/authentication/is-authorized`.
 
-An exact GET permission without roles publishes one Subject. With role
-bindings the caller needs one of those roles. The HTTP wildcard and verified
-operator credential retain access. The response omits token revocation state,
-agent preferences and thread read cursors and bypasses HTTP response caches.
-The collection, count and nested operations keep their own access rules.
+Reading `GET /api/rbac/subjects/:id` requires a matching HTTP permission,
+even for the session holder. Use a specific UUID to publish one Subject or
+attach the intended roles to that permission. The wildcard administrator
+role and the verified operator credential retain access. The response omits
+token revocation state, agent preferences and thread read cursors. The list,
+count and nested operations have separate paths.
 
 ### Social Thread Permission Routes
 
@@ -914,12 +915,9 @@ nothing and still answers `{ ok: true }`. An already revoked token revokes
 nothing either, so an old token cannot end sessions started after the logout
 that revoked it.
 
-The API process that handles the logout refuses every token of the subject at
-once: logout drops the is-authorized service's cached mark for the subject and
-names the subject in the `RBAC_REVOKED_SUBJECT_CONTEXT_KEY` request variable,
-after which the is-authorized middleware answers none of that subject's tokens
-from its decision cache for as long as those decisions can live. Other API
-instances refuse them once their 30-second cache entries expire.
+After logout commits, each API instance checks the current `tokensValidAfter`
+when authorizing the next request. The middleware keeps no token or decision
+cache. Logout has no per-process invalidation step.
 
 ## OAuth Configuration
 

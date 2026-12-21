@@ -44,8 +44,6 @@ describe("public permission defaults", () => {
         },
       },
       find: async () => [{ method: "GET", path: "/api/demo/installed" }],
-      isSensitiveRoute: async (route: string) =>
-        route.startsWith("/api/demo/private/"),
     };
     return new Service(
       permission as unknown as Permission,
@@ -60,7 +58,7 @@ describe("public permission defaults", () => {
       "/api/demo/paid",
       "/api/demo/restricted/:uuid",
       "/api/demo/restricted/[demo.id]",
-      "/api/demo/private/[demo.id]",
+      "/api/rbac/identities/[rbac.identities.id]",
       "/api/demo/11111111-1111-4111-8111-111111111111",
       "*",
     ];
@@ -84,6 +82,60 @@ describe("public permission defaults", () => {
       },
       { type: "HTTP", method: "GET", path: "/api/demo/new", configured: false },
     ]);
+  });
+
+  it("excludes sensitive and infrastructure defaults from the public picker using their path and method", async () => {
+    const restricted = [
+      ["GET", "/api/rbac/identities"],
+      ["GET", "/api/rbac/identities/count"],
+      ["GET", "/api/rbac/subjects/[rbac.subjects.id]/identities"],
+      ["GET", "/api/rbac/roles"],
+      ["GET", "/api/rbac/subjects-to-identities/admin-records"],
+      ["GET", "/api/social/chats"],
+      ["HEAD", "/api/social/messages/[social.messages.id]"],
+      ["GET", "/api/knowledge/chunks/count"],
+      ["GET", "/api/billing/transactions/receipts/[billing.transactions.id]"],
+      ["GET", "/api/billing/wallets/admin-records/[billing.wallets.id]"],
+      ["GET", "/api/ecommerce/orders/count"],
+      [
+        "DELETE",
+        "/api/rbac/subjects-to-ecommerce-module-orders/[rbac.subjects-to-ecommerce-module-orders.id]",
+      ],
+      ["POST", "/api/ecommerce/products"],
+      ["POST", "/api/file-storage/files/private"],
+      ["POST", "/api/agent/agents/cron"],
+    ];
+    const publicDefaults = [
+      ["GET", "/api/blog/articles"],
+      ["GET", "/api/ecommerce/products"],
+      [
+        "POST",
+        "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/orders/checkout",
+      ],
+      ["GET", "/api/social/profiles/authors/[social.profiles.id]"],
+    ];
+    for (const [index, [method, path]] of [
+      ...restricted,
+      ...publicDefaults,
+    ].entries()) {
+      await write("permissions", String(index), {
+        id: String(index),
+        method,
+        path,
+        type: "HTTP",
+      });
+    }
+    expect(await createService().execute()).toEqual(
+      expect.arrayContaining(
+        publicDefaults.map(([method, path]) => ({
+          method,
+          path,
+          type: "HTTP",
+          configured: false,
+        })),
+      ),
+    );
+    expect(await createService().execute()).toHaveLength(publicDefaults.length);
   });
 
   it("fails closed when a restriction snapshot is unreadable", async () => {

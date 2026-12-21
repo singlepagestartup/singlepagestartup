@@ -1,455 +1,217 @@
-/**
- * BDD Suite: RBAC permission route resolution.
- *
- * Given: exact, bracket-template, and wildcard HTTP permissions can coexist.
- * When: a request route is resolved.
- * Then: exact paths win and only bracketed segments behave as dynamic masks.
- */
-
-import {
-  registerRecordRoute,
-  type FindServiceProps,
-} from "@sps/shared-backend-api";
+import { type FindServiceProps } from "@sps/shared-backend-api";
 import { Service } from ".";
-import { providerIdentityAdminDeletePermissionPath } from "./sensitive-routes";
 
-function createService() {
-  const service = new Service({} as any);
-  service.invalidateRouteResolutionCache();
-  return service;
+interface IGrant {
+  id: string;
+  path: string;
+  method: string;
+  type: string;
 }
 
-describe("Given: exact and masked RBAC permission paths", () => {
-  /**
-   * BDD Scenario
-   * Given: an exact permission exists for the requested path.
-   * When: the route is resolved.
-   * Then: the exact permission is returned without scanning templates.
-   */
-  it("When: the exact path exists Then: resolves it before masks", async () => {
-    const service = createService();
-    const exactPermission = {
-      id: "permission-exact",
-      type: "HTTP",
-      method: "GET",
-      path: "/api/exact-profile-id/knowledge/sources",
-    };
-    service.find = jest.fn().mockImplementation(async (props: any) => {
-      const pathFilter = props.params.filters.and.find(
-        (filter: any) => filter.column === "path",
-      );
+const recordId = "00000000-0000-4000-8000-000000000448";
+const otherId = "00000000-0000-4000-8000-000000000449";
 
-      return pathFilter.method === "eq" &&
-        pathFilter.value === exactPermission.path
-        ? [exactPermission]
-        : [];
-    });
+function grant(id: string, path: string, method = "GET"): IGrant {
+  return { id, path, method, type: "HTTP" };
+}
 
-    await expect(
-      service.resolveByRoute({
-        permission: {
-          type: "HTTP",
-          method: "GET",
-          route: exactPermission.path,
-        },
-      }),
-    ).resolves.toEqual(
-      expect.objectContaining({ permission: exactPermission }),
-    );
-    expect(service.find).not.toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: expect.objectContaining({
-          filters: {
-            and: expect.arrayContaining([
-              expect.objectContaining({ method: "like" }),
-            ]),
-          },
-        }),
-      }),
-    );
-  });
-
-  /**
-   * BDD Scenario
-   * Given: requester profile, chat, and document ids are bracket masks but the target profile UUID is literal.
-   * When: matching and non-matching target-profile routes are resolved.
-   * Then: masked ids vary while the literal target profile cannot vary.
-   */
-  it("When: bracket masks are resolved Then: keeps the target profile UUID literal", async () => {
-    const service = createService();
-    const targetProfileId = "82d95822-2e14-4b5a-9576-2d1f11fa27c2";
-    const templatePermission = {
-      id: "permission-template",
-      type: "HTTP",
-      method: "PATCH",
-      path: `/api/rbac/subjects/owner-id/social-module/profiles/[social.profiles.id]/chats/[social.chats.id]/profiles/${targetProfileId}/knowledge/sources/[knowledge.sources.id]`,
-    };
-    service.find = jest.fn().mockImplementation(async (props: any) => {
-      const pathFilter = props.params.filters.and.find(
-        (filter: any) => filter.column === "path",
-      );
-
-      return pathFilter.method === "like" ? [templatePermission] : [];
-    });
-
-    const matchingRoute = `/api/rbac/subjects/owner-id/social-module/profiles/requester-a/chats/chat-a/profiles/${targetProfileId}/knowledge/sources/document-a`;
-    const foreignTargetRoute =
-      "/api/rbac/subjects/owner-id/social-module/profiles/requester-b/chats/chat-b/profiles/another-profile-id/knowledge/sources/document-b";
-
-    await expect(
-      service.resolveByRoute({
-        permission: {
-          type: "HTTP",
-          method: "PATCH",
-          route: matchingRoute,
-        },
-      }),
-    ).resolves.toEqual(
-      expect.objectContaining({ permission: templatePermission }),
-    );
-    await expect(
-      service.resolveByRoute({
-        permission: {
-          type: "HTTP",
-          method: "PATCH",
-          route: foreignTargetRoute,
-        },
-      }),
-    ).resolves.toEqual(expect.objectContaining({ permission: undefined }));
-  });
-});
-
-describe("UUID read permissions", () => {
-  const collection = "/api/file-storage/files";
-  beforeAll(() => registerRecordRoute(collection));
-  const id = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
-  const contentPermission = {
-    path: `${collection}/:uuid/content`,
-    method: "GET",
-    type: "HTTP",
-  };
-  const readPermission = { ...contentPermission, path: `${collection}/:uuid` };
-
-  function resolve(
-    route: string,
-    method = "GET",
-    permissions = [readPermission, contentPermission],
-    exactOnly = false,
-  ) {
-    const service = createService();
-    service.find = jest
-      .fn()
-      .mockImplementation(async ({ params }: FindServiceProps) => {
-        const path = params?.filters?.and.find(
-          (filter) => filter.column === "path",
-        );
-        if (!path || path.method === "like") {
-          return [];
+function setup(permissions: IGrant[]) {
+  const service = new Service({} as never);
+  service.find = jest.fn(async ({ params }: FindServiceProps = {}) => {
+    const filters = params?.filters?.and ?? [];
+    const rows = permissions.filter((permission) =>
+      filters.every(({ column, method, value }) => {
+        const field = Reflect.get(permission, column);
+        if (method === "like") {
+          return typeof field === "string" && field.includes(String(value));
         }
-        return permissions.filter(
-          (permission) =>
-            permission.path === path.value && permission.method === method,
-        );
-      });
-    return service.resolveByRoute({
+        return field === value;
+      }),
+    );
+    if (
+      params?.orderBy?.and?.some(
+        ({ column, method }) => column === "id" && method === "asc",
+      )
+    ) {
+      rows.sort((a, b) => a.id.localeCompare(b.id));
+    }
+    return rows as Awaited<ReturnType<Service["find"]>>;
+  });
+  const resolve = (route: string, method = "GET", exactOnly = false) =>
+    service.resolveByRoute({
       permission: { type: "HTTP", method, route },
       exactOnly,
     });
-  }
-
-  it.each(["GET", "HEAD"])(
-    "never falls back to a masked or wildcard stream grant for %s",
-    async (method) => {
-      const path = `/api/rbac/subjects/me/file-storage-module/files/${id}/content`;
-      const grants = [path.replace(id, ":uuid"), "*"].map((path) => ({
-        path,
-        method,
-        type: "HTTP",
-      }));
-      expect(
-        (await resolve(path, method, grants, true)).permission,
-      ).toBeUndefined();
-      const exact = { path, method, type: "HTTP" };
-      expect(
-        (await resolve(path, method, [...grants, exact], true)).permission,
-      ).toBe(exact);
-    },
-  );
-
-  it("refuses a masked file GET and checks an exact permission independently of content", async () => {
-    const exact = { ...readPermission, path: `${collection}/${id}` };
-    expect((await resolve(exact.path)).permission).toBeUndefined();
-    expect((await resolve(exact.path + "/content")).permission).toBe(
-      contentPermission,
-    );
-    expect(
-      (await resolve(exact.path, "GET", [readPermission, exact])).permission,
-    ).toBe(exact);
-  });
-
-  it.each([
-    "dump",
-    "count",
-    "future-action",
-    ":uuid",
-    "%64ump",
-    "dump/content",
-    `${id}/delete`,
-    `${id}/content/`,
-  ])("does not grant %s through a record permission", async (suffix) => {
-    expect(
-      (await resolve(`${collection}/${suffix}`)).permission,
-    ).toBeUndefined();
-  });
-
-  it("requires a separate HEAD permission for content", async () => {
-    expect(
-      (await resolve(`${collection}/${id}/content`, "HEAD")).permission,
-    ).toBeUndefined();
-  });
-});
+  return { service, resolve };
+}
 
 describe.each([
-  "/api/billing/transactions",
-  "/api/crm/tasks",
-  "/api/billing/wallets-to-currencies",
-  "/api/ecommerce/orders-to-billing-module-transactions",
-  "/api/rbac/subjects-to-crm-module-tasks",
-  "/api/rbac/subjects-to-identities",
-  "/api/rbac/subjects-to-social-module-chats",
-  "/api/social/chats-to-crm-module-tasks",
-  "/api/ecommerce/orders-to-crm-module-tasks-to-stages",
-  "/api/ecommerce/orders-to-products-to-billing-module-transactions",
-])("ordinary list permission for %s", (collection) => {
-  it("uses the exact collection and item grants or the root grant", async () => {
-    registerRecordRoute(collection);
-    const service = createService();
-    const item = {
-      id: "item",
-      type: "HTTP",
-      method: "GET",
-      path: collection + "/[id]",
-    };
-    const record = {
-      ...item,
-      id: "record",
-      path: collection + "/00000000-0000-4000-8000-000000000448",
-    };
-    const wildcardGet = { ...item, id: "wildcard-get", path: "*" };
-    const root = { ...wildcardGet, id: "root", method: "*" };
-    const admin = { ...item, id: "admin", path: collection };
-    const permissions = [item, wildcardGet, root];
-    service.find = jest.fn(async ({ params }: FindServiceProps = {}) => {
-      const filters = params?.filters?.and ?? [];
-      return permissions.filter((permission) =>
-        filters.every(({ column, method, value }) => {
-          const field = Reflect.get(permission, column);
-          if (method === "like") {
-            return typeof field === "string" && field.includes(String(value));
-          }
-          return field === value;
-        }),
-      ) as Awaited<ReturnType<Service["find"]>>;
-    });
-    const resolve = (route: string, method = "GET") =>
-      service.resolveByRoute({ permission: { route, method, type: "HTTP" } });
+  "/api/knowledge/chunks",
+  "/api/billing/transactions/receipts",
+  "/api/billing/wallets/admin-records",
+  "/api/rbac/subjects-to-identities/admin-records",
+])("route resolution for %s", (base) => {
+  it("resolves exact, template, UUID, and wildcard grants consistently and observes their removal", async () => {
+    const route = `${base}/${recordId}`;
+    const root = grant("root", "*", "*");
+    const wildcard = grant("method", "*");
+    const uuid = grant("uuid", `${base}/:uuid`);
+    const template = grant("template", `${base}/[entity.id]`);
+    const exact = grant("exact", route);
+    const permissions = [root, wildcard, uuid, template, exact];
+    const { resolve } = setup(permissions);
 
-    await expect(resolve(record.path)).resolves.toMatchObject({
+    await expect(
+      resolve(`https://host.example${route}/?page=2`, "get"),
+    ).resolves.toMatchObject({ permission: exact, rootPermission: root });
+    permissions.pop();
+    await expect(resolve(route)).resolves.toMatchObject({
+      permission: template,
+    });
+    permissions.pop();
+    await expect(resolve(route)).resolves.toMatchObject({ permission: uuid });
+    permissions.pop();
+    await expect(resolve(route)).resolves.toMatchObject({
+      permission: wildcard,
+    });
+    permissions.pop();
+    await expect(resolve(route)).resolves.toMatchObject({
       permission: undefined,
       rootPermission: root,
     });
-    permissions.push(record);
-    await expect(resolve(record.path)).resolves.toMatchObject({
-      permission: record,
-      rootPermission: root,
-    });
-    await expect(resolve(admin.path)).resolves.toEqual({
+    permissions.pop();
+    await expect(resolve(route)).resolves.toMatchObject({
       permission: undefined,
-      rootPermission: root,
-      permissionsToBillingModuleCurrencies: [],
+      rootPermission: undefined,
     });
-
-    permissions.push(admin);
-    await expect(resolve(admin.path)).resolves.toMatchObject({
-      permission: admin,
-      rootPermission: root,
-    });
-    await expect(resolve(admin.path, "HEAD")).resolves.toMatchObject({
+    permissions.push(exact);
+    await expect(resolve(route)).resolves.toMatchObject({ permission: exact });
+    await expect(resolve(route, "HEAD")).resolves.toMatchObject({
       permission: undefined,
-      rootPermission: root,
     });
   });
 });
 
-it("resolves a mounted wallet history projection only from the exact grant or root", async () => {
-  const service = createService();
-  const collection = "/api/billing/wallets/admin-records";
-  const path = collection + "/00000000-0000-4000-8000-000000000448";
-  const other = collection + "/00000000-0000-4000-8000-000000000449";
-  const permission = { id: "history", method: "GET", type: "HTTP", path };
-  const permissions = [
-    permission,
-    { ...permission, id: "mask", path: collection + "/[id]" },
-    { ...permission, id: "wildcard", path: "*" },
-  ];
-  service.find = jest.fn(
-    async ({ params }: FindServiceProps = {}) =>
-      permissions.filter((item) =>
-        (params?.filters?.and ?? []).every(
-          ({ column, value }) => Reflect.get(item, column) === value,
-        ),
-      ) as Awaited<ReturnType<Service["find"]>>,
+it("does not consume count, bulk, action or mask literals as terminal record IDs", async () => {
+  const base = "/api/rbac/roles";
+  const template = grant("template", `${base}/[rbac.roles.id]`);
+  const uuid = grant("uuid", `${base}/:uuid`);
+  const { resolve } = setup([template, uuid]);
+  for (const suffix of [
+    "count",
+    "bulk",
+    "admin-records",
+    ":uuid",
+    "not-a-uuid",
+    "[rbac.roles.id]",
+  ]) {
+    await expect(resolve(`${base}/${suffix}`)).resolves.toMatchObject({
+      permission: undefined,
+    });
+  }
+  await expect(resolve(`${base}/${recordId}`)).resolves.toMatchObject({
+    permission: template,
+  });
+});
+
+it("matches earlier ordinary path parameters such as a store selector while preserving a literal target UUID", async () => {
+  const scope = grant(
+    "scope",
+    `/api/rbac/subjects/[rbac.subjects.id]/stores/[ecommerce.stores.id]/profiles/${recordId}/conversations`,
+    "POST",
   );
-  const resolve = (route: string) =>
-    service.resolveByRoute({
-      permission: { route, method: "GET", type: "HTTP" },
-    });
-  await expect(resolve(path)).resolves.toMatchObject({ permission });
-  await expect(resolve(other)).resolves.toMatchObject({
-    permission: undefined,
-    rootPermission: undefined,
-  });
-});
-
-it("resolves the transaction receipt only from its exact record grant or root", async () => {
-  const service = createService();
-  const path =
-    "/api/billing/transactions/receipts/00000000-0000-4000-8000-000000000448";
-  const otherReceipt =
-    "/api/billing/transactions/receipts/00000000-0000-4000-8000-000000000449";
-  const permission = { id: "receipt", method: "GET", type: "HTTP", path };
-  const permissions = [
-    permission,
-    {
-      ...permission,
-      id: "mask",
-      path: "/api/billing/transactions/receipts/[id]",
-    },
-    { ...permission, id: "wildcard-get", path: "*" },
-  ];
-  service.find = jest.fn(
-    async ({ params }: FindServiceProps = {}) =>
-      permissions.filter((item) =>
-        (params?.filters?.and ?? []).every(
-          ({ column, value }) => Reflect.get(item, column) === value,
-        ),
-      ) as Awaited<ReturnType<Service["find"]>>,
-  );
-  const resolve = (route: string) =>
-    service.resolveByRoute({
-      permission: { route, method: "GET", type: "HTTP" },
-    });
-  await expect(resolve(path)).resolves.toMatchObject({ permission });
-  await expect(resolve(otherReceipt)).resolves.toMatchObject({
-    permission: undefined,
-    rootPermission: undefined,
-  });
-  expect(await service.isSensitiveRoute(path, "GET")).toBe(true);
-});
-
-it("keeps provider relation deletion behind an explicit DELETE grant or root", async () => {
-  const service = createService();
-  const collection = "/api/rbac/subjects-to-identities";
-  const route =
-    collection + "/admin-records/00000000-0000-4000-8000-000000000448";
-  const root = { id: "root", method: "*", path: "*", type: "HTTP" };
-  const regularDelete = {
-    ...root,
-    id: "login-delete",
-    method: "DELETE",
-    path: collection + "/[rbac.subjects-to-identities.id]",
-  };
-  const wildcardDelete = { ...regularDelete, id: "wildcard", path: "*" };
-  const broadMask = {
-    ...regularDelete,
-    id: "mask",
-    path: collection + "/[action]/[id]",
-  };
-  const adminDelete = {
-    ...regularDelete,
-    id: "provider-delete",
-    path: providerIdentityAdminDeletePermissionPath,
-  };
-  const adminRead = {
-    ...root,
-    id: "admin-read",
-    method: "GET",
-    path: collection + "/admin-records",
-  };
-  const permissions = [
-    root,
-    regularDelete,
-    wildcardDelete,
-    broadMask,
-    adminRead,
-  ];
-  service.find = jest.fn(async ({ params }: FindServiceProps = {}) => {
-    const filters = params?.filters?.and ?? [];
-    return permissions.filter((item) =>
-      filters.every(({ column, method, value }) =>
-        method === "like"
-          ? Reflect.get(item, column).includes(String(value))
-          : Reflect.get(item, column) === value,
-      ),
-    ) as Awaited<ReturnType<Service["find"]>>;
-  });
-  const resolve = (path: string) =>
-    service.resolveByRoute({
-      permission: { route: path, method: "DELETE", type: "HTTP" },
-    });
-
-  await expect(resolve(route)).resolves.toMatchObject({
-    permission: undefined,
-    rootPermission: root,
+  const { resolve } = setup([scope]);
+  const route = `/api/rbac/subjects/${otherId}/stores/primary/profiles/${recordId}/conversations`;
+  await expect(resolve(route, "POST")).resolves.toMatchObject({
+    permission: scope,
   });
   await expect(
-    resolve(collection + "/" + route.split("/").at(-1)),
-  ).resolves.toMatchObject({
-    permission: regularDelete,
-  });
-  await expect(service.isSensitiveRoute(route, "DELETE")).resolves.toBe(true);
+    resolve(
+      route.replace(`/profiles/${recordId}`, `/profiles/${otherId}`),
+      "POST",
+    ),
+  ).resolves.toMatchObject({ permission: undefined });
+});
 
-  permissions.push(adminDelete);
-  await expect(resolve(route)).resolves.toMatchObject({
-    permission: adminDelete,
-    rootPermission: root,
-  });
+it.each(["GET", "HEAD"])(
+  "keeps internal exact-only %s access independent of path masks",
+  async (method) => {
+    const route = `/api/rbac/subjects/me/file-storage-module/files/${recordId}/content`;
+    const permissions = [
+      grant(
+        "template",
+        route.replace(recordId, "[file-storage.files.id]"),
+        method,
+      ),
+      grant("uuid", route.replace(recordId, ":uuid"), method),
+      grant("method", "*", method),
+    ];
+    const { resolve } = setup(permissions);
+    await expect(resolve(route, method, true)).resolves.toMatchObject({
+      permission: undefined,
+    });
+    const exact = grant("exact", route, method);
+    permissions.push(exact);
+    await expect(resolve(route, method, true)).resolves.toMatchObject({
+      permission: exact,
+    });
+    permissions.pop();
+    await expect(resolve(route, method, true)).resolves.toMatchObject({
+      permission: undefined,
+    });
+  },
+);
 
-  const specificRowDelete = { ...adminDelete, id: "one-row", path: route };
-  permissions.push(specificRowDelete);
-  await expect(resolve(route)).resolves.toMatchObject({
-    permission: specificRowDelete,
+it("selects the same fallback for list visibility and direct UUID reads", async () => {
+  const collection = "/api/knowledge/chunks";
+  const route = `${collection}/${recordId}`;
+  const wildcard = grant("method", "*");
+  const uuid = grant("uuid", `${collection}/:uuid`);
+  const template = grant("template", `${collection}/[knowledge.chunks.id]`);
+  const otherCollection = grant(
+    "other",
+    "/api/knowledge/sources/[knowledge.sources.id]",
+  );
+  const exact = grant("exact", route);
+  const permissions = [wildcard, uuid, otherCollection, template, exact];
+  const { service, resolve } = setup(permissions);
+  const fallback = () => service.resolveCollectionReadFallback(collection);
+  await expect(resolve(route)).resolves.toMatchObject({ permission: exact });
+  await expect(fallback()).resolves.toBe(template);
+  permissions.pop();
+  await expect(resolve(route)).resolves.toMatchObject({ permission: template });
+  await expect(fallback()).resolves.toBe(template);
+  permissions.pop();
+  await expect(resolve(route)).resolves.toMatchObject({ permission: uuid });
+  await expect(fallback()).resolves.toBe(uuid);
+  permissions.splice(1, 1);
+  await expect(resolve(route)).resolves.toMatchObject({ permission: wildcard });
+  await expect(fallback()).resolves.toBe(wildcard);
+});
+
+it("uses a stable template order for overlapping direct and collection fallback masks", async () => {
+  const collection = "/api/knowledge/chunks";
+  const first = grant("a", "/api/knowledge/[entity]/[id]");
+  const second = grant("z", collection + "/[knowledge.chunks.id]");
+  const { service, resolve } = setup([second, first]);
+  await expect(resolve(`${collection}/${recordId}`)).resolves.toMatchObject({
+    permission: first,
+  });
+  await expect(service.resolveCollectionReadFallback(collection)).resolves.toBe(
+    first,
+  );
+  await expect(resolve(`${collection}/count`)).resolves.toMatchObject({
+    permission: undefined,
   });
 });
 
-it("requires the actual GET grant even with a public template and wildcard", async () => {
-  registerRecordRoute("/api/website-builder/slides");
-  const service = createService();
-  const route =
-    "/api/website-builder/slides/3f2504e0-4f89-11d3-9a0c-0305e82c3301";
-  const paths = [
-    "/api/website-builder/slides/:uuid",
-    "/api/website-builder/slides/[website-builder.slides.id]",
-    "*",
-  ];
-  service.find = jest
-    .fn()
-    .mockImplementation(async ({ params }: FindServiceProps) => {
-      const value = (field: string) =>
-        params?.filters?.and?.find((row) => row.column === field)?.value;
-      return value("method") === "GET"
-        ? paths
-            .filter((path) => path === value("path"))
-            .map((path) => ({ path, method: "GET", type: "HTTP" }))
-        : [];
-    });
-  const read = () =>
-    service.resolveByRoute({
-      permission: { type: "HTTP", method: "GET", route },
-    });
-  expect((await read()).permission).toBeUndefined();
-  paths.push(route);
-  expect((await read()).permission?.path).toBe(route);
-  paths.pop();
-  expect((await read()).permission).toBeUndefined();
+it("enforces UUID masks even in mixed templates", async () => {
+  const template = grant("mixed", "/api/knowledge/:uuid/[name]");
+  const { resolve } = setup([template]);
+  await expect(
+    resolve(`/api/knowledge/${recordId}/source`),
+  ).resolves.toMatchObject({ permission: template });
+  await expect(resolve("/api/knowledge/count/source")).resolves.toMatchObject({
+    permission: undefined,
+  });
 });

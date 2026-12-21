@@ -17,7 +17,9 @@ export interface IRecordAccess {
   visibility(
     c: Context | undefined,
     route: string,
-  ): Promise<(route: string, id: PgColumn) => SQL | undefined>;
+  ): Promise<
+    (route: string, id: PgColumn) => SQL | undefined | Promise<SQL | undefined>
+  >;
 }
 
 const routes = new Set<string>();
@@ -99,28 +101,6 @@ export function isRecordCollection(path: string) {
   return routes.has(route);
 }
 
-/** The ordinary HTTP operations of a registered record collection. */
-export function isRecordOperation(path: string, method: string) {
-  const clean = path.replace(/\/$/, "");
-  const verb = method.toUpperCase();
-  if (verb === "GET" || verb === "HEAD") {
-    return isRecordCollection(clean) || isRecordRoute(clean);
-  }
-  if (verb === "POST") {
-    return (
-      routes.has(clean) ||
-      routes.has(clean.replace(/\/(?:bulk|find-or-create)$/, ""))
-    );
-  }
-  if (verb === "PATCH") {
-    return (
-      isRecordRoute(clean) ||
-      (clean.endsWith("/bulk") && routes.has(clean.slice(0, -5)))
-    );
-  }
-  return verb === "DELETE" && isRecordRoute(clean);
-}
-
 export function recordAccess(
   assembly: IAppAssembly = defaultAppAssembly,
 ): IRecordAccess {
@@ -158,8 +138,9 @@ export async function withRecordReadScope<T>(
   // needs grant changes. Server readers tag each detail independently.
   if (!metadata) await visibility();
   const data = await scope.run({ required, visibility }, operation);
-  if (metadata && !pending && context?.publicCollection === "authorized")
-    context.publicCollection = "metadata";
+  if (metadata && !pending && context) {
+    context.publicMetadata = true;
+  }
   return data;
 }
 

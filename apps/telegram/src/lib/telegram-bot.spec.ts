@@ -36,6 +36,8 @@ jest.mock("@sps/shared-third-parties/telegram", () => ({
 jest.mock("@sps/shared-utils", () => {
   return {
     ...jest.requireActual("@sps/shared-utils"),
+    API_SERVICE_URL: "http://api.test",
+    NEXT_PUBLIC_API_SERVICE_URL: "http://api.test",
     NEXT_PUBLIC_TELEGRAM_SERVICE_URL: "https://telegram.example.com",
     RBAC_JWT_SECRET: "jwt-secret",
     RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS: 3600,
@@ -62,6 +64,9 @@ jest.mock("@sps/agent/models/agent/sdk/server", () => {
 jest.mock("@sps/rbac/models/subject/sdk/server", () => {
   return {
     api: {
+      authenticationIsAuthorized: jest.requireActual(
+        "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/authentication/is-authorized",
+      ).action,
       socialModuleChatFindByIdThreadCreate: (...args: unknown[]) =>
         mockTelegramThreadCreate(...args),
       socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate: (
@@ -958,6 +963,13 @@ describe("Private Telegram customer work callbacks", () => {
     const subject = {
       findById: async () => ({ variant: "default" }),
       authenticationMe,
+      protectedContent: {
+        hasGrant: async (subjectId: string, route: string, method: string) =>
+          subjectId === buyerId &&
+          method === "GET" &&
+          route ===
+            `${subjectRoute}/${buyerId}/social-module/chats/chat/threads`,
+      },
       ecommerceModuleOrderAssertAccess: jest.fn(),
       deanonymize: jest.fn(),
       ecommerceOrderCheckout: providerCheckout,
@@ -1048,7 +1060,10 @@ describe("Private Telegram customer work callbacks", () => {
           },
           chatsToCrmModuleTasks: {
             channels: async () => [{ chatId: "chat", threadId: "thread" }],
-            forThread: async () => ({ crmModuleTaskId: taskId }),
+            forThread: async () => ({
+              crmModuleTaskId: taskId,
+              chatId: "chat",
+            }),
           },
           chatsToMessages: { find: async () => [{ chatId: "chat" }] },
           threadsToMessages: { find: async () => [{ threadId: "thread" }] },
@@ -1145,7 +1160,17 @@ describe("Private Telegram customer work callbacks", () => {
       );
     }
     const api = new Hono();
-    api.use(new IsAuthorizedMiddleware().init());
+    api.use(
+      new IsAuthorizedMiddleware({
+        dispatchAuthorizationRequest: async (url, init) => {
+          const response = await subjects.request(
+            url.pathname.slice(subjectRoute.length) + url.search,
+            init,
+          );
+          return response;
+        },
+      }).init(),
+    );
     api.route(subjectRoute, subjects);
     const statuses: number[] = [];
     jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {

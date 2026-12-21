@@ -44,7 +44,6 @@ function fixture(owner = false, variant = "protected") {
       permission: {
         resolveByRoute: permission,
         resolveRootPermission: jest.fn(),
-        isSensitiveRoute: jest.fn(),
       },
       rolesToPermissions: { find: links },
       subjectsToRoles: { find: roles },

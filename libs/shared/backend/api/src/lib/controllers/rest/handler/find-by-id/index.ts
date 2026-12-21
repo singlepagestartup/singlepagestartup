@@ -8,6 +8,7 @@ import { type IService } from "../../../../service";
 import { getHttpErrorType } from "@sps/backend-utils";
 import { applyOutputSchema } from "../../../../output-schema";
 import { recordRouteFor } from "../../../../repository/database/record-access";
+import { publicReadAuthorized } from "../../../../repository/database/context";
 
 @injectable()
 export class Handler<
@@ -22,7 +23,10 @@ export class Handler<
         recordRouteFor(this.service.repository?.configuration?.repository) &&
         !c.res.headers.has("Cache-Control")
       ) {
-        c.header("Cache-Control", "private, no-store");
+        c.header(
+          "Cache-Control",
+          publicReadAuthorized(c) ? "no-cache" : "private, no-store",
+        );
       }
       const uuid = c.req.param("uuid");
 

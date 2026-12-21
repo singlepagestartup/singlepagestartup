@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { alias } from "drizzle-orm/pg-core";
 import { Table as RecordPermission } from "@sps/rbac/models/permission/backend/repository/database";
 import { Table as RecordRole } from "@sps/rbac/models/role/backend/repository/database";
 import { Table as RecordRolePermission } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
@@ -279,23 +280,24 @@ export class Repository extends DatabaseRepository<typeof Table> {
           ]
         : []),
     ]);
+    const permission = alias(RecordPermission, "visible_permission");
+    const roleGrant = alias(RecordRolePermission, "visible_role_grant");
+    const subjectRole = alias(RecordSubjectRole, "visible_subject_role");
+    const exactPermission = alias(RecordPermission, "exact_permission");
     const attached = this.db
-      .select({ id: RecordRolePermission.id })
-      .from(RecordRolePermission)
-      .where(eq(RecordRolePermission.permissionId, RecordPermission.id));
+      .select({ id: roleGrant.id })
+      .from(roleGrant)
+      .where(eq(roleGrant.permissionId, permission.id));
     const own = subjectId
       ? exists(
           this.db
-            .select({ id: RecordRolePermission.id })
-            .from(RecordRolePermission)
-            .innerJoin(
-              RecordSubjectRole,
-              eq(RecordSubjectRole.roleId, RecordRolePermission.roleId),
-            )
+            .select({ id: roleGrant.id })
+            .from(roleGrant)
+            .innerJoin(subjectRole, eq(subjectRole.roleId, roleGrant.roleId))
             .where(
               and(
-                eq(RecordRolePermission.permissionId, RecordPermission.id),
-                eq(RecordSubjectRole.subjectId, subjectId),
+                eq(roleGrant.permissionId, permission.id),
+                eq(subjectRole.subjectId, subjectId),
               ),
             ),
         )
@@ -303,38 +305,74 @@ export class Repository extends DatabaseRepository<typeof Table> {
     return (
       route: string,
       id: SQLWrapper,
-      options: { suffix?: string; requireRole?: boolean } = {},
-    ) =>
-      exists(
+      options: {
+        suffix?: string;
+        requireRole?: boolean;
+        fallback?: {
+          collection: string;
+          permissionId: string;
+          permissionPath: string;
+        };
+      } = {},
+    ) => {
+      const fallback = options.fallback;
+      const recordPath = sql`${route + "/"}::text || ${id}::text || ${options.suffix ?? ""}::text`;
+      const exact = and(
+        eq(permission.method, "GET"),
+        eq(permission.path, recordPath),
+      );
+      const readable = options.requireRole
+        ? (own ?? sql`false`)
+        : or(notExists(attached), own);
+      let collectionFallback;
+      if (
+        fallback &&
+        route === fallback.collection &&
+        !options.suffix &&
+        !options.requireRole
+      ) {
+        collectionFallback = and(
+          eq(permission.id, fallback.permissionId),
+          eq(permission.path, fallback.permissionPath),
+          eq(permission.method, "GET"),
+          notExists(
+            this.db
+              .select({ id: exactPermission.id })
+              .from(exactPermission)
+              .where(
+                and(
+                  eq(exactPermission.type, "HTTP"),
+                  eq(exactPermission.method, "GET"),
+                  eq(exactPermission.path, recordPath),
+                ),
+              ),
+          ),
+          readable,
+        );
+      }
+      return exists(
         this.db
-          .select({ id: RecordPermission.id })
-          .from(RecordPermission)
+          .select({ id: permission.id })
+          .from(permission)
           .where(
             and(
-              eq(RecordPermission.type, "HTTP"),
+              eq(permission.type, "HTTP"),
               or(
-                and(
-                  eq(RecordPermission.method, "GET"),
-                  eq(
-                    RecordPermission.path,
-                    sql`${route + "/"}::text || ${id}::text || ${options.suffix ?? ""}::text`,
-                  ),
-                  options.requireRole
-                    ? (own ?? sql`false`)
-                    : or(notExists(attached), own),
-                ),
+                and(exact, readable),
+                collectionFallback,
                 options.requireRole
                   ? undefined
                   : own &&
                       and(
-                        eq(RecordPermission.method, "*"),
-                        eq(RecordPermission.path, "*"),
+                        eq(permission.method, "*"),
+                        eq(permission.path, "*"),
                         own,
                       ),
               ),
             ),
           ),
       );
+    };
   }
 
   private chatMessageVisibility(
