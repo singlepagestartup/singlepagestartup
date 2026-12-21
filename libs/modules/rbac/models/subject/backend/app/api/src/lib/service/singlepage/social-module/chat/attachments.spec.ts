@@ -38,7 +38,7 @@ function fixture() {
     mimeType: "application/octet-stream",
     digest: "unreturned-digest",
   });
-  const linkFile = jest.fn();
+  const linkFile = jest.fn().mockResolvedValue({ id: "file-placement" });
   const owners = jest
     .fn()
     .mockResolvedValue([
@@ -62,6 +62,7 @@ function fixture() {
   const subject = {
     socialModuleChatLifecycleIsSubjectAdmin: isAdmin,
     isAuthorizedService: { hasRootPermission },
+    protectedContent: { grants: jest.fn().mockResolvedValue({ links: [] }) },
     customerWork: { chatAccess },
     placedOrderSupport: { canRead: jest.fn().mockResolvedValue(false) },
     module: { subjectsToSocialModuleProfiles: { find: owners } },
@@ -128,6 +129,10 @@ function fixture() {
       withChatSettingsLock: inChat,
       chatPlacementTime: async () => new Date(),
       chatHistory,
+      readableChatMessageIds: jest.fn(
+        async (_scope, ids, after) =>
+          new Set<string>(!after || after < new Date(100) ? ids : []),
+      ),
     },
   };
   const service = new Service(
@@ -204,7 +209,7 @@ it("rechecks the root grant for observation and leaves uploads and edits to memb
   await expect(describe()).resolves.toEqual(new Map());
   hasRootPermission.mockResolvedValue(true);
   isAdmin.mockResolvedValue(false);
-  await expect(read()).resolves.toBe(false);
+  await expect(read()).resolves.toBe(true);
   isAdmin.mockResolvedValue(true);
   files.mockResolvedValue([]);
   await expect(read()).resolves.toBe(false);

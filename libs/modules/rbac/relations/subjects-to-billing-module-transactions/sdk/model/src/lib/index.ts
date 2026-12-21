@@ -1,7 +1,13 @@
-import type { z } from "zod";
-import type { ITransactionDetails as Transaction } from "@sps/billing/models/transaction/sdk/model";
+import {
+  API_SERVICE_URL,
+  NEXT_PUBLIC_API_SERVICE_URL,
+  type NextRequestOptions,
+  REVALIDATE,
+} from "@sps/shared-utils";
+
+import type { ITransactionReceipt } from "@sps/billing/models/transaction/sdk/model";
 import type {
-  adminRecordSchema,
+  ISelectSchema,
   IProviderWork,
   IWorkFundingSnapshot,
 } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database";
@@ -14,10 +20,30 @@ export {
   selectSchema,
 } from "@sps/rbac/relations/subjects-to-billing-module-transactions/backend/repository/database";
 
+export const serverHost = API_SERVICE_URL;
+export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
+export const query = {};
+export const options = {
+  next: {
+    revalidate: REVALIDATE,
+  },
+} as NextRequestOptions;
 export const route = "/api/rbac/subjects-to-billing-module-transactions";
-export type IModel = z.infer<typeof adminRecordSchema>;
+export const participantsRoute = `${route}/participants`;
+export * from "./variants";
+export type IModel = ISelectSchema;
 
-export type IWorkReceipt = Omit<Transaction, "operationKey" | "settlement"> & {
+export interface ISubjectTransactionParticipants extends IModel {
+  storeId: string | null;
+  senderId: string | null;
+  recipientId: string | null;
+  advanceRecipientId: string | null;
+}
+
+export type IWorkReceipt = Omit<
+  ITransactionReceipt,
+  "operationKey" | "settlement"
+> & {
   storeId: string;
   senderWalletId: string;
   recipientWalletId: string;
@@ -37,6 +63,8 @@ export type IWorkReceipt = Omit<Transaction, "operationKey" | "settlement"> & {
   providerWalletId: string | null;
   workFunding: IWorkFundingSnapshot | null;
   settlement:
-    | (NonNullable<Transaction["settlement"]> & { providerSubjectId?: string })
+    | (NonNullable<ITransactionReceipt["settlement"]> & {
+        providerSubjectId?: string;
+      })
     | null;
 };

@@ -15,9 +15,14 @@ function fixture(owner = false, variant = "protected") {
     .fn()
     .mockResolvedValue([{ id: "file", variant, privateDigest: "digest" }]);
   const stream = jest.fn().mockResolvedValue(new Response(null));
-  const ownership = jest
-    .fn()
-    .mockResolvedValue(owner ? [{ id: "owner-link" }] : []);
+  const ownership = jest.fn().mockImplementation(({ params }) => {
+    const variant = params.filters.and.find(
+      ({ column }: { column: string }) => column === "variant",
+    )?.value;
+    return owner && variant === "owner" ? [{ id: "owner-link" }] : [];
+  });
+  const placementsForFiles = jest.fn().mockResolvedValue([]);
+  const articleOwners = jest.fn().mockResolvedValue([]);
   const permission = jest.fn().mockImplementation(({ permission }) => ({
     permission: {
       id: "permission",
@@ -39,7 +44,6 @@ function fixture(owner = false, variant = "protected") {
       permission: {
         resolveByRoute: permission,
         resolveRootPermission: jest.fn(),
-        isSensitiveRoute: jest.fn(),
       },
       rolesToPermissions: { find: links },
       subjectsToRoles: { find: roles },
@@ -47,7 +51,7 @@ function fixture(owner = false, variant = "protected") {
     modules: {
       blog: {
         articlesToFileStorageModuleFiles: {
-          isPublicationAttachment: jest.fn().mockResolvedValue(false),
+          placementsForFiles,
         },
       },
       fileStorage: {
@@ -60,6 +64,7 @@ function fixture(owner = false, variant = "protected") {
     module: {
       subjectsToIdentities: { find: identities },
       subjectsToFileStorageModuleFiles: { find: ownership },
+      subjectsToBlogModuleArticles: { find: articleOwners },
     },
   } as unknown as ConstructorParameters<typeof ProtectedFile>[0];
   const access = new ProtectedContent(subject);
@@ -82,6 +87,8 @@ function fixture(owner = false, variant = "protected") {
     stream,
     metadataByIds,
     ownership,
+    placementsForFiles,
+    articleOwners,
     permission,
     roles,
     links,
@@ -94,28 +101,29 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("checks the exact owner link and binds the opened file to its metadata", async () => {
+it("requires the exact personal permission even for the owner and binds bytes to the metadata", async () => {
   const f = fixture(true);
+  await expect(f.read("owner")).rejects.toThrow("Not Found");
+  expect(f.ownership).not.toHaveBeenCalled();
+  f.roles.mockResolvedValue([{ roleId: "reader" }]);
   await f.read("owner");
-  expect(f.ownership).toHaveBeenCalledWith({
-    params: {
-      filters: {
-        and: [
-          { column: "subjectId", method: "eq", value: "owner" },
-          { column: "fileStorageModuleFileId", method: "eq", value: "file" },
-          { column: "variant", method: "eq", value: "owner" },
-        ],
-      },
-      limit: 1,
+  expect(f.permission).toHaveBeenCalledWith({
+    permission: {
+      type: "HTTP",
+      method: "GET",
+      route: "/api/rbac/subjects/owner/file-storage-module/files/file/content",
     },
+    exactOnly: true,
   });
-  expect(f.permission).not.toHaveBeenCalled();
   expect(f.stream).toHaveBeenCalledWith({
     id: "file",
     variant: "protected",
     digest: "digest",
     request: expect.any(Request),
   });
+  f.links.mockResolvedValue([]);
+  await expect(f.read("owner")).rejects.toThrow("Not Found");
+  expect(f.stream).toHaveBeenCalledTimes(1);
 });
 
 it("does not turn a personal owner link into a shared role grant", async () => {
@@ -178,12 +186,26 @@ it("shares one file path across subjects and rechecks both role edges", async ()
 
 it("requires a live, method-specific grant for publication bytes even for the owner", async () => {
   const f = fixture(true, "publication-protected");
+  f.ownership.mockResolvedValue([{ id: "owner-link" }]);
   f.roles.mockResolvedValue([{ roleId: "reader" }]);
+  f.permission.mockResolvedValueOnce({});
   await expect(f.read("owner", "GET")).rejects.toThrow("Not Found");
   await f.read("reader", "GET", true);
+  await f.read("reader", "GET");
   f.permission.mockResolvedValueOnce({});
   await expect(f.read("reader", "HEAD", true)).rejects.toThrow("Not Found");
   f.links.mockResolvedValue([]);
+  await expect(f.read("reader", "GET", true)).rejects.toThrow("Not Found");
+  expect(f.stream).toHaveBeenCalledTimes(2);
+});
+
+it("honors a legacy attachment's exact grant and never substitutes its personal owner link", async () => {
+  const f = fixture(true, "protected");
+  f.placementsForFiles.mockResolvedValue([{ variant: "private" }]);
+  f.roles.mockResolvedValue([{ roleId: "reader" }]);
+  await f.read("reader", "GET", true);
+  f.links.mockResolvedValue([]);
+  await expect(f.read("owner", "GET")).rejects.toThrow("Not Found");
   await expect(f.read("reader", "GET", true)).rejects.toThrow("Not Found");
   expect(f.stream).toHaveBeenCalledTimes(1);
 });
@@ -224,6 +246,38 @@ it("restricts browser GETs of publication videos to playback after checking the 
   expect(f.stream).toHaveBeenCalledTimes(4);
   f.links.mockResolvedValue([]);
   await expect(read("video")).rejects.toThrow("Not Found");
+});
+
+it("retains playback restrictions for a legacy video placed in a managed publication", async () => {
+  const f = fixture(false, "protected");
+  f.roles.mockResolvedValue([{ roleId: "reader" }]);
+  f.metadataByIds.mockResolvedValue([
+    {
+      id: "file",
+      variant: "protected",
+      privateDigest: "digest",
+      mimeType: "video/mp4",
+    },
+  ]);
+  f.placementsForFiles.mockResolvedValue([
+    { variant: "private", articleId: "article" },
+  ]);
+  f.articleOwners.mockResolvedValue([{ id: "publication-owner" }]);
+  const read = () =>
+    withConsistencyDatabase({} as never, () =>
+      f.service.content({
+        subjectId: "reader",
+        fileId: "file",
+        current: true,
+        request: new Request("http://localhost/content", {
+          headers: { "Sec-Fetch-Dest": "empty" },
+        }),
+      }),
+    );
+  await expect(read()).rejects.toThrow("Not Found");
+  f.articleOwners.mockResolvedValue([]);
+  await expect(read()).resolves.toBeInstanceOf(Response);
+  expect(f.stream).toHaveBeenCalledTimes(1);
 });
 
 it("checks root membership afresh and refuses a missing or role-less private byte permission", async () => {
@@ -271,10 +325,11 @@ it("checks live membership for a chat file even for an owner with a role", async
     .mockResolvedValueOnce(true)
     .mockResolvedValue(false);
   const f = fixture(true, "chat-attachment");
+  f.roles.mockResolvedValue([{ roleId: "reader" }]);
   await f.read("member", "GET", true);
   await expect(f.read("member", "GET", true)).rejects.toThrow("Not Found");
   await expect(f.read("member", "GET")).rejects.toThrow("Not Found");
   expect(canRead).toHaveBeenCalledWith("member", "file");
-  expect(f.permission).not.toHaveBeenCalled();
+  expect(f.permission).toHaveBeenCalled();
   expect(f.stream).toHaveBeenCalledTimes(1);
 });

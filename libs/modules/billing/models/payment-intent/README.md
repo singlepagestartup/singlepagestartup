@@ -220,7 +220,7 @@ provider fixture rather than charging an account.
 
 ## Checkout dispatch recovery
 
-Owning migration `0002_brief_stature.sql` adds the five private dispatch fields.
+Owning migration `0002_brief_stature.sql` adds the five server-managed dispatch fields.
 
 New Subject checkouts persist `checkoutDispatchState=prepared`, the selected
 provider, currency and original provider metadata in the same transaction as the
@@ -252,8 +252,10 @@ before it submits either request, so a verified callback can bind and settle
 that Invoice after a lost response. [CloudPayments API idempotency](https://developers.cloudpayments.ru/#idempotentnost-api)
 
 Generic create, update and conditional-write operations cannot set or change the
-five `checkout*` recovery fields. HTTP provider responses omit those fields;
-recovery reads them through the owning service inside the application.
+five `checkout*` recovery fields. Authorized API readers receive the saved
+`checkoutCurrencyId` so Admin can open the selected Currency. The provider,
+metadata, dispatch state and dispatch start time stay internal to the owning
+service.
 
 ## Variants
 

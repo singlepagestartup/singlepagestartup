@@ -1,7 +1,7 @@
 paths:
-  /billing/transactions/admin-records:
+  /billing/transactions:
     get:
-      operationId: billingListTransactionAdminRecords
+      operationId: billingListTransaction
       tags: [billing-transaction]
       summary: List billing transactions
       description: >-
@@ -18,7 +18,108 @@ paths:
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/middleware/no-cache.yaml"
       responses:
         "200":
-          description: Records visible to the authorized caller.
+          description: Technical metadata for records visible to the caller.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [metadataOnly, data]
+                properties:
+                  metadataOnly:
+                    type: boolean
+                    enum: [true]
+                  data:
+                    description: Use the exact record detail route for record contents.
+                    type: array
+                    items:
+                      type: object
+                      required: [id]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        createdAt:
+                          type: string
+                          format: date-time
+                        updatedAt:
+                          type: string
+                          format: date-time
+        "401":
+          description: Authentication failed.
+        "403":
+          description: The caller has no permission to read these records.
+
+  /billing/transactions/{id}:
+    get:
+      operationId: billingGetTransaction
+      tags: [billing-transaction]
+      summary: Read a transaction record
+      description: Requires an appropriate grant for this record or the operator credential.
+      security:
+        - bearerAuth: []
+        - rbacServiceKey: []
+      parameters:
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
+      responses:
+        "200":
+          description: The stored transaction row.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: "./billing-transaction.yaml"
+        "403":
+          description: The caller cannot read this record.
+        "404":
+          description: The transaction does not exist.
+
+  /billing/transactions/receipts/{id}:
+    get:
+      operationId: billingGetTransactionReceipt
+      tags: [billing-transaction]
+      summary: Read a transaction receipt
+      description: Requires an exact read grant for this receipt or the operator credential.
+      security:
+        - bearerAuth: []
+        - rbacServiceKey: []
+      parameters:
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
+      responses:
+        "200":
+          description: Transaction and reconstructed receipt.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: "./billing-transaction-receipt.yaml"
+        "403":
+          description: The caller cannot read this receipt.
+        "404":
+          description: The transaction does not exist.
+
+  /billing/transactions/populate:
+    get:
+      operationId: billingListTransactionPopulate
+      tags: [billing-transaction]
+      summary: List populated transactions
+      description: Requires permission to read the entire transaction graph or the operator credential.
+      security:
+        - bearerAuth: []
+        - rbacServiceKey: []
+      parameters:
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/offset.yaml"
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/limit.yaml"
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/order-by.yaml"
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/filters.yaml"
+      responses:
+        "200":
+          description: Transaction rows with full related records, stopping at adjacent transaction leaves.
           content:
             application/json:
               schema:
@@ -28,8 +129,33 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: "billing-transaction.yaml"
-        "401":
-          description: Authentication failed.
+                      $ref: "./billing-transaction-populate.yaml"
         "403":
-          description: The caller has no permission to read these records.
+          description: The caller cannot read this graph.
+
+  /billing/transactions/populate/{id}:
+    get:
+      operationId: billingGetTransactionPopulate
+      tags: [billing-transaction]
+      summary: Read a populated transaction
+      description: Requires an appropriate grant for this graph or the operator credential.
+      security:
+        - bearerAuth: []
+        - rbacServiceKey: []
+      parameters:
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
+      responses:
+        "200":
+          description: Transaction row with incident transaction links, adjacent transaction rows, their wallet and currency relations, and the currencies. Wallet IDs end the traversal.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: "./billing-transaction-populate.yaml"
+        "403":
+          description: The caller cannot read this graph.
+        "404":
+          description: The transaction does not exist.

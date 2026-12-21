@@ -1,10 +1,11 @@
 /** @jest-environment jsdom */
 import { fireEvent, render, screen } from "@testing-library/react";
-import { Component } from "../..";
+import { Component } from "./client";
 import { SubjectFiles } from "./SubjectFiles";
-import { api as files } from "@sps/file-storage/models/file/sdk/client";
-import { api as ownership } from "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/client";
+import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/client";
+import { api } from "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/client";
 
+jest.mock("../..", () => jest.requireActual("./client"));
 jest.mock("@sps/file-storage/models/file/sdk/client", () => ({
   api: { find: jest.fn() },
 }));
@@ -14,18 +15,18 @@ jest.mock(
 );
 
 it("reads metadata only for the displayed Subject's owned files", () => {
-  (ownership.find as jest.Mock).mockReturnValue({
+  (api.find as jest.Mock).mockReturnValue({
     status: "success",
     data: [{ id: "link", fileStorageModuleFileId: "owned", variant: "owner" }],
   });
-  (files.find as jest.Mock).mockReturnValue({
+  (fileStorageModuleFileApi.find as jest.Mock).mockReturnValue({
     isSuccess: true,
     data: [{ id: "owned", adminTitle: "Artwork", mimeType: "image/png" }],
   });
   const { rerender, container } = render(
     <SubjectFiles language="en" subjectId="alice" />,
   );
-  expect(ownership.find).toHaveBeenCalledWith(
+  expect(api.find).toHaveBeenCalledWith(
     expect.objectContaining({
       params: expect.objectContaining({
         filters: {
@@ -34,7 +35,7 @@ it("reads metadata only for the displayed Subject's owned files", () => {
       }),
     }),
   );
-  expect(files.find).toHaveBeenCalledWith(
+  expect(fileStorageModuleFileApi.find).toHaveBeenCalledWith(
     expect.objectContaining({
       params: expect.objectContaining({
         filters: {
@@ -54,7 +55,7 @@ it("reads metadata only for the displayed Subject's owned files", () => {
   expect(screen.queryByRole("button", { name: /^delete$/i })).toBeNull();
   expect(screen.getByText("image/png")).toBeTruthy();
 
-  (files.find as jest.Mock).mockReturnValue({
+  (fileStorageModuleFileApi.find as jest.Mock).mockReturnValue({
     isSuccess: false,
     data: [{ id: "owned", adminTitle: "Artwork", mimeType: "image/png" }],
   });
@@ -65,8 +66,8 @@ it("reads metadata only for the displayed Subject's owned files", () => {
 });
 
 it("opens the owner from a File without fetching file metadata or offering ownership changes", () => {
-  (files.find as jest.Mock).mockClear();
-  (ownership.find as jest.Mock).mockReturnValue({
+  (fileStorageModuleFileApi.find as jest.Mock).mockClear();
+  (api.find as jest.Mock).mockReturnValue({
     status: "success",
     data: [
       {
@@ -100,7 +101,7 @@ it("opens the owner from a File without fetching file metadata or offering owner
       leftModelAdminForm={({ data }) => <p>Owner {data?.subjectId}</p>}
     />,
   );
-  expect(files.find).not.toHaveBeenCalled();
+  expect(fileStorageModuleFileApi.find).not.toHaveBeenCalled();
   expect(screen.getByText("owner-id")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Add new" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();

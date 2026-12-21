@@ -14,12 +14,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/rbac/subjects-to-blog-module-articles";
-export const publicationArticleOwnerVariant = "publication" as const;
-export const variants = [
-  "default",
-  "hidden",
-  publicationArticleOwnerVariant,
-] as const;
+export * from "./variants";
 export const query = {};
 export const options = {
   next: {

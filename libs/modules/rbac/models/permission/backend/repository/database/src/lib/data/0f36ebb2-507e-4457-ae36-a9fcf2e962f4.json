@@ -1,0 +1,9 @@
+{
+  "id": "0f36ebb2-507e-4457-ae36-a9fcf2e962f4",
+  "createdAt": "2026-12-21T08:42:40.268Z",
+  "updatedAt": "2026-12-21T08:42:40.268Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "HEAD",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/orders/[ecommerce.orders.id]/work/artifacts/[file-storage.files.id]"
+}

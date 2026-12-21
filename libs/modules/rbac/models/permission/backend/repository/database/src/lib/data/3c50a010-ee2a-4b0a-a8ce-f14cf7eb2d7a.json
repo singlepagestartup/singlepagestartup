@@ -1,0 +1,9 @@
+{
+  "id": "3c50a010-ee2a-4b0a-a8ce-f14cf7eb2d7a",
+  "createdAt": "2026-12-21T08:42:40.215Z",
+  "updatedAt": "2026-12-21T08:42:40.215Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/crm-module/workspace/employee"
+}

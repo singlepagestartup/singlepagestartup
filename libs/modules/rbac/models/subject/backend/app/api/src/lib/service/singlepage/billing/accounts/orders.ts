@@ -1,4 +1,4 @@
-import { WorkPayment } from "../work-payment";
+import { WorkPayment } from "../../../startup/billing/work-payment";
 import { isDeepStrictEqual } from "node:util";
 import type {
   IWalletCommand,
@@ -415,9 +415,10 @@ export class AccountOrders {
       case "allocate": {
         await this.access.store(actorId, c.storeId);
         const allocation = this.ecommerce.ordersToBillingModuleTransactions;
-        const receipt = await this.subject.modules.billing.transaction.findById(
-          { id: c.transactionId },
-        );
+        const receipt =
+          await this.subject.modules.billing.transaction.findByIdReceipt({
+            id: c.transactionId,
+          });
         if (!receipt) throw new Error("Permission error. Receipt unavailable");
         if (c.purpose === "work-expense") {
           await this.access.seller(actorId, c.storeId, c.orderId);

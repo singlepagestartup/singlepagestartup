@@ -1,4 +1,4 @@
-import type { IModel as Task } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import type { ITaskWorkflow as Task } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { storefrontConsultationPrefix } from "@sps/rbac/models/subject/sdk/model";
 import { Service as StartupSkillSelection } from "../../../startup/ecommerce/customer-work/skill-selection";
 import {
@@ -190,7 +190,7 @@ function fixture() {
           }),
         },
         profilesToKnowledgeModuleSources: {
-          find: find(sourceLinks),
+          findWithScopes: find(sourceLinks),
           create: linkSource,
         },
         profilesToSkills: { linkedSkills },

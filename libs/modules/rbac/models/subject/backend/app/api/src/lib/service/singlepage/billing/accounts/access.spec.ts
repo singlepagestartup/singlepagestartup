@@ -57,7 +57,9 @@ it("only lets the owner act for a wallet, including rows from the draft delegate
 it("protects a subject's operation key across their wallets and permits other subjects to reuse it", async () => {
   const receipts: { walletPosting: { senderWalletId: string } }[] = [];
   const access = new WalletAccess({
-    modules: { billing: { transaction: { find: async () => receipts } } },
+    modules: {
+      billing: { transaction: { findReceipt: async () => receipts } },
+    },
     module: {
       subjectsToBillingModuleWallets: {
         accessible: async () => [

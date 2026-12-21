@@ -1,0 +1,9 @@
+{
+  "id": "e4d92736-453c-46bc-a429-47e6002c08c2",
+  "createdAt": "2026-12-21T08:42:40.353Z",
+  "updatedAt": "2026-12-21T08:42:40.353Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/consistency/check"
+}

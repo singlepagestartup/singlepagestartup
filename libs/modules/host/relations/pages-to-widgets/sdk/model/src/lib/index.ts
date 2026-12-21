@@ -14,7 +14,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/host/pages-to-widgets";
-export const variants = ["default", "hidden"];
+export * from "./variants";
 export const query = {
   params: {
     orderBy: {

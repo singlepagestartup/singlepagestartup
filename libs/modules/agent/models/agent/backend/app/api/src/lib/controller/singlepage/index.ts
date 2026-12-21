@@ -4,23 +4,23 @@ import { DI, RESTController } from "@sps/shared-backend-api";
 import { Table } from "@sps/agent/models/agent/backend/repository/database";
 import { Service } from "../../service";
 import { Context } from "hono";
-import { Handler as Dummy } from "./dummy";
-import { Handler as Cron } from "./cron";
-import { Handler as HostModulePageCache } from "./page/cache";
-import { Handler as HostModulePageIndexNow } from "./page/indexnow";
+import { Handler as Dummy } from "../startup/dummy";
+import { Handler as Cron } from "../startup/cron";
+import { Handler as HostModulePageCache } from "../startup/page/cache";
+import { Handler as HostModulePageIndexNow } from "../startup/page/indexnow";
 import { RequestOperatorSecret } from "@sps/rbac/models/subject/backend/app/middlewares";
-import { Handler as EcommerceModuleOrdersCheck } from "./ecommerce-module/order/check";
-import { Handler as EcommerceModuleOrdersDeleteCanceled } from "./ecommerce-module/order/delete-canceled";
-import { Handler as TelegramBot } from "./telegram/bot";
-import { Handler as TelegramCommands } from "./telegram/commands";
-import { Handler as BillingModulePaymentIntentsCheck } from "./billing-module/payment-intent/check";
-import { Handler as BillingModulePaymentIntentsDeleteFailed } from "./billing-module/payment-intent/delete-failed";
-import { Handler as BillingModuleInvoicesDeleteFailed } from "./billing-module/invoice/delete-failed";
-import { Handler as NotificationModuleTopicsSendAll } from "./notification-module/topics/send-all";
-import { Handler as BroadcastModuleMessageDeleteExpired } from "./broadcast-module/message/delete-expied";
-import { Handler as RbacModuleSubjectDeleteAnonymous } from "./rbac-module/subject/delete-anonymous";
-import { Handler as RbacModuleSubjectCheck } from "./rbac-module/subject/check";
-import { Handler as RbacModuleExecutionCheck } from "./rbac-module/execution/check";
+import { Handler as EcommerceModuleOrdersCheck } from "../startup/ecommerce-module/order/check";
+import { Handler as EcommerceModuleOrdersDeleteCanceled } from "../startup/ecommerce-module/order/delete-canceled";
+import { Handler as TelegramBot } from "../startup/telegram/bot";
+import { Handler as TelegramCommands } from "../startup/telegram/commands";
+import { Handler as BillingModulePaymentIntentsCheck } from "../startup/billing-module/payment-intent/check";
+import { Handler as BillingModulePaymentIntentsDeleteFailed } from "../startup/billing-module/payment-intent/delete-failed";
+import { Handler as BillingModuleInvoicesDeleteFailed } from "../startup/billing-module/invoice/delete-failed";
+import { Handler as NotificationModuleTopicsSendAll } from "../startup/notification-module/topics/send-all";
+import { Handler as BroadcastModuleMessageDeleteExpired } from "../startup/broadcast-module/message/delete-expied";
+import { Handler as RbacModuleSubjectDeleteAnonymous } from "../startup/rbac-module/subject/delete-anonymous";
+import { Handler as RbacModuleSubjectCheck } from "../startup/rbac-module/subject/check";
+import { Handler as RbacModuleExecutionCheck } from "../startup/rbac-module/execution/check";
 import { AgentRun, CronTick } from "../../../../../middlewares";
 
 @injectable()
@@ -35,30 +35,10 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
 
     this.bindHttpRoutes([
       {
-        method: "GET",
-        path: "/",
-        handler: this.find,
-      },
-      {
         method: "POST",
         path: "/cron",
         middlewares: [new CronTick().init()],
         handler: this.cron,
-      },
-      {
-        method: "GET",
-        path: "/count",
-        handler: this.count,
-      },
-      {
-        method: "GET",
-        path: "/:uuid",
-        handler: this.findById,
-      },
-      {
-        method: "POST",
-        path: "/",
-        handler: this.create,
       },
       {
         method: "POST",
@@ -71,16 +51,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/ecommerce-module-orders-check",
         middlewares: [agentRun],
         handler: this.ecommerceModuleOrdersCheck,
-      },
-      {
-        method: "PATCH",
-        path: "/:uuid",
-        handler: this.update,
-      },
-      {
-        method: "DELETE",
-        path: "/:uuid",
-        handler: this.delete,
       },
       {
         method: "POST",
@@ -159,6 +129,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         middlewares: [agentRun],
         handler: this.rbacModuleExecutionCheck,
       },
+      ...this.httpRoutes,
     ]);
   }
 

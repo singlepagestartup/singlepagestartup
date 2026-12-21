@@ -2,6 +2,7 @@ import type { IService } from "../../service";
 import type { Env } from "hono";
 import type { IApp as IDefaultApp } from "../default/interface";
 import type { IContentModule } from "@sps/shared-frontend-api";
+import type { IRoute } from "../../controllers/interface";
 
 export interface IMountedApiModule extends Pick<
   IDefaultApp,
@@ -28,6 +29,7 @@ export interface IModuleChildApp extends Pick<
 > {
   controller?: {
     service: Pick<IService<Record<string, unknown>>, "repository" | "find">;
+    httpRoutes?: IRoute[];
   };
   prepare?(): Promise<IModuleChildApp>;
 }

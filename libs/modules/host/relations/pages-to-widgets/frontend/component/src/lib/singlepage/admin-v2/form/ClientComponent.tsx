@@ -5,7 +5,7 @@ import {
   variants,
   insertSchema,
 } from "@sps/host/relations/pages-to-widgets/sdk/model";
-import { api as pagesToWidgetsApi } from "@sps/host/relations/pages-to-widgets/sdk/client";
+import { api } from "@sps/host/relations/pages-to-widgets/sdk/client";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
@@ -16,8 +16,8 @@ import { Component as WidgetSelectInput } from "@sps/host/models/widget/frontend
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = pagesToWidgetsApi.update();
-  const createEntity = pagesToWidgetsApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,

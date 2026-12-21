@@ -40,7 +40,6 @@ it("keeps each email on its Identity with that Identity's own Subject link", () 
         variant: "default",
         createdAt: new Date(),
         updatedAt: new Date(),
-        tokensValidAfter: null,
       }}
       language="en"
       isServer={false}

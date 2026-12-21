@@ -1,0 +1,62 @@
+{
+  "schema": {
+    "module": "crm",
+    "entity": "stage",
+    "entityType": "model",
+    "fields": [
+      {
+        "key": "id",
+        "label": "Id",
+        "kind": "uuid",
+        "nullable": false
+      },
+      {
+        "key": "createdAt",
+        "label": "Created At",
+        "kind": "timestamp",
+        "nullable": false
+      },
+      {
+        "key": "key",
+        "label": "Key",
+        "kind": "text",
+        "nullable": false
+      },
+      {
+        "key": "name",
+        "label": "Name",
+        "kind": "text",
+        "nullable": false
+      },
+      {
+        "key": "configuration",
+        "label": "Configuration",
+        "kind": "jsonb",
+        "nullable": false
+      }
+    ]
+  },
+  "records": [
+    {
+      "id": "af024d92-124f-4421-a623-762b0f3e6eff",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "key": "Key example 1",
+      "name": "Name example 1",
+      "configuration": {}
+    },
+    {
+      "id": "bf10613f-d505-4087-a41c-2f78093842fc",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "key": "Key example 2",
+      "name": "Name example 2",
+      "configuration": {}
+    },
+    {
+      "id": "00ba6b9f-115c-4d28-a8f2-d52bcb138686",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "key": "Key example 3",
+      "name": "Name example 3",
+      "configuration": {}
+    }
+  ]
+}

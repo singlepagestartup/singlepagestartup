@@ -2,7 +2,7 @@ import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/relations/subjects-to-crm-module-tasks/backend/repository/database";
-import type { ITaskParticipants } from "@sps/crm/models/task/sdk/model";
+import type { ITaskParticipants } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { Repository } from "../../repository";
 
 @injectable()

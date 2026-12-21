@@ -8,7 +8,7 @@ import {
 import { inject, injectable } from "inversify";
 import { Apps } from "./apps";
 import { createService } from "@sps/agent/models/agent/backend/app/api/src/lib/bootstrap";
-import { TelegramMessage } from "@sps/agent/models/agent/backend/app/api/src/lib/service/singlepage/telegram-message";
+import { TelegramMessage } from "@sps/agent/models/agent/backend/app/api/src/lib/service/startup/telegram-message";
 
 @injectable()
 export class App extends ModuleApp<Apps> {

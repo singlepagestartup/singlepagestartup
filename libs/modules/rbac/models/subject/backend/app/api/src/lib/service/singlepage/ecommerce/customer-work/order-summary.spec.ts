@@ -29,7 +29,9 @@ function setup() {
         resultPriceForOrder: jest.fn().mockResolvedValue(undefined),
       },
     },
-    ordersToProducts: { find: jest.fn().mockResolvedValue([orderLine]) },
+    ordersToProducts: {
+      findSelection: jest.fn().mockResolvedValue([orderLine]),
+    },
     product: {
       findById: jest.fn().mockResolvedValue({
         id: "product",
@@ -42,7 +44,7 @@ function setup() {
       }),
     },
     ordersToBillingModulePaymentIntents: {
-      find: jest.fn().mockResolvedValue([]),
+      findSelection: jest.fn().mockResolvedValue([]),
     },
     ordersToBillingModuleCurrencies: {
       find: jest.fn().mockResolvedValue([{ billingModuleCurrencyId: "rub" }]),
@@ -116,7 +118,7 @@ it("adds fractional prices exactly for a multi-line order", async () => {
 it("preserves the product and quantity on an older order without repricing history", async () => {
   const { service, ecommerce, findByIdTotal } = setup();
   ecommerce.order.findById.mockResolvedValue({ id: "order", type: "history" });
-  ecommerce.ordersToProducts.find.mockResolvedValue([
+  ecommerce.ordersToProducts.findSelection.mockResolvedValue([
     { ...orderLine, offerId: null },
   ]);
 
@@ -132,9 +134,9 @@ it("preserves the product and quantity on an older order without repricing histo
 it("uses the order's saved purchase price when history has a snapshot", async () => {
   const { service, ecommerce, findByIdTotal } = setup();
   ecommerce.order.findById.mockResolvedValue({ id: "order", type: "history" });
-  ecommerce.ordersToBillingModulePaymentIntents.find.mockResolvedValue([
-    { orderId: "order", purchaseSnapshot: { version: 1 } },
-  ]);
+  ecommerce.ordersToBillingModulePaymentIntents.findSelection.mockResolvedValue(
+    [{ orderId: "order", purchaseSnapshot: { version: 1 } }],
+  );
 
   expect((await service.find(scope))?.total?.amount).toBe(1590);
   expect(findByIdTotal).toHaveBeenCalledWith({ id: "order" });
@@ -210,7 +212,7 @@ it("reads each accessible order in the task store with the purchased variants an
     },
     order: { findById: jest.fn(async ({ id }) => ({ id, status: "new" })) },
     ordersToProducts: {
-      find: jest.fn(async () => [
+      findSelection: jest.fn(async () => [
         { orderId: "order", productId: "desk", offerId: "oak", quantity: 2 },
         { orderId: "order", productId: "desk", offerId: "pine", quantity: 1 },
       ]),
@@ -268,5 +270,5 @@ it("reads each accessible order in the task store with the purchased variants an
       ],
     },
   ]);
-  expect(ecommerce.ordersToProducts.find).toHaveBeenCalledTimes(1);
+  expect(ecommerce.ordersToProducts.findSelection).toHaveBeenCalledTimes(1);
 });

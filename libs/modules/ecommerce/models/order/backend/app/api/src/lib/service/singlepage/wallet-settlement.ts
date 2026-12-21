@@ -3,7 +3,7 @@ import Decimal from "decimal.js";
 import { randomUUID } from "node:crypto";
 import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
 import type {
-  ITransactionDetails,
+  ITransactionReceipt,
   IWalletPosting,
 } from "@sps/billing/models/transaction/sdk/model";
 import type {
@@ -11,7 +11,7 @@ import type {
   IOrderProviderPayment,
   IWalletPurchaseQuote,
 } from "@sps/ecommerce/models/order/sdk/model";
-import { BankPricing } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/bank/pricing";
+import { BankPricing } from "@sps/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/startup/bank/pricing";
 import type { IOfferCharge } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import { walletCheckoutVariant } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import {
@@ -157,7 +157,7 @@ export class WalletSettlement {
     currencyId: string,
     payerId?: string,
   ) {
-    const lines = await this.order.module.ordersToProducts.find(
+    const lines = await this.order.module.ordersToProducts.findSelection(
       orderFilter(orderId),
     );
     const work = await this.order.repository.fulfillmentForOrder(orderId);
@@ -260,7 +260,7 @@ export class WalletSettlement {
     if (!(await this.payable(orderId))) {
       return null;
     }
-    const lines = await this.order.module.ordersToProducts.find(
+    const lines = await this.order.module.ordersToProducts.findSelection(
       orderFilter(orderId),
     );
     const main = lines.find((line) => !line.parentLineId);
@@ -484,7 +484,9 @@ export class WalletSettlement {
   ) {
     const [work, lines] = await Promise.all([
       this.order.repository.fulfillmentForOrder(terms.orderId),
-      this.order.module.ordersToProducts.find(orderFilter(terms.orderId)),
+      this.order.module.ordersToProducts.findSelection(
+        orderFilter(terms.orderId),
+      ),
     ]);
     const draft = work?.files.at(-1);
     if (
@@ -660,7 +662,9 @@ export class WalletSettlement {
     const [order, work, attempts, allocations] = await Promise.all([
       this.order.findById({ id: orderId }),
       this.order.repository.fulfillmentForOrder(orderId),
-      this.order.ordersToBillingModulePaymentIntents.find(orderFilter(orderId)),
+      this.order.ordersToBillingModulePaymentIntents.findSelection(
+        orderFilter(orderId),
+      ),
       this.allocations.findAllocations({ orderId, variants: ["purchase"] }),
     ]);
     const accepted =
@@ -973,9 +977,9 @@ export class WalletSettlement {
         .map((row) => row.transactionId),
     );
     const sourceIds = [...new Set([...ids, ...refundOrigins.values()])];
-    const receiptRead: Promise<ITransactionDetails[]> | ITransactionDetails[] =
+    const receiptRead: Promise<ITransactionReceipt[]> | ITransactionReceipt[] =
       sourceIds.length
-        ? this.ledger.find({
+        ? this.ledger.findReceipt({
             params: {
               filters: {
                 and: [{ column: "id", method: "inArray", value: sourceIds }],
@@ -989,7 +993,7 @@ export class WalletSettlement {
       this.order.module.storesToProducts.bank.acceptedForReceipts(sourceIds),
     ]);
     const permittedWork = new Set(permittedWorkReceiptIds);
-    const byReceipt = new Map<string, ITransactionDetails>(
+    const byReceipt = new Map<string, ITransactionReceipt>(
       receipts.map((row) => [row.id, row] as const),
     );
     const items: IMovement[] = [];
@@ -1093,9 +1097,10 @@ export class WalletSettlement {
           .toFixed();
       }
     }
-    const links = await this.order.ordersToBillingModulePaymentIntents.find(
-      orderFilter(orderId),
-    );
+    const links =
+      await this.order.ordersToBillingModulePaymentIntents.findSelection(
+        orderFilter(orderId),
+      );
     const paymentIntentIds = [
       ...new Set(links.map((link) => link.billingModulePaymentIntentId)),
     ];
@@ -1135,7 +1140,7 @@ export class WalletSettlement {
           )
           .map((row) => row.transactionId);
         const transactions = paymentIds.length
-          ? await this.ledger.find(byIds("id", paymentIds))
+          ? await this.ledger.findReceipt(byIds("id", paymentIds))
           : [];
         for (const invoice of invoices) {
           if (invoice.status !== "paid") continue;

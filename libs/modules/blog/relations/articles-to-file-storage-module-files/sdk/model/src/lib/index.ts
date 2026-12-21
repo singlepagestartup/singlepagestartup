@@ -14,13 +14,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/blog/articles-to-file-storage-module-files";
-export const publicationInlineImagePlacementVariant = "inline-image";
-export const variants = [
-  "default",
-  "private",
-  "hidden",
-  publicationInlineImagePlacementVariant,
-] as const;
+export * from "./variants";
 export const query = {};
 export const options = {
   next: {

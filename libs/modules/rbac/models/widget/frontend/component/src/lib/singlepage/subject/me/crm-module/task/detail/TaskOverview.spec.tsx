@@ -55,7 +55,6 @@ jest.mock("../../../ecommerce-module/store/StoreSection", () => ({
           variant: "default",
           createdAt: new Date(createdAt),
           updatedAt: new Date(createdAt),
-          tokensValidAfter: null,
         },
         store: {
           id: "store-1",

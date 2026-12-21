@@ -1,5 +1,5 @@
 import { PLACED_ORDER_SUPPORT_CHAT_VARIANT } from "@sps/social/models/chat/sdk/model";
-import { TelegramMessageDelivery } from "../../../../../../../../service/singlepage/telegram/message-delivery";
+import { TelegramMessageDelivery } from "../../../../../../../../service/startup/telegram/message-delivery";
 import { getAudioTranscriptionMetadata } from "../../../../../../../../service/singlepage/social-module/chat/audio-transcription";
 import { Service as AudioTranscriptionService } from "../../../../../../../../service/startup/social-module/chat/audio-transcription";
 import { Service as ChatAttachments } from "../../../../../../../../service/startup/social-module/chat/attachments";

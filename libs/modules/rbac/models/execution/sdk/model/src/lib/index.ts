@@ -1,3 +1,10 @@
+import {
+  API_SERVICE_URL,
+  NEXT_PUBLIC_API_SERVICE_URL,
+  type NextRequestOptions,
+  REVALIDATE,
+} from "@sps/shared-utils";
+
 import { z } from "zod";
 import type { ISelectSchema } from "@sps/rbac/models/execution/backend/repository/database";
 
@@ -8,14 +15,22 @@ export {
   selectSchema,
 } from "@sps/rbac/models/execution/backend/repository/database";
 
+export const serverHost = API_SERVICE_URL;
+export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
+export const query = {};
+export const options = {
+  next: {
+    revalidate: REVALIDATE,
+  },
+} as NextRequestOptions;
 export const route = "/api/rbac/executions";
-export const adminRecordsRoute = `${route}/admin-records`;
+export * from "./variants";
 
 export function isTerminalExecution(record: Pick<ISelectSchema, "state">) {
   return ["delivered", "failed", "stale"].includes(record.state);
 }
 
-export function canUpdateAdminRecord(
+export function canUpdateDecisionInput(
   record: Pick<ISelectSchema, "state" | "capability" | "stepKey">,
 ) {
   return (
@@ -33,7 +48,7 @@ const messages = z.array(
   }),
 );
 
-export const adminRecordUpdateSchema = z.strictObject({
+export const decisionInputUpdateSchema = z.strictObject({
   decisionInput: z.union([
     messages,
     z.strictObject({

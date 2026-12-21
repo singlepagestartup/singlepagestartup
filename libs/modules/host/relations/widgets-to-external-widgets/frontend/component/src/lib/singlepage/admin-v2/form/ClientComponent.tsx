@@ -11,7 +11,7 @@ import { FormField, Select } from "@sps/ui-adapter";
 import { Label } from "@sps/shared-ui-shadcn/label";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { api as widgetsToExternalWidgetsApi } from "@sps/host/relations/widgets-to-external-widgets/sdk/client";
+import { api } from "@sps/host/relations/widgets-to-external-widgets/sdk/client";
 import {
   variants,
   insertSchema,
@@ -131,8 +131,8 @@ function ExternalWidgetFields({ form, language }: IExternalWidgetFieldsProps) {
 }
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = widgetsToExternalWidgetsApi.update();
-  const createEntity = widgetsToExternalWidgetsApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,

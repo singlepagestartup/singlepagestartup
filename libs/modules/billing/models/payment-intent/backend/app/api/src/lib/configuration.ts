@@ -18,6 +18,7 @@ export class Configuration extends ParentConfiguration {
         insertSchema,
         selectSchema,
         outputSchema,
+        sensitive: true,
         dump: {
           active: false,
           type: "json",

@@ -6,7 +6,7 @@
  * Then: the message uses neutral SinglePageStartup wording without client-specific branding or fallback links.
  */
 
-import { util } from "./singlepage";
+import { util } from "./index";
 
 describe("SinglePageStartup Telegram service messages", () => {
   /**

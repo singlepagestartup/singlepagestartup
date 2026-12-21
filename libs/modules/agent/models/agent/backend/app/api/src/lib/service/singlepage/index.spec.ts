@@ -7,15 +7,6 @@
  */
 
 import { Service } from "./index";
-import { api as socialModuleThreadsToMessagesApi } from "@sps/social/relations/threads-to-messages/sdk/server";
-
-jest.mock("@sps/social/relations/threads-to-messages/sdk/server", () => {
-  return {
-    api: {
-      create: jest.fn(),
-    },
-  };
-});
 
 type FindMock = jest.Mock<Promise<any[] | undefined>, [any]>;
 
@@ -36,6 +27,12 @@ function createServiceWithMocks(props?: {
     .fn()
     .mockResolvedValue(props?.threadsToMessages);
 
+  const createThreadToMessage = jest.fn();
+  (service as any).modules.rbac = {
+    subject: {
+      socialModuleChatNormalizeMessageThreadPlacement: createThreadToMessage,
+    },
+  };
   (service as any).modules.social = {
     chatsToMessages: { find: chatsToMessagesFind },
     chatsToThreads: { find: chatsToThreadsFind },
@@ -54,8 +51,7 @@ function createServiceWithMocks(props?: {
       threadsToMessagesFind,
       ensureDefaultThreadForChat: (service as any)
         .ensureDefaultThreadForChat as jest.Mock,
-      createThreadToMessage:
-        socialModuleThreadsToMessagesApi.create as jest.Mock,
+      createThreadToMessage,
     },
   };
 }
@@ -69,9 +65,9 @@ describe("agent thread normalization routine", () => {
    * BDD Scenario
    * Given: a chat has messages where some are still threadless or linked to foreign threads.
    * When: normalization is executed for that chat.
-   * Then: only missing/invalid links are created to the default thread.
+   * Then: unplaced messages receive the default thread; foreign placements remain for explicit repair.
    */
-  it("creates links only for messages without valid chat thread relation", async () => {
+  it("creates links only for unplaced messages", async () => {
     const { service, mocks } = createServiceWithMocks({
       chatsToMessages: [
         { chatId: "chat-1", messageId: "message-1" },
@@ -95,28 +91,11 @@ describe("agent thread normalization routine", () => {
       socialModuleChatId: "chat-1",
       secretKey: "rbac-secret",
     });
-    expect(mocks.createThreadToMessage).toHaveBeenCalledTimes(2);
+    expect(mocks.createThreadToMessage).toHaveBeenCalledTimes(1);
     expect(mocks.createThreadToMessage).toHaveBeenNthCalledWith(1, {
-      data: {
-        threadId: "thread-default",
-        messageId: "message-1",
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": "rbac-secret",
-        },
-      },
-    });
-    expect(mocks.createThreadToMessage).toHaveBeenNthCalledWith(2, {
-      data: {
-        threadId: "thread-default",
-        messageId: "message-3",
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": "rbac-secret",
-        },
-      },
+      chatId: "chat-1",
+      threadId: "thread-default",
+      messageId: "message-1",
     });
   });
 
@@ -203,15 +182,9 @@ describe("agent thread normalization routine", () => {
 
     expect(result).toBe("thread-requested");
     expect(mocks.createThreadToMessage).toHaveBeenCalledWith({
-      data: {
-        threadId: "thread-requested",
-        messageId: "message-requested",
-      },
-      options: {
-        headers: {
-          "X-RBAC-SECRET-KEY": "rbac-secret",
-        },
-      },
+      chatId: "chat-4",
+      threadId: "thread-requested",
+      messageId: "message-requested",
     });
     expect(mocks.ensureDefaultThreadForChat).not.toHaveBeenCalled();
   });

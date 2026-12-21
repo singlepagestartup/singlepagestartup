@@ -62,7 +62,7 @@ function fixture(provider = "stripe") {
             .mockResolvedValue([{ billingModuleCurrencyId: "usd" }]),
         },
         ordersToProducts: {
-          find: jest.fn().mockResolvedValue([
+          findSelection: jest.fn().mockResolvedValue([
             { id: "line", offerId: "offer", quantity: 1, parentLineId: null },
             {
               id: "delivery",
@@ -97,7 +97,7 @@ function fixture(provider = "stripe") {
             .fn()
             .mockResolvedValue({ fulfilledLineIds: [] }),
           ordersToBillingModulePaymentIntents: {
-            find: jest.fn(async ({ params }) =>
+            findSelection: jest.fn(async ({ params }) =>
               params.filters.and[0].value === source.id
                 ? snapshots.map((purchaseSnapshot) => ({
                     billingModulePaymentIntentId: intent.id,
@@ -421,7 +421,7 @@ function walletFixture() {
   const ecommerce = f.service.modules.ecommerce;
   ecommerce.order.walletSettlement = settlement;
   ecommerce.order.deliverConfirmedWork = jest.fn();
-  ecommerce.ordersToProducts.find.mockResolvedValue([
+  ecommerce.ordersToProducts.findSelection.mockResolvedValue([
     { orderId: f.source.id, parentLineId: null, destination: {} },
     { orderId: f.next.id, parentLineId: null, destination: {} },
   ]);

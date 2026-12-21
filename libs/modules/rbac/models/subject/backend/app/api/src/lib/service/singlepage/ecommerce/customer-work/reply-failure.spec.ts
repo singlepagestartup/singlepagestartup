@@ -101,7 +101,10 @@ function fixture() {
             definition: { stages: [{ id: task.stageId, name: "Бриф" }] },
           }),
         },
-        tasksToStages: { findById: async () => event, finishPending: finish },
+        tasksToStages: {
+          findByIdEvent: async () => event,
+          finishPending: finish,
+        },
       },
       billing: { currency: { findById: async () => ({ slug: "usd" }) } },
       social: {

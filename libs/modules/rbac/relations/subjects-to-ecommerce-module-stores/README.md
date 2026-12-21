@@ -27,3 +27,8 @@ graph in one transaction.
 includes both permissions. Use `crm-worker` or `crm-agent` to make a Subject
 available for stage assignment. Those grants alone provide no CRM workspace
 access. The existing catalogue ownership controls still apply to relation writes.
+
+An `assistant` grant links its customer through
+`subjects-to-ecommerce-module-stores-to-subjects`. The service's internal
+`findWithCustomers` read resolves the customer for task assignment and store
+employee access checks. The relation CRUD API returns the persisted grant.

@@ -24,7 +24,7 @@ import { Table as Subject } from "@sps/rbac/models/subject/backend/repository/da
 import { Table as SubjectIdentity } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
 import { createService as createIdentities } from "@sps/rbac/relations/subjects-to-identities/backend/app/api/src/lib/bootstrap";
 import { configureSubjectRecordAccess } from "../../../../bootstrap";
-import { MessageNotification } from "./message-notification";
+import { MessageNotification } from "../../../startup/social-module/chat/message-notification";
 
 afterAll(async () => {
   await getPostgresClient().end();

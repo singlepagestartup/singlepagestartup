@@ -47,40 +47,48 @@ export async function findProfileKnowledgeSourceIds(props: {
   storeId?: string;
 }) {
   const relations =
-    await props.service.modules.social.profilesToKnowledgeModuleSources.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "profileId",
-              method: "eq",
-              value: props.targetSocialModuleProfileId,
-            },
-            ...(props.storeId
-              ? [{ column: "variant", method: "eq" as const, value: "default" }]
-              : []),
-          ],
+    await props.service.modules.social.profilesToKnowledgeModuleSources.findWithScopes(
+      {
+        params: {
+          filters: {
+            and: [
+              {
+                column: "profileId",
+                method: "eq",
+                value: props.targetSocialModuleProfileId,
+              },
+              ...(props.storeId
+                ? [
+                    {
+                      column: "variant",
+                      method: "eq" as const,
+                      value: "default",
+                    },
+                  ]
+                : []),
+            ],
+          },
+          orderBy: {
+            and: [
+              {
+                column: "orderIndex",
+                method: "asc",
+              },
+              {
+                column: "createdAt",
+                method: "asc",
+              },
+            ],
+          },
+          ...(props.limit === undefined || props.storeId
+            ? {}
+            : { limit: props.limit }),
+          ...(props.offset === undefined || props.storeId
+            ? {}
+            : { offset: props.offset }),
         },
-        orderBy: {
-          and: [
-            {
-              column: "orderIndex",
-              method: "asc",
-            },
-            {
-              column: "createdAt",
-              method: "asc",
-            },
-          ],
-        },
-        ...(props.limit === undefined || props.storeId
-          ? {}
-          : { limit: props.limit }),
-        ...(props.offset === undefined || props.storeId
-          ? {}
-          : { offset: props.offset }),
       },
-    });
+    );
 
   let visible = relations;
   if (props.storeId) {

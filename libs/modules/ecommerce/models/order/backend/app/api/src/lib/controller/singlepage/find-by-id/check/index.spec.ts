@@ -86,7 +86,7 @@ describe("Given: a delivering subscription with an hourly interval", () => {
         ]),
       },
       ordersToBillingModulePaymentIntents: {
-        find: jest.fn().mockResolvedValue([]),
+        findSelection: jest.fn().mockResolvedValue([]),
       },
       paymentIntent: {
         findById: jest.fn(),
@@ -156,7 +156,9 @@ describe("Given: a paying order is waiting for payment initialization", () => {
         find: jest.fn().mockResolvedValue([]),
       },
       ordersToBillingModulePaymentIntents: {
-        find: jest.fn().mockResolvedValue(props.orderToPaymentIntents ?? []),
+        findSelection: jest
+          .fn()
+          .mockResolvedValue(props.orderToPaymentIntents ?? []),
       },
       paymentIntent: {
         failUninitializedPaymentIntent: mockPaymentIntentUpdate,
@@ -311,7 +313,7 @@ describe("fixed subscription deadline", () => {
         find: jest.fn().mockResolvedValue([]),
       },
       ordersToBillingModulePaymentIntents: {
-        find: jest.fn().mockResolvedValue([{ id: "open-renewal" }]),
+        findSelection: jest.fn().mockResolvedValue([{ id: "open-renewal" }]),
       },
     };
     await new Handler(service as any).execute(
@@ -335,7 +337,7 @@ describe("fixed subscription deadline", () => {
       expectedEndsAt: new Date().toISOString(),
     });
     expect(
-      service.ordersToBillingModulePaymentIntents.find,
+      service.ordersToBillingModulePaymentIntents.findSelection,
     ).not.toHaveBeenCalled();
   });
   it("retains requested cancellation until the original deadline", async () => {

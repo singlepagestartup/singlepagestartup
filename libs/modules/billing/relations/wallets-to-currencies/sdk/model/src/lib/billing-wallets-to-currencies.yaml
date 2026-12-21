@@ -1,0 +1,23 @@
+type: object
+required:
+  [
+    id,
+    createdAt,
+    updatedAt,
+    variant,
+    walletId,
+    currencyId,
+    amount,
+    orderIndex,
+    className,
+  ]
+properties:
+  id: { type: string, format: uuid }
+  createdAt: { type: string, format: date-time }
+  updatedAt: { type: string, format: date-time }
+  variant: { type: string }
+  walletId: { type: string, format: uuid }
+  currencyId: { type: string, format: uuid }
+  amount: { type: string }
+  orderIndex: { type: integer }
+  className: { type: string, nullable: true }

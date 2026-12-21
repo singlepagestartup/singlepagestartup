@@ -1,0 +1,9 @@
+{
+  "id": "4f5d9603-91fa-4c04-b97a-4ff4bf6057a5",
+  "createdAt": "2026-12-21T08:42:40.270Z",
+  "updatedAt": "2026-12-21T08:42:40.270Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "HEAD",
+  "path": "/api/rbac/subjects/me/file-storage-module/files/:uuid/content"
+}

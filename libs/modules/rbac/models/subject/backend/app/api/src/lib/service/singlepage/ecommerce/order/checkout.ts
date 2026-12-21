@@ -10,7 +10,7 @@ import {
 import { api as ecommerceModuleOrderApi } from "@sps/ecommerce/models/order/sdk/server";
 import type { IModel as IInvoice } from "@sps/billing/models/invoice/sdk/model";
 import { type IModel as IBillingModulePaymentIntent } from "@sps/billing/models/payment-intent/sdk/model";
-import { api as subjectPaymentApi } from "@sps/rbac/models/subject/sdk/server";
+import { api } from "@sps/rbac/models/subject/sdk/server";
 import { orderPaymentIntentsRoute } from "@sps/rbac/models/subject/sdk/model";
 import type { ICheckoutOrderSelection } from "@sps/rbac/models/subject/sdk/model";
 import { api as broadcastModuleChannelApi } from "@sps/broadcast/models/channel/sdk/server";
@@ -30,9 +30,9 @@ import type {
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { IReservationLine } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/app/api/src/lib/service/singlepage/reservation";
 import type { IOrderWorkInvoiceCheckout } from "@sps/ecommerce/models/order/sdk/model";
-import type { IModel as IOrderLine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
+import type { IOrderLineSelection as IOrderLine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 
-import { DepositWallets } from "../../billing/accounts/deposits";
+import { DepositWallets } from "../../../startup/billing/accounts/deposits";
 
 export const ACTIVE_SUBSCRIPTION_ORDER_STATUSES = [
   "paying",
@@ -158,8 +158,8 @@ export class Service {
       throw new Error("Conflict error. The selected cart orders changed");
     }
 
-    const ordersToProducts = await this.modules.ecommerce.ordersToProducts.find(
-      {
+    const ordersToProducts =
+      await this.modules.ecommerce.ordersToProducts.findSelection({
         params: {
           filters: {
             and: [
@@ -171,8 +171,7 @@ export class Service {
             ],
           },
         },
-      },
-    );
+      });
 
     if (!ordersToProducts?.length) {
       throw new Error("Not Found error. No orders to products found");
@@ -212,7 +211,7 @@ export class Service {
       ),
     );
     const existingPaymentLinks =
-      await this.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      await this.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
         {
           params: {
             filters: {
@@ -1280,7 +1279,7 @@ export class Service {
                 }
 
                 const existingOrdersToProducts =
-                  await this.modules.ecommerce.ordersToProducts.find({
+                  await this.modules.ecommerce.ordersToProducts.findSelection({
                     params: {
                       filters: {
                         and: [
@@ -1527,7 +1526,7 @@ export class Service {
     }
 
     for (const billingModulePaymentIntent of billingModulePaymentIntents) {
-      await subjectPaymentApi.ecommerceModuleOrderPaymentProvider({
+      await api.ecommerceModuleOrderPaymentProvider({
         id: billingModulePaymentIntent.billingModulePaymentIntent.id,
         data: {
           provider: props.provider,
@@ -1655,13 +1654,13 @@ export class Service {
           "Conflict error. Payment attempt has no trusted checkout context",
         );
       }
-      await subjectPaymentApi.ecommerceModuleOrderPaymentProvider({
+      await api.ecommerceModuleOrderPaymentProvider({
         id,
         data: {
           provider: intent.checkoutProvider,
           currencyId: intent.checkoutCurrencyId,
           metadata: intent.checkoutMetadata as Parameters<
-            typeof subjectPaymentApi.ecommerceModuleOrderPaymentProvider
+            typeof api.ecommerceModuleOrderPaymentProvider
           >[0]["data"]["metadata"],
         },
         options: { headers: { "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY } },

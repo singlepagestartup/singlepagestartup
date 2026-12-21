@@ -7,6 +7,7 @@ import {
 } from "./guide-cover";
 import { render as renderHidden } from "./hidden";
 import { render as renderPrivate } from "./private";
+import { render as renderInlineImage } from "./inline-image";
 
 export const content = {
   api,
@@ -15,6 +16,7 @@ export const content = {
     "guide-cover": policyGuideCover,
   },
   renderers: {
+    "inline-image": renderInlineImage,
     default: renderDefault,
     "guide-cover": renderGuideCover,
     hidden: renderHidden,

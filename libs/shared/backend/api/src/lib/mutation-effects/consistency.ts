@@ -19,6 +19,7 @@ import {
   MIDDLEWARE_HTTP_CACHE,
   PUBLIC_READ_CACHE_TTL_MS,
   PUBLIC_READ_CACHE_MAX_SIZE,
+  RBAC_PUBLIC_CONTEXT_KEY,
   createMemoryCache,
   type IConsistencyMetadata,
   RouteMatcher,
@@ -29,12 +30,10 @@ import {
   consistencyContext,
   invalidateConsistencyMemory,
   compactDependencies,
+  isGuestRequest,
+  publicReadAuthorized,
   type IConsistencyReadContext,
 } from "../repository/database/context";
-import {
-  isRecordCollection,
-  isRecordRoute,
-} from "../repository/database/record-access";
 
 export const consistencyAuth = (authorization: string) =>
   createHash("sha256")
@@ -64,6 +63,8 @@ interface IResponseRead {
     metadata: IConsistencyMetadata;
     body: string;
     contentType: string;
+    cacheControl: string | null;
+    dependencies: Record<string, string>;
   };
   status?: Pick<IConsistencyMetadata, "epoch" | "cursor">;
   key?: string;
@@ -74,6 +75,30 @@ interface IVersionBatch {
   keys: Set<string>;
   versions: Promise<Record<string, string>>;
 }
+function applyResponseCacheControl(c: Context) {
+  const authorized = c.get(RBAC_PUBLIC_CONTEXT_KEY) !== undefined;
+  const advertisesPublicCache = /\b(?:public|s-maxage)\b/i.test(
+    c.res.headers.get("Cache-Control") ?? "",
+  );
+  if (
+    c.res.headers.has("Set-Cookie") ||
+    (authorized && !publicReadAuthorized(c)) ||
+    (!isGuestRequest(c) && advertisesPublicCache)
+  ) {
+    c.header("Cache-Control", "private, no-store");
+  } else if (authorized && !isPrivateResponse(c)) {
+    // Permission changes must reach the API even if a handler requested an
+    // HTTP cache lifetime. Consistency can reuse the verified response body.
+    c.header("Cache-Control", "no-cache");
+  }
+}
+
+function isPrivateResponse(c: Context) {
+  return /\b(?:private|no-store)\b/i.test(
+    c.res.headers.get("Cache-Control") ?? "",
+  );
+}
+
 export interface IConsistencyRuntimeProps {
   store?: ConsistencyStore;
   cache?: Pick<KVProvider, "get" | "set" | "delByPrefix">;
@@ -182,8 +207,8 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
     ]);
     return createHash("sha256").update(identity).digest("hex");
   }
-  // An old permission may replay only the same previously public bytes.
-  // A new URL, missing body or expiring registration always needs a verified read.
+  // Only previously registered public bytes are candidates for the fast path.
+  // The authorization middleware still checks the current request.
   async function preparePublicRead(
     c: Context,
     context: IConsistencyReadContext,
@@ -211,6 +236,9 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
       entry?.epoch === saved.metadata.epoch &&
       typeof entry.body === "string" &&
       typeof entry.contentType === "string" &&
+      typeof entry.cacheControl === "string" &&
+      !/\b(?:private|no-store)\b/i.test(entry.cacheControl) &&
+      entry.dependencies &&
       canReuse() &&
       context.isCurrent?.() &&
       publicResponses.get(key) === saved
@@ -219,8 +247,9 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
         metadata: saved.metadata,
         body: entry.body,
         contentType: entry.contentType,
+        cacheControl: entry.cacheControl,
+        dependencies: entry.dependencies,
       };
-      context.allowPublicCache = c.req.path.toLowerCase();
     }
   }
   const send = (client: IClient, payload: IConsistencyDelivery) => {
@@ -478,14 +507,24 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
         responseReads.set(context, read);
         const key = read.identity ?? responseKey(c);
         const prefix = CONSISTENCY_CACHE_PREFIX;
-        if (!options.observe && context.publicRecord && read.key) {
-          if (read.cached) {
+        if (!options.observe && publicReadAuthorized(c) && read.key) {
+          if (
+            read.cached &&
+            canReuse() &&
+            context.isCurrent?.() &&
+            [...context.dependencies].every(
+              ([key, version]) => read.cached?.dependencies[key] === version,
+            )
+          ) {
             read.metadata = read.cached.metadata;
             metrics.cacheHits++;
             c.header("X-SPS-Cache", "hit");
             return new Response(read.cached.body, {
               headers: {
                 "Content-Type": read.cached.contentType,
+                ...(read.cached.cacheControl
+                  ? { "Cache-Control": read.cached.cacheControl }
+                  : {}),
                 "X-SPS-Cache": "hit",
               },
             });
@@ -510,7 +549,11 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
               cache.get({ prefix, key: pointer }),
             );
             const entry = raw ? JSON.parse(raw) : undefined;
-            if (entry?.epoch === status.epoch) {
+            if (
+              entry?.epoch === status.epoch &&
+              (entry.cacheControl === null ||
+                typeof entry.cacheControl === "string")
+            ) {
               const current = await responseVersions(
                 Object.keys(entry.dependencies),
               );
@@ -549,6 +592,9 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
                   return new Response(entry.body, {
                     headers: {
                       "Content-Type": entry.contentType,
+                      ...(entry.cacheControl
+                        ? { "Cache-Control": entry.cacheControl }
+                        : {}),
                       "X-SPS-Cache": "hit",
                     },
                   });
@@ -561,6 +607,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
         }
         metrics.cacheMisses++;
         await next();
+        applyResponseCacheControl(c);
         compactDependencies(context);
         if (
           c.res.status !== 200 ||
@@ -569,6 +616,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
           ) ||
           !context.complete ||
           !context.dependencies.size ||
+          c.res.headers.has("Set-Cookie") ||
           !c.res.headers.get("Content-Type")?.includes("application/json")
         )
           return;
@@ -596,6 +644,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
         const value = JSON.stringify({
           body,
           contentType: c.res.headers.get("Content-Type"),
+          cacheControl: c.res.headers.get("Cache-Control"),
           epoch: status.epoch,
           dependencies,
           collections,
@@ -656,10 +705,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
           },
         };
         return consistencyContext.run(context, async () => {
-          const guest =
-            !c.req.raw.headers.has("Authorization") &&
-            !c.req.raw.headers.has("Cookie") &&
-            !c.req.raw.headers.has("X-RBAC-SECRET-KEY");
+          const guest = isGuestRequest(c);
           if (
             canReuse() &&
             c.req.method === "GET" &&
@@ -670,6 +716,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
           }
           await next();
           compactDependencies(context);
+          applyResponseCacheControl(c);
           if (!context.complete) c.header("Cache-Control", "no-store");
           const tag = context.queryTag;
           const denied = c.res.status === 403;
@@ -687,12 +734,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
           if (denied) {
             // A cached parent can be missing this child. Track the grant
             // lookup without returning a ref or persisting the error body.
-            if (
-              !guest ||
-              !tag ||
-              !(isRecordRoute(c.req.path) || isRecordCollection(c.req.path))
-            )
-              return;
+            if (!guest || !tag) return;
           } else if (
             c.res.status < 200 ||
             (c.res.status >= 300 && c.res.status !== 404)
@@ -715,7 +757,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
               }));
             if (denied) return;
             if (
-              guest &&
+              publicReadAuthorized(c) &&
               tag &&
               HOST_SERVICE_REVALIDATION_SECRET &&
               props.invalidateTags &&
@@ -725,11 +767,7 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
               context.isCurrent?.() &&
               !c.res.headers.has("Set-Cookie") &&
               c.res.headers.get("Content-Type")?.includes("application/json") &&
-              (context.publicCollection === "metadata" ||
-                (context.publicRecord &&
-                  !/\b(?:private|no-store)\b/i.test(
-                    c.res.headers.get("Cache-Control") ?? "",
-                  )))
+              (context.publicMetadata || !isPrivateResponse(c))
             ) {
               c.header("X-SPS-Public-Cache", "1");
             }
@@ -739,12 +777,14 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
               metadata.session = consistencyAuth(token);
             }
             if (
-              context.publicRecord &&
+              publicReadAuthorized(c) &&
               read?.key &&
               read.immutable &&
               context.isCurrent?.() &&
               !token &&
               !secret &&
+              !isPrivateResponse(c) &&
+              !c.res.headers.has("Set-Cookie") &&
               canReuse() &&
               metadata.epoch === deliveryEpoch
             ) {

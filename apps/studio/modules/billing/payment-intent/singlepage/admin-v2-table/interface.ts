@@ -6,7 +6,7 @@ export interface IRecord {
   createdAt: string;
   updatedAt: string;
   variant: string;
-  amount: number;
+  amount: number | string;
   status: string;
   interval: string | null;
   type: string;

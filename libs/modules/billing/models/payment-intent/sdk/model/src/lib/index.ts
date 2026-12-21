@@ -1,10 +1,8 @@
-import type { z } from "zod";
-import type { outputSchema } from "@sps/billing/models/payment-intent/backend/repository/database";
-export type IModel = z.infer<typeof outputSchema>;
 export {
+  type ISelectSchema as IModel,
   type IInsertSchema,
   insertSchema,
-  selectSchema,
+  outputSchema as selectSchema,
   outputSchema,
 } from "@sps/billing/models/payment-intent/backend/repository/database";
 import {
@@ -16,7 +14,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/billing/payment-intents";
-export const variants = ["hidden", "default"];
+export * from "./variants";
 export const types = ["one_off", "subscription"];
 export const intervals = ["day", "week", "four_weeks", "month", "year"];
 export const statuses = [

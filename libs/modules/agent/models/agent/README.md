@@ -160,10 +160,11 @@ a Telegram menu description and an explicit target: `telegram-bot` or
 routed to an AI profile and is executed by the shared RBAC/OpenRouter learning
 flow.
 
-The startup service merges `getStartupTelegramCommandDefinitions()` after the
-SinglePage definitions. Matching command names are merged field by field, so a
-startup can change only a description without copying the framework handler;
-new names extend the registry, and `enabled: false` removes a definition.
+The Singlepage service applies `getStartupTelegramCommandDefinitions()` after
+the default definitions. The hook returns an empty list until a project
+overrides it in its Startup service. Matching names merge field by field.
+A project can change a description while keeping the framework handler.
+New names extend the registry, and `enabled: false` removes a definition.
 Telegram transport accepts generic `/command@bot` syntax, so startup commands
 require no changes in `apps/telegram`.
 

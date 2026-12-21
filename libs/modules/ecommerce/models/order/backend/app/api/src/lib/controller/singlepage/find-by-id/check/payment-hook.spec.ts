@@ -48,7 +48,7 @@ function fixture(status = "succeeded") {
       }),
     ordersToBillingModuleCurrencies: { find: jest.fn().mockResolvedValue([]) },
     ordersToBillingModulePaymentIntents: {
-      find: jest
+      findSelection: jest
         .fn()
         .mockResolvedValue([{ billingModulePaymentIntentId: "payment" }]),
     },

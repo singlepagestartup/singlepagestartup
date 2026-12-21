@@ -1,11 +1,11 @@
 import type { SubjectServiceDependencies } from "../../../index";
 import type { Repository } from "../../../../../repository";
 import type { IModel as IOrder } from "@sps/ecommerce/models/order/sdk/model";
-import type { IModel as IPaymentLink } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
+import type { IPaymentAllocationSelection as IPaymentLink } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import { intervalEnd } from "@sps/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/subscription-period/utils";
 import { moneyMinorUnits } from "@sps/backend-utils";
 import type { Service as Proceed } from "../proceed";
-import { WalletRenewal } from "./wallet";
+import { WalletRenewal } from "../../../../startup/ecommerce/order/renewal/wallet";
 
 const renewableStatuses = ["delivering", "delivered", "expired"];
 
@@ -118,7 +118,7 @@ export class Service {
   }
 
   private paymentLinks(orderId: string): Promise<IPaymentLink[]> {
-    return this.dependencies.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+    return this.dependencies.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
       {
         params: {
           filters: {
@@ -344,7 +344,7 @@ export class Service {
       );
     }
     const existing =
-      await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
         {
           params: {
             filters: {
@@ -367,11 +367,14 @@ export class Service {
       }
       return { orderId };
     }
-    const lines = await service.modules.ecommerce.ordersToProducts.find({
-      params: {
-        filters: { and: [{ column: "orderId", method: "eq", value: orderId }] },
-      },
-    });
+    const lines =
+      await service.modules.ecommerce.ordersToProducts.findSelection({
+        params: {
+          filters: {
+            and: [{ column: "orderId", method: "eq", value: orderId }],
+          },
+        },
+      });
     const main = lines.find((line) => !line.parentLineId);
     const currencies =
       await service.modules.ecommerce.ordersToBillingModuleCurrencies.find({

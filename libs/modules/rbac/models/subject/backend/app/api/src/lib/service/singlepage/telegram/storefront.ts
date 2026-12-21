@@ -9,7 +9,7 @@ import {
   bindTelegramCustomerWorkThread,
   Service as CustomerDelivery,
   telegramCustomerWorkDestination,
-} from "../ecommerce/customer-work/delivery";
+} from "../../startup/ecommerce/customer-work/delivery";
 import type { IStorefrontDialogContext } from "../ecommerce/customer-work/storefront-dialog";
 import { criteria } from "../ecommerce/customer-work/utils";
 

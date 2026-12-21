@@ -123,6 +123,88 @@ describe("factory query meta.topics derivation", () => {
     );
   });
 
+  it.each([
+    [
+      "/api/billing/wallets/populate",
+      [
+        `billing.wallets.${ORDER_ID}`,
+        "billing.wallets",
+        "billing.wallets-to-currencies",
+        "billing.currencies",
+      ],
+    ],
+    [
+      "/api/billing/wallets/statement",
+      [
+        `billing.wallets.${ORDER_ID}`,
+        "billing.wallets-to-currencies",
+        "billing.currencies",
+      ],
+    ],
+    [
+      "/api/billing/transactions/populate",
+      [
+        `billing.transactions.${ORDER_ID}`,
+        "billing.wallets",
+        "billing.currencies",
+        "billing.transactions-to-currencies",
+      ],
+    ],
+    [
+      "/api/billing/transactions/receipts",
+      [
+        `billing.transactions.${ORDER_ID}`,
+        "billing.transactions-to-currencies",
+      ],
+    ],
+  ] as const)(
+    "subscribes %s detail to dependencies of the full path",
+    (route, dependencies) => {
+      const api = factory<{ id: string }>({
+        host: "http://api.test",
+        queryClient: new QueryClient(),
+        route,
+      });
+      const options = api.findById({
+        id: ORDER_ID,
+        reactQueryOptions: { meta: { custom: "value" } },
+      }) as any;
+      expect(options.meta.topics).toEqual(
+        expect.arrayContaining([
+          ...dependencies,
+          "billing.transactions",
+          "billing.transactions-to-wallets",
+          "billing.transactions-to-transactions",
+        ]),
+      );
+      expect(options.meta.custom).toBe("value");
+      const override = api.findById({
+        id: ORDER_ID,
+        reactQueryOptions: { meta: { topics: ["project.topic"] } },
+      }) as any;
+      expect(override.meta.topics).toEqual(["project.topic"]);
+    },
+  );
+
+  it.each([
+    [
+      "/api/billing/transactions/populate",
+      "billing.transactions-to-currencies",
+    ],
+    [
+      "/api/rbac/subjects-to-billing-module-transactions/participants",
+      "rbac.subjects-to-billing-module-wallets",
+    ],
+  ])("uses the collection rule for %s", (route, dependency) => {
+    const api = factory<{ id: string }>({
+      host: "http://api.test",
+      queryClient: new QueryClient(),
+      route,
+    });
+    const options = api.find() as any;
+    expect(options.meta.topics).toContain(dependency);
+  });
+
   /**
    * BDD Scenario: Count query subscribes to the collection topic
    * (the /count suffix is stripped by the deriver).

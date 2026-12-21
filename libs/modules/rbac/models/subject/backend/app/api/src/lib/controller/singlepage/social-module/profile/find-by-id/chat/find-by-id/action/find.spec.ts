@@ -15,12 +15,19 @@ describe("Given: thread-scoped social actions", () => {
    */
   it("When: finding actions by thread Then: returns only thread-linked actions", async () => {
     const service = {
+      customerWork: {
+        chatAccess: jest
+          .fn()
+          .mockResolvedValue(new Map([["chat-1", "ordinary"]])),
+      },
       socialModuleChatLifecycleAssertSubjectOwnsChat: jest
         .fn()
         .mockResolvedValue(undefined),
       modules: {
         social: {
-          chat: { findById: async () => ({ variant: "ai-chat" }) },
+          chat: {
+            findById: async () => ({ id: "chat-1", variant: "ai-chat" }),
+          },
           profilesToActions: { find: jest.fn().mockResolvedValue([]) },
           chatsToThreads: {
             find: jest.fn().mockResolvedValue([

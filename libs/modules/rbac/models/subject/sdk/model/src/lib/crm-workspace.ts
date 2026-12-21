@@ -23,14 +23,14 @@ import {
   saveFunnelSchema,
 } from "@sps/ecommerce/relations/stores-to-crm-module-funnels/sdk/model";
 import type {
-  IModel as ITaskEvent,
+  ITaskHistoryEvent as ITaskEvent,
   TTaskStageState,
 } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
 import {
   assignTaskSchema,
   listTasksSchema,
   transitionTaskSchema,
-  type IModel as ITask,
+  type ITaskWorkflow as ITask,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 
 export const crmWorkspaceFunnelListSchema = listFunnelsSchema;

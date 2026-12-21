@@ -18,7 +18,7 @@ export interface IProps {
   data: any[];
 }
 
-export type IResult<T> = T;
+export type IResult<T> = T[];
 
 export async function action<T>(props: IProps): Promise<IResult<T>> {
   const { data, params, route, options, host } = props;

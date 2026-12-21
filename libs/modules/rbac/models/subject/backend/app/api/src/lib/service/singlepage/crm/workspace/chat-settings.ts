@@ -1,7 +1,8 @@
 import type { IModel as Chat } from "@sps/social/models/chat/sdk/model";
-import type { IModel as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import type { ITaskWorkflow as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
 import type { Service as Subject } from "../../index";
+import { Service as ChatGrants } from "../../../startup/social-module/chat/grants";
 import { criteria, inIds } from "../../ecommerce/customer-work/utils";
 
 export interface IScope {
@@ -250,13 +251,17 @@ export class Service {
       if (existing?.variant === "participant") {
         return existing;
       }
-      if (existing) {
-        return relation.update({
-          id: existing.id,
-          data: { variant: "participant" },
-        });
-      }
-      return relation.create({ data: { ...key, variant: "participant" } });
+      const membership = existing
+        ? await relation.update({
+            id: existing.id,
+            data: { variant: "participant" },
+          })
+        : await relation.create({ data: { ...key, variant: "participant" } });
+      await new ChatGrants(this.subject).grantScoped(
+        candidate.subjectId,
+        scope.chatId,
+      );
+      return membership;
     });
   }
 

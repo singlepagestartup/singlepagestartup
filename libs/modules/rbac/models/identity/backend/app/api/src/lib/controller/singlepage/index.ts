@@ -4,8 +4,8 @@ import { DI, RESTController } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/models/identity/backend/repository/database";
 import { Service } from "../../service";
 import { Context } from "hono";
-import { Handler as ChangePassword } from "./change-password";
-import { Handler as EmailAndPassword } from "./email-and-password";
+import { Handler as ChangePassword } from "../startup/change-password";
+import { Handler as EmailAndPassword } from "../startup/email-and-password";
 
 @injectable()
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
@@ -16,41 +16,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
     this.service = service;
     this.bindHttpRoutes([
       {
-        method: "GET",
-        path: "/",
-        handler: this.find,
-      },
-      {
-        method: "GET",
-        path: "/count",
-        handler: this.count,
-      },
-      {
-        method: "GET",
-        path: "/:uuid",
-        handler: this.findById,
-      },
-      {
-        method: "POST",
-        path: "/",
-        handler: this.create,
-      },
-      {
-        method: "POST",
-        path: "/find-or-create",
-        handler: this.findOrCreate,
-      },
-      {
-        method: "PATCH",
-        path: "/:uuid",
-        handler: this.update,
-      },
-      {
-        method: "DELETE",
-        path: "/:uuid",
-        handler: this.delete,
-      },
-      {
         method: "POST",
         path: "/email-and-password",
         handler: this.emailAndPassword,
@@ -60,6 +25,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/:uuid/change-password",
         handler: this.changePassword,
       },
+      ...this.httpRoutes,
     ]);
   }
 

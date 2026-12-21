@@ -3,6 +3,7 @@ import { renderHook } from "@testing-library/react";
 const mockQuery = jest.fn();
 const mockRequest = jest.fn();
 jest.mock("@tanstack/react-query", () => ({
+  ...jest.requireActual("@tanstack/react-query"),
   useQuery: (options: unknown) => {
     mockQuery(options);
     return {};
@@ -28,6 +29,13 @@ it("keeps address text out of query keys, bounds caching, disables retries and f
   const first = mockQuery.mock.calls.at(-1)![0];
   expect(JSON.stringify(first.queryKey)).not.toContain("Private Street");
   expect(first).toMatchObject({ staleTime: 30_000, gcTime: 0, retry: false });
+  expect(first.meta.topics).toEqual(
+    expect.arrayContaining([
+      "rbac.permissions",
+      "rbac.roles-to-permissions",
+      "rbac.subjects-to-roles",
+    ]),
+  );
   const signal = new AbortController().signal;
   await first.queryFn({ signal });
   expect(mockRequest).toHaveBeenCalledWith(

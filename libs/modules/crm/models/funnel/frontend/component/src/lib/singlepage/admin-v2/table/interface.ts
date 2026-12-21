@@ -6,6 +6,9 @@ export const variant = "admin-v2-table" as const;
 
 export interface IComponentProps extends ISpsComponentBase {
   variant: typeof variant;
+  adminForm?: (
+    props: ISpsComponentBase & { data?: { id: string } },
+  ) => ReactNode;
   detailsForm?: (
     props: ISpsComponentBase & { data?: { id: string } },
   ) => ReactNode;

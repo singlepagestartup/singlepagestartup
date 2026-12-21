@@ -1,4 +1,4 @@
-import type { IModel as IEcommerceModuleOrdersToProducts } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
+import type { IOrderLineSelection as IEcommerceModuleOrdersToProducts } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 import type { IResult as IEcommerceModuleOrdersToProductsResult } from "@sps/ecommerce/relations/orders-to-products/sdk/server";
 import type { SubjectServiceDependencies } from "../../index";
 import { type IQueryBuilderFilter } from "@sps/shared-backend-api";
@@ -17,7 +17,7 @@ export type IResult = (IEcommerceModuleOrdersToProducts & {
 type IConstructorProps = {
   ordersToProducts: Pick<
     SubjectServiceDependencies["modules"]["ecommerce"]["ordersToProducts"],
-    "find" | "getTotal"
+    "findSelection" | "getTotal"
   >;
   subjectsToEcommerceModuleOrders: SubjectsToEcommerceModuleOrdersService;
 };
@@ -46,7 +46,7 @@ export class Service {
     }
 
     const ecommerceModuleOrdersToProducts =
-      await this.dependencies.ordersToProducts.find({
+      await this.dependencies.ordersToProducts.findSelection({
         params: {
           filters: {
             and: [

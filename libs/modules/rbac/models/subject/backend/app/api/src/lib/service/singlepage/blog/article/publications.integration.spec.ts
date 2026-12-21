@@ -22,7 +22,7 @@ import {
   publicPublicationImageId,
   route as fileRoute,
 } from "@sps/file-storage/models/file/sdk/model";
-import { Handler as PublicationHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/blog/article/publications";
+import { Handler as PublicationHandler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/blog/article/publications";
 import {
   route as placementRoute,
   type IModel as IPlacement,
@@ -80,6 +80,8 @@ function fixtures() {
   const subject = createService(assembly);
   subject.configureRoleRevocation();
   new RbacApp(new ExceptionFilter(), assembly).configureRecordAccess();
+  // The host normally instantiates each repository and registers its record route.
+  Object.values(subject.modules.websiteBuilder);
   return subject;
 }
 
@@ -598,6 +600,26 @@ it("grants both audiences access to an article's body and files and revokes each
           await deny(path, unrelated.subjectId);
           await deny(path);
         }
+        await subject.protectedContent.setRole(
+          originalPaths[0],
+          ["GET"],
+          ownerRole,
+          false,
+        );
+        await expect(publications.workspace(edit)).rejects.toThrow(
+          "Publication is unavailable",
+        );
+        await allow(originalPaths[0], buyerA.subjectId);
+        await subject.protectedContent.setRole(
+          originalPaths[0],
+          ["GET"],
+          ownerRole,
+          true,
+        );
+        expect(
+          (await publications.workspace(edit)).article?.privateWidgets[0]
+            .material,
+        ).toEqual(material);
         await allow(root, unrelated.subjectId);
         await subject.protectedContent.setRole(
           root,
@@ -713,7 +735,7 @@ it("grants both audiences access to an article's body and files and revokes each
             variant,
           );
           fileIds.push(outside.id);
-          // Even an explicit metadata grant cannot expose another domain's private upload.
+          // An exact metadata grant returns only presentation fields, independent of the file variant.
           const path = `${fileRoute}/${outside.id}`;
           await subject.repository.issueRecordPermissions([path], [ownerRole]);
           await allow(path, author.subjectId);
@@ -728,7 +750,17 @@ it("grants both audiences access to an article's body and files and revokes each
           const response = await metadata.request("/" + outside.id, {
             headers: { Authorization: "Bearer " + jwt },
           });
-          expect(await response.json()).toBeNull();
+          const record = await response.json();
+          expect(record).toMatchObject({
+            id: outside.id,
+            adminTitle: "outside.txt",
+            variant,
+          });
+          expect(record).not.toHaveProperty("file");
+          expect(record).not.toHaveProperty("privateDigest");
+          await expect(range(author.subjectId, outside.id)).rejects.toThrow(
+            "File not found",
+          );
         }
         const filesFor = async (subjectId: string) => {
           const jwt = await signJwt(
@@ -862,6 +894,29 @@ it("grants both audiences access to an article's body and files and revokes each
         );
         expect(await (await range(author.subjectId, fileId)).text()).toBe(
           "hidden",
+        );
+
+        const personalStream = protectedFileContentPath(
+          author.subjectId,
+          fileId,
+        );
+        await subject.protectedContent.setRole(
+          personalStream,
+          ["GET"],
+          ownerRole,
+          true,
+        );
+        expect(
+          await (await range(author.subjectId, fileId, false)).text(),
+        ).toBe("hidden");
+        await subject.protectedContent.setRole(
+          personalStream,
+          ["GET"],
+          ownerRole,
+          false,
+        );
+        await expect(range(author.subjectId, fileId, false)).rejects.toThrow(
+          "File not found",
         );
 
         const fileLink = privateLinks.find(
@@ -1156,8 +1211,8 @@ it("grants both audiences access to an article's body and files and revokes each
             variant: "private",
           },
         });
-        await expect(range(unrelated.subjectId, legacy.id)).rejects.toThrow(
-          "File not found",
+        expect(await (await range(unrelated.subjectId, legacy.id)).text()).toBe(
+          "legacy",
         );
         await expect(publications.workspace({ ...edit })).rejects.toThrow(
           "file ownership changed",

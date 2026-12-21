@@ -6,6 +6,8 @@ import { render as renderDownloadAiChat } from "./download-ai-chat";
 import { render as renderIdAiChat } from "./id-ai-chat";
 import { render as renderClosed } from "./closed";
 import { render as renderSupport } from "./support";
+import { render as renderCustom } from "./custom";
+import { render as renderTelegram } from "./telegram";
 
 export const content = {
   ...nonPublicMarkdownModel,
@@ -17,5 +19,7 @@ export const content = {
     "id-ai-chat": renderIdAiChat,
     closed: renderClosed,
     support: renderSupport,
+    custom: renderCustom,
+    telegram: renderTelegram,
   },
 };

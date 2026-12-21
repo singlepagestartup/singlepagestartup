@@ -11,7 +11,7 @@ export function Component({
     <Execution
       language={language}
       isServer={false}
-      variant="admin-v2-records"
+      variant="admin-v2-table"
       executionHref={executionHref}
     />
   );

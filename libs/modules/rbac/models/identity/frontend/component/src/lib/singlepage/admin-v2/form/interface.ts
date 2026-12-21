@@ -10,6 +10,7 @@ import { ISpsComponentBase } from "@sps/ui-adapter";
 export const variant = "admin-v2-form" as const;
 
 interface IRelationProps {
+  providerIdentity?: boolean;
   subjectsToIdentities?: (
     props: ISpsComponentBase & { data?: IModel },
   ) => ReactNode;

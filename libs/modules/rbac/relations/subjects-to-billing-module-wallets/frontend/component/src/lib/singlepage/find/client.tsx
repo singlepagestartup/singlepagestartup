@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { useAdminRecords } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client";
+import { api } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client";
 import type { IModel } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/model";
 import {
   ReadOnlyTable,
@@ -64,7 +64,7 @@ export function Component({
       type="relation"
       language={language}
       isServer={isServer}
-      useRecords={useAdminRecords}
+      useRecords={api.find}
       {...navigation}
       apiProps={{
         params: {

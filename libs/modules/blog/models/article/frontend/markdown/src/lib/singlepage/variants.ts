@@ -9,6 +9,7 @@ import {
 import { render as renderGuideCard } from "./guide-card";
 import { render as renderHidden } from "./hidden";
 import { render as renderOverviewWithPrivateContentDefault } from "./overview-with-private-content-default";
+import { render as renderPublicationWithPrivateContent } from "./publication-with-private-content";
 
 export const content = {
   api,
@@ -20,6 +21,7 @@ export const content = {
     "overview-default": policyOverviewDefault,
   },
   renderers: {
+    "publication-with-private-content": renderPublicationWithPrivateContent,
     default: renderDefault,
     card: renderCard,
     "guide-card": renderGuideCard,

@@ -72,7 +72,10 @@ export class Coder {
   async create() {
     const moduleName = this.parent.parent.parent.parent.parent.name;
     assertServiceModule(this.tree, moduleName);
-    if (this.project) {
+    if (
+      this.project ||
+      this.tree.isFile(`${this.baseDirectory}/src/lib/bootstrap.ts`)
+    ) {
       this.synchronizeRegistries();
       return;
     }

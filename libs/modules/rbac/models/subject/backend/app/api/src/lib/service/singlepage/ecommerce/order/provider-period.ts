@@ -19,7 +19,7 @@ export class Service {
   ): Promise<{ paymentIntentId: string }> {
     const { service, repository } = this.dependencies;
     const contractLinks =
-      await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
         {
           params: {
             filters: {
@@ -66,7 +66,7 @@ export class Service {
     if (receipt.recordedPaymentIntentId) {
       const recordedIntentId = receipt.recordedPaymentIntentId;
       const recordedLinks =
-        await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+        await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
           {
             params: {
               filters: {
@@ -238,7 +238,7 @@ export class Service {
         );
       }
       const links =
-        await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+        await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
           {
             params: {
               filters: {

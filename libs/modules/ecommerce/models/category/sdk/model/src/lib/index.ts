@@ -15,7 +15,7 @@ export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/ecommerce/categories";
 export const storefrontCategoryPath = "/ecommerce/categories";
-export const variants = ["hidden", "default"] as const;
+export * from "./variants";
 export const query = {};
 export const options = {
   next: {

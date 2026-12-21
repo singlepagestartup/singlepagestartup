@@ -40,7 +40,7 @@ function createService(props?: {
 
   const service = new Service({
     ordersToProducts: {
-      find: ordersToProductsFind,
+      findSelection: ordersToProductsFind,
       getTotal: ordersToProductsGetTotal,
     },
     subjectsToEcommerceModuleOrders: {

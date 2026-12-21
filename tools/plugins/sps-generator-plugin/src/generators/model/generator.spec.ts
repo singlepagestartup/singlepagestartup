@@ -102,7 +102,18 @@ describe("GIVEN: an SPS module tree exists", () => {
 
     expect(variants).toContain('"admin-v2-table-row"');
     expect(variants).toContain('"admin-v2-table"');
-    expect(variants).toContain('"admin-v2-select-input"');
+    const component =
+      "libs/modules/ecommerce/models/codex-probe/frontend/component";
+    expect(tree.children(component).sort()).toEqual(["index.ts", "src"]);
+    expect(
+      tree.isFile(
+        `${component}/src/lib/singlepage/admin-v2/select-input/client.tsx`,
+      ),
+    ).toBe(true);
+    expect(tree.children(`${component}/src/lib/startup`).sort()).toEqual([
+      "interface.ts",
+      "variants.ts",
+    ]);
     expect(variants).toContain('"admin-v2-form"');
     expect(variants).toContain('"admin-v2-card"');
     expect(variants).toContain('"admin-v2-sidebar-item"');
@@ -116,7 +127,7 @@ describe("GIVEN: an SPS module tree exists", () => {
     expect(
       readTreeFile(
         tree,
-        "libs/modules/ecommerce/models/codex-probe/sdk/model/src/lib/index.ts",
+        "libs/modules/ecommerce/models/codex-probe/sdk/model/src/lib/variants/singlepage.ts",
       ),
     ).toContain('["default", "hidden"] as const');
     expect(
@@ -158,7 +169,7 @@ describe("GIVEN: an SPS module tree exists", () => {
       'import { api } from "@sps/ecommerce/models/catalog-section/sdk/server";',
     );
     expect(registry).toContain(
-      'import { variants } from "@sps/ecommerce/models/catalog-section/sdk/model";',
+      'import { variants } from "@sps/ecommerce/models/catalog-section/sdk/model/src/lib/variants/singlepage";',
     );
     expect(registry).toContain(
       "inheritMarkdownVariants(variants, defaultPolicy)",
@@ -207,6 +218,25 @@ describe("GIVEN: an SPS module tree exists", () => {
     expect(readTreeFile(tree, startup)).toContain(
       "{ variants: {} } satisfies IMarkdownModelOverride",
     );
+
+    // An older downstream model still exports its list from the SDK Model index.
+    const sdk = `${root}/sdk/model/src/lib`;
+    const legacy = readTreeFile(tree, `${sdk}/index.ts`).replace(
+      'export * from "./variants";',
+      'export const variants = ["default", "hidden", "project-card"] as const;',
+    );
+    tree.write(`${sdk}/index.ts`, legacy);
+    tree.delete(`${sdk}/variants`);
+    await modelGenerator(tree, { ...options, publicMarkdown: false });
+    expect(readTreeFile(tree, `${sdk}/index.ts`)).toBe(legacy);
+    expect(tree.exists(`${sdk}/variants`)).toBe(false);
+    expect(
+      tree.exists(`${markdown}/src/lib/singlepage/project-card/Markdown.ts`),
+    ).toBe(true);
+
+    const before = tree.listChanges();
+    await modelGenerator(tree, { ...options, publicMarkdown: false });
+    expect(tree.listChanges()).toEqual(before);
   });
 });
 

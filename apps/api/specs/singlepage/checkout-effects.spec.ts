@@ -8,6 +8,8 @@ import { Hono, type Context } from "hono";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type * as SharedFrontendClientApi from "@sps/shared-frontend-client-api";
 import { Service } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/product/checkout";
+import { route as productRoute } from "@sps/ecommerce/models/product/sdk/model";
+import { route as offerRoute } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import {
   createConsistencyRuntime,
   consistencyContext,
@@ -99,6 +101,9 @@ it("reconciles both legacy clients after exact-offer Product checkout through th
   mockApp.use(revalidation.init());
   mockApp.use(runtime.cache());
   const id = "303302a0-4eb7-4cef-af04-74d7e8e72442";
+  const subjectId = "303302a0-4eb7-4cef-af04-74d7e8e72443";
+  const productId = "303302a0-4eb7-4cef-af04-74d7e8e72444";
+  const offerId = "303302a0-4eb7-4cef-af04-74d7e8e72445";
   const orders: { id: string }[] = [];
   const reads = jest.fn((c: Context) => {
     consistencyContext.getStore()!.dependencies.set(dependency, generation);
@@ -107,15 +112,15 @@ it("reconciles both legacy clients after exact-offer Product checkout through th
   mockApp.get("/api/ecommerce/orders", reads);
 
   const route = "/api/ecommerce/orders";
-  const rpc =
-    "/api/rbac/subjects/303302a0-4eb7-4cef-af04-74d7e8e72442/ecommerce-module/products/303302a0-4eb7-4cef-af04-74d7e8e72442/checkout";
+  const rpc = `/api/rbac/subjects/${subjectId}/ecommerce-module/products/${productId}/checkout`;
   mockApp.post(rpc, async (c) => {
     const result = await service.execute({
-      id: "subject",
-      productId: "product",
+      id: subjectId,
+      productId,
       data: {
         provider: "dummy",
         storeId: "store",
+        offerId,
         billingModule: { currency: { id: "currency" } },
       },
     });
@@ -149,8 +154,22 @@ it("reconciles both legacy clients after exact-offer Product checkout through th
   }
   expect(reads).toHaveBeenCalledTimes(1);
   await new Promise((resolve) => setTimeout(resolve, 5));
+  const grantedPaths = new Set([
+    `${productRoute}/${productId}`,
+    `${offerRoute}/${offerId}`,
+  ]);
   const service = new Service({
-    findById: jest.fn(async () => ({ id: "subject" })),
+    findById: jest.fn(async () => ({ id: subjectId })),
+    isAuthorizedService: {
+      canReadRecords: jest.fn(
+        async (callerId: string, paths: string[]) =>
+          new Set(
+            callerId === subjectId
+              ? paths.filter((path) => grantedPaths.has(path))
+              : [],
+          ),
+      ),
+    },
     ecommerceModuleOrderCreate: jest.fn(async () => {
       orders.push({ id });
       generation = String(Number(generation) + 1);
@@ -168,19 +187,25 @@ it("reconciles both legacy clients after exact-offer Product checkout through th
       ecommerce: {
         product: {
           findById: jest.fn(async () => ({
-            id: "product",
+            id: productId,
             slug: "fixture-product",
+            type: "one_off",
+            kind: "physical",
           })),
         },
         storesToProducts: {
           find: jest.fn().mockResolvedValue([]),
           offersForProduct: jest.fn(async () => [
-            { id: "offer", productId: "product", storeId: "store" },
+            { id: offerId, productId, storeId: "store" },
           ]),
           quote: jest.fn(async () => ({
             amount: "100",
+            offerId,
+            productId,
             currencyIds: ["currency"],
             issues: [],
+            charges: [],
+            serviceOptions: [],
           })),
         },
         order: {

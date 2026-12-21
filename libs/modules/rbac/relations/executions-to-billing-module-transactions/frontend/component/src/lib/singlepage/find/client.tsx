@@ -6,7 +6,7 @@ import {
   ReadOnlyTable,
   type IReadOnlyTableColumn,
 } from "@sps/shared-frontend-components/singlepage/admin-v2/table/read-only";
-import { useAdminRecords } from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/client";
+import { api } from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/client";
 import type { IModel } from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/model";
 import type { IComponentProps } from "./interface";
 
@@ -47,7 +47,7 @@ export function Component({
       type="relation"
       language={language}
       isServer={false}
-      useRecords={useAdminRecords}
+      useRecords={api.find}
       apiProps={{
         params: {
           ...apiProps.params,

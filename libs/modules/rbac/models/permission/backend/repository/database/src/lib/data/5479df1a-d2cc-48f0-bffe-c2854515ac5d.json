@@ -1,0 +1,9 @@
+{
+  "id": "5479df1a-d2cc-48f0-bffe-c2854515ac5d",
+  "createdAt": "2026-12-21T08:42:40.239Z",
+  "updatedAt": "2026-12-21T08:42:40.239Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/crm-module/workspace/thread"
+}

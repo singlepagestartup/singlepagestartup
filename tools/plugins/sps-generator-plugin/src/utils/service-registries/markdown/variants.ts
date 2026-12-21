@@ -160,6 +160,175 @@ function contentObject(file: ts.SourceFile) {
   return undefined;
 }
 
+function variantImport(file: ts.SourceFile, variant: string, kind: Export) {
+  return file.statements
+    .filter(ts.isImportDeclaration)
+    .filter(
+      ({ moduleSpecifier }) =>
+        ts.isStringLiteral(moduleSpecifier) &&
+        moduleSpecifier.text === `./${variant}`,
+    )
+    .flatMap(({ importClause }) => {
+      const bindings = importClause?.namedBindings;
+      return bindings &&
+        ts.isNamedImports(bindings) &&
+        !importClause?.isTypeOnly
+        ? Array.from(bindings.elements)
+        : [];
+    })
+    .find(
+      (entry) =>
+        !entry.isTypeOnly && (entry.propertyName ?? entry.name).text === kind,
+    );
+}
+
+export function scopePublicVariantImport(
+  tree: Tree,
+  path: string,
+  sdkModule: string,
+) {
+  const source = tree.read(path, "utf8");
+  if (source === null) return;
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
+  for (const statement of file.statements.filter(ts.isImportDeclaration)) {
+    if (
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      statement.moduleSpecifier.text !== sdkModule
+    ) {
+      continue;
+    }
+    const binding = statement.importClause?.namedBindings;
+    if (
+      !binding ||
+      !ts.isNamedImports(binding) ||
+      statement.importClause?.isTypeOnly
+    ) {
+      continue;
+    }
+    const entry = binding.elements.find(
+      (element) =>
+        !element.isTypeOnly &&
+        (element.propertyName ?? element.name).text === "variants",
+    );
+    if (!entry) continue;
+    const localName = entry.name.text;
+
+    // The old generated registry inherited all effective SDK keys. Retarget
+    // that import only when its use is the generated default-policy mapping.
+    let standard =
+      binding.elements.length === 1 &&
+      localName === "variants" &&
+      !statement.importClause?.name;
+    let inheritsDefault = false;
+    function inspect(node: ts.Node) {
+      if (ts.isIdentifier(node) && node.text === localName) {
+        const parent = node.parent;
+        if (
+          ts.isImportSpecifier(parent) ||
+          (ts.isPropertyAssignment(parent) && parent.name === node)
+        ) {
+          return;
+        }
+        if (
+          ts.isCallExpression(parent) &&
+          ts.isIdentifier(parent.expression) &&
+          parent.expression.text === "inheritMarkdownVariants" &&
+          parent.arguments[0] === node &&
+          parent.arguments[1] &&
+          ts.isIdentifier(parent.arguments[1]) &&
+          parent.arguments[1].text === "defaultPolicy"
+        ) {
+          inheritsDefault = true;
+        } else {
+          standard = false;
+        }
+      }
+      ts.forEachChild(node, inspect);
+    }
+    inspect(file);
+    if (!standard || !inheritsDefault) {
+      throw new Error(
+        `Review the Markdown variant import in ${path}. Use ${sdkModule}/src/lib/variants/singlepage for inherited Singlepage policies and explicitly register public Startup keys.`,
+      );
+    }
+    const { moduleSpecifier } = statement;
+    tree.write(
+      path,
+      `${source.slice(0, moduleSpecifier.getStart(file))}${JSON.stringify(`${sdkModule}/src/lib/variants/singlepage`)}${source.slice(moduleSpecifier.end)}`,
+    );
+    return;
+  }
+}
+
+export function synchronizeMarkdownRenderer(
+  tree: Tree,
+  layer: string,
+  variant: string,
+  renderer: Renderer,
+  inheritedLayer?: string,
+) {
+  const path = `${layer}/variants.ts`;
+  const source = tree.read(path, "utf8");
+  if (source === null) {
+    throw new Error(`Cannot find the Markdown registry in ${path}.`);
+  }
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest);
+  const map = rendererMap(file);
+  const registered = map?.properties.find(
+    ({ name }) => propertyName(name) === variant,
+  );
+  if (registered) {
+    const imported = variantImport(file, variant, "render");
+    if (
+      !imported ||
+      !ts.isPropertyAssignment(registered) ||
+      !ts.isIdentifier(registered.initializer) ||
+      registered.initializer.text !== imported.name.text
+    ) {
+      // The layer already supplies its own renderer for this key.
+      return;
+    }
+  } else {
+    if (
+      map?.properties.some((entry) => propertyName(entry.name) === undefined)
+    ) {
+      throw new Error(
+        `Register ${variant} in ${path} without replacing existing renderer keys.`,
+      );
+    }
+    if (inheritedLayer && !tree.isFile(`${layer}/${variant}/index.ts`)) {
+      const inheritedPath = `${inheritedLayer}/variants.ts`;
+      const inheritedSource = tree.read(inheritedPath, "utf8");
+      if (inheritedSource !== null) {
+        const inherited = ts.createSourceFile(
+          inheritedPath,
+          inheritedSource,
+          ts.ScriptTarget.Latest,
+        );
+        if (
+          rendererMap(inherited)?.properties.some(
+            ({ name }) => propertyName(name) === variant,
+          )
+        ) {
+          // Keep the existing renderer for a legacy saved key or named view.
+          return;
+        }
+      }
+    }
+  }
+  scaffoldMarkdownVariant(tree, layer, variant, renderer);
+  registerMarkdownVariant(tree, layer, variant, "render");
+}
+
+function rendererMap(file: ts.SourceFile) {
+  const property = contentObject(file)?.properties.find(
+    ({ name }) => propertyName(name) === "renderers",
+  );
+  return property && ts.isPropertyAssignment(property)
+    ? objectExpression(property.initializer)
+    : undefined;
+}
+
 export function registerMarkdownVariant(
   tree: Tree,
   layer: string,
@@ -193,23 +362,7 @@ export function registerMarkdownVariant(
   );
   const imports = file.statements.filter(ts.isImportDeclaration);
   const from = `./${variant}`;
-  const imported = imports
-    .filter(
-      ({ moduleSpecifier }) =>
-        ts.isStringLiteral(moduleSpecifier) && moduleSpecifier.text === from,
-    )
-    .flatMap(({ importClause }) => {
-      const bindings = importClause?.namedBindings;
-      return bindings &&
-        ts.isNamedImports(bindings) &&
-        !importClause?.isTypeOnly
-        ? Array.from(bindings.elements)
-        : [];
-    })
-    .find(
-      (entry) =>
-        !entry.isTypeOnly && (entry.propertyName ?? entry.name).text === kind,
-    );
+  const imported = variantImport(file, variant, kind);
   if (registered) {
     if (
       imported &&

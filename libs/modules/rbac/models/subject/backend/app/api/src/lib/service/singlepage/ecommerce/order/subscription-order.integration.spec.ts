@@ -14,11 +14,15 @@ import { Table as PaymentIntentInvoice } from "@sps/billing/relations/payment-in
 import { Table as Order } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as OrderPaymentIntent } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
 import { Provider as KvProvider } from "@sps/providers-kv";
+import { Middleware as IsAuthorizedMiddleware } from "../../../../../../../../../../../../../middlewares/src/lib/is-authorized";
 import { signJwt } from "@sps/backend-utils";
 import { bootstrap as bootstrapSubjectProfiles } from "@sps/rbac/relations/subjects-to-social-module-profiles/backend/app/api/src/lib/bootstrap";
 import { route as subjectProfilesRoute } from "@sps/rbac/relations/subjects-to-social-module-profiles/sdk/model";
+import { route as subjectRoute } from "@sps/rbac/models/subject/sdk/model";
 import {
   createAppAssembly,
+  ExceptionFilter,
+  registerRecordRoute,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
 import {
@@ -35,7 +39,10 @@ import { bootstrap as bootstrapProfiles } from "@sps/social/models/profile/backe
 import { route as profilesRoute } from "@sps/social/models/profile/sdk/model";
 import { bootstrap as bootstrapMessages } from "@sps/social/models/message/backend/app/api/src/lib/bootstrap";
 import { Table as Message } from "@sps/social/models/message/backend/repository/database";
-import { PLACED_ORDER_SUPPORT_MESSAGE_VARIANT } from "@sps/social/models/message/sdk/model";
+import {
+  PLACED_ORDER_SUPPORT_MESSAGE_VARIANT,
+  route as messagesRoute,
+} from "@sps/social/models/message/sdk/model";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { bootstrap, configureSubjectRecordAccess } from "../../../../bootstrap";
@@ -67,13 +74,29 @@ async function fixture() {
     { app, service },
     { app: subjectProfiles },
     { app: profiles },
-    { app: messages },
+    { app: messages, service: messageService },
   ] = await Promise.all([
     bootstrap(assembly),
     bootstrapSubjectProfiles(assembly),
     bootstrapProfiles(assembly),
     bootstrapMessages(assembly),
   ]);
+  const messageConfig = messageService.repository.configuration?.repository;
+  assert(messageConfig);
+  registerRecordRoute(messagesRoute, messageConfig);
+  const authorizationApi = new Hono().route(subjectRoute, app.hono);
+  const genericMessages = new Hono();
+  const exceptionFilter = new ExceptionFilter();
+  genericMessages.onError((error, context) =>
+    exceptionFilter.catch(error, context),
+  );
+  genericMessages.use(
+    new IsAuthorizedMiddleware({
+      dispatchAuthorizationRequest: async (url, init) =>
+        authorizationApi.request(url.pathname + url.search, init),
+    }).init(),
+  );
+  genericMessages.route(messagesRoute, messages.hono);
   const profileApi = new Hono()
     .route(subjectProfilesRoute, subjectProfiles.hono)
     .route(profilesRoute, profiles.hono);
@@ -175,7 +198,7 @@ async function fixture() {
   await ecommerce.storesToOrders.create({
     data: { orderId: order.id, storeId: store.id },
   });
-  await ecommerce.ordersToProducts.create({
+  await ecommerce.ordersToProducts.createSelection({
     data: { orderId: order.id, productId: product.id, quantity: 1 },
   });
   await service.module.subjectsToEcommerceModuleOrders.create({
@@ -216,7 +239,7 @@ async function fixture() {
     request,
     orderPath,
     detailPath: `${orderPath}?${detailQuery}`,
-    messages,
+    genericMessages,
     service,
   };
 }
@@ -265,7 +288,7 @@ it("cancels a paid dummy renewal without changing the paid period or creating an
     await service.module.subjectsToEcommerceModuleOrders.create({
       data: { subjectId: buyer.subjectId, ecommerceModuleOrderId: next.id },
     });
-    await service.modules.ecommerce.ordersToProducts.create({
+    await service.modules.ecommerce.ordersToProducts.createSelection({
       data: { orderId: next.id, productId: product.id, quantity: 1 },
     });
     const cancel = {
@@ -334,7 +357,7 @@ it("opens one private support thread for the buyer and seller of a paid order", 
       request,
       orderPath,
       detailPath,
-      messages: genericMessages,
+      genericMessages,
       service,
     } = await fixture();
     service.modules.social.message.configureDelivery({
@@ -415,12 +438,14 @@ it("opens one private support thread for the buyer and seller of a paid order", 
       await request(stranger, messages(stranger.profileId)),
       404,
     );
-    await responseData(
-      await genericMessages.hono.request(`/${question.id}`, {
-        headers: { Authorization: `Bearer ${stranger.token}` },
-      }),
-      404,
-    );
+    expect(
+      await responseData(
+        await genericMessages.request(`${messagesRoute}/${question.id}`, {
+          headers: { Authorization: `Bearer ${stranger.token}` },
+        }),
+        403,
+      ),
+    ).toBeUndefined();
     await expect(
       service.placedOrderSupport.assertCanSend({
         ...discussion,

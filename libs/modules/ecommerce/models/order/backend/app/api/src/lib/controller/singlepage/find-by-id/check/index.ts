@@ -4,7 +4,7 @@ import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../service";
 import { IModel as IOrder } from "@sps/ecommerce/models/order/sdk/model";
 import { getHttpErrorType } from "@sps/backend-utils";
-import { Handler as UpdateHandler } from "../../update";
+import { Handler as UpdateHandler } from "../../../startup/update";
 
 export const PAYMENT_INITIALIZATION_GRACE_PERIOD_MS = 5 * 60 * 1000;
 export const PAYMENT_EXPIRATION_PERIOD_MS = 7 * 24 * 60 * 60 * 1000;
@@ -87,7 +87,7 @@ export class Handler {
         const expiredPayment =
           updatedAt < Date.now() - PAYMENT_EXPIRATION_PERIOD_MS;
         const orderIntents =
-          await this.service.ordersToBillingModulePaymentIntents.find({
+          await this.service.ordersToBillingModulePaymentIntents.findSelection({
             params: {
               filters: {
                 and: [{ column: "orderId", method: "eq", value: uuid }],

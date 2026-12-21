@@ -4,8 +4,14 @@ import type { Service as OrderService } from "../index";
 
 export interface IConstructorProps {
   findById: (props: { id: string }) => Promise<IOrder | null>;
-  ordersToProducts: Pick<OrderService["module"]["ordersToProducts"], "find">;
-  payments: Pick<OrderService["ordersToBillingModulePaymentIntents"], "find">;
+  ordersToProducts: Pick<
+    OrderService["module"]["ordersToProducts"],
+    "findSelection"
+  >;
+  payments: Pick<
+    OrderService["ordersToBillingModulePaymentIntents"],
+    "findSelection"
+  >;
   paymentIntent: Pick<OrderService["paymentIntent"], "findById">;
   invoice: Pick<OrderService["modules"]["billing"]["invoice"], "findById">;
   paidWalletPurchase: OrderService["walletSettlement"]["paidPurchase"];
@@ -45,7 +51,7 @@ export class Service {
     if (!sourceId || !invoiceId) {
       return { fulfilledLineIds: [] };
     }
-    const lines = await ordersToProducts.find({
+    const lines = await ordersToProducts.findSelection({
       params: {
         filters: {
           and: [{ column: "orderId", method: "eq", value: order.id }],
@@ -69,7 +75,7 @@ export class Service {
         break;
       }
       const [paymentLinks, invoiceLinks, invoice] = await Promise.all([
-        payments.find({
+        payments.findSelection({
           params: {
             filters: {
               and: [{ column: "orderId", method: "eq", value: source.id }],

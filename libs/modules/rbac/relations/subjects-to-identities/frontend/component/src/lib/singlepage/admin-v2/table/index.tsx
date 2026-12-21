@@ -17,6 +17,7 @@ export function Component(props: IComponentProps) {
             variant={props.variant}
             className={props.className}
             apiProps={props.apiProps}
+            relationTable={props.relationTable}
             adminForm={props.adminForm}
             allowCreate={props.allowCreate}
             subjectId={props.subjectId}

@@ -3,17 +3,15 @@
 import { Component as Wallet } from "@sps/billing/models/wallet/frontend/component";
 
 import { api as currencyApi } from "@sps/billing/models/currency/sdk/client";
+import { api, Provider } from "@sps/billing/models/wallet/sdk/client";
 import {
-  Provider,
-  useAdminRecords,
-} from "@sps/billing/models/wallet/sdk/client";
-import type { IModel as IWallet } from "@sps/billing/models/wallet/sdk/model";
+  route,
+  type IModel as IWallet,
+} from "@sps/billing/models/wallet/sdk/model";
 import { ScopedRelationTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
 import { PaginatedTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/paginated";
-import {
-  ReadOnlyTableView,
-  type IReadOnlyTableColumn,
-} from "@sps/shared-frontend-components/singlepage/admin-v2/table/read-only";
+import { type IReadOnlyTableColumn } from "@sps/shared-frontend-components/singlepage/admin-v2/table/interface";
+import { EditableTableView } from "@sps/shared-frontend-components/singlepage/admin-v2/table/editable";
 import Link from "next/link";
 import { useMemo, useCallback } from "react";
 import { Component as View } from "./Component";
@@ -37,18 +35,17 @@ function WalletRows({
   transactionHref,
   rows,
 }: IWalletRowsProps) {
-  const detailsForm = useCallback(
-    ({ data }: { data?: { id: string } }) =>
-      data && (
-        <Wallet
-          variant="admin-v2-details"
-          isServer={false}
-          language={language}
-          walletHref={walletHref}
-          transactionHref={transactionHref}
-          walletId={data.id}
-        />
-      ),
+  const adminForm = useCallback(
+    ({ data }: { data?: { id: string } }) => (
+      <Wallet
+        variant="admin-v2-form"
+        isServer={false}
+        language={language}
+        data={data}
+        walletHref={walletHref}
+        transactionHref={transactionHref}
+      />
+    ),
     [language, walletHref, transactionHref],
   );
   const currencyIds = [
@@ -112,14 +109,16 @@ function WalletRows({
   }, [currencies.data, currencies.isSuccess, language, walletHref]);
 
   return (
-    <ReadOnlyTableView
+    <EditableTableView
       module="billing"
       name="wallet"
       type="model"
       language={language}
       isServer={false}
       columns={columns}
-      detailsForm={detailsForm}
+      adminForm={adminForm}
+      useDelete={api.delete}
+      route={route}
       rows={rows}
     />
   );
@@ -135,7 +134,11 @@ export function Component({
   if (relationTable) {
     return (
       <Provider>
-        <ScopedRelationTable {...relationTable} useRecords={useAdminRecords} />
+        <ScopedRelationTable
+          {...relationTable}
+          useRecords={api.find}
+          useDelete={api.delete}
+        />
       </Provider>
     );
   }
@@ -153,8 +156,17 @@ export function Component({
             type="model"
             language={language}
             isServer={false}
-            readOnly
-            useRecords={useAdminRecords}
+            readOnly={false}
+            adminForm={() => (
+              <Wallet
+                variant="admin-v2-form"
+                isServer={false}
+                language={language}
+                walletHref={walletHref}
+                transactionHref={transactionHref}
+              />
+            )}
+            useRecords={api.find}
             searchableFields={[
               { column: "id", match: "uuid" },
               { column: "currencyMode", match: "exact" },

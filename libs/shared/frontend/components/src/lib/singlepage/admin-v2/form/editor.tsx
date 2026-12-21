@@ -3,6 +3,7 @@
 import { createContext, useState, type ReactNode } from "react";
 import { AdminFormUpdateContext } from "@sps/shared-frontend-client-hooks";
 import type { factory } from "@sps/shared-frontend-client-api";
+import { UUID_VALUE_REGEX } from "@sps/shared-utils";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -35,6 +36,27 @@ interface IEditorActions {
 
 export const EditorContext = createContext<IEditor | null>(null);
 export const EditorActionsContext = createContext<IEditorActions | null>(null);
+
+export function matchesEditorRecord(editor: IEditor, id?: string) {
+  return UUID_VALUE_REGEX.test(editor.id) && id === editor.id;
+}
+
+export function canEditEditorRecord<M extends { id: string }>(
+  editor: IEditor,
+  data: M | undefined,
+  error: unknown,
+): data is M {
+  const status =
+    error && typeof error === "object" && "status" in error
+      ? Number(error.status)
+      : undefined;
+  return (
+    !!data &&
+    matchesEditorRecord(editor, data.id) &&
+    ![401, 403, 404].includes(status ?? 0) &&
+    (editor.canEdit?.(data) ?? true)
+  );
+}
 
 export function EditorUnavailable({ language }: { language: string }) {
   return (

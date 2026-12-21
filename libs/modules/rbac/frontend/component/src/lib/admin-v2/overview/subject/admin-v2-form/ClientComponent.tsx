@@ -69,7 +69,7 @@ function renderLinkedExecution({
     <Execution
       language={language}
       isServer={false}
-      variant="admin-v2-records"
+      variant="admin-v2-details"
       executionId={data.executionId}
       subjectAdminForm={renderLinkedSubject}
     />

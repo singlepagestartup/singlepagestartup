@@ -103,15 +103,15 @@ test("each pair of business entities has one registered relation", () => {
   expect(duplicates).toEqual([]);
 });
 
-test("each mounted association has one table in its owning module", async () => {
+test("each mounted association has one owner table and preserves its editing capability", async () => {
   const generated = await generateAdminRelationFiles();
   const sources = new Set(
     relationCatalog.map(({ module, name }) => `${module}/${name}`),
   );
-  const crmRelations = new Set<string>(
+  const editableRelations = new Set<string>(
     relationCatalog
-      .filter(({ module, kind }) => module === "crm" && kind === "relation")
-      .map(({ name }) => name),
+      .filter(({ kind }) => kind === "relation")
+      .map(({ module, name }) => `${module}/${name}`),
   );
   for (const [file, content] of Object.entries(generated)) {
     const module = file.match(
@@ -137,21 +137,32 @@ test("each mounted association has one table in its owning module", async () => 
             throw new Error(`Invalid binding name in ${file}`);
           }
           expect(sources.delete(`${module}/${name.text}`)).toBe(true);
-          if (module === "crm" && crmRelations.delete(name.text)) {
-            if (!ts.isPropertyAssignment(property)) {
-              throw new Error(`Invalid CRM relation binding for ${name.text}`);
-            }
-            expect(property.initializer.getText(sourceFile)).toMatch(
-              /^relationTable\(/,
-            );
+          const id = `${module}/${name.text}`;
+          const writable = editableRelations.delete(id);
+          if (!writable) continue;
+          if (
+            !ts.isPropertyAssignment(property) ||
+            !ts.isCallExpression(property.initializer)
+          ) {
+            throw new Error(`Invalid relation binding for ${id}`);
           }
+          const call = property.initializer;
+          expect(call.expression.getText(sourceFile)).toBe("relationTable");
+          const options = call.arguments[1];
+          const generatedForm =
+            options &&
+            ts.isObjectLiteralExpression(options) &&
+            options.properties.some(
+              (option) => option.name?.getText(sourceFile) === "renderForm",
+            );
+          expect(Boolean(generatedForm)).toBe(writable);
         }
       }
     }
     expect(content).not.toContain("import(");
   }
   expect(sources.size).toBe(0);
-  expect(crmRelations.size).toBe(0);
+  expect(editableRelations.size).toBe(0);
 });
 
 test("the order file editor permits ordinary attachments and preserves workflow records", () => {

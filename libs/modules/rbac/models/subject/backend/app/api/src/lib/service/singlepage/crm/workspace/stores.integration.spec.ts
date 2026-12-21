@@ -102,11 +102,22 @@ it("counts the directory and overview records visible in each granted store", as
         },
       });
       expect(ownerGrants.map(({ variant }) => variant)).toEqual(["owner"]);
-      await grants.bindAssistant({
+      const assistantGrant = await grants.bindAssistant({
         subjectId: assistant.id,
         customerSubjectId: owner.id,
         ecommerceModuleStoreId: empty.id,
       });
+      const persistedGrant = await grants.findById({ id: assistantGrant.id });
+      expect(persistedGrant).not.toHaveProperty("customerSubjectId");
+      expect(
+        await grants.findWithCustomers({
+          params: {
+            filters: {
+              and: [{ column: "id", method: "eq", value: assistantGrant.id }],
+            },
+          },
+        }),
+      ).toEqual([{ ...persistedGrant, customerSubjectId: owner.id }]);
 
       for (const variants of [
         ["default", "hidden"],
@@ -699,7 +710,7 @@ it("isolates physical items, delivery and each store's share of a paid invoice",
               sku: randomUUID(),
             },
           });
-          const line = await ecommerce.ordersToProducts.create({
+          const line = await ecommerce.ordersToProducts.createSelection({
             data: {
               orderId: order.id,
               offerId: offer.id,
@@ -708,39 +719,41 @@ it("isolates physical items, delivery and each store's share of a paid invoice",
               destination: { address },
             },
           });
-          await ecommerce.order.ordersToBillingModulePaymentIntents.create({
-            data: {
-              orderId: order.id,
-              billingModulePaymentIntentId: paymentIntent.id,
-              orderLineId: line.id,
-              offerId: offer.id,
-              purchaseSnapshot: {
-                version: 1,
-                currencyId: currency.id,
-                amount,
-                orderAmount: "90",
-                purchaseType: "one_off",
-                parentLineId: null,
-                quoteVersion: "checkout",
-                quoteExpiresAt: "2030-01-01T00:00:00.000Z",
-                destination: { address },
-                charge: {
-                  storeId: store.id,
-                  providerStoreId: store.id,
-                  offerId: offer.id,
-                  productId: product.id,
-                  role: "product",
-                  recurrence: "first",
-                  quantity,
-                  stockQuantity: null,
+          await ecommerce.order.ordersToBillingModulePaymentIntents.createSelection(
+            {
+              data: {
+                orderId: order.id,
+                billingModulePaymentIntentId: paymentIntent.id,
+                orderLineId: line.id,
+                offerId: offer.id,
+                purchaseSnapshot: {
+                  version: 1,
+                  currencyId: currency.id,
                   amount,
-                  formula: "fixed",
-                  formulaVersion: "1",
-                  inputs: {},
+                  orderAmount: "90",
+                  purchaseType: "one_off",
+                  parentLineId: null,
+                  quoteVersion: "checkout",
+                  quoteExpiresAt: "2030-01-01T00:00:00.000Z",
+                  destination: { address },
+                  charge: {
+                    storeId: store.id,
+                    providerStoreId: store.id,
+                    offerId: offer.id,
+                    productId: product.id,
+                    role: "product",
+                    recurrence: "first",
+                    quantity,
+                    stockQuantity: null,
+                    amount,
+                    formula: "fixed",
+                    formulaVersion: "1",
+                    inputs: {},
+                  },
                 },
               },
             },
-          });
+          );
         }
         const buyer = await subject.create({ data: {} });
         await subject.module.subjectsToEcommerceModuleOrders.create({

@@ -117,7 +117,7 @@ export function createTestContext(props?: ICheckoutTestContextOptions) {
           interval,
         }),
         ordersToBillingModulePaymentIntents: {
-          find: jest.fn().mockResolvedValue([]),
+          findSelection: jest.fn().mockResolvedValue([]),
           create: jest.fn((input) =>
             mockOrdersToBillingModulePaymentIntentsCreate(input),
           ),
@@ -163,7 +163,7 @@ export function createTestContext(props?: ICheckoutTestContextOptions) {
         },
       },
       ordersToProducts: {
-        find: jest.fn().mockImplementation((args?: any) => {
+        findSelection: jest.fn().mockImplementation((args?: any) => {
           const filters = args?.params?.filters?.and ?? [];
           const inArrayOrderIds = filters.find((filter: any) => {
             return filter.column === "orderId" && filter.method === "inArray";

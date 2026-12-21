@@ -5,7 +5,7 @@ import {
   variants,
   insertSchema,
 } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/sdk/model";
-import { api as widgetsToFileStorageModuleFilesApi } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/sdk/client";
+import { api } from "@sps/website-builder/relations/widgets-to-file-storage-module-files/sdk/client";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
@@ -16,8 +16,8 @@ import { Component as FileStorageModuleFile } from "@sps/file-storage/models/fil
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = widgetsToFileStorageModuleFilesApi.update();
-  const createEntity = widgetsToFileStorageModuleFilesApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,

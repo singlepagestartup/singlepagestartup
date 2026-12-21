@@ -70,9 +70,10 @@ import { route } from "@sps/file-storage/models/file/sdk/model";
 import { Configuration } from "../../configuration";
 import { Repository } from "../../repository";
 import { Service } from "../../service";
-import { Handler as PublicAsset } from "./public-asset";
+import { Handler as Create } from "../startup/create";
+import { Handler as PublicAsset } from "../startup/public-asset";
 import { App } from "../../app";
-import { Controller } from ".";
+import { Controller } from "..";
 
 const svg =
   '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"></svg>';
@@ -180,6 +181,34 @@ describe("file upload routes", () => {
   afterEach(() => {
     fetchSpy?.mockRestore();
     fetchSpy = undefined;
+  });
+
+  it("uses the project upload handler through the public controller's ordinary create route", async () => {
+    const inheritedExecute = Create.prototype.execute;
+    const projectHandler = jest
+      .spyOn(Create.prototype, "execute")
+      .mockImplementation(function (this: Create, c, next) {
+        c.header("X-Project-Upload", "enabled");
+        return inheritedExecute.call(this, c, next);
+      });
+
+    try {
+      const { hono, service } = await createApp();
+      const request = await multipart([["file", logo()]]);
+      const response = await hono.request("/", {
+        method: "POST",
+        ...request,
+      });
+
+      expect(response.status).toBe(201);
+      expect(response.headers.get("X-Project-Upload")).toBe("enabled");
+      expect(await response.json()).toEqual({
+        data: { id: "created", file: uploadedFileUrl },
+      });
+      expect(service.createUpload).toHaveBeenCalledTimes(1);
+    } finally {
+      projectHandler.mockRestore();
+    }
   });
 
   it("requires the operator header before accepting a new private file", async () => {
@@ -556,6 +585,9 @@ describe("exact File reads", () => {
     className: null,
     extension: "svg",
     alt: null,
+    title: {},
+    privateDigest: null as string | null,
+    legacyOriginId: null as string | null,
   };
   const dialect = new PgDialect();
   const originalBun = Object.getOwnPropertyDescriptor(globalThis, "Bun");
@@ -590,8 +622,13 @@ describe("exact File reads", () => {
         const { params, sql: query } = dialect.sqlToQuery(
           db.where.mock.lastCall[0],
         );
+        if (params.includes(false)) return [];
+        if (db.select.mock.lastCall.length === 0) {
+          expect(query).toContain('"id" =');
+          return rows;
+        }
         expect(query).toContain('"private_digest" is null');
-        return params.includes(false) ? [] : rows;
+        return rows.filter(({ privateDigest }) => privateDigest === null);
       }),
     };
     const service = new Service(repository);

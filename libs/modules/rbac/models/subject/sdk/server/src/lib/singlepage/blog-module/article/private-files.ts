@@ -22,7 +22,7 @@ async function request<T>(
 ): Promise<T> {
   const headers = new Headers(options?.headers);
   headers.delete("Content-Type");
-  const res = await fetch(`${host}${path}`, {
+  const requestOptions: NextRequestOptions = {
     credentials: "include",
     ...options,
     headers,
@@ -31,7 +31,8 @@ async function request<T>(
     redirect: "error",
     body,
     next: { ...options?.next, revalidate: 0 },
-  });
+  };
+  const res = await fetch(`${host}${path}`, requestOptions);
   const result = await responsePipe<{ data: T }>({ res });
   if (!result?.data) throw new Error("Missing Article file access response");
   return result.data;

@@ -156,6 +156,4 @@ commits.
 
 Open **RBAC → Execution** to inspect an execution, its requester and executor, its CRM task stages, and its Billing reservations and payouts. **Subject → Relations → Executions** lists the executions for one participant.
 
-The Execution SDK reads `/api/rbac/executions/admin-records` for operators
-with a granted permission. The task-stage, subject, and transaction relations
-have their own administrative read routes.
+The Execution SDK reads `/api/rbac/executions` through standard CRUD. The execution, task-stage, subject and transaction SDKs hydrate each authorized record through its detail route. PATCH and DELETE use the standard execution detail route. The service validates the decision input and locks the execution before changing its stored request or removing a terminal record.

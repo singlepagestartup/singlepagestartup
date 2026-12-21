@@ -9,6 +9,7 @@ import {
 } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-workspace";
 import type { Service as Subject } from "../../index";
 import { criteria } from "../../ecommerce/customer-work/utils";
+import { Service as ChatGrants } from "../../../startup/social-module/chat/grants";
 
 export const storeEmployeeChatSlugPrefix = "store-employee-training-";
 
@@ -202,6 +203,17 @@ export class Service {
     chat: TChatIdentity,
     requestedThreadId?: string,
   ) {
+    if (!(await new ChatGrants(this.subject).canReadScoped(actorId, chat.id))) {
+      this.unavailable();
+    }
+    return this.validateChatScope(actorId, chat, requestedThreadId);
+  }
+
+  private async validateChatScope(
+    actorId: string,
+    chat: TChatIdentity,
+    requestedThreadId?: string,
+  ) {
     const identity = chatIdentitySchema.safeParse(
       chat.sourceSystemId?.split(":"),
     );
@@ -213,7 +225,8 @@ export class Service {
       ownerId !== actorId ||
       chat.slug !==
         `${storeEmployeeChatSlugPrefix}${identity.data.join("-")}` ||
-      !(await this.canManage(actorId, storeId))
+      !(await this.canManage(actorId, storeId)) ||
+      !(await this.subject.chatOwnership.isOwner(actorId, chat.id))
     ) {
       this.unavailable();
     }
@@ -224,7 +237,11 @@ export class Service {
       this.social.profilesToChats.find(criteria({ chatId: chat.id })),
       this.social.chatsToThreads.find(criteria({ chatId: chat.id })),
     ]);
-    if (!employee || members.length !== 2) {
+    if (
+      !employee ||
+      members.length !== 2 ||
+      members.some(({ variant }) => variant !== "default")
+    ) {
       this.unavailable();
     }
     const defaults = threads.filter(({ variant }) => variant === "default");
@@ -360,12 +377,15 @@ export class Service {
     });
     for (const profileId of [actorProfileId, employee.profileId]) {
       await this.social.profilesToChats.create({
-        data: { chatId: chat.id, profileId },
+        data: { chatId: chat.id, profileId, variant: "default" },
       });
     }
     await this.social.chatsToThreads.create({
       data: { chatId: chat.id, threadId: thread.id, variant: "default" },
     });
+    const grants = new ChatGrants(this.subject);
+    await grants.grantScoped(actorId, chat.id);
+
     await this.ensureProfileManagement(actorId, {
       chatId: chat.id,
       actorProfileId,

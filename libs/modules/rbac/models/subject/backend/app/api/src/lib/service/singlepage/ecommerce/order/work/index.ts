@@ -1,6 +1,6 @@
 import { protectedFileContentPath } from "@sps/rbac/models/subject/sdk/model/src/lib/protected-file";
 import { randomUUID } from "node:crypto";
-import type { IModel as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import type { ITaskWorkflow as ITask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { IFunnelStage } from "@sps/crm/models/stage/sdk/model";
 import {
   isMeteredPaymentMode,
@@ -27,9 +27,9 @@ import {
   type IOrderWorkView,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/order-work";
 import type { Service as Subject } from "../../../index";
-import { Service as PersonalSources } from "../../../social-module/profile/knowledge/personal";
+import { Service as PersonalSources } from "../../../../startup/social-module/profile/knowledge/personal";
 import { imageOrderResult, pdfOrderResult } from "./utils";
-import { LegacyReceipts } from "./receipts";
+import { LegacyReceipts } from "../../../../startup/ecommerce/order/work/receipts";
 
 interface IPurchase extends IOrderWorkScope {
   orderId: string;

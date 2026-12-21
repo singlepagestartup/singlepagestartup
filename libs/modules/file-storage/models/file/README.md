@@ -357,8 +357,9 @@ the public copy and purge cached copies only after checking all uses of
 the original. Changing an article placement leaves the old URL accessible.
 
 For personal uploads, [RBAC records upload ownership](../../../rbac/relations/subjects-to-file-storage-module-files/README.md).
-The authenticated Subject can download its own upload with
+For a new personal upload, the owner's personal role receives permission for
 `GET /api/rbac/subjects/{subjectId}/file-storage-module/files/{fileId}/content`.
-Other Subjects, including staff and agents, need a role with a permission for
-that exact path and HTTP method. Configure `HEAD` separately. Order and thread
+Every reader, including the owner, needs a role with a permission for
+that exact path and HTTP method. The upload grants `HEAD` separately.
+Order and thread
 artifact routes continue to check access to the purchase or message.

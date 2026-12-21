@@ -29,6 +29,12 @@
         "nullable": true
       },
       {
+        "key": "emailVerifiedAt",
+        "label": "Email Verified At",
+        "kind": "timestamp",
+        "nullable": true
+      },
+      {
         "key": "usage",
         "label": "Usage",
         "kind": "text",
@@ -81,6 +87,7 @@
       "salt": null,
       "account": null,
       "email": null,
+      "emailVerifiedAt": null,
       "usage": "inbound",
       "provider": "email",
       "id": "b165be33-e672-4b4a-a7e0-3d82d4e839ea",
@@ -94,6 +101,7 @@
       "salt": null,
       "account": null,
       "email": null,
+      "emailVerifiedAt": null,
       "usage": "inbound",
       "provider": "email",
       "id": "fe549bbd-7fec-453d-a688-eaaf17526a3e",
@@ -107,6 +115,7 @@
       "salt": null,
       "account": null,
       "email": null,
+      "emailVerifiedAt": null,
       "usage": "inbound",
       "provider": "email",
       "id": "6383fa17-b62a-4262-a21c-cb590a3958a9",

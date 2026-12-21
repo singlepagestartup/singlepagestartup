@@ -7,162 +7,121 @@ import {
   CRUDService,
   DI,
   withConsistencyTransaction,
+  withConsistencySnapshot,
 } from "@sps/shared-backend-api";
 import type {
   IModel,
-  IWalletAdminOperation,
-  IWalletAdminRecord,
+  IModelPopulate,
+  IWalletStatement,
 } from "@sps/billing/models/wallet/sdk/model";
 import { Repository } from "../../repository";
 
-type WalletOperation = Awaited<
-  ReturnType<ReturnType<typeof createTransactions>["listWalletOperations"]>
->["items"][number];
-
-function walletOperation(
-  record: WalletOperation,
-  walletId: string,
-): IWalletAdminOperation {
-  const {
-    id,
-    createdAt,
-    currencyId,
-    kind,
-    state,
-    purpose,
-    amount,
-    operationType,
-  } = record;
-  const movements: IWalletAdminOperation["movements"] = [];
-  if (operationType === "deposit" && record.recipientWalletId === walletId) {
-    movements.push({
-      currencyId,
-      amount: record.walletPosting?.amount ?? amount,
-      direction: "credit",
-      counterpartyWalletId: null,
-    });
-  } else if (record.walletPosting) {
-    for (const movement of record.walletPosting.movements) {
-      if (movement.fromWalletId === walletId) {
-        movements.push({
-          currencyId: movement.currencyId,
-          amount: movement.amount,
-          direction: "debit",
-          counterpartyWalletId: movement.toWalletId,
-        });
-      }
-      if (movement.toWalletId === walletId) {
-        movements.push({
-          currencyId: movement.currencyId,
-          amount: movement.amount,
-          direction: "credit",
-          counterpartyWalletId: movement.fromWalletId,
-        });
-      }
-    }
-  } else if (kind === "transfer" && state === "posted") {
-    if (record.senderWalletId === walletId) {
-      movements.push({
-        currencyId,
-        amount,
-        direction: "debit",
-        counterpartyWalletId: record.recipientWalletId,
-      });
-    }
-    if (record.recipientWalletId === walletId) {
-      movements.push({
-        currencyId,
-        amount,
-        direction: "credit",
-        counterpartyWalletId: record.senderWalletId,
-      });
-    }
-  }
-  return {
-    id,
-    createdAt: createdAt.toISOString(),
-    currencyId,
-    kind,
-    state,
-    purpose,
-    amount,
-    operationType,
-    movements,
-  };
+interface IWalletPageProps {
+  id: string;
+  before?: string;
 }
 
 @injectable()
 export class Service extends CRUDService<IModel> {
   declare repository: Repository;
 
-  async adminRecord(
-    walletId: string,
-    before?: string,
-  ): Promise<IWalletAdminRecord> {
+  async findByIdPopulate({
+    id: walletId,
+    before,
+  }: IWalletPageProps): Promise<IModelPopulate> {
+    return withConsistencySnapshot(async () => {
+      const { wallet, entries, currencyIds } =
+        await this.findWalletCurrencies(walletId);
+      const [currencies, page] = await Promise.all([
+        this.findCurrencies(currencyIds),
+        createTransactions(this.appAssembly).listWalletTransactionsPopulate(
+          walletId,
+          { before, limit: 50 },
+        ),
+      ]);
+      return {
+        ...wallet,
+        walletsToCurrencies: entries,
+        currencies,
+        transactions: page.items,
+        nextCursor: page.nextCursor,
+      };
+    });
+  }
+
+  async findByIdStatement({
+    id: walletId,
+    before,
+  }: IWalletPageProps): Promise<IWalletStatement> {
+    return withConsistencySnapshot(async () => {
+      const transactions = createTransactions(this.appAssembly);
+      const { wallet, currencyIds: balanceCurrencyIds } =
+        await this.findWalletCurrencies(walletId);
+      const history = await transactions.listWalletHistory(walletId, {
+        before,
+        limit: 50,
+      });
+      const currencyIds = new Set(balanceCurrencyIds);
+      for (const operation of history.items) {
+        if (operation.currencyId) {
+          currencyIds.add(operation.currencyId);
+        }
+        for (const movement of operation.movements) {
+          currencyIds.add(movement.currencyId);
+        }
+      }
+      const [amounts, currencies] = await Promise.all([
+        Promise.all(
+          [...balanceCurrencyIds].map(async (currencyId) => {
+            const balance = await transactions.availableBalance(
+              walletId,
+              currencyId,
+            );
+            return { currencyId, ...balance };
+          }),
+        ),
+        this.findCurrencies(currencyIds),
+      ]);
+      return {
+        wallet,
+        balances: amounts,
+        currencies,
+        operations: history.items,
+        nextCursor: history.nextCursor,
+      };
+    });
+  }
+
+  private async findWalletCurrencies(walletId: string) {
     const wallet = await this.findById({ id: walletId });
     if (!wallet) {
       throw new Error("Not Found error. Wallet not found");
     }
-    const balances = createBalances(this.appAssembly);
-    const transactions = createTransactions(this.appAssembly);
-    const [entries, history] = await Promise.all([
-      balances.find({
-        params: {
-          filters: {
-            and: [{ column: "walletId", method: "eq", value: walletId }],
-          },
+    const entries = await createBalances(this.appAssembly).find({
+      params: {
+        filters: {
+          and: [{ column: "walletId", method: "eq", value: walletId }],
         },
-      }),
-      transactions.listWalletOperations([walletId], { before, limit: 50 }),
-    ]);
-    const balanceCurrencyIds = new Set([
+      },
+    });
+    const currencyIds = new Set([
       ...(wallet.allowedCurrencyIds ?? []),
       ...entries.map(({ currencyId }) => currencyId),
     ]);
-    const operations = history.items.map((item) =>
-      walletOperation(item, walletId),
-    );
-    const currencyIds = new Set([
-      ...balanceCurrencyIds,
-      ...operations.flatMap(({ currencyId, movements }) => [
-        currencyId,
-        ...movements.map((movement) => movement.currencyId),
-      ]),
-    ]);
-    const [amounts, currencies] = await Promise.all([
-      Promise.all(
-        [...balanceCurrencyIds].map(async (currencyId) => {
-          const balance = await transactions.availableBalance(
-            walletId,
-            currencyId,
-          );
-          return { currencyId, ...balance };
-        }),
-      ),
-      currencyIds.size
-        ? createCurrencies(this.appAssembly).find({
-            params: {
-              filters: {
-                and: [
-                  { column: "id", method: "inArray", value: [...currencyIds] },
-                ],
-              },
-            },
-          })
-        : [],
-    ]);
-    return {
-      wallet,
-      balances: amounts,
-      currencies: currencies.map(({ id, slug, title, symbol }) => ({
-        id,
-        slug,
-        title,
-        symbol,
-      })),
-      operations,
-      nextCursor: history.nextCursor,
-    };
+    return { wallet, entries, currencyIds };
+  }
+
+  private async findCurrencies(currencyIds: Set<string>) {
+    if (!currencyIds.size) {
+      return [];
+    }
+    return createCurrencies(this.appAssembly).find({
+      params: {
+        filters: {
+          and: [{ column: "id", method: "inArray", value: [...currencyIds] }],
+        },
+      },
+    });
   }
 
   async updateCurrencyPolicy(

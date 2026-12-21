@@ -110,10 +110,14 @@ model variant contracts and Studio manifests. It prepares missing `singlepage`
 and `startup` model directories, preserving existing components and overrides.
 Telegram and relations are excluded. Both Storybook commands run this preparation.
 
-`studio:catalog` adds local views for all 61 production models. It reads schema
+`studio:catalog` adds local views for each production model in the inventory.
+Keep framework views and example stories in Singlepage. At generation time
+Startup contains only an empty variant registry and the props type derived
+from it. A later run preserves project components and their variant keys.
+The generator reads schema
 syntax without importing or executing production code. Sample records and dates
-live in each model's `singlepage/admin-v2-table/data.json`; `interface.ts` holds
-the local contract. Existing data and authored variants are preserved.
+live in each model's `singlepage/admin-v2-table/data.json`. Its `interface.ts`
+holds the local contract. Existing data and authored variants are preserved.
 
 Every model exports `Component` through `index.ts`. Its `variants.ts` merges
 `singlepage/variants.ts` and `startup/variants.ts`, with startup taking precedence.

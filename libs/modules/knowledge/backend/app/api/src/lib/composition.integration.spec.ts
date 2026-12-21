@@ -46,7 +46,7 @@ import { Table as SourceFileTable } from "@sps/knowledge/relations/sources-to-fi
 import { eq, sql } from "drizzle-orm";
 import { assembleContent, hashContent } from "./service/utils";
 import { randomUUID } from "node:crypto";
-import { PublicUpload } from "@sps/file-storage/models/file/backend/app/api/src/lib/service/singlepage/public-upload";
+import { PublicUpload } from "@sps/file-storage/models/file/backend/app/api/src/lib/service/startup/public-upload";
 
 const assembly = createAppAssembly();
 configureRecordAccess(

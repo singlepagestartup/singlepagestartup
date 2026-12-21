@@ -21,8 +21,4 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
   placementsForFiles(fileIds: string[]) {
     return this.repository.placementsForFiles(fileIds);
   }
-
-  isPublicationAttachment(fileId: string) {
-    return this.repository.isPublicationAttachment(fileId);
-  }
 }

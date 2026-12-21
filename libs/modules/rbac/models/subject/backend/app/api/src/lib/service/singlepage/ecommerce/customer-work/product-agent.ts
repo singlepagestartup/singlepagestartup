@@ -1,5 +1,5 @@
-import { type IModel as IFunnel } from "@sps/crm/models/funnel/sdk/model";
-import type { IModel as Task } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import { type IFunnelConfiguration as IFunnel } from "@sps/crm/models/funnel/sdk/model";
+import type { ITaskWorkflow as Task } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { Service as Subject } from "../../index";
 
 export class ProductAgent {

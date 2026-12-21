@@ -23,5 +23,5 @@ export const endpointColumns = {
   ],
 } as const;
 
-// Both endpoint forms compose the authorized provider-association actions.
-export const standaloneScopedReaders = ["subjects-to-identities"] as const;
+// The standalone execution table is an unscoped list. Related records use the filtered SDK reader.
+export const standaloneScopedReaders = ["execution"] as const;

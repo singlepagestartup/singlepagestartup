@@ -279,6 +279,18 @@ function fixture() {
       },
       withArticleFileLock: jest.fn((_keys, run) => run()),
     },
+    isAuthorizedService: {
+      canReadRecords: jest.fn(
+        async (_subjectId: string, paths: string[]) =>
+          new Set(
+            paths.filter(
+              (path) =>
+                path.startsWith("/api/blog/articles/") ||
+                grants.has(`GET ${path} personal-owner`),
+            ),
+          ),
+      ),
+    },
     authenticationMe: jest.fn(async ({ subjectId }: { subjectId: string }) => ({
       variant: subjectId === "agent" ? "agent" : "default",
       authenticated: subjectId !== "guest",

@@ -27,11 +27,11 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     });
   }
 
-  override async find(props?: Parameters<Repository["find"]>[0]) {
+  async findWithScopes(props?: Parameters<Repository["find"]>[0]) {
     return this.withScopes(await super.find(props));
   }
 
-  override async findById(props: { id: string }) {
+  async findByIdWithScopes(props: { id: string }) {
     const row = await super.findById(props);
     return row ? ((await this.withScopes([row]))[0] ?? null) : null;
   }
@@ -87,7 +87,7 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       "projectId",
     ] as const;
     if (fields.some((field) => props.data[field] !== undefined)) {
-      const [current] = await this.find({
+      const [current] = await this.findWithScopes({
         params: {
           filters: { and: [{ column: "id", method: "eq", value: props.id }] },
         },

@@ -148,7 +148,7 @@ export class Service {
       return false;
     }
     try {
-      await this.subject.isAuthorizedService.execute({
+      await this.subject.isAuthorized({
         permission: {
           route: `/api/ecommerce/${kind}/${id}`,
           method: "PATCH",

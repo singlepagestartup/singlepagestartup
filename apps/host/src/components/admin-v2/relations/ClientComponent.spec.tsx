@@ -18,6 +18,7 @@ import {
   relationViews,
 } from "./views";
 import { relationCatalog } from "./catalog";
+import { reverseRelationPanels } from "./forms";
 
 const mockStoreRead = jest.fn(() => ({
   status: "success",
@@ -100,6 +101,11 @@ jest.mock(
   }),
 );
 
+jest.mock(
+  "@sps/rbac/relations/subjects-to-identities/frontend/component",
+  () => ({ Component: () => null }),
+);
+const mockDeleteRelation = jest.fn().mockResolvedValue({});
 const mockWalletOwners = jest.fn((_props?: unknown) => ({
   status: "success",
   data: [
@@ -125,7 +131,7 @@ const mockFileOwners = jest.fn((_props?: unknown) => ({
 jest.mock(
   "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client",
   () => ({
-    useAdminRecords: (props: unknown) => mockWalletOwners(props),
+    api: { find: (props: unknown) => mockWalletOwners(props) },
   }),
 );
 jest.mock(
@@ -227,12 +233,7 @@ jest.mock("@sps/crm/frontend/component/src/lib/admin/workflow/client", () => ({
 }));
 jest.mock("./bindings", () => {
   const { relationCatalog } = jest.requireActual("./catalog");
-  const {
-    modelForm,
-    relationForm,
-    ScopedRelationTable,
-    readOnlyRelationTable,
-  } = jest.requireActual(
+  const { modelForm, relationForm, ScopedRelationTable } = jest.requireActual(
     "@sps/shared-frontend-components/singlepage/admin-v2/table/relations",
   );
   const { relationOptions: billing } = jest.requireActual(
@@ -276,40 +277,76 @@ jest.mock("./bindings", () => {
             : undefined;
     const isFiles = name === "orders-to-file-storage-module-files";
     const isStore = name === "subjects-to-ecommerce-module-stores";
+    const writableRelation = [
+      "subjects-to-billing-module-wallets",
+      "subjects-to-file-storage-module-files",
+      "transactions-to-transactions",
+      "transactions-to-wallets",
+      "executions-to-social-module-messages",
+      "widgets-to-external-widgets",
+    ].includes(name);
     const useDelete = isFiles
       ? orderFilesApi.delete
       : isStore
         ? storeApi.delete
-        : undefined;
+        : writableRelation
+          ? () => ({ mutateAsync: mockDeleteRelation })
+          : undefined;
     owner.relationBindings[name] = {
       ...options,
       ...(isFiles && { renderForm: relationForm(OrderFiles) }),
+      ...(writableRelation && {
+        renderForm: ({ data }: { data?: { id: string } }) => (
+          <p>
+            {data?.id ? `Edit association ${data.id}` : "Create association"}
+          </p>
+        ),
+      }),
       Table: function MockRelationTable(props) {
         const useRecords = isStore
           ? mockStoreRead
-          : name === "subjects-to-billing-module-transactions"
-            ? () => ({
-                status: "success",
-                data: [
-                  {
-                    id: "same-link",
-                    transactionId: "same-transaction",
-                    subjectId: "c8e23fe0-e669-4d84-9a9c-a4582978bcc8",
-                    variant: "settlement-provider",
-                  },
-                ],
-              })
-            : name === "transactions-to-transactions"
-              ? mockPeerTransactions
-              : name === "transactions-to-wallets"
-                ? mockTransactionWallets
-                : name === "orders-to-products"
-                  ? mockAllocationRead
-                  : name === "orders-to-products-to-billing-module-transactions"
-                    ? mockLineChargeRead
-                    : isFiles
-                      ? mockReceiptRead
-                      : () => ({ status: "success", data: [] });
+          : name === "subjects-to-billing-module-wallets"
+            ? mockWalletOwners
+            : name === "subjects-to-file-storage-module-files"
+              ? mockFileOwners
+              : name === "executions-to-social-module-messages"
+                ? mockExecutionMessages
+                : name === "widgets-to-external-widgets"
+                  ? () => ({
+                      status: "success",
+                      data: [
+                        {
+                          id: "external-link",
+                          widgetId: "host-widget",
+                          externalModule: "website-builder",
+                          externalWidgetId: "widget-id",
+                        },
+                      ],
+                    })
+                  : name === "subjects-to-billing-module-transactions"
+                    ? () => ({
+                        status: "success",
+                        data: [
+                          {
+                            id: "same-link",
+                            transactionId: "same-transaction",
+                            subjectId: "c8e23fe0-e669-4d84-9a9c-a4582978bcc8",
+                            variant: "settlement-provider",
+                          },
+                        ],
+                      })
+                    : name === "transactions-to-transactions"
+                      ? mockPeerTransactions
+                      : name === "transactions-to-wallets"
+                        ? mockTransactionWallets
+                        : name === "orders-to-products"
+                          ? mockAllocationRead
+                          : name ===
+                              "orders-to-products-to-billing-module-transactions"
+                            ? mockLineChargeRead
+                            : isFiles
+                              ? mockReceiptRead
+                              : () => ({ status: "success", data: [] });
         return (
           <ScopedRelationTable
             {...props}
@@ -320,20 +357,6 @@ jest.mock("./bindings", () => {
       },
     };
   }
-  adminModules.host.relationBindings["widgets-to-external-widgets"] =
-    readOnlyRelationTable(() => ({
-      status: "success",
-      data: [
-        {
-          id: "external-link",
-          widgetId: "host-widget",
-          externalModule: "website-builder",
-          externalWidgetId: "widget-id",
-        },
-      ],
-    }));
-  adminModules.rbac.relationBindings["executions-to-social-module-messages"] =
-    readOnlyRelationTable((props: unknown) => mockExecutionMessages(props));
   adminModules.social.modelForms.message = ({ id }: { id: string }) => (
     <p>Message form for {id}</p>
   );
@@ -405,7 +428,7 @@ it.each([
   ["rbac", "execution", "execution", "Messages", "executionId"],
   ["social", "message", "input-message", "Executions", "socialModuleMessageId"],
 ])(
-  "shows the execution input as read-only from %s/%s",
+  "edits the execution input association from %s/%s",
   async (module, name, id, tab, column) => {
     render(
       <AdminRelationsProvider>
@@ -428,11 +451,10 @@ it.each([
         }),
       }),
     );
-    expect(screen.queryByRole("button", { name: "Add new" })).toBeNull();
-    expect(
-      within(row).queryByRole("button", { name: /edit|delete/i }),
-    ).toBeNull();
-    expect(within(row).queryByRole("checkbox")).toBeNull();
+    expect(screen.getByRole("button", { name: "Add new" })).toBeTruthy();
+    expect(within(row).getByRole("button", { name: "Edit" })).toBeTruthy();
+    expect(within(row).getByRole("button", { name: "Delete" })).toBeTruthy();
+    expect(within(row).getByRole("checkbox")).toBeTruthy();
     for (const [label, details] of [
       ["Execution", "Execution details for execution"],
       ["Message", "Message form for input-message"],
@@ -789,10 +811,10 @@ it("keeps the other transaction reachable from a self-relation", async () => {
   expect(
     screen.getByRole("button", { name: "Source Transaction" }),
   ).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Add new" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
-  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.getByRole("button", { name: "Add new" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
+  expect(screen.getAllByRole("checkbox").length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button", { name: "Target Transaction" }));
   expect(
     await screen.findByText("Transaction details for reserved"),
@@ -851,6 +873,33 @@ it.each([
     await screen.findByText(endpoint + " details for " + name);
   },
 );
+
+it("keeps an explicit downstream reverse-panel override effective", async () => {
+  const key = "billing/wallet:rbac/subjects-to-billing-module-wallets";
+  reverseRelationPanels.set(key, ({ id }) => (
+    <p>Custom owner editor for {id}</p>
+  ));
+  try {
+    render(
+      <AdminRelationsProvider>
+        <FormRelations module="billing" name="wallet" id="wallet" language="en">
+          Record
+        </FormRelations>
+      </AdminRelationsProvider>,
+    );
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /^Relations/ }), {
+      button: 0,
+    });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Subjects" }), {
+      button: 0,
+    });
+    expect(
+      await screen.findByText("Custom owner editor for wallet"),
+    ).toBeTruthy();
+  } finally {
+    reverseRelationPanels.delete(key);
+  }
+});
 
 it("distinguishes identically named models from different modules", async () => {
   render(

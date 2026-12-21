@@ -4,6 +4,8 @@ import { sdkVariantKeys } from "./sdk-variants";
 import {
   registerMarkdownVariant,
   scaffoldMarkdownVariant,
+  scopePublicVariantImport,
+  synchronizeMarkdownRenderer,
   variantExports,
 } from "./variants";
 
@@ -113,26 +115,34 @@ export function synchronizeMarkdownEntity(tree: Tree, entity: IMarkdownEntity) {
       `Cannot overwrite a manually maintained entrypoint in ${path}`,
     );
   }
-  const base = tree.read(singlepage, "utf8");
-  if (base === null || base === legacyNonPublicExport(entity.kind)) {
-    tree.write(singlepage, defaultVariants(entity.kind));
-  }
-  const layer = `${markdown}/src/lib/singlepage`;
   const sdk = `${entity.directory}/sdk/model/src/lib/index.ts`;
-  const keys = new Set([
-    "default",
-    "hidden",
-    ...sdkVariantKeys((path) => tree.read(path, "utf8"), sdk),
-  ]);
-  for (const name of keys) {
+  const declared = sdkVariantKeys((path) => tree.read(path, "utf8"), sdk);
+  const baseKeys = new Set(["default", "hidden", ...declared.singlepage]);
+  const startupKeys = new Set(declared.startup);
+  for (const name of [...baseKeys, ...startupKeys]) {
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
       throw new Error(
         `The saved Markdown variant ${JSON.stringify(name)} in ${sdk} needs a kebab-case path.`,
       );
     }
-    scaffoldMarkdownVariant(
+  }
+  const base = tree.read(singlepage, "utf8");
+  if (base === null || base === legacyNonPublicExport(entity.kind)) {
+    tree.write(singlepage, defaultVariants(entity.kind));
+  }
+  if (declared.layered) {
+    scopePublicVariantImport(
       tree,
-      layer,
+      singlepage,
+      `@sps/${entity.directory.slice("libs/modules/".length)}/sdk/model`,
+    );
+  }
+  const baseLayer = `${markdown}/src/lib/singlepage`;
+  const startupLayer = `${markdown}/src/lib/startup`;
+  for (const name of baseKeys) {
+    synchronizeMarkdownRenderer(
+      tree,
+      baseLayer,
       name,
       name === "hidden" ||
         base === null ||
@@ -140,10 +150,19 @@ export function synchronizeMarkdownEntity(tree: Tree, entity: IMarkdownEntity) {
         ? "renderMarkdownHidden"
         : "renderMarkdownDefault",
     );
-    registerMarkdownVariant(tree, layer, name, "render");
   }
   if (!tree.isFile(startup)) {
     tree.write(startup, defaultStartupVariants(entity.kind));
+  }
+  for (const name of startupKeys) {
+    if (baseKeys.has(name)) continue;
+    synchronizeMarkdownRenderer(
+      tree,
+      startupLayer,
+      name,
+      "renderMarkdownDefault",
+      baseLayer,
+    );
   }
   const source = renderEntrypoint(
     helper,
@@ -264,6 +283,17 @@ export function createNamedMarkdownVariant(
   const entrypoint = `${layer}/${name}/index.ts`;
   if (!tree.isFile(`${directory}/${apiLib}/bootstrap.ts`)) {
     throw new Error(`Cannot find an active entity at ${directory}.`);
+  }
+  const sdk = `${directory}/sdk/model/src/lib/index.ts`;
+  if (
+    level === "singlepage" &&
+    sdkVariantKeys((path) => tree.read(path, "utf8"), sdk).startup.includes(
+      name,
+    )
+  ) {
+    throw new Error(
+      `Register the saved Startup variant ${name} with --level=startup.`,
+    );
   }
   let inheritedPolicy: string | undefined;
   if (inherit) {

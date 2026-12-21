@@ -8,7 +8,7 @@ import {
 import { inject, injectable } from "inversify";
 import { Hono } from "hono";
 import { createService as createFileService } from "@sps/file-storage/models/file/backend/app/api/src/lib/bootstrap";
-import { Handler as PublicAsset } from "@sps/file-storage/models/file/backend/app/api/src/lib/controller/singlepage/public-asset";
+import { Handler as PublicAsset } from "@sps/file-storage/models/file/backend/app/api/src/lib/controller/startup/public-asset";
 import { Apps } from "./apps";
 
 @injectable()

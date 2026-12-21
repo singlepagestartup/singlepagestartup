@@ -24,7 +24,7 @@ import { signJwt, verifyJwt } from "@sps/backend-utils";
 import { IsAuthorizedMiddleware } from "@sps/middlewares";
 import { RequestSubjectIdOwner as SubjectOwner } from "@sps/rbac/models/subject/backend/app/middlewares";
 import type { Service } from "@sps/rbac/models/subject/backend/app/api/src/lib/service";
-import { Handler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/ecommerce-module/catalog";
+import { Handler } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/ecommerce-module/catalog";
 import { offerCreate } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/ecommerce-module/catalog";
 import { route } from "@sps/rbac/models/subject/sdk/model";
 

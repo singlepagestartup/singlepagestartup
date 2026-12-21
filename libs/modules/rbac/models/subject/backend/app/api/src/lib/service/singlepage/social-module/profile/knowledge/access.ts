@@ -213,8 +213,6 @@ export class Service {
       entityName: "rbac.subjects-to-roles relation",
     });
 
-    this.permission.invalidateRouteResolutionCache();
-
     return {
       role,
       permissions,

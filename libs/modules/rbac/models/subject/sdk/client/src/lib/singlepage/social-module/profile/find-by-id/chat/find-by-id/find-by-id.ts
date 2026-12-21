@@ -1,6 +1,7 @@
 "use client";
 
 import { route, clientHost } from "@sps/rbac/models/subject/sdk/model";
+import { chatHistoryTopics } from "@sps/rbac/models/subject/sdk/model/src/lib/chat-access";
 import { useQuery, UseQueryOptions } from "@tanstack/react-query";
 import {
   api,
@@ -33,10 +34,8 @@ export function action(props: IProps) {
     "rbac.subjects-to-crm-module-tasks",
     "crm.tasks",
     "crm.funnels",
-    "rbac.subjects-to-roles",
-    "rbac.subjects-to-social-module-profiles",
+    ...chatHistoryTopics,
     "rbac.subjects-to-social-module-chats",
-    "social.profiles-to-chats",
     "social.chats-to-crm-module-tasks",
     "social.chats-to-threads",
   ];

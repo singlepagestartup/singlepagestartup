@@ -5,6 +5,7 @@ function fixture() {
   const owners = [{ subjectId: "subject", ecommerceModuleOrderId: "order" }];
   const service = {
     ecommerceModuleOrderAssertAccess: jest.fn(),
+    isAuthorizedService: jest.fn().mockResolvedValue(true),
     module: {
       action: { findOperations: jest.fn().mockResolvedValue([]) },
       subjectsToEcommerceModuleOrders: {
@@ -15,10 +16,10 @@ function fixture() {
       ecommerce: {
         storesToProducts: { find: jest.fn().mockResolvedValue([]) },
         ordersToProducts: {
-          find: jest
+          findSelection: jest
             .fn()
             .mockResolvedValue([{ id: "line", productId: "product" }]),
-          update: jest.fn(),
+          updateSelection: jest.fn(),
         },
         product: { findById: jest.fn().mockResolvedValue({ slug: "product" }) },
         order: {
@@ -26,7 +27,7 @@ function fixture() {
           findById: jest.fn().mockResolvedValue(order),
           delete: jest.fn(),
           ordersToBillingModulePaymentIntents: {
-            find: jest.fn().mockResolvedValue([]),
+            findSelection: jest.fn().mockResolvedValue([]),
           },
         },
       },
@@ -55,7 +56,7 @@ it("updates only validated owned lines while holding the cart lock", async () =>
     lineIds: ["line"],
   });
   expect(
-    f.service.modules.ecommerce.ordersToProducts.update,
+    f.service.modules.ecommerce.ordersToProducts.updateSelection,
   ).toHaveBeenCalledWith({
     id: "line",
     data: { quantity: 4, selectionUpdatedAt: expect.any(Date) },
@@ -74,7 +75,7 @@ it("accepts only an explicit correction to one on an older single-unit line", as
   const f = fixture();
   const { order, product, ordersToProducts } = f.service.modules.ecommerce;
   product.findById.mockResolvedValue({ singleUnitPerOrder: true });
-  ordersToProducts.find.mockResolvedValue([
+  ordersToProducts.findSelection.mockResolvedValue([
     { id: "line", productId: "product", quantity: 5 },
   ]);
   const invalidateCartResults = jest.fn();
@@ -82,9 +83,9 @@ it("accepts only an explicit correction to one on an older single-unit line", as
   await expect(
     f.operation.execute({ ...props, lines: [{ id: "line", quantity: 4 }] }),
   ).rejects.toThrow("one unit at a time");
-  expect(ordersToProducts.update).not.toHaveBeenCalled();
+  expect(ordersToProducts.updateSelection).not.toHaveBeenCalled();
   await f.operation.execute({ ...props, lines: [{ id: "line", quantity: 1 }] });
-  expect(ordersToProducts.update).toHaveBeenCalledWith({
+  expect(ordersToProducts.updateSelection).toHaveBeenCalledWith({
     id: "line",
     data: { quantity: 1, selectionUpdatedAt: expect.any(Date) },
   });
@@ -105,14 +106,14 @@ it.each(["history", "paying", "shared", "payment"])(
       f.owners.push({ subjectId: "other", ecommerceModuleOrderId: "order" });
     }
     if (change === "payment") {
-      f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find.mockResolvedValue(
+      f.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection.mockResolvedValue(
         [{ billingModulePaymentIntentId: "intent" }],
       );
     }
     await expect(f.operation.execute(props)).rejects.toThrow();
     expect(f.service.modules.ecommerce.order.delete).not.toHaveBeenCalled();
     expect(
-      f.service.modules.ecommerce.ordersToProducts.update,
+      f.service.modules.ecommerce.ordersToProducts.updateSelection,
     ).not.toHaveBeenCalled();
   },
 );
@@ -129,6 +130,6 @@ it("rejects an invalid later quantity before the first line write", async () => 
     }),
   ).rejects.toThrow("Quantity must be an integer");
   expect(
-    f.service.modules.ecommerce.ordersToProducts.update,
+    f.service.modules.ecommerce.ordersToProducts.updateSelection,
   ).not.toHaveBeenCalled();
 });

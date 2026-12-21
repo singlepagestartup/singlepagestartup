@@ -79,13 +79,16 @@ export class Service {
 
   protected async extendedEcommerceModuleAttributeById(props: {
     id: IEcommerceModuleAttribute["id"];
-  }): Promise<IExtendedEcommerceModuleAttribute> {
-    const ecommerceModuleAttribute = await this.attribute.findById({
-      id: props.id,
+  }): Promise<IExtendedEcommerceModuleAttribute | null> {
+    const [ecommerceModuleAttribute] = await this.attribute.find({
+      params: {
+        filters: { and: [{ column: "id", method: "eq", value: props.id }] },
+        limit: 1,
+      },
     });
 
     if (!ecommerceModuleAttribute) {
-      throw new Error("Not found error. 'attribute' not found.");
+      return null;
     }
 
     const [attributeKeysToAttributes, attributesToBillingModuleCurrencies] =
@@ -208,17 +211,22 @@ export class Service {
 
     let productsToAttributesWithAttributes;
     if (productsToAttributes?.length) {
-      productsToAttributesWithAttributes = await Promise.all(
+      const attributes = await Promise.all(
         productsToAttributes.map(async (item) => {
           const relation = { ...item };
           const attribute = await this.extendedEcommerceModuleAttributeById({
             id: item.attributeId,
           });
-          return {
-            ...relation,
-            attribute,
-          };
+          return (
+            attribute && {
+              ...relation,
+              attribute,
+            }
+          );
         }),
+      );
+      productsToAttributesWithAttributes = attributes.filter(
+        (item): item is NonNullable<typeof item> => item !== null,
       );
     } else {
       productsToAttributesWithAttributes = [];

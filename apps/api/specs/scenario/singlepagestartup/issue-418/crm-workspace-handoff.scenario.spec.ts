@@ -13,6 +13,7 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
+import { Service as ChatGrants } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/grants";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { Hono } from "hono";
 import { signJwt } from "@sps/backend-utils";
@@ -21,11 +22,11 @@ import {
   RequestSubjectIdOwner,
 } from "@sps/rbac/models/subject/backend/app/middlewares";
 import { createService as createWorker } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
-import { Handler as SocialActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/action/find";
-import { Handler as SocialMessageCreate } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
-import { Handler as AddMember } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/chat/find-by-id/profile/create";
-import { Handler as RemoveMember } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/chat/find-by-id/profile/delete";
-import { Handler as SearchMembers } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/chat/find-by-id/profile/search";
+import { Handler as SocialActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/action/find";
+import { Handler as SocialMessageCreate } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/create";
+import { Handler as AddMember } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/chat/find-by-id/profile/create";
+import { Handler as RemoveMember } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/chat/find-by-id/profile/delete";
+import { Handler as SearchMembers } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/chat/find-by-id/profile/search";
 import { KV_PROVIDER, RBAC_JWT_SECRET } from "@sps/shared-utils";
 
 it("transfers an eligible task between a manager and an agent without losing conversation scope", async () => {
@@ -182,6 +183,9 @@ it("transfers an eligible task between a manager and an agent without losing con
           await social.chatsToCrmModuleTasks.create({
             data: { chatId: chat.id, crmModuleTaskId: task.id },
           });
+          const grants = new ChatGrants(subject);
+          await grants.grantScoped(customerId, chat.id);
+          await grants.grantScoped(owner.id, chat.id);
           const scope = {
             storeId,
             taskId: task.id,
@@ -428,7 +432,7 @@ it("transfers an eligible task between a manager and an agent without losing con
           assert.equal(reviews.length, 1);
           assert.equal(reviews[0].assigneeId, agent.id);
           assert.equal(reviews[0].messageId, undefined);
-          const handback = await crm.tasksToStages.findById({
+          const handback = await crm.tasksToStages.findByIdEvent({
             id: reviews[0].eventId,
           });
           assert.equal(handback?.kind, "customer-work-resumed");
@@ -562,7 +566,11 @@ it("transfers an eligible task between a manager and an agent without losing con
         ]) {
           await assert.rejects(
             authorize(otherManager.id, operation, thread.id),
-            /owner/i,
+            /Not Found error. The customer conversation could not be found/,
+          );
+          await assert.rejects(
+            authorize(buyer.id, operation, thread.id),
+            /Only the chat owner can manage this chat/,
           );
         }
         assert.equal(

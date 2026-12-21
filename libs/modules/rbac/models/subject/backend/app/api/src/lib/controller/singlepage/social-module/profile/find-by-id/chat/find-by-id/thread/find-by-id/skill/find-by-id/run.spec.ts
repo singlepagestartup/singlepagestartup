@@ -117,8 +117,21 @@ function createService(
   } = {},
 ) {
   return {
+    repository: {
+      withChatSettingsLock: (_id: string, operation: () => Promise<unknown>) =>
+        operation(),
+    },
+    protectedContent: { grants: jest.fn().mockResolvedValue({ links: [] }) },
+    customerWork: { assertChatAccess: jest.fn() },
+    socialModuleChatLifecycleAssertThreadBelongsToChat: jest.fn(),
     modules: {
       social: {
+        message: { create: mockSocialModuleMessageCreate },
+        profilesToMessages: {
+          create: mockSocialModuleProfilesToMessagesCreate,
+        },
+        chatsToMessages: { create: mockSocialModuleChatsToMessagesCreate },
+        threadsToMessages: { create: mockSocialModuleThreadsToMessagesCreate },
         chat: { findById: jest.fn().mockResolvedValue({ variant: "ai-chat" }) },
         profilesToChats: {
           find: jest.fn().mockResolvedValue([
@@ -145,7 +158,7 @@ function createService(
           findOrCreate: jest.fn().mockResolvedValue({}),
         },
         profilesToKnowledgeModuleSources: {
-          find: jest.fn().mockResolvedValue([]),
+          findWithScopes: jest.fn().mockResolvedValue([]),
           create: jest.fn().mockResolvedValue({
             id: "profile-document-relation-1",
           }),
