@@ -15,6 +15,22 @@ function routeKey(permission: Pick<IPermission, "method" | "path">) {
   );
 }
 
+function restrictedRouteKeys(
+  permissions: Pick<IPermission, "id" | "type" | "method" | "path">[],
+  links: ILink[],
+) {
+  const restrictedIds = new Set<string>();
+  for (const link of links) {
+    if (typeof link.permissionId !== "string" || !link.permissionId) {
+      throw new Error("Configuration error. Invalid permission link in RBAC");
+    }
+    restrictedIds.add(link.permissionId);
+  }
+  return permissions
+    .filter((row) => row.type === "HTTP" && restrictedIds.has(row.id))
+    .map(routeKey);
+}
+
 export class Service {
   constructor(
     private permission: PermissionService,
@@ -24,9 +40,10 @@ export class Service {
   async execute() {
     const permissions = this.permission.repository.configuration?.repository;
     const roles = this.rolesToPermissions.repository.configuration?.repository;
+    const permissionsToBillingModuleCurrencies =
+      this.permission.module.permissionsToBillingModuleCurrencies;
     const billing =
-      this.permission.module.permissionsToBillingModuleCurrencies.repository
-        .configuration?.repository;
+      permissionsToBillingModuleCurrencies.repository.configuration?.repository;
     if (
       !permissions?.seed.active ||
       !roles?.seed.active ||
@@ -35,7 +52,14 @@ export class Service {
       return [];
     }
 
-    const [defaults, roleLinks, billingLinks, installed] = await Promise.all([
+    const [
+      defaults,
+      roleLinks,
+      billingLinks,
+      installed,
+      installedRoleLinks,
+      installedBillingLinks,
+    ] = await Promise.all([
       readDump<Pick<IPermission, "id" | "type" | "method" | "path">>(
         permissions.dump.directory,
       ),
@@ -46,19 +70,16 @@ export class Service {
           filters: { and: [{ column: "type", method: "eq", value: "HTTP" }] },
         },
       }),
+      this.rolesToPermissions.find(),
+      permissionsToBillingModuleCurrencies.find(),
     ]);
-    const restrictedIds = new Set<string>();
-    for (const link of [...roleLinks, ...billingLinks]) {
-      if (typeof link.permissionId !== "string" || !link.permissionId) {
-        throw new Error(
-          "Configuration error. Invalid permission link in the RBAC dump",
-        );
-      }
-      restrictedIds.add(link.permissionId);
-    }
-    const restricted = new Set(
-      defaults.filter((row) => restrictedIds.has(row.id)).map(routeKey),
-    );
+    const restricted = new Set([
+      ...restrictedRouteKeys(defaults, [...roleLinks, ...billingLinks]),
+      ...restrictedRouteKeys(installed, [
+        ...installedRoleLinks,
+        ...installedBillingLinks,
+      ]),
+    ]);
     const configured = new Set(installed.map(routeKey));
     const suggestions: IPermissionDefault[] = [];
     for (const row of defaults) {
@@ -72,16 +93,6 @@ export class Service {
         row.path.includes("*") ||
         row.path.split("/").some((part) => UUID_VALUE_REGEX.test(part)) ||
         restricted.has(key)
-      ) {
-        continue;
-      }
-      // Evaluate templates against the same concrete path shape that authorization sees.
-      const example = row.path.replace(
-        /\[[^/\]]+\]|:uuid/g,
-        "00000000-0000-4000-8000-000000000000",
-      );
-      if (
-        await this.permission.isSensitiveRoute(example, row.method, row.path)
       ) {
         continue;
       }

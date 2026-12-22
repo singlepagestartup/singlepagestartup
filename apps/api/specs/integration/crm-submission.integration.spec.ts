@@ -8,6 +8,9 @@ import { Hono } from "hono";
 import { sql } from "drizzle-orm";
 import { signJwt } from "@sps/backend-utils";
 import { bootstrap as bootstrapForm } from "@sps/crm/models/form/backend/app/api/src/lib/bootstrap";
+import { bootstrap as bootstrapStepsToInputs } from "@sps/crm/relations/steps-to-inputs/backend/app/api/src/lib/bootstrap";
+import { route as stepsToInputsRoute } from "@sps/crm/relations/steps-to-inputs/sdk/model";
+import { Middleware as IsAuthorizedMiddleware } from "../../../../libs/middlewares/src/lib/is-authorized";
 import type { IRequestSubmission } from "@sps/crm/models/request/sdk/model";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import {
@@ -283,6 +286,91 @@ it("accepts a guest JWT only for its own Subject and scopes CRM retries to that 
         },
       });
       expect(await links()).toHaveLength(2);
+      throw rollback;
+    }),
+  );
+  await expect(run).rejects.toBe(rollback);
+});
+
+it("keeps write authorization on the CRM Step–Input association inspected in Admin V2", async () => {
+  const rollback = new Error("Rollback Step–Input access fixtures");
+  const run = getDrizzle({}).transaction((tx) =>
+    withConsistencyDatabase(tx, async () => {
+      const assembly = createAppAssembly();
+      configureSubjectRecordAccess(assembly);
+      const { app: subjectApp, service: subject } = await bootstrap(assembly);
+      const { app: relationApp } = await bootstrapStepsToInputs(assembly);
+      const { module: rbac } = subject;
+      const crm = subject.modules.crm;
+      const step = await crm.step.create({ data: {} });
+      const input = await crm.input.create({
+        data: {
+          variant: "text-default",
+          type: "text",
+          title: { en: "Question" },
+        },
+      });
+      const link = await crm.stepsToInputs.create({
+        data: { stepId: step.id, inputId: input.id, orderIndex: 1 },
+      });
+      const tokenForRole = async (slug: string) => {
+        const [role] = await rbac.role.find({
+          params: {
+            filters: { and: [{ column: "slug", method: "eq", value: slug }] },
+          },
+        });
+        expect(role).toBeDefined();
+        const { id } = await subject.create({ data: {} });
+        const identity = await rbac.identity.create({
+          data: { provider: "email", account: `${randomUUID()}@example.test` },
+        });
+        await rbac.subjectsToIdentities.create({
+          data: { subjectId: id, identityId: identity.id },
+        });
+        await rbac.subjectsToRoles.create({
+          data: { subjectId: id, roleId: role.id },
+        });
+        return signJwt(
+          { subjectId: id, type: "access", lifetimeInSeconds: 300 },
+          RBAC_JWT_SECRET!,
+        );
+      };
+      const user = await tokenForRole("user");
+      const admin = await tokenForRole("admin");
+      const authorization = new Hono();
+      authorization.route("/api/rbac/subjects", subjectApp.hono);
+      const http = new Hono();
+      http.use(
+        new IsAuthorizedMiddleware({
+          dispatchAuthorizationRequest: async (url, init) =>
+            authorization.request(url.pathname + url.search, init),
+        }).init(),
+      );
+      http.route(stepsToInputsRoute, relationApp.hono);
+      const relationUrl = `${stepsToInputsRoute}/${link.id}`;
+      const patchOrder = (jwt: string) => {
+        const body = new FormData();
+        body.set("data", JSON.stringify({ orderIndex: 2 }));
+        return http.request(relationUrl, {
+          method: "PATCH",
+          headers: { Authorization: `Bearer ${jwt}` },
+          body,
+        });
+      };
+      expect((await patchOrder(user)).status).toBe(403);
+      expect(await crm.stepsToInputs.findById({ id: link.id })).toMatchObject({
+        orderIndex: 1,
+      });
+      const allowed = await patchOrder(admin);
+      expect(allowed.status).toBe(200);
+      expect(await allowed.json()).toMatchObject({
+        data: { id: link.id, orderIndex: 2 },
+      });
+      expect(await crm.stepsToInputs.findById({ id: link.id })).toMatchObject({
+        stepId: step.id,
+        inputId: input.id,
+        orderIndex: 2,
+      });
       throw rollback;
     }),
   );

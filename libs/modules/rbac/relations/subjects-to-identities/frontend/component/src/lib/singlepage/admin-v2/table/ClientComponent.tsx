@@ -1,24 +1,11 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
-import { invalidateRouteQueries } from "@sps/shared-frontend-client-api";
-import {
-  api,
-  queryClient,
-  useDeleteAdminRecord,
-} from "@sps/rbac/relations/subjects-to-identities/sdk/client";
-import {
-  adminRecordsRoute,
-  providerIdentityRelationVariants,
-} from "@sps/rbac/relations/subjects-to-identities/sdk/model";
+import { api } from "@sps/rbac/relations/subjects-to-identities/sdk/client";
 import { TableRowSelection } from "@sps/shared-frontend-components/singlepage/admin-v2/table/TableRowSelection";
 import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin-v2/table/Component";
 import { SubjectsToIdentitiesRow } from "../table-row/ClientComponent";
 import type { IComponentPropsExtended } from "./interface";
-
-const providerVariants: ReadonlySet<string> = new Set(
-  providerIdentityRelationVariants,
-);
 
 function getDeleteErrorMessage(error: unknown): string | undefined {
   if (
@@ -40,12 +27,7 @@ export function Component({
   showSelection = true,
   ...props
 }: IComponentPropsExtended & { showSelection?: boolean }) {
-  const { mutateAsync } = api.delete({
-    reactQueryOptions: {
-      onSuccess: () => invalidateRouteQueries(queryClient, adminRecordsRoute),
-    },
-  });
-  const { mutateAsync: deleteAdminRecord } = useDeleteAdminRecord();
+  const { mutateAsync } = api.delete();
   const variantsById = useMemo(
     () => new Map(props.data.map(({ id, variant }) => [id, variant])),
     [props.data],
@@ -70,11 +52,9 @@ export function Component({
       ) {
         return;
       }
-      return providerVariants.has(variant)
-        ? deleteAdminRecord({ id })
-        : mutateAsync({ id });
+      return mutateAsync({ id });
     },
-    [props.readOnly, variantsById, deleteAdminRecord, mutateAsync],
+    [props.readOnly, variantsById, mutateAsync],
   );
   return (
     <ParentComponent

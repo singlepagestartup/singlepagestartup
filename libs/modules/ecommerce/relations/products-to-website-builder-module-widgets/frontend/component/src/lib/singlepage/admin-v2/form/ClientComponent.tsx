@@ -100,7 +100,7 @@ export function Component(props: IComponentPropsExtended) {
         <WebsiteBuilderModuleWidget
           language={props.language}
           isServer={false}
-          variant="admin-select-input"
+          variant="admin-v2-select-input"
           formFieldName="websiteBuilderModuleWidgetId"
           form={form}
         />

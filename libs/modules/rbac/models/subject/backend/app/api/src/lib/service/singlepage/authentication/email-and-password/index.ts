@@ -1,3 +1,4 @@
+import { providerIdentityRelationVariants } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import { IRepository } from "@sps/shared-backend-api";
 import {
   RBAC_JWT_REFRESH_TOKEN_LIFETIME_IN_SECONDS,
@@ -111,7 +112,14 @@ export class Service {
     const links = await subjectsToIdentitiesApi.find({
       params: {
         filters: {
-          and: [{ column: "identityId", method: "eq", value: identity.id }],
+          and: [
+            { column: "identityId", method: "eq", value: identity.id },
+            {
+              column: "variant",
+              method: "notInArray",
+              value: [...providerIdentityRelationVariants],
+            },
+          ],
         },
       },
       options,

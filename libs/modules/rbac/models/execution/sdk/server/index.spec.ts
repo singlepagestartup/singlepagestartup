@@ -1,4 +1,4 @@
-import { api as executions } from "@sps/rbac/models/execution/sdk/server";
+import { api } from "@sps/rbac/models/execution/sdk/server";
 import { api as subjectsToExecutionsApi } from "@sps/rbac/relations/subjects-to-executions/sdk/server";
 import { api as executionsToCrmModuleTasksToStagesApi } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/server";
 import { api as executionsToBillingModuleTransactionsApi } from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/server";
@@ -14,7 +14,7 @@ const options = { headers: { Authorization: "Bearer proof" } };
 afterEach(() => jest.restoreAllMocks());
 
 it.each([
-  ["executions", executions],
+  ["executions", api],
   ["subjects-to-executions", subjectsToExecutionsApi],
   [
     "executions-to-crm-module-tasks-to-stages",
@@ -26,24 +26,42 @@ it.each([
   ],
   ["executions-to-social-module-messages", executionsToSocialModuleMessagesApi],
 ] as const)(
-  "requests only the %s administrator read",
+  "requests only the %s standard collection read",
   async (resource, api) => {
     const fetch = jest
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(Response.json({ data: [] }));
-    await expect(
-      api.findAdminRecords({ options, params: { limit: 2 } }),
-    ).resolves.toEqual([]);
+    await expect(api.find({ options, params: { limit: 2 } })).resolves.toEqual(
+      [],
+    );
     const [url, init] = fetch.mock.calls.at(-1)!;
     const request = new Request(new URL(String(url), host), init);
-    expect(new URL(request.url).pathname).toBe(
-      "/api/rbac/" + resource + "/admin-records",
-    );
+    expect(new URL(request.url).pathname).toBe("/api/rbac/" + resource);
     expect(new URL(request.url).searchParams.get("limit")).toBe("2");
     expect(request.method).toBe("GET");
     expect(request.headers.get("Authorization")).toBe("Bearer proof");
   },
 );
+
+it("updates and deletes the execution at the standard detail route", async () => {
+  const fetch = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => Response.json({ data: { id } }));
+  await expect(
+    api.update({ id, data: { decisionInput: null }, options }),
+  ).resolves.toMatchObject({ id });
+  await expect(api.delete({ id, options })).resolves.toMatchObject({ id });
+  const [updated, deleted] = fetch.mock.calls;
+  expect(
+    [updated, deleted].map(([url, init]) => ({
+      path: new URL(String(url), host).pathname,
+      method: init?.method,
+    })),
+  ).toEqual([
+    { path: `/api/rbac/executions/${id}`, method: "PATCH" },
+    { path: `/api/rbac/executions/${id}`, method: "DELETE" },
+  ]);
+});
 
 it("uses POST for owner maintenance and accepts the cron's empty response", async () => {
   const fetch = jest
@@ -65,7 +83,7 @@ it("uses POST for owner maintenance and accepts the cron's empty response", asyn
       cache: "no-store",
     }),
   );
-  await expect(executions.runCron({ host, options })).resolves.toBeUndefined();
+  await expect(api.runCron({ host, options })).resolves.toBeUndefined();
   expect(fetch).toHaveBeenNthCalledWith(
     2,
     host + "/api/rbac/executions/cron",

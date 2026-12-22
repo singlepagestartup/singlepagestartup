@@ -14,7 +14,8 @@ export interface IRecord {
   adminTitle: string;
   width: number | null;
   height: number | null;
-  alt: string | null;
+  alt: JsonValue | null;
+  title: JsonValue | null;
   size: number | null;
   extension: string | null;
   mimeType: string | null;

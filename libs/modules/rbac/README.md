@@ -29,17 +29,25 @@ The RBAC module defines authentication subjects, identities, roles, permissions,
 - Session and refresh JWTs use HS256. Hono verification calls specify this
   algorithm explicitly; the shared `verifyJwt` helper also sanitizes credential
   failures, including algorithm mismatches.
-- `subject/backend/app/api/src/lib/service/singlepage/is-authorized.ts` is only the global permission resolver. The token it reads must be an unrevoked access token (subject README, "Session Tokens").
+- `subject/backend/app/api/src/lib/service/singlepage/is-authorized/index.ts` is only the global permission resolver. The token it reads must be an unrevoked access token (subject README, "Session Tokens").
 - The resolver receives the startup-exported Permission,
   roles-to-permissions, and subjects-to-roles services through Subject DI. It
   uses filtered service `find` calls; it must not call the local HTTP API or
   issue handwritten SQL.
-- Registered record reads require the exact method and UUID path or the
-  HTTP wildcard permission. Administrative lists have their own permissions.
-  Other operations can use dynamic segments such as `[knowledge.sources.id]`.
-  An exact GET permission without roles publishes that record's public fields.
-  The collection retains its own access rules. Specialized operations can
-  require ownership, a session or an operator credential.
+- Only the authentication endpoints listed in Singlepage, `GET /favicon.ico`
+  and `GET /api/host/pages/seo` skip the global Permission check.
+  `authentication/is-authorized` must stay exempt to avoid recursion.
+  Startup and constructor options can narrow the exceptions with `deny: true`.
+  All other application routes use the Subject SDK and the mounted authorization
+  handler, including public files and Consistency. A verified operator key
+  identifies a trusted server request.
+- CRUD and additional operations use the same HTTP method and path lookup.
+  A matching permission with no roles is public. Otherwise one matching
+  role or a role linked to `HTTP * *` grants access. Missing permissions
+  deny ordinary callers. Ownership, signatures and session checks remain
+  with the operations that require them.
+- No middleware or Subject decision survives the request. Consistency tracks
+  reads of permissions, role links and data and manages response reuse.
 - Manage permissions and role assignments in the database. In **Admin v2 → Settings → Public API permissions**, an administrator can select missing public permissions from the project's RBAC dump. See the [permission model](models/permission/README.md#role-less-permissions).
 - Add route access through `rbac.permissions`; keep resource ownership and module-specific checks in `backend/app/middlewares/src/lib/*` middleware for that module.
 - Controllers should compose exported middleware instances, not define middleware bodies inline.

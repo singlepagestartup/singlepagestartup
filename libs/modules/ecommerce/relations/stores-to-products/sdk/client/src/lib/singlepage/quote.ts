@@ -1,4 +1,5 @@
 "use client";
+import { useEffect } from "react";
 import { useQuery, type UseQueryOptions } from "@tanstack/react-query";
 import {
   api,
@@ -9,7 +10,11 @@ import {
   clientHost,
   route,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
-import { consistencyQueryKey } from "@sps/shared-frontend-client-api";
+import {
+  consistencyQueryKey,
+  queryClient,
+  subscription,
+} from "@sps/shared-frontend-client-api";
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
 
 export type IProps = IServerProps["IQuoteProps"] & {
@@ -17,6 +22,7 @@ export type IProps = IServerProps["IQuoteProps"] & {
 };
 export function action(props: IProps) {
   const url = route + "/" + props.data.offerId + "/quote";
+  useEffect(() => subscription(url, queryClient), [url]);
   return useQuery<IOfferQuote>({
     ...props.reactQueryOptions,
     queryKey: consistencyQueryKey(url, { ...props.data }, clientHost),
@@ -31,6 +37,10 @@ export function action(props: IProps) {
         "ecommerce.attribute-keys-to-attributes",
         "ecommerce.products-to-attributes",
         "ecommerce.orders-to-billing-module-payment-intents",
+        "rbac.permissions",
+        "rbac.roles-to-permissions",
+        "rbac.subjects-to-roles",
+        "rbac.roles",
       ],
     },
     queryFn: async () => {

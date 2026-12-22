@@ -1,7 +1,7 @@
-import type { IModel as IFunnel } from "@sps/crm/models/funnel/sdk/model";
+import type { IFunnelConfiguration as IFunnel } from "@sps/crm/models/funnel/sdk/model";
 import {
   isStoreEmployeeTraining,
-  type IModel as ITask,
+  type ITaskWorkflow as ITask,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import { funnelDefinitionSchema } from "@sps/crm/models/funnel/sdk/model";
 import type {
@@ -41,13 +41,14 @@ import {
 import { getStoreOffersForProduct } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { Service as Subject } from "../../index";
 import { criteria } from "../../ecommerce/customer-work/utils";
-import { Service as SocialActions } from "../../social-module/chat/actions";
-import { Service as SocialMessages } from "../../social-module/chat/messages";
-import { Service as SocialParticipants } from "../../social-module/chat/participants";
-import { Service as OrderContents } from "./order-contents";
-import { Service as Employees } from "./employees";
-import { Service as AssignmentCandidates } from "./assignment-candidates";
-import { Service as ChatSettings } from "./chat-settings";
+import { Service as SocialActions } from "../../../startup/social-module/chat/actions";
+import { Service as SocialMessages } from "../../../startup/social-module/chat/messages";
+import { Service as SocialParticipants } from "../../../startup/social-module/chat/participants";
+import { Service as OrderContents } from "../../../startup/crm/workspace/order-contents";
+import { Service as Employees } from "../../../startup/crm/workspace/employees";
+import { Service as AssignmentCandidates } from "../../../startup/crm/workspace/assignment-candidates";
+import { Service as ChatGrants } from "../../../startup/social-module/chat/grants";
+import { Service as ChatSettings } from "../../../startup/crm/workspace/chat-settings";
 
 const managerRoles = ["crm-manager", "crm-manager-finance"];
 const managerVariants = new Set(["owner", ...managerRoles]);
@@ -425,7 +426,10 @@ export class Service {
     if (!canManageTasks && actorId !== subjectId) {
       throw new Error("Permission error. Store employee access is required");
     }
-    const grants = await this.grants({ storeId, subjectId });
+    const grants =
+      await this.subject.module.subjectsToEcommerceModuleStores.findWithCustomers(
+        criteria({ subjectId, ecommerceModuleStoreId: storeId }),
+      );
     if (grants.some(({ variant }) => variant === "crm-agent")) {
       const employee = await this.storeAgent(storeId, subjectId);
       if (employee) {
@@ -973,6 +977,7 @@ export class Service {
                   : "default",
               },
             });
+            await new ChatGrants(this.subject).grantScoped(id, channel.chatId);
           } else if (
             participantIds.includes(id) &&
             member.variant !== "participant"
@@ -981,6 +986,7 @@ export class Service {
               id: member.id,
               data: { variant: "participant" },
             });
+            await new ChatGrants(this.subject).grantScoped(id, channel.chatId);
           }
         }
         return {
@@ -1302,6 +1308,11 @@ export class Service {
     const task = await this.subject.modules.crm.task.get(scope);
     await this.assertTaskAccess(task, actorId, canManageTasks);
     const channel = await this.assertThread(task, scope);
+    if (
+      !(await new ChatGrants(this.subject).canReadScoped(actorId, scope.chatId))
+    ) {
+      throw new Error("Not Found error. The task conversation is unavailable");
+    }
     return { task, channel };
   }
 
@@ -2019,6 +2030,7 @@ export class Service {
               await new AssignmentCandidates(this.subject).attach(
                 channel.chatId,
                 profileId,
+                participant.id,
               );
             }
             await work.ensureAssignedAgentInThread(assigned);

@@ -98,6 +98,8 @@ export interface ITaskEventReferenceStore {
   attachReplyAction?(eventId: string, actionId: string): Promise<void>;
 }
 
-export interface IModel extends IStageEvent {
+/** Result of scoped history reads, with external transport references resolved. */
+export interface ITaskHistoryEvent extends Omit<IStageEvent, "externalCause"> {
+  causeId: string | null;
   detail: ITaskEventDetail;
 }

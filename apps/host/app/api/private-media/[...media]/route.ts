@@ -1,6 +1,6 @@
 import {
   api as rbacModuleSubjectApi,
-  privateMediaTarget,
+  privateMediaTarget as rbacModuleSubjectPrivateMediaTarget,
 } from "@sps/rbac/models/subject/sdk/server";
 import type { NextRequest } from "next/server";
 
@@ -38,7 +38,9 @@ async function relay(
   method: "GET" | "HEAD",
 ) {
   const headers = responseHeaders();
-  const target = privateMediaTarget.safeParse((await context.params).media);
+  const target = rbacModuleSubjectPrivateMediaTarget.safeParse(
+    (await context.params).media,
+  );
   if (!target.success) return new Response(null, { status: 404, headers });
 
   const jwt = request.cookies.get("rbac.subject.jwt")?.value;

@@ -4,7 +4,7 @@ import {
   type TActorKind,
 } from "@sps/crm/models/funnel/sdk/model";
 import type {
-  IModel as ITask,
+  ITaskWorkflow as ITask,
   TTaskEvidence,
 } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 

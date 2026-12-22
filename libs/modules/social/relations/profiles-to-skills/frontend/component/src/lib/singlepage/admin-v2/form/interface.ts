@@ -7,7 +7,13 @@ import {
 
 export const variant = "admin-v2-form" as const;
 
-export type IComponentProps = IParentComponentProps<IModel, typeof variant>;
+interface IFormDefaults {
+  defaultProfileId?: string;
+  defaultSkillId?: string;
+}
+
+export type IComponentProps = IParentComponentProps<IModel, typeof variant> &
+  IFormDefaults;
 
 export type IComponentPropsExtended = IParentComponentPropsExtended<
   IModel,

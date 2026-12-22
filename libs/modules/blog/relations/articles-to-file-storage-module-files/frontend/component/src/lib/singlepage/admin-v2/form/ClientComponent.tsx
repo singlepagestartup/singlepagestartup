@@ -5,7 +5,7 @@ import {
   variants,
   insertSchema,
 } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
-import { api as articlesToFileStorageModuleFilesApi } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/client";
+import { api } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/client";
 import { getAdminVariantOptions } from "@sps/shared-frontend-client-utils";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
@@ -17,8 +17,8 @@ import { Component as ParentAdminForm } from "@sps/shared-frontend-components/si
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = articlesToFileStorageModuleFilesApi.update();
-  const createEntity = articlesToFileStorageModuleFilesApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,

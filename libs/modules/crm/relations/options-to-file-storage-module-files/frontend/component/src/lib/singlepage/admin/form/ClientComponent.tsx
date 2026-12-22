@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as optionsToFileStorageModuleFilesApi } from "@sps/crm/relations/options-to-file-storage-module-files/sdk/client";
+import { api } from "@sps/crm/relations/options-to-file-storage-module-files/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,8 +18,8 @@ import { Component as Option } from "@sps/crm/models/option/frontend/component";
 import { Component as FileStorageModuleFile } from "@sps/file-storage/models/file/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = optionsToFileStorageModuleFilesApi.update();
-  const createEntity = optionsToFileStorageModuleFilesApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,

@@ -6,6 +6,7 @@ import {
   api,
   Provider,
 } from "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/client";
+import { route } from "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/model";
 import type { IModel } from "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/model";
 import {
   ReadOnlyTable,
@@ -14,7 +15,7 @@ import {
 } from "@sps/shared-frontend-components/singlepage/admin-v2/table/read-only";
 
 import type { IComponentProps, IStandaloneTableProps } from "./interface";
-import { readOnlyRelationTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
+import { editableRelationTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
 
 interface IOwnedFile extends IModel {
   fileTitle?: string;
@@ -113,9 +114,10 @@ function StandaloneTable({
   );
 }
 
-const { Table: ScopedTable } = readOnlyRelationTable(
+const { Table: ScopedTable } = editableRelationTable(
   api.find,
-  undefined,
+  api.delete,
+  route,
   Provider,
 );
 

@@ -62,7 +62,7 @@ callers pass extra rules through the middleware constructor.
 
 | Middleware       | Semantic                    | Matcher factory                      |
 | ---------------- | --------------------------- | ------------------------------------ |
-| `is-authorized`  | allow without auth          | `createAllowedRoutesMatcher`         |
+| `is-authorized`  | skip the RBAC lookup        | `createAllowedRoutesMatcher`         |
 | `actions-logger` | log this mutation           | `createLoggingRoutesMatcher`         |
 | `observer`       | skip observer pipeline      | `createSkippedRoutesMatcher`         |
 | `revalidation`   | skip revalidation broadcast | `createNotRevalidatingRoutesMatcher` |
@@ -79,9 +79,11 @@ behavior with its own fast BDD suite.
 
 ## Extending from a project (upgrade safety)
 
-The **PRIMARY, upgrade-safe extension seam is the constructor-options path** in
-`apps/api/app.ts`. Prefer it: it survives base-module syncs untouched, and it is
-evaluated first of all layers.
+Constructor options in `apps/api/app.ts` take precedence over Startup and
+Singlepage. For authorization, both constructor options and Startup accept
+only `deny: true` rules. They restore the permission check for a framework
+exception. Add access through `rbac.permissions` and assign roles as needed.
+Leave `authentication/is-authorized` exempt to prevent recursion.
 
 ```ts
 // apps/api/app.ts
@@ -90,9 +92,7 @@ consistencyRuntime.cache({
 });
 new IsAuthorizedMiddleware({
   allowedRoutes: [
-    { regexPath: /\/api\/crm\/public-webhooks\/.*/, methods: ["POST"] },
-    // Subtract a framework default without forking singlepage.ts:
-    { regexPath: /some-default-public-route/, deny: true },
+    { regexPath: /^\/favicon\.ico$/, methods: ["GET"], deny: true },
   ],
 });
 ```

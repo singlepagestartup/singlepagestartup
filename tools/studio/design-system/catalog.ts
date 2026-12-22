@@ -16,6 +16,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { format, resolveConfig } from "prettier";
 import ts from "typescript";
 import {
   collectModuleInventory,
@@ -77,7 +78,6 @@ export function readSchemaFields(
   active.add(file);
   const source = tree(file);
   const imports = new Map<string, string>();
-  const columnNamespaces = new Set<string>();
   for (const node of source.statements) {
     if (
       !ts.isImportDeclaration(node) ||
@@ -85,12 +85,8 @@ export function readSchemaFields(
     )
       continue;
     const bindings = node.importClause?.namedBindings;
-    if (
-      bindings &&
-      ts.isNamespaceImport(bindings) &&
-      node.moduleSpecifier.text === "drizzle-orm/pg-core"
-    )
-      columnNamespaces.add(bindings.name.text);
+    if (bindings && ts.isNamespaceImport(bindings))
+      imports.set(bindings.name.text, node.moduleSpecifier.text);
     if (bindings && ts.isNamedImports(bindings))
       for (const item of bindings.elements)
         imports.set(item.name.text, node.moduleSpecifier.text);
@@ -145,7 +141,8 @@ export function readSchemaFields(
     const column = calls.find(
       (call) =>
         (ts.isPropertyAccessExpression(call.expression) &&
-          columnNamespaces.has(call.expression.expression.getText(source))) ||
+          imports.get(call.expression.expression.getText(source)) ===
+            "drizzle-orm/pg-core") ||
         (ts.isIdentifier(call.expression) &&
           imports
             .get(call.expression.text)
@@ -273,12 +270,19 @@ function relative(from: string, target: string) {
   return value.startsWith(".") ? value : `./${value}`;
 }
 
-function write(file: string, content: string, preserve = false) {
+async function write(file: string, content: string, preserve = false) {
   if (preserve && existsSync(file)) return;
+  const previous = existsSync(file) ? readFileSync(file, "utf8") : undefined;
+  const source = content.endsWith("\n") ? content : content + "\n";
+  if (previous === source) return;
   mkdirSync(path.dirname(file), { recursive: true });
-  const next = content.endsWith("\n") ? content : content + "\n";
-  if (!existsSync(file) || readFileSync(file, "utf8") !== next)
-    writeFileSync(file, next);
+  const next = /\.tsx?$/.test(file)
+    ? await format(source, {
+        ...(await resolveConfig(file, { editorconfig: true })),
+        filepath: file,
+      })
+    : source;
+  if (previous !== next) writeFileSync(file, next);
 }
 
 function exportedComponent(file: string): string {
@@ -305,13 +309,15 @@ function exportedComponent(file: string): string {
   return name;
 }
 
-export function assembleEntity(directory: string) {
+export async function assembleEntity(directory: string) {
   for (const layer of ["singlepage", "startup"]) {
     const layerDirectory = path.join(directory, layer);
     mkdirSync(layerDirectory, { recursive: true });
     const imports: string[] = [];
     const entries: string[] = [];
-    const aliases = variantAliases(path.join(layerDirectory, "variants.ts"));
+    const registry = path.join(layerDirectory, "variants.ts");
+    const aliases = variantAliases(registry);
+    const registered = new Map<string, string>();
     const collectVariants = (parent: string, prefix = ""): string[] =>
       readdirSync(parent, { withFileTypes: true })
         .filter((entry) => entry.isDirectory())
@@ -328,7 +334,7 @@ export function assembleEntity(directory: string) {
       const name = exportedComponent(component);
       const index = path.join(path.dirname(component), "index.ts");
       if (!existsSync(index))
-        write(
+        await write(
           index,
           `export { ${name}${name === "Component" ? "" : " as Component"} } from "./Component";`,
         );
@@ -336,7 +342,7 @@ export function assembleEntity(directory: string) {
         name !== "Component" &&
         !/\b(?:as\s+)?Component\b/.test(readFileSync(index, "utf8"))
       )
-        write(
+        await write(
           index,
           readFileSync(index, "utf8") +
             `\nexport { ${name} as Component } from "./Component";\n`,
@@ -354,26 +360,35 @@ export function assembleEntity(directory: string) {
       const keys = [...aliases]
         .filter(([, folder]) => folder === variant)
         .map(([key]) => key);
-      for (const key of keys.length ? keys : [variantKey])
+      for (const key of keys.length ? keys : [variantKey]) {
         entries.push(`  ${JSON.stringify(key)}: ${alias},`);
+        registered.set(key, variant);
+      }
     }
-    write(
-      path.join(layerDirectory, "variants.ts"),
-      `${imports.join("\n")}\n\nexport const variants = {\n${entries.join("\n")}\n};`,
-    );
+    const unchangedRegistry =
+      existsSync(registry) &&
+      aliases.size === registered.size &&
+      [...registered].every(([key, folder]) => aliases.get(key) === folder);
+    if (!unchangedRegistry)
+      await write(
+        registry,
+        entries.length
+          ? `${imports.join("\n")}\n\nexport const variants = {\n${entries.join("\n")}\n};`
+          : "export const variants = {};",
+      );
   }
-  write(
+  await write(
     path.join(directory, "variants.ts"),
-    'import { variants as singlepageVariants } from "./singlepage/variants";\nimport { variants as startupVariants } from "./startup/variants";\n\nexport const variants = {\n  ...singlepageVariants,\n  ...startupVariants,\n};',
+    'import { variants as singlepage } from "./singlepage/variants";\nimport { variants as startup } from "./startup/variants";\n\nexport const variants = {\n  ...singlepage,\n  ...startup,\n};',
   );
   for (const layer of ["singlepage", "startup", ""]) {
     const owner = layer ? path.join(directory, layer) : directory;
     const contract = path.join(owner, "interface.ts");
     const current = existsSync(contract) ? readFileSync(contract, "utf8") : "";
     if (!current.includes("export type IComponentProps ="))
-      write(contract, current + "\n" + effectivePropsContract);
+      await write(contract, current + "\n" + effectivePropsContract);
   }
-  write(path.join(directory, "Component.tsx"), modelComponent);
+  await write(path.join(directory, "Component.tsx"), modelComponent);
   const module = path.basename(path.dirname(directory));
   const model = path.basename(directory);
   const isStatic = module === "shared";
@@ -381,26 +396,26 @@ export function assembleEntity(directory: string) {
     const contract = path.join(directory, "interface.ts");
     const current = readFileSync(contract, "utf8");
     if (!current.includes("export interface ISkeletonProps"))
-      write(contract, current + "\n" + skeletonPropsContract);
-    write(
+      await write(contract, current + "\n" + skeletonPropsContract);
+    await write(
       path.join(directory, "Skeleton.tsx"),
       modelSkeleton(module, model),
       true,
     );
-    write(
+    await write(
       path.join(directory, "Skeleton.stories.tsx"),
       skeletonStory(module, model),
       true,
     );
   }
   const entry = path.join(directory, "index.ts");
-  write(
+  await write(
     entry,
     'export { Component } from "./Component";\nexport type { IComponentProps } from "./interface";',
     true,
   );
   if (!isStatic && !readFileSync(entry, "utf8").includes('from "./Skeleton"'))
-    write(
+    await write(
       entry,
       readFileSync(entry, "utf8") +
         '\nexport { Skeleton } from "./Skeleton";\nexport type { ISkeletonProps } from "./interface";\n',
@@ -448,7 +463,7 @@ function variantAliases(file: string): Map<string, string> {
   return aliases;
 }
 
-function metadata(
+async function metadata(
   root: string,
   folder: string,
   entity: ModuleEntityRecord,
@@ -463,7 +478,7 @@ function metadata(
     nodeId: null,
     variantNodeId: null,
   };
-  write(
+  await write(
     path.join(folder, "block.manifest.json"),
     JSON.stringify(
       {
@@ -491,7 +506,7 @@ function metadata(
     ),
     true,
   );
-  write(
+  await write(
     path.join(folder, "figma.json"),
     JSON.stringify(
       {
@@ -534,7 +549,7 @@ function pascal(value: string) {
     .join("");
 }
 
-export function scaffoldEntity(root: string, entity: ModuleEntityRecord) {
+export async function scaffoldEntity(root: string, entity: ModuleEntityRecord) {
   if (entity.entityType !== "model" || EXCLUDED_MODULES.has(entity.module))
     return;
   const collection = "models";
@@ -592,7 +607,7 @@ export function scaffoldEntity(root: string, entity: ModuleEntityRecord) {
     fields,
   };
   if (!previousData || generatedData)
-    write(
+    await write(
       dataFile,
       JSON.stringify(
         {
@@ -615,21 +630,21 @@ export function scaffoldEntity(root: string, entity: ModuleEntityRecord) {
             : "JsonValue"
           : field.numericMode === "string"
             ? "string"
-            : [
-                  "integer",
-                  "smallint",
-                  "bigint",
-                  "serial",
-                  "bigserial",
-                  "real",
-                  "doublePrecision",
-                  "numeric",
-                  "decimal",
-                ].includes(kind)
-              ? "number"
-              : kind === "boolean"
-                ? "boolean"
-                : "string";
+            : ["numeric", "decimal"].includes(kind)
+              ? "number | string"
+              : [
+                    "integer",
+                    "smallint",
+                    "bigint",
+                    "serial",
+                    "bigserial",
+                    "real",
+                    "doublePrecision",
+                  ].includes(kind)
+                ? "number"
+                : kind === "boolean"
+                  ? "boolean"
+                  : "string";
     return `${field.kind.endsWith("[]") ? `Array<${type}>` : type}${field.nullable ? " | null" : ""}`;
   };
   const recordFields = fields
@@ -650,7 +665,7 @@ export function scaffoldEntity(root: string, entity: ModuleEntityRecord) {
     );
     if (!record)
       throw new Error(`Missing schema-owned IRecord in ${interfaceFile}`);
-    write(
+    await write(
       interfaceFile,
       content.slice(0, record.members.pos) +
         "\n" +
@@ -659,11 +674,11 @@ export function scaffoldEntity(root: string, entity: ModuleEntityRecord) {
         content.slice(record.end - 1),
     );
   } else
-    write(
+    await write(
       interfaceFile,
       `export type JsonValue = null | string | number | boolean | JsonValue[] | { [key: string]: JsonValue };\n\nexport interface IRecord {\n${recordFields}\n}\n${projectionInterface("admin-v2-table")}`,
     );
-  write(
+  await write(
     path.join(directory, "interface.ts"),
     'export type { IRecord as IModel } from "./singlepage/admin-v2-table/interface";',
     true,
@@ -683,17 +698,18 @@ export function scaffoldEntity(root: string, entity: ModuleEntityRecord) {
     const dataImport = relative(folder, path.join(table, "data.json"));
     const interfaceImport = relative(folder, path.join(table, "interface"));
     if (variant !== "admin-v2-table")
-      write(
+      await write(
         path.join(folder, "interface.ts"),
         projectionInterface(variant as "admin-v2-card" | "list"),
         true,
       );
     const code = projectionComponent(
       variant as "admin-v2-table" | "admin-v2-card" | "list",
-      entity,
+      entity.module,
+      entity.entity,
     );
-    write(path.join(folder, "Component.tsx"), code, true);
-    write(
+    await write(path.join(folder, "Component.tsx"), code, true);
+    await write(
       path.join(folder, "index.ts"),
       'export { Component } from "./Component";\nexport { variant } from "./interface";\nexport type { IComponentProps, IComponentPropsExtended } from "./interface";',
       true,
@@ -717,20 +733,20 @@ export function scaffoldEntity(root: string, entity: ModuleEntityRecord) {
         : variant === "admin-v2-table"
           ? '  argTypes: { empty: { control: "boolean" } },\n'
           : '  argTypes: { id: { control: "text" } },\n';
-    write(
+    await write(
       path.join(folder, "Component.stories.tsx"),
       `import type { Meta, StoryObj } from "@storybook/react-vite";\nimport { Component as ${alias} } from "../../index";\n${variant === "admin-v2-card" ? `import fixture from "${dataImport}";\n` : ""}const meta = {\n  id: ${JSON.stringify(storyId)},\n  title: ${JSON.stringify(storyTitle)},\n  component: ${alias},\n  args: { variant: ${JSON.stringify(variant)}${variant === "admin-v2-card" ? ", id: fixture.records[0].id" : variant === "list" ? ", count: 3, empty: false" : ", empty: false"} },\n${controls}} satisfies Meta<Extract<React.ComponentProps<typeof ${alias}>, { variant: ${JSON.stringify(variant)} }>>;\nexport default meta;\ntype Story = StoryObj<typeof meta>;\nexport const Default: Story = {};\n${variant !== "admin-v2-card" ? "export const Empty: Story = { args: { empty: true } };\n" : ""}${variant === "list" ? "export const Many: Story = { args: { count: 20 } };\n" : ""}`,
       true,
     );
-    metadata(root, folder, entity, variant);
+    await metadata(root, folder, entity, variant);
   }
-  assembleEntity(directory);
+  await assembleEntity(directory);
 }
 
 export async function generateCatalog(root = process.cwd()) {
   const inventory = await collectModuleInventory();
   for (const module of inventory.modules)
-    for (const entity of module.entities) scaffoldEntity(root, entity);
+    for (const entity of module.entities) await scaffoldEntity(root, entity);
   // Existing Studio-only visual models retain their own variants and public entries.
   for (const module of readdirSync(path.join(root, "apps/studio/modules"), {
     withFileTypes: true,
@@ -754,7 +770,7 @@ export async function generateCatalog(root = process.cwd()) {
             ),
         )
       )
-        assembleEntity(directory);
+        await assembleEntity(directory);
     }
   }
   console.log(

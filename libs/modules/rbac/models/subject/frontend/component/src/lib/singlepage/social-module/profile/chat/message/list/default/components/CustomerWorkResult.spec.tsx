@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ChatResultFile, CustomerWorkResult } from "./CustomerWorkResult";
 
 const mockOrder = jest.fn();
+const mockContent = jest.fn();
 
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
@@ -13,6 +14,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
     }),
     orderWork: {
       read: (...args: unknown[]) => mockOrder(...args),
+      content: (...args: unknown[]) => mockContent(...args),
     },
   },
 }));
@@ -113,11 +115,47 @@ it("does not expose a result or controls for an unknown attachment", () => {
 
 it("loads the exact private preview linked to an earlier chat message", async () => {
   const queryClient = new QueryClient();
-  const loadArtifact = jest.fn().mockResolvedValue(
-    new Blob([Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10)], {
-      type: "image/png",
-    }),
-  );
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const gif = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+  const artifacts = new Map([
+    [older.id, new Blob([Uint8Array.from(atob(png), (byte) => byte.charCodeAt(0))])],
+    [newer.id, new Blob([Uint8Array.from(atob(gif), (byte) => byte.charCodeAt(0))])],
+  ]);
+  mockContent.mockImplementation(async ({ artifactId }: { artifactId: string }) => {
+    const artifact = artifacts.get(artifactId);
+    if (!artifact) throw new Error("Unexpected artifact request");
+    return artifact;
+  });
+  mockOrder.mockReturnValue({
+    data: {
+      orderId: "order",
+      taskId: "task",
+      storeId: "store",
+      state: "delivered",
+      files: [
+        {
+          ...older,
+          createdAt: "2026-01-01T00:00:00Z",
+          price: "5",
+          currencyId: "currency",
+          previewMimeType: "image/png",
+          invalidatedByCartEdit: true,
+        },
+        {
+          ...newer,
+          createdAt: "2026-01-02T00:00:00Z",
+          price: "5",
+          currencyId: "currency",
+          previewMimeType: "image/gif",
+        },
+      ],
+      result: null,
+      receipt: null,
+      deliveryStatus: "available",
+      trackingNumber: null,
+    },
+  });
   const createObjectURL = Object.getOwnPropertyDescriptor(
     URL,
     "createObjectURL",
@@ -126,43 +164,25 @@ it("loads the exact private preview linked to an earlier chat message", async ()
     URL,
     "revokeObjectURL",
   );
+  const resources = new Map<string, Blob>();
   Object.defineProperty(URL, "createObjectURL", {
     configurable: true,
-    value: jest.fn(() => "blob:authorized-preview"),
+    value: (blob: Blob) => {
+      const url = `blob:preview-${resources.size}`;
+      resources.set(url, blob);
+      return url;
+    },
   });
-  const revoke = jest.fn();
   Object.defineProperty(URL, "revokeObjectURL", {
     configurable: true,
-    value: revoke,
+    value: (url: string) => resources.delete(url),
   });
   try {
     const { unmount } = render(
       <QueryClientProvider client={queryClient}>
-        <ChatResultFile
-          source={{
-            loadArtifact,
-            work: {
-              orderId: "order",
-              taskId: "task",
-              storeId: "store",
-              state: "delivered",
-              files: [
-                {
-                  ...older,
-                  createdAt: new Date().toISOString(),
-                  price: "5",
-                  currencyId: "currency",
-                  preview: { id: "preview", path: "/artifact" },
-                  previewMimeType: "image/png",
-                  invalidatedByCartEdit: true,
-                },
-              ],
-              result: null,
-              receipt: null,
-              deliveryStatus: "available",
-              trackingNumber: null,
-            },
-          }}
+        <CustomerWorkResult
+          subjectId="buyer"
+          threadId="thread"
           fileId={older.id}
           language="en"
         />
@@ -174,15 +194,23 @@ it("loads the exact private preview linked to an earlier chat message", async ()
     const image = await screen.findByRole("img", {
       name: "Order file preview",
     });
-    expect(image.getAttribute("src")).toBe("blob:authorized-preview");
-    expect(loadArtifact).toHaveBeenCalledWith(
-      "preview",
-      expect.any(AbortSignal),
-      undefined,
+    const blob = resources.get(image.getAttribute("src") ?? "");
+    expect(blob).toBeDefined();
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob!);
+    });
+    expect(dataUrl).toBe(`data:image/png;base64,${png}`);
+    expect(mockContent).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "buyer", orderId: "order", artifactId: older.id }),
     );
     expect(screen.queryByRole("button", { name: /version/i })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
     unmount();
-    expect(revoke).toHaveBeenCalledWith("blob:authorized-preview");
+    expect(resources.size).toBe(0);
   } finally {
     if (createObjectURL) {
       Object.defineProperty(URL, "createObjectURL", createObjectURL);

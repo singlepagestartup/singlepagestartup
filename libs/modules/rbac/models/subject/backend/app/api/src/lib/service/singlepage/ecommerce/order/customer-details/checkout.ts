@@ -4,7 +4,7 @@ import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model
 import { currencyPrecision } from "@sps/shared-utils";
 import type { IModel as ICurrency } from "@sps/billing/models/currency/sdk/model";
 import { moneyFromMinorUnits, moneyMinorUnits } from "@sps/backend-utils";
-import type { IModel as IPaymentLink } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
+import type { IPaymentAllocationSelection as IPaymentLink } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import type { ICustomerOrderMoney } from "@sps/rbac/models/subject/sdk/model";
 import type { SubjectServiceDependencies } from "../../../index";
 import { inIds } from "../../customer-work/utils";
@@ -74,7 +74,7 @@ export class Service {
   async payments(orderIds: string[], subjectId: string, selectedId?: string) {
     const { ecommerce, billing } = this.subject.modules;
     const [links, walletPayments] = await Promise.all([
-      ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
         inIds("orderId", orderIds),
       ),
       ecommerce.order.walletSettlement.paidCheckouts(orderIds),
@@ -98,7 +98,7 @@ export class Service {
     }
     const [intents, allLinks, currencies] = await Promise.all([
       ecommerce.order.paymentIntent.find(inIds("id", ids)),
-      ecommerce.order.ordersToBillingModulePaymentIntents.find(
+      ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
         inIds("billingModulePaymentIntentId", ids),
       ),
       billing.paymentIntentsToCurrencies.find(inIds("paymentIntentId", ids)),

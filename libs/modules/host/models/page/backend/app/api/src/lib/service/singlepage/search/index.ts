@@ -4,7 +4,7 @@ import {
   pageSearchTerms,
   type IPageSearchResult,
 } from "@sps/host/models/page/sdk/model";
-import { api as pageApi } from "@sps/host/models/page/sdk/server";
+import { api } from "@sps/host/models/page/sdk/server";
 import { isSeoIndexablePage } from "@sps/shared-utils";
 import type { SearchRepository } from "../../../repository/search";
 import type { Service as RoutingService } from "../routing";
@@ -53,7 +53,7 @@ const maxConcurrentQueries = 4;
 let activeQueries = 0;
 
 async function readDocument(candidate: ICandidate, signal: AbortSignal) {
-  const content = await pageApi.content({
+  const content = await api.content({
     url: candidate.pathname,
     signal: AbortSignal.any([signal, AbortSignal.timeout(3_000)]),
   });

@@ -1,0 +1,9 @@
+{
+  "id": "5f47118f-d515-4558-9d63-229e368c46d4",
+  "createdAt": "2026-12-21T08:42:40.305Z",
+  "updatedAt": "2026-12-21T08:42:40.305Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/chats/[social.chats.id]/threads/[social.threads.id]/read"
+}

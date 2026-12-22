@@ -1,7 +1,7 @@
-import { variants as singlepageVariants } from "./singlepage/variants";
-import { variants as startupVariants } from "./startup/variants";
+import { variants as singlepage } from "./singlepage/variants";
+import { variants as startup } from "./startup/variants";
 
 export const variants = {
-  ...singlepageVariants,
-  ...startupVariants,
+  ...singlepage,
+  ...startup,
 };

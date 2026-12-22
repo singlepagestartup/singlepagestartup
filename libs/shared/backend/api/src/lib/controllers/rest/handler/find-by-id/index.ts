@@ -7,7 +7,8 @@ import { DI } from "../../../../di/constants";
 import { type IService } from "../../../../service";
 import { getHttpErrorType } from "@sps/backend-utils";
 import { applyOutputSchema } from "../../../../output-schema";
-import type { IFilter } from "../../../../query-builder/filters";
+import { recordRouteFor } from "../../../../repository/database/record-access";
+import { publicReadAuthorized } from "../../../../repository/database/context";
 
 @injectable()
 export class Handler<
@@ -16,13 +17,16 @@ export class Handler<
 > {
   constructor(@inject(DI.IService) private service: IService<SCHEMA>) {}
 
-  async execute(c: C, next: Next, filters: IFilter[] = []): Promise<Response> {
+  async execute(c: C, next: Next): Promise<Response> {
     try {
       if (
-        this.service.repository?.configuration?.repository.recordRoute &&
+        recordRouteFor(this.service.repository?.configuration?.repository) &&
         !c.res.headers.has("Cache-Control")
       ) {
-        c.header("Cache-Control", "private, no-store");
+        c.header(
+          "Cache-Control",
+          publicReadAuthorized(c) ? "no-cache" : "private, no-store",
+        );
       }
       const uuid = c.req.param("uuid");
 
@@ -30,21 +34,7 @@ export class Handler<
         throw new Error("Validation error. Invalid id. Got: " + uuid);
       }
 
-      const data = filters.length
-        ? (
-            await this.service.find({
-              params: {
-                filters: {
-                  and: [
-                    { column: "id", method: "eq", value: uuid },
-                    ...filters,
-                  ],
-                },
-                limit: 1,
-              },
-            })
-          )[0]
-        : await this.service.findById({ id: uuid });
+      const data = await this.service.findById({ id: uuid });
 
       if (!data || !Object.keys(data).length) {
         throw new Error("Not Found error. Not Found entity with id: " + uuid);

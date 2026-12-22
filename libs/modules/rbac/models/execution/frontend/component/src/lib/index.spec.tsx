@@ -2,15 +2,22 @@ import type { ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Component as Execution } from "@sps/rbac/models/execution/frontend/component";
 
-jest.mock("./singlepage/admin-v2-records", () => ({
-  variant: "admin-v2-records",
-  Component: () => <p>Base records</p>,
+jest.mock("server-only", () => ({}));
+
+jest.mock("./singlepage/admin-v2/details", () => ({
+  variant: "admin-v2-details",
+  Component: () => <p>Base details</p>,
+}));
+
+jest.mock("./singlepage/admin-v2/table", () => ({
+  variant: "admin-v2-table",
+  Component: () => <p>Base table</p>,
 }));
 
 jest.mock("./startup/variants", () => ({
   variants: {
-    "admin-v2-records": ({ executionId }: { executionId: string }) => (
-      <p>Project records {executionId}</p>
+    "admin-v2-details": ({ executionId }: { executionId: string }) => (
+      <p>Project details {executionId}</p>
     ),
     "project-execution-summary": ({ heading }: { heading: string }) => (
       <h1>{heading}</h1>
@@ -18,17 +25,24 @@ jest.mock("./startup/variants", () => ({
   },
 }));
 
-it("uses the project's override of the execution records variant", () => {
+it("uses the project's override of the execution details variant", () => {
   const markup = renderToStaticMarkup(
     <Execution
-      variant="admin-v2-records"
+      variant="admin-v2-details"
       language="en"
       isServer={false}
       executionId="run-1"
     />,
   );
 
-  expect(markup).toBe("<p>Project records run-1</p>");
+  expect(markup).toBe("<p>Project details run-1</p>");
+});
+
+it("keeps the inherited execution table available when overriding details", () => {
+  const markup = renderToStaticMarkup(
+    <Execution variant="admin-v2-table" language="en" isServer={false} />,
+  );
+  expect(markup).toBe("<p>Base table</p>");
 });
 
 it("selects an execution variant introduced by the project", () => {
@@ -55,7 +69,7 @@ it("selects an execution variant introduced by the project", () => {
 it("keeps unregistered execution variants empty", () => {
   const markup = renderToStaticMarkup(
     <Execution
-      variant={"constructor" as "admin-v2-records"}
+      variant={"constructor" as "admin-v2-table"}
       language="en"
       isServer={false}
     />,

@@ -2,7 +2,8 @@ import type { ModuleEntityRecord } from "./inventory";
 
 export function projectionComponent(
   variant: "admin-v2-table" | "admin-v2-card" | "list",
-  owner: Pick<ModuleEntityRecord, "module" | "entity">,
+  moduleSlug: string,
+  modelSlug: string,
 ): string {
   const templates = {
     "admin-v2-table":
@@ -14,10 +15,10 @@ export function projectionComponent(
   return templates[variant]
     .replaceAll(
       "data-module={fixture.schema.module}",
-      `data-module=${JSON.stringify(owner.module)}`,
+      `data-module=${JSON.stringify(moduleSlug)}`,
     )
     .replaceAll(
       "data-model={fixture.schema.entity}",
-      `data-model=${JSON.stringify(owner.entity)}`,
+      `data-model=${JSON.stringify(modelSlug)}`,
     );
 }

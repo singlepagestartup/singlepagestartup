@@ -47,6 +47,21 @@ For a review-only request, report findings and leave the files unchanged.
 
 ### SPS checks for every affected module
 
+- For framework changes, run `npm run check:framework-startup`. Inspect the
+  generator output, public imports, apps and shared packages as well as the
+  module tree. Keep behavior in Singlepage. Only backend inheritance and
+  dependency injection may need forwarding classes in Startup. Check the
+  default behavior with empty project registries and then exercise an actual
+  project override through the public entrypoint. A downstream project owns
+  its Startup code and can register custom behavior there.
+- Check that each model and relation exposes one `frontend/component/index.ts`.
+  Consumers select the view through `variant`. Reject per-variant package
+  entrypoints and imports of an endpoint's private reader from a relation
+  form. In Admin V2 change an endpoint, inspect the saved ID in PATCH, then
+  reopen the form. Repeat with a Startup variant registered by the project.
+
+- For MCP changes, verify the published operation through a client and check that a project override still inherits other framework entries. For API changes consumed by MCP, trace the call through the owning server SDK. Select the applicable scenarios in the [MCP development contract](../../contracts/engineering/mcp.md#verify-the-client-contract).
+
 - Check the [migration baseline](../../contracts/engineering/backend-code-style.md#migration-baseline)
   across the full PR. Flag migrations that cancel each other and compatibility
   code or upgrade instructions that serve only an undeployed branch revision.
@@ -56,6 +71,10 @@ For a review-only request, report findings and leave the files unchanged.
 - Trace a list, one row and a standalone opening. A partial record or metadata
   needs a detail reader. Keep table rows extensible. Trace repeated requests
   with actual SDK options before changing a reader. Verify both admin versions.
+- Check [variant registration](../../contracts/engineering/frontend-components.md#framework-and-project-ownership)
+  in components and generator output. The merged registry spreads `singlepage`
+  first and `startup` last. Verify that a project can replace one key and
+  still render another inherited view.
 - Resolve variants through the effective registry. Keep empty Startup service
   subclasses that provide overrides. Look for equivalent logic before adding a
   helper. Share domain behavior in its owning service and generic behavior in
@@ -65,10 +84,38 @@ For a review-only request, report findings and leave the files unchanged.
   on deleted records, including cascaded rows. Surviving records keep their
   own grants. Test author-managed actions separately through Subject, including
   ownership, revocation, shared material and rollback after partial failure.
-- Apply the [BDD testing convention](../../../README.md#testing-convention-bdd-required).
-  Flag source-text assertions and duplicate coverage. Name the user-visible
-  behavior to preserve before removing tests. Distinct authorization states,
-  transports, transaction boundaries and failure paths can justify similar tests.
+
+### Test behavior and inheritance
+
+Apply the [shared testing contract](../../contracts/engineering/testing.md).
+Check that named operations and tests share the
+[owner's folder](../../contracts/engineering/code-placement.md#operations-and-their-tests).
+Verify that a moved test runs once in its intended suite and that a module
+scenario is registered for the intended project and issue. Check imports
+from Startup and any scripts that refer to the old file path.
+Trace each changed behavior from the actor's entry point to an observable
+outcome. For each lower-level check, identify the distinct failure it detects.
+Before accepting a merge or deletion of cases, locate the surviving assertions
+for each material refusal, identity, transport and transaction boundary.
+
+Check that Startup can change steps without changing shared expectations.
+Review existing project overrides when a shared step gains a caller.
+The new caller must accept the same result or use a separate step.
+A missing observation, failed override or empty selection must never count as
+success. Look for an independent read of effects, an actual denial of private
+data, and a regression that fails on the broken behavior. Flag source-text
+assertions, mock-only success and test data that can affect another user.
+Distinguish confirmed failures from gaps in browser, API or project verification.
+For a controlled HTTP response, check that the real reader observes a change
+or refusal and that no unexpected request can escape to a live service. For
+generated code, verify the project can still use its own extensions after
+regeneration. If a child process prints a report, check that a timeout fails
+the test even after output and that the report contains observed results.
+Check the claimed scope against the setup. A browser rendering a test
+consumer cannot establish live transport delivery. A hidden download link
+leaves direct access untested. For a renewal, locate both paid periods and
+check what the buyer sees after duplicate callbacks on different processes.
+See the [examples by boundary](../../contracts/engineering/testing.md#choose-a-boundary-for-each-failure).
 
 ## Scope and evidence
 
@@ -221,18 +268,22 @@ Check every changed source file, including services, Markdown, tests and tools.
 Block incorrect SDK aliases in the review scope. Identify the owner from the
 import path, including when a relation points to a different module.
 
-- Identify the SDK-owning entity by its module, model or relation kind, and
-  name. Within that entity, local `api`, `clientApi` and `serverApi` are valid,
-  including bindings for shared readers.
-- For an SDK imported from a different entity in the same module, name the
-  model (`productApi`) or the complete relation (`productsToAttributesApi`,
-  `attributesToBillingModuleCurrenciesApi`). Keep the full relation name for
+- In a model or relation's own files, import its single client or server SDK
+  as `api`. When the file imports both runtimes of its own SDK, use `clientApi`
+  and `serverApi`.
+- For another model or relation in the same module, name the SDK after the
+  entity, such as `productApi`, `productsToAttributesApi` or
+  `attributesToBillingModuleCurrenciesApi`. Keep the full relation name for
   imported components and loaded relations too.
 - From another module or an application, prefix the name with the owning
   module and `Module`, as in `billingModuleCurrencyApi`,
   `fileStorageModuleFileApi` and `ecommerceModuleStoresToProductsApi`.
-- When both client and server SDKs for another entity are imported in one
-  file, insert `Client` or `Server` before `Api` on both names.
+  Use the same module and entity prefix for other named SDK exports.
+  For example, Host imports `api as rbacModuleSubjectApi` and
+  `privateMediaTarget as rbacModuleSubjectPrivateMediaTarget` from
+  `@sps/rbac/models/subject/sdk/server`.
+- When both client and server SDKs for another entity are imported in one file,
+  insert `Client` or `Server` before `Api` on both names.
 
 Run `git diff --name-only --diff-filter=ACMRT -z <base>...HEAD | xargs -0 node tools/agents/sdk-imports.mjs`
 against the PR base. For local work, pass all staged, unstaged and new paths
@@ -243,6 +294,32 @@ Inspect other imports and loaded variables manually. Run
 findings outside the change separately.
 
 ### Client and server SDK execution
+
+Check [operation names and ownership](../../contracts/engineering/backend-code-style.md#operation-names-and-ownership).
+Trace a collection to `api.find` and an ID to `api.findById`, including
+specializations. Require the complete factory API on both sides. Reject a
+parallel CRUD route, permission check or SDK alias introduced just for an
+admin screen. Check that the component dispatcher handles a missing variant
+like Currency and still picks a Startup replacement.
+
+Compare the repository's public `ISelectSchema` with `IModel`, both CRUD
+factories, the App, Controller, Service and the serialized record. Check the
+detail and mutation responses with a project field. Keep private repository
+state outside the public schema. Reject a receipt, table projection or
+computed participant field used in place of the stored record. Check the
+method and permission for a separate calculation.
+
+For `findPopulate` and `findByIdPopulate`, require the owning SDK to export
+`interface IModelPopulate extends IModel`. Import it under the consuming
+entity's local name, for example `IModelPopulate as ITransactionPopulate`.
+Compare a base row and its populated result by value, including nulls,
+Startup fields and the row's own ID. Check full link and endpoint records
+too. Reject fields dropped by a projection or replaced by a computed value.
+Follow each nested relation to the owning service. Verify pagination,
+cycle boundaries, permissions, the fields a caller can actually see, and
+invalidation after an associated row changes. Test that reading the base
+record alone does not grant the populated response. Check that the response
+contains no data outside the declared graph.
 
 For changes to frontend code, shared helpers or SDKs, trace the affected
 operation from the entrypoint to the request. Include unchanged callers when

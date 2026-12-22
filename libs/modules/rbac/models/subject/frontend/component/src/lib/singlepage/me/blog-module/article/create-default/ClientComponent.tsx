@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { api } from "@sps/rbac/models/subject/sdk/client";
 import {
   articleCreateSchema,
   type IArticleCreateInput,
@@ -26,7 +26,7 @@ export function Component(props: IEditorProps) {
   const requestId = useRef<string | undefined>(undefined);
   const [error, setError] = useState<string>();
   const [rejected, setRejected] = useState(false);
-  const create = subjectApi.blogModuleArticleCreate({});
+  const create = api.blogModuleArticleCreate({});
   const categories = props.categories;
   const locale = props.language === "ru" ? "ru" : "en";
   const locked = create.isPending || !!attempt;

@@ -1,11 +1,11 @@
 "use client";
 import { Skeleton } from "./Skeleton";
 import "client-only";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { api } from "@sps/rbac/models/subject/sdk/client";
 import { Component as ChildComponent } from "./Component";
 import type { IComponentProps } from "./interface";
 export default function Client(props: IComponentProps) {
-  const identities = subjectApi.identityFind({
+  const identities = api.identityFind({
     options: props.apiProps?.options
       ? { ...props.apiProps.options, next: { ...props.apiProps.options.next } }
       : undefined,

@@ -3,33 +3,27 @@
 import "client-only";
 import { Component as Skeleton } from "@sps/shared-frontend-components/singlepage/admin-v2/table-row/Skeleton";
 import { Component as ChildComponent } from "./Component";
-import { useRecords } from "../table/client";
+import { api } from "@sps/rbac/relations/subjects-to-identities/sdk/client";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {
-  const query = useRecords({
-    params: {
-      ...props.apiProps?.params,
-      filters: {
-        ...props.apiProps?.params?.filters,
-        and: [
-          ...(props.apiProps?.params?.filters?.and ?? []),
-          { column: "id", method: "eq", value: props.data.id },
-        ],
-      },
-      offset: 0,
-      limit: 1,
-    },
+  const query = api.findById({
+    id: props.data.id,
+    params: props.apiProps?.params,
     options: props.apiProps?.options,
+    reactQueryOptions: { retry: false },
   });
-  const data = query.data?.[0];
-  if (query.status === "pending") {
+  const data = query.data;
+  if (query.isLoading || query.isPending) {
     return <Skeleton />;
   }
-  if (query.status === "error") {
+  if (
+    query.status === "error" &&
+    (query.error as { status?: number } | null)?.status !== 404
+  ) {
     return <p role="alert">Couldn’t load the identity association.</p>;
   }
-  if (!data) {
+  if (!data || query.status === "error") {
     return <p>No identity association found.</p>;
   }
   return (

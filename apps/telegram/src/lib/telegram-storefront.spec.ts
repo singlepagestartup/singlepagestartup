@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 
 import { Bot } from "grammy";
-import type { Update } from "@grammyjs/types";
+import type { BotFullInfo, Update } from "@grammyjs/types";
 import {
   installTelegramStorefront,
   type TelegramStorefrontContext,
@@ -32,17 +32,20 @@ const botInfo = {
   id: 42,
   first_name: "Магазин",
   username: "store_bot",
-  is_bot: true as const,
+  is_bot: true,
   can_join_groups: true,
   can_manage_bots: false,
   supports_join_request_queries: false,
   can_read_all_group_messages: false,
+  supports_guest_queries: false,
   supports_inline_queries: false,
+  needs_inline_query_location: false,
   can_connect_to_business: false,
   has_main_web_app: false,
   has_topics_enabled: false,
   allows_users_to_create_topics: false,
-};
+  has_topic_sidebar: false,
+} satisfies BotFullInfo;
 
 function message(update_id: number, text: string): Update {
   return {
@@ -209,23 +212,42 @@ it("routes both persisted callback namespaces and preserves the operation key on
   await bot.handleUpdate(
     callback(11, "svc:order:7f209afe-fac2-4463-900b-4ae31473298c"),
   );
-  const [first, duplicate, order] = mockRequest.mock.calls.map(
-    ([{ turn }]) => turn,
+  await bot.handleUpdate(
+    callback(12, "svc:order:7f209afe-fac2-4463-900b-4ae31473298d"),
   );
+  const turns = mockRequest.mock.calls.map(([{ turn }]) => turn);
+  expect(turns).toHaveLength(4);
+  const [first, duplicate, order, otherOrder] = turns;
 
   expect(first).toMatchObject({
     kind: "button",
     language: "ru",
     value: "sf:catalog",
     telegramMessageId: "88",
+    operationKey: expect.any(String),
   });
   expect(duplicate).toEqual(first);
   expect(order).toMatchObject({
     kind: "button",
+    language: "ru",
     value: "svc:order:7f209afe-fac2-4463-900b-4ae31473298c",
+    telegramMessageId: "88",
+    operationKey: expect.any(String),
   });
-  expect(order.operationKey).not.toBe(first.operationKey);
-  expect(answer).toHaveBeenCalledTimes(3);
+  expect(otherOrder).toMatchObject({
+    kind: "button",
+    language: "ru",
+    value: "svc:order:7f209afe-fac2-4463-900b-4ae31473298d",
+    telegramMessageId: "88",
+    operationKey: expect.any(String),
+  });
+  expect(new Set([first.operationKey, order.operationKey, otherOrder.operationKey]).size).toBe(3);
+  expect(answer.mock.calls.map(([payload]) => payload)).toEqual([
+    { callback_query_id: "callback-10" },
+    { callback_query_id: "callback-10" },
+    { callback_query_id: "callback-11" },
+    { callback_query_id: "callback-12" },
+  ]);
   expect(reply).not.toHaveBeenCalled();
 });
 
@@ -259,15 +281,60 @@ it("rejects foreign callback messages and retains a successful turn if Telegram 
 });
 
 it("leaves unrelated payment callbacks and updates to the downstream handlers", async () => {
-  const { bot } = fixture();
-  const downstream = jest.fn();
-  bot.on("callback_query:data", downstream);
+  const { bot, answer, reply } = fixture();
+  const answerPreCheckout = jest.fn();
+  bot.api.config.use(async (previous, method, payload, signal) => {
+    if (method === "answerPreCheckoutQuery") {
+      answerPreCheckout(payload);
+    }
+    return previous(method, payload, signal);
+  });
+  bot.callbackQuery("rate:approve", (ctx) =>
+    ctx.answerCallbackQuery({ text: "Тариф подтверждён" }),
+  );
+  bot.on("pre_checkout_query", (ctx) => ctx.answerPreCheckoutQuery(true));
+  bot.on("message:successful_payment", (ctx) => ctx.reply("Оплата получена"));
+
+  const payment = {
+    currency: "RUB",
+    total_amount: 10000,
+    invoice_payload: "order-1",
+  };
   await bot.handleUpdate(message(30, "/start"));
   await bot.handleUpdate(callback(31, "rate:approve"));
-  await bot.handleUpdate(message(32, "Вопрос"));
+  await bot.handleUpdate({
+    update_id: 32,
+    pre_checkout_query: { id: "checkout-32", from: user, ...payment },
+  });
+  await bot.handleUpdate({
+    update_id: 33,
+    message: {
+      message_id: 33,
+      date: 1,
+      chat,
+      from: user,
+      successful_payment: {
+        ...payment,
+        telegram_payment_charge_id: "telegram-charge",
+        provider_payment_charge_id: "provider-charge",
+      },
+    },
+  });
+  await bot.handleUpdate(message(34, "Вопрос"));
 
-  expect(downstream).toHaveBeenCalledTimes(1);
-  expect(mockRequest).toHaveBeenCalledTimes(2);
+  expect(answer.mock.calls.map(([payload]) => payload)).toEqual([
+    { callback_query_id: "callback-31", text: "Тариф подтверждён" },
+  ]);
+  expect(answerPreCheckout.mock.calls.map(([payload]) => payload)).toEqual([
+    { pre_checkout_query_id: "checkout-32", ok: true },
+  ]);
+  expect(reply.mock.calls.map(([payload]) => payload)).toEqual([
+    expect.objectContaining({ chat_id: user.id, text: "Оплата получена" }),
+  ]);
+  expect(mockRequest.mock.calls.map(([{ turn }]) => turn)).toEqual([
+    expect.objectContaining({ kind: "start" }),
+    expect.objectContaining({ kind: "text", text: "Вопрос" }),
+  ]);
 });
 
 it("keeps a selected discussion across updates and resumes on the new thread after a switch", async () => {

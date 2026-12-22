@@ -21,21 +21,22 @@ describe("MCP outbound credential forwarding", () => {
   }> = [];
   const apiUrl = `${API_SERVICE_URL}/api/blog/articles`;
   const otherUrl = "https://files.example.com/cover.webp";
+  const preconnect = jest.fn<void, [url: string | URL]>();
 
   beforeAll(() => {
-    globalThis.fetch = (async (
-      input: RequestInfo | URL,
-      init?: RequestInit,
-    ) => {
-      const request = input instanceof Request ? input : undefined;
-      sent.push({
-        url: request?.url ?? String(input),
-        headers: new Headers(init?.headers ?? request?.headers),
-        redirect: init?.redirect ?? request?.redirect,
-      });
+    globalThis.fetch = Object.assign(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : undefined;
+        sent.push({
+          url: request?.url ?? String(input),
+          headers: new Headers(init?.headers ?? request?.headers),
+          redirect: init?.redirect ?? request?.redirect,
+        });
 
-      return new Response("{}");
-    }) as typeof fetch;
+        return new Response("{}");
+      },
+      { preconnect },
+    );
     installMcpFetchAuthForwarding();
   });
 
@@ -51,6 +52,14 @@ describe("MCP outbound credential forwarding", () => {
   beforeEach(() => {
     sent.length = 0;
     process.env["RBAC_SECRET_KEY"] = "local-operator-secret";
+  });
+
+  it("preserves the runtime fetch preconnect method", () => {
+    expect(fetch.preconnect).toBe(preconnect);
+    fetch.preconnect(otherUrl);
+
+    expect(preconnect).toHaveBeenCalledWith(otherUrl);
+    expect(sent).toHaveLength(0);
   });
 
   /**

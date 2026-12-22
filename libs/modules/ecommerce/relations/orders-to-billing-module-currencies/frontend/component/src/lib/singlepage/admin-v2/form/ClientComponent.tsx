@@ -99,7 +99,7 @@ export function Component(props: IComponentPropsExtended) {
         <BillingModuleCurrency
           language={props.language}
           isServer={false}
-          variant="admin-select-input"
+          variant="admin-v2-select-input"
           formFieldName="billingModuleCurrencyId"
           form={form}
         />

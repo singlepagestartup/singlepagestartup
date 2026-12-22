@@ -11,7 +11,9 @@ import {
   notInArray,
   or,
   sql,
+  type SQLWrapper,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { Table as TransactionLinks } from "@sps/billing/relations/transactions-to-transactions/backend/repository/database";
 import { Table as WalletLinks } from "@sps/billing/relations/transactions-to-wallets/backend/repository/database";
 import { Table as CurrencyLinks } from "@sps/billing/relations/transactions-to-currencies/backend/repository/database";
@@ -75,37 +77,50 @@ export class Repository extends DatabaseRepository<typeof Table> {
     await this.trackRead();
     await trackRepositoryRead(WalletLinks, this.db);
     await trackRepositoryRead(TransactionLinks, this.db);
-    const direct = this.db
-      .select({ id: WalletLinks.id })
-      .from(WalletLinks)
-      .where(
-        and(
-          eq(WalletLinks.transactionId, Table.id),
-          inArray(WalletLinks.variant, [
-            "sender",
-            "recipient",
-            "advance-recipient",
-          ]),
-          inArray(WalletLinks.walletId, walletIds),
-        ),
-      );
-    const movement = this.db
-      .select({ id: TransactionLinks.id })
-      .from(TransactionLinks)
-      .innerJoin(
-        WalletLinks,
-        eq(WalletLinks.transactionId, TransactionLinks.targetTransactionId),
-      )
-      .where(
-        and(
-          eq(TransactionLinks.sourceTransactionId, Table.id),
-          inArray(TransactionLinks.variant, ["movement", "charge-movement"]),
-          inArray(WalletLinks.variant, ["sender", "recipient", "payer"]),
-          inArray(WalletLinks.walletId, walletIds),
-        ),
-      );
+    const walletScope = (transactionId: SQLWrapper) => {
+      const direct = this.db
+        .select({ id: WalletLinks.id })
+        .from(WalletLinks)
+        .where(
+          and(
+            eq(WalletLinks.transactionId, transactionId),
+            inArray(WalletLinks.variant, [
+              "sender",
+              "recipient",
+              "advance-recipient",
+            ]),
+            inArray(WalletLinks.walletId, walletIds),
+          ),
+        );
+      const movement = this.db
+        .select({ id: TransactionLinks.id })
+        .from(TransactionLinks)
+        .innerJoin(
+          WalletLinks,
+          eq(WalletLinks.transactionId, TransactionLinks.targetTransactionId),
+        )
+        .where(
+          and(
+            eq(TransactionLinks.sourceTransactionId, transactionId),
+            inArray(TransactionLinks.variant, ["movement", "charge-movement"]),
+            inArray(WalletLinks.variant, ["sender", "recipient", "payer"]),
+            inArray(WalletLinks.walletId, walletIds),
+          ),
+        );
+      return or(exists(direct), exists(movement));
+    };
+    const cursor = alias(Table, "wallet_operation_cursor");
     const earlier = before
-      ? sql`(${Table.createdAt},${Table.id}) < (select created_at,id from ${Table} where id = ${before})`
+      ? sql`(${Table.createdAt},${Table.id}) < (${this.db
+          .select({ createdAt: cursor.createdAt, id: cursor.id })
+          .from(cursor)
+          .where(
+            and(
+              eq(cursor.id, before),
+              notInArray(cursor.kind, ["movement", "charge"]),
+              walletScope(cursor.id),
+            ),
+          )})`
       : undefined;
     return this.db
       .select()
@@ -113,7 +128,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(
         and(
           notInArray(Table.kind, ["movement", "charge"]),
-          or(exists(direct), exists(movement)),
+          walletScope(Table.id),
           earlier,
         ),
       )

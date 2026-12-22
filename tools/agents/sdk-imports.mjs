@@ -90,8 +90,6 @@ function findViolations(root, file, content) {
 
   for (const entry of imports) {
     const { specifier, module, kind, slug, runtime, actual, line } = entry;
-    if (owner?.[1] === module && owner[2] === kind && owner[3] === slug)
-      continue;
     const otherRuntime = runtime === "client" ? "server" : "client";
     const paired = providers.has(
       specifier.replace(/\/(client|server)$/, `/${otherRuntime}`),
@@ -101,7 +99,13 @@ function findViolations(root, file, content) {
     const name = sameModule
       ? entityName
       : `${camelCase(module)}Module${capitalize(entityName)}`;
-    const expected = `${name}${paired ? capitalize(runtime) : ""}Api`;
+    const ownEntity = sameModule && owner?.[2] === kind && owner?.[3] === slug;
+    const expected = ownEntity
+      ? paired
+        ? `${runtime}Api`
+        : "api"
+      : `${name}${paired ? capitalize(runtime) : ""}Api`;
+
     if (actual === expected) continue;
     violations.push({ file, line, specifier, actual, expected });
   }

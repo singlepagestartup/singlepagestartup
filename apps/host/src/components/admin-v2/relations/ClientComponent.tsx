@@ -410,10 +410,10 @@ function resolveRelations(
     });
   }
   for (const view of remaining) {
+    const binding = relationBinding(view.source.module, view.source.name);
     const ReversePanel = reverseRelationPanels.get(
       key + ":" + entityKey(view.source),
     );
-    const binding = relationBinding(view.source.module, view.source.name);
     if (!binding && !ReversePanel)
       throw new Error("Missing admin table for " + entityKey(view.source));
     add(view.peerKey, {

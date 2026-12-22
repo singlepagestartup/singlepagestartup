@@ -17,6 +17,12 @@ interface ISelection {
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  records() {
+    return new CRUDService<typeof Table.$inferSelect>(
+      this.repository,
+    ).withAppAssembly(this.appAssembly);
+  }
+
   private get rows() {
     return this.repository as Repository;
   }

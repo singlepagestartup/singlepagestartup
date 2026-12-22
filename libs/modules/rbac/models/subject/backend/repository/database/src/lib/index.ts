@@ -7,16 +7,20 @@ const privateSubjectState = {
   socialThreadReadCursors: true,
   socialThreadReadsSince: true,
 } as const;
-export const insertSchema = createInsertSchema(Table).omit(privateSubjectState);
-export const selectSchema = createSelectSchema(Table).omit(privateSubjectState);
-/** The session service needs the revocation mark. Record readers do not. */
-export const outputSchema = selectSchema.omit({ tokensValidAfter: true });
-export type ISelectSchema = Omit<
+export const storedInsertSchema =
+  createInsertSchema(Table).omit(privateSubjectState);
+export const storedSelectSchema =
+  createSelectSchema(Table).omit(privateSubjectState);
+/** Internal session operations read and write the revocation mark. */
+export const insertSchema = storedInsertSchema.omit({ tokensValidAfter: true });
+export const selectSchema = storedSelectSchema.omit({ tokensValidAfter: true });
+export type IStoredSelectSchema = Omit<
   typeof Table.$inferSelect,
   keyof typeof privateSubjectState
 >;
+export type ISelectSchema = Omit<IStoredSelectSchema, "tokensValidAfter">;
 export type IInsertSchema = Omit<
   typeof Table.$inferInsert,
-  keyof typeof privateSubjectState
+  keyof typeof privateSubjectState | "tokensValidAfter"
 >;
 export const dataDirectory = `${__dirname}/data`;

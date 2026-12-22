@@ -1,11 +1,11 @@
 "use client";
 import { Skeleton } from "./Skeleton";
 import "client-only";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { api } from "@sps/rbac/models/subject/sdk/client";
 import { Component as ChildComponent } from "./Component";
 import type { IComponentProps } from "./interface";
 export default function Client(props: IComponentProps) {
-  const profiles = subjectApi.socialModuleProfileFind({
+  const profiles = api.socialModuleProfileFind({
     options: props.apiProps?.options,
     id: props.data.id,
     params: {
@@ -13,7 +13,7 @@ export default function Client(props: IComponentProps) {
     },
     reactQueryOptions: { retry: false },
   });
-  const identities = subjectApi.identityFind({
+  const identities = api.identityFind({
     options: props.apiProps?.options
       ? { ...props.apiProps.options, next: { ...props.apiProps.options.next } }
       : undefined,
@@ -22,7 +22,7 @@ export default function Client(props: IComponentProps) {
     reactQueryOptions: { retry: false },
   });
   const profile = profiles.data?.[0];
-  const avatar = subjectApi.socialModuleProfileFindByIdAvatarFind({
+  const avatar = api.socialModuleProfileFindByIdAvatarFind({
     options: props.apiProps?.options,
     id: props.data.id,
     socialModuleProfileId: profile?.id || "",

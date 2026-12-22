@@ -28,6 +28,7 @@ export function Component({ language }: IComponentProps) {
                   language={props.language}
                   isServer={false}
                   variant="admin-table"
+                  defaultSkillId={data.id}
                   apiProps={{
                     params: {
                       filters: {

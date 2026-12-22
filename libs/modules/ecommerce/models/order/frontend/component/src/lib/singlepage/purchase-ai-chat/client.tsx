@@ -1,12 +1,12 @@
 "use client";
 import "client-only";
 
-import { api as orderApi } from "@sps/ecommerce/models/order/sdk/client";
+import { api } from "@sps/ecommerce/models/order/sdk/client";
 import { Component as ChildComponent } from "./Component";
 import type { IComponentPropsExtended } from "./interface";
 
 export function Component(props: IComponentPropsExtended) {
-  const totals = orderApi.total({
+  const totals = api.total({
     id: props.data.id,
     options: props.apiProps?.options,
   });

@@ -2,14 +2,14 @@
 
 import { internationalization } from "@sps/shared-configuration";
 import { memo } from "react";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { api } from "@sps/rbac/models/subject/sdk/client";
 import type { IComponentPropsExtended } from "./interface";
 import { AvatarField } from "./AvatarField";
 
 export const Component = memo(function Component(
   props: IComponentPropsExtended,
 ) {
-  const avatar = subjectApi.socialModuleProfileFindByIdAvatarUpdate({});
+  const avatar = api.socialModuleProfileFindByIdAvatarUpdate({});
   return (
     <AvatarField
       language={props.language || internationalization.defaultLanguage.code}

@@ -289,34 +289,36 @@ export class Middleware {
     storeId?: string;
   }) {
     const relations =
-      await this.service.modules.social.profilesToKnowledgeModuleSources.find({
-        params: {
-          filters: {
-            and: [
-              {
-                column: "profileId",
-                method: "eq",
-                value: props.targetSocialModuleProfileId,
-              },
-              {
-                column: "knowledgeModuleSourceId",
-                method: "eq",
-                value: props.knowledgeModuleSourceId,
-              },
-              ...(props.storeId
-                ? [
-                    {
-                      column: "variant",
-                      method: "eq" as const,
-                      value: "default",
-                    },
-                  ]
-                : []),
-            ],
+      await this.service.modules.social.profilesToKnowledgeModuleSources.findWithScopes(
+        {
+          params: {
+            filters: {
+              and: [
+                {
+                  column: "profileId",
+                  method: "eq",
+                  value: props.targetSocialModuleProfileId,
+                },
+                {
+                  column: "knowledgeModuleSourceId",
+                  method: "eq",
+                  value: props.knowledgeModuleSourceId,
+                },
+                ...(props.storeId
+                  ? [
+                      {
+                        column: "variant",
+                        method: "eq" as const,
+                        value: "default",
+                      },
+                    ]
+                  : []),
+              ],
+            },
+            limit: 1,
           },
-          limit: 1,
         },
-      });
+      );
 
     if (
       !relations?.some(
@@ -336,20 +338,22 @@ export class Middleware {
         this.service.modules.knowledge.source.findById({
           id: props.knowledgeModuleSourceId,
         }),
-        this.service.modules.social.profilesToKnowledgeModuleSources.find({
-          params: {
-            filters: {
-              and: [
-                {
-                  column: "knowledgeModuleSourceId",
-                  method: "eq",
-                  value: props.knowledgeModuleSourceId,
-                },
-              ],
+        this.service.modules.social.profilesToKnowledgeModuleSources.findWithScopes(
+          {
+            params: {
+              filters: {
+                and: [
+                  {
+                    column: "knowledgeModuleSourceId",
+                    method: "eq",
+                    value: props.knowledgeModuleSourceId,
+                  },
+                ],
+              },
+              limit: 2,
             },
-            limit: 2,
           },
-        }),
+        ),
       ]);
       if (source?.variant !== "default" || sourceLinks.length !== 1) {
         throw new Error(

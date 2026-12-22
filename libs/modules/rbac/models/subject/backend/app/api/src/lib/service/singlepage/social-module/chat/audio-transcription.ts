@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api } from "@sps/rbac/models/subject/sdk/server";
 import type { Service as Subject } from "../../index";
 import { createHash, randomUUID } from "node:crypto";
 import { api as socialModuleThreadApi } from "@sps/social/models/thread/sdk/server";
@@ -353,7 +353,7 @@ export class Service {
       rbacModuleSubjectId: props.rbacModuleSubjectId,
     });
 
-    await subjectApi.socialModuleProfileFindByIdChatFindByIdActionCreate({
+    await api.socialModuleProfileFindByIdChatFindByIdActionCreate({
       id: props.rbacModuleSubjectId,
       socialModuleProfileId: props.socialModuleProfileId,
       socialModuleChatId: props.socialModuleChatId,
@@ -422,7 +422,7 @@ export class Service {
         rbacModuleSubjectId: props.rbacModuleSubjectId,
       });
 
-      await subjectApi.socialModuleChatFindByIdThreadUpdate({
+      await api.socialModuleChatFindByIdThreadUpdate({
         id: props.rbacModuleSubjectId,
         socialModuleChatId: props.socialModuleChatId,
         socialModuleThreadId: props.socialModuleThreadId,

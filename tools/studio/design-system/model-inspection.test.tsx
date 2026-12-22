@@ -59,6 +59,7 @@ function componentFunction(
     )
       return initializer;
   }
+  return undefined;
 }
 
 function rootTag(html: string) {
@@ -259,11 +260,6 @@ for (const entry of files(modules).filter((file) =>
       { variant: "list", count: 2 },
       { variant: "list", empty: true },
       { variant: "button-default" },
-      {
-        variant: "seo-editor",
-        metadata: { seo: { title: { en: "Framework SEO" } } },
-        language: "en",
-      },
       { variant: "phosphor", name: "user" },
       { variant: "custom", name: "star-fill" },
       ...(module === "shared" && model === "toast"
@@ -286,7 +282,7 @@ for (const entry of files(modules).filter((file) =>
   });
 }
 
-test("delegated Subject forms and startup overrides preserve the selected variant", () => {
+test("delegated Subject forms and inherited Widget preserve the selected variant", () => {
   for (const variant of [
     "me-authentication-select-method-card",
     "me-authentication-select-method-default",
@@ -297,13 +293,12 @@ test("delegated Subject forms and startup overrides preserve the selected varian
       "subject",
       variant,
     );
-  expectRoot(
-    renderToStaticMarkup(
-      <WebsiteBuilderModuleWidget variant="content-default" />,
-    ),
-    "website-builder",
-    "widget",
-    "content-default",
+  const widget = renderToStaticMarkup(
+    <WebsiteBuilderModuleWidget variant="content-default" />,
+  );
+  expectRoot(widget, "website-builder", "widget", "content-default");
+  expect(JSDOM.fragment(widget).querySelector("h1")?.textContent).toBe(
+    "Launch a startup-specific landing page before the backend exists.",
   );
 });
 

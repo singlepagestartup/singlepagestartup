@@ -1,20 +1,14 @@
 /** @jest-environment jsdom */
 
-import { api as currencyApi } from "@sps/billing/models/currency/sdk/client";
-import { useAdminRecords } from "@sps/billing/models/wallet/sdk/client";
-import { render, screen } from "@testing-library/react";
+import { queryClient } from "@sps/shared-frontend-client-api";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { Component } from "@sps/billing/models/wallet/frontend/component";
+import QueryString from "qs";
 
-jest.mock("@sps/billing/models/currency/sdk/client", () => ({
-  api: { find: jest.fn() },
-}));
+jest.mock("server-only", () => ({}), { virtual: true });
+jest.mock("client-only", () => ({}), { virtual: true });
 
-jest.mock("@sps/billing/models/wallet/sdk/client", () => ({
-  useAdminRecords: jest.fn(),
-  Provider: ({ children }: { children: React.ReactNode }) => children,
-}));
-
-it("reads allowed currency labels on the current page and hides cached wallet records after an error", () => {
+it("reads allowed currency labels on the current page and hides cached wallet records after an error", async () => {
   const wallet = {
     id: "wallet-a",
     createdAt: new Date("2026-01-01T00:00:00Z"),
@@ -23,57 +17,69 @@ it("reads allowed currency labels on the current page and hides cached wallet re
     currencyMode: "multi" as const,
     allowedCurrencyIds: ["rub-id", "usd-id"],
   };
-  jest.mocked(useAdminRecords).mockReturnValue({
-    status: "success",
-    isSuccess: true,
-    data: [wallet],
-  } as ReturnType<typeof useAdminRecords>);
   const currencies = [
     { id: "usd-id", slug: "usd" },
     { id: "rub-id", slug: "rub" },
   ];
-  jest.mocked(currencyApi.find).mockReturnValue({
-    isSuccess: true,
-    data: currencies,
-  } as ReturnType<typeof currencyApi.find>);
-  const table = () => (
-    <Component
-      variant="admin-v2-table"
-      language="ru"
-      isServer={false}
-      walletHref={(id) => `/finance/record/${id}/wallet`}
-    />
-  );
-  const { rerender } = render(table());
-
-  expect(currencyApi.find).toHaveBeenLastCalledWith({
-    params: {
-      filters: {
-        and: [{ column: "id", method: "inArray", value: ["rub-id", "usd-id"] }],
-      },
-    },
-    reactQueryOptions: { enabled: true },
+  const walletRoute = "/api/billing/wallets";
+  const currencyRoute = "/api/billing/currencies";
+  const denied = new Set<string>();
+  const requests: URL[] = [];
+  const fetch = jest.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+    const request = new URL(String(url));
+    requests.push(request);
+    if (denied.has(request.pathname)) {
+      return new Response(JSON.stringify({ message: "Permission denied" }), {
+        status: 403,
+      });
+    }
+    if (request.pathname === walletRoute) {
+      return new Response(JSON.stringify({ data: [wallet] }));
+    }
+    if (request.pathname === currencyRoute) {
+      return new Response(JSON.stringify({ data: currencies }));
+    }
+    throw new Error(`Unexpected request: ${url}`);
   });
-  expect(screen.getByText("RUB, USD")).toBeTruthy();
-  expect(
-    screen.getByRole("link", { name: "wallet-a" }).getAttribute("href"),
-  ).toBe("/finance/record/wallet-a/wallet");
+  const defaults = queryClient.getDefaultOptions();
+  queryClient.setDefaultOptions({
+    ...defaults,
+    queries: { ...defaults.queries, retry: false },
+  });
 
-  jest.mocked(currencyApi.find).mockReturnValue({
-    isSuccess: false,
-    data: currencies,
-  } as ReturnType<typeof currencyApi.find>);
-  rerender(table());
-  expect(screen.queryByText("RUB, USD")).toBeNull();
-  expect(screen.getByText("rub-id, usd-id")).toBeTruthy();
+  try {
+    render(
+      <Component
+        variant="admin-v2-table"
+        language="ru"
+        isServer={false}
+        walletHref={(id) => `/finance/record/${id}/wallet`}
+      />,
+    );
 
-  jest.mocked(useAdminRecords).mockReturnValue({
-    status: "error",
-    isSuccess: false,
-    data: [wallet],
-  } as ReturnType<typeof useAdminRecords>);
-  rerender(table());
-  expect(screen.getByRole("alert")).toBeTruthy();
-  expect(screen.queryByText("rub-id, usd-id")).toBeNull();
-  expect(screen.queryByRole("link", { name: "wallet-a" })).toBeNull();
+    expect(await screen.findByText("RUB, USD")).toBeTruthy();
+    const currencyRequest = requests.find(({ pathname }) => pathname === currencyRoute);
+    expect(QueryString.parse(currencyRequest?.search ?? "", { ignoreQueryPrefix: true }).filters).toEqual({
+      and: [{ column: "id", method: "inArray", value: ["rub-id", "usd-id"] }],
+    });
+    expect(
+      screen.getByRole("link", { name: "wallet-a" }).getAttribute("href"),
+    ).toBe("/finance/record/wallet-a/wallet");
+
+    denied.add(currencyRoute);
+    await act(() => queryClient.refetchQueries({ queryKey: [currencyRoute] }));
+    expect(await screen.findByText("rub-id, usd-id")).toBeTruthy();
+    expect(screen.queryByText("RUB, USD")).toBeNull();
+
+    denied.add(walletRoute);
+    await act(() => queryClient.refetchQueries({ queryKey: [walletRoute] }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByText("rub-id, usd-id")).toBeNull();
+    expect(screen.queryByRole("link", { name: "wallet-a" })).toBeNull();
+  } finally {
+    cleanup();
+    queryClient.clear();
+    queryClient.setDefaultOptions(defaults);
+    fetch.mockRestore();
+  }
 });

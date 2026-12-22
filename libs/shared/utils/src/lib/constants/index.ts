@@ -38,6 +38,9 @@ export const UUID_PATH_PREFIX_REGEX =
  */
 export const RBAC_PRIVILEGED_CONTEXT_KEY = "rbac.privileged";
 
+/** Whether RBAC explicitly authorized public access to the request. */
+export const RBAC_PUBLIC_CONTEXT_KEY = "rbac.public";
+
 /** A route acknowledged a duplicate without executing its mutation. */
 export const MUTATION_SKIPPED_CONTEXT_KEY = "mutation.skipped";
 
@@ -68,15 +71,6 @@ export * from "./mcp";
 
 export const HOST_SERVICE_REVALIDATION_SECRET_HEADER =
   "X-HOST-REVALIDATION-SECRET";
-/**
- * Hono context variable a handler sets to the id of the subject whose tokens
- * it has just revoked, as logout does. The is-authorized middleware reads it
- * once the handler returns and stops answering any token of that subject from
- * its cached decisions, so every one of them is refused at once in this
- * process instead of when those entries expire.
- */
-export const RBAC_REVOKED_SUBJECT_CONTEXT_KEY = "rbac.revoked-subject";
-
 export {
   securityEventKinds,
   securityNotificationTopicSlug,

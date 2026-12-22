@@ -40,6 +40,7 @@ multipart uploads derive their staging keys on the API.
 - `width`: media width.
 - `height`: media height.
 - `alt`: alternative text by language code.
+- `title`: public display title by language code.
 - `size`: file size.
 - `extension`: file extension.
 - `mimeType`: MIME type.
@@ -53,6 +54,14 @@ missing key leave the corresponding text unspecified.
 Existing database text and plain strings submitted through the API or loaded
 from older snapshots are stored under `und`. A metadata update that omits `alt`
 keeps the existing values.
+
+In legacy Admin, the SEO block follows the file fields and precedes relations.
+Admin V2 puts the same fields in the SEO tab between Details and Relations.
+The public title uses the existing localized title fallback and appears in image
+`title` attributes, media labels and document links. Explicitly decorative
+images have an empty `alt` and omit the title attribute. Files without a public
+title retain their previous display labels. Editing SEO preserves the stored
+file URL and bytes. Use Replace file to upload another file.
 
 ## Image generation templates
 
@@ -348,8 +357,9 @@ the public copy and purge cached copies only after checking all uses of
 the original. Changing an article placement leaves the old URL accessible.
 
 For personal uploads, [RBAC records upload ownership](../../../rbac/relations/subjects-to-file-storage-module-files/README.md).
-The authenticated Subject can download its own upload with
+For a new personal upload, the owner's personal role receives permission for
 `GET /api/rbac/subjects/{subjectId}/file-storage-module/files/{fileId}/content`.
-Other Subjects, including staff and agents, need a role with a permission for
-that exact path and HTTP method. Configure `HEAD` separately. Order and thread
+Every reader, including the owner, needs a role with a permission for
+that exact path and HTTP method. The upload grants `HEAD` separately.
+Order and thread
 artifact routes continue to check access to the purchase or message.

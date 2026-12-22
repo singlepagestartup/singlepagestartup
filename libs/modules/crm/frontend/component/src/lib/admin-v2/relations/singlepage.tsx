@@ -28,13 +28,13 @@ import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/crm/rela
 
 export const modelForms = {
   form: modelForm(FormForm),
-  funnel: modelForm(FunnelForm, { readOnly: true }),
+  funnel: modelForm(FunnelForm),
   input: modelForm(InputForm),
   option: modelForm(OptionForm),
   request: modelForm(RequestForm),
-  stage: modelForm(StageForm, { readOnly: true }),
+  stage: modelForm(StageForm),
   step: modelForm(StepForm),
-  task: modelForm(TaskForm, { readOnly: true }),
+  task: modelForm(TaskForm),
   widget: modelForm(WidgetForm),
 };
 
@@ -45,8 +45,12 @@ export const relationBindings = {
   "forms-to-steps": relationTable(FormsToSteps, {
     renderForm: relationForm(FormsToSteps),
   }),
-  "funnels-to-stages": relationTable(FunnelsToStages),
-  "funnels-to-tasks": relationTable(FunnelsToTasks),
+  "funnels-to-stages": relationTable(FunnelsToStages, {
+    renderForm: relationForm(FunnelsToStages),
+  }),
+  "funnels-to-tasks": relationTable(FunnelsToTasks, {
+    renderForm: relationForm(FunnelsToTasks),
+  }),
   "inputs-to-options": relationTable(InputsToOptions, {
     renderForm: relationForm(InputsToOptions),
   }),
@@ -54,12 +58,18 @@ export const relationBindings = {
     OptionsToFileStorageModuleFiles,
     { renderForm: relationForm(OptionsToFileStorageModuleFiles) },
   ),
-  "requests-to-tasks-to-stages": relationTable(RequestsToTasksToStages),
+  "requests-to-tasks-to-stages": relationTable(RequestsToTasksToStages, {
+    renderForm: relationForm(RequestsToTasksToStages),
+  }),
   "steps-to-inputs": relationTable(StepsToInputs, {
     renderForm: relationForm(StepsToInputs),
   }),
-  "tasks-to-stages": relationTable(TasksToStages),
-  "tasks-to-tasks": relationTable(TasksToTasks),
+  "tasks-to-stages": relationTable(TasksToStages, {
+    renderForm: relationForm(TasksToStages),
+  }),
+  "tasks-to-tasks": relationTable(TasksToTasks, {
+    renderForm: relationForm(TasksToTasks),
+  }),
   "widgets-to-forms": relationTable(WidgetsToForms, {
     renderForm: relationForm(WidgetsToForms),
   }),

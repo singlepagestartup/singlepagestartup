@@ -6,6 +6,7 @@ import { render as renderPayout } from "./payout";
 import { render as renderPurchase } from "./purchase";
 import { render as renderRefund } from "./refund";
 import { render as renderWorkExpense } from "./work-expense";
+import { render as renderWorkFunding } from "./work-funding";
 
 export const content = {
   ...nonPublicMarkdownRelation,
@@ -17,5 +18,6 @@ export const content = {
     purchase: renderPurchase,
     refund: renderRefund,
     "work-expense": renderWorkExpense,
+    "work-funding": renderWorkFunding,
   },
 };

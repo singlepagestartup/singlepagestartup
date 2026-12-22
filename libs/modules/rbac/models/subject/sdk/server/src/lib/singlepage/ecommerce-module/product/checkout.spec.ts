@@ -23,11 +23,17 @@ it.each(["route", "payload"] as const)(
         }),
       ).resolves.toEqual(result);
 
-      expect(fetch).toHaveBeenCalledWith(
-        "https://api.example.test/api/rbac/subjects/subject/ecommerce-module/products/product/checkout?",
-        expect.objectContaining({ method: "POST", body: expect.any(FormData) }),
+      expect(fetch).toHaveBeenCalledTimes(1);
+      const [input, options] = fetch.mock.calls[0];
+      const request = new Request(input, options);
+      const url = new URL(request.url);
+      expect(url.origin).toBe("https://api.example.test");
+      expect(url.pathname).toBe(
+        "/api/rbac/subjects/subject/ecommerce-module/products/product/checkout",
       );
-      const body = fetch.mock.calls[0][1]?.body as FormData;
+      expect(url.search).toBe("");
+      expect(request.method).toBe("POST");
+      const body = await request.formData();
       expect(JSON.parse(String(body.get("data")))).toEqual(data);
     } finally {
       fetch.mockRestore();

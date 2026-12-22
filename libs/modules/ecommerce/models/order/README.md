@@ -222,9 +222,12 @@ Fulfillment queues notifications in its own transaction. Subject Proceed
 submits them to Notification after the receipt and attachments are ready.
 
 RBAC Subject connects its order conversations to Order status changes and
-confirmed payments when its service is created. For a paid service with a draft,
-Subject grants the buyer access to the original, sends it in the order
-conversation and issues the receipt. To retry the payment check, send an
+confirmed payments when its service is created. For a fixed-price service,
+Subject verifies payment and commits access to the original and the message
+in the order conversation before Host renders the receipt. If rendering fails,
+the buyer can still download the original. Replaying the payment event issues
+the missing receipt without charging again or duplicating the original in chat.
+To retry the payment check, send an
 authenticated `POST /api/ecommerce/orders/{id}/check` as an operator.
 
 Runtime SDK create calls generate IDs. For partial retries, find an existing side effect by a stable unique key, such as a slug, and use the returned ID in relations. Include all required relation fields when updating a link.
@@ -275,7 +278,11 @@ items from the original checkout metadata.
 
 The Order records its buyer, store, CRM task, files and payment in `fulfillmentWork`. The cart and product page link to the order’s Social thread. The buyer can send text and files there.
 
-For a fixed-price service, the assigned Subject publishes a private draft from the stage marked `invoiceAfterResult`. The order issues one invoice at the current offer price. The draft stays visible while payment is pending. Once the payment is verified, Subject posts the original and the receipt in the same thread. Later corrections arrive there as files and use the same paid order. The decision model checks the stage instructions and the conversation before advancing.
+For a fixed-price service, the assigned Subject publishes a private draft from the stage marked `invoiceAfterResult`. The order issues one invoice at the current offer price. The draft stays visible while payment is pending.
+
+Replacing an unpaid draft keeps the invoice and its price. The buyer can preview the new file and must confirm the new wallet payment terms. Submitting the previous confirmation returns HTTP 409 and leaves the balance unchanged. Retrying the same publication preserves the current terms.
+
+Once payment is verified, the Subject posts the original and the receipt in the same thread. Later corrections arrive there as files and use the same paid order. The decision model checks the stage instructions and the conversation before advancing.
 
 For a metered service, each execution uses the current store formula. The original is available when the agent sends it. The buyer and authorized store employees can download files through the protected order endpoints.
 

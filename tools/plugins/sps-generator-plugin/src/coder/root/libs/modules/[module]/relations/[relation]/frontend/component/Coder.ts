@@ -64,6 +64,10 @@ export class Coder {
   }
 
   async create() {
+    if (this.tree.isFile(`${this.baseDirectory}/index.ts`)) {
+      return;
+    }
+
     await createSpsReactLibrary({
       root: this.baseDirectory,
       name: this.baseName,
@@ -84,6 +88,21 @@ export class Coder {
   }
 
   async createVariant(props: IVariantProps) {
+    const variantNameStyled = getNameStyles({ name: props.name });
+    const isBasePicker =
+      props.template === "admin-v2-select-input" &&
+      props.level === "singlepage" &&
+      variantNameStyled.kebabCased.base === "admin-v2-select-input" &&
+      props.path === "admin-v2/select-input";
+    const variantRoot = `${this.baseDirectory}/src/lib/${props.level}/${props.path}`;
+    if (
+      isBasePicker &&
+      this.tree.isFile(`${variantRoot}/index.tsx`) &&
+      this.tree.isFile(`${variantRoot}/client.tsx`)
+    ) {
+      return;
+    }
+
     const moduleName = this.parent.parent.parent.parent.name;
     const modelName = this.parent.parent.name;
 
@@ -127,10 +146,6 @@ export class Coder {
 
     const modelNameStyled = getNameStyles({
       name: modelName,
-    });
-
-    const variantNameStyled = getNameStyles({
-      name: props.name,
     });
 
     const variantComponentImportPath = `./${props.path}`;

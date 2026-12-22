@@ -1,9 +1,9 @@
 import { Configuration as ParentConfiguration } from "@sps/shared-backend-api";
 import {
   Table,
-  insertSchema,
+  storedInsertSchema,
+  storedSelectSchema,
   selectSchema,
-  outputSchema,
   dataDirectory,
 } from "@sps/rbac/models/subject/backend/repository/database";
 import { injectable } from "inversify";
@@ -15,9 +15,9 @@ export class Configuration extends ParentConfiguration {
       repository: {
         type: "database",
         Table: Table,
-        insertSchema,
-        selectSchema,
-        outputSchema,
+        insertSchema: storedInsertSchema,
+        selectSchema: storedSelectSchema,
+        outputSchema: selectSchema,
         sensitive: true,
         dump: {
           active: false,

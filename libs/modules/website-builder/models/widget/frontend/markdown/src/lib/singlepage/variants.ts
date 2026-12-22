@@ -117,6 +117,12 @@ import { render as renderHidden } from "./hidden";
 import { render as renderContentWalletAccounts } from "./content-wallet-accounts";
 import { render as renderContentSocialChatDefault } from "./content-social-chat-default";
 
+import { render as renderContentProtectedRich } from "./content-protected-rich";
+import { render as renderContentAiChatHelp } from "./content-ai-chat-help";
+import { render as renderContentAiChatProfileCreate } from "./content-ai-chat-profile-create";
+import { render as renderLandingAiChat } from "./landing-ai-chat";
+import { render as renderNavbarAiChat } from "./navbar-ai-chat";
+
 export const content = {
   api,
   variants: {
@@ -152,6 +158,7 @@ export const content = {
     "navbar-default": policyNavbarDefault,
   },
   renderers: {
+    "content-protected-rich": renderContentProtectedRich,
     "content-ai-chat-materials-processing":
       renderContentAiChatMaterialsProcessing,
     "content-authentication-default": renderContentAuthenticationDefault,
@@ -185,5 +192,9 @@ export const content = {
     hidden: renderHidden,
     "content-wallet-accounts": renderContentWalletAccounts,
     "content-social-chat-default": renderContentSocialChatDefault,
+    "content-ai-chat-help": renderContentAiChatHelp,
+    "content-ai-chat-profile-create": renderContentAiChatProfileCreate,
+    "landing-ai-chat": renderLandingAiChat,
+    "navbar-ai-chat": renderNavbarAiChat,
   },
 } satisfies IContentModel;

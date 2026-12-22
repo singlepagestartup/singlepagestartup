@@ -1,7 +1,7 @@
 import { consistencyContext } from "@sps/shared-backend-api";
 import { parseExactMonetaryAmount } from "@sps/backend-utils";
 import {
-  privateCheckoutFields,
+  serverManagedCheckoutFields,
   type Table,
 } from "@sps/billing/models/payment-intent/backend/repository/database";
 import { isDeepStrictEqual } from "node:util";
@@ -24,7 +24,7 @@ export class Service {
     record?: (typeof Table.$inferSelect & Record<string, unknown>) | null,
   ) {
     const writable = { ...data };
-    for (const field of privateCheckoutFields) {
+    for (const field of serverManagedCheckoutFields) {
       if (!(field in writable)) {
         continue;
       }

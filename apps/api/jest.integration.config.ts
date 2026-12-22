@@ -1,5 +1,5 @@
 export default {
   displayName: "@sps/api:integration",
-  preset: "../../jest.server-preset.js",
-  testMatch: ["<rootDir>/specs/integration/**/*.spec.ts"],
+  preset: "../../jest.integration-preset.js",
+  testMatch: ["<rootDir>/specs/integration/**/*.spec.ts?(x)"],
 };

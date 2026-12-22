@@ -4,8 +4,8 @@ import { DI, RESTController } from "@sps/shared-backend-api";
 import { Table } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";
 import type { Context } from "hono";
 import { Service } from "../../service";
-import { Handler as Quote } from "./quote";
-import { Handler as AddressSuggestions } from "./address-suggestions";
+import { Handler as Quote } from "../startup/quote";
+import { Handler as AddressSuggestions } from "../startup/address-suggestions";
 
 @injectable()
 export class Controller extends RESTController<typeof Table.$inferSelect> {

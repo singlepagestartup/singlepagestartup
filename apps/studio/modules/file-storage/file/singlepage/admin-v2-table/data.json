@@ -85,6 +85,13 @@
         "default": {}
       },
       {
+        "key": "title",
+        "label": "Title",
+        "kind": "jsonb",
+        "nullable": true,
+        "default": {}
+      },
+      {
         "key": "size",
         "label": "Size",
         "kind": "integer",
@@ -125,6 +132,9 @@
       "width": null,
       "height": null,
       "alt": null,
+      "title": {
+        "en": "file example 1"
+      },
       "size": null,
       "extension": null,
       "mimeType": null,
@@ -144,6 +154,9 @@
       "width": null,
       "height": null,
       "alt": null,
+      "title": {
+        "en": "file example 2"
+      },
       "size": null,
       "extension": null,
       "mimeType": null,
@@ -163,6 +176,9 @@
       "width": null,
       "height": null,
       "alt": null,
+      "title": {
+        "en": "file example 3"
+      },
       "size": null,
       "extension": null,
       "mimeType": null,

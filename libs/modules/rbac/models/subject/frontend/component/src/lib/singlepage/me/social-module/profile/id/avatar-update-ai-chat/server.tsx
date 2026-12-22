@@ -1,13 +1,13 @@
 "use server";
 import "server-only";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api } from "@sps/rbac/models/subject/sdk/server";
 import { Component as ChildComponent } from "./Component";
 import type { IComponentProps } from "./interface";
 export default async function Server(props: IComponentProps) {
   const subjectId = props.data.id;
   const profileId = props.profile.id;
   try {
-    const data = await subjectApi.socialModuleProfileFindByIdAvatarFind({
+    const data = await api.socialModuleProfileFindByIdAvatarFind({
       id: subjectId,
       socialModuleProfileId: profileId,
       options: props.apiProps?.options,

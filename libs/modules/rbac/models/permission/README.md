@@ -29,14 +29,31 @@ respective startup files.
 
 ## Role-less permissions
 
-An exact HTTP GET permission without roles publishes the public fields of one
-registered record. For example, an administrator can publish a single Role
-by granting `GET /api/rbac/roles/<uuid>`. The Role list and count remain
-protected. The sensitive-route policy still covers collection operations,
-historic templates and specialized endpoints. A handler can require ownership,
-a signature or a service credential.
+The middleware uses one resolver for CRUD and additional operations.
+The resolver checks the exact HTTP method and path, then bracket templates,
+UUID masks and the method's `*` path. A concrete permission takes precedence
+over a wider grant. A matching permission with no roles is public, including
+a write permission. If roles are linked, the caller needs one of them.
+A role linked to `HTTP * *` grants access independently of its name.
+An ending `[id]` or `[entity.id]` matches a UUID, so a detail grant does
+not cover a sibling named `count`. A `:uuid` segment always requires a UUID.
+Avoid overlapping bracket templates. The resolver uses the first match
+in ascending Permission ID order.
 
-In **Admin v2 → Settings → Public API permissions**, choose a module, select the exact methods and paths to enable and click **Create selected**. The picker reads the project's Permission, RolesToPermissions and PermissionsToBillingModuleCurrencies snapshots on demand. It omits role-bound, paid and sensitive routes, wildcards and grants for a specific UUID. Existing permissions, including ones the project has restricted, appear as already configured. Only selected missing rows are created through the Permission SDK.
+Only [the listed authentication endpoints, favicon and Page SEO](../../../../middlewares/src/lib/is-authorized/routes/singlepage.ts)
+skip global authorization. The authorization endpoint itself must stay exempt
+to prevent recursion. Configure all other application routes in `rbac.permissions`.
+The middleware checks access before the controller validates the session,
+signature, membership or ownership. A route denial returns 403 even if its
+controller would have returned 404. Cache and observer exclusions never grant access.
+
+The framework snapshot includes separate GET and HEAD permissions for
+`/public/[...name]`. The final `[...name]` matches one or more path segments.
+File Storage still decides whether the requested asset is public. Review
+`POST /api/consistency/check` and `GET /ws/revalidation` when configuring
+live updates. The browser needs both for subscriptions and recovery.
+
+In **Admin v2 → Settings → Public API permissions**, choose a module, select the exact methods and paths to enable and click **Create selected**. The picker reads the project's Permission, RolesToPermissions and PermissionsToBillingModuleCurrencies snapshots on demand. It suggests public `/api/` paths and omits grants linked to roles or billing in either the snapshots or the installed database. It skips `*` and concrete UUIDs. Existing public rows appear as configured. Only selected missing rows are created through the Permission SDK.
 
 Use **RBAC → Permissions** and role assignments to configure other routes. Export the intended records with the standard dump and load them in another installation with the standard seed. Project-specific paths need no entry in TypeScript.
 
@@ -45,20 +62,27 @@ templates followed by Subject authentication and ownership or admin checks.
 A role-less template lets a request reach those checks. It never grants
 access to a particular file or text block.
 
-For registered record reads, Subject checks the HTTP method and path, including
-the UUID. A missing GET permission denies ordinary readers even when a
-template matches. A caller with a role linked to `HTTP * *` can read all
-records that expose a detail endpoint. A valid session can also read its own
-[Subject](../subject/README.md#reading-the-current-subject).
-Any one of the linked roles grants access. To close a record to everyone
-except its owner, keep the owner's personal role. To close it to all ordinary
-readers, remove the permission itself. Removing just the last role publishes
-the record.
+For a grant on one record, use its exact UUID. For example, publishing
+`GET /api/rbac/roles/<uuid>` does not publish the Role list or count.
+A broad template can make other records readable, including records
+without a specific permission. Check matching templates and wildcards
+before relying on the absence of an exact grant. To close a record to
+everyone except its owner, keep the owner's personal role. Removing only
+the last role from a permission publishes it. The
+[current session](../subject/README.md#reading-the-current-subject)
+is available through `authentication/me`.
 
 The storefront quote and address-suggestion endpoints each have a role-less POST
 permission under `/api/ecommerce/stores-to-products/:uuid`. Assign a role to
 one of these permissions to restrict that operation. Saving a cart selection
 uses the buyer’s Subject order route.
+
+A storefront quote reads the offer's pricing links with the caller's permissions.
+For each link the buyer should see, grant
+`GET /api/ecommerce/stores-to-products-to-attributes/<link-id>` to the same
+audience. Use the link's ID in the target database. A public grant also lets
+guests read that link directly. Check that the quote lists the expected
+currency, then request the amount in that currency.
 
 ## Record reads in all modules
 
@@ -70,30 +94,26 @@ out of slugs and restrict discovery when even membership is confidential.
 
 The repository limits text searches, other hidden-field filters and sorts
 to readable records before counting and paging. It checks each row's exact
-GET permission and the caller's roles, including the HTTP wildcard.
-The standard frontend SDK
+GET permission first and consults the collection's matching template or
+method wildcard only when no exact grant exists. A caller with the HTTP
+root role can read the entire collection. The standard frontend SDK
 fetches the resulting IDs in bounded groups and omits unavailable records.
 Use `metadataOnly: true` to skip those detail requests. A page of IDs can
 produce fewer visible items. A metadata count measures discoverable records.
 
-An administrative list at `/admin-records` requires its own exact read
-permission with an assigned role or the HTTP wildcard permission. Its
-response includes the fields allowed by the output schema. The SDK reads
-the list directly, including for resources that have no detail endpoint.
-
-Each module registers the CRUD routes it mounts. The API checks the exact
-permission before reusing a public response. A role-bound response, an
-operator response and a record collection use `private, no-store`. The
-request-scoped operator flag records successful server key verification.
-It cannot be set by passing a role, subject ID or client option.
+The collection, its `/count` and each detail URL are separate requests.
+Subject checks access before Consistency can return a cached response.
+A server key is trusted only after verification. A claimed role, Subject ID
+or SDK option cannot set the operator flag.
 
 Set `repository.recordRoute` to the SDK route to issue an initial GET grant
 on insert, including inserts outside the admin panel. An ordinary insert
-without this configuration leaves the record closed to ordinary readers.
+without this configuration creates no exact grant. Wider permissions
+can still apply.
 
 Both admin forms send `publicRead=true` or `publicRead=false` on a collection POST.
-The middleware verifies the administrator or operator before applying the
-choice to that collection. A checked box requests a grant even for an
+The middleware requires a signed-in Subject whose role grants `HTTP * *`, or
+an operator credential, before applying the choice to that collection. A checked box requests a grant even for an
 opt-in resource. Clearing it suppresses the initial grant. Protected text,
 private placements and private files keep their publication rules.
 Editing a record leaves
@@ -106,13 +126,10 @@ the exact HTTP GET and HEAD grants for the deleted UUID, including those
 of rows deleted through a foreign key cascade. It succeeds if a grant is
 already absent. Other methods, routes and templates keep their permissions.
 
-For registered resources the API calls the mounted Subject authorization
-controller before using a cached response. On a credential-free GET for the
-same record, Subject can reuse a public permission lookup while the consistency
-runtime holds a current response. If the runtime revision changes, Subject
-checks the Permission and RolesToPermissions versions in PostgreSQL before
-reusing the lookup. Lists and nested reads also check these versions.
-Role-bound checks read current membership and grants.
+The mounted Subject controller checks current session state, permissions
+and role assignments for every protected HTTP request. Consistency tracks
+the dependencies of the response, including the authorization reads.
+An earlier public response can never grant access by itself.
 
 On the Host, [guest server reads](../../../../shared/frontend/server/api/README.md#guest-reads-in-nextjs)
 can reuse a registered public result without reaching the API. A change to
@@ -141,8 +158,13 @@ records.
 
 ### Upgrade an installation
 
-Back up the database and file volumes and pause writes. For existing Blog
-publications, run the [private placement check](../../../../../tools/runtime/README.md#framework-presentation-and-order-maintenance)
+Back up the database and file volumes and pause writes. Audit role-less
+permissions, including templates and wildcard paths, before opening traffic.
+Check writes to ownership links as well as reads. Remove unintended grants
+or bind them to roles. An exact DELETE on a single record is narrower than
+a DELETE template that can remove any link by ID.
+
+For existing Blog publications, run the [private placement check](../../../../../tools/runtime/README.md#framework-presentation-and-order-maintenance)
 before starting the updated API. Follow the
 [deployment upgrade checks](../../../../../tools/deployer/README.md#upgrade-an-existing-deployment)
 for the full schema upgrade. The permission migration target
@@ -170,6 +192,14 @@ registered collections trigger this conversion. Keep them out of future
 seeds so a rerun preserves revoked permissions. Projects can override
 the conversion in the [Subject Startup service](../subject/backend/app/api/src/lib/service/startup/record-permissions-migration.ts).
 
+New customer-work uploads receive exact GET and HEAD grants for the owner's
+personal Subject content route. Ordinary Chats grant readable records and
+files according to membership and invitation history. Employee training,
+placed-order support and customer-work Chats grant each verified participant
+an exact Subject-scoped GET for the threads route, with the current business
+scope checked on every read. Existing records without a required grant stay
+unavailable until an operator issues the intended permission.
+
 Update the API, Host and both SDKs together. Check Startup overrides and
 [external clients that consume collection responses](../../../../shared/frontend/api/README.md#finding-records).
 Verify guest metadata, a readable public item,
@@ -196,13 +226,12 @@ Its constructor takes its repository and PermissionsToBillingModuleCurrencies.
 The public site reads widget composition, links crediting profiles on Blog articles,
 and the `/api/social/profiles/authors` projection. The author projection returns
 the selected image for a publishable author. Chat participants use avatars
-supplied by their Subject-scoped chat reads. The raw profile-to-file relation
-list and count require an assigned role. Publishing one relation requires
-an explicit GET permission for its UUID.
+supplied by their Subject-scoped chat reads. An exact GET permission without
+roles on the profile-to-file relation or Chat collection publishes the list
+metadata. A separate permission controls the count.
 
-An empty role list on the raw Chat collection or count grants no access.
-Publishing one demo chat requires a GET permission whose path names that exact
-Chat UUID. A template does not publish the other chats. Host route enumeration
-can discover exact public grants through the Role SDK. Private chat
-membership is checked on the Subject routes. Administrators and operator
+To publish one relation or demo Chat, grant GET on that exact UUID.
+A broader permission can grant direct access to other matching paths.
+Host route enumeration discovers exact public grants through the Role SDK.
+Subject routes check private chat membership. Administrators and operator
 requests use their existing access paths.

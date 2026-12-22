@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import Decimal from "decimal.js";
+import { route as storesToProductsToAttributesRoute } from "@sps/ecommerce/relations/stores-to-products-to-attributes/sdk/model";
 import type { createService } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 
@@ -140,6 +141,7 @@ async function setupBank(subject: Subject, rubId: string, usdId: string) {
   await ecommerce.attributesToBillingModuleCurrencies.create({
     data: { attributeId: price.id, billingModuleCurrencyId: rubId },
   });
+  const depositAttributePaths: string[] = [];
   for (const [attributeKeyId, attributeId] of [
     [formulaKey.id, formula.id],
     [priceKey.id, price.id],
@@ -147,10 +149,14 @@ async function setupBank(subject: Subject, rubId: string, usdId: string) {
     await ecommerce.attributeKeysToAttributes.create({
       data: { attributeKeyId, attributeId },
     });
-    await ecommerce.storesToProductsToAttributes.create({
+    const link = await ecommerce.storesToProductsToAttributes.create({
       data: { storesToProductsId: deposit.id, attributeId },
     });
+    depositAttributePaths.push(
+      `${storesToProductsToAttributesRoute}/${link.id}`,
+    );
   }
+  await subject.repository.issueRecordPermissions(depositAttributePaths);
   return {
     bankId: bank.id,
     treasuryId: treasury.id,
@@ -422,7 +428,7 @@ export async function verifyCover({
     );
     assert(work.paid?.transactionId && view.receipt);
     assert.equal(work.paid.invoiceId, work.resultInvoice?.id);
-    const payment = await subject.modules.billing.transaction.findById({
+    const payment = await subject.modules.billing.transaction.findByIdReceipt({
       id: work.paid.transactionId,
     });
     assert.equal(payment?.state, "posted");
@@ -464,7 +470,7 @@ export async function verifyCover({
   assert.equal(new Set(ids).size, ids.length);
   const { transaction, transactionsToWallets } = subject.modules.billing;
   const [payouts, links] = await Promise.all([
-    transaction.find({
+    transaction.findReceipt({
       params: {
         filters: { and: [{ column: "id", method: "inArray", value: ids }] },
         limit: ids.length,

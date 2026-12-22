@@ -1,16 +1,17 @@
 import Decimal from "decimal.js";
 import type {
-  ITransactionDetails,
+  IModel as ITransaction,
+  ITransactionReceipt,
   IWalletCharge,
   IWalletMovement,
+  IWalletHistoryOperation,
   IWalletPostingReceipt,
 } from "@sps/billing/models/transaction/sdk/model";
 import type { Service as Denominations } from "@sps/billing/relations/transactions-to-currencies/backend/app/api/src/lib/service";
 import type { Service as TransactionLinks } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/service";
 import type { Service as Parties } from "@sps/billing/relations/transactions-to-wallets/backend/app/api/src/lib/service";
-import type { ISelectSchema as Transaction } from "@sps/billing/models/transaction/backend/repository/database";
 import type { Repository } from "../../repository";
-import { WalletPosting } from "./wallet-posting";
+import { WalletPosting } from "../startup/wallet-posting";
 
 type Denomination = Awaited<ReturnType<Denominations["find"]>>[number];
 type TransactionLink = Awaited<ReturnType<TransactionLinks["find"]>>[number];
@@ -30,8 +31,8 @@ export class WalletReceipt {
   ) {}
 
   private async load(
-    rows: Transaction[],
-    mode: "records" | "history" | "holds",
+    rows: ITransaction[],
+    mode: "records" | "history" | "holds" | "wallet-history",
   ) {
     const ids = rows.map(({ id }) => id);
     const postingIds = rows
@@ -197,7 +198,7 @@ export class WalletReceipt {
       denominationsById,
       linksBySource,
       partiesById,
-      childrenById: new Map<string, Transaction>(
+      childrenById: new Map<string, ITransaction>(
         children.map((child) => [child.id, child] as const),
       ),
       parentsByChild: new Map<string, TransactionLink["variant"]>(
@@ -245,7 +246,7 @@ export class WalletReceipt {
   }
 
   private posting(
-    row: Transaction,
+    row: ITransaction,
     data: ReceiptRows,
   ): IWalletPostingReceipt | null {
     if (!row.operationType) {
@@ -407,7 +408,7 @@ export class WalletReceipt {
     };
   }
 
-  private project(row: Transaction, data: ReceiptRows): ITransactionDetails {
+  private project(row: ITransaction, data: ReceiptRows): ITransactionReceipt {
     const {
       workAmount,
       providerAmount,
@@ -461,7 +462,7 @@ export class WalletReceipt {
     };
   }
 
-  async read(rows: Transaction[]) {
+  async read(rows: ITransaction[]) {
     if (!rows.length) {
       return [];
     }
@@ -469,7 +470,7 @@ export class WalletReceipt {
     return rows.map((row) => this.project(row, data));
   }
 
-  async holds(rows: Transaction[]) {
+  async holds(rows: ITransaction[]) {
     if (!rows.length) {
       return [];
     }
@@ -491,7 +492,108 @@ export class WalletReceipt {
     });
   }
 
-  async history(rows: Transaction[]) {
+  async walletHistory(
+    rows: ITransaction[],
+    walletId: string,
+  ): Promise<IWalletHistoryOperation[]> {
+    if (!rows.length) {
+      return [];
+    }
+    const data = await this.load(rows, "wallet-history");
+    return rows.map((row) => {
+      const record = this.project(row, data);
+      const {
+        id,
+        createdAt,
+        currencyId,
+        kind,
+        state,
+        purpose,
+        amount,
+        operationType,
+      } = record;
+      const roles = data.partiesById.get(id);
+      const senderWalletId = roles?.get("sender");
+      const recipientWalletId = roles?.get("recipient");
+      const principal =
+        senderWalletId === walletId || recipientWalletId === walletId;
+      const advance = roles?.get("advance-recipient") === walletId;
+      const links = data.linksBySource.get(id) ?? [];
+      const movements: IWalletHistoryOperation["movements"] = [];
+      if (operationType === "deposit" && recipientWalletId === walletId) {
+        movements.push({
+          transactionId: id,
+          currencyId,
+          amount: record.walletPosting?.amount ?? amount,
+          direction: "credit",
+          counterpartyWalletId: null,
+        });
+      } else if (record.walletPosting) {
+        for (const [
+          index,
+          movement,
+        ] of record.walletPosting.movements.entries()) {
+          const link = links.find(
+            (item) =>
+              item.orderIndex === index &&
+              (item.variant === "movement" ||
+                item.variant === "charge-movement"),
+          );
+          const transactionId = link?.targetTransactionId ?? id;
+          if (movement.fromWalletId === walletId) {
+            movements.push({
+              transactionId,
+              currencyId: movement.currencyId,
+              amount: movement.amount,
+              direction: "debit",
+              counterpartyWalletId: movement.toWalletId,
+            });
+          }
+          if (movement.toWalletId === walletId) {
+            movements.push({
+              transactionId,
+              currencyId: movement.currencyId,
+              amount: movement.amount,
+              direction: "credit",
+              counterpartyWalletId: movement.fromWalletId,
+            });
+          }
+        }
+      } else if (kind === "transfer" && state === "posted") {
+        if (senderWalletId === walletId) {
+          movements.push({
+            transactionId: id,
+            currencyId,
+            amount,
+            direction: "debit",
+            counterpartyWalletId: recipientWalletId ?? null,
+          });
+        }
+        if (recipientWalletId === walletId) {
+          movements.push({
+            transactionId: id,
+            currencyId,
+            amount,
+            direction: "credit",
+            counterpartyWalletId: senderWalletId ?? null,
+          });
+        }
+      }
+      return {
+        id,
+        createdAt: createdAt.toISOString(),
+        kind,
+        state,
+        purpose,
+        operationType,
+        currencyId: principal || advance ? currencyId : null,
+        amount: principal ? amount : advance ? record.advanceAmount : null,
+        movements,
+      };
+    });
+  }
+
+  async history(rows: ITransaction[]) {
     if (!rows.length) {
       return [];
     }

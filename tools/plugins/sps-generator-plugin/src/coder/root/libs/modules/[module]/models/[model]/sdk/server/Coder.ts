@@ -39,7 +39,7 @@ export class Coder {
   }
 
   async create() {
-    if (this.project) {
+    if (this.project || this.tree.isFile(`${this.baseDirectory}/index.ts`)) {
       return;
     }
 

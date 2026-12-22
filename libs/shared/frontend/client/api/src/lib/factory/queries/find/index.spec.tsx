@@ -71,7 +71,7 @@ it("can suppress a permission toast when the reader handles the denial", async (
   await expect(
     query({
       host: "http://api.test",
-      route: "/api/rbac/subjects-to-identities/admin-records",
+      route: "/api/rbac/subjects-to-identities",
       silentErrorStatuses: [403],
     })(),
   ).rejects.toBe(denied);

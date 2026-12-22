@@ -5,6 +5,7 @@
   "projectType": "library",
   "tags": [],
   "targets": {
+    "jest:test": {},
     "tsc:build": {},
     "db:studio": {
       "executor": "nx:run-commands",

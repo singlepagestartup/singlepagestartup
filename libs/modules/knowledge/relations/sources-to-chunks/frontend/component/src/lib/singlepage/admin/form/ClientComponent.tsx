@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as sourcesToChunksApi } from "@sps/knowledge/relations/sources-to-chunks/sdk/client";
+import { api } from "@sps/knowledge/relations/sources-to-chunks/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,8 +18,8 @@ import { Component as Source } from "@sps/knowledge/models/source/frontend/compo
 import { Component as Chunk } from "@sps/knowledge/models/chunk/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = sourcesToChunksApi.update();
-  const createEntity = sourcesToChunksApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,

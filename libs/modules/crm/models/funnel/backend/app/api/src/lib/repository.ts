@@ -18,7 +18,7 @@ import { Table as Task } from "@sps/crm/models/task/backend/repository/database"
 import { STORE_EMPLOYEE_TRAINING_KEY_PREFIX } from "@sps/crm/models/task/sdk/model";
 import type {
   IFunnelDefinition,
-  IModel as IFunnel,
+  IFunnelConfiguration as IFunnel,
   IFunnelStage,
 } from "@sps/crm/models/funnel/sdk/model";
 import {
@@ -181,6 +181,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
     if (!link) {
       throw new Error("Conflict error. The executing funnel has changed");
     }
+  }
+
+  async deleteStageLinks(funnelId: string) {
+    await this.db.delete(FunnelStage).where(eq(FunnelStage.funnelId, funnelId));
   }
 
   async replaceStageLinks(funnelId: string, definition: IFunnelDefinition) {

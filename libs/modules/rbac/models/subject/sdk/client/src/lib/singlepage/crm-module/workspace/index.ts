@@ -7,7 +7,7 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query";
 import { createId } from "@paralleldrive/cuid2";
-import { api as serverApi } from "@sps/rbac/models/subject/sdk/server";
+import { api } from "@sps/rbac/models/subject/sdk/server";
 import { storeProductsPath } from "@sps/rbac/models/subject/sdk/server/src/lib/singlepage/ecommerce-module/catalog";
 import {
   clientHost,
@@ -30,7 +30,7 @@ import {
 import { globalActionsStore } from "@sps/shared-frontend-client-store";
 
 type TReaders = Omit<
-  typeof serverApi.crmWorkspace,
+  typeof api.crmWorkspace,
   "command" | "send" | "attachment" | "artifact"
 >;
 type TReader = keyof TReaders;
@@ -78,7 +78,7 @@ function useWorkspaceQuery<R extends TReader>(
   enabled = true,
 ) {
   const key = `${workspaceRoute(props.id)}/${operation}`;
-  const read = serverApi.crmWorkspace[operation] as (
+  const read = api.crmWorkspace[operation] as (
     input: TProps<R>,
   ) => Promise<TResult<R>>;
   const defaultTopics = [...topics];
@@ -182,7 +182,7 @@ function useCommand(id: string) {
   return useMutation({
     mutationKey: [`${workspaceRoute(id)}/command`],
     mutationFn: (data: TCrmWorkspaceCommand) =>
-      serverApi.crmWorkspace.command({
+      api.crmWorkspace.command({
         id,
         data,
         params: undefined,
@@ -262,7 +262,7 @@ function useSend(id: string, params?: ICrmWorkspaceThreadQuery) {
       if (!params) {
         throw new Error("The task conversation is unavailable");
       }
-      return serverApi.crmWorkspace.send({
+      return api.crmWorkspace.send({
         id,
         params,
         data,
@@ -370,7 +370,7 @@ export const crmWorkspace = {
     },
     preview?: { signal?: AbortSignal; maxBytes?: number },
   ) =>
-    serverApi.crmWorkspace.attachment({
+    api.crmWorkspace.attachment({
       id,
       params,
       host: clientHost,
@@ -382,7 +382,7 @@ export const crmWorkspace = {
     params: ICrmWorkspaceThreadQuery & { artifactId: string },
     preview?: { signal?: AbortSignal; maxBytes?: number },
   ) =>
-    serverApi.crmWorkspace.artifact({
+    api.crmWorkspace.artifact({
       id,
       params,
       host: clientHost,

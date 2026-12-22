@@ -1,10 +1,11 @@
-import {
-  consistencyContext,
-  registerRecordRoute,
-} from "@sps/shared-backend-api";
+import { registerRecordRoute } from "@sps/shared-backend-api";
+import { RBAC_PUBLIC_CONTEXT_KEY } from "@sps/shared-utils";
 import { Hono } from "hono";
 import { Middleware } from "./index";
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
+interface IAuthorizationEnv {
+  Variables: Record<typeof RBAC_PUBLIC_CONTEXT_KEY, boolean>;
+}
 jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
   api: { authenticationIsAuthorized: jest.fn() },
 }));
@@ -17,58 +18,35 @@ function app() {
 }
 beforeEach(() => jest.resetAllMocks());
 it.each([
-  ["GET", "/40d4ce36-c5c7-4f4e-a932-07d36f5686d8", true, true],
-  ["GET", "/40d4ce36-c5c7-4f4e-a932-07d36f5686d8", false, false],
-  ["PATCH", "/40d4ce36-c5c7-4f4e-a932-07d36f5686d8", true, false],
-  ["GET", "", true, false],
-  ["GET", "", false, false],
-  ["GET", "/count", true, false],
+  ["GET", "/40d4ce36-c5c7-4f4e-a932-07d36f5686d8", true],
+  ["GET", "/40d4ce36-c5c7-4f4e-a932-07d36f5686d8", false],
+  ["PATCH", "/40d4ce36-c5c7-4f4e-a932-07d36f5686d8", true],
+  ["GET", "", true],
+  ["GET", "", false],
+  ["GET", "/count", true],
+  ["GET", "/additional-operation", true],
+  ["POST", "/additional-operation", false],
 ] as const)(
-  "marks a public record only after the Subject confirms %s %s (public=%s)",
-  async (method, suffix, isPublic, eligible) => {
+  "forwards the RBAC decision for every %s %s (public=%s)",
+  async (method, suffix, isPublic) => {
     const collection = "/api/test/cache";
     registerRecordRoute(collection);
-    const server = new Hono();
+    const server = new Hono<IAuthorizationEnv>();
     server.use(new Middleware().init());
-    server.all("*", (c) => {
-      const read = consistencyContext.getStore();
-      return c.json({
-        marked: !!read?.publicRecord,
-        collection: read?.publicCollection,
-      });
-    });
+    server.all("*", (c) => c.json({ public: c.get(RBAC_PUBLIC_CONTEXT_KEY) }));
     jest
       .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
       .mockResolvedValue({ ok: true, public: isPublic });
-    const path = collection + suffix;
     for (let i = 0; i < 2; i++) {
-      const response = await consistencyContext.run(
-        {
-          allowPublicCache: path,
-          resources: new Set(),
-          dependencies: new Map(),
-          complete: true,
-          isCovered: async () => true,
-        },
-        () => server.request(path, { method }),
-      );
-      expect(await response.json()).toEqual({
-        marked: eligible,
-        collection:
-          isPublic && (suffix === "" || suffix === "/count")
-            ? "authorized"
-            : undefined,
-      });
-      expect(response.headers.get("Cache-Control")).toBe(
-        eligible ? "no-cache" : "private, no-store",
-      );
+      const response = await server.request(collection + suffix, { method });
+      expect(await response.json()).toEqual({ public: isPublic });
     }
     expect(
       rbacModuleSubjectApi.authenticationIsAuthorized,
     ).toHaveBeenCalledTimes(2);
   },
 );
-it("uses the mounted Subject controller for record checks and preserves the principal", async () => {
+it("uses the mounted Subject controller for every protected route and preserves the principal", async () => {
   const dispatchAuthorizationRequest = jest.fn();
   const path = "/api/test/records";
   registerRecordRoute(path);
@@ -89,8 +67,7 @@ it("uses the mounted Subject controller for record checks and preserves the prin
       rbacModuleSubjectApi.authenticationIsAuthorized,
     ).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        request:
-          suffix === "/not-a-record" ? undefined : dispatchAuthorizationRequest,
+        request: dispatchAuthorizationRequest,
         options: {
           headers: expect.objectContaining({ Authorization: "reader" }),
         },
@@ -130,23 +107,26 @@ it("checks the requested GET permission rather than a collection POST permission
     }),
   );
 });
-it("rejects an anonymous request when the permission service denies access", async () => {
-  jest
-    .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
-    .mockRejectedValue(new Error("Forbidden error. Denied"));
-  expect(
-    (await app().request("/api/private/records")).status,
-  ).toBeGreaterThanOrEqual(400);
-});
-it("rejects an authenticated caller denied access to the requested resource", async () => {
-  jest
-    .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
-    .mockRejectedValue(new Error("Forbidden error. Denied"));
-  const result = await app().request("/api/private/records", {
-    headers: { Authorization: "Bearer denied-test-token" },
-  });
-  expect(result.status).toBeGreaterThanOrEqual(400);
-});
+it.each([
+  [403, "Forbidden error. Denied", {}],
+  [403, "Forbidden error. Denied", { Authorization: "Bearer denied-token" }],
+  [
+    401,
+    "Authentication error. Token revoked",
+    { Authorization: "Bearer revoked-token" },
+  ],
+  [500, "Internal error. Authorization service failed", {}],
+] as const)(
+  "returns %i with private cache control when authorization fails: %s",
+  async (status, message, headers) => {
+    jest
+      .mocked(rbacModuleSubjectApi.authenticationIsAuthorized)
+      .mockRejectedValue(new Error(message));
+    const result = await app().request("/api/private/records", { headers });
+    expect(result.status).toBe(status);
+    expect(result.headers.get("Cache-Control")).toBe("private, no-store");
+  },
+);
 
 it.each(["missing", "%0A", "%0D", "%E2%80%A8", "%E2%80%A9"])(
   "checks authorization before not-found handling for a private path containing %s",
@@ -183,6 +163,7 @@ it("rejects a missing decision even when the SDK returns without an exception", 
     .mockResolvedValue(undefined);
   const result = await app().request("/api/private/undecided");
   expect(result.status).toBe(403);
+  expect(result.headers.get("Cache-Control")).toBe("private, no-store");
 });
 it("returns not-found after authorization allows an unknown private path", async () => {
   jest
@@ -197,12 +178,9 @@ it("returns not-found after authorization allows an unknown private path", async
   );
 });
 
-it("rechecks the same record before allowing public response reuse", async () => {
-  const route = "/api/test/records";
-  registerRecordRoute(route);
+it("rechecks the same route for changed RBAC decisions", async () => {
   const apiApp = app();
-  apiApp.get(route + "/:id", (c) => c.json({ data: {} }));
-  const path = route + "/d61b74eb-02c2-42fa-80ba-7889a168a8f3";
+  const path = "/api/private/records";
   const authorize = jest.mocked(
     rbacModuleSubjectApi.authenticationIsAuthorized,
   );
@@ -214,8 +192,147 @@ it("rechecks the same record before allowing public response reuse", async () =>
     apiApp.request(path, {
       headers: { Authorization: "Bearer reader-test-token" },
     });
-  expect((await read()).headers.get("Cache-Control")).toBe("no-cache");
-  expect((await read()).headers.get("Cache-Control")).toBe("private, no-store");
+  expect((await read()).status).toBe(200);
+  expect((await read()).status).toBe(200);
   expect((await read()).status).toBe(403);
   expect(authorize).toHaveBeenCalledTimes(3);
 });
+
+it("keeps the OAuth callback and authorization endpoint accessible before RBAC", async () => {
+  const apiApp = new Hono();
+  apiApp.use(new Middleware().init());
+  const authorizationPath = "/api/rbac/subjects/authentication/is-authorized";
+  const callbackPath =
+    "/api/rbac/subjects/authentication/oauth/google/callback";
+  apiApp.get(authorizationPath, (c) => c.json({ ok: true }));
+  apiApp.get(callbackPath, (c) => c.json({ ok: true }));
+  const authorize = jest.mocked(
+    rbacModuleSubjectApi.authenticationIsAuthorized,
+  );
+  authorize.mockRejectedValue(new Error("Forbidden error. Denied"));
+
+  expect((await apiApp.request(authorizationPath)).status).toBe(200);
+  expect(
+    (await apiApp.request(callbackPath + "?code=provider-code")).status,
+  ).toBe(200);
+  expect(authorize).not.toHaveBeenCalled();
+});
+
+it("checks a custom route even if constructor options used to exempt it", async () => {
+  const route = "/api/test/exempt";
+  registerRecordRoute(route);
+  const apiApp = new Hono<IAuthorizationEnv>();
+  apiApp.use(
+    new Middleware({
+      allowedRoutes: [{ regexPath: /^\/api\/test\/exempt$/, methods: ["GET"] }],
+    }).init(),
+  );
+  const handler = jest.fn();
+  apiApp.get(route, (c) => {
+    handler();
+    return c.json({ public: c.get(RBAC_PUBLIC_CONTEXT_KEY) });
+  });
+  const authorize = jest.mocked(
+    rbacModuleSubjectApi.authenticationIsAuthorized,
+  );
+
+  authorize
+    .mockRejectedValueOnce(new Error("Forbidden error. Denied"))
+    .mockResolvedValueOnce({ ok: true, public: true });
+
+  expect((await apiApp.request(route)).status).toBe(403);
+  expect(handler).not.toHaveBeenCalled();
+  const response = await apiApp.request(route);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ public: true });
+  expect(handler).toHaveBeenCalledTimes(1);
+  expect(authorize).toHaveBeenCalledTimes(2);
+});
+
+const subject = "/api/rbac/subjects/40d4ce36-c5c7-4f4e-a932-07d36f5686d8";
+const recordId = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
+
+it.each([
+  ["GET", subject + "/file-storage-module/files/" + recordId + "/content"],
+  ["HEAD", subject + "/file-storage-module/files/" + recordId + "/content"],
+  ["POST", subject + "/blog-module/articles"],
+  ["GET", subject + "/crm-module/workspace/orders"],
+  ["POST", subject + "/crm-module/workspace/command"],
+  ["GET", "/api/host/pages/find-by-url"],
+  ["GET", "/api/host/pages/content"],
+  ["POST", "/api/host/pages/seo-preview"],
+  ["POST", "/api/host/pages/seo-preview/page"],
+  ["POST", "/api/host/pages/indexing"],
+])(
+  "requires permission for %s %s before the controller runs",
+  async (method, route) => {
+    const apiApp = new Hono();
+    apiApp.use(new Middleware().init());
+    const authorize = jest.mocked(
+      rbacModuleSubjectApi.authenticationIsAuthorized,
+    );
+    const controller = jest.fn();
+    apiApp.all(route, (c) => {
+      controller();
+      return c.json({ ok: true });
+    });
+
+    authorize
+      .mockRejectedValueOnce(new Error("Forbidden error. Denied"))
+      .mockResolvedValueOnce({ ok: true, public: false });
+    const request = () => apiApp.request(route, { method });
+
+    const denied = await request();
+    expect(denied.status).toBe(403);
+    expect(denied.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(controller).not.toHaveBeenCalled();
+    expect((await request()).status).toBe(200);
+    expect(authorize).toHaveBeenCalledTimes(2);
+    expect(authorize).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        params: { permission: { route, method, type: "HTTP" } },
+      }),
+    );
+    expect(controller).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each([
+  ["POST", ""],
+  ["POST", "/bulk"],
+  ["POST", "/find-or-create"],
+  ["PATCH", "/bulk"],
+  ["PATCH", "/40d4ce36-c5c7-4f4e-a932-07d36f5686d8"],
+  ["DELETE", "/40d4ce36-c5c7-4f4e-a932-07d36f5686d8"],
+])(
+  "authorizes every ordinary %s %s mutation on every request after a grant changes",
+  async (method, suffix) => {
+    const collection = "/api/test/ordinary-mutations";
+    registerRecordRoute(collection);
+    const dispatchAuthorizationRequest = jest.fn();
+    const apiApp = new Hono();
+    apiApp.use(
+      new Middleware({
+        dispatchAuthorizationRequest,
+      }).init(),
+    );
+    apiApp.all("*", (context) => context.json({ ok: true }));
+    const authorize = jest.mocked(
+      rbacModuleSubjectApi.authenticationIsAuthorized,
+    );
+    authorize
+      .mockResolvedValueOnce({ ok: true, public: false })
+      .mockRejectedValueOnce(new Error("Forbidden error. Denied"));
+    const request = () =>
+      apiApp.request(collection + suffix, {
+        method,
+        headers: { Authorization: "Bearer token" },
+      });
+    expect((await request()).status).toBe(200);
+    expect((await request()).status).toBe(403);
+    expect(authorize).toHaveBeenCalledTimes(2);
+    expect(authorize).toHaveBeenLastCalledWith(
+      expect.objectContaining({ request: dispatchAuthorizationRequest }),
+    );
+  },
+);

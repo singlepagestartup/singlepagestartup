@@ -1,4 +1,4 @@
-import { WalletCheckoutTerms } from "./wallet-checkout-terms";
+import { WalletCheckoutTerms } from "../startup/wallet-checkout-terms";
 import { createService as createPaymentOrderLines } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-orders-to-products/backend/app/api/src/lib/bootstrap";
 import { createService as createAcceptedOffers } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-stores-to-products/backend/app/api/src/lib/bootstrap";
 import { createService as createDepositWalletService } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents-to-billing-module-wallets/backend/app/api/src/lib/bootstrap";
@@ -12,12 +12,15 @@ import {
   type FindServiceProps,
 } from "@sps/shared-backend-api";
 import {
-  Table,
   walletCheckoutVariant,
-  type IPaymentAllocationSelection,
   type IPurchaseSnapshot,
   type IAcceptedPurchaseTerms,
 } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/backend/repository/database";
+import type {
+  IModel,
+  IInsertSchema,
+  IPaymentAllocationSelection,
+} from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import type { Service as AttributeService } from "@sps/ecommerce/models/attribute/backend/app/api/src/lib/service";
 import { Repository } from "../../repository";
 import { OrdersToBillingModulePaymentIntentsDI } from "../../di";
@@ -26,14 +29,16 @@ import type { IWalletPurchaseQuote } from "@sps/ecommerce/models/order/sdk/model
 import type { IOfferCharge } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { IReservationLine } from "./reservation";
 
-type Allocation = Omit<
-  typeof Table.$inferSelect,
-  "purchaseSnapshot" | "walletPurchaseTerms"
-> &
-  IPaymentAllocationSelection & { purchaseSnapshot: IPurchaseSnapshot | null };
+interface IWritablePurchaseSnapshot extends IAcceptedPurchaseTerms {
+  amount?: string;
+  currencyId?: string;
+  parentLineId?: string | null;
+  charge: IAcceptedPurchaseTerms["charge"] &
+    Partial<IPurchaseSnapshot["charge"]> & { lineId?: string };
+}
 
 @injectable()
-export class Service extends CRUDService<Allocation> {
+export class Service extends CRUDService<IModel> {
   get modules() {
     return this.appAssembly.getOrCreate(createModules);
   }
@@ -83,9 +88,8 @@ export class Service extends CRUDService<Allocation> {
   }
 
   private async withAcceptedSelections(
-    rows: (Omit<typeof Table.$inferSelect, "walletPurchaseTerms"> &
-      Partial<Pick<typeof Table.$inferSelect, "walletPurchaseTerms">>)[],
-  ): Promise<Allocation[]> {
+    rows: IModel[],
+  ): Promise<IPaymentAllocationSelection[]> {
     if (!rows.length) {
       return [];
     }
@@ -110,11 +114,7 @@ export class Service extends CRUDService<Allocation> {
     return rows.map((row) => {
       const offerId = offers.get(row.id) ?? null;
       const orderLineId = lines.get(row.id) ?? null;
-      const {
-        purchaseSnapshot: terms,
-        walletPurchaseTerms,
-        ...allocation
-      } = row;
+      const { purchaseSnapshot: terms, ...allocation } = row;
       if (!terms) {
         return { ...allocation, offerId, orderLineId, purchaseSnapshot: null };
       }
@@ -144,7 +144,9 @@ export class Service extends CRUDService<Allocation> {
     });
   }
 
-  private purchaseTerms(snapshot: IPurchaseSnapshot): IAcceptedPurchaseTerms {
+  private purchaseTerms(
+    snapshot: IWritablePurchaseSnapshot,
+  ): IAcceptedPurchaseTerms {
     const { amount, parentLineId, currencyId, charge, ...terms } = snapshot;
     const {
       offerId,
@@ -154,7 +156,7 @@ export class Service extends CRUDService<Allocation> {
       quantity,
       lineId,
       ...pricing
-    } = charge as IPurchaseSnapshot["charge"] & { lineId?: string };
+    } = charge;
     return { ...terms, charge: pricing };
   }
 
@@ -168,12 +170,12 @@ export class Service extends CRUDService<Allocation> {
     await this.acceptedProvider.set(id, providerOffer);
   }
 
-  override async find(props?: FindServiceProps) {
-    return this.withAcceptedSelections(await super.find(props));
+  async findSelection(props?: FindServiceProps) {
+    return this.withAcceptedSelections(await this.find(props));
   }
 
-  override async findById(props: { id: string }) {
-    const row = await super.findById(props);
+  async findByIdSelection(props: { id: string }) {
+    const row = await this.findById(props);
     return row ? (await this.withAcceptedSelections([row]))[0] : null;
   }
 
@@ -199,12 +201,7 @@ export class Service extends CRUDService<Allocation> {
     return new WalletCheckoutTerms(this.repository).read(filter);
   }
 
-  protected override async insert(
-    data: Omit<typeof Table.$inferInsert, "purchaseSnapshot"> &
-      Partial<IPaymentAllocationSelection> & {
-        purchaseSnapshot?: IPurchaseSnapshot | null;
-      },
-  ) {
+  protected override async insert(data: IInsertSchema) {
     if (data.variant === walletCheckoutVariant) {
       throw new Error(
         "Permission error. Only wallet checkout can prepare its payment",
@@ -215,13 +212,33 @@ export class Service extends CRUDService<Allocation> {
         "Permission error. Only order checkout can prepare a wallet deposit",
       );
     }
-    const { orderLineId, offerId, purchaseSnapshot, ...fields } = data;
+    const fields = {
+      ...data,
+      ...(data.purchaseSnapshot && {
+        purchaseSnapshot: this.purchaseTerms(data.purchaseSnapshot),
+      }),
+    };
+    return super.insert(fields);
+  }
+
+  async createSelection(props: {
+    data: Omit<IInsertSchema, "purchaseSnapshot"> &
+      Partial<
+        Pick<
+          IPaymentAllocationSelection,
+          "offerId" | "orderLineId" | "purchaseSnapshot"
+        >
+      >;
+  }) {
+    const { orderLineId, offerId, purchaseSnapshot, ...fields } = props.data;
     return this.repository.inTransaction(async () => {
-      const row = await super.insert({
-        ...fields,
-        purchaseSnapshot: purchaseSnapshot
-          ? this.purchaseTerms(purchaseSnapshot)
-          : null,
+      const row = await this.create({
+        data: {
+          ...fields,
+          purchaseSnapshot: purchaseSnapshot
+            ? this.purchaseTerms(purchaseSnapshot)
+            : null,
+        },
       });
       if (orderLineId) {
         await this.acceptedLine.set(row.id, orderLineId);
@@ -241,37 +258,68 @@ export class Service extends CRUDService<Allocation> {
     });
   }
 
-  override async update(props: { id: string; data: Partial<Allocation> }) {
+  private async assertWritable(props: {
+    id: string;
+    data: Record<string, unknown>;
+  }) {
+    if (
+      props.data.variant === walletCheckoutVariant ||
+      (await this.repository.isWalletCheckoutLink(props.id))
+    ) {
+      throw new Error(
+        "Permission error. Wallet checkout payment links are server managed",
+      );
+    }
+    if (props.data.depositCreditedAt !== undefined) {
+      throw new Error(
+        "Permission error. The accepted wallet deposit cannot be edited",
+      );
+    }
+    const protectedFields = [
+      "purchaseSnapshot",
+      "billingModulePaymentIntentId",
+      "offerId",
+      "orderId",
+      "orderLineId",
+    ];
+    if (
+      protectedFields.some((key) => key in props.data) &&
+      (await this.walletsByAllocation([props.id])).has(props.id)
+    ) {
+      throw new Error(
+        "Permission error. The accepted wallet deposit cannot be edited",
+      );
+    }
+  }
+
+  override async update(props: { id: string; data: Partial<IModel> }) {
     return this.repository.inTransaction(async () => {
       await this.repository.lockAllocation(props.id);
-      if (
-        props.data.variant === walletCheckoutVariant ||
-        (await this.repository.isWalletCheckoutLink(props.id))
-      ) {
-        throw new Error(
-          "Permission error. Wallet checkout payment links are server managed",
-        );
+      await this.assertWritable(props);
+      const fields = {
+        ...props.data,
+        ...(props.data.purchaseSnapshot && {
+          purchaseSnapshot: this.purchaseTerms(props.data.purchaseSnapshot),
+        }),
+      };
+      const row = Object.keys(fields).length
+        ? await this.repository.updateFirstByField("id", props.id, fields)
+        : await super.findById(props);
+      if (row && props.data.purchaseSnapshot === null) {
+        await this.acceptedParent.set(row.id, null);
+        await this.acceptedProvider.set(row.id, null);
       }
-      if (props.data.depositCreditedAt !== undefined) {
-        throw new Error(
-          "Permission error. The accepted wallet deposit cannot be edited",
-        );
-      }
-      const protectedFields = [
-        "purchaseSnapshot",
-        "billingModulePaymentIntentId",
-        "offerId",
-        "orderId",
-        "orderLineId",
-      ];
-      if (
-        protectedFields.some((key) => key in props.data) &&
-        (await this.walletsByAllocation([props.id])).has(props.id)
-      ) {
-        throw new Error(
-          "Permission error. The accepted wallet deposit cannot be edited",
-        );
-      }
+      return row ?? null;
+    });
+  }
+
+  async updateSelection(props: {
+    id: string;
+    data: Partial<IPaymentAllocationSelection>;
+  }) {
+    return this.repository.inTransaction(async () => {
+      await this.repository.lockAllocation(props.id);
+      await this.assertWritable(props);
       const { orderLineId, offerId, purchaseSnapshot, ...fields } = props.data;
       const values = {
         ...fields,
@@ -428,7 +476,7 @@ export class Service extends CRUDService<Allocation> {
     if (!allocationIds.length) {
       return quantities;
     }
-    const rows = await this.find({
+    const rows = await this.findSelection({
       params: {
         filters: {
           and: [
@@ -463,8 +511,8 @@ export class Service extends CRUDService<Allocation> {
     return new Reservation({
       repository: this.repository,
       service: {
-        find: (props) => this.find(props),
-        create: (props) => this.create(props),
+        findSelection: (props) => this.findSelection(props),
+        createSelection: (props) => this.createSelection(props),
         walletsByAllocation: (ids) => this.walletsByAllocation(ids),
         bindDepositWallet: (id, walletId) =>
           this.depositWallets.create({
@@ -514,7 +562,7 @@ export class Service extends CRUDService<Allocation> {
   }
 
   async canRecordLatePayment(props: { paymentIntentIds: string[] }) {
-    const rows = await this.find({
+    const rows = await this.findSelection({
       params: {
         filters: {
           and: [

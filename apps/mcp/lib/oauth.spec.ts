@@ -654,11 +654,11 @@ describe("MCP OAuth authorization flow", () => {
       (await exchangeCode(client.client_id, code, clientRedirectUri)).body,
     );
     clock.mockReturnValue(now + 61 * 1000);
-    const calls = (globalThis.fetch as jest.Mock).mock.calls.length;
+    const calls = jest.mocked(globalThis.fetch).mock.calls.length;
     expect(
       (await refreshToken(client.client_id, token.refresh_token)).status,
     ).toBe(400);
-    expect((globalThis.fetch as jest.Mock).mock.calls.length).toBe(calls);
+    expect(jest.mocked(globalThis.fetch).mock.calls.length).toBe(calls);
   });
 
   it("accepts an OAuth refresh token only once across concurrent requests", async () => {
@@ -680,12 +680,14 @@ describe("MCP OAuth authorization flow", () => {
     const token = JSON.parse(
       (await exchangeCode(client.client_id, code, clientRedirectUri)).body,
     );
-    (globalThis.fetch as jest.Mock).mockResolvedValue(
-      new Response(
-        JSON.stringify({ message: "Authentication error. Revoked" }),
-        { status: 401 },
-      ),
-    );
+    jest
+      .mocked(globalThis.fetch)
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ message: "Authentication error. Revoked" }),
+          { status: 401 },
+        ),
+      );
     const response = await refreshToken(client.client_id, token.refresh_token);
     expect(response.status).toBe(400);
     expect(JSON.parse(response.body)).toEqual({ error: "invalid_grant" });
@@ -697,13 +699,15 @@ describe("MCP OAuth authorization flow", () => {
     const token = JSON.parse(
       (await exchangeCode(client.client_id, code, clientRedirectUri)).body,
     );
-    (globalThis.fetch as jest.Mock).mockImplementation(
-      async () =>
-        new Response(
-          JSON.stringify({ data: createRbacCredentials("another-subject") }),
-          { status: 200 },
-        ),
-    );
+    jest
+      .mocked(globalThis.fetch)
+      .mockImplementation(
+        async () =>
+          new Response(
+            JSON.stringify({ data: createRbacCredentials("another-subject") }),
+            { status: 200 },
+          ),
+      );
     expect(
       (await refreshToken(client.client_id, token.refresh_token)).status,
     ).toBe(400);

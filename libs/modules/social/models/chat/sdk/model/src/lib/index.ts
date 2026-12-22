@@ -15,13 +15,7 @@ export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/social/chats";
 export const PLACED_ORDER_SUPPORT_CHAT_VARIANT = "order-support";
-export const variants = [
-  "hidden",
-  "id-ai-chat",
-  "default",
-  "telegram",
-  "knowledge",
-];
+export * from "./variants";
 export const query = {};
 export const options = {
   next: {

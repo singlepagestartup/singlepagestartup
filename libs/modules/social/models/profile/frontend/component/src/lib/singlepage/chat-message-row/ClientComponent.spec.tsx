@@ -167,8 +167,60 @@ describe("GIVEN: social profile chat message markdown rendering", () => {
     expect(panel?.querySelector('[data-testid="profile-avatar"]')).toBeTruthy();
   });
 
-  it("renders ordered scoped files and skips the relation when the list was loaded", () => {
-    const view = (ids: string[]) => (
+  it("renders ordered scoped files and skips the relation when the list was loaded", async () => {
+    const files = [
+      {
+        id: "second",
+        file: "/second.png",
+        adminTitle: "Second.png",
+        mimeType: "image/png",
+      },
+      {
+        id: "first",
+        file: "/first.png",
+        adminTitle: "First.png",
+        mimeType: "image/png",
+      },
+      {
+        id: "brief",
+        file: "/brief.md",
+        adminTitle: "Brief.md",
+        mimeType: "text/markdown",
+      },
+    ];
+    const download = jest.fn().mockRejectedValue(new Error("Forbidden"));
+    jest.doMock("client-only", () => ({}), { virtual: true });
+    jest.doMock("server-only", () => ({}), { virtual: true });
+    jest.doMock("@sps/file-storage/models/file/sdk/client", () => ({
+      Provider: ({ children }: any) => children,
+      api: {
+        download,
+        previewText: ({ file }: { file: (typeof files)[number] }) => ({
+          data: file.id === "brief" ? "# Saved brief" : "",
+          isPending: false,
+        }),
+      },
+    }));
+    jest.doMock("@sps/file-storage/models/file/sdk/server", () => ({ api: {} }));
+    const fileComponent = jest.requireMock(
+      "@sps/file-storage/models/file/frontend/component",
+    );
+    const ActualFile = jest.requireActual(
+      "@sps/file-storage/models/file/frontend/component",
+    ).Component;
+    const originalFile = fileComponent.Component;
+    const renderFile = jest
+      .spyOn(fileComponent, "Component")
+      .mockImplementation((props: any) =>
+        props.variant === "find" ? originalFile(props) : <ActualFile {...props} />,
+      );
+    mockRelationComponent.mockImplementation((props) =>
+      props.children({ data: [{ fileStorageModuleFileId: "brief" }] }),
+    );
+    mockFilesReader.mockImplementation((props) =>
+      props.children({ data: [files[2]] }),
+    );
+    const view = (attachments: typeof files) => (
       <Component
         isServer={false}
         language="en"
@@ -176,26 +228,53 @@ describe("GIVEN: social profile chat message markdown rendering", () => {
         message={
           {
             id: "message",
-            attachments: ids.map((id) => ({ id })),
+            attachments,
           } as any
         }
       />
     );
-    act(() => root.render(view(["first", "second"])));
-    expect(
-      Array.from(container.querySelectorAll("[data-file-id]"), (file) =>
-        file.getAttribute("data-file-id"),
-      ),
-    ).toEqual(["first", "second"]);
-    expect(container.querySelectorAll('[data-layout="message"]')).toHaveLength(
-      2,
-    );
-    expect(
-      container.querySelector('button[aria-label="Copy message"]'),
-    ).toBeNull();
-    act(() => root.render(view([])));
-    expect(container.querySelector("ul")).toBeNull();
-    expect(mockRelationComponent).not.toHaveBeenCalled();
+    try {
+      await act(async () => root.render(view(files)));
+      const previews = container.querySelectorAll<HTMLButtonElement>(
+        '[aria-label="Message attachments"] button',
+      );
+      expect(
+        Array.from(previews, (button) => button.getAttribute("aria-label")),
+      ).toEqual(["Preview Second.png", "Preview First.png", "Preview Brief.md"]);
+      expect(
+        container.querySelector('button[aria-label="Copy message"]'),
+      ).toBeNull();
+      await act(async () => previews[0].click());
+      const denied = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      expect(denied.textContent).toContain("Preview is unavailable");
+      expect(denied.querySelector("img")).toBeNull();
+      const downloadButton = Array.from(denied.querySelectorAll("button")).find(
+        (button) => button.textContent === "Download",
+      )!;
+      await act(async () => downloadButton.click());
+      expect(denied.textContent).toContain("The file could not be downloaded.");
+      expect(download).toHaveBeenLastCalledWith({
+        src: expect.stringMatching(/\/public\/second\.png$/),
+        signal: expect.any(AbortSignal),
+      });
+      const closeButton = Array.from(denied.querySelectorAll("button")).find(
+        (button) => button.textContent === "Close",
+      )!;
+      await act(async () => closeButton.click());
+      await act(async () => previews[2].click());
+      expect(document.querySelector('[role="dialog"] h1')?.textContent).toBe(
+        "Saved brief",
+      );
+      await act(async () => root.render(view([])));
+      expect(container.querySelector("ul")).toBeNull();
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+    } finally {
+      renderFile.mockRestore();
+      jest.dontMock("@sps/file-storage/models/file/sdk/client");
+      jest.dontMock("@sps/file-storage/models/file/sdk/server");
+      jest.dontMock("client-only");
+      jest.dontMock("server-only");
+    }
   });
 
   it("renders files resolved through older message relations in their saved order after the caption", () => {
@@ -240,6 +319,12 @@ describe("GIVEN: social profile chat message markdown rendering", () => {
       { column: "id", method: "inArray", value: ["photo", "document"] },
     ]);
     expect(container.textContent).toContain("Captionphotodocument");
+    expect(
+      Array.from(
+        container.querySelectorAll('ul[aria-label="Message attachments"] > li'),
+        (item) => item.textContent,
+      ),
+    ).toEqual(["photo", "document"]);
     const photo = container.querySelector('[data-file-id="photo"]');
     expect(
       photo
@@ -260,29 +345,33 @@ describe("GIVEN: social profile chat message markdown rendering", () => {
   });
 
   it("places both protected files and generated results after the caption without a public file read", () => {
-    act(() =>
-      root.render(
-        <Component
-          isServer={false}
-          language="en"
-          data={{ id: "profile", title: {}, subtitle: {} }}
-          attachmentsSlot={<span>Private image</span>}
-          messageContentSlot={<span>Work result</span>}
-          message={
-            {
-              id: "task",
-              variant: "customer-work",
-              description: "Caption",
-              attachments: [{ id: "private" }],
-            } as any
-          }
-        />,
-      ),
-    );
-    expect(container.textContent).toContain("CaptionPrivate imageWork result");
+    for (const attachments of [[{ id: "private" }], undefined]) {
+      act(() =>
+        root.render(
+          <Component
+            isServer={false}
+            language="en"
+            data={{ id: "profile", title: {}, subtitle: {} }}
+            attachmentsSlot={<span>Private image</span>}
+            messageContentSlot={<span>Work result</span>}
+            message={
+              {
+                id: "task",
+                variant: "customer-work",
+                description: "Caption",
+                attachments,
+              } as any
+            }
+          />,
+        ),
+      );
+      expect(container.textContent).toContain("CaptionPrivate imageWork result");
+      expect(
+        container.querySelector('ul[aria-label="Message attachments"]'),
+      ).toBeNull();
+    }
     expect(mockRelationComponent).not.toHaveBeenCalled();
     expect(mockFilesReader).not.toHaveBeenCalled();
-    expect(container.querySelector("[data-file-id]")).toBeNull();
   });
 
   it.each([true, false])(

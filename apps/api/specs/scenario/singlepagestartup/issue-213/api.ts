@@ -1,3 +1,4 @@
+import qs from "qs";
 import { getApiUrl, getRequiredEnv } from "../issue-152/test-utils/env";
 
 interface IRequest {
@@ -49,7 +50,7 @@ export async function request<T>(
   if (input.cookie) {
     headers.set("Cookie", input.cookie);
   }
-  let body: RequestInit["body"];
+  let body: URLSearchParams | string | undefined;
   if (input.data) {
     body = new URLSearchParams({ data: JSON.stringify(input.data) });
   } else if (input.json) {
@@ -82,6 +83,30 @@ export async function ok<T>(base: URL, input: IRequest): Promise<T> {
     );
   }
   return response.body;
+}
+
+// A failed request must not start cleanup while the other API is still writing.
+export async function concurrentRequests<T>(requests: Promise<T>[]) {
+  const results = await Promise.allSettled(requests);
+  return results.map((result) => {
+    if (result.status === "rejected") throw result.reason;
+    return result.value;
+  });
+}
+
+export async function purchaseHistory<T>(
+  host: URL,
+  buyer: { id: string; jwt: string },
+) {
+  const params = qs.stringify({
+    filters: { and: [{ column: "type", method: "eq", value: "history" }] },
+    includePurchaseDetails: true,
+  });
+  const { data } = await ok<{ data: T[] }>(host, {
+    path: `/api/rbac/subjects/${buyer.id}/ecommerce-module/orders?${params}`,
+    jwt: buyer.jwt,
+  });
+  return data;
 }
 
 export async function anonymousSubject(base: URL) {

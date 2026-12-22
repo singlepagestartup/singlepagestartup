@@ -2,7 +2,9 @@
 
 import "client-only";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { ErrorBoundary } from "@sps/ui-adapter";
+import type { Provider as ApiProvider } from "@sps/shared-frontend-client-api";
 import { useWatch } from "react-hook-form";
 import type { ISelectReaderProps } from "./interface";
 import { Component as Skeleton } from "./Skeleton";
@@ -159,5 +161,22 @@ export function Component<M extends { id?: string }, V>(
       onSearchValueChange={setSearchValue}
       isSearching={isFetching || idSearchQuery.isFetching}
     />
+  );
+}
+
+export function ClientSelectInput<M extends { id?: string }, V>({
+  Provider,
+  Skeleton: fallback,
+  ...props
+}: ISelectReaderProps<M, V> & { Provider: typeof ApiProvider }) {
+  if (props.isServer) return null;
+  return (
+    <ErrorBoundary>
+      <Suspense fallback={fallback ?? <Skeleton />}>
+        <Provider>
+          <Component {...props} Skeleton={fallback} />
+        </Provider>
+      </Suspense>
+    </ErrorBoundary>
   );
 }

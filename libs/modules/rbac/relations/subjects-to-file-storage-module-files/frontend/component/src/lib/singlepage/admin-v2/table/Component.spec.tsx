@@ -3,8 +3,10 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { Component } from "../../..";
 import { SubjectFiles } from "./SubjectFiles";
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/client";
-import { api as ownership } from "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/client";
+import { api } from "@sps/rbac/relations/subjects-to-file-storage-module-files/sdk/client";
 
+jest.mock("server-only", () => ({}), { virtual: true });
+jest.mock("client-only", () => ({}), { virtual: true });
 jest.mock("@sps/file-storage/models/file/sdk/client", () => ({
   api: { find: jest.fn() },
 }));
@@ -14,7 +16,7 @@ jest.mock(
 );
 
 it("reads metadata only for the displayed Subject's owned files", () => {
-  (ownership.find as jest.Mock).mockReturnValue({
+  (api.find as jest.Mock).mockReturnValue({
     status: "success",
     data: [{ id: "link", fileStorageModuleFileId: "owned", variant: "owner" }],
   });
@@ -25,7 +27,7 @@ it("reads metadata only for the displayed Subject's owned files", () => {
   const { rerender, container } = render(
     <SubjectFiles language="en" subjectId="alice" />,
   );
-  expect(ownership.find).toHaveBeenCalledWith(
+  expect(api.find).toHaveBeenCalledWith(
     expect.objectContaining({
       params: expect.objectContaining({
         filters: {
@@ -66,7 +68,7 @@ it("reads metadata only for the displayed Subject's owned files", () => {
 
 it("opens the owner from a File without fetching file metadata or offering ownership changes", () => {
   (fileStorageModuleFileApi.find as jest.Mock).mockClear();
-  (ownership.find as jest.Mock).mockReturnValue({
+  (api.find as jest.Mock).mockReturnValue({
     status: "success",
     data: [
       {
@@ -109,7 +111,7 @@ it("opens the owner from a File without fetching file metadata or offering owner
 });
 
 it("keeps the catalog-scoped table read-only with its supplied filters and endpoint actions", () => {
-  (ownership.find as jest.Mock).mockReturnValue({
+  (api.find as jest.Mock).mockReturnValue({
     status: "success",
     data: [{ id: "file-link", subjectId: "owner-id", variant: "owner" }],
   });
@@ -147,7 +149,7 @@ it("keeps the catalog-scoped table read-only with its supplied filters and endpo
     />,
   );
 
-  expect(ownership.find).toHaveBeenLastCalledWith(
+  expect(api.find).toHaveBeenLastCalledWith(
     expect.objectContaining({
       params: expect.objectContaining({
         filters: {

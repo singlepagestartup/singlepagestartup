@@ -5,7 +5,7 @@ import {
   variants,
   insertSchema,
 } from "@sps/ecommerce/relations/products-to-file-storage-module-files/sdk/model";
-import { api as productsToFileStorageModuleFilesApi } from "@sps/ecommerce/relations/products-to-file-storage-module-files/sdk/client";
+import { api } from "@sps/ecommerce/relations/products-to-file-storage-module-files/sdk/client";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
@@ -16,8 +16,8 @@ import { Component as ParentAdminForm } from "@sps/shared-frontend-components/si
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = productsToFileStorageModuleFilesApi.update();
-  const createEntity = productsToFileStorageModuleFilesApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -99,7 +99,7 @@ export function Component(props: IComponentPropsExtended) {
         <FileStorageModuleFile
           language={props.language}
           isServer={false}
-          variant="admin-select-input"
+          variant="admin-v2-select-input"
           formFieldName="fileStorageModuleFileId"
           form={form}
         />

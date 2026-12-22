@@ -14,7 +14,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/host/pages-to-file-storage-module-files";
-export const variants = ["default", "hidden", "cover"] as const;
+export * from "./variants";
 export const query = {};
 export const options = {
   next: {

@@ -1,8 +1,5 @@
 import type { ReactNode } from "react";
-import {
-  Default as WidgetsToWebsiteBuilderModuleWidgetsDefault,
-  Find as WidgetsToWebsiteBuilderModuleWidgetsFind,
-} from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component/src/lib/presentation";
+import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component";
 
 interface IFrameProps {
   isServer: boolean;
@@ -26,7 +23,7 @@ export function CustomerOrderFrame({
       data-variant={variant}
       className="w-full min-w-0"
     >
-      <WidgetsToWebsiteBuilderModuleWidgetsFind
+      <WidgetsToWebsiteBuilderModuleWidgets
         language={language}
         variant="find"
         isServer={isServer}
@@ -40,7 +37,7 @@ export function CustomerOrderFrame({
       >
         {({ data }) =>
           data?.length === 1 ? (
-            <WidgetsToWebsiteBuilderModuleWidgetsDefault
+            <WidgetsToWebsiteBuilderModuleWidgets
               isServer={isServer}
               variant="default"
               dataSource="props"
@@ -48,7 +45,7 @@ export function CustomerOrderFrame({
               language={language}
             >
               {children}
-            </WidgetsToWebsiteBuilderModuleWidgetsDefault>
+            </WidgetsToWebsiteBuilderModuleWidgets>
           ) : (
             <p role="alert">
               {language === "ru"
@@ -57,7 +54,7 @@ export function CustomerOrderFrame({
             </p>
           )
         }
-      </WidgetsToWebsiteBuilderModuleWidgetsFind>
+      </WidgetsToWebsiteBuilderModuleWidgets>
     </div>
   );
 }

@@ -1,11 +1,8 @@
+import { generateFiles, offsetFromRoot, Tree, updateJson } from "@nx/devkit";
 import {
-  generateFiles,
-  getProjects,
-  offsetFromRoot,
-  Tree,
-  updateJson,
-} from "@nx/devkit";
-import * as nxWorkspace from "@nx/workspace";
+  assertServiceModule,
+  synchronizeServiceRegistries,
+} from "../../../../../utils/service-registries";
 import {
   Coder as ModelsCoder,
   IGeneratorProps as IModelsCoderGeneratorProps,
@@ -107,6 +104,14 @@ export class Coder {
   }
 
   async create() {
+    // Only the module owns an Nx project. Scaffolding its children again
+    // would overwrite existing routes, project targets and Startup changes.
+    if (this.tree.isFile(`${this.baseDirectory}/project.json`)) {
+      assertServiceModule(this.tree, this.nameStyles.kebabCased.base);
+      synchronizeServiceRegistries(this.tree);
+      return;
+    }
+
     await this.project.backend.create();
     await this.project.frontend.create();
 

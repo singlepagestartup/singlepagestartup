@@ -1,15 +1,15 @@
 ---
 name: admin-v2
-description: Build, fix or review SPS Admin V2 tables, relation tabs and nested model forms. Use when changing relation actions, navigation, selection, search or pagination in the administration panel.
+description: Build, fix or review SPS admin forms, SEO sections, relation tables and nested endpoint actions. Use when changing Admin V2 or corresponding legacy Admin forms, relation navigation, selection, search or pagination.
 ---
 
 # Admin V2
 
-Apply the Admin V2 relation tables section in
+Apply the Admin form layout and Admin V2 relation tables sections in
 `.agents/contracts/engineering/frontend-components.md`.
 Trace the Host or module overview composition, the owning SDK and the
 shared row before changing a relation. Use the browser checks in that
-section to verify the result.
+contract to verify the result in both admin versions when applicable.
 
 ## Final editorial pass
 

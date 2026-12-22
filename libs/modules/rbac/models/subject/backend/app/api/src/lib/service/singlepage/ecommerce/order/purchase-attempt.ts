@@ -236,7 +236,7 @@ export class PurchaseAttempts {
     };
     const [order, lines, stores, currencies] = await Promise.all([
       this.ecommerce.order.findById({ id: orderId }),
-      this.ecommerce.ordersToProducts.find({ params }),
+      this.ecommerce.ordersToProducts.findSelection({ params }),
       this.ecommerce.storesToOrders.find({ params }),
       this.ecommerce.ordersToBillingModuleCurrencies.find({ params }),
     ]);

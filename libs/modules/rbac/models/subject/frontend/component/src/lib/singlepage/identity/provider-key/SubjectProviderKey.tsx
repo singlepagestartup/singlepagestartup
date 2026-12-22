@@ -1,7 +1,7 @@
 "use client";
 
 import { type FormEvent, useRef, useState } from "react";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { api } from "@sps/rbac/models/subject/sdk/client";
 import {
   connectionCommand,
   type IProviderConnection,
@@ -129,7 +129,7 @@ export function SubjectProviderKey({
   language,
 }: IKeyProps) {
   const t = keyLabels(language);
-  const query = subjectApi.useSubjectProviderConnection({
+  const query = api.useSubjectProviderConnection({
     id: actorId,
     subjectId,
     storeId,
@@ -154,7 +154,7 @@ export function SubjectProviderKey({
     setFeedback("");
     setError("");
     try {
-      await subjectApi.changeProviderConnection({
+      await api.changeProviderConnection({
         id: actorId,
         storeId,
         data: command,

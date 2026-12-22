@@ -1,5 +1,5 @@
 "use client";
-import { api as fileApi } from "@sps/file-storage/models/file/sdk/client";
+import { api } from "@sps/file-storage/models/file/sdk/client";
 import { useCallback } from "react";
 import { getFilePreviewKind } from "@sps/shared-frontend-client-utils";
 import {
@@ -10,7 +10,7 @@ import type { IClientProps, ITextContentProps } from "./interface";
 
 /** Dialog body only: no duplicate File metadata read or Provider. */
 function TextContent(props: ITextContentProps) {
-  const content = fileApi.previewText({ file: props.file });
+  const content = api.previewText({ file: props.file });
   const retry = useCallback(() => void content.refetch(), [content.refetch]);
   const kind = getFilePreviewKind({
     name: props.file.file,

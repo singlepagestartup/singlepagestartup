@@ -1,4 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
+  "files": ["../../node_modules/next/types/global.d.ts"],
   "include": ["**/*.ts"]
 }

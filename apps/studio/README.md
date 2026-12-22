@@ -110,10 +110,14 @@ model variant contracts and Studio manifests. It prepares missing `singlepage`
 and `startup` model directories, preserving existing components and overrides.
 Telegram and relations are excluded. Both Storybook commands run this preparation.
 
-`studio:catalog` adds local views for all 61 production models. It reads schema
+`studio:catalog` adds local views for each production model in the inventory.
+Keep framework views and example stories in Singlepage. At generation time
+Startup contains only an empty variant registry and the props type derived
+from it. A later run preserves project components and their variant keys.
+The generator reads schema
 syntax without importing or executing production code. Sample records and dates
-live in each model's `singlepage/admin-v2-table/data.json`; `interface.ts` holds
-the local contract. Existing data and authored variants are preserved.
+live in each model's `singlepage/admin-v2-table/data.json`. Its `interface.ts`
+holds the local contract. Existing data and authored variants are preserved.
 
 Every model exports `Component` through `index.ts`. Its `variants.ts` merges
 `singlepage/variants.ts` and `startup/variants.ts`, with startup taking precedence.
@@ -136,8 +140,8 @@ The catalog refreshes schema fields, ordered record keys and the schema-owned
 `IRecord` while preserving authored record values, presentation data and view
 props. New fields receive fixture defaults; retired schema fields are removed.
 Custom fixture formats remain owned by their views. The shared `MetadataEditor`
-is a named UI helper, rather than an entity with a variant registry. Entity SEO
-stories use their public model entry and identify their own DOM roots.
+is a named UI helper. Host Page SEO stories use its public model entry and
+identify their own DOM roots. Article, Product and Profile use general JSON metadata.
 
 The current tree has 63 model entries and 430 presentation variants, plus the
 shared Icon and Toast entries. Every model exports a provider-free `Skeleton` and

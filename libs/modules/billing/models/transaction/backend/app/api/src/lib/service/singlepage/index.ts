@@ -6,23 +6,28 @@ import { createService as createDenominations } from "@sps/billing/relations/tra
 import { createService as createLinks } from "@sps/billing/relations/transactions-to-transactions/backend/app/api/src/lib/bootstrap";
 import type {
   IInsertSchema,
-  ITransactionDetails,
+  IModel,
+  IModelPopulate,
+  ITransactionReceipt,
   IWalletPosting,
+  IWalletHistoryOperation,
   IWalletOperationType,
 } from "@sps/billing/models/transaction/sdk/model";
-import type { ISelectSchema } from "@sps/billing/models/transaction/backend/repository/database";
 import { currencyPrecision } from "@sps/shared-utils";
 import { createService as createInvoiceTransactions } from "@sps/billing/relations/invoices-to-transactions/backend/app/api/src/lib/bootstrap";
 import { createService as createInvoices } from "@sps/billing/models/invoice/backend/app/api/src/lib/bootstrap";
-import { WalletInvoices, type IWalletCheckout } from "./wallet-invoices";
+import {
+  WalletInvoices,
+  type IWalletCheckout,
+} from "../startup/wallet-invoices";
 import { createService as createCurrency } from "@sps/billing/models/currency/backend/app/api/src/lib/bootstrap";
 import {
   ProviderPayments,
   type IProviderPayment,
   type IProviderCharge,
-} from "./provider-payments";
-import { WalletPosting } from "./wallet-posting";
-import { WalletReceipt } from "./wallet-receipt";
+} from "../startup/provider-payments";
+import { WalletPosting } from "../startup/wallet-posting";
+import { WalletReceipt } from "../startup/wallet-receipt";
 import { inject, injectable } from "inversify";
 import {
   CRUDService,
@@ -64,7 +69,7 @@ interface IFinancialRecord {
 }
 
 @injectable()
-export class Service extends CRUDService<ITransactionDetails> {
+export class Service extends CRUDService<IModel> {
   declare repository: Repository;
 
   constructor(@inject(DI.IRepository) repository: Repository) {
@@ -80,34 +85,123 @@ export class Service extends CRUDService<ITransactionDetails> {
     );
   }
 
-  readRecords(rows: ISelectSchema[]) {
+  readReceipts(rows: IModel[]) {
     return this.walletReceipt.read(rows);
   }
 
-  override async find(props?: FindServiceProps) {
+  async findReceipt(props?: FindServiceProps) {
     return withConsistencySnapshot(async () => {
-      const rows = await this.repository.find(props);
-      return this.readRecords(rows);
+      const rows = await this.find(props);
+      return this.readReceipts(rows);
     });
   }
 
-  override async findById(props: { id: string }) {
+  async findByIdReceipt(props: { id: string }) {
     return withConsistencySnapshot(async () => {
-      const row = await this.repository.findFirstByField("id", props.id);
+      const row = await this.findById(props);
       if (!row) {
         return null;
       }
-      const [record] = await this.readRecords([row]);
+      const [record] = await this.readReceipts([row]);
       return record;
     });
   }
 
-  protected override async insert(): Promise<ITransactionDetails> {
-    throw new Error("Validation error. Use the Billing transaction operation");
+  protected async populateRows(rows: IModel[]): Promise<IModelPopulate[]> {
+    if (!rows.length) {
+      return [];
+    }
+    const inIds = (column: string, value: string[]): FindServiceProps => ({
+      params: { filters: { and: [{ column, method: "inArray", value }] } },
+    });
+    const ids = rows.map(({ id }) => id);
+    const links = createLinks(this.appAssembly);
+    const [outgoing, incoming] = await Promise.all([
+      links.find(inIds("sourceTransactionId", ids)),
+      links.find(inIds("targetTransactionId", ids)),
+    ]);
+    const transactionLinks = [
+      ...new Map(
+        [...outgoing, ...incoming].map((link) => [link.id, link]),
+      ).values(),
+    ];
+    const relatedIds = [
+      ...new Set(
+        transactionLinks.flatMap((link) => [
+          link.sourceTransactionId,
+          link.targetTransactionId,
+        ]),
+      ),
+    ];
+    const rootIds = new Set(ids);
+    const childIds = relatedIds.filter((id) => !rootIds.has(id));
+    const allIds = [...ids, ...childIds];
+    const [children, walletLinks, currencyLinks] = await Promise.all([
+      childIds.length ? this.find(inIds("id", childIds)) : [],
+      createParties(this.appAssembly).find(inIds("transactionId", allIds)),
+      createDenominations(this.appAssembly).find(
+        inIds("transactionId", allIds),
+      ),
+    ]);
+    const currencyIds = [
+      ...new Set(currencyLinks.map(({ currencyId }) => currencyId)),
+    ];
+    const currencies = currencyIds.length
+      ? await createCurrency(this.appAssembly).find(inIds("id", currencyIds))
+      : [];
+    const transactions = [...rows, ...children];
+    return rows.map((row) => {
+      const transactionsToTransactions = transactionLinks.filter(
+        (link) =>
+          link.sourceTransactionId === row.id ||
+          link.targetTransactionId === row.id,
+      );
+      const adjacentIds = new Set(
+        transactionsToTransactions.flatMap((link) => [
+          link.sourceTransactionId,
+          link.targetTransactionId,
+        ]),
+      );
+      adjacentIds.add(row.id);
+      const transactionsToWallets = walletLinks.filter((link) =>
+        adjacentIds.has(link.transactionId),
+      );
+      const transactionsToCurrencies = currencyLinks.filter((link) =>
+        adjacentIds.has(link.transactionId),
+      );
+      const relatedCurrencyIds = new Set(
+        transactionsToCurrencies.map(({ currencyId }) => currencyId),
+      );
+      adjacentIds.delete(row.id);
+      return {
+        ...row,
+        transactionsToWallets,
+        transactionsToCurrencies,
+        currencies: currencies.filter(({ id }) => relatedCurrencyIds.has(id)),
+        transactionsToTransactions,
+        transactions: transactions.filter(({ id }) => adjacentIds.has(id)),
+      };
+    });
   }
 
-  override async delete(): Promise<ITransactionDetails> {
-    throw new Error("Conflict error. Billing transactions cannot be deleted");
+  async findPopulate(props?: FindServiceProps): Promise<IModelPopulate[]> {
+    return withConsistencySnapshot(async () => {
+      const rows = await this.find(props);
+      return this.populateRows(rows);
+    });
+  }
+
+  async findByIdPopulate(props: {
+    id: string;
+  }): Promise<IModelPopulate | null> {
+    return withConsistencySnapshot(async () => {
+      const row = await this.findById(props);
+      if (!row) {
+        return null;
+      }
+      const [record] = await this.populateRows([row]);
+      return record;
+    });
   }
 
   async insertDenominated({
@@ -153,15 +247,17 @@ export class Service extends CRUDService<ITransactionDetails> {
           amount: row.amount,
         });
       }
-      const [record] = await this.readRecords([row]);
+      const [record] = await this.readReceipts([row]);
       return record;
     });
   }
 
-  override async update(props: {
+  async updateReservation(props: {
     id: string;
-    data: Partial<ITransactionDetails> &
-      Pick<Partial<IInsertSchema>, "workAmount" | "providerAmount">;
+    data: Pick<
+      Partial<IModel>,
+      "state" | "advanceAmount" | "workAmount" | "providerAmount"
+    >;
   }) {
     return this.repository.atomic(async () => {
       const { state, advanceAmount, workAmount, providerAmount } = props.data;
@@ -181,7 +277,7 @@ export class Service extends CRUDService<ITransactionDetails> {
           "Conflict error. Only held Billing reservations can change",
         );
       }
-      const [record] = await this.readRecords([row]);
+      const [record] = await this.readReceipts([row]);
       return record;
     });
   }
@@ -212,7 +308,7 @@ export class Service extends CRUDService<ITransactionDetails> {
     return this.providerPayments.enrich(input);
   }
 
-  recordProviderPayment(input: IProviderPayment): Promise<ITransactionDetails> {
+  recordProviderPayment(input: IProviderPayment): Promise<ITransactionReceipt> {
     return this.providerPayments.record(input);
   }
 
@@ -271,7 +367,7 @@ export class Service extends CRUDService<ITransactionDetails> {
       if (!row) {
         return undefined;
       }
-      const [record] = await this.readRecords([row]);
+      const [record] = await this.readReceipts([row]);
       return record;
     });
   }
@@ -283,7 +379,7 @@ export class Service extends CRUDService<ITransactionDetails> {
   }
 
   async externalCreditByKey(key: string) {
-    const [record] = await this.find({
+    const [record] = await this.findReceipt({
       params: {
         filters: {
           and: [
@@ -297,25 +393,55 @@ export class Service extends CRUDService<ITransactionDetails> {
     return record;
   }
 
-  async listWalletOperations(
+  private async walletOperationPage(
     walletIds: string[],
     params?: { before?: string; limit?: number },
   ) {
     const limit = Math.max(1, Math.min(100, params?.limit ?? 50));
+    const rows = await this.repository.walletOperationRows(
+      walletIds,
+      limit + 1,
+      params?.before,
+    );
+    return {
+      rows: rows.slice(0, limit),
+      nextCursor: rows.length > limit ? rows[limit - 1].id : null,
+    };
+  }
+
+  async listWalletOperations(
+    walletIds: string[],
+    params?: { before?: string; limit?: number },
+  ) {
     if (!walletIds.length) {
       return { items: [], nextCursor: null };
     }
     return withConsistencySnapshot(async () => {
-      const rows = await this.repository.walletOperationRows(
-        walletIds,
-        limit + 1,
-        params?.before,
-      );
-      const items = await this.walletReceipt.history(rows.slice(0, limit));
-      return {
-        items,
-        nextCursor: rows.length > limit ? items[limit - 1].id : null,
-      };
+      const page = await this.walletOperationPage(walletIds, params);
+      const items = await this.walletReceipt.history(page.rows);
+      return { items, nextCursor: page.nextCursor };
+    });
+  }
+
+  async listWalletTransactionsPopulate(
+    walletId: string,
+    params?: { before?: string; limit?: number },
+  ): Promise<{ items: IModelPopulate[]; nextCursor: string | null }> {
+    return withConsistencySnapshot(async () => {
+      const page = await this.walletOperationPage([walletId], params);
+      const items = await this.populateRows(page.rows);
+      return { items, nextCursor: page.nextCursor };
+    });
+  }
+
+  async listWalletHistory(
+    walletId: string,
+    params?: { before?: string; limit?: number },
+  ): Promise<{ items: IWalletHistoryOperation[]; nextCursor: string | null }> {
+    return withConsistencySnapshot(async () => {
+      const page = await this.walletOperationPage([walletId], params);
+      const items = await this.walletReceipt.walletHistory(page.rows, walletId);
+      return { items, nextCursor: page.nextCursor };
     });
   }
 

@@ -80,46 +80,35 @@ export class Provider implements IProvider {
     }
   }
 
+  private async findFile(name: string) {
+    const pathname = `${this.folder}/${name}`;
+    const result = await this.client.get({ prefix: pathname });
+    return result.blobs.find((blob) => blob.pathname === pathname);
+  }
+
   async getFile(props: { name: string }): Promise<Buffer | Blob | null> {
-    const result = await this.client.get({
-      prefix: this.folder + "/",
-    });
-
-    const blob = result.blobs.find(async (blob) => {
-      if (blob.pathname.includes(props.name)) {
-        return blob;
-      }
-
-      return;
-    });
+    const blob = await this.findFile(props.name);
 
     if (!blob) {
       return null;
     }
 
-    const file = await fetch(blob.downloadUrl).then((res) => {
-      return res.blob();
-    });
-
-    return file;
+    const response = await fetch(blob.downloadUrl);
+    if (response.status === 404) {
+      return null;
+    }
+    if (!response.ok) {
+      throw new Error(`Blob download failed (HTTP ${response.status})`);
+    }
+    return response.blob();
   }
 
   async deleteFile(props: {
     name: string;
     expectedUrl?: string;
   }): Promise<void> {
-    const pathname = `${this.folder}/${props.name}`;
-    const result = await this.client.get({
-      prefix: pathname,
-    });
-
-    const blob = result.blobs.find(
-      (blob) =>
-        blob.pathname === pathname &&
-        (!props.expectedUrl || blob.url === props.expectedUrl),
-    );
-
-    if (!blob) {
+    const blob = await this.findFile(props.name);
+    if (!blob || (props.expectedUrl && blob.url !== props.expectedUrl)) {
       return;
     }
 

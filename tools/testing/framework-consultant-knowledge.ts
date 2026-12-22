@@ -302,7 +302,7 @@ async function learnedSourceMarkers(
   storeId: string,
 ) {
   const { social, knowledge } = subject.modules;
-  const links = await social.profilesToKnowledgeModuleSources.find(
+  const links = await social.profilesToKnowledgeModuleSources.findWithScopes(
     criteria("profileId", profileId),
   );
   const ids = links

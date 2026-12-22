@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { getHttpErrorType } from "@sps/backend-utils";
 import type { Service } from "../../../../../../service";
-import { Service as Presence } from "../../../../../../service/singlepage/social-module/chat/presence";
+import { Service as Presence } from "../../../../../../service/startup/social-module/chat/presence";
 
 export class Handler {
   constructor(private readonly subject: Service) {}

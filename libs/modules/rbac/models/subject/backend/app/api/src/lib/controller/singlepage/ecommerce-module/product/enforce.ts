@@ -182,7 +182,7 @@ export class Handler {
       logger.debug("🚀 ~ prolongate ~ interval:", interval);
 
       const ordersToProducts =
-        await this.service.modules.ecommerce.ordersToProducts.find({
+        await this.service.modules.ecommerce.ordersToProducts.findSelection({
           params: {
             filters: {
               and: [
@@ -225,7 +225,7 @@ export class Handler {
 
       for (const order of orders) {
         const ordersToBillingModulePaymentIntents =
-          await this.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+          await this.service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
             {
               params: {
                 filters: {
@@ -423,7 +423,7 @@ export class Handler {
             continue;
           }
 
-          // await billingPaymentIntentApi.provider({
+          // await billingModulePaymentIntentApi.provider({
           //   id: paymentIntentId,
           //   data: {
           //     provider: latestInvoice.provider,

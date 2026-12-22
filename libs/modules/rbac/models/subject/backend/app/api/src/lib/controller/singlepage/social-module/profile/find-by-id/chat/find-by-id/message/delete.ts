@@ -2,7 +2,7 @@ import { RBAC_JWT_SECRET, RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../../../../service";
-import { api as rbacSubjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api } from "@sps/rbac/models/subject/sdk/server";
 import { api as socialModuleMessageApi } from "@sps/social/models/message/sdk/server";
 import { getHttpErrorType } from "@sps/backend-utils";
 import { Service as ChatMessages } from "../../../../../../../../service/startup/social-module/chat/messages";
@@ -63,7 +63,7 @@ export class Handler {
         },
       );
 
-      await rbacSubjectApi.socialModuleProfileFindByIdChatFindByIdActionCreate({
+      await api.socialModuleProfileFindByIdChatFindByIdActionCreate({
         id,
         socialModuleProfileId,
         socialModuleChatId,

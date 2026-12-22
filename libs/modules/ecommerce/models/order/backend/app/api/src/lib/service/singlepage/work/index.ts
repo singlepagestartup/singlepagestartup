@@ -205,7 +205,7 @@ export class Service {
       return {};
     }
     const offers = this.order.module.storesToProducts;
-    const lines = await this.order.module.ordersToProducts.find({
+    const lines = await this.order.module.ordersToProducts.findSelection({
       params: {
         filters: {
           and: [{ column: "orderId", method: "eq", value: input.orderId }],
@@ -432,7 +432,7 @@ export class Service {
   }
 
   private async requiresServiceInvoice(orderId: string) {
-    const lines = await this.order.module.ordersToProducts.find({
+    const lines = await this.order.module.ordersToProducts.findSelection({
       params: {
         filters: { and: [{ column: "orderId", method: "eq", value: orderId }] },
       },
@@ -579,6 +579,15 @@ export class Service {
       const order = await this.order.findById({ id: input.orderId });
       if (!order) {
         throw new Error("Conflict error. This order has been removed");
+      }
+
+      // The invoice fixes the price, but wallet consent covers only the previous file.
+      if (
+        record.state === "awaiting-payment" &&
+        record.resultInvoice &&
+        !record.paid
+      ) {
+        await this.order.walletSettlement.cancelPrepared(record.orderId);
       }
 
       const files = this.order.modules.fileStorage.file.privateContent;
@@ -765,11 +774,14 @@ export class Service {
     if (!record || record.paid) {
       return record?.paid;
     }
-    const links = await this.order.ordersToBillingModulePaymentIntents.find({
-      params: {
-        filters: { and: [{ column: "orderId", method: "eq", value: orderId }] },
-      },
-    });
+    const links =
+      await this.order.ordersToBillingModulePaymentIntents.findSelection({
+        params: {
+          filters: {
+            and: [{ column: "orderId", method: "eq", value: orderId }],
+          },
+        },
+      });
     for (const id of new Set(
       links.map((link) => link.billingModulePaymentIntentId),
     )) {
@@ -927,9 +939,10 @@ export class Service {
       throw new Error("Conflict error. The order payment is not confirmed");
     }
     if (work.paid.transactionId) {
-      const record = await this.order.modules.billing.transaction.findById({
-        id: work.paid.transactionId,
-      });
+      const record =
+        await this.order.modules.billing.transaction.findByIdReceipt({
+          id: work.paid.transactionId,
+        });
       const terms = (
         await this.order.walletSettlement.acceptedForReceipts([
           work.paid.transactionId,

@@ -39,7 +39,7 @@ export async function walletProductRoleScope(
   service: SubjectServiceDependencies,
   orderId: string,
 ) {
-  const lines = await service.modules.ecommerce.ordersToProducts.find({
+  const lines = await service.modules.ecommerce.ordersToProducts.findSelection({
     params: {
       filters: { and: [{ column: "orderId", method: "eq", value: orderId }] },
     },

@@ -18,6 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { check, resolveConfig } from "prettier";
 import {
   assembleEntity,
   fixtureId,
@@ -36,38 +37,27 @@ afterEach(() => {
 
 test("every native model has a public entry, both layers and local stories; Telegram is excluded", async () => {
   const inventory = await collectModuleInventory();
-  const nativeModules = path.join(root, "libs/modules");
-  const nativeEntries = readdirSync(nativeModules, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && entry.name !== "telegram")
-    .flatMap(({ name: module }) => {
-      const models = path.join(nativeModules, module, "models");
-      if (!existsSync(models)) return [];
-      return readdirSync(models, { withFileTypes: true })
-        .filter(
-          (entity) =>
-            entity.isDirectory() &&
-            existsSync(
-              path.join(
-                models,
-                entity.name,
-                "frontend/component/src/lib/variants.ts",
-              ),
-            ),
-        )
-        .map((entity) => `${module}/${entity.name}`);
-    })
-    .sort();
   expect(inventory.modules.some((module) => module.name === "telegram")).toBe(
     false,
   );
-  expect(inventory.totals.entities).toBe(nativeEntries.length);
+  const nativeModules = path.join(root, "libs/modules");
+  const nativeModels = readdirSync(nativeModules, { withFileTypes: true })
+    .filter((module) => module.isDirectory() && module.name !== "telegram")
+    .flatMap((module) => {
+      const models = path.join(nativeModules, module.name, "models");
+      if (!existsSync(models)) return [];
+      return readdirSync(models, { withFileTypes: true })
+        .filter((model) => model.isDirectory())
+        .map((model) => `${module.name}/${model.name}`);
+    });
   expect(
     inventory.modules
-      .flatMap(({ entities }) =>
-        entities.map((entity) => `${entity.module}/${entity.entity}`),
+      .flatMap((module) =>
+        module.entities.map((entity) => `${module.name}/${entity.entity}`),
       )
       .sort(),
-  ).toEqual(nativeEntries);
+  ).toEqual(nativeModels.sort());
+  expect(inventory.totals.representedEntities).toBe(nativeModels.length);
   for (const module of inventory.modules)
     for (const entity of module.entities) {
       expect(entity.entityType).toBe("model");
@@ -197,54 +187,58 @@ test("JSON arrays retain their shape in local records", () => {
   ).toEqual([]);
 });
 
-test("assembling keeps variant aliases, startup overrides and authored files", () => {
-  const directory = mkdtempSync(path.join(tmpdir(), "studio-entries-"));
+test("assembling keeps variant aliases, startup overrides and authored files", async () => {
+  const temporaryDirectory = path.join(root, "tmp");
+  mkdirSync(temporaryDirectory, { recursive: true });
+  const directory = mkdtempSync(
+    path.join(temporaryDirectory, "studio-entries-"),
+  );
   temporary.push(directory);
+  const registry =
+    'import { Component as Example } from "./example"; export const variants = { "owned-variant": Example };';
   for (const layer of ["singlepage", "startup"]) {
     mkdirSync(path.join(directory, layer, "example"), { recursive: true });
     writeFileSync(
       path.join(directory, layer, "example/Component.tsx"),
-      'import type { IComponentProps } from "./interface"; export function Component(_props: IComponentProps) { return <p>Owned view</p>; }',
+      `import type { IComponentProps } from "./interface"; export function Component(_props: IComponentProps) { return "${layer} view"; }`,
     );
     writeFileSync(
       path.join(directory, layer, "example/interface.ts"),
       'export const variant = "owned-variant"; export interface IComponentProps { variant?: typeof variant }',
     );
-    writeFileSync(
-      path.join(directory, layer, "variants.ts"),
-      'import { Component as Example } from "./example"; export const variants = { "owned-variant": Example };',
-    );
+    writeFileSync(path.join(directory, layer, "variants.ts"), registry);
   }
-  assembleEntity(directory);
-  assembleEntity(directory);
+  await assembleEntity(directory);
+  await assembleEntity(directory);
   for (const layer of ["singlepage", "startup"]) {
     expect(
       readFileSync(path.join(directory, layer, "variants.ts"), "utf8"),
-    ).toContain('"owned-variant": Example');
+    ).toBe(registry);
     expect(
       readFileSync(
         path.join(directory, layer, "example/Component.tsx"),
         "utf8",
       ),
-    ).toContain("Owned view");
-    expect(
-      readFileSync(path.join(directory, layer, "example/index.ts"), "utf8"),
-    ).toContain('Component } from "./Component"');
+    ).toContain(`${layer} view`);
   }
+  const { variants } = await import(path.join(directory, "variants.ts"));
+  expect(Object.keys(variants)).toEqual(["owned-variant"]);
+  const { Component: Model } = await import(path.join(directory, "index.ts"));
   expect(
-    readFileSync(path.join(directory, "variants.ts"), "utf8").indexOf(
-      "...startupVariants",
-    ),
-  ).toBeGreaterThan(
-    readFileSync(path.join(directory, "variants.ts"), "utf8").indexOf(
-      "...singlepageVariants",
-    ),
-  );
+    renderToStaticMarkup(createElement(Model, { variant: "owned-variant" })),
+  ).toBe("startup view");
+  expect(
+    renderToStaticMarkup(createElement(Model, { variant: "unknown" })),
+  ).toBe("");
 });
 
 test("reassembling nested variants preserves custom keys and startup rendering", async () => {
   const directory = mkdtempSync(path.join(tmpdir(), "studio-nested-entries-"));
   temporary.push(directory);
+  const projectComponent =
+    'import type { IComponentProps } from "./interface"; export function Component(_props: IComponentProps) { return "startup"; }';
+  const projectRegistry =
+    'import { Component as Selector } from "./agent/select/ai-chat/Component.tsx"; export const variants = { "choose-agent": Selector };';
   for (const layer of ["singlepage", "startup"]) {
     const selector = path.join(directory, layer, "agent/select/ai-chat");
     mkdirSync(selector, { recursive: true });
@@ -252,16 +246,13 @@ test("reassembling nested variants preserves custom keys and startup rendering",
       path.join(selector, "Component.tsx"),
       layer === "singlepage"
         ? 'import type { IComponentProps } from "./interface"; export function Component(_props: IComponentProps) { return "singlepage"; }'
-        : 'import type { IComponentProps } from "./interface"; export function Component(_props: IComponentProps) { return "startup"; }',
+        : projectComponent,
     );
     writeFileSync(
       path.join(selector, "interface.ts"),
       'export const variant = "choose-agent"; export interface IComponentProps { variant?: typeof variant }',
     );
-    writeFileSync(
-      path.join(directory, layer, "variants.ts"),
-      'import { Component as Selector } from "./agent/select/ai-chat/Component.tsx"; export const variants = { "choose-agent": Selector };',
-    );
+    writeFileSync(path.join(directory, layer, "variants.ts"), projectRegistry);
   }
   const sidebar = path.join(directory, "singlepage/sidebar/ai-chat/project");
   mkdirSync(sidebar, { recursive: true });
@@ -274,7 +265,7 @@ test("reassembling nested variants preserves custom keys and startup rendering",
     'export const variant = "sidebar-ai-chat-project"; export interface IComponentProps { variant?: typeof variant }',
   );
   for (let iteration = 0; iteration < 2; iteration++) {
-    assembleEntity(directory);
+    await assembleEntity(directory);
     const { variants } = await import(
       path.join(directory, "variants.ts") + `?iteration=${iteration}`
     );
@@ -286,13 +277,26 @@ test("reassembling nested variants preserves custom keys and startup rendering",
       "startup",
     );
     expect(
+      readFileSync(
+        path.join(directory, "startup/agent/select/ai-chat/Component.tsx"),
+        "utf8",
+      ),
+    ).toBe(projectComponent);
+    expect(
+      readFileSync(path.join(directory, "startup/variants.ts"), "utf8"),
+    ).toBe(projectRegistry);
+    expect(
       renderToStaticMarkup(createElement(variants["sidebar-ai-chat-project"])),
     ).toBe("project sidebar");
   }
 });
 
 test("scaffolding preserves authored data and UI and skips relations and Telegram", async () => {
-  const directory = mkdtempSync(path.join(tmpdir(), "studio-catalog-"));
+  const temporaryDirectory = path.join(root, "tmp");
+  mkdirSync(temporaryDirectory, { recursive: true });
+  const directory = mkdtempSync(
+    path.join(temporaryDirectory, "studio-catalog-"),
+  );
   temporary.push(directory);
   const inventory = await collectModuleInventory();
   const entity = inventory.modules.find((module) => module.name === "analytic")!
@@ -310,7 +314,52 @@ test("scaffolding preserves authored data and UI and skips relations and Telegra
     path.join(native, "schema.ts"),
     'import * as pgCore from "drizzle-orm/pg-core"; export const Table = pgCore.pgTable("metric", { id: pgCore.uuid("id").primaryKey(), variant: pgCore.text("variant").notNull().default("default") });',
   );
-  scaffoldEntity(directory, entity);
+  await scaffoldEntity(directory, entity);
+  const modelDirectory = path.join(
+    directory,
+    "apps/studio/modules",
+    entity.module,
+    entity.entity,
+  );
+  expect(readdirSync(path.join(modelDirectory, "startup")).sort()).toEqual([
+    "interface.ts",
+    "variants.ts",
+  ]);
+  const generatedSources = new Map(
+    [
+      "Component.tsx",
+      "Skeleton.tsx",
+      "singlepage/admin-v2-table/interface.ts",
+      "singlepage/admin-v2-table/Component.stories.tsx",
+      "startup/interface.ts",
+      "startup/variants.ts",
+    ].map((file) => {
+      const source = path.join(modelDirectory, file);
+      return [source, readFileSync(source, "utf8")] as const;
+    }),
+  );
+  for (const [file, content] of generatedSources) {
+    expect(
+      await check(content, {
+        ...(await resolveConfig(file, { editorconfig: true })),
+        filepath: file,
+      }),
+      file,
+    ).toBe(true);
+  }
+  await scaffoldEntity(directory, entity);
+  for (const [file, content] of generatedSources)
+    expect(readFileSync(file, "utf8"), file).toBe(content);
+  const { variants: startup } = await import(
+    path.join(modelDirectory, "startup/variants.ts")
+  );
+  expect(Object.keys(startup)).toEqual([]);
+  const { Component: Model } = await import(
+    path.join(modelDirectory, "Component.tsx")
+  );
+  expect(
+    renderToStaticMarkup(createElement(Model, { variant: "admin-v2-card" })),
+  ).toContain('data-variant="admin-v2-card"');
   const table = path.join(
     directory,
     "apps/studio/modules",
@@ -323,7 +372,7 @@ test("scaffolding preserves authored data and UI and skips relations and Telegra
     path.join(table, "Component.tsx"),
     "export function Component() { return <p>Owned records</p>; }",
   );
-  scaffoldEntity(directory, entity);
+  await scaffoldEntity(directory, entity);
   expect(
     existsSync(
       path.join(directory, "apps/studio/modules", entity.module, "models"),
@@ -348,7 +397,7 @@ test("scaffolding preserves authored data and UI and skips relations and Telegra
     path.join(widgetNative, "schema.ts"),
     readFileSync(path.join(native, "schema.ts"), "utf8"),
   );
-  scaffoldEntity(directory, widgetEntity);
+  await scaffoldEntity(directory, widgetEntity);
   const listStory = readFileSync(
     path.join(
       directory,
@@ -378,12 +427,15 @@ test("scaffolding preserves authored data and UI and skips relations and Telegra
     path.join(model, "singlepage/variants.ts"),
     'import { Component as Owned } from "./owned-list/Component"; export const variants = { "list": Owned };',
   );
-  scaffoldEntity(directory, entity);
+  await scaffoldEntity(directory, entity);
   expect(existsSync(path.join(model, "singlepage/list"))).toBe(false);
-  expect(
-    readFileSync(path.join(model, "singlepage/variants.ts"), "utf8"),
-  ).toContain('"list":');
-  scaffoldEntity(directory, {
+  const { variants: authoredVariants } = await import(
+    path.join(model, "singlepage/variants.ts") + "?authored-list"
+  );
+  expect(renderToStaticMarkup(createElement(authoredVariants.list))).toBe(
+    "<p>Owned list</p>",
+  );
+  await scaffoldEntity(directory, {
     ...entity,
     entityType: "relation",
     entity: "ignored-relation",
@@ -394,13 +446,13 @@ test("scaffolding preserves authored data and UI and skips relations and Telegra
     ),
   ).toBe(false);
   expect(existsSync(path.join(table, "../find"))).toBe(false);
-  scaffoldEntity(directory, { ...entity, module: "telegram" });
+  await scaffoldEntity(directory, { ...entity, module: "telegram" });
   expect(existsSync(path.join(directory, "apps/studio/modules/telegram"))).toBe(
     false,
   );
 });
 
-test("schema refresh preserves authored records, views and UI props while adding and retiring fields", () => {
+test("schema refresh preserves authored records, views and UI props while adding and retiring fields", async () => {
   const root = mkdtempSync(path.join(tmpdir(), "studio-schema-refresh-"));
   temporary.push(root);
   const native = path.join(
@@ -420,7 +472,7 @@ test("schema refresh preserves authored records, views and UI props while adding
     entity: "item",
     entityType: "model",
   } as Parameters<typeof scaffoldEntity>[1];
-  scaffoldEntity(root, entity);
+  await scaffoldEntity(root, entity);
   const directory = path.join(root, "apps/studio/modules/example/item");
   const dataFile = path.join(directory, "singlepage/admin-v2-table/data.json");
   const data = JSON.parse(readFileSync(dataFile, "utf8"));
@@ -449,10 +501,10 @@ test("schema refresh preserves authored records, views and UI props while adding
     schema,
     `import * as pgCore from "drizzle-orm/pg-core"; export const fields = { ${columns}, metadata: pgCore.jsonb("metadata").notNull().default({}) };`,
   );
-  scaffoldEntity(root, entity);
+  await scaffoldEntity(root, entity);
   const refreshed = readFileSync(dataFile, "utf8");
   const refreshedInterface = readFileSync(interfaceFile, "utf8");
-  scaffoldEntity(root, entity);
+  await scaffoldEntity(root, entity);
   expect(readFileSync(interfaceFile, "utf8")).toBe(refreshedInterface);
   expect(JSON.parse(refreshed).presentation).toEqual({
     caption: "Owned presentation",

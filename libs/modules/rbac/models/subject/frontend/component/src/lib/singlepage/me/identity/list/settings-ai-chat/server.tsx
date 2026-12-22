@@ -1,11 +1,11 @@
 "use server";
 import "server-only";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api } from "@sps/rbac/models/subject/sdk/server";
 import { Component as ChildComponent } from "./Component";
 import type { IComponentProps } from "./interface";
 export default async function Server(props: IComponentProps) {
   try {
-    const data = await subjectApi.identityFind({
+    const data = await api.identityFind({
       id: props.data.id,
       options: {
         ...props.apiProps?.options,

@@ -1469,7 +1469,7 @@ startup stopped and the release skipped the dependent services.
 the retired migration and generation target references. Check the applied
 migration journals if `0.0.338` already ran on the installation.
 
-- The new [Subject balance reader](../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/balance.ts)
+- The new [Subject balance reader](../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/balance/index.ts)
   reads Wallet balances. The release does not carry over rows from the legacy
   `subjects-to-billing-module-currencies` relation. Reconcile balances by Subject
   and currency against available payment records and Wallet postings. Before

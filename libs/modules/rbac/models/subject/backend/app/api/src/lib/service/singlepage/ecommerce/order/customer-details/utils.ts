@@ -1,4 +1,4 @@
-import type { IModel as IOrderLine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
+import type { IOrderLineSelection as IOrderLine } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 import type { IPurchaseSnapshot } from "@sps/ecommerce/relations/orders-to-billing-module-payment-intents/sdk/model";
 import type {
   ICustomerOrderDelivery,

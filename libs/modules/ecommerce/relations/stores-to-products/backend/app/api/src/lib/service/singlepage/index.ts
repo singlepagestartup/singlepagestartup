@@ -1,4 +1,4 @@
-import { BankOffers } from "./bank";
+import { BankOffers } from "../startup/bank";
 import { createModule } from "../module";
 import { createModules } from "@sps/ecommerce/backend/app/api/src/lib/modules";
 import "reflect-metadata";
@@ -18,13 +18,13 @@ import type {
   IOfferQuote,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import { Repository } from "../../repository";
-import { Service as Quote } from "./quote";
-import { Service as AddressSuggestions } from "./address-suggestions";
+import { Service as Quote } from "../startup/quote";
+import { Service as AddressSuggestions } from "../startup/address-suggestions";
 import {
   deliveryRouting,
   QuoteRoutes,
   type IDeliveryRouting,
-} from "./quote/routing";
+} from "../startup/quote/routing";
 
 export interface IQuoteOptions {
   fulfilledLineIds?: readonly string[];

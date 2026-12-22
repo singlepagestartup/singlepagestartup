@@ -39,12 +39,10 @@ interface ISdkModel {
   selectSchema?: { shape: Record<string, unknown> };
   externalModules?: readonly string[];
   route?: string;
-  adminRecordsRoute?: string;
 }
 
 interface ISdkClient {
   Provider?: unknown;
-  useAdminRecords?: unknown;
   api?: {
     find?: unknown;
     create?: unknown;
@@ -76,6 +74,7 @@ interface IRelationsMetadata {
   endpointColumns?: Record<string, readonly [string, string]>;
   polymorphicEndpoints?: Record<string, IPolymorphicEndpoint>;
   standaloneScopedReaders?: readonly string[];
+  relationForms?: Record<string, boolean>;
 }
 
 async function readMetadata(modules: readonly string[]) {
@@ -86,6 +85,7 @@ async function readMetadata(modules: readonly string[]) {
     IRelationsMetadata["polymorphicEndpoints"]
   > = {};
   const standaloneScopedReaders = new Set<string>();
+  const relationForms = new Map<string, boolean>();
   for (const module of modules) {
     for (const file of ["metadata.ts", "startup-metadata.ts"]) {
       const path = join(repositoryRoot, relationDirectory(module), file);
@@ -93,6 +93,11 @@ async function readMetadata(modules: readonly string[]) {
       const metadata: IRelationsMetadata = await import(path);
       for (const name of metadata.standaloneScopedReaders ?? []) {
         standaloneScopedReaders.add(`${module}/${name}`);
+      }
+      for (const [name, editable] of Object.entries(
+        metadata.relationForms ?? {},
+      )) {
+        relationForms.set(`${module}/${name}`, editable);
       }
       for (const [name, fields] of Object.entries(
         metadata.associations ?? {},
@@ -117,6 +122,7 @@ async function readMetadata(modules: readonly string[]) {
     endpointColumns,
     polymorphicEndpoints,
     standaloneScopedReaders,
+    relationForms,
   };
 }
 
@@ -350,6 +356,7 @@ async function buildCatalog(
     associations,
     endpointColumns,
     polymorphicEndpoints,
+    relationForms,
   }: Awaited<ReturnType<typeof readMetadata>>,
 ) {
   const entities = new Map(repositories.map((entity) => [key(entity), entity]));
@@ -368,6 +375,11 @@ async function buildCatalog(
     ...Object.keys(polymorphicEndpoints),
   ])) {
     requiredEntity(entities, source);
+  }
+  for (const source of relationForms.keys()) {
+    if (requiredEntity(entities, source).kind !== "relation") {
+      throw new Error(`Relation form metadata requires a relation: ${source}`);
+    }
   }
 
   const catalog: IRelationEntry[] = [];
@@ -406,13 +418,8 @@ async function buildCatalog(
       throw new Error(`Missing association endpoints for ${id}`);
     }
 
-    const { selectSchema, route, adminRecordsRoute } =
-      await readSdkModel(source);
-    if (
-      route !== source.route ||
-      (adminRecordsRoute &&
-        adminRecordsRoute !== `${source.route}/admin-records`)
-    ) {
+    const { selectSchema, route } = await readSdkModel(source);
+    if (route !== source.route) {
       throw new Error(`SDK list route does not match the API mount for ${id}`);
     }
     const schemaColumns = getTableColumns(source.table);
@@ -501,12 +508,10 @@ async function reader(entity: IEntity) {
     throw new Error(`Missing client SDK for ${key(entity)}`);
   }
   const sdk: ISdkClient = await import(entry);
-  const member =
-    typeof sdk.useAdminRecords === "function" ? "useAdminRecords" : "api.find";
-  if (member === "api.find" && typeof sdk.api?.find !== "function") {
+  if (typeof sdk.api?.find !== "function") {
     throw new Error(`Missing client list reader for ${key(entity)}`);
   }
-  return { sdkPath, member, provider: typeof sdk.Provider === "function" };
+  return { sdkPath, provider: typeof sdk.Provider === "function" };
 }
 
 function inlineProperties(record: Record<string, string | boolean>) {
@@ -674,6 +679,7 @@ async function renderBindings(
   repositories: IRepositoryEntity[],
   catalog: IRelationEntry[],
   standaloneScopedReaders: ReadonlySet<string>,
+  relationForms: ReadonlyMap<string, boolean>,
 ) {
   const imports = new Set<string>();
   const helpers = new Set<string>();
@@ -703,16 +709,21 @@ async function renderBindings(
 
     if (!catalog.some((source) => source.name === entity.name)) continue;
     const tableOptions = hasOptions ? `relationOptions[${name}]` : "undefined";
-    if (
-      !standaloneScopedReaders.has(key(entity)) &&
-      hasFrontendVariant(entity, "admin-v2-table")
-    ) {
+    const scopedReader = standaloneScopedReaders.has(key(entity));
+    if (!scopedReader && hasFrontendVariant(entity, "admin-v2-table")) {
       helpers.add("relationTable");
       const componentPath = `${module}/${entity.kind}s/${entity.name}/frontend/component`;
       imports.add(
         `import { Component as ${component} } from "@sps/${componentPath}";`,
       );
-      if (await hasRelationForm(entity)) {
+      const editable =
+        entity.kind === "relation" && relationForms.get(key(entity)) !== false;
+      if (editable) {
+        if (!(await hasRelationForm(entity))) {
+          throw new Error(
+            `Missing editable relation form or CRUD routes for ${key(entity)}`,
+          );
+        }
         helpers.add("relationForm");
         const options =
           tableOptions === "undefined" ? "" : `, ...${tableOptions}`;
@@ -726,20 +737,20 @@ async function renderBindings(
       continue;
     }
 
+    if (entity.kind === "relation" && !scopedReader) {
+      throw new Error(`Missing owning admin table for ${key(entity)}`);
+    }
+
     helpers.add("readOnlyRelationTable");
-    const { sdkPath, member, provider } = await reader(entity);
-    const sdkMember = member === "api.find" ? "api" : member;
-    const sdkBinding =
-      member === "api.find"
-        ? `${component[0].toLowerCase()}${component.slice(1)}Api`
-        : `use${component}Records`;
+    const { sdkPath, provider } = await reader(entity);
+    const sdkBinding = `${component.charAt(0).toLowerCase()}${component.slice(1)}Api`;
     const providerBinding = provider
       ? `, Provider as ${component}Provider`
       : "";
     imports.add(
-      `import { ${sdkMember} as ${sdkBinding}${providerBinding} } from "@sps/${sdkPath}";`,
+      `import { api as ${sdkBinding}${providerBinding} } from "@sps/${sdkPath}";`,
     );
-    const hook = member === "api.find" ? `${sdkBinding}.find` : sdkBinding;
+    const hook = `${sdkBinding}.find`;
     const options = provider
       ? `, ${tableOptions}, ${component}Provider`
       : tableOptions === "undefined"
@@ -803,6 +814,7 @@ export async function generateAdminRelationFiles() {
             ownedRepositories,
             ownedCatalog,
             metadata.standaloneScopedReaders,
+            metadata.relationForms,
           ),
         ],
         [`${directory}/index.ts`, renderModuleRegistry(module)],

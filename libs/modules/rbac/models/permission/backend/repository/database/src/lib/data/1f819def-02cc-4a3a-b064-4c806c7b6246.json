@@ -1,0 +1,9 @@
+{
+  "id": "1f819def-02cc-4a3a-b064-4c806c7b6246",
+  "createdAt": "2026-12-21T08:42:40.261Z",
+  "updatedAt": "2026-12-21T08:42:40.261Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/stores/[ecommerce.stores.id]/provider-connections"
+}

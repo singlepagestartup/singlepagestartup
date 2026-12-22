@@ -11,7 +11,6 @@ export const relationOptions: Readonly<
   Record<string, IAdminRelationOptions | undefined>
 > = {
   "subjects-to-billing-module-payment-intents": {
-    editable: false,
     replaceConfigured: true,
   },
   "subjects-to-ecommerce-module-stores": {
@@ -36,7 +35,7 @@ export const relationOptions: Readonly<
     ),
   },
   "subjects-to-identities": {
-    editable: false,
+    canEdit: (row) => !providerVariants.has(Reflect.get(row, "variant")),
     getEndpointOptions: (_scope, row) => ({
       rightProps: {
         providerIdentity: providerVariants.has(Reflect.get(row, "variant")),

@@ -13,7 +13,7 @@ import {
   queryClient,
   subscription,
 } from "@sps/shared-frontend-client-api";
-import { adminRecordsRoute } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
+import { route as subjectsToIdentitiesRoute } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 export type IProps = IServerProps["IProviderConnectionsProps"];
 export type IChangeProps = IServerProps["IChangeProviderConnectionProps"];
 type ISubjectProps = IServerProps["ISubjectProviderConnectionProps"];
@@ -104,7 +104,7 @@ export async function changeProviderConnection(props: IChangeProps) {
   }
   await Promise.all([
     ...Array.from(paths, (path) => invalidateRouteQueries(queryClient, path)),
-    invalidateRouteQueries(queryClient, adminRecordsRoute),
+    invalidateRouteQueries(queryClient, subjectsToIdentitiesRoute),
   ]);
   return result;
 }

@@ -4,10 +4,11 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { api as billingModuleCurrencyApi } from "@sps/billing/models/currency/sdk/client";
 import {
+  api,
   Provider,
-  useAdminRecords,
 } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/client";
-import { useAdminRecords as useAssignmentCurrencies } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/sdk/client";
+import { api as storesToBillingModuleWalletsToBillingModuleCurrenciesApi } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/sdk/client";
+import { route } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/model";
 import type { IModel } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/model";
 import {
   ReadOnlyTable,
@@ -16,7 +17,7 @@ import {
 } from "@sps/shared-frontend-components/singlepage/admin-v2/table/read-only";
 
 import type { IComponentProps, IStandaloneTableProps } from "./interface";
-import { readOnlyRelationTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
+import { editableRelationTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
 
 const roles: Record<string, string> = {
   servicing: "Servicing bank",
@@ -71,11 +72,11 @@ function columnsFor(
 }
 
 function useStoreWallets(props: IReadOnlyTableQueryProps) {
-  const query = useAdminRecords(props);
+  const query = api.find(props);
   const assignments = query.status === "success" ? query.data : undefined;
   const visible = assignments?.slice(0, Number(props.params?.limit) - 1) ?? [];
   const ids = visible.map(({ id }) => id);
-  const links = useAssignmentCurrencies({
+  const links = storesToBillingModuleWalletsToBillingModuleCurrenciesApi.find({
     params: {
       filters: {
         and: [
@@ -177,9 +178,10 @@ function StandaloneTable({
   );
 }
 
-const { Table: ScopedTable } = readOnlyRelationTable(
-  useAdminRecords,
-  undefined,
+const { Table: ScopedTable } = editableRelationTable(
+  api.find,
+  api.delete,
+  route,
   Provider,
 );
 

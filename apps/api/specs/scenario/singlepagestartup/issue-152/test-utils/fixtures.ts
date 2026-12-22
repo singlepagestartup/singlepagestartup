@@ -1,20 +1,17 @@
 import type { IModel as ICurrency } from "@sps/billing/models/currency/sdk/model";
 import type { IModel as IProduct } from "@sps/ecommerce/models/product/sdk/model";
 import type { IModel as IStore } from "@sps/ecommerce/models/store/sdk/model";
-import { expectOk, requestApi } from "./http";
+import type { IResult as ISubjectResult } from "@sps/rbac/models/subject/sdk/server";
+import { cleanScenarioRecords } from "../../../test-utils/cleanup";
+import { expectOk } from "./http";
 
-type TSubjectOrder = {
-  id: string;
-  type: string;
-  status: string;
-};
-
-type TOrderListPayload = {
-  data?: TSubjectOrder[];
-};
+interface ICartBuyer {
+  subjectId: string;
+  jwt: string;
+}
 
 async function deleteEntity(path: string, id: string): Promise<void> {
-  await requestApi({
+  await expectOk({
     method: "DELETE",
     path: `${path}/${id}`,
     includeSecret: true,
@@ -36,7 +33,9 @@ export type TCartScenarioFixtures = {
   cleanup: () => Promise<void>;
 };
 
-export async function createCartScenarioFixtures(): Promise<TCartScenarioFixtures> {
+export async function createCartScenarioFixtures(
+  unitPrice = 200,
+): Promise<TCartScenarioFixtures> {
   const cleanupTasks: Array<() => Promise<void>> = [];
 
   async function createRecord<T extends { id: string }>(
@@ -65,13 +64,7 @@ export async function createCartScenarioFixtures(): Promise<TCartScenarioFixture
   }
 
   async function cleanup() {
-    for (const task of cleanupTasks) {
-      try {
-        await task();
-      } catch {
-        // Cleanup is best effort to keep test reruns resilient.
-      }
-    }
+    await cleanScenarioRecords(cleanupTasks);
   }
 
   const randomSuffix = Date.now().toString(36);
@@ -93,7 +86,7 @@ export async function createCartScenarioFixtures(): Promise<TCartScenarioFixture
     });
 
     const price = await createRecord("/api/ecommerce/attributes", {
-      number: "200",
+      number: String(unitPrice),
     });
     const priceKey = await createRecord("/api/ecommerce/attribute-keys", {
       type: "price",
@@ -198,91 +191,99 @@ export async function createCartOrder({
   });
 }
 
-export async function getCartOrders({
-  subjectId,
-  jwt,
-}: {
-  subjectId: string;
-  jwt: string;
-}): Promise<TSubjectOrder[]> {
-  const cacheBust = Date.now();
-
-  return getCartOrdersRaw({
-    subjectId,
-    jwt,
-    querySuffix: `?cb=${cacheBust}`,
-  });
-}
-
-export async function getCartOrdersRaw({
-  subjectId,
-  jwt,
-  querySuffix = "",
-}: {
-  subjectId: string;
-  jwt: string;
-  querySuffix?: string;
-}): Promise<TSubjectOrder[]> {
-  const result = await expectOk<TOrderListPayload>({
+export async function createCartGuest(buyerId: string) {
+  // No cookies or Authorization header: init creates a new anonymous visitor.
+  const init = await expectOk<{
+    data: ISubjectResult["IAuthenticationInitResult"];
+  }>({
     method: "GET",
-    path: `/api/rbac/subjects/${subjectId}/ecommerce-module/orders${querySuffix}`,
-    token: jwt,
+    path: "/api/rbac/subjects/authentication/init",
   });
-
-  return result.payload?.data || [];
-}
-
-export async function getCartQuantity({
-  subjectId,
-  jwt,
-}: {
-  subjectId: string;
-  jwt: string;
-}): Promise<number> {
-  const cacheBust = Date.now();
-
-  return getCartQuantityRaw({
-    subjectId,
-    jwt,
-    querySuffix: `?cb=${cacheBust}`,
-  });
-}
-
-export async function getCartQuantityRaw({
-  subjectId,
-  jwt,
-  querySuffix = "",
-}: {
-  subjectId: string;
-  jwt: string;
-  querySuffix?: string;
-}): Promise<number> {
-  const result = await expectOk<{ data?: number }>({
-    method: "GET",
-    path: `/api/rbac/subjects/${subjectId}/ecommerce-module/orders/quantity${querySuffix}`,
-    token: jwt,
-  });
-
-  return result.payload?.data || 0;
-}
-
-export async function clearSubjectCartOrders({
-  subjectId,
-  jwt,
-}: {
-  subjectId: string;
-  jwt: string;
-}) {
-  const orders = await getCartOrders({
-    subjectId,
-    jwt,
-  });
-
-  for (const order of orders) {
-    await requestApi({
-      method: "DELETE",
-      path: `/api/rbac/subjects/${subjectId}/ecommerce-module/orders/${order.id}`,
+  const jwt = init.payload.data?.jwt;
+  if (!jwt) throw new Error("Missing guest token");
+  const readGuest = () =>
+    expectOk<{ data: ISubjectResult["IAuthenticationMeResult"] }>({
+      method: "GET",
+      path: "/api/rbac/subjects/authentication/me",
       token: jwt,
     });
+  const { data: guest } = (await readGuest()).payload;
+  if (!guest?.id || guest.id === buyerId || guest.authenticated !== false)
+    throw new Error("Expected an independent anonymous visitor");
+  return {
+    subjectId: guest.id,
+    jwt,
+    async cleanup() {
+      await deleteEntity("/api/rbac/subjects", guest.id);
+      if ((await readGuest()).payload.data !== null)
+        throw new Error("The scenario guest is still present");
+    },
+  };
+}
+
+async function getCartOrders(
+  { subjectId, jwt }: ICartBuyer,
+  includeCartDetails = false,
+) {
+  const result = await expectOk<{
+    data: ISubjectResult["IEcommerceModuleOrderListResult"];
+  }>({
+    method: "GET",
+    path:
+      `/api/rbac/subjects/${subjectId}/ecommerce-module/orders` +
+      (includeCartDetails ? "?includeCartDetails=true" : ""),
+    token: jwt,
+  });
+  if (!Array.isArray(result.payload?.data))
+    throw new Error("Missing cart list");
+  return result.payload.data;
+}
+
+export async function getCartQuantityRaw({ subjectId, jwt }: ICartBuyer) {
+  const result = await expectOk<{ data: number }>({
+    method: "GET",
+    path: `/api/rbac/subjects/${subjectId}/ecommerce-module/orders/quantity`,
+    token: jwt,
+  });
+  if (typeof result.payload?.data !== "number")
+    throw new Error("Missing cart quantity");
+  return result.payload.data;
+}
+
+export async function readCart(buyer: ICartBuyer) {
+  const [orders, details, quantity, totals] = await Promise.all([
+    getCartOrders(buyer),
+    getCartOrders(buyer, true),
+    getCartQuantityRaw(buyer),
+    expectOk<{ data: ISubjectResult["IEcommerceModuleOrderTotalResult"] }>({
+      method: "GET",
+      path: `/api/rbac/subjects/${buyer.subjectId}/ecommerce-module/orders/total`,
+      token: buyer.jwt,
+    }),
+  ]);
+  return { orders, details, quantity, totals: totals.payload.data };
+}
+
+export async function requireEmptyCart(buyer: ICartBuyer) {
+  if ((await getCartOrders(buyer)).length) {
+    throw new Error("Use a dedicated scenario buyer with an empty cart");
   }
+}
+
+export async function removeFixtureCart(buyer: ICartBuyer, productId: string) {
+  const orders = await getCartOrders(buyer, true);
+  const owned = orders.filter(
+    ({ id, cartDetails }) =>
+      id &&
+      cartDetails?.lines.length === 1 &&
+      cartDetails.lines[0].productId === productId,
+  );
+  for (const order of owned) {
+    await expectOk({
+      method: "DELETE",
+      path: `/api/rbac/subjects/${buyer.subjectId}/ecommerce-module/orders/${order.id}`,
+      token: buyer.jwt,
+    });
+  }
+  await requireEmptyCart(buyer);
 }

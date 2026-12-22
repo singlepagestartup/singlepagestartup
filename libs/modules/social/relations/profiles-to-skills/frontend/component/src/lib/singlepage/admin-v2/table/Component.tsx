@@ -15,6 +15,7 @@ export function Component(props: IComponentPropsExtended) {
             isServer={props.isServer}
             variant="admin-v2-table-row"
             data={entity}
+            adminForm={props.adminForm}
             apiProps={props.apiProps}
             leftModelAdminForm={props.leftModelAdminForm}
             rightModelAdminForm={props.rightModelAdminForm}

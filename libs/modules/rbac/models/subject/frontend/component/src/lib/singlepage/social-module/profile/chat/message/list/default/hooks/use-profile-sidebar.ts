@@ -3,7 +3,7 @@
 import { KnowledgeSource, KnowledgeSourceDraft, SocialSkill } from "../types";
 import { readKnowledgeUserContext } from "@sps/shared-utils";
 import { isChatAccessError, knowledgeWriteError } from "../utils";
-import { api as rbacSubjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { api } from "@sps/rbac/models/subject/sdk/client";
 import { route as rbacSubjectRoute } from "@sps/rbac/models/subject/sdk/model";
 import { queryClient } from "@sps/shared-frontend-client-api";
 import type {
@@ -96,45 +96,39 @@ export function useProfileSidebar(props: UseProfileSidebarProps) {
   );
 
   const profileUpdate =
-    rbacSubjectApi.socialModuleProfileFindByIdChatFindByIdProfileFindByIdUpdate(
-      {
-        id: props.subjectId,
-        socialModuleProfileId: props.socialModuleProfileId,
-        socialModuleChatId: props.socialModuleChatId,
-        targetSocialModuleProfileId: selectedProfileId || "missing-profile",
-      },
-    );
+    api.socialModuleProfileFindByIdChatFindByIdProfileFindByIdUpdate({
+      id: props.subjectId,
+      socialModuleProfileId: props.socialModuleProfileId,
+      socialModuleChatId: props.socialModuleChatId,
+      targetSocialModuleProfileId: selectedProfileId || "missing-profile",
+    });
   const profileAvatarUpdate =
-    rbacSubjectApi.socialModuleProfileFindByIdChatFindByIdProfileFindByIdAvatarUpdate(
-      {
-        id: props.subjectId,
-        socialModuleProfileId: props.socialModuleProfileId,
-        socialModuleChatId: props.socialModuleChatId,
-        targetSocialModuleProfileId: selectedProfileId || "missing-profile",
-      },
-    );
+    api.socialModuleProfileFindByIdChatFindByIdProfileFindByIdAvatarUpdate({
+      id: props.subjectId,
+      socialModuleProfileId: props.socialModuleProfileId,
+      socialModuleChatId: props.socialModuleChatId,
+      targetSocialModuleProfileId: selectedProfileId || "missing-profile",
+    });
 
   const {
     data: loadedSkills,
     error: skillsError,
     isLoading: isSkillsLoading,
     refetch: refetchSkills,
-  } = rbacSubjectApi.socialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillFind(
-    {
-      id: props.subjectId,
-      socialModuleProfileId: props.socialModuleProfileId,
-      socialModuleChatId: props.socialModuleChatId,
-      targetSocialModuleProfileId: selectedProfileId || "missing-profile",
-      options: {
-        headers: {
-          "Cache-Control": "no-store",
-        },
-      },
-      reactQueryOptions: {
-        enabled: canManageSelectedProfile,
+  } = api.socialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillFind({
+    id: props.subjectId,
+    socialModuleProfileId: props.socialModuleProfileId,
+    socialModuleChatId: props.socialModuleChatId,
+    targetSocialModuleProfileId: selectedProfileId || "missing-profile",
+    options: {
+      headers: {
+        "Cache-Control": "no-store",
       },
     },
-  );
+    reactQueryOptions: {
+      enabled: canManageSelectedProfile,
+    },
+  });
 
   const skillsQuery =
     canManageSelectedProfile && !isChatAccessError(skillsError)
@@ -151,7 +145,7 @@ export function useProfileSidebar(props: UseProfileSidebarProps) {
   }, [skills]);
 
   const assistantKnowledge =
-    rbacSubjectApi.socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFind(
+    api.socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFind(
       {
         id: props.subjectId,
         socialModuleProfileId: props.socialModuleProfileId,
@@ -168,14 +162,13 @@ export function useProfileSidebar(props: UseProfileSidebarProps) {
       },
     );
 
-  const personalKnowledge =
-    rbacSubjectApi.socialModuleProfileFindByIdKnowledgeSourceFind({
-      id: props.subjectId,
-      socialModuleProfileId: props.socialModuleProfileId,
-      personal: true,
-      options: { headers: { "Cache-Control": "no-store" } },
-      reactQueryOptions: { enabled: isOwnPersonalProfile },
-    });
+  const personalKnowledge = api.socialModuleProfileFindByIdKnowledgeSourceFind({
+    id: props.subjectId,
+    socialModuleProfileId: props.socialModuleProfileId,
+    personal: true,
+    options: { headers: { "Cache-Control": "no-store" } },
+    reactQueryOptions: { enabled: isOwnPersonalProfile },
+  });
   const {
     data: loadedKnowledgeSources,
     error: knowledgeSourcesError,
@@ -237,19 +230,18 @@ export function useProfileSidebar(props: UseProfileSidebarProps) {
     socialModuleProfileId: props.socialModuleProfileId,
     personal: true,
   };
-  const personalCreate =
-    rbacSubjectApi.socialModuleProfileFindByIdKnowledgeSourceCreate({
-      ...personalScope,
-      mute: true,
-    });
+  const personalCreate = api.socialModuleProfileFindByIdKnowledgeSourceCreate({
+    ...personalScope,
+    mute: true,
+  });
   const personalUpdate =
-    rbacSubjectApi.socialModuleProfileFindByIdKnowledgeSourceFindByIdUpdate({
+    api.socialModuleProfileFindByIdKnowledgeSourceFindByIdUpdate({
       ...personalScope,
       mute: true,
       knowledgeModuleSourceId: selectedKnowledgeSourceId || "missing-document",
     });
   const knowledgeSourceUpdate =
-    rbacSubjectApi.socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdUpdate(
+    api.socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdUpdate(
       {
         mute: true,
         id: props.subjectId,
@@ -261,7 +253,7 @@ export function useProfileSidebar(props: UseProfileSidebarProps) {
       },
     );
   const knowledgeSourceDelete =
-    rbacSubjectApi.socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdDelete(
+    api.socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceFindByIdDelete(
       {
         id: props.subjectId,
         socialModuleProfileId: props.socialModuleProfileId,
@@ -272,7 +264,7 @@ export function useProfileSidebar(props: UseProfileSidebarProps) {
       },
     );
   const knowledgeSourceCreate =
-    rbacSubjectApi.socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceCreate(
+    api.socialModuleProfileFindByIdChatFindByIdProfileFindByIdKnowledgeSourceCreate(
       {
         mute: true,
         id: props.subjectId,

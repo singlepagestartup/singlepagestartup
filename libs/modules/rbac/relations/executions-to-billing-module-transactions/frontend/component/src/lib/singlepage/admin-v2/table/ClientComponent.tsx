@@ -6,10 +6,14 @@ import {
   ReadOnlyTable,
   type IReadOnlyTableColumn,
 } from "@sps/shared-frontend-components/singlepage/admin-v2/table/read-only";
-import { useAdminRecords } from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/client";
+import {
+  api,
+  Provider,
+} from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/client";
+import { route } from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/model";
 import type { IModel } from "@sps/rbac/relations/executions-to-billing-module-transactions/sdk/model";
 import type { IComponentProps, IStandaloneTableProps } from "./interface";
-import { readOnlyRelationTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
+import { editableRelationTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
 
 function StandaloneTable({
   apiProps,
@@ -48,7 +52,7 @@ function StandaloneTable({
       type="relation"
       language={language}
       isServer={false}
-      useRecords={useAdminRecords}
+      useRecords={api.find}
       apiProps={{
         params: {
           ...apiProps.params,
@@ -66,7 +70,12 @@ function StandaloneTable({
   );
 }
 
-const { Table: ScopedTable } = readOnlyRelationTable(useAdminRecords);
+const { Table: ScopedTable } = editableRelationTable(
+  api.find,
+  api.delete,
+  route,
+  Provider,
+);
 
 export function Component(props: IComponentProps) {
   if (props.relationTable) {

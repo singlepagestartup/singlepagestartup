@@ -2,9 +2,10 @@ import { createModules } from "@sps/blog/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 
-import { CRUDService } from "@sps/shared-backend-api";
+import { CRUDService, withRecordCreationScope } from "@sps/shared-backend-api";
 import { Table } from "@sps/blog/relations/articles-to-website-builder-module-widgets/backend/repository/database";
 
+import { route } from "@sps/blog/relations/articles-to-website-builder-module-widgets/sdk/model";
 import type { Repository } from "../../repository";
 
 interface IPrivateTextWidget {
@@ -56,11 +57,13 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
           title,
           description,
         });
-      const placement = await this.repository.createPrivatePlacement({
-        articleId,
-        orderIndex,
-        websiteBuilderModuleWidgetId: widget.id,
-      });
+      const placement = await withRecordCreationScope(route, false, () =>
+        this.repository.createPrivatePlacement({
+          articleId,
+          orderIndex,
+          websiteBuilderModuleWidgetId: widget.id,
+        }),
+      );
       return { placement, widget };
     });
   }

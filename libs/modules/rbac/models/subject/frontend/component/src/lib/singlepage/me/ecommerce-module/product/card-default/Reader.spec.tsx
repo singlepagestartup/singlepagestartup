@@ -248,7 +248,6 @@ const suppliedSubject: ISubject = {
   ...recordFields,
   id: "loaded-current-subject",
   slug: "loaded-current-subject",
-  tokensValidAfter: null,
 };
 const loadedProps = {
   isServer: false,

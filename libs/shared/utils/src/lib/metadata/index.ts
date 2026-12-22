@@ -15,8 +15,8 @@ const socialTextSchema = z
   })
   .strict();
 
-export const entityMetadataSchema = z
-  .custom<import("./interface").IEntityMetadata>()
+export const metadataSchema = z
+  .custom<Record<string, unknown>>()
   .superRefine((value, context) => {
     const visit = (item: unknown, depth: number): boolean => {
       if (depth > 10) return false;
@@ -47,27 +47,29 @@ export const entityMetadataSchema = z
         message: "Metadata must be JSON, at most 64 KiB and 10 levels deep.",
       });
   })
-  .pipe(
-    z
-      .object({
-        seo: z
-          .object({
-            title: z.record(z.string(), z.string().max(500)).optional(),
-            description: z.record(z.string(), z.string().max(2000)).optional(),
-            keywords: z
-              .record(
-                z.string(),
-                z.array(z.string().trim().min(1).max(120)).max(50),
-              )
-              .optional(),
-            openGraph: socialTextSchema.optional(),
-            twitter: socialTextSchema.optional(),
-          })
-          .strict()
-          .optional(),
-      })
-      .catchall(z.unknown()),
-  );
+  .pipe(z.record(z.string(), z.unknown()));
+
+export const entityMetadataSchema = metadataSchema.pipe(
+  z
+    .object({
+      seo: z
+        .object({
+          title: z.record(z.string(), z.string().max(500)).optional(),
+          description: z.record(z.string(), z.string().max(2000)).optional(),
+          keywords: z
+            .record(
+              z.string(),
+              z.array(z.string().trim().min(1).max(120)).max(50),
+            )
+            .optional(),
+          openGraph: socialTextSchema.optional(),
+          twitter: socialTextSchema.optional(),
+        })
+        .strict()
+        .optional(),
+    })
+    .catchall(z.unknown()),
+);
 
 export class MetadataMaskError extends Error {}
 
@@ -91,6 +93,13 @@ export function parseMetadataReference(token: string): IMetadataReference {
     (source !== target && !chain.length)
   )
     throw new MetadataMaskError(`Invalid metadata reference: [${token}]`);
+  if (
+    target !== "host.pages" &&
+    path[0] === "metadata" &&
+    (path[1] === "seo" || path[1] === "seoDisplay")
+  ) {
+    throw new MetadataMaskError("SEO metadata belongs to Host Page");
+  }
   return { source, relations: chain, target, path };
 }
 

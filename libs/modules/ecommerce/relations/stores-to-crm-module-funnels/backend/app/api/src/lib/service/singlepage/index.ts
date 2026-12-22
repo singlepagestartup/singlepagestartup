@@ -26,6 +26,12 @@ import type { Repository } from "../../repository";
 @injectable()
 @injectFromBase()
 export class Service extends CRUDService<typeof Table.$inferSelect> {
+  records() {
+    return new CRUDService<typeof Table.$inferSelect>(
+      this.repository,
+    ).withAppAssembly(this.appAssembly);
+  }
+
   private owner() {
     return this.repository as Repository;
   }

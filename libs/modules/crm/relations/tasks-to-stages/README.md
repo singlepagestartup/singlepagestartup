@@ -14,8 +14,10 @@ retries. The Subject applies an agent's decision in a linear funnel through
 The corresponding RBAC Execution holds the decision. Other commands that
 write CRM history also use the operation key to identify retries.
 
-The task-stage row identifies the task and the stage on which the work ran.
-History reads resolve the stage key from Stage and the funnel from the task's
+The relation CRUD API reads and writes the persisted `taskId`, `stageId`,
+`detail` and `externalCause` fields alongside the other history metadata.
+The Subject's history operations use `findEvents` and `findByIdEvent` to obtain
+resolved workflow history. These reads resolve the stage key from Stage and the funnel from the task's
 primary funnel relation. A stage move without a command record leaves an
 internal visit at that task revision. History reads the previous stage from
 the latest earlier record, including those visits. Visits stay out of the

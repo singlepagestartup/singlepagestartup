@@ -14,12 +14,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/social/chats-to-threads";
-export const ORDER_SUPPORT_THREAD_VARIANT = "order-support";
-export const variants = [
-  "default",
-  "hidden",
-  ORDER_SUPPORT_THREAD_VARIANT,
-] as const;
+export * from "./variants";
 export const query = {};
 export const options = {
   next: {

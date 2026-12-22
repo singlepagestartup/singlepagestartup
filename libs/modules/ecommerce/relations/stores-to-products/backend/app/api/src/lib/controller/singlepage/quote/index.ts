@@ -1,3 +1,5 @@
+import { withRecordReadScope } from "@sps/shared-backend-api";
+import { route } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -53,10 +55,13 @@ export class Handler {
       throw new HTTPException(400, { message: "Invalid offer quote request" });
     }
     try {
-      const data = await this.service.quote({
-        ...input.data,
-        offerId: id.data,
-      });
+      const data = await withRecordReadScope(
+        route,
+        c,
+        () => this.service.quote({ ...input.data, offerId: id.data }),
+        true,
+        this.service.repository.appAssembly,
+      );
       return c.json({ data });
     } catch (error) {
       const { status, message, details } = getHttpErrorType(error);

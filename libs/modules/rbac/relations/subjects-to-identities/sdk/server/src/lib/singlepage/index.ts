@@ -1,7 +1,5 @@
 import { factory } from "@sps/shared-frontend-server-api";
 import {
-  type IAdminRecord,
-  adminRecordsRoute,
   route,
   IModel,
   serverHost,
@@ -16,9 +14,4 @@ export const api = factory<IModel>({
   route,
   host: serverHost,
   options,
-});
-
-export const { delete: deleteAdminRecord } = factory<IAdminRecord>({
-  route: adminRecordsRoute,
-  host: serverHost,
 });

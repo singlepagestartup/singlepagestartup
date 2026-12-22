@@ -1,7 +1,7 @@
 "use client";
 import { internationalization } from "@sps/shared-configuration";
 import { memo, useState } from "react";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { api } from "@sps/rbac/models/subject/sdk/client";
 import { Component as ChangeEmail } from "../../change-email";
 import { Component as ChangePassword } from "../../change-password";
 import type { IComponentPropsExtended } from "./interface";
@@ -10,7 +10,7 @@ export const Component = memo(function Component(
 ) {
   const language = props.language || internationalization.defaultLanguage.code;
   const ru = language === "ru";
-  const remove = subjectApi.identityDelete({});
+  const remove = api.identityDelete({});
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
   return (

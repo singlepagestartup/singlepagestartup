@@ -1,0 +1,9 @@
+{
+  "id": "fa92456c-52dc-4865-840a-e24346b99b13",
+  "createdAt": "2026-12-21T08:42:40.234Z",
+  "updatedAt": "2026-12-21T08:42:40.234Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/crm-module/workspace/stores"
+}

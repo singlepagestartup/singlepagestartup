@@ -712,9 +712,10 @@ async function setup(
         throw new Error("The expert reference changed during setup.");
       source = updated;
     }
-    const references = await social.profilesToKnowledgeModuleSources.find(
-      by("profileId", employee.profileId),
-    );
+    const references =
+      await social.profilesToKnowledgeModuleSources.findWithScopes(
+        by("profileId", employee.profileId),
+      );
     if (!references.some((row) => row.knowledgeModuleSourceId === source.id))
       await social.profilesToKnowledgeModuleSources.create({
         data: {

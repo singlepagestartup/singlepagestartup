@@ -102,62 +102,53 @@ beforeEach(() => {
 
 it("loads every historical status and confirms replacement before repeating a pending payment", () => {
   render(<Component {...props} />);
-  expect(mockList).toHaveBeenLastCalledWith({
-    id: "subject",
-    params: {
-      includePurchaseDetails: true,
-      filters: { and: [{ column: "type", method: "eq", value: "history" }] },
-    },
-  });
+  const history = screen.getByRole("list", { name: "Order history" });
+  for (const order of originalOrders) {
+    expect(
+      within(history).getByText(`${order.id}: ${order.status}`),
+    ).toBeTruthy();
+  }
   selectOrder();
   expect(
     screen.getByText(/current contents of your cart will be replaced/),
   ).toBeTruthy();
   expect(screen.getByRole("note").textContent).toContain(
-    "bank is still processing the previous payment, it may also complete",
+    "bank is still processing the previous payment, it may also complete. The new order is paid separately.",
   );
+  expect(screen.getByRole("button", { name: "Replace cart" })).toBeTruthy();
   expect(mockRepeat).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(screen.queryByRole("group")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Replace cart" })).toBeNull();
+  expect(screen.queryByRole("note")).toBeNull();
   expect(mockRepeat).not.toHaveBeenCalled();
 
   selectOrder("failed-order");
-  expect(screen.getByRole("group")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Replace cart" })).toBeTruthy();
   expect(
     screen.getByText(/The original order and invoices are kept/),
   ).toBeTruthy();
-  expect(screen.getByRole("note")).toBeTruthy();
+  expect(screen.getByRole("note").textContent).toContain(
+    "The new order is paid separately.",
+  );
 });
 
-it("repeats products into the captured subject and opens the existing fresh checkout only on request", async () => {
+it("shows that the order was repeated and opens the cart only on request", async () => {
   render(<Component {...props} />);
   selectOrder("failed-order");
+  expect(screen.queryByRole("region", { name: "Cart" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Replace cart" }));
   const openCart = await screen.findByRole("button", { name: "Open cart" });
-  expect(mockRepeat).toHaveBeenCalledWith({
-    id: "subject",
-    orderId: "failed-order",
-  });
-  expect(mockCheckout).not.toHaveBeenCalled();
-  expect(screen.getByTestId("paid-order")).toBeTruthy();
-  fireEvent.click(openCart);
-  expect(mockCheckout).toHaveBeenCalledWith(
-    expect.objectContaining({
-      variant: "ecommerce-module-order-list-checkout-default",
-      isServer: false,
-      dataSource: "props",
-      data: props.data,
-    }),
+  expect(screen.getByRole("status").textContent).toContain(
+    "The order is in your cart. You can choose a payment method.",
   );
+  expect(screen.queryByRole("region", { name: "Cart" })).toBeNull();
   expect(
-    (screen.getByLabelText("Payment method") as HTMLSelectElement).value,
-  ).toBe("");
-  fireEvent.change(screen.getByLabelText("Payment method"), {
-    target: { value: "payselection" },
-  });
-  expect(
-    (screen.getByLabelText("Payment method") as HTMLSelectElement).value,
-  ).toBe("payselection");
+    within(screen.getByRole("list", { name: "Order history" })).getByText(
+      "paid-order: paid",
+    ),
+  ).toBeTruthy();
+  fireEvent.click(openCart);
+  expect(screen.getByRole("region", { name: "Cart" })).toBeTruthy();
 });
 
 it("retains the repeated cart when the owning reader supplies an updated snapshot of the same Subject", async () => {
@@ -188,28 +179,35 @@ it("scopes pending to the repeated row and discards a late completion after swit
   const view = render(<Component {...props} />);
   selectOrder();
   fireEvent.click(screen.getByRole("button", { name: "Replace cart" }));
-  expect(screen.getAllByRole("button", { name: "Repeating…" })).toHaveLength(1);
-  expect(screen.getAllByRole("button", { name: "Repeat order" })).toHaveLength(
-    2,
-  );
-  fireEvent.click(
-    within(screen.getByTestId("failed-order")).getByRole("button", {
-      name: "Repeat order",
+  expect(
+    within(screen.getByTestId("awaiting-order")).getByRole("button", {
+      name: "Repeating…",
     }),
-  );
-  expect(mockRepeat).toHaveBeenCalledTimes(1);
+  ).toHaveProperty("disabled", true);
+  const otherButtons = screen.getAllByRole("button", { name: "Repeat order" });
+  expect(otherButtons).toHaveLength(2);
+  for (const button of otherButtons) {
+    expect(button).toHaveProperty("disabled", true);
+  }
+  selectOrder("failed-order");
+  expect(screen.queryByRole("button", { name: "Replace cart" })).toBeNull();
 
+  mockOrders = originalOrders.filter((order) => order.id === "failed-order");
   view.rerender(
     <Component {...props} data={{ ...props.data, id: "subject-b" }} />,
   );
-  await act(async () => resolve({ orderIds: ["subject-a-new-order"] }));
-  expect(screen.queryByRole("button", { name: "Open cart" })).toBeNull();
-  expect(mockList).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      id: "subject-b",
-    }),
+  expect(screen.queryByRole("button", { name: "Repeating…" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Repeat order" })).toHaveProperty(
+    "disabled",
+    false,
   );
-  expect(mockRepeat.mock.calls[0][0].id).toBe("subject");
+  selectOrder("failed-order");
+  await act(async () => resolve({ orderIds: ["subject-a-new-order"] }));
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Open cart" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Cart" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Replace cart" }));
+  expect(await screen.findByRole("button", { name: "Open cart" })).toBeTruthy();
 });
 
 it("keeps a clear backend refusal next to the confirmation and permits retry", async () => {

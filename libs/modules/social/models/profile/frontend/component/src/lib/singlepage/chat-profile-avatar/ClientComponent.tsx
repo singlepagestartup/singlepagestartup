@@ -6,6 +6,10 @@ import { cn } from "@sps/shared-frontend-client-utils";
 import type { IProfileAvatar } from "@sps/social/models/profile/sdk/model";
 import type { IModel as IFileStorageModuleFile } from "@sps/file-storage/models/file/sdk/model";
 import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
+import {
+  getLocalizedAlternativeText,
+  getLocalizedText,
+} from "@sps/shared-utils/localized-text";
 import Image from "next/image";
 import type { ReactNode } from "react";
 
@@ -55,11 +59,14 @@ function FallbackAvatar(props: { className?: string; displayName: string }) {
 
 function FileAvatar(props: {
   file?: IFileStorageModuleFile | IProfileAvatar | null;
+  language: string;
   displayName: string;
   className?: string;
   fallback: ReactNode;
 }) {
   if (!props.file || !isImageFile(props.file)) return props.fallback;
+  const alt = getLocalizedAlternativeText(props.file.alt, props.language);
+  const title = getLocalizedText(props.file.title, props.language, "");
   return (
     <div
       data-module="file-storage"
@@ -73,7 +80,8 @@ function FileAvatar(props: {
     >
       <Image
         src={getFileSrc(props.file)}
-        alt={props.displayName}
+        alt={alt ?? props.displayName}
+        title={alt === "" ? undefined : title || undefined}
         fill
         className="object-cover"
         sizes="80px"
@@ -90,6 +98,7 @@ export function Component(props: IComponentPropsExtended) {
   const avatar = (
     <FileAvatar
       file={props.file}
+      language={props.language}
       displayName={displayName}
       className={props.className}
       fallback={fallback}

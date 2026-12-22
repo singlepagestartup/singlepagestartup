@@ -1,6 +1,6 @@
 "use client";
 import { internationalization } from "@sps/shared-configuration";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { api } from "@sps/rbac/models/subject/sdk/client";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import { Icon } from "@sps/ui-adapter";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -29,7 +29,7 @@ export function Component(props: IClientComponentProps) {
       if (lifecycle.current === current) lifecycle.current++;
     };
   }, []);
-  const repeat = subjectApi.ecommerceModuleOrderRepeat({});
+  const repeat = api.ecommerceModuleOrderRepeat({});
   const orders = props.orders;
   const onRepeat = useCallback((order: IOrderRowProps["order"]) => {
     if (

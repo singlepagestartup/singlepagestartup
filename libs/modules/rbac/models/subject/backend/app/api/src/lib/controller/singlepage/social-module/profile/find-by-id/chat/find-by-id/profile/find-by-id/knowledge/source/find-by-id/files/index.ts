@@ -6,7 +6,7 @@ import {
   assertKnowledgeAttachmentBytes,
 } from "@sps/backend-utils";
 import type { Service as Subject } from "../../../../../../../../../../../../../service";
-import { Service as ProfileSources } from "../../../../../../../../../../../../../service/singlepage/social-module/profile/knowledge/sources";
+import { Service as ProfileSources } from "../../../../../../../../../../../../../service/startup/social-module/profile/knowledge/sources";
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/server";
 import {
   RBAC_SECRET_KEY,

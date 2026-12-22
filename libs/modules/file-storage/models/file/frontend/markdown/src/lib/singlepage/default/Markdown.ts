@@ -3,7 +3,10 @@ import type {
   IContentRenderer,
 } from "@sps/shared-frontend-api";
 import { NEXT_PUBLIC_API_SERVICE_URL } from "@sps/shared-utils";
-import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
+import {
+  getLocalizedAlternativeText,
+  getLocalizedText,
+} from "@sps/shared-utils/localized-text";
 import { internationalization } from "@sps/shared-configuration";
 import { isLegacyOrderReceipt } from "@sps/file-storage/models/file/sdk/model";
 
@@ -58,8 +61,10 @@ export function visibleMedia(row: Readonly<IContentRecord>) {
   return Boolean(
     media &&
     (media.image ||
-      internationalization.languages.some(({ code }) =>
-        getLocalizedAlternativeText(row.alt, code)?.trim(),
+      internationalization.languages.some(
+        ({ code }) =>
+          getLocalizedText(row.title, code, "") ||
+          getLocalizedAlternativeText(row.alt, code)?.trim(),
       )),
   );
 }
@@ -73,7 +78,6 @@ export const render: IContentRenderer = ({ data, language }) => {
   if (media.image) {
     return [{ type: "image", src: media.src, alt }];
   }
-  return alt.trim()
-    ? [{ type: "link", text: alt.trim(), href: media.src }]
-    : [];
+  const title = getLocalizedText(data.title, language, "") || alt.trim();
+  return title ? [{ type: "link", text: title, href: media.src }] : [];
 };

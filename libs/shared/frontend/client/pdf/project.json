@@ -22,7 +22,7 @@
       },
       "inputs": [
         "default",
-        "{workspaceRoot}/jest.client-preset.js"
+        "jestGlobals"
       ]
     },
     "visual:serve": {

@@ -1,0 +1,9 @@
+{
+  "id": "3d973cbf-1798-4315-8da8-5a1fc9862c23",
+  "createdAt": "2026-12-21T08:42:40.237Z",
+  "updatedAt": "2026-12-21T08:42:40.237Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/crm-module/workspace/tasks"
+}

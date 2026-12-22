@@ -1,184 +1,84 @@
 /**
- * BDD Suite: is-authorized middleware decisions after a logout.
- *
- * Given: the middleware in front of a protected route and of the logout
- * route, with the subject authorization call stubbed.
- * When: tokens are authorized, answered again from the decision cache, and
- * then their subject logs out.
- * Then: the next request with any token of that subject is not answered from
- * the cache but reaches the subject service, which refuses it; tokens of other
- * subjects keep their cached decisions.
+ * BDD Suite: private resources after session revocation.
+ * Given: two devices can read a protected resource.
+ * When: Subject revokes access, possibly while an earlier decision is pending.
+ * Then: new requests return 401 and reveal no private data.
  */
-
-const mockIsAuthorized = jest.fn();
+import { Hono } from "hono";
+import { Middleware } from ".";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 
 jest.mock("@sps/rbac/models/subject/sdk/server", () => ({
-  api: {
-    authenticationIsAuthorized: (...args: unknown[]) =>
-      mockIsAuthorized(...args),
-  },
+  api: { authenticationIsAuthorized: jest.fn() },
 }));
 
-import { Hono } from "hono";
-import * as jwt from "hono/jwt";
-import { RBAC_REVOKED_SUBJECT_CONTEXT_KEY } from "@sps/shared-utils";
-import { Middleware } from ".";
-
-/**
- * The stubbed service decides; the middleware only reads the subject a token
- * names, so any signing secret will do.
- */
-function signToken(subjectId: string, jti: string) {
-  return jwt.sign({ jti, subject: { id: subjectId } }, "test-secret");
-}
+const authorize = jest.mocked(rbacModuleSubjectApi.authenticationIsAuthorized);
 
 function createApp() {
-  const app = new Hono<{
-    Variables: Record<typeof RBAC_REVOKED_SUBJECT_CONTEXT_KEY, string>;
-  }>();
-
+  const app = new Hono();
   app.use(new Middleware().init());
-  app.get("/api/ecommerce/orders", (c) => {
-    return c.json({ data: [] });
-  });
-  app.post("/api/rbac/subjects/authentication/logout", async (c) => {
-    const token = c.req.header("Authorization")?.replace("Bearer ", "");
-
-    if (token) {
-      const { payload } = jwt.decode(token);
-      const subject = payload["subject"] as { id: string };
-
-      c.set(RBAC_REVOKED_SUBJECT_CONTEXT_KEY, subject.id);
-    }
-
-    return c.json({ data: { ok: true } });
-  });
-
+  app.get("/api/ecommerce/orders", (c) => c.json({ data: [] }));
+  app.get("/api/ecommerce/orders/receipt", (c) => c.json({ data: [] }));
   return app;
 }
 
-type IApp = ReturnType<typeof createApp>;
+beforeEach(() => authorize.mockReset());
 
-function readOrders(app: IApp, token: string) {
-  return app.request("/api/ecommerce/orders", {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-}
-
-function logout(app: IApp, token: string) {
-  return app.request("/api/rbac/subjects/authentication/logout", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-  });
-}
-
-describe("Given: the is-authorized middleware caches decisions per token", () => {
-  beforeEach(() => {
-    mockIsAuthorized.mockReset();
-  });
-
-  it("does not reuse an authorization decision after the access token expires", async () => {
+it.each(["/api/ecommerce/orders", "/api/ecommerce/orders/receipt"])(
+  "refuses both devices at %s after the Subject service revokes their sessions",
+  async (route) => {
     const app = createApp();
-    const now = Date.now();
-    const token = await jwt.sign(
-      {
-        subject: { id: "subject-expiring-token" },
-        exp: Math.floor(now / 1000) + 5,
-      },
-      "test-secret",
-    );
+    const read = (token: string) =>
+      app.request(route, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    authorize.mockResolvedValue({ ok: true, public: false });
+    expect((await read("phone-token")).status).toBe(200);
+    expect((await read("phone-token")).status).toBe(200);
+    expect((await read("laptop-token")).status).toBe(200);
 
-    mockIsAuthorized.mockResolvedValue({ ok: true });
-
-    expect((await readOrders(app, token)).status).toBe(200);
-    expect((await readOrders(app, token)).status).toBe(200);
-    expect(mockIsAuthorized).toHaveBeenCalledTimes(1);
-
-    const clock = jest.spyOn(Date, "now").mockReturnValue(now + 6000);
-    mockIsAuthorized.mockRejectedValue(
-      new Error("Authentication error. Token expired"),
-    );
-
-    try {
-      const response = await readOrders(app, token);
-
-      expect(response.status).toBe(401);
-      expect(mockIsAuthorized).toHaveBeenCalledTimes(2);
-    } finally {
-      clock.mockRestore();
-    }
-  });
-
-  /**
-   * BDD Scenario
-   * Given: a token whose decision for a protected route is cached.
-   * When: its subject logs out with that token and the token is presented
-   * again within the cache lifetime.
-   * Then: the request goes to the subject service again and its refusal
-   * reaches the caller as 401.
-   */
-  it("When: a token is logged out Then: its cached decisions are not trusted", async () => {
-    const app = createApp();
-    const token = await signToken("subject-logged-out", "token-1");
-
-    mockIsAuthorized.mockResolvedValue({ ok: true });
-
-    expect((await readOrders(app, token)).status).toBe(200);
-    expect((await readOrders(app, token)).status).toBe(200);
-    expect(mockIsAuthorized).toHaveBeenCalledTimes(1);
-
-    expect((await logout(app, token)).status).toBe(200);
-
-    mockIsAuthorized.mockRejectedValue(
+    authorize.mockRejectedValue(
       new Error("Authentication error. Token revoked"),
     );
+    expect((await read("phone-token")).status).toBe(401);
+    expect((await read("laptop-token")).status).toBe(401);
+  },
+);
 
-    expect((await readOrders(app, token)).status).toBe(401);
-    expect(mockIsAuthorized).toHaveBeenCalledTimes(2);
+it("does not grant a new read using a decision pending at logout", async () => {
+  const app = new Hono();
+  app.use(new Middleware().init());
+  const path =
+    "/api/rbac/subjects/9d213e05-1c95-47ff-ada1-92e482768da5/identities";
+  const email = "owner@example.test";
+  app.get(path, (c) => c.json({ data: [{ email }] }));
+  const read = () =>
+    app.request(path, { headers: { Authorization: "Bearer phone-token" } });
+  let started!: () => void;
+  const reading = new Promise<void>((resolve) => {
+    started = resolve;
   });
-
-  /**
-   * BDD Scenario
-   * Given: two tokens of one subject, such as two devices, each with a
-   * cached decision.
-   * When: the subject logs out with one of them.
-   * Then: the other token is not answered from the cache either, because
-   * logout revokes every token of the subject.
-   */
-  it("When: the subject logs out with another token Then: this token is not answered from the cache", async () => {
-    const app = createApp();
-    const phone = await signToken("subject-two-devices", "token-phone");
-    const laptop = await signToken("subject-two-devices", "token-laptop");
-
-    mockIsAuthorized.mockResolvedValue({ ok: true });
-
-    expect((await readOrders(app, laptop)).status).toBe(200);
-    expect((await logout(app, phone)).status).toBe(200);
-
-    mockIsAuthorized.mockRejectedValue(
-      new Error("Authentication error. Token revoked"),
-    );
-
-    expect((await readOrders(app, laptop)).status).toBe(401);
-    expect(mockIsAuthorized).toHaveBeenCalledTimes(2);
+  let release!: () => void;
+  const delay = new Promise<void>((resolve) => {
+    release = resolve;
   });
-
-  /**
-   * BDD Scenario
-   * Given: tokens of two subjects with cached decisions.
-   * When: one subject logs out.
-   * Then: the other subject's token is still answered from the cache.
-   */
-  it("When: another subject logs out Then: this token keeps its cached decision", async () => {
-    const app = createApp();
-    const kept = await signToken("subject-kept", "token-kept");
-    const other = await signToken("subject-other", "token-other");
-
-    mockIsAuthorized.mockResolvedValue({ ok: true });
-
-    expect((await readOrders(app, kept)).status).toBe(200);
-    expect((await logout(app, other)).status).toBe(200);
-    expect((await readOrders(app, kept)).status).toBe(200);
-    expect(mockIsAuthorized).toHaveBeenCalledTimes(1);
+  authorize.mockResolvedValue({ ok: true, public: false });
+  const before = await read();
+  expect(before.status).toBe(200);
+  expect(await before.text()).toContain(email);
+  authorize.mockImplementationOnce(async () => {
+    started();
+    await delay;
+    return { ok: true, public: false };
   });
+  const earlier = read();
+  await reading;
+  authorize.mockRejectedValue(new Error("Authentication error. Token revoked"));
+  const afterLogout = read();
+  release();
+  const [, concurrent] = await Promise.all([earlier, afterLogout]);
+  for (const response of [concurrent, await read()]) {
+    expect(response.status).toBe(401);
+    expect(await response.text()).not.toContain(email);
+  }
 });

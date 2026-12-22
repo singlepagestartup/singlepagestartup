@@ -1,11 +1,11 @@
 "use client";
 
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { api } from "@sps/rbac/models/subject/sdk/client";
 import { Component as ClientComponent } from "./ClientComponent";
 import type { IComponentPropsExtended } from "./interface";
 
 export default function Reader(props: IComponentPropsExtended) {
-  const orders = subjectApi.ecommerceModuleOrderList({
+  const orders = api.ecommerceModuleOrderList({
     id: props.data.id,
     params: {
       includePurchaseDetails: true,

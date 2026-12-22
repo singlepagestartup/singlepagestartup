@@ -6,10 +6,14 @@ import {
   ReadOnlyTable,
   type IReadOnlyTableColumn,
 } from "@sps/shared-frontend-components/singlepage/admin-v2/table/read-only";
-import { useAdminRecords } from "@sps/rbac/relations/subjects-to-executions/sdk/client";
+import {
+  api,
+  Provider,
+} from "@sps/rbac/relations/subjects-to-executions/sdk/client";
+import { route } from "@sps/rbac/relations/subjects-to-executions/sdk/model";
 import type { IModel } from "@sps/rbac/relations/subjects-to-executions/sdk/model";
 import type { IComponentProps, IStandaloneTableProps } from "./interface";
-import { readOnlyRelationTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
+import { editableRelationTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
 
 const roleColumns: IReadOnlyTableColumn<IModel>[] = [
   {
@@ -64,7 +68,7 @@ function StandaloneTable({
       type="relation"
       language={language}
       isServer={isServer}
-      useRecords={useAdminRecords}
+      useRecords={api.find}
       {...navigation}
       apiProps={{
         params: {
@@ -89,7 +93,12 @@ function StandaloneTable({
   );
 }
 
-const { Table: ScopedTable } = readOnlyRelationTable(useAdminRecords);
+const { Table: ScopedTable } = editableRelationTable(
+  api.find,
+  api.delete,
+  route,
+  Provider,
+);
 
 export function Component(props: IComponentProps) {
   if (props.relationTable) {

@@ -1,12 +1,12 @@
 "use client";
 import { useCallback } from "react";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { api } from "@sps/rbac/models/subject/sdk/client";
 import { Component as SocialModuleProfile } from "@sps/social/models/profile/frontend/component";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
 import type { IModel as IProfile } from "@sps/social/models/profile/sdk/model";
 import type { IComponentPropsExtended } from "./interface";
 export function Component(props: IComponentPropsExtended) {
-  const update = subjectApi.socialModuleProfileFindByIdUpdate({});
+  const update = api.socialModuleProfileFindByIdUpdate({});
   const save = useCallback(
     (data: Pick<IProfile, "title" | "subtitle" | "description" | "slug">) =>
       update.mutateAsync({

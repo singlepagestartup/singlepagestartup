@@ -1,7 +1,7 @@
 "use server";
 import "server-only";
 
-import { api as orderApi } from "@sps/ecommerce/models/order/sdk/server";
+import { api } from "@sps/ecommerce/models/order/sdk/server";
 import { Component as ChildComponent } from "./Component";
 import type { IComponentPropsExtended } from "./interface";
 
@@ -9,7 +9,7 @@ export async function Component(props: IComponentPropsExtended) {
   let totals: IComponentPropsExtended["totals"];
   let totalsError = false;
   try {
-    totals = await orderApi.total({
+    totals = await api.total({
       id: props.data.id,
       options: props.apiProps?.options,
     });

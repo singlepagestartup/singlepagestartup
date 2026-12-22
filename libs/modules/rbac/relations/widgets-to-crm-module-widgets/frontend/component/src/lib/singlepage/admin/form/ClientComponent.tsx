@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as widgetsToCrmModuleWidgetsApi } from "@sps/rbac/relations/widgets-to-crm-module-widgets/sdk/client";
+import { api } from "@sps/rbac/relations/widgets-to-crm-module-widgets/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,8 +18,8 @@ import { Component as Widget } from "@sps/rbac/models/widget/frontend/component"
 import { Component as CrmModuleWidget } from "@sps/crm/models/widget/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = widgetsToCrmModuleWidgetsApi.update();
-  const createEntity = widgetsToCrmModuleWidgetsApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,

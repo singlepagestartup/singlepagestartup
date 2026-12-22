@@ -103,7 +103,7 @@ Example: "A request enters the global API host in `apps/api/app.ts:36`, passes s
 - Product repository extends shared `DatabaseRepository` (`libs/modules/ecommerce/models/product/backend/app/api/src/lib/repository.ts:3`).
 - SQL via Drizzle is executed in repository (`select/from/where`) with Zod output validation (`libs/shared/backend/api/src/lib/repository/database/index.ts:106`, `libs/shared/backend/api/src/lib/repository/database/index.ts:113`).
 - Product table is `sps_ee_product` (`libs/modules/ecommerce/models/product/backend/repository/database/src/lib/schema.ts:4`, `libs/modules/ecommerce/models/product/backend/repository/database/src/lib/schema.ts:9`).
-- Connection/pool is shared in `getDrizzle/getPostgresClient` (`libs/shared/backend/database/config/src/lib/postgres.ts:20`, `libs/shared/backend/database/config/src/lib/postgres.ts:66`).
+- Connection/pool is shared in `getDrizzle/getPostgresClient` (`libs/shared/backend/database/config/src/lib/postgres/index.ts:119`, `libs/shared/backend/database/config/src/lib/postgres/index.ts:25`).
 
 ### Data Flow
 

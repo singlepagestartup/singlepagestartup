@@ -1,7 +1,7 @@
 paths:
-  /billing/invoices-to-transactions/admin-records:
+  /billing/invoices-to-transactions:
     get:
-      operationId: billingListInvoiceTransactionAdminRecords
+      operationId: billingListInvoiceTransaction
       tags: [billing-invoices-to-transactions]
       summary: List invoice transactions
       description: >-
@@ -18,17 +18,32 @@ paths:
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/middleware/no-cache.yaml"
       responses:
         "200":
-          description: Records visible to the authorized caller.
+          description: Technical metadata for records visible to the caller.
           content:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required: [metadataOnly, data]
                 properties:
+                  metadataOnly:
+                    type: boolean
+                    enum: [true]
                   data:
+                    description: Use the exact record detail route for record contents.
                     type: array
                     items:
-                      $ref: "billing-invoices-to-transactions.yaml"
+                      type: object
+                      required: [id]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        createdAt:
+                          type: string
+                          format: date-time
+                        updatedAt:
+                          type: string
+                          format: date-time
         "401":
           description: Authentication failed.
         "403":

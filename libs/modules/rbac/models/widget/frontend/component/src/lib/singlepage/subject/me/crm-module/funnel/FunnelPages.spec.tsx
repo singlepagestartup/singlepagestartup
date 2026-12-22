@@ -235,6 +235,31 @@ beforeEach(() => {
 });
 
 it("uses the routed widget's presentation and links to the saved funnel slug", () => {
+  workspace.useStores.mockImplementation(
+    (subjectId, slug) =>
+      ({
+        data:
+          subjectId === "owner" && slug === widgetProps.ecommerceModuleStoreSlug
+            ? [
+                {
+                  id: "other-store",
+                  slug: "other-shop",
+                  title: "Другой магазин",
+                },
+                { id: funnel.storeId, slug, title: "Магазин" },
+              ]
+            : [],
+      }) as ReturnType<typeof workspace.useStores>,
+  );
+  workspace.useFunnels.mockImplementation(
+    ({ id, params }) =>
+      ({
+        data:
+          id === "owner" && params?.storeId === funnel.storeId
+            ? { items: [funnel], total: 1, nextCursor: null }
+            : { items: [], total: 0, nextCursor: null },
+      }) as ReturnType<typeof workspace.useFunnels>,
+  );
   render(<List variant={listVariant} {...widgetProps} />);
 
   expect(mockPresentationFind).toHaveBeenCalledWith({
@@ -243,11 +268,6 @@ it("uses the routed widget's presentation and links to the saved funnel slug", (
         and: [{ column: "widgetId", method: "eq", value: "routed-widget" }],
       },
     },
-  });
-  expect(workspace.useStores).toHaveBeenCalledWith("owner", "shop");
-  expect(workspace.useFunnels).toHaveBeenCalledWith({
-    id: "owner",
-    params: expect.objectContaining({ storeId: funnel.storeId }),
   });
   const funnelLink = screen.getByRole("link", { name: funnel.name });
   expect(
@@ -265,25 +285,34 @@ it("uses the routed widget's presentation and links to the saved funnel slug", (
   ).toBeNull();
 });
 
-it("opens a direct edit by store and slug and saves the loaded revision", async () => {
+it("saves the routed funnel revision without asking the owner to select products", async () => {
   const name = "Новые обложки";
+  workspace.useFunnels.mockReturnValue({
+    data: { items: [] as ICrmWorkspaceFunnel[], total: 0, nextCursor: null },
+  } as ReturnType<typeof workspace.useFunnels>);
+  workspace.useFunnel.mockImplementation(({ id, params }) => {
+    const data =
+      id === "owner" &&
+      params?.storeId === funnel.storeId &&
+      params?.funnelSlug === funnel.slug
+        ? funnel
+        : undefined;
+    return {
+      data,
+      refetch: async () => ({ data }),
+    } as unknown as ReturnType<typeof workspace.useFunnel>;
+  });
   execute.mockResolvedValue({
     kind: "save-funnel-settings",
     data: { ...funnel, name, revision: 6 },
   });
   render(edit);
 
-  expect(workspace.useFunnel).toHaveBeenCalledWith({
-    id: "owner",
-    params: { storeId: funnel.storeId, funnelSlug: funnel.slug },
-  });
-  expect(workspace.useFunnels).not.toHaveBeenCalled();
-  expect(
-    screen
-      .getByRole("textbox", { name: "Название воронки" })
-      .closest('[data-model="funnel"]'),
-  ).toHaveAttribute("data-id", funnel.id);
-  fireEvent.change(screen.getByRole("textbox", { name: "Название воронки" }), {
+  const nameInput = screen.getByRole("textbox", { name: "Название воронки" });
+  expect(nameInput).toHaveValue(funnel.name);
+  expect(nameInput.closest('[data-model="funnel"]')).toHaveAttribute("data-id", funnel.id);
+  expect(screen.queryByText("Товары воронки")).not.toBeInTheDocument();
+  fireEvent.change(nameInput, {
     target: { value: name },
   });
   fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
@@ -295,6 +324,7 @@ it("opens a direct edit by store and slug and saves the loaded revision", async 
   expect(execute).toHaveBeenCalledWith({
     kind: "save-funnel-settings",
     funnel: expect.objectContaining({
+      storeId: funnel.storeId,
       funnelId: funnel.id,
       name,
       expectedRevision: 5,
@@ -302,19 +332,33 @@ it("opens a direct edit by store and slug and saves the loaded revision", async 
   });
 });
 
-it("edits the workflow independently of the store product's selection", () => {
-  render(edit);
-  expect(screen.queryByText("Товары воронки")).not.toBeInTheDocument();
-});
-
-it("waits for sign-in before reading shop data", () => {
+it("waits for sign-in before reading shop data and blocks editing when access is denied", () => {
   mockAuthenticated = false;
-  render(edit);
+  const { unmount } = render(edit);
 
   expect(
     screen.getByText("Войдите в аккаунт, чтобы открыть воронки магазина."),
   ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("textbox", { name: "Название воронки" }),
+  ).not.toBeInTheDocument();
   expect(workspace.useStores).not.toHaveBeenCalled();
+  expect(workspace.useFunnel).not.toHaveBeenCalled();
+
+  unmount();
+  mockAuthenticated = true;
+  workspace.useStores.mockReturnValue({
+    isError: true,
+    error: { status: 403 },
+  } as unknown as ReturnType<typeof workspace.useStores>);
+  render(edit);
+
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Нет доступа к воронкам этого магазина.",
+  );
+  expect(
+    screen.queryByRole("textbox", { name: "Название воронки" }),
+  ).not.toBeInTheDocument();
   expect(workspace.useFunnel).not.toHaveBeenCalled();
 });
 
@@ -359,9 +403,32 @@ it("retries with the same creation key and opens the saved funnel route", async 
   expect(mockReplace).toHaveBeenCalledWith(`${path}/${slug}`);
 });
 
-it("edits the funnel without opening or starting a test task", () => {
+it("edits the funnel without opening or starting a test task", async () => {
+  const instruction = "Уточните требования клиента.";
+  execute.mockResolvedValue({
+    kind: "save-funnel-stage",
+    data: {
+      ...funnel,
+      revision: 6,
+      definition: {
+        ...funnel.definition,
+        stages: [{ ...funnel.definition.stages[0], instruction }],
+      },
+    },
+  });
   render(edit);
-  expect(workspace.useDetail).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole("textbox", { name: "Инструкция" }), {
+    target: { value: instruction },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Сохранить этап" }));
+
+  expect(await screen.findByText("Этап сохранён.")).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Инструкция" })).toHaveValue(
+    instruction,
+  );
+  expect(execute.mock.calls.map(([command]) => command.kind)).toEqual([
+    "save-funnel-stage",
+  ]);
   expect(screen.queryByRole("button", { name: "Запустить тест" })).toBeNull();
 });
 
@@ -567,12 +634,16 @@ it("saves the stage condition and settings independently while preserving the ne
   const { current, stages, sidebar } = showStages(["Палитра", "Шрифт"]);
   const condition = "Клиент подтвердил палитру.";
   const name = "Весенняя коллекция";
+  const updatedStageName = "Типографика";
   const next = {
     ...current,
     revision: 6,
     definition: {
       ...current.definition,
-      stages: [{ ...stages[0], evidenceInstruction: condition }, stages[1]],
+      stages: [
+        { ...stages[0], evidenceInstruction: condition },
+        { ...stages[1], name: updatedStageName },
+      ],
     },
   };
   execute.mockResolvedValueOnce({ kind: "save-funnel-stage", data: next });
@@ -597,7 +668,7 @@ it("saves the stage condition and settings independently while preserving the ne
   );
   fireEvent.click(screen.getByRole("button", { name: "Сохранить этап" }));
   expect(await screen.findByText("Этап сохранён.")).toBeVisible();
-  expect(execute).toHaveBeenNthCalledWith(1, {
+  expect(execute).toHaveBeenCalledWith({
     kind: "save-funnel-stage",
     funnel: {
       storeId: current.storeId,
@@ -610,27 +681,34 @@ it("saves the stage condition and settings independently while preserving the ne
     },
   });
   expect(title).toHaveValue(name);
-  fireEvent.click(sidebar.getByRole("button", { name: "Шрифт" }));
+  fireEvent.click(sidebar.getByRole("button", { name: updatedStageName }));
   expect(screen.getByRole("textbox", { name: "Инструкция" })).toHaveValue(
     instruction,
   );
   fireEvent.click(screen.getByRole("button", { name: "Сохранить настройки" }));
   expect(await screen.findByText("Настройки воронки сохранены.")).toBeVisible();
-  const [command] = execute.mock.calls[1];
-  expect(command).toMatchObject({
-    kind: "save-funnel-settings",
-    funnel: {
-      storeId: current.storeId,
-      funnelId: current.id,
-      expectedRevision: 6,
-      name,
-    },
-  });
-  expect(command).not.toHaveProperty("funnel.definition");
-  expect(command).not.toHaveProperty("funnel.stage");
+  expect(execute).toHaveBeenCalledWith(
+    expect.objectContaining({
+      kind: "save-funnel-settings",
+      funnel: expect.objectContaining({
+        storeId: current.storeId,
+        funnelId: current.id,
+        expectedRevision: 6,
+        name,
+      }),
+    }),
+  );
+  expect(title).toHaveValue(name);
   expect(screen.getByRole("textbox", { name: "Инструкция" })).toHaveValue(
     instruction,
   );
+  expect(sidebar.getByRole("button", { name: updatedStageName })).toBeVisible();
+  fireEvent.click(sidebar.getByRole("button", { name: "Палитра" }));
+  expect(
+    screen.getByRole("textbox", {
+      name: "Когда переходить к следующему этапу",
+    }),
+  ).toHaveValue(condition);
 });
 
 it("saves a reminder edit alongside changes received from another editor", async () => {
@@ -645,25 +723,39 @@ it("saves a reminder edit alongside changes received from another editor", async
     ...funnel,
     definition: { ...funnel.definition, stages: [initialStage] },
   };
+  const updatedStage = {
+    ...initialStage,
+    instruction: "Новая инструкция",
+    waiting: { ...waiting, deadlineSeconds: 72 * 3600 },
+  };
   const updated = {
     ...initial,
     revision: 6,
     definition: {
       ...initial.definition,
-      stages: [
-        {
-          ...initialStage,
-          instruction: "Новая инструкция",
-          waiting: { ...waiting, deadlineSeconds: 72 * 3600 },
-        },
-      ],
+      stages: [updatedStage],
     },
   };
   workspace.useFunnel.mockReturnValue({
     data: initial,
     refetch: async () => ({ data: updated }),
   } as unknown as ReturnType<typeof workspace.useFunnel>);
-  execute.mockResolvedValue({ kind: "save-funnel-stage", data: updated });
+  execute.mockResolvedValue({
+    kind: "save-funnel-stage",
+    data: {
+      ...updated,
+      revision: 7,
+      definition: {
+        ...updated.definition,
+        stages: [
+          {
+            ...updatedStage,
+            waiting: { ...updatedStage.waiting, reminderSeconds: [16 * 3600] },
+          },
+        ],
+      },
+    },
+  });
   render(edit);
   fireEvent.change(
     screen.getByRole("textbox", { name: "Напоминания через, ч" }),
@@ -685,6 +777,15 @@ it("saves a reminder edit alongside changes received from another editor", async
       }),
     }),
   });
+  expect(screen.getByRole("textbox", { name: "Инструкция" })).toHaveValue(
+    "Новая инструкция",
+  );
+  expect(
+    screen.getByRole("spinbutton", { name: "Срок ожидания, ч" }),
+  ).toHaveValue(72);
+  expect(
+    screen.getByRole("textbox", { name: "Напоминания через, ч" }),
+  ).toHaveValue("16");
 });
 
 it("persists keyboard and pointer moves immediately using the latest revision", async () => {

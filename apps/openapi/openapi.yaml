@@ -303,20 +303,21 @@ paths:
   /rbac/subjects-to-ecommerce-module-products/{id}:
     $ref: "../../libs/modules/rbac/relations/subjects-to-ecommerce-module-products/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-ecommerce-module-products~1{id}"
 
-
   # rbac/relations/subjects-to-identities
   /rbac/subjects-to-identities:
     $ref: "../../libs/modules/rbac/relations/subjects-to-identities/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-identities"
   /rbac/subjects-to-identities/count:
     $ref: "../../libs/modules/rbac/relations/subjects-to-identities/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-identities~1count"
-  /rbac/subjects-to-identities/admin-records/{id}:
-    $ref: "../../libs/modules/rbac/relations/subjects-to-identities/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-identities~1admin-records~1{id}"
   /rbac/subjects-to-identities/{id}:
     $ref: "../../libs/modules/rbac/relations/subjects-to-identities/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-identities~1{id}"
 
   # rbac/relations/subjects-to-billing-module-wallets
-  /rbac/subjects-to-billing-module-wallets/admin-records:
-    $ref: "../../libs/modules/rbac/relations/subjects-to-billing-module-wallets/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-billing-module-wallets~1admin-records"
+  /rbac/subjects-to-billing-module-wallets:
+    $ref: "../../libs/modules/rbac/relations/subjects-to-billing-module-wallets/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-billing-module-wallets"
+
+  # rbac/relations/subjects-to-billing-module-transactions
+  /rbac/subjects-to-billing-module-transactions/participants:
+    $ref: "../../libs/modules/rbac/relations/subjects-to-billing-module-transactions/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-billing-module-transactions~1participants"
 
   # rbac/relations/subjects-to-file-storage-module-files
   /rbac/subjects-to-file-storage-module-files:
@@ -351,30 +352,30 @@ paths:
     $ref: "../../libs/modules/rbac/relations/subjects-to-social-module-profiles/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-social-module-profiles~1{id}"
 
   # rbac/models/execution
-  /rbac/executions/admin-records/{id}:
-    $ref: "../../libs/modules/rbac/models/execution/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions~1admin-records~1{id}"
-  /rbac/executions/admin-records:
-    $ref: "../../libs/modules/rbac/models/execution/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions~1admin-records"
+  /rbac/executions:
+    $ref: "../../libs/modules/rbac/models/execution/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions"
+  /rbac/executions/{id}:
+    $ref: "../../libs/modules/rbac/models/execution/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions~1{id}"
   /rbac/executions/{id}/knowledge-index:
     $ref: "../../libs/modules/rbac/models/execution/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions~1{id}~1knowledge-index"
   /rbac/executions/cron:
     $ref: "../../libs/modules/rbac/models/execution/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions~1cron"
 
   # rbac/relations/executions-to-social-module-messages
-  /rbac/executions-to-social-module-messages/admin-records:
-    $ref: "../../libs/modules/rbac/relations/executions-to-social-module-messages/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions-to-social-module-messages~1admin-records"
+  /rbac/executions-to-social-module-messages:
+    $ref: "../../libs/modules/rbac/relations/executions-to-social-module-messages/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions-to-social-module-messages"
 
   # rbac/relations/subjects-to-executions
-  /rbac/subjects-to-executions/admin-records:
-    $ref: "../../libs/modules/rbac/relations/subjects-to-executions/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-executions~1admin-records"
+  /rbac/subjects-to-executions:
+    $ref: "../../libs/modules/rbac/relations/subjects-to-executions/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1subjects-to-executions"
 
   # rbac/relations/executions-to-crm-module-tasks-to-stages
-  /rbac/executions-to-crm-module-tasks-to-stages/admin-records:
-    $ref: "../../libs/modules/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions-to-crm-module-tasks-to-stages~1admin-records"
+  /rbac/executions-to-crm-module-tasks-to-stages:
+    $ref: "../../libs/modules/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions-to-crm-module-tasks-to-stages"
 
   # rbac/relations/executions-to-billing-module-transactions
-  /rbac/executions-to-billing-module-transactions/admin-records:
-    $ref: "../../libs/modules/rbac/relations/executions-to-billing-module-transactions/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions-to-billing-module-transactions~1admin-records"
+  /rbac/executions-to-billing-module-transactions:
+    $ref: "../../libs/modules/rbac/relations/executions-to-billing-module-transactions/sdk/model/src/lib/paths.yaml#/paths/~1rbac~1executions-to-billing-module-transactions"
 
   # agent/agent
   /agent/agents:
@@ -437,14 +438,26 @@ paths:
     $ref: "../../libs/modules/analytic/models/widget/sdk/model/src/lib/paths.yaml#/paths/~1analytic~1widgets~1{id}"
 
   # billing/models/wallet
-  /billing/wallets/admin-records:
-    $ref: "../../libs/modules/billing/models/wallet/sdk/model/src/lib/paths.yaml#/paths/~1billing~1wallets~1admin-records"
-  /billing/wallets/admin-records/{id}:
-    $ref: "../../libs/modules/billing/models/wallet/sdk/model/src/lib/paths.yaml#/paths/~1billing~1wallets~1admin-records~1{id}"
+  /billing/wallets:
+    $ref: "../../libs/modules/billing/models/wallet/sdk/model/src/lib/paths.yaml#/paths/~1billing~1wallets"
+  /billing/wallets/{id}:
+    $ref: "../../libs/modules/billing/models/wallet/sdk/model/src/lib/paths.yaml#/paths/~1billing~1wallets~1{id}"
+  /billing/wallets/populate/{id}:
+    $ref: "../../libs/modules/billing/models/wallet/sdk/model/src/lib/paths.yaml#/paths/~1billing~1wallets~1populate~1{id}"
+  /billing/wallets/statement/{id}:
+    $ref: "../../libs/modules/billing/models/wallet/sdk/model/src/lib/paths.yaml#/paths/~1billing~1wallets~1statement~1{id}"
 
   # billing/models/transaction
-  /billing/transactions/admin-records:
-    $ref: "../../libs/modules/billing/models/transaction/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions~1admin-records"
+  /billing/transactions:
+    $ref: "../../libs/modules/billing/models/transaction/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions"
+  /billing/transactions/{id}:
+    $ref: "../../libs/modules/billing/models/transaction/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions~1{id}"
+  /billing/transactions/populate:
+    $ref: "../../libs/modules/billing/models/transaction/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions~1populate"
+  /billing/transactions/populate/{id}:
+    $ref: "../../libs/modules/billing/models/transaction/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions~1populate~1{id}"
+  /billing/transactions/receipts/{id}:
+    $ref: "../../libs/modules/billing/models/transaction/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions~1receipts~1{id}"
 
   # billing/currency
   /billing/currencies:
@@ -470,7 +483,6 @@ paths:
   /billing/payment-intents/{id}:
     $ref: "../../libs/modules/billing/models/payment-intent/sdk/model/src/lib/paths.yaml#/paths/~1billing~1payment-intents~1{id}"
 
-
   # billing/widget
   /billing/widgets:
     $ref: "../../libs/modules/billing/models/widget/sdk/model/src/lib/paths.yaml#/paths/~1billing~1widgets"
@@ -480,19 +492,19 @@ paths:
     $ref: "../../libs/modules/billing/models/widget/sdk/model/src/lib/paths.yaml#/paths/~1billing~1widgets~1{id}"
 
   # billing/relations/invoices-to-transactions
-  /billing/invoices-to-transactions/admin-records:
-    $ref: "../../libs/modules/billing/relations/invoices-to-transactions/sdk/model/src/lib/paths.yaml#/paths/~1billing~1invoices-to-transactions~1admin-records"
+  /billing/invoices-to-transactions:
+    $ref: "../../libs/modules/billing/relations/invoices-to-transactions/sdk/model/src/lib/paths.yaml#/paths/~1billing~1invoices-to-transactions"
   # billing/relations/transactions-to-currencies
-  /billing/transactions-to-currencies/admin-records:
-    $ref: "../../libs/modules/billing/relations/transactions-to-currencies/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions-to-currencies~1admin-records"
+  /billing/transactions-to-currencies:
+    $ref: "../../libs/modules/billing/relations/transactions-to-currencies/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions-to-currencies"
 
   # billing/relations/transactions-to-transactions
-  /billing/transactions-to-transactions/admin-records:
-    $ref: "../../libs/modules/billing/relations/transactions-to-transactions/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions-to-transactions~1admin-records"
+  /billing/transactions-to-transactions:
+    $ref: "../../libs/modules/billing/relations/transactions-to-transactions/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions-to-transactions"
 
   # billing/relations/transactions-to-wallets
-  /billing/transactions-to-wallets/admin-records:
-    $ref: "../../libs/modules/billing/relations/transactions-to-wallets/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions-to-wallets~1admin-records"
+  /billing/transactions-to-wallets:
+    $ref: "../../libs/modules/billing/relations/transactions-to-wallets/sdk/model/src/lib/paths.yaml#/paths/~1billing~1transactions-to-wallets"
 
   # billing/relations/payment-intents-to-currencies
   /billing/payment-intents-to-currencies:
@@ -899,8 +911,8 @@ paths:
     $ref: "../../libs/modules/ecommerce/relations/stores-to-attributes/sdk/model/src/lib/paths.yaml#/paths/~1ecommerce~1stores-to-attributes~1{id}"
 
   # ecommerce/relations/stores-to-billing-module-wallets
-  /ecommerce/stores-to-billing-module-wallets/admin-records:
-    $ref: "../../libs/modules/ecommerce/relations/stores-to-billing-module-wallets/sdk/model/src/lib/paths.yaml#/paths/~1ecommerce~1stores-to-billing-module-wallets~1admin-records"
+  /ecommerce/stores-to-billing-module-wallets:
+    $ref: "../../libs/modules/ecommerce/relations/stores-to-billing-module-wallets/sdk/model/src/lib/paths.yaml#/paths/~1ecommerce~1stores-to-billing-module-wallets"
 
   # ecommerce/relations/stores-to-orders
   /ecommerce/stores-to-orders:

@@ -5,7 +5,7 @@ import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { cn, getLocalizedHref } from "@sps/shared-frontend-client-utils";
 import { useEffect, useState } from "react";
 import { ArrowRight, Eye, EyeOff, LogIn } from "lucide-react";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { api } from "@sps/rbac/models/subject/sdk/client";
 import type { IComponentProps } from "./interface";
 import { Component as RegistrationForm } from "../registration-form-default/ClientComponent";
 
@@ -108,9 +108,9 @@ export function Component(props: IComponentProps) {
   const [confirmation, setConfirmation] = useState("");
   const [visible, setVisible] = useState(false);
   const [status, setStatus] = useState("");
-  const login = subjectApi.authenticationEmailAndPasswordAuthentication({});
-  const recover = subjectApi.authenticationEmailAndPasswordForgotPassword({});
-  const replace = subjectApi.authenticationEmailAndPasswordResetPassword({});
+  const login = api.authenticationEmailAndPasswordAuthentication({});
+  const recover = api.authenticationEmailAndPasswordForgotPassword({});
+  const replace = api.authenticationEmailAndPasswordResetPassword({});
   const pending = login.isPending || recover.isPending || replace.isPending;
   function finish() {
     router.push(getLocalizedHref(pathname, successHref));

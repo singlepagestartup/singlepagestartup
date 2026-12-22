@@ -23,6 +23,8 @@ Revocation disables the current connection. If the agent later connects another 
 
 Sign-in routes read and write inbound relations. Admin V2 lists the relation ID, variant and both endpoints for sign-in and outbound associations. Historical provider links and links referenced by executions or transactions are retained. The Subject provider settings handle credential changes.
 
+The standard CRUD API lists visible association metadata and hydrates each association by ID using its record permission. The detail response contains the association fields listed above. Provider credentials and provider account settings remain in the scoped Subject provider settings operation. Internal login readers select inbound associations. The collection and count exclude provider connections the caller cannot read.
+
 ## Variants
 
 - `default`: renders the related identity using its frontend variant.

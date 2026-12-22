@@ -1,0 +1,9 @@
+{
+  "id": "63226849-0203-430c-8818-27213c3ae1e8",
+  "createdAt": "2026-12-21T08:42:40.260Z",
+  "updatedAt": "2026-12-21T08:42:40.260Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "GET",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/chats/[social.chats.id]/threads/[social.threads.id]/presence"
+}
