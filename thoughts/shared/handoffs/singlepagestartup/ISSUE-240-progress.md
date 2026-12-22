@@ -3,7 +3,8 @@ issue_number: 240
 issue_title: "Fix scoped test lanes: scenario specs in the unit lane, unwired shared backend specs, env-dependent MCP test, scenario runner leaks"
 start_date: 2026-12-19T22:58:00Z
 plan_file: thoughts/shared/plans/singlepagestartup/ISSUE-240.md
-status: in_progress
+status: complete
+completed_date: 2026-12-22T00:28:25Z
 ---
 
 # Implementation Progress: ISSUE-240
@@ -615,13 +616,14 @@ TypeScript проверил девять изменённых и новых фа
 
 ### Pull Request
 
-- [ ] PR created
-- [ ] PR number assigned
+- [PR #572](https://github.com/singlepagestartup/singlepagestartup/pull/572) открыт из `codex/issue-240-browser-bdd` в `main` для ревью. [Описание и команды проверки](../../prs/572_description.md).
+- Коммит [db1ddb4e5d](https://github.com/singlepagestartup/singlepagestartup/commit/db1ddb4e5d26a7d9e26db3fe6c9e781d10c83515) включает проверенные изменения администрирования, аккаунтов, SDK и запуска. Для этой редакции список 454 путей из GitHub совпал с локальным сравнением с `origin/main`. Единый diff API GitHub ограничен 300 файлами. Для сверки использовали постраничный список файлов.
+- После открытия PR добавлены только описание и записи о проверке и передаче на ревью.
 
 ### Final Status
 
-- [ ] All phases completed
-- [ ] All automated verification passed
-- [ ] Issue marked as Done
+- [x] Выполнены четыре этапа плана #240. Результаты отдельных запусков и границы переносимости указаны выше.
+- [x] Полные наборы unit и integration завершились с кодом 0. Существующие замечания общих проверок SDK и зависимостей приведены в таблице.
+- [ ] Слияние и закрытие задачи остаются за владельцем после ревью.
 
-**Last updated**: 2026-12-21T23:17:30Z
+**Last updated**: 2026-12-22T00:28:25Z

@@ -3,9 +3,9 @@ issue_number: 240
 issue_title: "Fix scoped test lanes: scenario specs in the unit lane, unwired shared backend specs, env-dependent MCP test, scenario runner leaks"
 repository: singlepagestartup
 created_at: 2026-09-18T00:20:00Z
-last_updated: 2026-12-20T14:56:24Z
-status: active
-current_phase: implement
+last_updated: 2026-12-22T00:28:25Z
+status: complete
+current_phase: complete
 ---
 
 # Process Log: ISSUE-240 - Fix scoped test lanes: scenario specs in the unit lane, unwired shared backend specs, env-dependent MCP test, scenario runner leaks
@@ -19,9 +19,9 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 - Create: completed
 - Research: completed
 - Plan: completed
-- Implement: in_progress
-- Current phase: implement
-- Next step: Review the browser outcomes and identify the distinct failures to cover through the API and lower-level tests.
+- Implement: completed
+- Current phase: complete
+- Next step: code review / merge
 
 ## Phase Notes
 
@@ -46,16 +46,16 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 
 ### Implement
 
-- Summary: The first increment covers browser journeys on a separate local copy of the populated development database at `10c1eb1c87`. The user requested an independent worktree for concurrent work on main.
-- Verification: Twelve Chromium scenarios passed in five separate runs, including two distinct consultant paths. A Startup override preserved the cart behavior. A controlled quantity mismatch failed at the expected assertion. A separate live order then passed from page publication through the paid PDF download and the follow-up in chat. Both contained the 15 directory names returned by GitHub. A second full run verified a fresh MCP call on the follow-up and a 5 RUB credit in the store owner’s account. The guest cart scenario passed again after sharing the login form. Both live edge scenarios passed in 340.14 seconds. They cover a GitHub outage and recovery, a wallet short by one kopeck, a delayed second confirmation and the other customer’s access to the order, chat and file.
-- Outputs: [Progress and verification](../../handoffs/singlepagestartup/ISSUE-240-progress.md).
-- Notes: The project status is In Dev. The remaining runner and selection work is pending. The owner authorizes routine tests on the designated OpenAI test credentials within their provider limits without further confirmation. Prefer a simple GPT‑6.2 Sol High text question for catalogue checks. Details are in the [verification notes](../../handoffs/singlepagestartup/ISSUE-240-progress.md#доступ-к-тестовому-openai).
+- Summary: Validated scoped test selection and single-file runs, isolated API scenarios and added shared Chromium checks with Startup steps. Covered revised payment consent, delivery, private files, cart persistence, account isolation and administration. The [audit reconciliation](../../handoffs/singlepagestartup/ISSUE-240-progress.md#сверка-с-исходным-аудитом) separates retained tests from replaced cases and recommendations.
+- Verification: Both final Nx runs passed. Unit covered 7,167 cases plus 30 tool checks. Integration covered 578 cases. Chromium covered 29 distinct journeys in the final series, including a separate repeat of the timed-out cart removal. Both default and Startup steps caught a changed quantity and disclosure of a paid order. VS Code selected the same MCP and Startup files as the shell.
+- Outputs: [PR #572](https://github.com/singlepagestartup/singlepagestartup/pull/572), [description](../../prs/572_description.md), [implementation evidence](../../handoffs/singlepagestartup/ISSUE-240-progress.md).
+- Notes: The existing global SDK import and dependency findings remain. The M2Commerce test stopped at checkout. Live model checks used designated test credentials. The owner authorizes routine calls through the configured test OpenAI account within its limits.
 
 ## Incident Log
 
 > Record only substantive incidents: debugging sessions, wrong assumptions, tool friction, helper failures, workflow gaps, or repeated recoveries.
 
-<!-- incident-count: 18 -->
+<!-- incident-count: 30 -->
 
 ### Incident 1 — Project item was not immediately visible to the status helper
 
@@ -306,6 +306,32 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 - **Observed** The second storefront directs a guest to sign-in and returns the buyer to a course checkout. There is no cart dialog at this point.
 - **Change** [Shared checkout checks](../../../../tools/testing/authentication/checkout.mjs) compare the selected title, currency and total before and after reload. The project supplies sign-in, navigation and reading steps.
 - **Evidence** The test passed twice for 990 RUB. A controlled expectation of 991 RUB failed on the total. Registration with an email code, wallet funding and receipt access have separate SPS coverage.
+
+### Incident 28 — Development access fixtures no longer represented the intended visitor
+
+- **Observed** Changes to template permissions and membership checks caused three integration failures. A test made a Widget public, a Knowledge reader had no account and a Telegram participant had no chat grant.
+- **Change** Used separate disposable roles, a second persisted subject and the scoped Telegram grant. Kept negative checks for each unauthorized visitor.
+- **Evidence** All three cases passed separately and in the full 578-case integration run.
+
+### Incident 29 — Browser navigation under load
+
+- **Occurrences**: 2
+- **Stage**: Browser verification after the Startup merge
+- **Symptom**: The administration overview timed out while Jest was active. A later cart reload reached the correct URL but missed the 45 second navigation deadline while TypeScript was checking the workspace.
+- **Root Cause**: Both failures coincided with heavy local jobs. A timing correlation alone cannot establish the cause.
+- **Fix**: Repeated each check with the same assertions and timeout. The full administration suite passed. The isolated cart removal check passed in 11.2 seconds.
+- **Reusable Pattern**: Run resource-intensive checks separately from Chromium when diagnosing timeouts. Preserve the first failure and report exactly which tests ran again.
+- **References**: `tools/testing/administration/overview.mjs`, `tools/testing/authentication/authentication.browser.spec.mjs`.
+
+### Incident 30 — A successful process can conceal an incomplete test run
+
+- **Occurrences**: 3
+- **Stage**: Scenario, project and single-file selection
+- **Symptom**: A project filter selected nothing, an issue report omitted a requested file and a wrapper hid a failing test. All three commands returned zero.
+- **Root Cause**: The outer process status did not establish the selected projects, files or tests that passed.
+- **Fix**: Check the filter against Nx targets and validate Jest success and the reported paths against the selection. Keep intentionally empty configurations valid.
+- **Reusable Pattern**: Exercise each command with a failing child and an incomplete selection. Check the caller's exit status.
+- **References**: `tools/testing/test-scoped.mjs`, `tools/testing/test-file.mjs`, `tools/testing/scenario-runner.mjs`.
 
 ## Reusable Learnings
 

@@ -178,3 +178,25 @@ node --experimental-vm-modules node_modules/jest/bin/jest.js \
 1. Критерий #240 охватывает библиотеки с `jest.config.ts`. Должна ли общая команда также запускать MCP, Telegram и генератор? В трёх из восьми библиотек без цели Jest не находит тестов. Тикет допускает удаление ненужной конфигурации.
 2. Сохраняется ли `test:file` как команда для модульных тестов или прекращается её поддержка? Тикет допускает оба исхода. Отдельная задача VS Code использует тот же устаревший аргумент.
 3. Сколько времени можно ждать завершения после ошибки? Отдельно остаётся вопрос о том, как сценарии каждого проекта указывают необходимые учётные данные и какие запущенные серверы могут использовать повторно.
+
+## Known Pitfalls (from implementation)
+
+### Browser navigation under load
+
+- **Occurrences**: 2
+- **Stage**: Browser verification after the Startup merge
+- **Symptom**: The administration overview timed out while Jest was active. A later cart reload reached the correct URL but missed the 45 second navigation deadline while TypeScript was checking the workspace.
+- **Root Cause**: Both failures coincided with heavy local jobs. A timing correlation alone cannot establish the cause.
+- **Fix**: Repeated each check with the same assertions and timeout. The full administration suite passed. The isolated cart removal check passed in 11.2 seconds.
+- **Reusable Pattern**: Run resource-intensive checks separately from Chromium when diagnosing timeouts. Preserve the first failure and report exactly which tests ran again.
+- **References**: `tools/testing/administration/overview.mjs`, `tools/testing/authentication/authentication.browser.spec.mjs`.
+
+### A successful process can conceal an incomplete test run
+
+- **Occurrences**: 3
+- **Stage**: Scenario, project and single-file selection
+- **Symptom**: A project filter selected nothing, an issue report omitted a requested file and a wrapper hid a failing test. All three commands returned zero.
+- **Root Cause**: The outer process status did not establish the selected projects, files or tests that passed.
+- **Fix**: Check the filter against Nx targets and validate Jest success and the reported paths against the selection. Keep intentionally empty configurations valid.
+- **Reusable Pattern**: Exercise each command with a failing child and an incomplete selection. Check the caller's exit status.
+- **References**: `tools/testing/test-scoped.mjs`, `tools/testing/test-file.mjs`, `tools/testing/scenario-runner.mjs`.
