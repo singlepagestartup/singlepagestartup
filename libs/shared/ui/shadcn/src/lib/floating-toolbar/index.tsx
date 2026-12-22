@@ -104,6 +104,7 @@ export function FloatingToolbar({
   return (
     <nav
       ref={toolbar}
+      data-floating-toolbar=""
       aria-label={label}
       className="fixed left-0 top-0 z-40 flex w-max max-w-[calc(100vw-1.5rem)] items-center gap-1 rounded-full border border-border bg-background p-1 text-sm font-medium text-foreground shadow-lg"
     >

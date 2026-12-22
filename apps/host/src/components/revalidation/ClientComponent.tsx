@@ -14,6 +14,7 @@ import {
   NEXT_PUBLIC_API_SERVICE_URL,
   NEXT_PUBLIC_API_SERVICE_WS_URL,
 } from "@sps/shared-utils";
+import { ConnectionStatus } from "./assets/ConnectionStatus";
 
 const authorization = () =>
   document.cookie
@@ -35,7 +36,7 @@ export function Component({ language = "en" }: { language?: string }) {
   const epoch = useRef("");
   const heartbeat = useRef(0);
   const degraded = useRef(false);
-  const [catchingUp, setCatchingUp] = useState(false);
+  const [delayed, setDelayed] = useState(false);
   const state = queryConsistency(queryClient);
   const auth = useRef<string | null>(null);
   const receiveMessage = useCallback(
@@ -47,7 +48,7 @@ export function Component({ language = "en" }: { language?: string }) {
           if (data.type === "heartbeat") send.current({ type: "heartbeat" });
           if (typeof data.degraded === "boolean") {
             degraded.current = data.degraded;
-            setCatchingUp(data.degraded);
+            setDelayed(data.degraded);
           }
           if (epoch.current && epoch.current !== data.epoch)
             state.receive({
@@ -130,10 +131,7 @@ export function Component({ language = "en" }: { language?: string }) {
   useEffect(() => {
     const opened = readyState === ReadyState.OPEN;
     state.setConnected(opened);
-    if (!opened) {
-      const warning = setTimeout(() => setCatchingUp(true), 5000);
-      return () => clearTimeout(warning);
-    }
+    if (!opened) return;
     heartbeat.current = Date.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const subscribe = () => {
@@ -227,7 +225,7 @@ export function Component({ language = "en" }: { language?: string }) {
         });
       } catch {
         degraded.current = true;
-        setCatchingUp(true);
+        setDelayed(true);
       } finally {
         checking = false;
       }
@@ -262,24 +260,10 @@ export function Component({ language = "en" }: { language?: string }) {
     };
   }, [readyState, state, getWebSocket]);
   return (
-    <div
-      data-variant="revalidation"
-      data-connection={
-        readyState === ReadyState.OPEN ? "online" : "reconnecting"
-      }
-      role="status"
-      aria-live="polite"
-      className={
-        catchingUp
-          ? "fixed bottom-3 left-1/2 z-50 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-md border border-border bg-background px-4 py-2 text-sm text-foreground shadow-sm"
-          : "sr-only"
-      }
-    >
-      {catchingUp
-        ? readyState === ReadyState.OPEN
-          ? "Updates are delayed. Checking for changes."
-          : "Reconnecting. Updates may be delayed."
-        : "Connected"}
-    </div>
+    <ConnectionStatus
+      language={language}
+      readyState={readyState}
+      delayed={delayed}
+    />
   );
 }

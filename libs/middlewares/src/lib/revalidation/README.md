@@ -1,6 +1,6 @@
 # Revalidation transport
 
-Host mounts Revalidation once in `apps/host/app/layout.tsx`, so every Host page,
+Host mounts Revalidation once in `apps/host/app/[language]/layout.tsx`, so every Host page,
 including account settings, shares one `/ws/revalidation` connection. React Query owns API results;
 `globalActionsStore` holds compact consistency diagnostics and legacy events. Entity
 bodies never travel through this shared socket.
@@ -51,11 +51,14 @@ queries. Background refresh keeps mounted component state, focus and scroll posi
 The transport does not save forms or drafts. Entity data stays in React Query;
 a draft stays in its component's local state unless its owning feature saves it.
 
-The site-wide status becomes visible after five seconds without a connection or
-when dispatcher lag exceeds two seconds. A closed socket shows "Reconnecting.
-Updates may be delayed." An open socket with lag shows "Updates are delayed.
-Checking for changes." A healthy connection keeps the status visually hidden.
-This feature makes no AI provider requests.
+The lower-right status dot stays hidden during normal startup and healthy
+operation. It appears yellow when the socket closes or updates arrive late.
+After five seconds without a connection, including a stalled first attempt,
+the dot turns red. Retries continue without restarting the five-second timer.
+When live updates recover, the dot turns green for three seconds and disappears.
+A new problem cancels the dismissal. Hover, focus or tap the dot to read the
+status in the page language. Screen readers announce status changes. This
+feature makes no AI provider requests.
 
 ## Legacy compatibility
 
