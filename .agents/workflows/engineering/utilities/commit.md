@@ -14,7 +14,10 @@ preserve the downstream adaptation context while the conversation is available.
 1. **Think about what changed:**
 
    - Review the conversation history and understand what was accomplished
-   - Run `git status` to see current changes
+   - Run `git status --short --branch` and confirm the current branch owns the task.
+     If several issues share the folder, identify the staged, unstaged and
+     untracked paths for each one before switching branches or staging files.
+     Preserve unrelated edits and use the existing task branch when available.
    - Run `git diff` to understand tracked modifications
    - For untracked files, inspect content with `git diff --no-index /dev/null <path>` (or stage and use `git diff --cached -- <path>`)
    - Quote paths that contain shell glob characters (`[]`, `*`, `?`) when running commands
@@ -58,6 +61,11 @@ preserve the downstream adaptation context while the conversation is available.
      (`git log -1 --format=%B` saved to a temporary file through a safe API or
      redirection). If a hook changed scope or text, correct the local commit
      before publication; never silently publish stale migration instructions.
+   - Check the branch tip and working directory again. If the commit used
+     a separate index, compare the affected files with the committed tree.
+     Report remaining copies and unique edits separately. A commit on
+     another branch leaves the current working files in place. Never discard
+     them to make the status clean.
    - Show the result with `git log --oneline -n [number]`
    - When preparing a PR or an authorized squash/reword operation, preserve the
      migration instructions as described in the downstream contract.

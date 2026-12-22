@@ -1,0 +1,64 @@
+name: Check thoughts ownership
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  check-thoughts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out PR head and history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Determine affected paths
+        id: scope
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          has_changes() {
+            local status=0
+            git diff --no-ext-diff --no-renames --quiet "$PR_BASE...HEAD" -- "$@" || status=$?
+            case "$status" in
+              0) echo false ;;
+              1) echo true ;;
+              *) return "$status" ;;
+            esac
+          }
+          check=$(has_changes thoughts/shared tools/agents/thoughts tools/studio/workspace/repository-layer.ts apps/studio/workspace/utils/config.yaml .husky/pre-commit .github/workflows/check-thoughts.yml)
+          source=$(has_changes ':(glob)thoughts/shared/*/singlepage/**')
+          echo "check=$check" >> "$GITHUB_OUTPUT"
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Bun
+        if: steps.scope.outputs.check == 'true'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install YAML reader
+        if: steps.scope.outputs.check == 'true'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/thoughts-dependencies" --ignore-scripts --no-audit --no-fund yaml@2.9.1
+          ln -s "$RUNNER_TEMP/thoughts-dependencies/node_modules" node_modules
+
+      - name: Obtain framework source for downstream changes
+        if: steps.scope.outputs.source == 'true' && github.repository != 'singlepagestartup/singlepagestartup'
+        continue-on-error: true
+        run: |
+          git remote add upstream https://github.com/singlepagestartup/singlepagestartup.git
+          git fetch --no-tags --no-recurse-submodules upstream HEAD:refs/remotes/upstream/HEAD
+
+      - name: Check paths and ownership against PR base
+        if: steps.scope.outputs.check == 'true'
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: bun --no-env-file tools/agents/thoughts/check.ts --base "$PR_BASE"

@@ -1,31 +1,24 @@
 # Process Artifact Contract
 
-This document defines the persistent cross-phase process artifact used by the SPS core workflow.
-
 ## Purpose
 
-The process file captures workflow friction, debugging incidents, reusable fixes, and phase outcomes across the full lifecycle of an issue.
-
-It is **not** a replacement for:
-
-- the ticket file;
-- the research file;
-- the implementation plan;
-- the implementation progress/handoff file.
-
-Instead, it is the durable operational memory for how the work actually unfolded and what future agents should avoid re-debugging.
+The process file helps the next agent resume an issue through review. Keep
+the current phase, decisions, unresolved checks and the cause of each
+substantive incident here. Link to the ticket, research, plan and handoff
+instead of repeating them. All seven categories in `thoughts/shared` are
+working material. [Closing an issue](#closing-an-issue) determines what survives.
 
 ## Path
 
-Use:
+Resolve `THOUGHTS_LAYER` using the [artifact namespace](repository-context.md#artifact-namespace). Use:
 
-`thoughts/shared/processes/REPO_NAME/ISSUE-{NUMBER}.md`
+`thoughts/shared/processes/THOUGHTS_LAYER/ISSUE-{NUMBER}.md`
 
 Before the GitHub issue number exists during `core/00-create`, a temporary file may be created as:
 
-`thoughts/shared/processes/REPO_NAME/ISSUE-{TEMP_IDENTIFIER}.md`
+`thoughts/shared/processes/THOUGHTS_LAYER/ISSUE-{TEMP_IDENTIFIER}.md`
 
-Rename it to `ISSUE-{NUMBER}.md` once the issue number is known.
+Rename it within the same layer to `ISSUE-{NUMBER}.md` once the issue number is known. The `repository` metadata field retains the short GitHub repository name.
 
 ## Required Structure
 
@@ -112,14 +105,93 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
    - update its phase status;
    - append a short phase summary before exit;
    - record substantive incidents discovered in that phase.
-5. `core/30-implement` still maintains the operational progress file in `thoughts/shared/handoffs/...`; implementation incidents must also be mirrored into the persistent process file.
+5. Record an incident once. The handoff tracks progress and links to the
+   incident here. Keep existing handoff notes available through review.
+6. Link from maintained documents to the owning source. For historical
+   evidence use a stable PR or commit URL. A relative path into another
+   issue's scratch files breaks when that issue closes. Share only the
+   evidence a reviewer needs and keep raw runs out of the commit.
 
-## Promotion Guidance
+## What to keep
 
-Use the process file to preserve execution knowledge that would otherwise be lost when the implementation progress file is deleted after merge.
+Before submitting the implementation, ask what a future maintainer could
+get wrong after reading today's code, tests and documentation. Verify the
+answer against the implementation. Recheck it after review changes.
 
-Promote an item into `## Reusable Learnings` when it is:
+- If a decision still matters, explain the constraint, why the chosen
+  behavior satisfies it and how to verify it. Use the existing module or
+  entity README, engineering contract or operator guide that owns it.
+- Put a repeatable agent procedure in its canonical workflow or role under
+  `.agents/`. Both providers follow that source. Keep project specifics in
+  the owning project. Preserve upgrade actions in the
+  [downstream instructions](downstream-migrations.md).
+- If a regression test already explains the behavior, a rule already exists,
+  or a one-time design or business change has no lasting rationale, write
+  nothing extra. Check why an incident recurs before adding a rule.
 
-- likely to recur in other issues;
-- tied to `.claude`, `.codex`, helper scripts, or workflow structure;
-- a concrete rule that can make future execution faster or safer.
+Include necessary updates in the reviewed change. A missing decision found
+later belongs in the cleanup diff or a follow-up. Keep its source until the
+replacement is verified. Avoid a second archive, an issue digest or a report
+per closure.
+
+## Closing an issue
+
+At the end of review, reconcile each merged PR with its issues, Project
+and branches. Repeat these checks when auditing older merges.
+
+- Fetch the intended base. Verify the merge commit in its history and
+  check the PR's closing links in the same repository. A mention, a shared
+  number or a merge into an intermediate branch cannot establish completion.
+- For each delivered issue, check for a reopening, unfinished scope or an
+  active follow-up on that issue. Resolve conflicting evidence first.
+  Close any issue still open solely because automatic closure failed.
+  Add a missing item to the configured Project, set its status to `Done`
+  and read back both the issue state and the Project status.
+- Retire the merged task branch locally and on the remote. Check each tip
+  independently against the fetched base. Keep any tip with commits absent
+  from the base, including after a squash or rebase. Keep deployment and
+  other long-lived branches, branches used by open PRs and active checkouts.
+  Switch a clean task checkout to the base and fast-forward it before local
+  deletion. Require the exact verified remote SHA on deletion and verify
+  the result. If the branch moved, stop and inspect the new commits.
+
+Review the working files separately.
+
+1. Keep the working set through `Code Review`. At handoff for closure,
+   recheck [what to keep](#what-to-keep) against the reviewed revision.
+   A status lookup or change alone never deletes files.
+2. Before cleanup, resolve the [repository and layer](repository-context.md#artifact-namespace).
+   Confirm the issue is closed as completed, the configured Project reports
+   `Done` via `.claude/helpers/get_issue_status.sh`, and the linked PR was
+   merged into the intended base. Verify the merged revision in that base.
+   Check the actual issue and PR links in the selected repository. Their
+   numbers are independent. If the task reopened, another PR is active or
+   evidence conflicts, keep the affected records. If a check fails or access
+   is unavailable, report the missing evidence and leave those files in place.
+3. Inventory the issue's tickets, research, plans, processes, handoffs,
+   retrospectives and PR descriptions, including attachments and earlier
+   filenames. Match exact IDs and confirm ownership from contents and Git
+   history. Compare saved PR bodies with GitHub. Resolve unpublished changes
+   first. Keep shared PRs and evidence until every consumer is accounted for.
+   Keep the shared template, other layers, personal files and unrelated work.
+4. Preview exact paths, reasons, destination links and a recoverable Git
+   revision. Check the index, working tree and untracked files. Preserve
+   local edits and records without a verified copy. Find incoming references
+   in retained documents, tools, tests and data, including relative links,
+   images, `plan_file` and line references. Repoint live dependencies to
+   their maintained source. Use a commit permalink for historical evidence.
+   Leave unresolved files in place and explain why.
+5. Within authorized cleanup scope, remove only the reviewed paths from
+   the active layer in a separate change. Never delete by age, wildcard or
+   directory. Recheck ownership, status and file contents before removal.
+   Verify surviving links, affected tests, `npm run check:thoughts` and
+   the scoped staged diff with `npm run check:thoughts -- --staged`. The
+   path checker cannot verify closure, links or knowledge transfer. Follow
+   the [commit workflow](../../workflows/engineering/utilities/commit.md).
+   A second pass should find no further work for those paths. Recover a
+   specific file with `git show REVISION:PATH` before restoring it.
+
+For older imports, cancelled work or local work without a linked PR, review
+the evidence and scope separately. Establish completion and ownership before
+including it in an explicitly authorized batch. A missing record is never
+proof that work finished. Preserve history in Git and GitHub.

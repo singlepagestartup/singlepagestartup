@@ -20,6 +20,10 @@ apps/api/specs/scenario/
       cart/scenario.spec.ts
 ```
 
+The test directories keep their project names. Engineering documents use
+the [active Studio layer](../../../../.agents/contracts/engineering/repository-context.md#artifact-namespace)
+under `thoughts/shared/<category>/singlepage/` or `thoughts/shared/<category>/startup/`.
+
 The runner finds `scenario.spec.ts` and `scenario.spec.tsx` under the selected
 issue. Existing files named `<name>.scenario.spec.ts(x)` still run. Keep shared
 fixtures in the issue directory and fixtures for one scenario in its folder.

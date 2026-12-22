@@ -41,7 +41,7 @@ and local configuration for this project.
 ├── helpers/             # Bash helpers for GitHub Project / issue operations (provider-independent)
 ├── references/          # Workflow contracts shared by all phases and providers
 │   ├── repository-context-contract.md   # Target repo / Project resolution (upstream vs child repos)
-│   ├── process-artifact-contract.md     # Persistent cross-phase process log format
+│   ├── process-artifact-contract.md     # Cross-phase process log format
 │   └── knowledge-first-contract.md      # Lookup order and reuse-with-verification rules
 ├── .env          # ⚠ Gitignored — per-project config (you must create this)
 ├── settings.local.json  # Local Claude Code settings
@@ -89,13 +89,13 @@ That's it for personal projects. GitHub login, target repository context, and al
 
 ### Target repository override
 
-Workflow commands use a target repository to decide where GitHub issue operations go and which `thoughts/shared/<repo>/...` namespace to use. By default this is resolved from `remote.origin.url`, so most checkouts can leave it empty:
+Workflow commands use the target repository for GitHub operations. By default it is resolved from `remote.origin.url`, so most checkouts can leave it empty:
 
 ```env
 TARGET_REPO=
 ```
 
-Set `TARGET_REPO=owner/name` when the current checkout has ambiguous remotes, when `gh repo view` resolves to an upstream/default repository, or when automation runs outside a normal git checkout. Without the correct target repo, commands can read or update a same-numbered issue in another repository, move the wrong Project item, post comments to the wrong issue, or write artifacts under the wrong `thoughts/shared/<repo>/` directory.
+Set `TARGET_REPO=owner/name` when the current checkout has ambiguous remotes, when `gh repo view` resolves to an upstream/default repository, or when automation runs outside a normal git checkout. A command that combines GitHub operations with local artifacts checks that the target belongs to the current checkout. The [artifact namespace contract](../.agents/contracts/engineering/repository-context.md#artifact-namespace) governs this check and the local layer.
 
 ### Organization projects
 
@@ -209,32 +209,52 @@ Every piece of work starts as a GitHub Issue. The issue moves through statuses a
 You create issue → Agent researches → You review → Agent plans → You review → Agent implements → You review PR
 ```
 
-The `thoughts/` directory in the project root is where agents write their outputs. It persists across sessions and is committed to git alongside code:
+Agents share work in progress through `thoughts/` while an issue moves through review.
 
 ```
 thoughts/
 ├── shared/
 │   ├── tickets/
-│   │   └── REPO_NAME/       ← namespaced by repo (e.g. singlepagestartup/)
+│   │   └── THOUGHTS_LAYER/
 │   │       └── ISSUE-42.md
 │   ├── processes/
-│   │   └── REPO_NAME/
+│   │   └── THOUGHTS_LAYER/
 │   │       └── ISSUE-42.md
 │   ├── research/
-│   │   └── REPO_NAME/       ← namespaced by repo
+│   │   └── THOUGHTS_LAYER/
 │   │       └── ISSUE-42.md
 │   ├── plans/
-│   │   └── REPO_NAME/       ← namespaced by repo
+│   │   └── THOUGHTS_LAYER/
 │   │       └── ISSUE-42.md
-│   └── handoffs/
-│       └── REPO_NAME/       ← namespaced by repo
-│           └── ISSUE-42/
-│               └── YYYY-MM-DD_HH-MM-SS_description.md
+│   ├── handoffs/
+│   │   └── THOUGHTS_LAYER/
+│   │       ├── ISSUE-42-progress.md
+│   │       ├── ISSUE-42/
+│   │       │   └── YYYY-MM-DD_HH-MM-SS_description.md
+│   │       └── general/
+│   ├── retrospectives/
+│   │   └── THOUGHTS_LAYER/
+│   │       └── ISSUE-42/
+│   │           └── YYYY-MM-DD_HH-MM-SS.md
+│   ├── prs/
+│   │   └── THOUGHTS_LAYER/
+│   │       └── 259_description.md
+│   └── pr_description.md
 ```
 
-`REPO_NAME` is the short repository name derived automatically at runtime via `.claude/helpers/get_repo_name.sh`, which resolves from `TARGET_REPO`, `GITHUB_REPOSITORY`, or `remote.origin.url` before falling back to GitHub CLI defaults. Do not derive artifact paths from bare `gh repo view`, because template-based projects often have an upstream/default GitHub repository that differs from the workspace `origin`. This namespacing keeps ticket snapshots organised if the `thoughts/` directory is ever shared across multiple repositories.
+`THOUGHTS_LAYER` is `singlepage` for the framework and `startup` for the current downstream project. Resolve it from the Studio repository context:
 
-`processes/` stores the persistent cross-phase execution log for each issue: workflow friction, incidents, reusable fixes, and phase summaries. Unlike the temporary implementation progress file in `handoffs/`, the process file is intended to survive the full issue lifecycle.
+```bash
+bun --no-env-file tools/agents/thoughts/index.ts layer
+bun --no-env-file tools/agents/thoughts/index.ts path plans ISSUE-42.md
+```
+
+Substitute the resolved layer in the paths throughout this guide. For GitHub operations involving local artifacts, use the [combined preflight](../.agents/contracts/engineering/repository-context.md#artifact-namespace). The actual GitHub repository name remains in artifact metadata.
+
+Record incidents in `processes/` and link to them from `handoffs/`. On
+[issue closure](../.agents/contracts/engineering/process-artifact.md#closing-an-issue),
+review the entire working set. Current rationale belongs with its owning
+documentation, workflow or test. Git and GitHub retain the history.
 
 ---
 
@@ -334,7 +354,7 @@ Legacy wrapper equivalent: `/ralph_research 42`
 **What the agent does:**
 
 1. Validates the issue is in `Research Needed` status
-2. Fetches the issue from GitHub, saves it as readable Markdown to `thoughts/shared/tickets/REPO_NAME/ISSUE-42.md`
+2. Fetches the issue from GitHub, saves it as readable Markdown to `thoughts/shared/tickets/THOUGHTS_LAYER/ISSUE-42.md`
 3. Sets the issue status to `Research in Progress`
 4. Spawns parallel sub-agents to investigate:
    - **codebase-locator** — finds relevant files and entry points
@@ -343,7 +363,7 @@ Legacy wrapper equivalent: `/ralph_research 42`
    - **thoughts-locator** — searches for existing notes on the topic
    - **thoughts-analyzer** — extracts research context from thoughts documents
    - **web-search-researcher** — searches for external docs, APIs, or best practices (if needed)
-5. Writes findings to `thoughts/shared/research/REPO_NAME/ISSUE-42.md`
+5. Writes findings to `thoughts/shared/research/THOUGHTS_LAYER/ISSUE-42.md`
 6. Posts a summary comment on the GitHub issue
 7. Sets the issue status to `Research in Review`
 
@@ -358,7 +378,7 @@ Legacy wrapper equivalent: `/ralph_research 42`
 **Action:** Open the research file:
 
 ```
-thoughts/shared/research/REPO_NAME/ISSUE-42.md
+thoughts/shared/research/THOUGHTS_LAYER/ISSUE-42.md
 ```
 
 **Verify:**
@@ -400,7 +420,7 @@ Legacy wrapper equivalent: `/ralph_plan 42`
    - **codebase-pattern-finder** — finds similar implementations to follow
    - **thoughts-locator** — searches for related decisions or patterns
    - **thoughts-analyzer** — extracts relevant context from existing plans
-5. Writes a detailed implementation plan to `thoughts/shared/plans/REPO_NAME/ISSUE-42.md`
+5. Writes a detailed implementation plan to `thoughts/shared/plans/THOUGHTS_LAYER/ISSUE-42.md`
 6. Posts a summary comment on the GitHub issue linking to the plan
 7. Sets the issue status to `Plan in Review`
 
@@ -415,7 +435,7 @@ Legacy wrapper equivalent: `/ralph_plan 42`
 **Action:** Open the plan file:
 
 ```
-thoughts/shared/plans/REPO_NAME/ISSUE-42.md
+thoughts/shared/plans/THOUGHTS_LAYER/ISSUE-42.md
 ```
 
 **Verify the plan contains:**
@@ -496,7 +516,7 @@ Legacy wrapper equivalent: `/ralph_impl 42`
 **To verify the implementation thoroughly:**
 
 ```
-/validate_plan thoughts/shared/plans/REPO_NAME/ISSUE-42.md
+/validate_plan thoughts/shared/plans/THOUGHTS_LAYER/ISSUE-42.md
 ```
 
 This command reads both the plan and the actual changed files, then reports which success criteria passed and which didn't.
@@ -572,12 +592,12 @@ If you need to stop mid-task and hand off to a later session:
 /create_handoff
 ```
 
-This writes a handoff document to `thoughts/shared/handoffs/` with everything the next session needs to know: current status, key files, decisions made, and what to do next.
+This writes a handoff document to `thoughts/shared/handoffs/THOUGHTS_LAYER/` with everything the next session needs to know: current status, key files, decisions made, and what to do next.
 
 To resume:
 
 ```
-/resume_handoff thoughts/shared/handoffs/REPO_NAME/ISSUE-42/YYYY-MM-DD_HH-MM-SS_description.md
+/resume_handoff thoughts/shared/handoffs/THOUGHTS_LAYER/ISSUE-42/YYYY-MM-DD_HH-MM-SS_description.md
 ```
 
 The agent reads the handoff and picks up exactly where you left off.
@@ -638,6 +658,6 @@ Utility files used internally by implementation flow:
 ## Notes
 
 - `.agents/.env` is gitignored — every developer needs their own copy (run `./ai.sh`)
-- Plans and research in `thoughts/` should be committed to git — they are the reasoning history for your codebase
+- Keep plans and research available to reviewers until the work is merged and closed.
 - If `gh` CLI is not installed: `brew install gh && gh auth login`
 - Status names in the GitHub Project must match exactly (case-sensitive) — if a status update silently fails, check the name spelling

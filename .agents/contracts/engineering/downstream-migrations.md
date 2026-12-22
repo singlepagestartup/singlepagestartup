@@ -86,6 +86,95 @@ the identifier, replace it with another opaque title, or import framework client
 facts. Keep valid local Research/asset IDs and historical engineering artifacts.
 An unknown statement stays explicitly unknown when its meaning cannot be recovered.
 
+## Engineering documents in thoughts/shared
+
+Use this procedure for the change from flat or repository-named folders to
+[layer-owned documents](repository-context.md#artifact-namespace) in #267.
+It covers tickets, research, plans, processes, handoffs, retrospectives and PR
+descriptions, including their attachments. A child can have its own PR 259
+even when it inherited the framework's description of PR 259.
+
+### Before an authorized update
+
+1. Record the child HEAD, the intended upstream revision and their merge base.
+   Check `git status --short --untracked-files=all -- thoughts/shared`. Preserve
+   local edits and untracked files separately. Git history only protects
+   committed versions. Keep this inventory outside the tracked archive.
+2. Compare each side to the common base with
+   `git diff --name-status --find-renames "$BASE" "$CHILD" -- thoughts/shared`
+   and the same command with `"$UPSTREAM"` in place of `"$CHILD"`. Include
+   local workflow overrides, scripts and links outside the archive. Identify
+   the writer by comparing history, repository metadata and the original
+   content. A matching filename, short repository name or issue number alone
+   cannot establish ownership.
+3. If preparing the child for the change is authorized, move only confirmed
+   child records into `thoughts/shared/<category>/startup/` first. Retain the
+   full relative path inside the old category or repository folder. When a
+   project reused an inherited filename, preserve its own text under
+   `startup/` and leave the inherited version at the old path for Git to
+   rename. Do this only after verifying the saved child copy. If the
+   destination already has different content, keep both versions and report
+   the conflict. Do not overwrite or automatically combine them.
+
+### After integration, including a clean merge
+
+For an explicitly requested adaptation, work offline with local history.
+Use the pre-update child revision and the actual imported source. For a merge,
+inspect both parents first. For a rebase, squash or cherry-pick, use recorded
+revisions or the local reflog. Never assume that the current upstream tip is
+the version that was imported.
+
+1. Compare both pre-update documents to the integrated file. Git can carry a
+   project edit into `singlepage/` during a rename without a conflict, or
+   leave a project-only file at its old path. For example, inspect
+   `git show "${CHILD}:thoughts/shared/prs/259_description.md"`. Check whether
+   the imported tree contains the corresponding framework file with
+   `git ls-tree "${UPSTREAM}" -- thoughts/shared/prs/singlepage/259_description.md`.
+   Recover the project text and any subsequent edits in
+   `prs/startup/259_description.md`. If the framework file exists, restore
+   its imported contents. If upstream removed it during cleanup, leave it
+   absent and use the last revision containing it for historical links.
+   A closed framework PR says nothing about a child PR with the same number.
+   With missing history or uncertain ownership, keep the evidence and report
+   the affected files as pending.
+2. Repoint project-owned links from their new locations, including progress
+   `plan_file`, Markdown images, JSON evidence and TSV line references.
+   Preserve quoted historical paths, revision-specific URLs, repository names
+   in metadata and the project's `thoughts/shared/pr_description.md` template.
+   Update custom readers, writers and cleanup commands to use the path helper.
+3. Run `bun --no-env-file tools/agents/thoughts/index.ts layer` in the child
+   and expect `startup`. Run `npm run check:thoughts`. Compare the inherited
+   files to the imported tree and verify all previously working links.
+   Resolve a same-numbered ticket and PR using the local path helper. Check
+   that a second run selects the project files and leaves the imported tree
+   unchanged, including any deletions. Use a stub for publication tests.
+   Do not publish a real description as part of adaptation.
+4. Check the proposed child commit with `npm run check:thoughts -- --staged`.
+   The checker verifies inherited changes against the local tracking ref
+   `upstream/HEAD` or `upstream/main` for a mapped framework repository.
+   It checks the common source revision and the fetched tip by path, Git
+   object and mode. For older cherry-picks and squashes it can also verify
+   an exact before-and-after change at the same path in the framework's
+   first-parent history. It never fetches. If the required source is missing
+   or the project tracks another remote, report the missing proof and
+   retain both versions. Do not change remotes to silence the check.
+
+To undo a failed move, reverse only the recorded path and link changes from
+the inventory, retaining subsequent edits and any source copies until verified.
+Report unresolved paths, missing source evidence and the checks that ran.
+Ordinary synchronization never invokes this procedure automatically.
+
+### When upstream removes completed work
+
+Framework cleanup can remove a file that a child still references.
+Compare the pre-update child revision and the imported diff, including
+deletions. Preserve any project edits under `startup/` and repoint live
+references to the maintained source. Use the original commit for historical
+evidence. Avoid restoring retired framework copies. Run
+`npm run check:thoughts` and check those links in the child. Apply the
+[closure rules](process-artifact.md#closing-an-issue) to the child's own
+issues independently, even when issue or PR numbers match.
+
 ## Checkpoint and limits
 
 `tools/upstream/migrations.mjs` inspects local Git history without fetching or

@@ -13,6 +13,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import os from "node:os";
@@ -57,14 +58,18 @@ function lookup({
   items = [],
   pages = [page([membership()])],
   status = false,
+  addUrl,
   projectType = "organization",
-  artifact,
+  artifacts = {},
+  origin,
+  targetRepo = "example/framework",
 } = {}) {
   const directory = mkdtempSync(path.join(os.tmpdir(), "sps-project-lookup-"));
   try {
     const helpers = path.join(directory, ".claude/helpers");
     mkdirSync(helpers, { recursive: true });
     for (const file of [
+      "add_issue_to_project.sh",
       "get_issue_status.sh",
       "get_project_item_id.sh",
       "validate_project_context.sh",
@@ -74,10 +79,36 @@ function lookup({
         path.join(helpers, file),
       );
     }
+    symlinkSync(
+      path.join(repositoryRoot, "tools"),
+      path.join(directory, "tools"),
+      "dir",
+    );
+    const configDirectory = path.join(directory, "apps/studio/workspace/utils");
+    mkdirSync(configDirectory, { recursive: true });
+    writeFileSync(
+      path.join(configDirectory, "config.yaml"),
+      "default_layer: startup\nrepository_layers:\n  example/framework: singlepage\n",
+    );
+    if (origin) {
+      for (const args of [
+        ["init", "-q"],
+        ["config", "remote.origin.url", origin],
+      ]) {
+        const result = spawnSync("git", args, {
+          cwd: directory,
+          encoding: "utf8",
+        });
+        assert.equal(result.status, 0, result.stderr);
+      }
+    }
+    const [targetOwner, targetName] = targetRepo.split("/");
     writeFileSync(
       path.join(helpers, "load_config.sh"),
       `
-export TARGET_REPO_FULL_NAME=example/framework TARGET_REPO_OWNER=example TARGET_REPO_NAME=framework
+TARGET_REPO=${targetRepo}
+export -n TARGET_REPO
+export TARGET_REPO_FULL_NAME="$TARGET_REPO" TARGET_REPO_OWNER=${targetOwner} TARGET_REPO_NAME=${targetName}
 export GITHUB_OWNER=example GITHUB_PROJECT_NUMBER=2 GITHUB_PROJECT_OWNER_TYPE=${projectType} GITHUB_PROJECT_CLI_OWNER=example
     gh_retry() { node "$PWD/mock-gh.mjs" "$@"; }
 `,
@@ -98,6 +129,8 @@ writeFileSync("calls.json", JSON.stringify(calls));
 const responses = JSON.parse(readFileSync("responses.json"));
 if (args[0] === "project" && args[1] === "item-list") {
   console.log(JSON.stringify({ items: responses.items }));
+} else if (args[0] === "project" && args[1] === "item-add") {
+  process.exit(0);
 } else if (args[0] === "api" && args[1] === "graphql") {
   const index = calls.filter(call => call[0] === "api").length - 1;
   const page = responses.pages[index];
@@ -106,25 +139,27 @@ if (args[0] === "project" && args[1] === "item-list") {
 } else { process.exit(9); }
 `,
     );
-    if (artifact) {
-      const processes = path.join(
+    for (const [artifact, contents] of Object.entries(artifacts)) {
+      const location = path.join(
         directory,
-        "thoughts/shared/processes/framework",
+        "thoughts/shared",
+        artifact,
+        "ISSUE-376.md",
       );
-      mkdirSync(processes, { recursive: true });
-      writeFileSync(path.join(processes, "ISSUE-376.md"), artifact);
+      mkdirSync(path.dirname(location), { recursive: true });
+      writeFileSync(location, contents);
     }
-    const result = spawnSync(
-      "bash",
-      [
-        path.join(
-          helpers,
-          status ? "get_issue_status.sh" : "get_project_item_id.sh",
-        ),
-        "376",
-      ],
-      { cwd: directory, encoding: "utf8" },
-    );
+    const lookupScript = status
+      ? "get_issue_status.sh"
+      : "get_project_item_id.sh";
+    const command =
+      addUrl === undefined
+        ? [path.join(helpers, lookupScript), "376"]
+        : [path.join(helpers, "add_issue_to_project.sh"), "376", addUrl];
+    const result = spawnSync("bash", command, {
+      cwd: directory,
+      encoding: "utf8",
+    });
     return {
       ...result,
       calls: JSON.parse(readFileSync(path.join(directory, "calls.json"))),
@@ -297,14 +332,103 @@ test("fails closed for unavailable, partial, wrong-issue, or malformed responses
   }
 });
 
+test("adds only the selected issue to the Project after checking both local records", () => {
+  for (const invalid of [
+    { addUrl: issueUrl.replace("376", "377") },
+    { addUrl: issueUrl.replace("example/", "other/") },
+    {
+      addUrl: issueUrl,
+      artifacts: {
+        "processes/singlepage":
+          "- Project: `example`, organization Project #2.\n",
+        "tickets/singlepage": "- Project: `other`, organization Project #3.\n",
+      },
+    },
+  ]) {
+    const result = lookup(invalid);
+    assert.notEqual(result.status, 0);
+    assert.deepEqual(result.calls, []);
+  }
+  const added = lookup({ addUrl: issueUrl });
+  assert.equal(added.status, 0, added.stderr);
+  assert.deepEqual(added.calls, [
+    ["project", "item-add", "2", "--owner", "example", "--url", issueUrl],
+  ]);
+});
+
 test("validates local Project artifact context before either lookup", () => {
   for (const status of [false, true]) {
     const result = lookup({
       status,
-      artifact: "- Project: `other`, organization Project #3.\n",
+      artifacts: {
+        "processes/singlepage":
+          "- Project: `other`, organization Project #3.\n",
+      },
     });
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /Refusing to use a mismatched Project/);
     assert.equal(result.calls.length, 0);
   }
+});
+
+test("checks the second local artifact even when the first matches the configured Project", () => {
+  for (const status of [false, true]) {
+    for (const [mismatch, diagnostic] of [
+      ["- Project: `example`, organization Project #3.\n", /Project #3/],
+      ["- Project: `other`, organization Project #2.\n", /owner 'other'/],
+      ["- Project: `example`, user Project #2.\n", /type 'user'/],
+    ]) {
+      const result = lookup({
+        status,
+        artifacts: {
+          "processes/singlepage":
+            "- Project: `example`, organization Project #2.\n",
+          "tickets/singlepage": mismatch,
+        },
+      });
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, /tickets\/singlepage\/ISSUE-376\.md/);
+      assert.match(result.stderr, diagnostic);
+      assert.equal(result.calls.length, 0);
+    }
+  }
+});
+
+test("ignores Project metadata from the other layer and the legacy directory", () => {
+  const result = lookup({
+    items: [listedItem()],
+    artifacts: {
+      "tickets/singlepage": "- Project: `example`, organization Project #2.\n",
+      "tickets/startup": "- Project: `other`, user Project #3.\n",
+      "processes/framework": "- Project: `other`, organization Project #3.\n",
+    },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), "PVTI_listed");
+  assert.equal(result.calls.length, 1);
+});
+
+test("rejects a selected GitHub repository with the local origin's same short name", () => {
+  for (const [origin, targetRepo] of [
+    ["https://github.com/other/framework.git", "example/framework"],
+    ["git@github.com:other/framework.git", "another/framework"],
+  ]) {
+    const result = lookup({ origin, targetRepo });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /conflicts with local origin/);
+    assert.equal(result.calls.length, 0);
+  }
+});
+
+test("uses the loaded non-exported target to validate the current downstream layer without origin", () => {
+  const result = lookup({
+    targetRepo: "other/framework",
+    artifacts: {
+      "tickets/startup": "- Project: `other`, user Project #3.\n",
+      "tickets/singlepage": "- Project: `example`, organization Project #2.\n",
+    },
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /tickets\/startup\/ISSUE-376\.md/);
+  assert.equal(result.calls.length, 0);
 });

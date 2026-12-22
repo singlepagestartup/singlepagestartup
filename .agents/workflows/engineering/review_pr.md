@@ -45,6 +45,23 @@ For a review-only request, report findings and leave the files unchanged.
    contents before reporting a commit. Verify the remote revision before
    reporting a push.
 
+### Engineering documents
+
+For changes under `thoughts/shared/`, verify the [active layer](../../contracts/engineering/repository-context.md#artifact-namespace).
+Run `npm run check:thoughts` for the working archive, `npm run check:thoughts -- --staged`
+for a proposed commit and `npm run check:thoughts -- --base "$BASE_SHA"` for
+committed changes against the PR base. Distinguish existing archive problems
+from paths introduced in this revision. For upstream updates check the
+[pre-sync versions](../../contracts/engineering/downstream-migrations.md#engineering-documents-in-thoughtsshared)
+when a child has changed inherited records. A successful rename alone cannot
+establish who wrote the document.
+
+At the end of review, check [what to keep](../../contracts/engineering/process-artifact.md#what-to-keep)
+against the final changes. Flag a missing rationale only when a concrete
+maintenance decision depends on it. For cleanup diffs, verify the
+[closure evidence](../../contracts/engineering/process-artifact.md#closing-an-issue)
+and follow links from retained consumers. Review itself stays read-only.
+
 ### SPS checks for every affected module
 
 - For framework changes, run `npm run check:framework-startup`. Inspect the
@@ -422,6 +439,12 @@ architectural finding.
   Never mutate a shared repository's database handle per request. Do not split
   one atomic operation into SDK HTTP calls. External storage/model calls have
   separate failure and compensation behavior from database rollback.
+- For a retryable write, trace the operation key from the original client
+  request or provider event. A lock on a newly generated order ID cannot
+  identify a retry. Check that the service looks up the original result
+  within the correct owner scope before repeating a charge or creating
+  another record. Simulate a lost response, replay the same input and
+  verify that a new key still permits a separate operation.
 - Before replacing self-HTTP with DI, enumerate the inner writes and actual
   route topic resolution, cache bumps, WebSocket events, authorization and
   other middleware effects. A controller's outer route need not cover those

@@ -3,28 +3,31 @@
 
 validate_project_artifact_context() {
   local issue_number="${1:-}"
+  local repository_root
+  local category
   local file
-  local search_files=()
   local project_line=""
   local hinted_number=""
   local hinted_owner=""
   local hinted_type=""
 
-  if [ -z "$issue_number" ] || [ -z "${TARGET_REPO_NAME:-}" ]; then
+  if [ -z "$issue_number" ]; then
     return 0
   fi
+  if [ -z "${TARGET_REPO_FULL_NAME:-}" ]; then
+    echo "Error: Could not resolve the target repository for issue #$issue_number." >&2
+    return 1
+  fi
 
-  search_files=(
-    "thoughts/shared/processes/$TARGET_REPO_NAME/ISSUE-$issue_number.md"
-    "thoughts/shared/tickets/$TARGET_REPO_NAME/ISSUE-$issue_number.md"
-  )
+  repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)" || return 1
 
-  for file in "${search_files[@]}"; do
-    if [ ! -f "$file" ]; then
+  for category in processes tickets; do
+    file="$(cd "$repository_root" && bun --no-env-file tools/agents/thoughts/index.ts path "$category" "ISSUE-$issue_number.md" --repo "$TARGET_REPO_FULL_NAME")" || return 1
+    if [ ! -f "$repository_root/$file" ]; then
       continue
     fi
 
-    project_line="$(sed -n '1,120p' "$file" | grep -E 'Project #[0-9]+' | head -1 || true)"
+    project_line="$(sed -n '1,120p' "$repository_root/$file" | grep -E 'Project #[0-9]+' | head -1 || true)"
 
     if [ -z "$project_line" ]; then
       continue
@@ -57,7 +60,6 @@ validate_project_artifact_context() {
       return 1
     fi
 
-    return 0
   done
 
   return 0

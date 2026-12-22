@@ -33,7 +33,7 @@ Map statuses exactly as source contract:
 - `Research Needed` / `Research in Progress` -> run `core-10-research`
 - `Ready for Plan` / `Plan in Progress` -> run `core-20-plan`
 - `Ready for Dev` / `In Dev` -> run `core-30-implement`
-- Review/Done statuses -> stop and return explicit next human action.
+- Review/Done statuses -> follow the source command's handoff guidance. Status lookups stay read-only.
 
 ## Final editorial pass
 

@@ -279,6 +279,13 @@ the scripts on the public landing page and the first interaction with the
 feature. A lazy wrapper around a component that mounts immediately may
 introduce an extra request on the first screen.
 
+Compare production builds on the same data, final URL and locale. Keep the
+server cache state consistent and run each device profile at least three
+times with a cold browser cache. Report median LCP and TBT, the score range,
+request count, transferred and decoded script sizes, and JavaScript execution
+time. Time the first use of the deferred feature too. A smaller download can
+still leave the main thread busy or move the delay to that first interaction.
+
 Often a variant `index.tsx` is built as a thin wrapper:
 
 - imports `Provider`, `clientApi`, `serverApi` from SDK

@@ -1,8 +1,15 @@
 
 # # cd ./db && ./dump.sh && git add .
 
-if [ ! -z $CODESPACE_NAME ]; then
-    sudo npx lint-staged --concurrent false --relative
+if [ -n "$CODESPACE_NAME" ]; then
+    sudo npx lint-staged --concurrent false --relative || exit $?
 else
-    npx lint-staged --concurrent false --relative
+    npx lint-staged --concurrent false --relative || exit $?
+fi
+
+# Check the final staged paths after formatting. Integration history is reviewed separately.
+if [ ! -e "$(git rev-parse --git-path MERGE_HEAD)" ] && \
+   [ ! -d "$(git rev-parse --git-path rebase-merge)" ] && \
+   [ ! -d "$(git rev-parse --git-path rebase-apply)" ]; then
+    bun --no-env-file tools/agents/thoughts/check.ts --staged
 fi
