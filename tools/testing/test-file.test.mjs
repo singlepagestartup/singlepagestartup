@@ -84,7 +84,7 @@ function fixture(t, startupTarget = {}) {
     write(
       file,
       `test("records which file ran", () => {
-      require("node:fs").appendFileSync(${JSON.stringify(marker)}, __filename + "\\n");
+      require("node:fs").appendFileSync(process.env.SPS_EXECUTED_FILES, __filename + "\\n");
       ${fails ? 'throw new Error("Controlled fixture failure");' : ""}
     });`,
     );
@@ -93,7 +93,7 @@ function fixture(t, startupTarget = {}) {
   spec(failing, true);
   write(
     mixed,
-    `const mark = () => require("node:fs").appendFileSync(${JSON.stringify(marker)}, __filename + "\\n");
+    `const mark = () => require("node:fs").appendFileSync(process.env.SPS_EXECUTED_FILES, __filename + "\\n");
     test("passes", mark);
     test("fails", () => { mark(); throw new Error("Controlled mixed fixture failure"); });`,
   );
@@ -117,6 +117,7 @@ function fixture(t, startupTarget = {}) {
         env: {
           ...process.env,
           NX_WORKSPACE_ROOT_PATH: root,
+          SPS_EXECUTED_FILES: marker,
         },
         timeout: 30000,
       });

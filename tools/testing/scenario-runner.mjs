@@ -74,9 +74,7 @@ async function prepareApi(env, signal) {
     headers: { "X-RBAC-SECRET-KEY": env.RBAC_SECRET_KEY },
   }).catch(() => {
     throw failure(
-      "HTTP cache preflight failed. No response from " +
-        base +
-        " within 5 seconds",
+      "HTTP cache preflight failed. Check API availability, SCENARIO_API_HOST and SCENARIO_API_PORT (5 second timeout)",
     );
   });
   await response.body?.cancel();
@@ -263,8 +261,8 @@ async function runSuite(suite, settings, options) {
       console.info(
         "[scenario]",
         suite.name,
-        options.reuse ? "External API" : "Private API",
-        url,
+        options.reuse ? "External API on port" : "Private API on port",
+        port,
       );
       const api = options.reuse
         ? null

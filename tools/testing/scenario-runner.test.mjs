@@ -278,6 +278,8 @@ test("a missing external API never starts a replacement", async (t) => {
     SCENARIO_API_PORT: String(api.port),
   }).done;
   assert.equal(result.code, 1);
+  assert.match(result.text, /HTTP cache preflight failed/);
+  assert.doesNotMatch(result.text, /http:\/\/127\.0\.0\.1|from-api/);
   assert.equal(existsSync(f.trace + ".api"), false);
 });
 
