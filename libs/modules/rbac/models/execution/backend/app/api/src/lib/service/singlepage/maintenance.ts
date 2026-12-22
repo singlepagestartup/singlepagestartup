@@ -92,7 +92,7 @@ export class Maintenance {
         "Not Found error. The maintenance assignee must be a store employee",
       );
     }
-    const links = await social.profilesToKnowledgeModuleSources.find(
+    const links = await social.profilesToKnowledgeModuleSources.findWithScopes(
       where({
         profileId: employee.profileId,
         knowledgeModuleSourceId: sourceId,

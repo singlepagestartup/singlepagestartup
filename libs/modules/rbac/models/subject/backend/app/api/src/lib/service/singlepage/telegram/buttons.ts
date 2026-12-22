@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { IModel as Action } from "@sps/social/models/action/sdk/model";
 import { CHAT_BUTTON_ACTION_VARIANT } from "@sps/social/models/action/sdk/model";
 import type { Service as Subject } from "../index";
-import { TelegramMessageDelivery } from "./message-delivery";
+import { TelegramMessageDelivery } from "../../startup/telegram/message-delivery";
 import { ownsTelegramAccount } from "../ecommerce/customer-work/delivery";
 import { criteria } from "../ecommerce/customer-work/utils";
 

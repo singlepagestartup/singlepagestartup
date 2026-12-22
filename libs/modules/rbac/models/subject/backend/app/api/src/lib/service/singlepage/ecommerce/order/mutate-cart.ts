@@ -3,8 +3,8 @@ import { ECOMMERCE_ORDER_LINE_QUANTITY_BOUNDS as quantityBounds } from "@sps/sha
 import { assertSingleUnitPerOrder } from "@sps/backend-utils";
 import type { Repository } from "../../../../repository";
 import type { SubjectServiceDependencies } from "../../index";
-import { Service as SelectionService } from "./selection";
-import { PurchaseAttempts } from "./purchase-attempt";
+import { Service as SelectionService } from "../../../startup/ecommerce/order/selection";
+import { PurchaseAttempts } from "../../../startup/ecommerce/order/purchase-attempt";
 
 export interface IExecuteProps {
   subjectId: string;
@@ -14,7 +14,7 @@ export interface IExecuteProps {
 export interface IConstructorProps {
   repository: Pick<Repository, "withSubjectLock">;
   service: SubjectServiceDependencies<
-    "ecommerceModuleOrderAssertAccess" | "customerWork"
+    "ecommerceModuleOrderAssertAccess" | "customerWork" | "isAuthorizedService"
   >;
   closeRemovedWork?: (props: {
     customerId: string;
@@ -33,13 +33,14 @@ export class Service {
         orderId: props.orderId,
         lineIds: props.lines.map((line) => line.id),
       });
-      const lines = await service.modules.ecommerce.ordersToProducts.find({
-        params: {
-          filters: {
-            and: [{ column: "orderId", method: "eq", value: props.orderId }],
+      const lines =
+        await service.modules.ecommerce.ordersToProducts.findSelection({
+          params: {
+            filters: {
+              and: [{ column: "orderId", method: "eq", value: props.orderId }],
+            },
           },
-        },
-      });
+        });
       const primary =
         lines?.filter(
           (line: { parentLineId?: string | null }) => !line.parentLineId,
@@ -148,7 +149,7 @@ export class Service {
           );
         }
         const paymentLinks =
-          await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find(
+          await service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection(
             {
               params: {
                 filters: {
@@ -197,13 +198,16 @@ export class Service {
             `Validation error. Quantity must be an integer between ${quantityBounds.min} and ${quantityBounds.max}`,
           );
         }
-        const lines = await service.modules.ecommerce.ordersToProducts.find({
-          params: {
-            filters: {
-              and: [{ column: "orderId", method: "eq", value: props.orderId }],
+        const lines =
+          await service.modules.ecommerce.ordersToProducts.findSelection({
+            params: {
+              filters: {
+                and: [
+                  { column: "orderId", method: "eq", value: props.orderId },
+                ],
+              },
             },
-          },
-        });
+          });
         const updates = new Map(
           props.lines.map((line) => [line.id, line.quantity]),
         );
@@ -227,7 +231,7 @@ export class Service {
           }
         }
         for (const line of props.lines) {
-          await service.modules.ecommerce.ordersToProducts.update({
+          await service.modules.ecommerce.ordersToProducts.updateSelection({
             id: line.id,
             data: { quantity: line.quantity, selectionUpdatedAt: new Date() },
           });

@@ -49,19 +49,31 @@ export function Categories(props: ICategoryLinksProps) {
                     (row) => row.id === link.categoryId,
                   );
                   return category ? (
-                    <Link
+                    <span
                       key={link.id}
-                      href={saveLanguageContext(
-                        `/blog/categories/${category.slug}`,
-                        props.language,
-                        internationalization.languages,
-                      )}
-                      className="relative z-10 inline-flex min-h-8 items-center rounded-full bg-muted px-3 text-xs font-medium text-foreground hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                      data-module="blog"
+                      data-relation="categories-to-articles"
+                      data-id={link.id}
+                      data-variant={link.variant}
+                      className="contents"
                     >
-                      {category.title?.[props.language]?.trim() ||
-                        category.title?.en?.trim() ||
-                        category.slug}
-                    </Link>
+                      <Link
+                        data-module="blog"
+                        data-model="category"
+                        data-id={category.id}
+                        data-variant={category.variant}
+                        href={saveLanguageContext(
+                          `/blog/categories/${category.slug}`,
+                          props.language,
+                          internationalization.languages,
+                        )}
+                        className="relative z-10 inline-flex min-h-8 items-center rounded-full bg-muted px-3 text-xs font-medium text-foreground hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                      >
+                        {category.title?.[props.language]?.trim() ||
+                          category.title?.en?.trim() ||
+                          category.slug}
+                      </Link>
+                    </span>
                   ) : null;
                 })}
               </div>

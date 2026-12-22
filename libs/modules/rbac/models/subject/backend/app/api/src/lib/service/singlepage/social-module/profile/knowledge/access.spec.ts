@@ -43,7 +43,6 @@ function createMemoryService(prefix: string) {
 it("scopes the store employee grant to one manager and one staff chat", async () => {
   const permission = {
     ...createMemoryService("permission"),
-    invalidateRouteResolutionCache: jest.fn(),
   };
   const role = createMemoryService("role");
   const rolesToPermissions = createMemoryService("role-to-permission");
@@ -154,7 +153,6 @@ describe("Given: a profile-specific Knowledge owner grant", () => {
   it("When: provisioning repeats Then: creates one idempotent RBAC grant", async () => {
     const permission = {
       ...createMemoryService("permission"),
-      invalidateRouteResolutionCache: jest.fn(),
     };
     const role = createMemoryService("role");
     const rolesToPermissions = createMemoryService("role-permission");
@@ -183,7 +181,6 @@ describe("Given: a profile-specific Knowledge owner grant", () => {
         roleId: first.role.id,
       }),
     ]);
-    expect(permission.invalidateRouteResolutionCache).toHaveBeenCalledTimes(2);
   });
 
   /**
@@ -196,7 +193,6 @@ describe("Given: a profile-specific Knowledge owner grant", () => {
   it("When: a second manager is granted Then: reuses the profile role safely", async () => {
     const permission = {
       ...createMemoryService("permission"),
-      invalidateRouteResolutionCache: jest.fn(),
     };
     const role = createMemoryService("role");
     const rolesToPermissions = createMemoryService("role-permission");

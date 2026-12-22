@@ -3,11 +3,16 @@
 import { IComponentPropsExtended, variant, IModel } from "./interface";
 import { api } from "@sps/blog/models/article/sdk/client";
 import { MetadataField } from "@sps/shared-frontend-components/singlepage/admin/metadata-editor/field";
+import { getAdminVariantOptions } from "@sps/shared-frontend-client-utils";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { variants, insertSchema } from "@sps/blog/models/article/sdk/model";
+import {
+  variants,
+  insertSchema,
+  privatePublicationArticleVariant,
+} from "@sps/blog/models/article/sdk/model";
 import { Component as ParentAdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 import { Component as AgregatedInput } from "@sps/shared-frontend-components/singlepage/admin-v2/agregated-input/Component";
 import { internationalization } from "@sps/shared-configuration";
@@ -215,7 +220,13 @@ export function Component(props: IComponentPropsExtended) {
           name="variant"
           form={form}
           placeholder="Select variant"
-          options={variants.map((variantValue) => [variantValue, variantValue])}
+          disabled={props.data?.variant === privatePublicationArticleVariant}
+          options={getAdminVariantOptions(
+            variants.filter(
+              (value) => value !== privatePublicationArticleVariant,
+            ),
+            props.data?.variant,
+          )}
         />
         <MetadataField form={form} />
       </div>

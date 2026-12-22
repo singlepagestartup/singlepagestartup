@@ -31,7 +31,10 @@ const links = {
 };
 
 jest.mock("../variants", () => ({
-  variants: { default: jest.requireActual("./Component").Component },
+  variants: {
+    default: jest.requireActual("./Component").Component,
+    noindex: jest.requireActual("../noindex/Component").Component,
+  },
 }));
 jest.mock("@sps/host/relations/pages-to-layouts/frontend/component", () => ({
   Component: (props: any) => {
@@ -131,6 +134,32 @@ beforeEach(() => {
     pageWidgetProps,
   ])
     spy.mockClear();
+});
+
+it("keeps the noindex page and footer placement independently identifiable", () => {
+  const html = renderToStaticMarkup(
+    <Page
+      isServer
+      variant="noindex"
+      dataSource="props"
+      data={{ id: "page-id", variant: "noindex" } as any}
+      language="ru"
+      url="/"
+    />,
+  );
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const page = doc.querySelector(
+    '[data-module="host"][data-model="page"][data-variant="noindex"]',
+  );
+  expect(page?.getAttribute("data-id")).toBe("page-id");
+  expect(
+    page
+      ?.querySelector(
+        '[data-relation="layouts-to-widgets"][data-variant="additional"] [data-widget="footer-widget"]',
+      )
+      ?.closest("[data-relation]")
+      ?.getAttribute("data-id"),
+  ).toBe("footer-link");
 });
 
 it("keeps a single navigation placeholder above the page until the layout resolves", () => {

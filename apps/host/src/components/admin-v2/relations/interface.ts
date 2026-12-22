@@ -1,3 +1,18 @@
+import type { ComponentType } from "react";
+import type { IAdminRelationEndpointProps } from "@sps/shared-frontend-components/singlepage/admin-v2/table/interface";
+import type { IAdminRelationBinding } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
+
+export interface IAdminModule {
+  modelForms: Readonly<
+    Record<
+      string,
+      | (ComponentType<IAdminRelationEndpointProps> & { readOnly?: boolean })
+      | undefined
+    >
+  >;
+  relationBindings: Readonly<Record<string, IAdminRelationBinding | undefined>>;
+}
+
 export interface IRelationEntity {
   module: string;
   name: string;

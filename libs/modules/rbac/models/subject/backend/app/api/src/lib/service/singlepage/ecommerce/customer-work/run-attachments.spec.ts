@@ -162,7 +162,7 @@ function fixture() {
           getWork,
         },
         tasksToStages: {
-          find: findEvents,
+          findEvents: findEvents,
           forMessages: jest.fn(async (taskId: string, messageIds: string[]) =>
             buyerInputs
               .filter(
@@ -171,7 +171,7 @@ function fixture() {
               )
               .map(({ event }) => event),
           ),
-          findById: findEvent,
+          findByIdEvent: findEvent,
         },
       },
       social: {
@@ -472,8 +472,8 @@ it("delivers a zero-price settled reply only for its original buyer, order, mess
     modules: {
       crm: {
         tasksToStages: {
-          find: transitions,
-          findById: async () => ({
+          findEvents: transitions,
+          findByIdEvent: async () => ({
             taskId: task.id,
             revision: 7,
             kind: "customer-message",

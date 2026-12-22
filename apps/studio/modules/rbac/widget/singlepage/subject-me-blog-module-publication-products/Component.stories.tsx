@@ -9,7 +9,7 @@ const meta = {
     "Modules/RBAC/Widget/Singlepage/subject-me-blog-module-publication-products",
   component: Widget,
   parameters: { layout: "fullscreen" },
-  args: { variant },
+  args: { variant: "subject-me-blog-module-publication-products" },
 } satisfies Meta<
   Extract<ComponentProps<typeof Widget>, { variant: typeof variant }>
 >;

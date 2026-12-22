@@ -24,10 +24,8 @@ import {
   createAppAssembly,
   withConsistencyTransaction,
 } from "@sps/shared-backend-api";
-import {
-  Service as Settlement,
-  type IExecuteProps,
-} from "./paykeeper-settlement";
+import { Service as Settlement } from "../startup/paykeeper-settlement";
+import type { IExecuteProps } from "./paykeeper-settlement";
 import { providerMinorUnits } from "@sps/backend-utils";
 
 jest.mock("@sps/shared-utils", () => ({
@@ -711,7 +709,7 @@ it.each(["split", "credit", "out-of-band"])(
     expect(links.filter((link) => link.variant === "payment")).toHaveLength(1);
     const amounts: number[] = [];
     for (const link of links) {
-      const record = await f.service.module.transaction.findById({
+      const record = await f.service.module.transaction.findByIdReceipt({
         id: link.transactionId,
       });
       if (link.variant === "payment") {
@@ -1036,7 +1034,9 @@ it("keeps one provider payment across redelivery, adds late IDs and rejects conf
     .where(eq(InvoiceTransactions.invoiceId, f.invoice.id));
   expect(links).toHaveLength(1);
   expect(
-    await f.service.module.transaction.findById({ id: links[0].transactionId }),
+    await f.service.module.transaction.findByIdReceipt({
+      id: links[0].transactionId,
+    }),
   ).toMatchObject({
     kind: "payment",
     state: "posted",

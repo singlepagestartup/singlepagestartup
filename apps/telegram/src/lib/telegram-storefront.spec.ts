@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 
 import { Bot } from "grammy";
-import type { Update } from "@grammyjs/types";
+import type { BotFullInfo, Update } from "@grammyjs/types";
 import {
   installTelegramStorefront,
   type TelegramStorefrontContext,
@@ -32,17 +32,20 @@ const botInfo = {
   id: 42,
   first_name: "Магазин",
   username: "store_bot",
-  is_bot: true as const,
+  is_bot: true,
   can_join_groups: true,
   can_manage_bots: false,
   supports_join_request_queries: false,
   can_read_all_group_messages: false,
+  supports_guest_queries: false,
   supports_inline_queries: false,
+  needs_inline_query_location: false,
   can_connect_to_business: false,
   has_main_web_app: false,
   has_topics_enabled: false,
   allows_users_to_create_topics: false,
-};
+  has_topic_sidebar: false,
+} satisfies BotFullInfo;
 
 function message(update_id: number, text: string): Update {
   return {

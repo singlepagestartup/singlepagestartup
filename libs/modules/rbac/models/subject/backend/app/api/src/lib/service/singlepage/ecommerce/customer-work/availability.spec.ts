@@ -1,4 +1,8 @@
-import { catalogFixedPriceLabel, catalogUsagePriceLabel } from "./utils";
+import {
+  catalogFixedPriceLabel,
+  catalogUsagePriceLabel,
+  assertApprovedWorkRate,
+} from "./utils";
 /**
  * BDD Suite: visible work rates for a retail service.
  * Given: an offer, its published workflow and a USD usage tariff.
@@ -9,7 +13,7 @@ import {
   OPEN_AI_STAGE_TEXT_DEFAULT,
   OPEN_AI_STAGE_DECISION_MODEL,
 } from "@sps/shared-utils";
-import type { IModel as CrmTaskEvent } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
+import type { ITaskHistoryEvent as CrmTaskEvent } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
 import {
   AI_EXECUTION_ACTION_VARIANT,
   AI_EXECUTION_ACTION_VERSION,
@@ -19,7 +23,6 @@ import {
 import { ProviderConnections } from "../../provider-connections";
 import { WorkRate } from "../../billing/work-rate";
 import { Service } from "./index";
-import { assertApprovedWorkRate } from "./utils";
 
 const scope = { productId: "product", storeId: "store", offerId: "offer" };
 
@@ -475,7 +478,7 @@ it("uses one persistent funding-delay message per event for fixed and metered or
           }),
         },
         tasksToStages: {
-          findById: async () => event,
+          findByIdEvent: async () => event,
         },
       },
       social: {

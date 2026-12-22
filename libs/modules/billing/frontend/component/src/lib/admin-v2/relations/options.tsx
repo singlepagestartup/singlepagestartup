@@ -1,6 +1,6 @@
 import type { IAdminRelationOptions } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
 
-const checkoutHistory = { editable: false, replaceConfigured: true } as const;
+const checkoutHistory = { replaceConfigured: true } as const;
 
 export const relationOptions: Readonly<
   Record<string, IAdminRelationOptions | undefined>

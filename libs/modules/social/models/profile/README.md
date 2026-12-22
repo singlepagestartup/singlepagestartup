@@ -83,28 +83,24 @@ profile types unchanged.
 
 The caller needs RBAC access to the relation and linked Blog articles.
 
-## SEO metadata and publication
+## Record metadata and publication
 
-`metadata` is a JSONB object, default `{}`. Its optional `seo` section contains
-localized `title`, `description` and `keywords`; other named JSON sections are
-preserved. Example:
+`metadata` is a general JSONB object, default `{}`, with a limit of 64 KiB
+and ten levels of nesting. Both admin forms provide a JSON editor. Arbitrary
+JSON sections are public model data and must contain only public information.
+Prices, permissions, relations and publication state retain their own fields.
 
-```json
-{ "seo": { "title": { "ru": "Заголовок" }, "keywords": { "ru": ["тема", "категория"] } }, "campaign": { "name": "spring" } }
-```
+[Host Page](../../../host/models/page/README.md#seo-operations) owns SEO settings.
+The linked Metadata template can use `[social.profiles.title]` and `[social.profiles.description]` to
+read the Profile's localized content fields. Existing arbitrary JSON sections
+are preserved. SEO masks for `metadata.seo` and `metadata.seoDisplay` are
+reserved for Host Page.
 
-Known SEO fields are validated; the full object is limited to 64 KiB and ten
-levels of nesting. Arbitrary JSON sections are public model data: do not store
-secrets here. Prices, permissions, relations and publication state retain their
-own fields. Host masks may read only the allowlisted SEO paths. A missing locale
-does not fall back to another language.
-
-Both admin forms provide localized fields and an advanced JSON editor. Updates
-send the entire preserved object plus `_expectedMetadata` containing the previous
+Updates send the entire preserved object plus `_expectedMetadata` containing the previous
 object. The API performs an atomic compare-and-update and returns 409 if another
 editor changed it. Reload before retrying. API/SDK/MCP callers should read the
-current object, merge their intended section and supply `_expectedMetadata`;
-updates without this guard retain the ordinary full-field replacement behavior.
+current object, merge their intended section and supply `_expectedMetadata`.
+Updates without this guard retain the ordinary full-field replacement behavior.
 
 Profile variants select presentation components. Ordinary Profile CRUD uses
 the shared model contract and filters; Host Page variants own public URL
@@ -146,7 +142,7 @@ additional output schema. A link to an Article or Product does not create this
 exact Permission. Profile publication consent and sitemap enumeration of exact
 public Permissions remain separate follow-up work.
 
-Author summaries expose only `metadata.seo` from the JSON field. Content,
-association and avatar variants retain their normal presentation meaning.
-Public author DTOs expose a selected image attachment and UUID-based references;
-CRUD responses keep the ordinary Profile shape.
+Public author DTOs expose localized content, a selected image attachment and
+UUID-based references. The general metadata object remains in ordinary Profile
+CRUD responses. Content, association and avatar variants retain their normal
+presentation meaning.

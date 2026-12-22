@@ -1,6 +1,6 @@
 import { IComponentPropsExtended, variant, IModel } from "./interface";
 import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin-v2/select-input/Component";
-import { Component as DefaultComponent } from "../../default";
+import { Component as DefaultComponent } from "../../default/Component";
 import { internationalization } from "@sps/shared-configuration";
 
 export function Component(props: IComponentPropsExtended) {
@@ -29,6 +29,7 @@ function MiniImage(props: IComponentPropsExtended["data"][0]) {
       <div className="flex h-16 w-16 relative shrink-0">
         <DefaultComponent
           data={props}
+          dataSource="props"
           variant="default"
           isServer={false}
           language={internationalization.defaultLanguage.code}

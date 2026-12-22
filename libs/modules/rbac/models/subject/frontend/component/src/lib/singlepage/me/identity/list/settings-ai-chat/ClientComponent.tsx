@@ -11,7 +11,13 @@ export function Component(props: IComponentPropsExtended) {
     refetch: props.identitiesRead.refetch || (() => window.location.reload()),
   };
   return (
-    <>
+    <div
+      data-module="rbac"
+      data-model="subject"
+      data-id={props.data.id}
+      data-variant={props.variant}
+      className="contents"
+    >
       <h2 className="text-xl font-semibold">
         {ru ? "Способы входа" : "Sign-in methods"}
       </h2>
@@ -68,6 +74,6 @@ export function Component(props: IComponentPropsExtended) {
           />
         </>
       )}
-    </>
+    </div>
   );
 }

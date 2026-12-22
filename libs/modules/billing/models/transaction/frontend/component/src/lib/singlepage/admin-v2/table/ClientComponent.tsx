@@ -3,18 +3,14 @@
 import { Component as Transaction } from "@sps/billing/models/transaction/frontend/component";
 
 import { api as currencyApi } from "@sps/billing/models/currency/sdk/client";
-import {
-  Provider,
-  useAdminRecords,
-} from "@sps/billing/models/transaction/sdk/client";
-import type { ITransactionDetails } from "@sps/billing/models/transaction/sdk/model";
+import { api as transactionsToCurrenciesApi } from "@sps/billing/relations/transactions-to-currencies/sdk/client";
+import { api, Provider } from "@sps/billing/models/transaction/sdk/client";
+import { route, type IModel } from "@sps/billing/models/transaction/sdk/model";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { ScopedRelationTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
 import { PaginatedTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/paginated";
-import {
-  ReadOnlyTableView,
-  type IReadOnlyTableColumn,
-} from "@sps/shared-frontend-components/singlepage/admin-v2/table/read-only";
+import { type IReadOnlyTableColumn } from "@sps/shared-frontend-components/singlepage/admin-v2/table/interface";
+import { EditableTableView } from "@sps/shared-frontend-components/singlepage/admin-v2/table/editable";
 import Link from "next/link";
 import { useMemo, useCallback } from "react";
 import { Component as View } from "./Component";
@@ -24,7 +20,7 @@ interface ITransactionRowsProps extends Pick<
   IComponentProps,
   "language" | "transactionHref"
 > {
-  rows: readonly ITransactionDetails[];
+  rows: readonly IModel[];
 }
 
 function TransactionRows({
@@ -32,19 +28,34 @@ function TransactionRows({
   transactionHref,
   rows,
 }: ITransactionRowsProps) {
-  const detailsForm = useCallback(
-    ({ data }: { data?: { id: string } }) =>
-      data && (
-        <Transaction
-          variant="admin-v2-details"
-          isServer={false}
-          language={language}
-          transactionId={data.id}
-        />
-      ),
+  const adminForm = useCallback(
+    ({ data }: { data?: { id: string } }) => (
+      <Transaction
+        variant="admin-v2-form"
+        isServer={false}
+        language={language}
+        data={data}
+      />
+    ),
     [language],
   );
-  const currencyIds = [...new Set(rows.map(({ currencyId }) => currencyId))];
+  const transactionIds = rows.map(({ id }) => id);
+  const links = transactionsToCurrenciesApi.find({
+    params: {
+      filters: {
+        and: [
+          { column: "transactionId", method: "inArray", value: transactionIds },
+          { column: "variant", method: "eq", value: "denomination" },
+        ],
+      },
+    },
+    reactQueryOptions: { enabled: transactionIds.length > 0 },
+  });
+  const currencyIds = [
+    ...new Set(
+      links.isSuccess ? links.data?.map(({ currencyId }) => currencyId) : [],
+    ),
+  ];
   const currencies = currencyApi.find({
     params: {
       filters: {
@@ -53,7 +64,7 @@ function TransactionRows({
     },
     reactQueryOptions: { enabled: currencyIds.length > 0 },
   });
-  const columns = useMemo<IReadOnlyTableColumn<ITransactionDetails>[]>(() => {
+  const columns = useMemo<IReadOnlyTableColumn<IModel>[]>(() => {
     const currencyCodes = new Map(
       currencies.isSuccess
         ? currencies.data?.map(({ id, slug }) => [id, slug.toUpperCase()])
@@ -83,25 +94,41 @@ function TransactionRows({
       { label: "State", cell: (row) => row.state },
       {
         label: "Amount",
-        cell: (row) => (
-          <span className="tabular-nums">
-            {formatCurrencyAmount(row.amount, language)}{" "}
-            {currencyCodes.get(row.currencyId) ?? row.currencyId}
-          </span>
-        ),
+        cell: (row) => {
+          const currencyIds = links.isSuccess
+            ? (links.data
+                ?.filter(({ transactionId }) => transactionId === row.id)
+                .map(({ currencyId }) => currencyId) ?? [])
+            : [];
+          return (
+            <span className="tabular-nums">
+              {formatCurrencyAmount(row.amount, language)}{" "}
+              {currencyIds.map((id) => currencyCodes.get(id) ?? id).join(", ")}
+            </span>
+          );
+        },
       },
     ];
-  }, [currencies.data, currencies.isSuccess, language, transactionHref]);
+  }, [
+    currencies.data,
+    currencies.isSuccess,
+    links.data,
+    links.isSuccess,
+    language,
+    transactionHref,
+  ]);
 
   return (
-    <ReadOnlyTableView
+    <EditableTableView
       module="billing"
       name="transaction"
       type="model"
       language={language}
       isServer={false}
       columns={columns}
-      detailsForm={detailsForm}
+      adminForm={adminForm}
+      useDelete={api.delete}
+      route={route}
       rows={rows}
     />
   );
@@ -116,7 +143,11 @@ export function Component({
   if (relationTable) {
     return (
       <Provider>
-        <ScopedRelationTable {...relationTable} useRecords={useAdminRecords} />
+        <ScopedRelationTable
+          {...relationTable}
+          useRecords={api.find}
+          useDelete={api.delete}
+        />
       </Provider>
     );
   }
@@ -134,8 +165,15 @@ export function Component({
             type="model"
             language={language}
             isServer={false}
-            readOnly
-            useRecords={useAdminRecords}
+            readOnly={false}
+            adminForm={() => (
+              <Transaction
+                variant="admin-v2-form"
+                isServer={false}
+                language={language}
+              />
+            )}
+            useRecords={api.find}
             searchableFields={[
               { column: "id", match: "uuid" },
               { column: "purpose", match: "text" },

@@ -56,7 +56,8 @@ export function Component(props: IComponentPropsExtended) {
       id={props.data?.id}
       onSubmit={onSubmit}
       variant={props.variant}
-      name="<%= model_name %>"
+      name="<%= relation_name %>"
+      type="relation"
       status={status}
     >
       <div className="flex flex-col gap-6">

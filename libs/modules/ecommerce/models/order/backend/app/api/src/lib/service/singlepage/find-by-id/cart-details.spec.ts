@@ -4,7 +4,7 @@ describe("Cart detail capability", () => {
   it("loads only products referenced by this order and preserves missing-product lines", async () => {
     const dependencies = {
       ordersToProducts: {
-        find: jest.fn().mockResolvedValue([
+        findSelection: jest.fn().mockResolvedValue([
           { id: "line-a", orderId: "order", productId: "a", quantity: 2 },
           { id: "line-b", orderId: "order", productId: "b", quantity: 1 },
         ]),
@@ -22,7 +22,7 @@ describe("Cart detail capability", () => {
     const result = await new Service(dependencies as any).execute({
       id: "order",
     });
-    expect(dependencies.ordersToProducts.find).toHaveBeenCalledWith({
+    expect(dependencies.ordersToProducts.findSelection).toHaveBeenCalledWith({
       params: {
         filters: { and: [{ column: "orderId", method: "eq", value: "order" }] },
       },
@@ -41,7 +41,7 @@ describe("Cart detail capability", () => {
   });
   it("does not query an unconstrained product list or total for an empty order", async () => {
     const dependencies = {
-      ordersToProducts: { find: jest.fn().mockResolvedValue([]) },
+      ordersToProducts: { findSelection: jest.fn().mockResolvedValue([]) },
       product: { find: jest.fn() },
       ordersToCurrencies: { find: jest.fn().mockResolvedValue([]) },
       total: jest.fn(),
@@ -62,7 +62,7 @@ describe("Cart detail capability", () => {
     ];
     const result = await new Service({
       ordersToProducts: {
-        find: async () => [{ id: "line", productId: "missing-price" }],
+        findSelection: async () => [{ id: "line", productId: "missing-price" }],
       },
       product: { find: async () => [{ id: "missing-price" }] },
       ordersToCurrencies: { find: async () => [] },

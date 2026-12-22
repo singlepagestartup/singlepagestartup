@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { sign } from "hono/jwt";
 import { RBAC_JWT_SECRET } from "@sps/shared-utils";
-import { Service as Authorization } from "../../../is-authorized";
+import { Service as Authorization } from "../../../../startup/is-authorized";
 import {
   getPostgresClient,
   resetPostgresClient,
@@ -28,10 +28,8 @@ import { Service as RolesToPermissionsService } from "@sps/rbac/relations/roles-
 import { Configuration as SubjectsToRolesConfiguration } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/configuration";
 import { Repository as SubjectsToRolesRepository } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/repository";
 import { Service as SubjectsToRolesService } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/service";
-import {
-  getSocialProfileKnowledgePermissionDescriptors,
-  Service as SocialProfileKnowledgeAccessService,
-} from "./access";
+import { Service as SocialProfileKnowledgeAccessService } from "../../../../startup/social-module/profile/knowledge/access";
+import { getSocialProfileKnowledgePermissionDescriptors } from "./access";
 
 interface ITestServices {
   permission: PermissionService;

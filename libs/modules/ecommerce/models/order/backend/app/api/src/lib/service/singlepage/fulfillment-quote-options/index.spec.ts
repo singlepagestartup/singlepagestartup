@@ -80,8 +80,8 @@ function fixture() {
   ]);
   const service = new Service({
     findById: async ({ id }) => orders.get(id) ?? null,
-    ordersToProducts: { find: lines },
-    payments: { find: payment },
+    ordersToProducts: { findSelection: lines },
+    payments: { findSelection: payment },
     invoice: { findById: invoice },
     paidWalletPurchase,
     paymentIntent: { findById: intent },

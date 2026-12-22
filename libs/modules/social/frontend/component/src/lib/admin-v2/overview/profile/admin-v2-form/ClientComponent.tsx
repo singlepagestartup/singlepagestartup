@@ -152,6 +152,7 @@ export function Component(props: IComponentProps) {
             language={props.language}
             isServer={false}
             variant="admin-v2-table"
+            defaultProfileId={data.id}
             leftModelAdminFormLabel="Profile"
             rightModelAdminFormLabel="Skill"
             leftModelAdminForm={({ data }) => {

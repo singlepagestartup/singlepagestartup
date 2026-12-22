@@ -4,6 +4,7 @@ import { createModules } from "@sps/rbac/backend/app/api/src/lib/modules";
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
 import { CRUDService } from "@sps/shared-backend-api";
+import { Records } from "../startup/records";
 import { Table } from "@sps/rbac/relations/subjects-to-identities/backend/repository/database";
 
 @injectable()
@@ -15,12 +16,8 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
     return this.repository.notificationEmail(subjectId);
   }
 
-  adminRecords(...args: Parameters<Repository["adminRecords"]>) {
-    return this.repository.adminRecords(...args);
-  }
-
-  deleteAdminRecord(id: string) {
-    return this.repository.deleteAdminRecord(id);
+  records() {
+    return new Records(this).withAppAssembly(this.appAssembly);
   }
 
   withProviderSubjectLock<T>(subjectId: string, operation: () => Promise<T>) {

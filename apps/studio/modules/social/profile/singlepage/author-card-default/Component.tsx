@@ -6,6 +6,7 @@ export function Component(props: IComponentProps) {
       href={`/${props.language || "en"}/authors/${props.id || "57dcabf0-889d-4240-8c6a-c27ca851a845"}`}
       data-module="social"
       data-model="profile"
+      data-id={props.id}
       data-variant="author-card-default"
       className="block space-y-4 rounded-2xl border border-border bg-card p-6 text-foreground focus-visible:outline-2 focus-visible:outline-offset-4"
     >

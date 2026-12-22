@@ -5,13 +5,15 @@ import { Input } from "@sps/shared-ui-shadcn/input";
 import { Textarea } from "@sps/shared-ui-shadcn/textarea";
 import {
   entityMetadataSchema,
+  metadataSchema,
   type IEntityMetadata,
 } from "@sps/shared-utils/metadata";
 
 interface IMetadataEditorProps {
   languages: readonly { code: string; title: string }[];
-  value: IEntityMetadata;
-  onChange: (value: IEntityMetadata) => void;
+  value: Record<string, unknown>;
+  showSeo?: boolean;
+  onChange: (value: Record<string, unknown>) => void;
   onValidityChange?: (valid: boolean) => void;
 }
 
@@ -24,6 +26,7 @@ const fields = [
 export function MetadataEditor({
   languages,
   value,
+  showSeo = false,
   onChange,
   onValidityChange,
 }: IMetadataEditorProps) {
@@ -34,7 +37,8 @@ export function MetadataEditor({
     {},
   );
   const [error, setError] = useState("");
-  const seo = pendingSeo ?? value.seo;
+  const seo =
+    pendingSeo ?? (showSeo ? (value.seo as IEntityMetadata["seo"]) : undefined);
 
   function update(
     field: (typeof fields)[number]["name"],
@@ -63,7 +67,8 @@ export function MetadataEditor({
   function updateJson(input: string) {
     setJson(input);
     try {
-      const parsed = entityMetadataSchema.parse(JSON.parse(input));
+      const schema = showSeo ? entityMetadataSchema : metadataSchema;
+      const parsed = schema.parse(JSON.parse(input));
       setPendingSeo(undefined);
       setKeywordInputs({});
       setError("");
@@ -80,57 +85,61 @@ export function MetadataEditor({
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3">
       <h3 id={id} className="text-sm font-medium">
-        SEO metadata
+        {showSeo ? "SEO metadata" : "Metadata"}
       </h3>
-      {fields.map(({ name, label }) => (
-        <div
-          key={name}
-          role="group"
-          aria-labelledby={`${id}-${name}`}
-          className="flex w-full flex-col gap-3 rounded-md border border-input p-3"
-        >
-          <p id={`${id}-${name}`} className="text-sm font-medium leading-none">
-            {label}
-          </p>
-          {languages.map(({ code, title }) => {
-            const inputId = `${id}-${name}-${code}`;
-            const props = {
-              id: inputId,
-              lang: code,
-              value:
-                name === "keywords"
-                  ? (keywordInputs[code] ??
-                    seo?.keywords?.[code]?.join(", ") ??
-                    "")
-                  : (seo?.[name]?.[code] ?? ""),
-              onChange: (
-                event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
-              ) => update(name, code, event.target.value),
-            };
-            return (
-              <div key={code} className="space-y-2">
-                <label
-                  htmlFor={inputId}
-                  className="text-sm font-medium leading-none"
-                >
-                  {title}
-                </label>
-                {name === "description" ? (
-                  <Textarea {...props} />
-                ) : (
-                  <Input {...props} />
-                )}
-              </div>
-            );
-          })}
-          {name === "keywords" && (
-            <p className="text-sm text-muted-foreground">
-              Separate keywords with commas.
+      {showSeo &&
+        fields.map(({ name, label }) => (
+          <div
+            key={name}
+            role="group"
+            aria-labelledby={`${id}-${name}`}
+            className="flex w-full flex-col gap-3 rounded-md border border-input p-3"
+          >
+            <p
+              id={`${id}-${name}`}
+              className="text-sm font-medium leading-none"
+            >
+              {label}
             </p>
-          )}
-        </div>
-      ))}
-      <details>
+            {languages.map(({ code, title }) => {
+              const inputId = `${id}-${name}-${code}`;
+              const props = {
+                id: inputId,
+                lang: code,
+                value:
+                  name === "keywords"
+                    ? (keywordInputs[code] ??
+                      seo?.keywords?.[code]?.join(", ") ??
+                      "")
+                    : (seo?.[name]?.[code] ?? ""),
+                onChange: (
+                  event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+                ) => update(name, code, event.target.value),
+              };
+              return (
+                <div key={code} className="space-y-2">
+                  <label
+                    htmlFor={inputId}
+                    className="text-sm font-medium leading-none"
+                  >
+                    {title}
+                  </label>
+                  {name === "description" ? (
+                    <Textarea {...props} />
+                  ) : (
+                    <Input {...props} />
+                  )}
+                </div>
+              );
+            })}
+            {name === "keywords" && (
+              <p className="text-sm text-muted-foreground">
+                Separate keywords with commas.
+              </p>
+            )}
+          </div>
+        ))}
+      <details open={showSeo ? undefined : true}>
         <summary className="cursor-pointer text-sm font-medium">
           All metadata (JSON)
         </summary>

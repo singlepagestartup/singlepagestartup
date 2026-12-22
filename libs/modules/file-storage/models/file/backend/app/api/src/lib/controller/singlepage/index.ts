@@ -1,4 +1,4 @@
-import { Handler as Content } from "./content";
+import { Handler as Content } from "../startup/content";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
 import { DI, RESTController } from "@sps/shared-backend-api";
@@ -9,13 +9,15 @@ import {
   RequestBodyFitsUploadLimit,
   RequireOperator,
 } from "../../../../../middlewares";
-import { Handler as Create } from "./create";
-import { Handler as CreatePrivate } from "./create-private";
-import { Handler as CreateFromUrl } from "./create-from-url";
-import { Handler as Delete } from "./delete";
-import { Handler as Update } from "./update";
-import { Handler as Generate } from "./generate";
-import { Handler as Metadata } from "./metadata";
+import { Handler as Create } from "../startup/create";
+import { Handler as CreatePrivate } from "../startup/create-private";
+import { Handler as CreateFromUrl } from "../startup/create-from-url";
+import { Handler as Delete } from "../startup/delete";
+import { Handler as Update } from "../startup/update";
+import { Handler as Generate } from "../startup/generate";
+import { Handler as Metadata } from "../startup/metadata";
+import { Handler as Bulk } from "../startup/bulk";
+import { Handler as FindOrCreate } from "../startup/find-or-create";
 
 @injectable()
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
@@ -54,6 +56,24 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "POST",
         path: "/",
         handler: this.create,
+        middlewares: [new RequestBodyFitsUploadLimit().init()],
+      },
+      {
+        method: "POST",
+        path: "/bulk",
+        handler: (c) => new Bulk(this.service).execute(c),
+        middlewares: [new RequestBodyFitsUploadLimit().init()],
+      },
+      {
+        method: "PATCH",
+        path: "/bulk",
+        handler: (c) => new Bulk(this.service).execute(c),
+        middlewares: [new RequestBodyFitsUploadLimit().init()],
+      },
+      {
+        method: "POST",
+        path: "/find-or-create",
+        handler: (c) => new FindOrCreate(this.service).execute(c),
         middlewares: [new RequestBodyFitsUploadLimit().init()],
       },
       {

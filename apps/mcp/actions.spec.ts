@@ -9,10 +9,16 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createMcpServer } from "./actions";
+import { composeMcpCatalog } from "./content-management/registrations";
+import { singlepage } from "./content-management/singlepage";
 import {
   CONTENT_OPERATIONS_GUIDE_RESOURCE_URI,
   PROJECT_GUIDE_RESOURCE_URI,
 } from "./lib/guidance";
+
+jest.mock("./content-management/startup", () => ({ startup: {} }));
+
+const baseline = composeMcpCatalog(singlepage, {});
 
 describe("MCP project guidance delivery", () => {
   /**
@@ -22,7 +28,7 @@ describe("MCP project guidance delivery", () => {
    * Then every guidance channel exposes the project model and safe mutation workflow
    */
   it("delivers project guidance through initialization and capabilities", async () => {
-    const server = createMcpServer();
+    const server = createMcpServer(baseline);
     const client = new Client({
       name: "guidance-test-client",
       version: "1.0.0",
@@ -49,26 +55,79 @@ describe("MCP project guidance delivery", () => {
         client.listPrompts(),
       ]);
 
-      expect(tools.tools.map(({ name }) => name)).toEqual(
-        expect.arrayContaining([
-          "project-guide",
-          "content-operations-guide",
-          "module-list",
-          "model-record-update",
-          "relation-record-update",
-          "page-preview",
-        ]),
-      );
-      expect(resources.resources.map(({ uri }) => uri)).toEqual(
-        expect.arrayContaining([
-          PROJECT_GUIDE_RESOURCE_URI,
-          CONTENT_OPERATIONS_GUIDE_RESOURCE_URI,
-          "singlepagestartup://modules",
-        ]),
-      );
-      expect(prompts.prompts.map(({ name }) => name)).toContain(
+      expect(tools.tools.map(({ name }) => name)).toEqual([
+        "ecommerce-offer-create",
+        "ecommerce-catalogue-attribute-set",
+        "project-guide",
+        "content-operations-guide",
+        "module-list",
+        "model-schema",
+        "relation-schema",
+        "model-record-count",
+        "model-record-find",
+        "model-record-get",
+        "model-record-create",
+        "model-record-update",
+        "model-record-delete-preview",
+        "model-record-delete-apply",
+        "relation-record-count",
+        "relation-record-find",
+        "relation-record-get",
+        "relation-record-create",
+        "relation-record-update",
+        "relation-record-delete-preview",
+        "relation-record-delete-apply",
+        "page-preview",
+      ]);
+      expect(resources.resources.map(({ name, uri }) => [name, uri])).toEqual([
+        ["project-guide", PROJECT_GUIDE_RESOURCE_URI],
+        ["content-operations-guide", CONTENT_OPERATIONS_GUIDE_RESOURCE_URI],
+        ["module-list", "singlepagestartup://modules"],
+      ]);
+      expect(prompts.prompts.map(({ name }) => name)).toEqual([
         "solve-singlepagestartup-task",
-      );
+      ]);
+      expect(
+        tools.tools.find(({ name }) => name === "model-record-find")
+          ?.inputSchema.properties,
+      ).toMatchObject({
+        module: { type: "string" },
+        model: { type: "string" },
+        limit: { default: 25, maximum: 100 },
+        fields: { type: "array" },
+      });
+      expect(
+        tools.tools.find(({ name }) => name === "model-record-create")
+          ?.inputSchema.properties,
+      ).toMatchObject({
+        dryRun: { default: true },
+      });
+      const mutations = new Set([
+        "ecommerce-offer-create",
+        "ecommerce-catalogue-attribute-set",
+        "model-record-create",
+        "model-record-update",
+        "model-record-delete-apply",
+        "relation-record-create",
+        "relation-record-update",
+        "relation-record-delete-apply",
+      ]);
+      for (const { name, annotations } of tools.tools) {
+        expect(annotations).toEqual({
+          readOnlyHint: !mutations.has(name),
+          destructiveHint: mutations.has(name),
+          openWorldHint: mutations.has(name),
+        });
+      }
+
+      const prompt = await client.getPrompt({
+        name: "solve-singlepagestartup-task",
+        arguments: { task: "Change a record" },
+      });
+      expect(prompt.messages[0].content).toMatchObject({
+        type: "text",
+        text: expect.stringContaining("Change a record"),
+      });
 
       const projectGuideResource = await client.readResource({
         uri: PROJECT_GUIDE_RESOURCE_URI,
@@ -90,6 +149,13 @@ describe("MCP project guidance delivery", () => {
           nonNegotiableRules: expect.any(Array),
         }),
       );
+      const projectGuideTool = CallToolResultSchema.parse(
+        await client.callTool({ name: "project-guide", arguments: {} }),
+      ).content[0];
+      if (projectGuideTool.type !== "text") {
+        throw new Error("Expected project-guide text response");
+      }
+      expect(JSON.parse(projectGuideTool.text)).toEqual(projectGuidePayload);
 
       const guideToolResponse = await client.callTool({
         name: "content-operations-guide",
@@ -119,6 +185,16 @@ describe("MCP project guidance delivery", () => {
         "same MCP connector",
       );
       expect(operationsGuidePayload.data.ambiguityRule).toContain("UNKNOWN");
+      const operationsGuide = await client.readResource({
+        uri: CONTENT_OPERATIONS_GUIDE_RESOURCE_URI,
+      });
+      const operationsGuideResource = operationsGuide.contents[0];
+      if (!operationsGuideResource || !("text" in operationsGuideResource)) {
+        throw new Error("Expected content-operations-guide text resource");
+      }
+      expect(JSON.parse(operationsGuideResource.text)).toEqual(
+        operationsGuidePayload,
+      );
     } finally {
       await client.close();
       await server.close();
@@ -126,7 +202,7 @@ describe("MCP project guidance delivery", () => {
   });
 
   it("rejects oversized tool arguments before validation and keeps the session usable", async () => {
-    const server = createMcpServer();
+    const server = createMcpServer(baseline);
     const client = new Client({ name: "input-limit-test", version: "1.0.0" });
     const [clientTransport, serverTransport] =
       InMemoryTransport.createLinkedPair();

@@ -6,7 +6,7 @@ import {
   TELEGRAM_SERVICE_BOT_TOKEN,
 } from "@sps/shared-utils";
 import { IModel as IRbacSubject } from "@sps/rbac/models/subject/sdk/model";
-import { api as rbacModuleIdentityApi } from "@sps/rbac/models/identity/sdk/server";
+import { api as identityApi } from "@sps/rbac/models/identity/sdk/server";
 import { api } from "@sps/rbac/models/subject/sdk/server";
 import { IModel as ISocialModuleProfile } from "@sps/social/models/profile/sdk/model";
 import { IModel as ISocialModuleChat } from "@sps/social/models/chat/sdk/model";
@@ -89,6 +89,16 @@ export interface IConstructorProps {
     chatId: string,
     operation: () => Promise<T>,
   ) => Promise<T>;
+  grantMember?: (
+    chatId: string,
+    subjectId: string,
+    membershipId: string,
+  ) => Promise<void>;
+  grantThread?: (
+    chatId: string,
+    threadId: string,
+    placementId: string,
+  ) => Promise<void>;
   identity: IdentityService;
   social: Pick<
     SubjectServiceDependencies["modules"]["social"],
@@ -112,6 +122,8 @@ export class Service {
   private readonly createOwnedChat: IConstructorProps["createOwnedChat"];
   findById: IFindById;
   protected withThreadPlacementLock: IConstructorProps["withThreadPlacementLock"];
+  protected grantMember: IConstructorProps["grantMember"];
+  protected grantThread: IConstructorProps["grantThread"];
   identity: IdentityService;
   social: Pick<
     SubjectServiceDependencies["modules"]["social"],
@@ -134,6 +146,8 @@ export class Service {
     this.createOwnedChat = props.createOwnedChat;
     this.findById = props.findById;
     this.withThreadPlacementLock = props.withThreadPlacementLock;
+    this.grantMember = props.grantMember;
+    this.grantThread = props.grantThread;
     this.identity = props.identity;
     this.social = props.social;
     this.subjectsToIdentities = props.subjectsToIdentities;
@@ -489,6 +503,7 @@ export class Service {
 
   protected async resolveTelegramChat(props: {
     privateChatOwnerId?: string;
+    subjectId?: string;
     chatId: string;
     profileId: string;
     headers: Record<string, string>;
@@ -537,13 +552,31 @@ export class Service {
     });
 
     if (!profileLinks?.length) {
-      await socialModuleProfilesToChatsApi.create({
-        data: {
-          profileId: props.profileId,
-          chatId: chat.id,
-        },
-        options: { headers: props.headers },
-      });
+      if (props.subjectId && this.grantMember) {
+        await this.withThreadPlacementLock(chat.id, async () => {
+          const current = await this.social.profilesToChats.find({
+            params: {
+              filters: {
+                and: [
+                  { column: "profileId", method: "eq", value: props.profileId },
+                  { column: "chatId", method: "eq", value: chat.id },
+                ],
+              },
+            },
+          });
+          if (!current.length) {
+            const placement = await this.social.profilesToChats.create({
+              data: { profileId: props.profileId, chatId: chat.id },
+            });
+            await this.grantMember!(chat.id, props.subjectId!, placement.id);
+          }
+        });
+      } else {
+        await socialModuleProfilesToChatsApi.create({
+          data: { profileId: props.profileId, chatId: chat.id },
+          options: { headers: props.headers },
+        });
+      }
     }
 
     return chat;
@@ -620,13 +653,16 @@ export class Service {
         },
       });
 
-      await this.social.chatsToThreads.create({
+      const placement = await this.social.chatsToThreads.create({
         data: {
           chatId: props.chatId,
           threadId: thread.id,
           variant: "default",
         },
       });
+      if (this.grantThread) {
+        await this.grantThread(props.chatId, thread.id, placement.id);
+      }
 
       return thread;
     });
@@ -715,13 +751,16 @@ export class Service {
           },
         });
 
-        await this.social.chatsToThreads.create({
+        const placement = await this.social.chatsToThreads.create({
           data: {
             chatId: props.chatId,
             threadId: created.id,
             variant: "telegram",
           },
         });
+        if (this.grantThread) {
+          await this.grantThread(props.chatId, created.id, placement.id);
+        }
         return created;
       },
     );
@@ -739,6 +778,7 @@ export class Service {
     ownerRbacSubjectId?: string;
     socialModuleChatId: string;
     personalAiSocialModuleProfile: ISocialModuleProfile;
+    personalAiSubjectId?: string;
     headers: Record<string, string>;
   }) {
     const [existingRelations, telegramBotProfiles] = await Promise.all([
@@ -804,6 +844,50 @@ export class Service {
       );
 
       if (!isConnected) {
+        if (
+          requiredProfile.id === props.personalAiSocialModuleProfile.id &&
+          props.personalAiSubjectId &&
+          this.grantMember
+        ) {
+          await this.withThreadPlacementLock(
+            props.socialModuleChatId,
+            async () => {
+              const current = await this.social.profilesToChats.find({
+                params: {
+                  filters: {
+                    and: [
+                      {
+                        column: "profileId",
+                        method: "eq",
+                        value: requiredProfile.id,
+                      },
+                      {
+                        column: "chatId",
+                        method: "eq",
+                        value: props.socialModuleChatId,
+                      },
+                    ],
+                  },
+                },
+              });
+              if (!current.length) {
+                const placement = await this.social.profilesToChats.create({
+                  data: {
+                    profileId: requiredProfile.id,
+                    chatId: props.socialModuleChatId,
+                    variant: "telegram-personal-ai-agent",
+                  },
+                });
+                await this.grantMember!(
+                  props.socialModuleChatId,
+                  props.personalAiSubjectId!,
+                  placement.id,
+                );
+              }
+            },
+          );
+          continue;
+        }
         await socialModuleProfilesToChatsApi.create({
           data: {
             profileId: requiredProfile.id,
@@ -1056,7 +1140,7 @@ export class Service {
         });
       }
     } else {
-      const identity = await rbacModuleIdentityApi.create({
+      const identity = await identityApi.create({
         data: {
           account: fromId,
           provider: "telegram",
@@ -1307,6 +1391,7 @@ export class Service {
     }
 
     const chat = await this.resolveTelegramChat({
+      subjectId: subject.id,
       privateChatOwnerId:
         props.fromId === props.chatId ? subject.id : undefined,
       chatId: props.chatId,
@@ -1329,6 +1414,7 @@ export class Service {
       ownerRbacSubjectId: subject.id,
       socialModuleChatId: chat.id,
       personalAiSocialModuleProfile: personalAiAgent.socialModuleProfile,
+      personalAiSubjectId: personalAiAgent.rbacModuleSubject.id,
       headers,
     });
 

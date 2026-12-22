@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 export * from "./schema";
 import { Table } from "./schema";
@@ -13,6 +14,6 @@ export const outputSchema = selectSchema.omit({
   code: true,
   emailVerifiedAt: true,
 });
-export type ISelectSchema = typeof Table.$inferSelect;
+export type ISelectSchema = z.infer<typeof outputSchema>;
 export type IInsertSchema = Omit<typeof Table.$inferInsert, "emailVerifiedAt">;
 export const dataDirectory = `${__dirname}/data`;

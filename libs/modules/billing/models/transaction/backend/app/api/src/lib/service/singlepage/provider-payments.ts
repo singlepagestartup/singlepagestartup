@@ -4,7 +4,7 @@ import type { Service as Transactions } from "./index";
 import type { Service as Invoices } from "@sps/billing/models/invoice/backend/app/api/src/lib/service";
 import type { Service as InvoiceTransactions } from "@sps/billing/relations/invoices-to-transactions/backend/app/api/src/lib/service";
 import type { Service as Currencies } from "@sps/billing/models/currency/backend/app/api/src/lib/service";
-import type { ITransactionDetails } from "@sps/billing/models/transaction/sdk/model";
+import type { ITransactionReceipt } from "@sps/billing/models/transaction/sdk/model";
 
 const Money = Decimal.clone({ precision: 96 });
 
@@ -44,7 +44,7 @@ export class ProviderPayments {
   ) {}
 
   private byPaymentId(provider: string, paymentId: string) {
-    return this.transactions.find({
+    return this.transactions.findReceipt({
       params: {
         filters: {
           and: [
@@ -62,7 +62,7 @@ export class ProviderPayments {
   }
 
   private async identify(
-    record: ITransactionDetails,
+    record: ITransactionReceipt,
     details: Partial<IProviderIdentification>,
   ) {
     const ids = {
@@ -91,7 +91,7 @@ export class ProviderPayments {
     if (!updated) {
       throw new Error("Conflict error. Confirmed payment disappeared");
     }
-    const [result] = await this.transactions.readRecords([updated]);
+    const [result] = await this.transactions.readReceipts([updated]);
     return result;
   }
 
@@ -139,7 +139,9 @@ export class ProviderPayments {
     invoicePaymentId?: string,
   ) {
     if (existingId) {
-      const record = await this.transactions.findById({ id: existingId });
+      const record = await this.transactions.findByIdReceipt({
+        id: existingId,
+      });
       if (
         !record ||
         record.kind !== kind ||
@@ -177,11 +179,11 @@ export class ProviderPayments {
         variant: kind === "payment" ? "payment" : "provider-payment",
       },
     });
-    const [record] = await this.transactions.readRecords([row]);
+    const [record] = await this.transactions.readReceipts([row]);
     return record;
   }
 
-  async record(input: IProviderPayment): Promise<ITransactionDetails> {
+  async record(input: IProviderPayment): Promise<ITransactionReceipt> {
     if (!consistencyContext.getStore()?.database) {
       throw new Error(
         "Conflict error. Provider payments require an atomic invoice settlement",
@@ -282,7 +284,7 @@ export class ProviderPayments {
       }
     }
     const existing = parts.length
-      ? await this.transactions.find({
+      ? await this.transactions.findReceipt({
           params: {
             filters: {
               and: [

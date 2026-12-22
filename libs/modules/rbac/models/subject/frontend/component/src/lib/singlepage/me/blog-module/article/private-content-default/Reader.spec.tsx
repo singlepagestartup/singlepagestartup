@@ -11,7 +11,7 @@ import {
   Provider,
   queryClient as mockQueryClient,
 } from "@sps/shared-frontend-client-api";
-import { api as featureApi } from "@sps/website-builder/models/feature/sdk/client";
+import { api as websiteBuilderModuleFeatureApi } from "@sps/website-builder/models/feature/sdk/client";
 import { Component } from "./index";
 import Server from "./server";
 jest.mock("@sps/shared-utils", () => ({
@@ -121,18 +121,19 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
   },
 }));
 jest.mock("@sps/blog/models/article/frontend/component", () => ({
-  Component: ({ actionHref, accessActions, access, onRetry }: any) =>
-    access === "error" ? (
-      <button onClick={onRetry}>Retry</button>
-    ) : accessActions ? (
-      accessActions.map((action: any) => (
-        <a href={action.href} key={action.id}>
-          {action.title}
-        </a>
-      ))
+  Component: (props: any) => {
+    if (props.accessActions || props.actionProduct) {
+      const { Component: PrivateContent } = jest.requireActual(
+        "@sps/blog/models/article/frontend/component/src/lib/singlepage/private-content-default",
+      );
+      return <PrivateContent {...props} />;
+    }
+    return props.access === "error" ? (
+      <button onClick={props.onRetry}>Retry</button>
     ) : (
-      <a href={actionHref}>Subscription required</a>
-    ),
+      <a href={props.actionHref}>Subscription required</a>
+    );
+  },
 }));
 jest.mock(
   "@sps/blog/relations/articles-to-ecommerce-module-products/sdk/model",
@@ -149,10 +150,13 @@ jest.mock(
       return children({
         data: mockTiers
           ? ["paid", "advanced", "advanced"].map(
-              (ecommerceModuleProductId) => ({ ecommerceModuleProductId }),
+              (ecommerceModuleProductId, index) => ({
+                id: "tier-" + index,
+                ecommerceModuleProductId,
+              }),
             )
           : mockProduct
-            ? [{ ecommerceModuleProductId: "paid" }]
+            ? [{ id: "membership", ecommerceModuleProductId: "paid" }]
             : [],
       });
     },
@@ -222,9 +226,10 @@ jest.mock("@sps/website-builder/models/widget/frontend/component", () => ({
 }));
 jest.mock(
   "@sps/blog/relations/articles-to-file-storage-module-files/frontend/component",
-  () => ({
-    Component: ({ children }: { children: React.ReactNode }) => children,
-  }),
+  () =>
+    jest.requireActual(
+      "@sps/blog/relations/articles-to-file-storage-module-files/frontend/component/src/lib/singlepage/private",
+    ),
 );
 const props = {
   isServer: false,
@@ -374,10 +379,14 @@ it("links a guest to the exact access product without loading the protected body
       }
     />,
   );
-  expect(await screen.findByRole("link")).toHaveAttribute(
-    "href",
-    "/ru/ecommerce/products/members",
-  );
+  const membership = await screen.findByRole("link");
+  expect(membership).toHaveAttribute("data-id", "paid");
+  expect(
+    membership.closest(
+      '[data-relation="articles-to-ecommerce-module-products"]',
+    ),
+  ).toHaveAttribute("data-id", "membership");
+  expect(membership).toHaveAttribute("href", "/ru/ecommerce/products/members");
   expect(mockFetch).not.toHaveBeenCalled();
   expect(mockMetadata).not.toHaveBeenCalled();
 });
@@ -493,6 +502,13 @@ it.each([false, true])(
       await screen.findByRole("button", { name: "Воспроизвести lesson.mp4" }),
     );
     const video = screen.getByLabelText("lesson.mp4");
+    const file = video.closest(
+      '[data-module="file-storage"][data-model="file"]',
+    );
+    expect(file).toHaveAttribute("data-id", mockFileId);
+    expect(
+      file?.closest('[data-relation="articles-to-file-storage-module-files"]'),
+    ).toHaveAttribute("data-id", filePlacementId);
     expect(video).toHaveAttribute(
       "src",
       `/api/private-media/files/${mockFileId}`,
@@ -803,14 +819,21 @@ it("offers the two linked products once each without requesting protected conten
     />,
   );
   expect(screen.getAllByRole("link")).toHaveLength(2);
-  expect(screen.getByRole("link", { name: "Базовая" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: /Базовая/ })).toHaveAttribute(
     "href",
     "/ru/ecommerce/products/members",
   );
-  expect(screen.getByRole("link", { name: "Расширенная" })).toHaveAttribute(
-    "href",
-    "/ru/ecommerce/products/pro",
-  );
+  const advanced = screen.getByRole("link", { name: /Расширенная/ });
+  expect(advanced).toHaveAttribute("data-id", "advanced");
+  const placements = advanced
+    .closest("li")
+    ?.querySelectorAll(
+      '[data-relation="articles-to-ecommerce-module-products"]',
+    );
+  expect(
+    Array.from(placements ?? [], (node) => node.getAttribute("data-id")),
+  ).toEqual(["tier-1", "tier-2"]);
+  expect(advanced).toHaveAttribute("href", "/ru/ecommerce/products/pro");
   expect(mockFetch).not.toHaveBeenCalled();
   expect(mockMetadata).not.toHaveBeenCalled();
 });
@@ -899,9 +922,9 @@ it("keeps the author’s features when a readable slider link or its target has 
     [10, { widgetId, featureId: id(9) }],
   ]);
   model("features", 9, { title: { en: "Feature" } });
-  const detail = featureApi.findByIdQuery;
+  const detail = websiteBuilderModuleFeatureApi.findByIdQuery;
   const override = jest
-    .spyOn(featureApi, "findByIdQuery")
+    .spyOn(websiteBuilderModuleFeatureApi, "findByIdQuery")
     .mockImplementation((props) => {
       const query = detail(props);
       return {

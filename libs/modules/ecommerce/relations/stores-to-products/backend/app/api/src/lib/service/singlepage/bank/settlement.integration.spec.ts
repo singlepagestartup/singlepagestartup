@@ -549,7 +549,7 @@ async function sale(interval?: string) {
       data: { productId: product.id, attributeId: intervalAttribute.id },
     });
   }
-  await commerce.ordersToProducts.create({
+  await commerce.ordersToProducts.createSelection({
     data: {
       orderId: order.id,
       offerId: offer.id,
@@ -590,7 +590,7 @@ it("releases the selected cart line when a wallet payment is canceled", () =>
     const lineId = quote.lines[0].lineId!;
     await commerce.ordersToProducts.delete({ id: lineId });
     expect(
-      await commerce.ordersToProducts.findById({ id: lineId }),
+      await commerce.ordersToProducts.findByIdSelection({ id: lineId }),
     ).toBeFalsy();
     expect(
       await commerce.ordersToBillingModulePaymentIntents.walletCheckouts({
@@ -743,7 +743,7 @@ it("requires a new cart confirmation before preparing a wallet payment for an eq
     const settlement = commerce.order.walletSettlement;
     const monthly = await settlement.preview(input);
     const lineId = monthly.lines[0].lineId!;
-    await commerce.ordersToProducts.update({
+    await commerce.ordersToProducts.updateSelection({
       id: lineId,
       data: { quoteVersion: monthly.offerVersion },
     });
@@ -768,7 +768,7 @@ it("requires a new cart confirmation before preparing a wallet payment for an eq
     });
     expect(weekly.version).not.toBe(monthly.offerVersion);
     expect(weekly.subscriptionInterval).toBe("week");
-    await commerce.ordersToProducts.update({
+    await commerce.ordersToProducts.updateSelection({
       id: lineId,
       data: { quoteVersion: weekly.version },
     });
@@ -1163,7 +1163,9 @@ it.each([false, true])(
             ),
           );
       }
-      const original = await billing.transaction.findById({ id: purchase.id });
+      const original = await billing.transaction.findByIdReceipt({
+        id: purchase.id,
+      });
       const fee = original?.walletPosting?.charges[1];
       if (!fee?.payerWalletId || !fee.recipientWalletId) {
         throw new Error("Missing the posted checkout fee");
@@ -1318,7 +1320,7 @@ it("caps payout allocations across orders and validates every allocated currency
       amount: "6",
       purpose: "payout" as const,
     };
-    const line = await commerce.ordersToProducts.create({
+    const line = await commerce.ordersToProducts.createSelection({
       data: { orderId: a.id, productId: f.product.id },
     });
     const row = await allocation.allocate({ ...first, orderLineId: line.id });
@@ -1334,7 +1336,7 @@ it("caps payout allocations across orders and validates every allocated currency
         amount: expect.stringMatching(/^6(\.0+)?$/),
       }),
     ]);
-    const otherLine = await commerce.ordersToProducts.create({
+    const otherLine = await commerce.ordersToProducts.createSelection({
       data: { orderId: b.id, productId: f.product.id },
     });
     await commerce.ordersToProductsToBillingModuleTransactions.create({
@@ -1353,7 +1355,8 @@ it("caps payout allocations across orders and validates every allocated currency
     expect(stored?.transactionId).not.toBe(receipt.id);
     expect(stored).not.toHaveProperty("amount");
     expect(
-      (await billing.transaction.findById({ id: stored!.transactionId }))?.kind,
+      (await billing.transaction.findByIdReceipt({ id: stored!.transactionId }))
+        ?.kind,
     ).toBe("allocation");
     await expect(
       allocation.allocate({ ...first, orderId: b.id, orderLineId: line.id }),

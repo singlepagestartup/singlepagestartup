@@ -23,7 +23,7 @@ describe("chat-scoped Knowledge Source removal", () => {
   const service = {
     modules: {
       social: {
-        profilesToKnowledgeModuleSources: { find: findRelations },
+        profilesToKnowledgeModuleSources: { findWithScopes: findRelations },
       },
     },
   } as any;

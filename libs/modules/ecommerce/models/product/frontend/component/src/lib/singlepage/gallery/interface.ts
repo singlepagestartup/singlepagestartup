@@ -8,10 +8,14 @@ export const variant = "gallery" as const;
 export interface IComponentProps extends IParent<IModel, typeof variant> {
   includeAllMedia?: boolean;
 }
-export interface IComponentPropsExtended
-  extends IParentExtended<IModel, typeof variant, IComponentProps> {}
+export interface IComponentPropsExtended extends IParentExtended<
+  IModel,
+  typeof variant,
+  IComponentProps
+> {}
 export interface IGalleryItem {
   id: string;
+  fileStorageModuleFileId: string;
   content: ReactNode;
   thumbnail?: string;
   label: string;

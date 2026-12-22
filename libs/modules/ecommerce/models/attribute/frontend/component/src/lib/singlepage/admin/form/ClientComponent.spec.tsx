@@ -9,6 +9,18 @@ import type { IModel } from "./interface";
 const update = jest.fn();
 const create = jest.fn();
 
+jest.mock(
+  "@sps/ecommerce/models/attribute/sdk/model/src/lib/variants/startup",
+  () => ({
+    variants: [
+      ...jest.requireActual(
+        "@sps/ecommerce/models/attribute/sdk/model/src/lib/variants/singlepage",
+      ).variants,
+      "project-attribute",
+    ],
+  }),
+);
+
 jest.mock("@sps/ecommerce/models/attribute/sdk/client", () => ({
   api: {
     update: () => ({ mutate: update }),
@@ -67,11 +79,26 @@ interface IFieldProps {
   label: string;
   name: string;
   type: string;
+  options?: string[][];
 }
 
-function MockField({ form, label, name, type }: IFieldProps) {
+function MockField({ form, label, name, type, options }: IFieldProps) {
   const { field } = useController({ name, control: form.control });
   const value = typeof field.value === "string" ? field.value : "";
+  if (type === "select") {
+    return (
+      <label>
+        {label}
+        <select {...field} value={value}>
+          {options?.map(([optionValue, optionLabel]) => (
+            <option key={optionValue} value={optionValue}>
+              {optionLabel}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
   return (
     <label>
       {label}
@@ -93,6 +120,7 @@ const attribute: IModel = {
   variant: "default",
   string: { en: "Price", ru: "Цена" },
   formula: "unit_price * quantity",
+  bankPrice: null,
   number: null,
   boolean: null,
   date: null,
@@ -128,6 +156,29 @@ describe.each([
     ),
   ],
 ] as const)("%s attribute form", (_, form) => {
+  it("keeps the existing selections and saves a project variant from the public SDK registry", async () => {
+    render(form(attribute));
+    const select = screen.getByRole("combobox", {
+      name: "Variant",
+    }) as HTMLSelectElement;
+    expect(Array.from(select.options, (option) => option.value)).toEqual([
+      "hidden",
+      "default",
+      "bank-price",
+      "project-attribute",
+    ]);
+    expect(select.value).toBe("default");
+    fireEvent.change(select, { target: { value: "project-attribute" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith({
+        id: attribute.id,
+        data: expect.objectContaining({ variant: "project-attribute" }),
+      }),
+    );
+  });
+
   it("edits the formula in one field and preserves translations", async () => {
     const { container } = render(form(attribute));
     const formula = screen.getByRole("textbox", { name: "Formula" });

@@ -88,7 +88,7 @@ function createService() {
             findByIdQuantity: jest.fn(),
             findByIdTotal: jest.fn(),
             ordersToBillingModulePaymentIntents: {
-              find: jest.fn().mockResolvedValue([]),
+              findSelection: jest.fn().mockResolvedValue([]),
             },
           },
         },
@@ -220,7 +220,9 @@ describe("Subject order history", () => {
 
   it("rejects a request for another subject's collection", async () => {
     const { service, orderFind } = createService();
-    verifyMock.mockResolvedValue({ subject: { id: "019414a0-811e-7234-a789-12e456789abd" } });
+    verifyMock.mockResolvedValue({
+      subject: { id: "019414a0-811e-7234-a789-12e456789abd" },
+    });
     await expect(
       new ListHandler(service).execute(createContext(), jest.fn()),
     ).rejects.toThrow("Only order owner can read orders");
@@ -350,7 +352,11 @@ describe("Subject order history", () => {
       params: {
         filters: {
           and: [
-            { column: "subjectId", method: "eq", value: "019414a0-811e-7234-a789-12e456789abc" },
+            {
+              column: "subjectId",
+              method: "eq",
+              value: "019414a0-811e-7234-a789-12e456789abc",
+            },
             {
               column: "ecommerceModuleOrderId",
               method: "eq",
@@ -389,7 +395,7 @@ describe("Subject order history", () => {
     const order = { id: "order-1", type: "history", status: "paying" };
     orderFind.mockResolvedValue([order, { id: "foreign" }]);
     service.modules.ecommerce.ordersToProducts = {
-      find: jest
+      findSelection: jest
         .fn()
         .mockResolvedValue([{ orderId: order.id, offerId: "offer" }]),
     };
@@ -511,7 +517,7 @@ describe("Subject order history", () => {
         charge: { role: "product", productId: "table-product" },
       },
     ];
-    service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.find.mockResolvedValue(
+    service.modules.ecommerce.order.ordersToBillingModulePaymentIntents.findSelection.mockResolvedValue(
       charges.map(({ orderLineId, ...purchaseSnapshot }) => ({
         orderId: "order-1",
         billingModulePaymentIntentId: "intent",
@@ -647,11 +653,19 @@ describe("Private cart projection", () => {
   });
 });
 
-it.each([QuantityHandler, TotalHandler])("refuses a malformed subject ID before loading cart data", async (Handler) => {
-  const { service, orderFind } = createService();
-  await expect(new Handler(service).execute(createContext(undefined, "invalid subject"), jest.fn())).rejects.toThrow("Expected a subject UUID");
-  expect(orderFind).not.toHaveBeenCalled();
-});
+it.each([QuantityHandler, TotalHandler])(
+  "refuses a malformed subject ID before loading cart data",
+  async (Handler) => {
+    const { service, orderFind } = createService();
+    await expect(
+      new Handler(service).execute(
+        createContext(undefined, "invalid subject"),
+        jest.fn(),
+      ),
+    ).rejects.toThrow("Expected a subject UUID");
+    expect(orderFind).not.toHaveBeenCalled();
+  },
+);
 
 describe("Empty cart total response", () => {
   beforeEach(() => {

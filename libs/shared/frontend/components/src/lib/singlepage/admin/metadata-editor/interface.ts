@@ -1,7 +1,7 @@
-import type { IEntityMetadata } from "@sps/shared-utils/metadata";
 export interface IComponentProps {
-  value: IEntityMetadata;
+  value: Record<string, unknown>;
+  showSeo?: boolean;
   language?: string;
-  onChange: (value: IEntityMetadata) => void;
+  onChange: (value: Record<string, unknown>) => void;
   onValidityChange?: (valid: boolean) => void;
 }

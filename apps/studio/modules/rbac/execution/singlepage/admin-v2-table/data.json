@@ -1,0 +1,237 @@
+{
+  "schema": {
+    "module": "rbac",
+    "entity": "execution",
+    "entityType": "model",
+    "fields": [
+      {
+        "key": "id",
+        "label": "Id",
+        "kind": "uuid",
+        "nullable": false
+      },
+      {
+        "key": "createdAt",
+        "label": "Created At",
+        "kind": "timestamp",
+        "nullable": false
+      },
+      {
+        "key": "updatedAt",
+        "label": "Updated At",
+        "kind": "timestamp",
+        "nullable": false
+      },
+      {
+        "key": "sourceVersions",
+        "label": "Source Versions",
+        "kind": "jsonb",
+        "nullable": false,
+        "jsonShape": "array",
+        "default": []
+      },
+      {
+        "key": "stepKey",
+        "label": "Step Key",
+        "kind": "text",
+        "nullable": false,
+        "default": "reply"
+      },
+      {
+        "key": "requestDigest",
+        "label": "Request Digest",
+        "kind": "text",
+        "nullable": true
+      },
+      {
+        "key": "decisionInput",
+        "label": "Decision Input",
+        "kind": "jsonb",
+        "nullable": true
+      },
+      {
+        "key": "publicationId",
+        "label": "Publication Id",
+        "kind": "uuid",
+        "nullable": true
+      },
+      {
+        "key": "assignmentRevision",
+        "label": "Assignment Revision",
+        "kind": "integer",
+        "nullable": false
+      },
+      {
+        "key": "capability",
+        "label": "Capability",
+        "kind": "text",
+        "nullable": false
+      },
+      {
+        "key": "currencyId",
+        "label": "Currency Id",
+        "kind": "uuid",
+        "nullable": false
+      },
+      {
+        "key": "providerConnectionId",
+        "label": "Provider Connection Id",
+        "kind": "uuid",
+        "nullable": true
+      },
+      {
+        "key": "providerIdentityId",
+        "label": "Provider Identity Id",
+        "kind": "uuid",
+        "nullable": true
+      },
+      {
+        "key": "credentialVersion",
+        "label": "Credential Version",
+        "kind": "uuid",
+        "nullable": true
+      },
+      {
+        "key": "providerMode",
+        "label": "Provider Mode",
+        "kind": "text",
+        "nullable": false,
+        "default": "identity"
+      },
+      {
+        "key": "provider",
+        "label": "Provider",
+        "kind": "text",
+        "nullable": false
+      },
+      {
+        "key": "externalAccount",
+        "label": "External Account",
+        "kind": "text",
+        "nullable": false
+      },
+      {
+        "key": "model",
+        "label": "Model",
+        "kind": "text",
+        "nullable": false
+      },
+      {
+        "key": "terms",
+        "label": "Terms",
+        "kind": "jsonb",
+        "nullable": false
+      },
+      {
+        "key": "maximum",
+        "label": "Maximum",
+        "kind": "numeric",
+        "nullable": false
+      },
+      {
+        "key": "budget",
+        "label": "Budget",
+        "kind": "jsonb",
+        "nullable": true
+      },
+      {
+        "key": "state",
+        "label": "State",
+        "kind": "text",
+        "nullable": false
+      },
+      {
+        "key": "result",
+        "label": "Result",
+        "kind": "jsonb",
+        "nullable": true
+      },
+      {
+        "key": "providerRequestId",
+        "label": "Provider Request Id",
+        "kind": "text",
+        "nullable": true
+      }
+    ]
+  },
+  "records": [
+    {
+      "id": "fa51ba85-6fdb-45b7-a096-558b192b09f5",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "sourceVersions": [],
+      "stepKey": "reply",
+      "requestDigest": null,
+      "decisionInput": {},
+      "publicationId": null,
+      "assignmentRevision": 1,
+      "capability": "Capability example 1",
+      "currencyId": "8a015336-acae-40bf-a43d-323c0deee91d",
+      "providerConnectionId": null,
+      "providerIdentityId": null,
+      "credentialVersion": null,
+      "providerMode": "identity",
+      "provider": "Provider example 1",
+      "externalAccount": "External Account example 1",
+      "model": "Model example 1",
+      "terms": {},
+      "maximum": 1,
+      "budget": {},
+      "state": "State example 1",
+      "result": {},
+      "providerRequestId": null
+    },
+    {
+      "id": "4ae93f05-8de6-4a6b-aa46-f14726246cd2",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "sourceVersions": [],
+      "stepKey": "reply",
+      "requestDigest": null,
+      "decisionInput": {},
+      "publicationId": null,
+      "assignmentRevision": 2,
+      "capability": "Capability example 2",
+      "currencyId": "68ec84d8-06ba-4e55-ac10-ae6030dd3f68",
+      "providerConnectionId": null,
+      "providerIdentityId": null,
+      "credentialVersion": null,
+      "providerMode": "identity",
+      "provider": "Provider example 2",
+      "externalAccount": "External Account example 2",
+      "model": "Model example 2",
+      "terms": {},
+      "maximum": 2,
+      "budget": {},
+      "state": "State example 2",
+      "result": {},
+      "providerRequestId": null
+    },
+    {
+      "id": "72feb53e-04ba-4531-a414-9384aaf30216",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "sourceVersions": [],
+      "stepKey": "reply",
+      "requestDigest": null,
+      "decisionInput": {},
+      "publicationId": null,
+      "assignmentRevision": 3,
+      "capability": "Capability example 3",
+      "currencyId": "2b3ad05b-5d98-4084-aaa9-dfa9eb5e4d2f",
+      "providerConnectionId": null,
+      "providerIdentityId": null,
+      "credentialVersion": null,
+      "providerMode": "identity",
+      "provider": "Provider example 3",
+      "externalAccount": "External Account example 3",
+      "model": "Model example 3",
+      "terms": {},
+      "maximum": 3,
+      "budget": {},
+      "state": "State example 3",
+      "result": {},
+      "providerRequestId": null
+    }
+  ]
+}

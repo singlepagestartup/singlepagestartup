@@ -86,8 +86,8 @@ it("requires a verified payment from the same order before the assigned agent ad
           applyStageDecision: transition,
         },
         tasksToStages: {
-          findById: async () => event,
-          find: async () => [],
+          findByIdEvent: async () => event,
+          findEvents: async () => [],
           stateForTask: async () => ({
             id: "entered",
             variant: "current",
@@ -102,7 +102,7 @@ it("requires a verified payment from the same order before the assigned agent ad
           findById: async () => ({ status: "new" }),
         },
         ordersToProducts: {
-          find: async () => [
+          findSelection: async () => [
             {
               orderId: task.orderId,
               productId: "lamp",
@@ -672,7 +672,7 @@ it.each([
             applyStageDecision: apply,
           },
           tasksToStages: {
-            findById: async () => event,
+            findByIdEvent: async () => event,
             stateForTask: async () => ({
               id: "next-stage-state",
               revision: 4,

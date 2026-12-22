@@ -2,12 +2,18 @@
 
 import { useCallback, type ComponentProps } from "react";
 import { AdminV2Wallet } from "@sps/billing/models/wallet/frontend/component";
-import { adminRecordsRoute as walletAdminRecordsRoute } from "@sps/billing/models/wallet/sdk/model";
+import {
+  route as walletRoute,
+  populateRoute as walletPopulateRoute,
+} from "@sps/billing/models/wallet/sdk/model";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
-import { api, queryClient } from "@sps/rbac/models/subject/sdk/client";
+import {
+  api as subjectApi,
+  queryClient,
+} from "@sps/rbac/models/subject/sdk/client";
 import { AccountPolicy } from "@sps/rbac/models/widget/frontend/component/src/lib/singlepage/subject/me/billing-module/wallet/accounts/AccountPolicy";
 import { SubjectWallets } from "@sps/rbac/relations/subjects-to-billing-module-wallets/frontend/component";
-import { adminRecordsRoute as ownershipAdminRecordsRoute } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/model";
+import { route as ownershipRoute } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/model";
 import { invalidateRouteQueries } from "@sps/shared-frontend-client-api";
 
 interface IWalletAccountFormProps {
@@ -21,10 +27,11 @@ function WalletAccountForm({
   walletId,
   language,
 }: IWalletAccountFormProps) {
-  const accounts = api.walletAccounts({ id: subjectId });
+  const accounts = subjectApi.walletAccounts({ id: subjectId });
   const refresh = useCallback(() => {
-    void invalidateRouteQueries(queryClient, ownershipAdminRecordsRoute);
-    void invalidateRouteQueries(queryClient, walletAdminRecordsRoute);
+    void invalidateRouteQueries(queryClient, ownershipRoute);
+    void invalidateRouteQueries(queryClient, walletPopulateRoute);
+    void invalidateRouteQueries(queryClient, walletRoute);
   }, []);
 
   if (accounts.isError) {
@@ -41,6 +48,7 @@ function WalletAccountForm({
   }
   return (
     <AccountPolicy
+      variant="admin-v2-form"
       subjectId={subjectId}
       language={language}
       wallet={wallet}
@@ -52,11 +60,10 @@ function WalletAccountForm({
   );
 }
 
-interface IWalletsProps
-  extends Pick<
-    ComponentProps<typeof SubjectWallets>,
-    "leftModelAdminForm" | "leftModelAdminFormLabel" | "language" | "subjectId"
-  > {}
+interface IWalletsProps extends Pick<
+  ComponentProps<typeof SubjectWallets>,
+  "leftModelAdminForm" | "leftModelAdminFormLabel" | "language" | "subjectId"
+> {}
 
 function WalletTable({
   language,

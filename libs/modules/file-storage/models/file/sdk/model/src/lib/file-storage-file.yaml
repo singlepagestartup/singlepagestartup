@@ -1,8 +1,13 @@
 allOf:
   - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/repository/database/model.yaml"
-  - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/repository/database/internationalisation.yaml"
   - type: object
     properties:
+      title:
+        type: object
+        nullable: true
+        additionalProperties:
+          type: string
+        description: Public file title keyed by language code.
       alt:
         type: object
         nullable: true

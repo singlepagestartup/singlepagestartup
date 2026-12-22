@@ -1,0 +1,9 @@
+{
+  "id": "2a017dd0-1a05-4f58-84d5-65b546649795",
+  "createdAt": "2026-12-21T08:42:40.307Z",
+  "updatedAt": "2026-12-21T08:42:40.307Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/social-module/profiles/[social.profiles.id]/chats/[social.chats.id]/threads/[social.threads.id]/typing"
+}

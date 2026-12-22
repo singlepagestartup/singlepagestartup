@@ -18,7 +18,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="rbac"
       data-model="widget"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn(
         "w-full flex flex-col max-w-7xl mx-auto",
@@ -84,7 +84,7 @@ export function Component(props: IComponentPropsExtended) {
                                       socialModuleProfile.id,
                                   ),
                                 )
-                                ?.map((entity, index) => {
+                                ?.map((entity) => {
                                   const subjectToSocialModuleProfile =
                                     subjectsToSocialModuleProfiles.find(
                                       (subjectToSocialModuleProfile) =>
@@ -92,6 +92,8 @@ export function Component(props: IComponentPropsExtended) {
                                         entity.id,
                                     );
 
+                                  if (!subjectToSocialModuleProfile)
+                                    return null;
                                   const subject = subjects.find(
                                     (subject) =>
                                       subject.id ===
@@ -100,7 +102,13 @@ export function Component(props: IComponentPropsExtended) {
 
                                   return (
                                     <Link
-                                      key={index}
+                                      key={subjectToSocialModuleProfile.id}
+                                      data-module="rbac"
+                                      data-relation="subjects-to-social-module-profiles"
+                                      data-id={subjectToSocialModuleProfile.id}
+                                      data-variant={
+                                        subjectToSocialModuleProfile.variant
+                                      }
                                       href={`/rbac/subjects/${subject?.slug}`}
                                     >
                                       <SocialModuleProfile

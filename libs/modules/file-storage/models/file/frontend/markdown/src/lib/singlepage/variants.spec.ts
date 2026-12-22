@@ -47,6 +47,9 @@ it("uses a link for public files whose MIME type is not an image", () => {
   expect(renderer({ ...inputs, data })).toEqual([
     { type: "link", href: src, text: "PDF guide" },
   ]);
+  expect(
+    renderer({ ...inputs, data: { ...data, title: { en: "Guide" } } }),
+  ).toEqual([{ type: "link", href: src, text: "Guide" }]);
   expect(renderer({ ...inputs, data: { ...data, alt: { en: "" } } })).toEqual(
     [],
   );

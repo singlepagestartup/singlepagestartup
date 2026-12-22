@@ -11,8 +11,8 @@ import {
   resetPostgresClient,
 } from "@sps/shared-backend-database-config";
 import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
-import { WorkLedger } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/billing/work-ledger";
-import { ProviderConnections } from "@sps/rbac/models/execution/backend/app/api/src/lib/service/singlepage/provider-connections";
+import { WorkLedger } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/billing/work-ledger";
+import { ProviderConnections } from "@sps/rbac/models/execution/backend/app/api/src/lib/service/startup/provider-connections";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { KV_PROVIDER, OPEN_AI_STAGE_DECISION_MODEL } from "@sps/shared-utils";
 

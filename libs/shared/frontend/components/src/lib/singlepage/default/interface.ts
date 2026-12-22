@@ -2,8 +2,19 @@ import { ISpsComponentBase } from "@sps/ui-adapter";
 import { IFindByIdProps } from "@sps/shared-frontend-api";
 import { ReactNode } from "react";
 
-export interface IComponentProps<M extends { id: string }, V>
-  extends ISpsComponentBase {
+export interface IPlacementsProps {
+  module: string;
+  relation: string;
+  variant: string;
+  ids: readonly string[];
+  inline?: boolean;
+  children: ReactNode;
+}
+
+export interface IComponentProps<
+  M extends { id: string },
+  V,
+> extends ISpsComponentBase {
   variant: V;
   data: M;
   /** The owning parent SDK reader supplies live data; this view performs no read. */

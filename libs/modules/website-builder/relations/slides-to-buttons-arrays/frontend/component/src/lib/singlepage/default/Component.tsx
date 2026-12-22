@@ -1,17 +1,17 @@
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
-import { Component as ButtonsArrays } from "@sps/website-builder/models/buttons-array/frontend/component";
+import { Component as ButtonsArray } from "@sps/website-builder/models/buttons-array/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
   return (
     <div
       data-module="website-builder"
       data-relation="slides-to-buttons-arrays"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("w-full flex", props.data.className, props.className)}
     >
-      <ButtonsArrays
+      <ButtonsArray
         language={props.language}
         isServer={props.isServer}
         variant="find"
@@ -30,10 +30,10 @@ export function Component(props: IComponentPropsExtended) {
         }}
       >
         {({ data }) => {
-          return data?.map((entity, index) => {
+          return data?.map((entity) => {
             return (
-              <ButtonsArrays
-                key={index}
+              <ButtonsArray
+                key={entity.id}
                 isServer={props.isServer}
                 variant={entity.variant as any}
                 data={entity}
@@ -42,7 +42,7 @@ export function Component(props: IComponentPropsExtended) {
             );
           });
         }}
-      </ButtonsArrays>
+      </ButtonsArray>
     </div>
   );
 }

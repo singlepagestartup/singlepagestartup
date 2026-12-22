@@ -1,6 +1,7 @@
 import { withConsistencyTransaction } from "@sps/shared-backend-api";
 import type { IModel as Chat } from "@sps/social/models/chat/sdk/model";
 import type { Service as SubjectService } from "../../index";
+import { Service as Grants } from "../../../startup/social-module/chat/grants";
 
 export class Service {
   constructor(private readonly subject: SubjectService) {}
@@ -34,6 +35,7 @@ export class Service {
       await this.subject.module.subjectsToSocialModuleChats.create({
         data: { subjectId, socialModuleChatId: chat.id, variant: "owner" },
       });
+      await new Grants(this.subject).owner(subjectId, chat.id);
       return chat;
     });
   }

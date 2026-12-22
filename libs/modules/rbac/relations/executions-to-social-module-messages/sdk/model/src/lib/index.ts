@@ -1,3 +1,10 @@
+import {
+  API_SERVICE_URL,
+  NEXT_PUBLIC_API_SERVICE_URL,
+  type NextRequestOptions,
+  REVALIDATE,
+} from "@sps/shared-utils";
+
 export {
   type IInsertSchema,
   type ISelectSchema as IModel,
@@ -5,5 +12,13 @@ export {
   selectSchema,
 } from "@sps/rbac/relations/executions-to-social-module-messages/backend/repository/database";
 
+export const serverHost = API_SERVICE_URL;
+export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
+export const query = {};
+export const options = {
+  next: {
+    revalidate: REVALIDATE,
+  },
+} as NextRequestOptions;
 export const route = "/api/rbac/executions-to-social-module-messages";
-export const adminRecordsRoute = `${route}/admin-records`;
+export * from "./variants";

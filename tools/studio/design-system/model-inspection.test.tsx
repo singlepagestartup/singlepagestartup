@@ -6,6 +6,7 @@
  */
 import { Component as SharedIcon } from "../../../apps/studio/modules/shared/icon";
 import { expect, test } from "bun:test";
+import { JSDOM } from "jsdom";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createElement } from "react";
@@ -19,6 +20,7 @@ import { Component as HostModuleLayout } from "../../../apps/studio/modules/host
 import { Component as HostModuleMetadata } from "../../../apps/studio/modules/host/metadata";
 import { Component as HostModulePage } from "../../../apps/studio/modules/host/page";
 import { Component as HostModuleWidget } from "../../../apps/studio/modules/host/widget";
+import widgetPreview from "../../../apps/studio/modules/host/widget/singlepage/admin-v2-table/data.json";
 
 const modules = path.resolve(import.meta.dir, "../../../apps/studio/modules");
 
@@ -57,6 +59,7 @@ function componentFunction(
     )
       return initializer;
   }
+  return undefined;
 }
 
 function rootTag(html: string) {
@@ -257,11 +260,6 @@ for (const entry of files(modules).filter((file) =>
       { variant: "list", count: 2 },
       { variant: "list", empty: true },
       { variant: "button-default" },
-      {
-        variant: "seo-editor",
-        metadata: { seo: { title: { en: "Framework SEO" } } },
-        language: "en",
-      },
       { variant: "phosphor", name: "user" },
       { variant: "custom", name: "star-fill" },
       ...(module === "shared" && model === "toast"
@@ -284,7 +282,7 @@ for (const entry of files(modules).filter((file) =>
   });
 }
 
-test("delegated Subject forms and startup overrides preserve the selected variant", () => {
+test("delegated Subject forms and inherited Widget preserve the selected variant", () => {
   for (const variant of [
     "me-authentication-select-method-card",
     "me-authentication-select-method-default",
@@ -295,14 +293,34 @@ test("delegated Subject forms and startup overrides preserve the selected varian
       "subject",
       variant,
     );
-  expectRoot(
-    renderToStaticMarkup(
-      <WebsiteBuilderModuleWidget variant="content-default" />,
-    ),
-    "website-builder",
-    "widget",
-    "content-default",
+  const widget = renderToStaticMarkup(
+    <WebsiteBuilderModuleWidget variant="content-default" />,
   );
+  expectRoot(widget, "website-builder", "widget", "content-default");
+  expect(JSDOM.fragment(widget).querySelector("h1")?.textContent).toBe(
+    "Launch a startup-specific landing page before the backend exists.",
+  );
+});
+
+test("the Studio table and card identify the same fixture and leave empty states without an ID", () => {
+  const table = JSDOM.fragment(
+    renderToStaticMarkup(<HostModuleWidget variant="admin-v2-table" />),
+  );
+  const rows = table.querySelectorAll(
+    'tbody tr[data-module="host"][data-model="widget"][data-variant="admin-v2-table"]',
+  );
+  expect(Array.from(rows, (row) => row.getAttribute("data-id"))).toEqual(
+    widgetPreview.records.map((record) => record.id),
+  );
+  const card = (id: string) =>
+    JSDOM.fragment(
+      renderToStaticMarkup(
+        <HostModuleWidget variant="admin-v2-card" id={id} />,
+      ),
+    );
+  const id = widgetPreview.records[0].id;
+  expect(card(id).querySelector("article")?.getAttribute("data-id")).toBe(id);
+  expect(card("missing").querySelector("[data-id]")).toBeNull();
 });
 
 test("Host provider variants mark existing view roots and preserve embedded form layout", () => {

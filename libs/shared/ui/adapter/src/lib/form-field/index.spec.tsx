@@ -1,4 +1,9 @@
 /** @jest-environment jsdom */
+/**
+ * BDD Suite: form fields in model and relation views.
+ * Given a field rendered through the shared adapter,
+ * when users interact with it, the field preserves its record and value.
+ */
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -24,6 +29,33 @@ jest.mock(
   () => jest.requireMock("@sps/shared-frontend-client-utils/cn"),
   { virtual: true },
 );
+
+it("keeps the association identifiable from its input and label", () => {
+  function Placement() {
+    const form = useForm({ defaultValues: { quantity: "1" } });
+    return (
+      <FormProvider {...form}>
+        <FormField
+          ui="shadcn"
+          type="text"
+          name="quantity"
+          label="Quantity"
+          form={form}
+          data-module="ecommerce"
+          data-relation="orders-to-products"
+          data-variant="form-field-default"
+          data-id="placement"
+        />
+      </FormProvider>
+    );
+  }
+  render(<Placement />);
+  const field = screen.getByRole("textbox", { name: "Quantity" });
+  const wrapper = field.closest(
+    '[data-module="ecommerce"][data-relation="orders-to-products"][data-variant="form-field-default"][data-id="placement"]:not([data-model])',
+  );
+  expect(wrapper?.contains(screen.getByText("Quantity"))).toBe(true);
+});
 
 const schema = z.object({
   date: z.date().nullable(),

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { api as pageApi } from "@sps/host/models/page/sdk/server";
+import { api as hostModulePageApi } from "@sps/host/models/page/sdk/server";
 import { Component as HostModulePage } from "@sps/host/models/page/frontend/component";
 import { internationalization } from "@sps/shared-configuration";
 import { notFound } from "next/navigation";
@@ -21,7 +21,7 @@ export async function generateMetadata({
   const { language, url = [] } = await params;
   if (!internationalization.languages.some(({ code }) => code === language))
     notFound();
-  const pageSeo = await pageApi.resolvePageSeo(
+  const pageSeo = await hostModulePageApi.resolvePageSeo(
     `/${language}${url.length ? "/" + url.join("/") : ""}`,
   );
 
@@ -35,7 +35,7 @@ export default async function Page({ params }: IPageProps) {
   return (
     <>
       <Admin language={language} isServer={true} />
-      <div className="isolate">
+      <div data-sps-page="" className="isolate">
         <HostModulePage
           isServer={true}
           variant="document"

@@ -76,7 +76,11 @@ export function Component({ language }: { language: string }) {
 
                       return (
                         <Suspense fallback={null}>
-                          <Dashboard language={language} isServer={false} />
+                          <Dashboard
+                            key={me.id}
+                            language={language}
+                            isServer={false}
+                          />
                         </Suspense>
                       );
                     }}

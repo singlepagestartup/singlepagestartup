@@ -7,7 +7,7 @@ import { DI, RESTController } from "@sps/shared-backend-api";
 import type { IModel } from "@sps/billing/models/wallet/sdk/model";
 import { Service } from "../../service";
 
-const adminRecord = z.object({
+const walletPage = z.object({
   id: z.uuid(),
   before: z.uuid().optional(),
 });
@@ -17,18 +17,33 @@ export class Controller extends RESTController<IModel> {
   constructor(@inject(DI.IService) private readonly wallet: Service) {
     super(wallet);
     this.bindHttpRoutes([
-      { method: "GET", path: "/admin-records", handler: this.find },
       {
         method: "GET",
-        path: "/admin-records/:id",
-        handler: (context) => this.adminRecord(context),
+        path: "/populate/:uuid",
+        handler: (context) =>
+          this.readWalletPage(context, (props) =>
+            this.wallet.findByIdPopulate(props),
+          ),
       },
+      {
+        method: "GET",
+        path: "/statement/:uuid",
+        handler: (context) =>
+          this.readWalletPage(context, (props) =>
+            this.wallet.findByIdStatement(props),
+          ),
+      },
+      ...this.httpRoutes,
     ]);
   }
 
-  private async adminRecord(context: Context) {
-    const result = adminRecord.safeParse({
-      id: context.req.param("id"),
+  private async readWalletPage<T>(
+    context: Context,
+    read: (props: z.infer<typeof walletPage>) => Promise<T>,
+  ) {
+    context.header("Cache-Control", "private, no-store");
+    const result = walletPage.safeParse({
+      id: context.req.param("uuid"),
       before: context.req.query("before"),
     });
     if (!result.success) {
@@ -37,10 +52,7 @@ export class Controller extends RESTController<IModel> {
       });
     }
     try {
-      const data = await this.wallet.adminRecord(
-        result.data.id,
-        result.data.before,
-      );
+      const data = await read(result.data);
       return context.json({ data });
     } catch (error) {
       const { status, message, details } = getHttpErrorType(error);

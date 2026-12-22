@@ -1,6 +1,6 @@
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
-import { Handler as Indexing } from "./indexing";
+import { Handler as Indexing } from "../startup/indexing";
 import { RequestAuthenticatedAdmin } from "@sps/rbac/models/subject/backend/app/middlewares";
 import {
   DI,
@@ -10,12 +10,12 @@ import {
 import { Table } from "@sps/host/models/page/backend/repository/database";
 import { Context } from "hono";
 import { Service } from "../../service";
-import { Handler as FindByUrl } from "./find-by-url";
-import { Handler as UrlSegmentValue } from "./url-segment-value";
-import { Handler as Urls } from "./urls";
-import { Handler as Seo } from "./seo";
-import { Handler as Content } from "./content";
-import { Handler as SeoPreview } from "./preview";
+import { Handler as FindByUrl } from "../startup/find-by-url";
+import { Handler as UrlSegmentValue } from "../startup/url-segment-value";
+import { Handler as Urls } from "../startup/urls";
+import { Handler as Seo } from "../startup/seo";
+import { Handler as Content } from "../startup/content";
+import { Handler as SeoPreview } from "../startup/preview";
 import type { IRouteSource } from "../../service/singlepage/routing";
 
 @injectable()
@@ -67,11 +67,6 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
       },
       {
         method: "GET",
-        path: "/",
-        handler: this.find,
-      },
-      {
-        method: "GET",
         path: "/find-by-url",
         handler: this.findByUrl,
       },
@@ -85,31 +80,7 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         path: "/url-segment-value",
         handler: this.urlSegmentValue,
       },
-      {
-        method: "GET",
-        path: "/count",
-        handler: this.count,
-      },
-      {
-        method: "GET",
-        path: "/:uuid",
-        handler: this.findById,
-      },
-      {
-        method: "POST",
-        path: "/",
-        handler: this.create,
-      },
-      {
-        method: "PATCH",
-        path: "/:uuid",
-        handler: this.update,
-      },
-      {
-        method: "DELETE",
-        path: "/:uuid",
-        handler: this.delete,
-      },
+      ...this.httpRoutes,
     ]);
   }
 

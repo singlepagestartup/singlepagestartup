@@ -757,12 +757,11 @@ export class WorkLedger {
             total = total.plus(charge.amount);
           }
         }
-        await this.transactions.update({
+        await this.transactions.updateReservation({
           id: current.id,
           data: {
             state: total.isZero() ? "released" : "settled",
             ...(!total.isZero() && { workAmount: total.toFixed() }),
-            updatedAt: new Date(),
           },
         });
         return true;
@@ -875,11 +874,10 @@ export class WorkLedger {
           new Money(current.advanceAmount).plus(amount),
           current.amount,
         );
-        await this.transactions.update({
+        await this.transactions.updateReservation({
           id: current.id,
           data: {
             advanceAmount: consumed.toFixed(),
-            updatedAt: new Date(),
           },
         });
         await this.allocateWorkExpense?.(charge, orderId);
@@ -1028,11 +1026,10 @@ export class WorkLedger {
             },
           });
         }
-        await this.transactions.update({
+        await this.transactions.updateReservation({
           id: row.id,
           data: {
             advanceAmount: advanced.toFixed(),
-            updatedAt: new Date(),
           },
         });
         return receipt;
@@ -1102,9 +1099,9 @@ export class WorkLedger {
             "refund",
           );
         }
-        await this.transactions.update({
+        await this.transactions.updateReservation({
           id: row.id,
-          data: { state: "released", updatedAt: new Date() },
+          data: { state: "released" },
         });
         return this.receipt(storeId, reservationKey);
       },
@@ -1368,13 +1365,12 @@ export class WorkLedger {
           },
         });
       }
-      await this.transactions.update({
+      await this.transactions.updateReservation({
         id: row.id,
         data: {
           state: "settled",
           workAmount: work.toFixed(),
           providerAmount: providerPayment ? compute.toFixed() : undefined,
-          updatedAt: new Date(),
         },
       });
       const settled = await this.receipt(row.storeId, row.operationKey);

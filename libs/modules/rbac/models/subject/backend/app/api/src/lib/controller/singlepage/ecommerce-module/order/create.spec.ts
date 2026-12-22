@@ -57,6 +57,11 @@ function fixture() {
     expiresAt: new Date(Date.now() + 60_000).toISOString(),
   }));
   const service: any = {
+    isAuthorizedService: {
+      canReadRecords: jest.fn(
+        async (_id: string, paths: string[]) => new Set(paths),
+      ),
+    },
     findById: jest.fn().mockResolvedValue({ id: "subject" }),
     ecommerceModuleFindOpenCartOrderWithProduct: jest
       .fn()
@@ -76,11 +81,14 @@ function fixture() {
         },
         storesToProducts: {
           offersForProduct: jest.fn().mockResolvedValue([offer]),
+          find: jest.fn(async ({ params }: any) =>
+            params.filters.and[0].value.map((id: string) => ({ ...offer, id })),
+          ),
           quote,
           findById: jest.fn(),
           quotesUnderLock: async (_inputs: any[], previews: any[]) => previews,
         },
-        ordersToProducts: { create: writes.line },
+        ordersToProducts: { createSelection: writes.line },
         storesToOrders: { create: writes.store },
         ordersToBillingModuleCurrencies: { create: writes.currency },
         order: {
@@ -142,6 +150,28 @@ it("stores the exact offer and its owning store instead of an unrelated default 
     data: { storeId: "store-a", orderId: "order-new" },
   });
 });
+it("keeps an inaccessible sibling offer out of the implicit product selection and refuses it explicitly", async () => {
+  const f = fixture();
+  f.service.modules.ecommerce.storesToProducts.offersForProduct.mockResolvedValue(
+    [f.offer, { ...f.offer, id: "offer-b" }],
+  );
+  f.service.isAuthorizedService.canReadRecords.mockImplementation(
+    async (_subjectId, paths: string[]) =>
+      new Set(paths.filter((path) => !path.endsWith("/offer-b"))),
+  );
+  await expect(
+    new Handler(f.service).execute(
+      f.context({ offerId: "offer-b" }),
+      undefined,
+    ),
+  ).rejects.toThrow("Choose one available store offer");
+  f.noWrites();
+  await new Handler(f.service).execute(f.context(), undefined);
+  expect(f.writes.line).toHaveBeenCalledWith({
+    data: expect.objectContaining({ offerId: f.offer.id }),
+  });
+});
+
 it("rejects an ambiguous legacy add until the buyer chooses an offer", async () => {
   const f = fixture();
   f.service.modules.ecommerce.storesToProducts.offersForProduct.mockResolvedValue(

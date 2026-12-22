@@ -7,6 +7,14 @@
  */
 import { Hono } from "hono";
 import { Handler } from "./index";
+import { withRecordReadScope } from "@sps/shared-backend-api";
+
+jest.mock("@sps/shared-backend-api", () => ({
+  ...jest.requireActual("@sps/shared-backend-api"),
+  withRecordReadScope: jest.fn(async (_route, _context, operation) =>
+    operation(),
+  ),
+}));
 
 const CONFIGURED_SECRET = "chat-operator-secret";
 let mockConfiguredSecret: string | undefined = CONFIGURED_SECRET;
@@ -22,9 +30,12 @@ const messages = [
   { id: "support-message", variant: "order-support" },
 ];
 
-function createChatRoute(chatVariant: string) {
+function createChatRoute(chatVariant: string, readable = true) {
   const service = {
-    findById: jest.fn().mockResolvedValue({ variant: chatVariant }),
+    repository: { appAssembly: {} },
+    find: jest
+      .fn()
+      .mockResolvedValue(readable ? [{ variant: chatVariant }] : []),
     module: {
       chatsToMessages: {
         find: jest
@@ -58,6 +69,7 @@ function createChatRoute(chatVariant: string) {
 
 beforeEach(() => {
   mockConfiguredSecret = CONFIGURED_SECRET;
+  jest.mocked(withRecordReadScope).mockClear();
 });
 
 it.each([CONFIGURED_SECRET, `Bearer ${CONFIGURED_SECRET}`])(
@@ -110,4 +122,19 @@ it.each([
   });
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ data: [messages[0]] });
+  expect(withRecordReadScope).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.anything(),
+    expect.any(Function),
+    true,
+    expect.anything(),
+  );
+});
+
+it("does not enumerate message placements when the exact chat read is denied", async () => {
+  const { app, service } = createChatRoute("default", false);
+  const response = await app.request("/chats/chat-id/messages");
+  expect(response.status).toBe(404);
+  expect(service.module.chatsToMessages.find).not.toHaveBeenCalled();
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
 });

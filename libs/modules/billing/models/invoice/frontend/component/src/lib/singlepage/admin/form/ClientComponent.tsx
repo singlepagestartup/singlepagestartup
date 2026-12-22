@@ -45,7 +45,7 @@ export function Component(props: IComponentPropsExtended) {
   return (
     <ParentAdminForm<IModel, typeof variant>
       {...props}
-      module="website-builder"
+      module="billing"
       form={form}
       id={props.data?.id}
       onSubmit={onSubmit}

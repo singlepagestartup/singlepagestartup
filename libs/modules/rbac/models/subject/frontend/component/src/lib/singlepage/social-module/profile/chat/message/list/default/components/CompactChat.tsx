@@ -73,6 +73,7 @@ export function CompactChat(props: IProps) {
     <section
       data-module="rbac"
       data-model="subject"
+      data-id={props.subjectId}
       data-variant={variant}
       aria-label={
         thread.title || (props.language === "ru" ? "Переписка" : "Conversation")

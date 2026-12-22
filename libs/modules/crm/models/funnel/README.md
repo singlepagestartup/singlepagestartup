@@ -4,6 +4,16 @@ The store funnel configuration applies to new and open tasks as soon as it is sa
 
 CRM stores the definition, revision and ordered stage links. Ecommerce owns the [association between a store and its funnel](../../../ecommerce/relations/stores-to-crm-module-funnels/README.md).
 
+## Records and configuration
+
+The Funnel CRUD API stores the definition metadata, bindings and revision.
+The ordered stages belong to `funnels-to-stages`. An administrator can create
+a draft with its initial stage key, then link that stage through the relation.
+The CRM service's `findByIdConfiguration` assembles an `IFunnelConfiguration`
+from the saved metadata and linked stages. The store's funnel editor uses the
+scoped save and edit commands to validate the complete configuration and
+reconcile open tasks.
+
 ## Funnel types
 
 - `individual-service` runs the stages of a purchased service. The store owner assigns it to a product.

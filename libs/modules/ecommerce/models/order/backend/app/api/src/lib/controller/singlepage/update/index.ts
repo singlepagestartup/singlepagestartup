@@ -42,7 +42,7 @@ export class Handler {
 
       if (data.ordersToProducts) {
         const ordersToProducts =
-          await this.service.module.ordersToProducts.find({
+          await this.service.module.ordersToProducts.findSelection({
             params: {
               filters: {
                 and: [

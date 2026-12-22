@@ -5,25 +5,52 @@ import {
   AdminV2Overview,
   AdminV2SidebarModuleItem,
 } from "@sps/crm/frontend/component";
-import { useAdminRecords as useFunnels } from "@sps/crm/models/funnel/sdk/client";
-import { useAdminRecords as useStages } from "@sps/crm/models/stage/sdk/client";
-import { useAdminRecords as useTasks } from "@sps/crm/models/task/sdk/client";
-import { useAdminRecords as useTasksToStages } from "@sps/crm/relations/tasks-to-stages/sdk/client";
+import { api as funnelApi } from "@sps/crm/models/funnel/sdk/client";
+import { api as stageApi } from "@sps/crm/models/stage/sdk/client";
+import { api as taskApi } from "@sps/crm/models/task/sdk/client";
+import { api as tasksToStagesApi } from "@sps/crm/relations/tasks-to-stages/sdk/client";
 import { Component as Funnel } from "@sps/crm/models/funnel/frontend/component";
 import { relationTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
 
 jest.mock("server-only", () => ({}));
-jest.mock("@sps/crm/models/funnel/sdk/client", () => ({
-  useAdminRecords: jest.fn(),
-}));
-jest.mock("@sps/crm/models/stage/sdk/client", () => ({
-  useAdminRecords: jest.fn(),
-}));
-jest.mock("@sps/crm/models/task/sdk/client", () => ({
-  useAdminRecords: jest.fn(),
-}));
+jest.mock("@sps/crm/models/funnel/sdk/client", () => {
+  const actual = jest.requireActual("@sps/crm/models/funnel/sdk/client");
+  return {
+    ...actual,
+    api: {
+      ...actual.api,
+      find: jest.fn(),
+      findById: jest.fn(),
+      delete: jest.fn(),
+    },
+  };
+});
+jest.mock("@sps/crm/models/stage/sdk/client", () => {
+  const actual = jest.requireActual("@sps/crm/models/stage/sdk/client");
+  return {
+    ...actual,
+    api: {
+      ...actual.api,
+      find: jest.fn(),
+      findById: jest.fn(),
+      delete: jest.fn(),
+    },
+  };
+});
+jest.mock("@sps/crm/models/task/sdk/client", () => {
+  const actual = jest.requireActual("@sps/crm/models/task/sdk/client");
+  return {
+    ...actual,
+    api: {
+      ...actual.api,
+      find: jest.fn(),
+      findById: jest.fn(),
+      delete: jest.fn(),
+    },
+  };
+});
 jest.mock("@sps/crm/relations/tasks-to-stages/sdk/client", () => ({
-  useAdminRecords: jest.fn(),
+  api: { find: jest.fn() },
 }));
 jest.mock(
   "@sps/shared-frontend-components/singlepage/admin-v2/form/relations",
@@ -49,35 +76,55 @@ jest.mock(
 
 const id = "9c1b6056-4296-4db0-b4aa-5fd3c829d6b6";
 const routes = [
-  { resource: "funnel", useRecords: useFunnels },
-  { resource: "stage", useRecords: useStages },
-  { resource: "task", useRecords: useTasks },
+  { resource: "funnel", useRecords: funnelApi.find, api: funnelApi },
+  { resource: "stage", useRecords: stageApi.find, api: stageApi },
+  { resource: "task", useRecords: taskApi.find, api: taskApi },
 ] as const;
 
 beforeEach(() => {
   jest.resetAllMocks();
-  jest.mocked(useFunnels).mockReturnValue({
+  jest
+    .mocked(funnelApi.findById)
+    .mockReturnValue({ data: { id, name: "Sales" } } as ReturnType<
+      typeof funnelApi.findById
+    >);
+  jest
+    .mocked(stageApi.findById)
+    .mockReturnValue({ data: { id, name: "Review" } } as ReturnType<
+      typeof stageApi.findById
+    >);
+  jest
+    .mocked(taskApi.findById)
+    .mockReturnValue({ data: { id, status: "active" } } as ReturnType<
+      typeof taskApi.findById
+    >);
+  for (const sdk of [funnelApi, stageApi, taskApi]) {
+    jest
+      .mocked(sdk.delete as jest.Mock)
+      .mockReturnValue({ mutateAsync: jest.fn() });
+  }
+  jest.mocked(funnelApi.find).mockReturnValue({
     status: "success",
     data: [{ id, name: "Sales" }],
-  } as ReturnType<typeof useFunnels>);
-  jest.mocked(useStages).mockReturnValue({
+  } as ReturnType<typeof funnelApi.find>);
+  jest.mocked(stageApi.find).mockReturnValue({
     status: "success",
     data: [{ id, name: "Review" }],
-  } as ReturnType<typeof useStages>);
-  jest.mocked(useTasks).mockReturnValue({
+  } as ReturnType<typeof stageApi.find>);
+  jest.mocked(taskApi.find).mockReturnValue({
     status: "success",
     data: [{ id, status: "active" }],
-  } as ReturnType<typeof useTasks>);
-  jest.mocked(useTasksToStages).mockReturnValue({
+  } as ReturnType<typeof taskApi.find>);
+  jest.mocked(tasksToStagesApi.find).mockReturnValue({
     status: "success",
     data: [{ id, revision: 1 }],
-  } as ReturnType<typeof useTasksToStages>);
+  } as ReturnType<typeof tasksToStagesApi.find>);
 });
 
 it.each(routes)(
   "opens $resource records and scopes relations to the selected record",
   (route) => {
-    const { resource, useRecords } = route;
+    const { resource, api } = route;
 
     render(
       <AdminV2Overview
@@ -89,22 +136,17 @@ it.each(routes)(
     expect(screen.getByPlaceholderText("Search entities...")).toBeTruthy();
     expect(screen.queryByTestId("relations")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "View details" }));
-    const dialog = within(screen.getByRole("dialog", { name: "View details" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Edit" }));
     expect(
       dialog.getByRole("heading", {
-        name: new RegExp(`^View ${resource}$`, "i"),
+        name: new RegExp(`^Update ${resource}$`, "i"),
       }),
     ).toBeTruthy();
     expect(
       JSON.parse(dialog.getByTestId("relations").textContent ?? ""),
     ).toEqual({ module: "crm", name: resource, id, language: "ru" });
-    expect(useRecords).toHaveBeenLastCalledWith({
-      params: {
-        filters: { and: [{ column: "id", method: "eq", value: id }] },
-        limit: 1,
-      },
-    });
+    expect(api.findById).toHaveBeenLastCalledWith({ id });
   },
 );
 
@@ -117,14 +159,14 @@ it("avoids reading invalid records and hides relations when a read is denied", (
     />,
   );
   expect(screen.getByText("Record not found.")).toBeTruthy();
-  expect(useTasks).not.toHaveBeenCalled();
+  expect(taskApi.findById).not.toHaveBeenCalled();
   expect(screen.queryByTestId("relations")).toBeNull();
 
-  jest.mocked(useTasks).mockReturnValue({
-    status: "error",
-    data: [{ id }],
+  jest.mocked(taskApi.findById).mockReturnValue({
+    isError: true,
+    data: { id },
     error: Object.assign(new Error("Access denied"), { status: 403 }),
-  } as unknown as ReturnType<typeof useTasks>);
+  } as unknown as ReturnType<typeof taskApi.findById>);
   rerender(
     <AdminV2Overview
       language="ru"
@@ -153,15 +195,15 @@ it("keeps relation tables off the module overview and sidebar", () => {
       .map((link) => link.getAttribute("href")),
   ).toContain("/ru/admin/crm/task");
   expect(screen.queryByRole("link", { name: "tasks-to-stages" })).toBeNull();
-  expect(useTasksToStages).not.toHaveBeenCalled();
+  expect(tasksToStagesApi.find).not.toHaveBeenCalled();
 });
 
 it("keeps the saved details mounted after a transient refresh error", () => {
-  jest.mocked(useTasks).mockReturnValue({
-    status: "error",
-    data: [{ id }],
+  jest.mocked(taskApi.findById).mockReturnValue({
+    isError: true,
+    data: { id },
     error: new Error("Network unavailable"),
-  } as ReturnType<typeof useTasks>);
+  } as unknown as ReturnType<typeof taskApi.findById>);
   render(
     <AdminV2Overview
       language="ru"
@@ -201,7 +243,7 @@ it("keeps the store filter when the Funnel table is embedded in Relations", () =
       apiProps={{ params: { filters } }}
     />,
   );
-  expect(useFunnels).toHaveBeenLastCalledWith(
+  expect(funnelApi.find).toHaveBeenLastCalledWith(
     expect.objectContaining({ params: expect.objectContaining({ filters }) }),
   );
   expect(screen.getByText(id, { exact: true })).toBeTruthy();

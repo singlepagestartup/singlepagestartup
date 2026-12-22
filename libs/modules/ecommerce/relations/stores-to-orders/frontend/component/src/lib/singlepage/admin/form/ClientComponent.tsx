@@ -5,7 +5,7 @@ import {
   variants,
   insertSchema,
 } from "@sps/ecommerce/relations/stores-to-orders/sdk/model";
-import { api } from "@sps/ecommerce/relations/stores-to-orders/sdk/client";
+import { api as storesToOrdersApi } from "@sps/ecommerce/relations/stores-to-orders/sdk/client";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
@@ -16,8 +16,8 @@ import { Component as ParentAdminForm } from "@sps/shared-frontend-components/si
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = api.update();
-  const createEntity = api.create();
+  const updateEntity = storesToOrdersApi.update();
+  const createEntity = storesToOrdersApi.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -54,7 +54,7 @@ export function Component(props: IComponentPropsExtended) {
       id={props.data?.id}
       onSubmit={onSubmit}
       variant={props.variant}
-      name="categories-to-products"
+      name="stores-to-orders"
       type="relation"
       status={status}
     >

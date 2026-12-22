@@ -250,6 +250,7 @@ interface IRecordRowProps<
     id: string;
   },
 > {
+  model: HostModel;
   record: T;
   fields: IRecordField<T>[];
   actions: IRecordAction<T>[];
@@ -264,6 +265,7 @@ function RecordRowComponent<
     id: string;
   },
 >({
+  model,
   record,
   fields,
   actions,
@@ -274,7 +276,13 @@ function RecordRowComponent<
   compactActions,
 }: IRecordRowProps<T>) {
   return (
-    <article className="flex min-w-0 flex-wrap items-start gap-4 px-5 py-5 sm:px-6">
+    <article
+      data-module="host"
+      data-model={model}
+      data-id={record.id}
+      data-variant="admin-v2-list"
+      className="flex min-w-0 flex-wrap items-start gap-4 px-5 py-5 sm:px-6"
+    >
       {onRemove && (
         <Checkbox
           aria-label={`Select ${record.id}`}
@@ -333,8 +341,10 @@ function RecordRowComponent<
     </article>
   );
 }
-interface ICheckboxProps
-  extends Omit<InputHTMLAttributes<HTMLInputElement>, "type"> {}
+interface ICheckboxProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "type"
+> {}
 type IconName = keyof typeof IconGlyphs;
 interface IRecordAction<T> {
   label: string;
@@ -354,7 +364,7 @@ interface IRecordsProps<
   },
 > {
   title: string;
-  scope: string;
+  model: HostModel;
   records: T[];
   fields: IRecordField<T>[];
   searchFields?: IRecordField<T>[];
@@ -376,7 +386,7 @@ export function Records<
   },
 >({
   title,
-  scope,
+  model,
   records,
   fields,
   searchFields = fields,
@@ -449,7 +459,7 @@ export function Records<
     >
       <header className="flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6">
         <div className="min-w-0">
-          <p className={`break-words text-xs ${kit.muted}`}>{scope}</p>
+          <p className={`break-words text-xs ${kit.muted}`}>host / {model}</p>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight">
             {title}
           </h2>
@@ -553,6 +563,7 @@ export function Records<
         {visible.map((record) => (
           <RecordRow
             key={record.id}
+            model={model}
             record={record}
             fields={fields}
             actions={actions}
@@ -829,7 +840,7 @@ export function HostModelList({
             ? "Metadata"
             : `${model[0].toUpperCase()}${model.slice(1)}s`
         }
-        scope={`host / ${model}`}
+        model={model}
         records={state.models[model]}
         fields={listFields}
         searchFields={fields}
@@ -870,6 +881,7 @@ export function HostModelForm({
       data-ds-layer="singlepage"
       data-module="host"
       data-model={model}
+      data-id={exists ? record.id : undefined}
       data-variant={variant}
     >
       {!embedded && (

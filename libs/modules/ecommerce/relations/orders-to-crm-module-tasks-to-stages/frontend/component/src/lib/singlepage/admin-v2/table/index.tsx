@@ -1,10 +1,14 @@
 "use client";
 
-import { useAdminRecords } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/client";
-import { readOnlyRelationTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
+import {
+  api,
+  Provider,
+} from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/client";
+import { route } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model";
+import { editableRelationTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/relations";
 import type { IComponentProps } from "./interface";
 
-const { Table } = readOnlyRelationTable(useAdminRecords);
+const { Table } = editableRelationTable(api.find, api.delete, route, Provider);
 
 export function Component({ relationTable }: IComponentProps) {
   return <Table {...relationTable} />;

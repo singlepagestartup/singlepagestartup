@@ -9,7 +9,7 @@ import "@testing-library/jest-dom";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { Component as Widget } from "@sps/rbac/models/widget/frontend/component";
 import type { IModel as IWidget } from "@sps/rbac/models/widget/sdk/model";
 
@@ -36,17 +36,18 @@ jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
     publicationWorkspace: jest.fn(),
+    publicationProducts: jest.fn(),
     deletePublication: jest.fn(),
   },
 }));
 
 it("confirms the selected article and keeps the dialog open when access is ambiguous", async () => {
   const user = userEvent.setup();
-  const remove = jest.mocked(api.deletePublication);
+  const remove = jest.mocked(subjectApi.deletePublication);
   remove
     .mockRejectedValueOnce({ status: 409 })
     .mockResolvedValueOnce({ id: "second" });
-  jest.mocked(api.publicationWorkspace).mockReturnValue({
+  jest.mocked(subjectApi.publicationWorkspace).mockReturnValue({
     data: {
       profiles: [{ id: "profile", title: { en: "Author" } }],
       articles: ["first", "second"].map((id) => ({
@@ -57,7 +58,7 @@ it("confirms the selected article and keeps the dialog open when access is ambig
       })),
       article: null,
     },
-  } as unknown as ReturnType<typeof api.publicationWorkspace>);
+  } as unknown as ReturnType<typeof subjectApi.publicationWorkspace>);
   const variant = "subject-me-blog-module-publication-workspace";
   render(
     <Widget
@@ -72,6 +73,9 @@ it("confirms the selected article and keeps the dialog open when access is ambig
   const trigger = screen.getByRole("button", {
     name: "Delete article · second",
   });
+  const article = trigger.closest('[data-module="blog"][data-model="article"]');
+  expect(article).toHaveAttribute("data-id", "second");
+  expect(article).toHaveAttribute("data-variant", variant);
   await user.click(trigger);
   await user.click(screen.getByRole("button", { name: "Cancel" }));
   expect(remove).not.toHaveBeenCalled();
@@ -92,4 +96,51 @@ it("confirms the selected article and keeps the dialog open when access is ambig
   await user.click(confirm);
   expect(remove).toHaveBeenCalledTimes(2);
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+});
+
+it("distinguishes the publication product from its store offer", () => {
+  jest.mocked(subjectApi.publicationWorkspace).mockReturnValue({
+    data: {
+      profiles: [{ id: "profile", title: { en: "Author" } }],
+      articles: [],
+      article: null,
+    },
+  } as unknown as ReturnType<typeof subjectApi.publicationWorkspace>);
+  jest.mocked(subjectApi.publicationProducts).mockReturnValue({
+    data: {
+      products: [
+        {
+          productId: "product",
+          offerId: "offer",
+          storeId: "store",
+          title: { en: "Reader pass" },
+          type: "one_off",
+          slug: "pass",
+          prices: [],
+        },
+      ],
+      stores: [],
+      currencies: [],
+    },
+  } as unknown as ReturnType<typeof subjectApi.publicationProducts>);
+  const variant = "subject-me-blog-module-publication-products";
+  render(
+    <Widget
+      variant={variant}
+      language="en"
+      isServer={false}
+      dataSource="props"
+      data={{ id: "products", variant } as IWidget}
+      socialModuleProfileId="profile"
+    />,
+  );
+
+  const product = screen
+    .getByText("Reader pass")
+    .closest('[data-module="ecommerce"][data-model="product"]');
+  expect(product).toHaveAttribute("data-id", "product");
+  expect(product).toHaveAttribute("data-variant", variant);
+  expect(
+    product?.closest('[data-relation="stores-to-products"]'),
+  ).toHaveAttribute("data-id", "offer");
 });

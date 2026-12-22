@@ -31,8 +31,8 @@ function Line({
   return (
     <Card
       data-module="ecommerce"
-      data-model="order"
-      data-id={props.data.id}
+      data-relation="orders-to-products"
+      data-id={line.id}
       data-variant={props.variant}
       data-available={totals.some(
         (price) =>
@@ -124,7 +124,13 @@ export function Component(props: IComponentPropsExtended) {
     );
   }
   return (
-    <div className={cn("flex flex-col gap-1", props.className)}>
+    <div
+      data-module="ecommerce"
+      data-model="order"
+      data-id={props.data.id}
+      data-variant={props.variant}
+      className={cn("flex flex-col gap-1", props.className)}
+    >
       {lines}
       {props.children}
     </div>

@@ -57,6 +57,7 @@ export function Component(props: IComponentPropsExtended) {
       variant={props.variant}
       name="widgets-to-file-storage-module-files"
       type="relation"
+      status={status}
     >
       <div className="flex flex-col gap-6">
         <FormField

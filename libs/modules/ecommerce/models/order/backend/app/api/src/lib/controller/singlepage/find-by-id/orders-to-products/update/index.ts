@@ -1,8 +1,6 @@
-import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../service";
-import { api as ordersToProductsApi } from "@sps/ecommerce/relations/orders-to-products/sdk/server";
 import { getHttpErrorType } from "@sps/backend-utils";
 
 export class Handler {
@@ -14,10 +12,6 @@ export class Handler {
 
   async execute(c: Context, next: any): Promise<Response> {
     try {
-      if (!RBAC_SECRET_KEY) {
-        throw new Error("Configuration error. RBAC secret key not found");
-      }
-
       const id = c.req.param("id");
 
       if (!id) {
@@ -40,6 +34,9 @@ export class Handler {
       }
 
       const data = JSON.parse(body["data"]);
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        throw new Error("Validation error. Invalid order line data");
+      }
 
       const entity = await this.service.findById({ id });
 
@@ -47,24 +44,16 @@ export class Handler {
         throw new Error("Not Found error. Order not found");
       }
 
-      const orderToProduct =
-        await this.service.module.ordersToProducts.findById({
+      const result = await this.service.module.ordersToProducts.updateSelection(
+        {
           id: orderToProductId,
-        });
-
-      if (!orderToProduct) {
+          expectedOrderId: entity.id,
+          data,
+        },
+      );
+      if (!result) {
         throw new Error("Not Found error. Order to product not found");
       }
-
-      const result = await ordersToProductsApi.update({
-        id: orderToProduct.id,
-        data,
-        options: {
-          headers: {
-            "X-RBAC-SECRET-KEY": RBAC_SECRET_KEY,
-          },
-        },
-      });
 
       return c.json({
         data: result,

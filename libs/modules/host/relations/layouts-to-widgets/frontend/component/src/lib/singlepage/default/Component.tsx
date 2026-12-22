@@ -8,7 +8,7 @@ export function Component(props: IComponentPropsExtended | IAdditionalProps) {
     <div
       data-module="host"
       data-relation="layouts-to-widgets"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn(
         "w-full flex flex-col",

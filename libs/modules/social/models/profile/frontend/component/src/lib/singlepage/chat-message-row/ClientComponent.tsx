@@ -191,11 +191,10 @@ export function Component(props: IClientComponentProps) {
   const interaction = props.message.interaction;
   const hasInteraction = interaction && Object.keys(interaction).length > 0;
   const audioTranscription = getAudioTranscriptionStatus(props.message);
+  const profileId =
+    props.data.id && props.data.id !== "unknown" ? props.data.id : undefined;
   const canOpenProfile = Boolean(
-    props.onProfileOpen &&
-    props.profile &&
-    props.profile.id === props.data.id &&
-    props.data.id !== "unknown",
+    profileId && props.onProfileOpen && props.profile?.id === profileId,
   );
   const isAssistant = props.profile?.variant === "artificial-intelligence";
   const preserveLineBreaks =
@@ -274,8 +273,8 @@ export function Component(props: IClientComponentProps) {
   return (
     <article
       data-module="social"
-      data-model="profile"
-      data-id={props.data?.id || ""}
+      data-model="message"
+      data-id={props.message.id}
       data-variant="chat-message-row"
       data-chat-message-id={props.message.id}
       className={cn(
@@ -327,7 +326,13 @@ export function Component(props: IClientComponentProps) {
             : "rounded-tl-sm border-border bg-card",
         )}
       >
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs leading-5 text-muted-foreground">
+        <div
+          data-module="social"
+          data-model={profileId ? "profile" : undefined}
+          data-id={profileId}
+          data-variant="chat-message-row"
+          className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs leading-5 text-muted-foreground"
+        >
           {canOpenProfile ? (
             <button
               type="button"

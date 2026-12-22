@@ -79,7 +79,10 @@ function fixture() {
     messageDelivery: { scope: messageScope },
     findById: async () => ({ variant: "agent" }),
     module: {
-      subjectsToEcommerceModuleStores: { find: grants },
+      subjectsToEcommerceModuleStores: {
+        find: grants,
+        findWithCustomers: grants,
+      },
       subjectsToSocialModuleProfiles: {
         find: async ({
           params,
@@ -107,7 +110,7 @@ function fixture() {
           }),
         },
         tasksToStages: {
-          findById: async () => ({
+          findByIdEvent: async () => ({
             taskId: "task",
             kind: "customer-message",
             pending: true,
@@ -328,7 +331,7 @@ function senderMessage(assigneeKind: "ai" | "human") {
           activity,
         },
         tasksToStages: {
-          find: async () => [],
+          findEvents: async () => [],
           byOperation: jest
             .fn()
             .mockResolvedValueOnce(undefined)

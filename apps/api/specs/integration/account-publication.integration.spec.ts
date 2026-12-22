@@ -19,7 +19,8 @@ import {CRUDService,ExceptionFilter,ParseQueryMiddleware,createConsistencyRuntim
 import {consistencyContext,resourceIdentity} from "./libs/shared/backend/api/src/lib/repository/database/context";
 import {Middleware as HTTPCache} from "./libs/middlewares/src/lib/http-cache";
 import {Middleware as IsAuthorized} from "./libs/middlewares/src/lib/is-authorized";
-import {controllerGuardedRoutes} from "./libs/middlewares/src/lib/is-authorized/routes";
+import {Service as ChatGrants} from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/grants";
+import {Service as ChatMembership} from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/membership";
 import {Provider as KVProvider} from "@sps/providers-kv";
 import {DATABASE_OPTIONS,KV_HOST,RBAC_JWT_SECRET,RBAC_SECRET_KEY,API_SERVICE_URL} from "@sps/shared-utils";
 
@@ -32,7 +33,7 @@ const pg=getPostgresClient(),redis=new KVProvider({type:"redis"}),rawRedis=redis
 const nativeFetch=globalThis.fetch,nativeCreate=CRUDService.prototype.create;
 const kvGet=KVProvider.prototype.get,kvSet=KVProvider.prototype.set,kvIncr=KVProvider.prototype.incr;
 let cacheGets=0,cacheSets=0,currentApp;
-const created=[],baseline=new Map();
+const created=[],baseline=new Map(),chatGrantSubjects=new Set();
 KVProvider.prototype.get=function(props){cacheGets++;return kvGet.call(this,{...props,prefix:namespace+props.prefix});};
 KVProvider.prototype.set=async function(props){const result=await kvSet.call(this,{...props,prefix:namespace+props.prefix});cacheSets++;return result;};
 KVProvider.prototype.incr=function(props){return kvIncr.call(this,{...props,prefix:namespace+props.prefix});};
@@ -99,6 +100,8 @@ try{
  const category=await create("blog/categories",{slug:prefix+"-category",title:{en:"Frontend"}});
  const rich=text=>JSON.stringify({type:"doc",content:[{type:"paragraph",content:[{type:"text",text}]}]});
  const input=requestId=>({requestId,title:{en:"An actual transaction"},subtitle:{en:rich("One author, one article")},description:{en:JSON.stringify({type:"doc",content:[{type:"paragraph",content:[{type:"text",text:"Owned publication"}]},{type:"codeBlock",attrs:{language:"typescript"},content:[{type:"text",text:"const owner = currentSubject.id;"}]}]})},categoryId:category.id});
+ const controlPath="/api/account-cache-control-"+token;
+ await create("rbac/permissions",{path:controlPath,method:"GET",type:"HTTP"});
  const apps=[];
  {
   const mode="consistency";
@@ -106,20 +109,20 @@ try{
   const runtime=createConsistencyRuntime({verifyAuthorization:async value=>{if(value)await verify(value.replace(/^Bearer\s+/i,""),RBAC_JWT_SECRET,"HS256");}});
   app.use(runtime.middleware());
   // Profile reads use the normal database-backed RBAC policy.
-  app.use(new IsAuthorized({allowedRoutes:[...controllerGuardedRoutes,{regexPath:/^\/api\/rbac\/subjects\/[^/]+\/social-module\/.*$/,methods:["GET"]},{regexPath:/^\/api\/account-cache-control$/,methods:["GET"]}]}).init());
+  app.use(new IsAuthorized({dispatchAuthorizationRequest:rbac.dispatchAuthorizationRequest}).init());
   app.use(new ParseQueryMiddleware().init());
   app.use(new HTTPCache({runtime,excludedRoutes:rbacHttpCacheExcludeRoutes}).init());
-  let calls=0;app.get("/api/account-cache-control",async c=>{calls++;const key=resourceIdentity(profileService.repository.Table)+"|reset",version=(await runtime.store.versions([key]))[key],context=consistencyContext.getStore();context.complete=true;context.dependencies.set(key,version);return c.json({data:{calls}});});
+  let calls=0;app.get(controlPath,async c=>{calls++;const key=resourceIdentity(profileService.repository.Table)+"|reset",version=(await runtime.store.versions([key]))[key],context=consistencyContext.getStore();context.complete=true;context.dependencies.set(key,version);return c.json({data:{calls}});});
   const readExecutions=new Map();
   app.use(async(context,next)=>{if(context.req.method==="GET"&&context.req.path.startsWith("/api/social/profiles/authors"))readExecutions.set(context.req.url,(readExecutions.get(context.req.url)||0)+1);await next();});
   for(const [name,owner] of Object.entries(modules))app.route("/api/"+name,owner.hono);
   const request=async(path,who="anonymous",options={})=>{currentApp=app;return app.request("http://account-"+token+"-"+mode+".test"+path,{...options,headers:{...(tokens[who]?{Authorization:"Bearer "+tokens[who]}:{}),...(who==="operator"?{"X-RBAC-SECRET-KEY":RBAC_SECRET_KEY}:{}),...(options.headers||{})}});};
   const publish=(data,who="a",subject=a.id)=>request("/api/rbac/subjects/"+subject+"/blog-module/articles",who,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({data})});
   const beforeSets=cacheSets;
-  assert.equal((await(await request("/api/account-cache-control")).json()).data.calls,1);
+  assert.equal((await(await request(controlPath)).json()).data.calls,1);
   for(let attempt=0;cacheSets===beforeSets&&attempt<100;attempt++)await new Promise(done=>setTimeout(done,10));
   assert(cacheSets>beforeSets,"Enabled "+mode+" cache must persist a control");
-  const control=await request("/api/account-cache-control");assert.equal((await control.json()).data.calls,1);assert.equal(calls,1);assert.equal(control.headers.get("X-SPS-Cache"),"hit");
+  const control=await request(controlPath);assert.equal((await control.json()).data.calls,1);assert.equal(calls,1);assert.equal(control.headers.get("X-SPS-Cache"),"hit");
   apps.push({mode,request,publish,runtime,readExecutions});
  }
  const {publish,request}=apps[0];
@@ -189,11 +192,14 @@ try{
   assert.equal((await find("blog/categories-to-articles","articleId",id)).length,1);
  }
  const editorial=await create("social/profiles",{slug:prefix+"-editorial",title:{en:"Editorial"},adminTitle:"NEVER-PUBLIC-ADMIN",allowedMcpTools:["NEVER-PUBLIC-TOOL"]});
- const privateProfile=await create("social/profiles",{slug:"subject-"+guest.id,title:{en:"Unpublished"},adminTitle:"NEVER-PUBLIC-PRIVATE"});
+ const former=await registered("former");
+ tokens.former=await sign({subject:{id:former.id},exp:Math.floor(Date.now()/1000)+3600},RBAC_JWT_SECRET);
+ const privateProfile=await create("social/profiles",{slug:"subject-"+former.id,title:{en:"Unpublished"},adminTitle:"NEVER-PUBLIC-PRIVATE"});
+ await create("rbac/subjects-to-social-module-profiles",{subjectId:former.id,socialModuleProfileId:privateProfile.id});
  const ai=await create("social/profiles",{slug:prefix+"-ai",variant:"artificial-intelligence",title:{en:"Private assistant"},adminTitle:"NEVER-PUBLIC-AI"});
  await create("social/profiles-to-blog-module-articles",{profileId:editorial.id,blogModuleArticleId:first.article.id});
  await create("social/profiles-to-blog-module-articles",{profileId:ai.id,blogModuleArticleId:first.article.id});
- const checkProjection=value=>{const serialized=JSON.stringify(value);for(const forbidden of [a.id,b.id,guest.id,"subject-", "NEVER-PUBLIC", "allowedMcpTools", "adminTitle", "identityId", "subjectId"])assert(!serialized.includes(forbidden),"Public DTO contains "+forbidden);};
+ const checkProjection=value=>{const serialized=JSON.stringify(value);for(const forbidden of [a.id,b.id,guest.id,former.id,"subject-", "NEVER-PUBLIC", "allowedMcpTools", "adminTitle", "identityId", "subjectId"])assert(!serialized.includes(forbidden),"Public DTO contains "+forbidden);};
  for(const fixture of apps){
   for(const id of [personal.id,editorial.id]){
    const response=await fixture.request("/api/social/profiles/authors/"+id);assert.equal(response.status,200);const data=(await response.json()).data;assert.equal(data.id,id);checkProjection(data);
@@ -205,20 +211,39 @@ try{
  // membership. Existing Message/Action relations still carry its safe badge.
  const avatar=await create("file-storage/files",{slug:prefix+"-avatar",file:"/"+prefix+".png",mimeType:"image/png",extension:"png",width:32,height:32,adminTitle:"NEVER-PUBLIC-FILE"});
  await create("social/profiles-to-file-storage-module-files",{profileId:privateProfile.id,fileStorageModuleFileId:avatar.id});
- const chat=await create("social/chats",{slug:prefix+"-chat"});
- await create("social/profiles-to-chats",{profileId:personal.id,chatId:chat.id});
+ const grants=new ChatGrants(subjectService),membership=new ChatMembership(subjectService);
+ chatGrantSubjects.add(a.id);
+ chatGrantSubjects.add(former.id);
+ const {socialModuleChat:chat,socialModuleDefaultThread:thread}=await subjectService.socialModuleChatLifecycleCreateChatWithDefaultThread({
+  subjectId:a.id,data:{slug:prefix+"-chat",variant:"default"},
+  requestedSocialModuleProfileId:personal.id,autoBootstrapProfile:false,
+ });
+ await membership.invite({subjectId:a.id,chatId:chat.id,profileId:privateProfile.id,history:"all"});
  const message=await create("social/messages",{description:"Historical fixture message"});
  await create("social/chats-to-messages",{chatId:chat.id,messageId:message.id});
+ await create("social/threads-to-messages",{threadId:thread.id,messageId:message.id});
  await create("social/profiles-to-messages",{profileId:privateProfile.id,messageId:message.id});
+ await grants.newMessage(chat.id,message.id);
  const action=await create("social/actions",{payload:{kind:"fixture"}});
  await create("social/chats-to-actions",{chatId:chat.id,actionId:action.id});
  await create("social/profiles-to-actions",{profileId:privateProfile.id,actionId:action.id});
+ const historicalPath=(subjectId,profileId,collection)=>"/api/rbac/subjects/"+subjectId+"/social-module/profiles/"+profileId+"/chats/"+chat.id+"/"+collection;
+ for(const [collection,item] of [["messages",message],["actions",action]]){
+  const response=await request(historicalPath(former.id,privateProfile.id,collection),"former");
+  assert.equal(response.status,200,await response.clone().text());
+  assert((await response.json()).data.some(row=>row.id===item.id));
+ }
+ await membership.remove(a.id,chat.id,privateProfile.id);
  for(const fixture of apps)for(const [collection,field,item] of [["messages","authorProfiles",message],["actions","actorProfiles",action]]){
-  const path=(subject,profile)=>"/api/rbac/subjects/"+subject+"/social-module/profiles/"+profile+"/chats/"+chat.id+"/"+collection;
+  const path=(subject,profile)=>historicalPath(subject,profile,collection);
   const response=await fixture.request(path(a.id,personal.id),"a");assert.equal(response.status,200,await response.clone().text());
   const data=(await response.json()).data.find(row=>row.id===item.id);assert(data);assert.equal(data[field][0].id,privateProfile.id);assert.equal(data[field][0].avatar.id,avatar.id);
   assert.deepEqual(Object.keys(data[field][0]).sort(),["avatar","id","subtitle","title"]);assert(!JSON.stringify(data[field]).includes("subject-"));assert(!JSON.stringify(data[field]).includes("NEVER-PUBLIC"));
-  const denied=await fixture.request(path(b.id,telegram.id),"b");assert.equal(denied.status,401,await denied.clone().text());assert(!(await denied.text()).includes(privateProfile.id));
+  for(const [who,subjectId,profileId] of [["b",b.id,telegram.id],["former",former.id,privateProfile.id]]){
+   const denied=await fixture.request(path(subjectId,profileId),who);
+   assert.equal(denied.status,404,await denied.clone().text());
+   assert(!(await denied.text()).includes(privateProfile.id));
+  }
  }
  const role=await create("rbac/roles",{slug:prefix+"-raw-admin",title:"Fixture raw Profile administrator"});
  await create("rbac/subjects-to-roles",{subjectId:admin.id,roleId:role.id});
@@ -255,6 +280,21 @@ try{
  globalThis.fetch=nativeFetch;
  const cleanupErrors=[];
  try{
+  // Personal roles and exact grants are created directly by the owner service.
+  // Remove only grants whose UUID belongs to a row inserted by this fixture.
+  const ownedIds=new Set(created.map(({id})=>id));
+  for(const subjectId of chatGrantSubjects)try{
+   const [role]=await find("rbac/roles","slug","subject-"+subjectId);
+   if(!role)continue;
+   assert.equal(role.variant,"personal");
+   for(const link of await find("rbac/roles-to-permissions","roleId",role.id)){
+    const grant=await service("rbac/permissions").findById({id:link.permissionId});
+    if(!grant)continue;
+    assert(ownedIds.has(grant.path.split("/").at(-1)),"Refusing to delete a non-fixture Permission");
+    await service("rbac/permissions").delete({id:grant.id});
+   }
+   await service("rbac/roles").delete({id:role.id});
+  }catch(error){cleanupErrors.push(error);}
   for(const row of created.slice().reverse())try{assert(/^[a-zA-Z0-9_]+$/.test(row.table));await pg.unsafe('DELETE FROM "'+row.table+'" WHERE id = $1',[row.id]);}catch(error){cleanupErrors.push(error);}
   for(const row of created)assert.equal((await pg.unsafe('SELECT id FROM "'+row.table+'" WHERE id = $1',[row.id])).length,0,"Fixture ID survived cleanup: "+row.table);
   for(const resource of snapshots)assert.equal(digest(await service(resource).find({params:{limit:100000}})),baseline.get(resource),"Existing records changed: "+resource);

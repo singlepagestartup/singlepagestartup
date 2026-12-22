@@ -7,7 +7,7 @@ export function Component(props: IComponentPropsExtended) {
     <Button
       data-module="social"
       data-model="profile"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("w-full", props.data.className, props.className)}
       variant="outline"

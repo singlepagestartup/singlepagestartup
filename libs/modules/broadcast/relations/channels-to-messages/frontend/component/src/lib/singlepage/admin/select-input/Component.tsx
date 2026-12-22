@@ -7,6 +7,7 @@ export function Component(props: IComponentPropsExtended) {
       {...props}
       module="broadcast"
       name="channels-to-messages"
+      type="relation"
       label="channels-to-messages"
       formFieldName={props.formFieldName}
       data={props.data}

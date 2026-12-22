@@ -4,7 +4,7 @@ import {
   ReadOnlyTable,
   type IReadOnlyTableColumn,
 } from "@sps/shared-frontend-components/singlepage/admin-v2/table/read-only";
-import { useAdminRecords } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/client";
+import { api } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/client";
 import type { IModel } from "@sps/rbac/relations/executions-to-crm-module-tasks-to-stages/sdk/model";
 import type { IComponentProps } from "./interface";
 
@@ -28,7 +28,7 @@ export function Component({ apiProps, language }: IComponentProps) {
       type="relation"
       language={language}
       isServer={false}
-      useRecords={useAdminRecords}
+      useRecords={api.find}
       apiProps={{
         params: {
           ...apiProps.params,

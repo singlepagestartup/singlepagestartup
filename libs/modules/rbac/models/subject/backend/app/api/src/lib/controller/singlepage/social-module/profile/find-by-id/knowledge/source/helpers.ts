@@ -17,40 +17,42 @@ export async function findProfileKnowledgeSourceRelations(props: {
   socialModuleProfileId: string;
   includeCustomerMemory?: boolean;
 }) {
-  return props.service.modules.social.profilesToKnowledgeModuleSources.find({
-    params: {
-      filters: {
-        and: [
-          {
-            column: "profileId",
-            method: "eq",
-            value: props.socialModuleProfileId,
-          },
-          ...(props.includeCustomerMemory
-            ? []
-            : [
-                {
-                  column: "variant",
-                  method: "ne" as const,
-                  value: "customer-memory",
-                },
-              ]),
-        ],
-      },
-      orderBy: {
-        and: [
-          {
-            column: "orderIndex",
-            method: "asc",
-          },
-          {
-            column: "createdAt",
-            method: "asc",
-          },
-        ],
+  return props.service.modules.social.profilesToKnowledgeModuleSources.findWithScopes(
+    {
+      params: {
+        filters: {
+          and: [
+            {
+              column: "profileId",
+              method: "eq",
+              value: props.socialModuleProfileId,
+            },
+            ...(props.includeCustomerMemory
+              ? []
+              : [
+                  {
+                    column: "variant",
+                    method: "ne" as const,
+                    value: "customer-memory",
+                  },
+                ]),
+          ],
+        },
+        orderBy: {
+          and: [
+            {
+              column: "orderIndex",
+              method: "asc",
+            },
+            {
+              column: "createdAt",
+              method: "asc",
+            },
+          ],
+        },
       },
     },
-  });
+  );
 }
 
 interface IKnowledgeSourceScopeInput {
@@ -222,26 +224,28 @@ export async function assertProfileKnowledgeSourceAccess(props: {
     socialModuleChatId: props.socialModuleChatId,
   });
   const relations =
-    await props.service.modules.social.profilesToKnowledgeModuleSources.find({
-      params: {
-        filters: {
-          and: [
-            {
-              column: "profileId",
-              method: "eq",
-              value: scope.profileId,
-            },
-            {
-              column: "knowledgeModuleSourceId",
-              method: "eq",
-              value: props.knowledgeModuleSourceId,
-            },
-            { column: "variant", method: "ne", value: "customer-memory" },
-          ],
+    await props.service.modules.social.profilesToKnowledgeModuleSources.findWithScopes(
+      {
+        params: {
+          filters: {
+            and: [
+              {
+                column: "profileId",
+                method: "eq",
+                value: scope.profileId,
+              },
+              {
+                column: "knowledgeModuleSourceId",
+                method: "eq",
+                value: props.knowledgeModuleSourceId,
+              },
+              { column: "variant", method: "ne", value: "customer-memory" },
+            ],
+          },
+          limit: 1,
         },
-        limit: 1,
       },
-    });
+    );
 
   if (!relations?.length) {
     throw new Error(
@@ -258,20 +262,22 @@ export async function assertProfileKnowledgeSourceAccess(props: {
   if (scope.storeId) {
     const [relation] = relations;
     const sourceLinks =
-      await props.service.modules.social.profilesToKnowledgeModuleSources.find({
-        params: {
-          limit: 2,
-          filters: {
-            and: [
-              {
-                column: "knowledgeModuleSourceId",
-                method: "eq",
-                value: props.knowledgeModuleSourceId,
-              },
-            ],
+      await props.service.modules.social.profilesToKnowledgeModuleSources.findWithScopes(
+        {
+          params: {
+            limit: 2,
+            filters: {
+              and: [
+                {
+                  column: "knowledgeModuleSourceId",
+                  method: "eq",
+                  value: props.knowledgeModuleSourceId,
+                },
+              ],
+            },
           },
         },
-      });
+      );
     if (
       source?.variant !== "default" ||
       sourceLinks.length !== 1 ||

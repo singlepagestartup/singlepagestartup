@@ -14,6 +14,9 @@ import { render as renderGenerateEmailAgentResultAdmin } from "./generate-email-
 import { render as renderGenerateEmailCrmFormRequestCreatedAdmin } from "./generate-email-crm-form-request-created-admin";
 import { render as renderGenerateTelegramCrmFormRequestCreatedAdmin } from "./generate-telegram-crm-form-request-created-admin";
 import { render as renderGenerateTelegramSocialModuleMessageCreated } from "./generate-telegram-social-module-message-created";
+import { render as renderAgentResult } from "./agent-result";
+import { render as renderGenerateTelegramSocialMessage } from "./generate-telegram-social-message";
+import { render as renderGenerateTelegramSocialModuleTelegramBotWelcomeMessageWithButtons } from "./generate-telegram-social-module-telegram-bot-welcome-message-with-buttons";
 
 export const content = {
   ...nonPublicMarkdownModel,
@@ -41,5 +44,9 @@ export const content = {
       renderGenerateTelegramCrmFormRequestCreatedAdmin,
     "generate-telegram-social-module-message-created":
       renderGenerateTelegramSocialModuleMessageCreated,
+    "agent-result": renderAgentResult,
+    "generate-telegram-social-message": renderGenerateTelegramSocialMessage,
+    "generate-telegram-social-module-telegram-bot-welcome-message-with-buttons":
+      renderGenerateTelegramSocialModuleTelegramBotWelcomeMessageWithButtons,
   },
 };

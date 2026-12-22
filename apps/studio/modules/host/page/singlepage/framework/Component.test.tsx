@@ -5,6 +5,7 @@
  * Then the chosen story renders the matching content and controls.
  */
 import { describe, expect, test } from "bun:test";
+import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -12,11 +13,77 @@ import { Component as Page } from "../..";
 import { frameworkModules, filterModules } from "./Modules/content";
 import { articles, categories, blogHeadings } from "./Blog/content";
 import { resolveFrameworkLink } from "./navigation";
+import { EditMode } from "./Component.stories";
+import { previewTargets } from "./EditMode";
 
 const render = (variant: React.ComponentProps<typeof Page>) =>
   renderToStaticMarkup(<Page {...variant} />);
 
 describe("Module-owned Framework pages", () => {
+  test("the administrator starts in view mode with one control for editing and both admin versions", () => {
+    const page = JSDOM.fragment(renderToStaticMarkup(EditMode.render()));
+    const control = page.querySelectorAll(
+      'nav[aria-label="Администрирование"]',
+    );
+    expect(control).toHaveLength(1);
+    expect(
+      control[0].querySelector('button[aria-label="Переместить панель"]'),
+    ).toBeTruthy();
+    expect(
+      control[0].querySelector("[aria-pressed=false]")?.textContent,
+    ).toContain("Edit");
+    expect(control[0].querySelector("[aria-expanded=false]")?.textContent).toBe(
+      "Admin V1",
+    );
+    expect(control[0].querySelector("a")?.getAttribute("href")).toContain(
+      "admin-v2-table--default",
+    );
+    expect(page.querySelector("dialog, [role=dialog]")).toBeNull();
+  });
+  test("the picker separates repeated placements while keeping a shared widget and its nested records identifiable", () => {
+    const page = JSDOM.fragment(renderToStaticMarkup(EditMode.render()));
+    const options = previewTargets(page);
+    const shared = options.filter((item) => item.variant === "content-cta");
+    expect(shared).toHaveLength(2);
+    expect(shared[0].id).toBe(shared[1].id);
+    const placements = shared.map((item) =>
+      options.find((parent) => parent.node === item.node.parentElement),
+    );
+    expect(
+      options
+        .filter((item) => item.node.contains(shared[0].node))
+        .map((item) => item.name),
+    ).toEqual([
+      "host / page",
+      "host / pages-to-widgets",
+      "host / widget",
+      "host / widgets-to-external-widgets",
+      "website-builder / widget",
+    ]);
+    expect(placements[0]?.id).not.toBe(placements[1]?.id);
+    for (const [model, relation] of [
+      [
+        "website-builder / button",
+        "website-builder / buttons-arrays-to-buttons",
+      ],
+      ["crm / input", "crm / steps-to-inputs"],
+    ]) {
+      const links = options.filter((item) => item.name === relation);
+      expect(links).toHaveLength(2);
+      const children = links.map((link) =>
+        options.find((item) => item.name === model && item.node === link.node)!,
+      );
+      expect(new Set([...links, ...children].map((item) => item.id)).size).toBe(
+        4,
+      );
+    }
+    const preview = options.find((item) => item.variant === "preview-scroll");
+    const feature = options.find((item) => item.variant === "selectable");
+    expect(preview?.id).toBe(feature?.id);
+    expect(options.find((item) => item.variant === "secondary")?.label).toBe(
+      "Задать вопрос",
+    );
+  });
   test("the public landing renders the current Russian sections and owned images", () => {
     const html = render({ variant: "framework" });
     for (const text of [

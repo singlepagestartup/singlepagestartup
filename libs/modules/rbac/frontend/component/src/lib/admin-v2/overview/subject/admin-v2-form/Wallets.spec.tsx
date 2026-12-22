@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { api } from "@sps/rbac/models/subject/sdk/client";
-import { useAdminRecords } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectsToBillingModuleWalletsApi } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client";
 import { Wallets } from "./Wallets";
 
 let mockActorId = "owner";
@@ -20,9 +20,12 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: { walletAccounts: jest.fn(), walletCommand: jest.fn() },
 }));
 
-jest.mock("@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client", () => ({
-  useAdminRecords: jest.fn(),
-}));
+jest.mock(
+  "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client",
+  () => ({
+    api: { find: jest.fn() },
+  }),
+);
 
 jest.mock("@sps/billing/models/wallet/frontend/component", () => ({
   AdminV2Wallet: ({ walletId }: { walletId: string }) => (
@@ -31,6 +34,7 @@ jest.mock("@sps/billing/models/wallet/frontend/component", () => ({
 }));
 
 jest.mock("@sps/shared-frontend-client-api", () => ({
+  ...jest.requireActual("@sps/shared-frontend-client-api"),
   invalidateRouteQueries: jest.fn(),
 }));
 
@@ -61,9 +65,11 @@ beforeAll(() => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockActorId = "owner";
-  (api.walletAccounts as jest.Mock).mockReturnValue({ data: overview });
-  (api.walletCommand as jest.Mock).mockResolvedValue({ id: "new-wallet" });
-  (useAdminRecords as jest.Mock).mockReturnValue({
+  (subjectApi.walletAccounts as jest.Mock).mockReturnValue({ data: overview });
+  (subjectApi.walletCommand as jest.Mock).mockResolvedValue({
+    id: "new-wallet",
+  });
+  (subjectsToBillingModuleWalletsApi.find as jest.Mock).mockReturnValue({
     status: "success",
     data: [
       {
@@ -85,7 +91,7 @@ it("opens a wallet for the signed-in Subject using its account command", async (
   fireEvent.click(screen.getByRole("button", { name: "Open account" }));
 
   await waitFor(() =>
-    expect(api.walletCommand).toHaveBeenCalledWith({
+    expect(subjectApi.walletCommand).toHaveBeenCalledWith({
       id: "owner",
       data: {
         operation: "create",
@@ -106,8 +112,8 @@ it("opens wallet details for a different Subject without offering account comman
 
   expect(screen.getByText("Wallet details wallet")).toBeTruthy();
   expect(screen.queryByText("Account settings")).toBeNull();
-  expect(api.walletAccounts).not.toHaveBeenCalled();
-  expect(api.walletCommand).not.toHaveBeenCalled();
+  expect(subjectApi.walletAccounts).not.toHaveBeenCalled();
+  expect(subjectApi.walletCommand).not.toHaveBeenCalled();
 });
 
 it("saves allowed currencies on the selected wallet for its owner", async () => {
@@ -118,7 +124,7 @@ it("saves allowed currencies on the selected wallet for its owner", async () => 
   fireEvent.click(screen.getByRole("button", { name: "Save currencies" }));
 
   await waitFor(() =>
-    expect(api.walletCommand).toHaveBeenCalledWith({
+    expect(subjectApi.walletCommand).toHaveBeenCalledWith({
       id: "owner",
       data: {
         operation: "policy",

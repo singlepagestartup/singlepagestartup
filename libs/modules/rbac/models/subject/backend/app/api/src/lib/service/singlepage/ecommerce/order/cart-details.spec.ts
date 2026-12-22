@@ -25,6 +25,9 @@ it("keeps an unavailable offer in its own row while quoting the remaining legacy
     issues: [],
   };
   const service: any = {
+    isAuthorizedService: {
+      canReadRecords: async (_id: string, paths: string[]) => new Set(paths),
+    },
     ecommerceModuleOrderAssertAccess: jest.fn(),
     ecommerceModuleCartQuote: jest.fn().mockResolvedValue([quote]),
     customerWork: { discussionForOrder: jest.fn() },
@@ -108,6 +111,9 @@ it("reports the same incomplete delivery once when both total and offer quote ex
   };
   const reason = "Select a delivery method";
   const service: any = {
+    isAuthorizedService: {
+      canReadRecords: async (_id: string, paths: string[]) => new Set(paths),
+    },
     ecommerceModuleOrderAssertAccess: jest.fn(),
     ecommerceModuleCartQuote: jest.fn().mockResolvedValue([
       {
@@ -163,6 +169,9 @@ it.each([
     };
     const totals = [{ total: 37.5, billingModuleCurrency: { id: "accepted" } }];
     const service: any = {
+      isAuthorizedService: {
+        canReadRecords: async (_id: string, paths: string[]) => new Set(paths),
+      },
       ecommerceModuleOrderAssertAccess: jest.fn(),
       ecommerceModuleCartQuote: jest.fn(),
       customerWork: {
@@ -243,6 +252,9 @@ it.each([false, true])(
     };
     const order = { subjectId: "subject", orderId: "order" };
     const service: any = {
+      isAuthorizedService: {
+        canReadRecords: async (_id: string, paths: string[]) => new Set(paths),
+      },
       ecommerceModuleOrderAssertAccess: jest.fn(),
       ecommerceModuleCartQuote: jest
         .fn()
@@ -330,6 +342,9 @@ it.each([
       settings: { workPaymentMode: "fixed-result" as const },
     };
     const service: any = {
+      isAuthorizedService: {
+        canReadRecords: async (_id: string, paths: string[]) => new Set(paths),
+      },
       ecommerceModuleOrderAssertAccess: jest.fn(),
       ecommerceModuleCartQuote: jest
         .fn()

@@ -12,7 +12,7 @@ import {
 import { DATABASE_OPTIONS, KV_PROVIDER } from "@sps/shared-utils";
 import { Provider as KvProvider } from "@sps/providers-kv";
 import { configureSubjectRecordAccess } from "@sps/rbac/models/subject/backend/app/api/src/lib/bootstrap";
-import { Service } from "./command-topic";
+import { Service } from "../../startup/telegram/command-topic";
 
 jest.mock("@sps/shared-utils", () => ({
   ...jest.requireActual("@sps/shared-utils"),

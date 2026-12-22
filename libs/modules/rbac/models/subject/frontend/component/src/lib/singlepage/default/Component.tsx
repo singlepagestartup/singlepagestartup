@@ -1,3 +1,4 @@
+import { providerIdentityRelationVariants } from "@sps/rbac/relations/subjects-to-identities/sdk/model";
 import Link from "next/link";
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
@@ -18,7 +19,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="rbac"
       data-model="subject"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("w-full flex flex-col", props.className)}
     >
@@ -33,6 +34,11 @@ export function Component(props: IComponentPropsExtended) {
                 filters: {
                   and: [
                     {
+                      column: "variant",
+                      method: "notInArray",
+                      value: [...providerIdentityRelationVariants],
+                    },
+                    {
                       column: "subjectId",
                       method: "eq",
                       value: props.data.id,
@@ -42,12 +48,12 @@ export function Component(props: IComponentPropsExtended) {
               },
             }}
           >
-            {({ data }) => {
-              return data?.map((entity, index) => {
+            {({ data: subjectsToIdentities }) => {
+              return subjectsToIdentities?.map((link) => {
                 return (
                   <Identity
                     language={props.language}
-                    key={index}
+                    key={link.id}
                     isServer={props.isServer}
                     variant="find"
                     apiProps={{
@@ -57,7 +63,7 @@ export function Component(props: IComponentPropsExtended) {
                             {
                               column: "id",
                               method: "eq",
-                              value: entity.identityId,
+                              value: link.identityId,
                             },
                           ],
                         },
@@ -65,13 +71,24 @@ export function Component(props: IComponentPropsExtended) {
                     }}
                   >
                     {({ data }) => {
-                      return data?.map((entity, index) => {
+                      return data?.map((identity) => {
                         return (
                           <p
-                            key={index}
+                            key={identity.id}
+                            data-module="rbac"
+                            data-relation="subjects-to-identities"
+                            data-id={link.id}
+                            data-variant={props.variant}
                             className="text-sm font-medium leading-none"
                           >
-                            {entity.email}
+                            <span
+                              data-module="rbac"
+                              data-model="identity"
+                              data-id={identity.id}
+                              data-variant={props.variant}
+                            >
+                              {identity.email}
+                            </span>
                           </p>
                         );
                       });

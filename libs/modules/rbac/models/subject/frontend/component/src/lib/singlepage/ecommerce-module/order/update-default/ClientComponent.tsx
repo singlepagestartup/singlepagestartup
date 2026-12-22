@@ -1,8 +1,9 @@
 "use client";
 
-import type {
-  IComponentPropsExtended,
-  IOrderUpdateFormProps,
+import {
+  variant,
+  type IComponentPropsExtended,
+  type IOrderUpdateFormProps,
 } from "./interface";
 import { api } from "@sps/rbac/models/subject/sdk/client";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
@@ -90,6 +91,10 @@ function OrderUpdateForm(props: IOrderUpdateFormProps) {
   return (
     <Form {...form}>
       <form
+        data-module="rbac"
+        data-model="subject"
+        data-id={props.subjectId}
+        data-variant={variant}
         onSubmit={form.handleSubmit(onSubmit)}
         className="flex flex-wrap items-end gap-2"
       >

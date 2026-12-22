@@ -10,6 +10,104 @@ allOf:
         type: string
         format: uuid
         description: Related billing module payment intent id
+      reservationQuantity:
+        type: integer
+      reservationStatus:
+        type: string
+      depositCreditedAt:
+        type: string
+        format: date-time
+        nullable: true
+      purchaseSnapshot:
+        type: object
+        nullable: true
+        description: Stored accepted purchase terms. Related offers, order lines, participants and currency are resolved by the owning associations.
+        required:
+          [
+            version,
+            orderAmount,
+            purchaseType,
+            quoteVersion,
+            quoteExpiresAt,
+            charge,
+            destination,
+          ]
+        properties:
+          version:
+            type: integer
+            enum: [1]
+          orderAmount:
+            type: string
+          purchaseType:
+            type: string
+            enum: [one_off, subscription]
+          interval:
+            type: string
+          quoteVersion:
+            type: string
+          quoteExpiresAt:
+            type: string
+            format: date-time
+          charge:
+            type: object
+            required:
+              [
+                role,
+                recurrence,
+                stockQuantity,
+                amount,
+                formula,
+                formulaVersion,
+                inputs,
+              ]
+            properties:
+              role:
+                type: string
+                enum: [product, delivery, add-on]
+              recurrence:
+                type: string
+                enum: [first, each]
+              stockQuantity:
+                type: integer
+                nullable: true
+              amount:
+                type: string
+              formula:
+                type: string
+              formulaVersion:
+                type: string
+              inputs:
+                type: object
+                additionalProperties:
+                  type: string
+              title:
+                type: string
+              storeTitle:
+                type: string
+              providerStoreTitle:
+                type: string
+          destination:
+            type: object
+            properties:
+              address:
+                type: string
+              region:
+                type: string
+              pickupPointId:
+                type: string
+              coordinates:
+                type: object
+                required: [latitude, longitude]
+                properties:
+                  latitude:
+                    type: number
+                  longitude:
+                    type: number
     required:
       - orderId
       - billingModulePaymentIntentId
+      - reservationQuantity
+      - reservationStatus
+      - depositCreditedAt
+      - purchaseSnapshot
+      - className

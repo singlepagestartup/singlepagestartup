@@ -9,6 +9,7 @@ export function Component(props: IComponentPropsExtended) {
       {...props}
       module="<%= module_name %>"
       name="<%= relation_name %>"
+      type="relation"
       variant={props.variant}
       adminForm={() => <AdminForm language={props.language} isServer={props.isServer} variant="admin-form" />}
     >

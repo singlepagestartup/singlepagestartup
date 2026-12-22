@@ -43,7 +43,7 @@ it("allocates an action charge once while the original customer hold remains ope
       billing: {
         currency: { findById: async () => ({ id: currencyId }) },
         transaction: {
-          findById: async ({ id }: { id: string }) =>
+          findByIdReceipt: async ({ id }: { id: string }) =>
             id === reservationId
               ? {
                   id,

@@ -15,6 +15,7 @@ export class Service {
   constructor(
     protected readonly subject: SubjectServiceDependencies<
       | "repository"
+      | "recordAccess"
       | "protectedContent"
       | "authorPublications"
       | "publicationGrants"
@@ -127,7 +128,7 @@ export class Service {
           rows = await service.find({});
         }
         const paths = rows
-          .filter((row) => permission.startsPublic(row))
+          .filter((row) => this.subject.recordAccess.startsPublic(row))
           .map((row) => {
             if (typeof row.id !== "string") {
               throw new Error("Missing record ID for " + route);

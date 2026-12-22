@@ -60,6 +60,7 @@ describe("Given: the is-authorized controller answers a permission question", ()
     });
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(await response.json()).toEqual({
       data: { ok: true, public: false },
     });
@@ -116,6 +117,7 @@ describe("Given: the is-authorized controller answers a permission question", ()
     });
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(service.isAuthorized).toHaveBeenCalledWith(
       expect.objectContaining({
         authorization: { value: "header-jwt" },
@@ -144,6 +146,7 @@ describe("Given: the is-authorized controller answers a permission question", ()
     });
 
     expect(response.status).toBe(403);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(service.isAuthorized).toHaveBeenCalledTimes(1);
   });
 
@@ -162,6 +165,7 @@ describe("Given: the is-authorized controller answers a permission question", ()
     });
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(service.isAuthorized).toHaveBeenCalledWith({
       permission: {
         route: "/api/ecommerce/orders",

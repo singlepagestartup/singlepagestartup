@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { alias } from "drizzle-orm/pg-core";
 import { Table as RecordPermission } from "@sps/rbac/models/permission/backend/repository/database";
 import { Table as RecordRole } from "@sps/rbac/models/role/backend/repository/database";
 import { Table as RecordRolePermission } from "@sps/rbac/relations/roles-to-permissions/backend/repository/database";
@@ -35,13 +36,19 @@ import { Table as StoreGrant } from "@sps/rbac/relations/subjects-to-ecommerce-m
 import { Table as Profile } from "@sps/social/models/profile/backend/repository/database";
 import { Table as SubjectProfile } from "@sps/rbac/relations/subjects-to-social-module-profiles/backend/repository/database";
 import { Table as Message } from "@sps/social/models/message/backend/repository/database";
+import { route as messageRoute } from "@sps/social/models/message/sdk/model";
 import { Table as ProfileChat } from "@sps/social/relations/profiles-to-chats/backend/repository/database";
 import { Table as SocialChat } from "@sps/social/models/chat/backend/repository/database";
+import { route as chatRoute } from "@sps/social/models/chat/sdk/model";
 import { Table as ChatTask } from "@sps/social/relations/chats-to-crm-module-tasks/backend/repository/database";
 import { Table as ChatThread } from "@sps/social/relations/chats-to-threads/backend/repository/database";
 import { ORDER_SUPPORT_THREAD_VARIANT } from "@sps/social/relations/chats-to-threads/sdk/model";
 import { Table as SocialThread } from "@sps/social/models/thread/backend/repository/database";
 import { Table as ChatMessage } from "@sps/social/relations/chats-to-messages/backend/repository/database";
+import { route as chatMessageRoute } from "@sps/social/relations/chats-to-messages/sdk/model";
+import { route as threadMessageRoute } from "@sps/social/relations/threads-to-messages/sdk/model";
+import { route as chatThreadRoute } from "@sps/social/relations/chats-to-threads/sdk/model";
+import { route as threadRoute } from "@sps/social/models/thread/sdk/model";
 import { Table as ThreadMessage } from "@sps/social/relations/threads-to-messages/backend/repository/database";
 import { Table as ProfileMessage } from "@sps/social/relations/profiles-to-messages/backend/repository/database";
 import { Table as BroadcastChannel } from "@sps/broadcast/models/channel/backend/repository/database";
@@ -77,12 +84,14 @@ import {
   countDistinct,
   desc,
   eq,
+  gt,
   exists,
   inArray,
   isNull,
   like,
   lte,
   ne,
+  not,
   notExists,
   notLike,
   notInArray,
@@ -271,54 +280,271 @@ export class Repository extends DatabaseRepository<typeof Table> {
           ]
         : []),
     ]);
+    const permission = alias(RecordPermission, "visible_permission");
+    const roleGrant = alias(RecordRolePermission, "visible_role_grant");
+    const subjectRole = alias(RecordSubjectRole, "visible_subject_role");
+    const exactPermission = alias(RecordPermission, "exact_permission");
     const attached = this.db
-      .select({ id: RecordRolePermission.id })
-      .from(RecordRolePermission)
-      .where(eq(RecordRolePermission.permissionId, RecordPermission.id));
+      .select({ id: roleGrant.id })
+      .from(roleGrant)
+      .where(eq(roleGrant.permissionId, permission.id));
     const own = subjectId
       ? exists(
           this.db
-            .select({ id: RecordRolePermission.id })
-            .from(RecordRolePermission)
-            .innerJoin(
-              RecordSubjectRole,
-              eq(RecordSubjectRole.roleId, RecordRolePermission.roleId),
-            )
+            .select({ id: roleGrant.id })
+            .from(roleGrant)
+            .innerJoin(subjectRole, eq(subjectRole.roleId, roleGrant.roleId))
             .where(
               and(
-                eq(RecordRolePermission.permissionId, RecordPermission.id),
-                eq(RecordSubjectRole.subjectId, subjectId),
+                eq(roleGrant.permissionId, permission.id),
+                eq(subjectRole.subjectId, subjectId),
               ),
             ),
         )
       : undefined;
-    return (route: string, id: SQLWrapper) =>
-      exists(
+    return (
+      route: string,
+      id: SQLWrapper,
+      options: {
+        suffix?: string;
+        requireRole?: boolean;
+        fallback?: {
+          collection: string;
+          permissionId: string;
+          permissionPath: string;
+        };
+      } = {},
+    ) => {
+      const fallback = options.fallback;
+      const recordPath = sql`${route + "/"}::text || ${id}::text || ${options.suffix ?? ""}::text`;
+      const exact = and(
+        eq(permission.method, "GET"),
+        eq(permission.path, recordPath),
+      );
+      const readable = options.requireRole
+        ? (own ?? sql`false`)
+        : or(notExists(attached), own);
+      let collectionFallback;
+      if (
+        fallback &&
+        route === fallback.collection &&
+        !options.suffix &&
+        !options.requireRole
+      ) {
+        collectionFallback = and(
+          eq(permission.id, fallback.permissionId),
+          eq(permission.path, fallback.permissionPath),
+          eq(permission.method, "GET"),
+          notExists(
+            this.db
+              .select({ id: exactPermission.id })
+              .from(exactPermission)
+              .where(
+                and(
+                  eq(exactPermission.type, "HTTP"),
+                  eq(exactPermission.method, "GET"),
+                  eq(exactPermission.path, recordPath),
+                ),
+              ),
+          ),
+          readable,
+        );
+      }
+      return exists(
         this.db
-          .select({ id: RecordPermission.id })
-          .from(RecordPermission)
+          .select({ id: permission.id })
+          .from(permission)
           .where(
             and(
-              eq(RecordPermission.type, "HTTP"),
+              eq(permission.type, "HTTP"),
               or(
-                and(
-                  eq(RecordPermission.method, "GET"),
-                  eq(
-                    RecordPermission.path,
-                    sql`${route + "/"}::text || ${id}::text`,
-                  ),
-                  or(notExists(attached), own),
-                ),
-                own &&
-                  and(
-                    eq(RecordPermission.method, "*"),
-                    eq(RecordPermission.path, "*"),
-                    own,
-                  ),
+                and(exact, readable),
+                collectionFallback,
+                options.requireRole
+                  ? undefined
+                  : own &&
+                      and(
+                        eq(permission.method, "*"),
+                        eq(permission.path, "*"),
+                        own,
+                      ),
               ),
             ),
           ),
       );
+    };
+  }
+
+  private chatMessageVisibility(
+    subjectId: string,
+    visibility: Awaited<ReturnType<Repository["recordVisibility"]>>,
+  ) {
+    const businessChat = exists(
+      this.db
+        .select({ id: ChatTask.id })
+        .from(ChatTask)
+        .where(eq(ChatTask.chatId, ChatThread.chatId)),
+    );
+    const specialChat = exists(
+      this.db
+        .select({ id: SocialChat.id })
+        .from(SocialChat)
+        .where(
+          and(
+            eq(SocialChat.id, ChatThread.chatId),
+            inArray(SocialChat.variant, [
+              "customer-work",
+              "store-employee",
+              "order-support",
+            ]),
+          ),
+        ),
+    );
+    const scoped = or(businessChat, specialChat)!;
+    return or(
+      and(
+        scoped,
+        visibility(
+          `/api/rbac/subjects/${subjectId}/social-module/chats`,
+          ChatThread.chatId,
+          { suffix: "/threads", requireRole: true },
+        ),
+      ),
+      and(
+        not(scoped),
+        visibility(chatRoute, ChatThread.chatId),
+        visibility(threadRoute, ChatThread.threadId),
+        visibility(chatThreadRoute, ChatThread.id),
+        visibility(messageRoute, Message.id),
+        visibility(chatMessageRoute, ChatMessage.id),
+        visibility(threadMessageRoute, ThreadMessage.id),
+      ),
+    );
+  }
+
+  async readableRecordPaths(
+    subjectId: string | undefined,
+    paths: readonly string[],
+  ) {
+    if (!paths.length) {
+      return new Set<string>();
+    }
+    const records = paths.map((path) => {
+      const end = path.lastIndexOf("/");
+      return { collection: path.slice(0, end), id: path.slice(end + 1) };
+    });
+    const collections = [
+      ...new Set(records.map(({ collection }) => collection)),
+    ];
+    const visibility = await this.recordVisibility(subjectId);
+    const rows = await this.db
+      .select({
+        path: sql<string>`candidate.collection || '/' || candidate.id`,
+      })
+      .from(
+        sql`(values ${sql.join(
+          records.map(
+            ({ collection, id }) => sql`(${collection}::text, ${id}::text)`,
+          ),
+          sql`, `,
+        )}) as candidate(collection, id)`,
+      )
+      .where(
+        or(
+          ...collections.map((collection) =>
+            and(
+              eq(sql`candidate.collection`, collection),
+              visibility(collection, sql`candidate.id`),
+            ),
+          ),
+        ),
+      );
+    return new Set(rows.map(({ path }) => path));
+  }
+
+  async readableChatIds(subjectId: string, ids: string[]) {
+    if (!ids.length) {
+      return new Set<string>();
+    }
+    const visibility = await this.recordVisibility(subjectId);
+    await trackRepositoryRead(SocialChat, this.db, {
+      and: [{ column: "id", method: "inArray", value: ids }],
+    });
+    const rows = await this.db
+      .select({ id: SocialChat.id })
+      .from(SocialChat)
+      .where(
+        and(inArray(SocialChat.id, ids), visibility(chatRoute, SocialChat.id)),
+      );
+    return new Set(rows.map(({ id }) => id));
+  }
+
+  async readableChatMessageIds(
+    scope: { subjectId: string; chatId: string; threadId?: string },
+    ids: string[],
+    after?: Date,
+  ) {
+    if (!ids.length) {
+      return new Set<string>();
+    }
+    const visibility = await this.recordVisibility(scope.subjectId);
+    await Promise.all([
+      trackRepositoryRead(ChatMessage, this.db, {
+        and: [{ column: "chatId", method: "eq", value: scope.chatId }],
+      }),
+      trackRepositoryRead(Message, this.db, {
+        and: [{ column: "id", method: "inArray", value: ids }],
+      }),
+      ...(scope.threadId
+        ? [
+            trackRepositoryRead(ThreadMessage, this.db, {
+              and: [
+                { column: "threadId", method: "eq", value: scope.threadId },
+              ],
+            }),
+          ]
+        : []),
+    ]);
+    const thread = scope.threadId
+      ? exists(
+          this.db
+            .select({ id: ThreadMessage.id })
+            .from(ThreadMessage)
+            .innerJoin(
+              ChatThread,
+              eq(ChatThread.threadId, ThreadMessage.threadId),
+            )
+            .where(
+              and(
+                eq(ThreadMessage.threadId, scope.threadId),
+                eq(ThreadMessage.messageId, Message.id),
+                eq(ChatThread.chatId, scope.chatId),
+                visibility(threadRoute, ChatThread.threadId),
+                visibility(chatThreadRoute, ChatThread.id),
+                visibility(threadMessageRoute, ThreadMessage.id),
+              ),
+            ),
+        )
+      : undefined;
+    const rows = await this.db
+      .select({ id: Message.id })
+      .from(Message)
+      .innerJoin(ChatMessage, eq(ChatMessage.messageId, Message.id))
+      .where(
+        and(
+          eq(ChatMessage.chatId, scope.chatId),
+          inArray(Message.id, ids),
+          after &&
+            and(
+              eq(ChatMessage.variant, "default"),
+              gt(ChatMessage.createdAt, after),
+            ),
+          visibility(messageRoute, Message.id),
+          visibility(chatMessageRoute, ChatMessage.id),
+          thread,
+        ),
+      );
+    return new Set(rows.map(({ id }) => id));
   }
 
   async workspaceStaffTaskIds(subjectId: string) {
@@ -1539,22 +1765,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
               eq(RecordRolePermission.permissionId, RecordPermission.id),
             )
             .innerJoin(
-              RecordRole,
-              eq(RecordRole.id, RecordRolePermission.roleId),
-            )
-            .innerJoin(
               RecordSubjectRole,
-              eq(RecordSubjectRole.roleId, RecordRole.id),
+              eq(RecordSubjectRole.roleId, RecordRolePermission.roleId),
             )
             .where(
               and(
                 eq(RecordSubjectRole.subjectId, SubjectProfile.subjectId),
-                eq(
-                  RecordRole.slug,
-                  sql`'subject-' || ${SubjectProfile.subjectId}::text`,
-                ),
-                eq(RecordRole.variant, "personal"),
-                eq(RecordRole.availableOnRegistration, false),
                 eq(RecordPermission.type, "HTTP"),
                 eq(RecordPermission.method, "GET"),
                 eq(
@@ -1634,11 +1850,10 @@ export class Repository extends DatabaseRepository<typeof Table> {
     ) {
       return;
     }
-    // Only invited members consult a personal history grant. Keep tracking
+    // Only invited members consult an exact history grant. Keep tracking
     // grants even when none match yet, including replacement on rejoin.
     await Promise.all([
       trackRepositoryRead(RecordSubjectRole, this.db, subjectFilter),
-      trackRepositoryRead(RecordRole, this.db),
       trackRepositoryRead(RecordRolePermission, this.db),
       trackRepositoryRead(RecordPermission, this.db),
     ]);
@@ -1755,6 +1970,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       }),
       trackRepositoryRead(ChatThread, this.db, chatFilter),
       trackRepositoryRead(ChatMessage, this.db, chatFilter),
+      trackRepositoryRead(ChatTask, this.db, chatFilter),
     ]);
 
     // Track the parent first, including empty threads. Read only a bounded
@@ -1818,7 +2034,6 @@ export class Repository extends DatabaseRepository<typeof Table> {
           ? { and: [{ column: "id", method: "inArray", value: threadIds }] }
           : undefined,
       ),
-      trackRepositoryRead(ChatTask, this.db, chatFilter),
       trackRepositoryRead(CrmTask, this.db),
       trackRepositoryRead(SubjectTask, this.db, {
         and: [{ column: "subjectId", method: "eq", value: subjectId }],
@@ -1834,6 +2049,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
   private async readThreadActivity(scope: ISocialActivityScope) {
     await this.trackThreadActivity(scope);
     const { subjectId, profileId, chatIds, threadIds } = scope;
+    const visibility = await this.recordVisibility(subjectId);
     const unread = sql`EXISTS (
       SELECT 1 FROM ${SubjectProfile}
       JOIN ${ProfileChat} ON ${ProfileChat.profileId} = ${SubjectProfile.socialModuleProfileId}
@@ -1885,6 +2101,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
         and(
           inArray(ChatThread.chatId, chatIds),
           this.visibleChatHistory(subjectId, profileId),
+          this.chatMessageVisibility(subjectId, visibility),
           ne(Message.variant, "hidden"),
           ne(ThreadMessage.variant, "hidden"),
           ne(ChatMessage.variant, "hidden"),
@@ -1949,6 +2166,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       threadId,
       messageId,
     }: Omit<ISocialReadScope, "messageId"> & { messageId: string | string[] },
+    visibility: Awaited<ReturnType<Repository["recordVisibility"]>>,
     notification?: INotificationRead,
   ) {
     const authorizedTask = notification?.task;
@@ -1973,6 +2191,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
       .where(
         and(
           eq(Table.id, subjectId),
+          this.chatMessageVisibility(subjectId, visibility),
           notification
             ? inArray(SubjectProfile.variant, ["default", "telegram"])
             : eq(SubjectProfile.variant, "default"),
@@ -2080,7 +2299,12 @@ export class Repository extends DatabaseRepository<typeof Table> {
     input: ISocialReadScope,
     notification: INotificationRead,
   ) {
-    const [profile] = await this.readableProfiles(input, notification).limit(1);
+    const visibility = await this.recordVisibility(input.subjectId);
+    const [profile] = await this.readableProfiles(
+      input,
+      visibility,
+      notification,
+    ).limit(1);
     return Boolean(profile);
   }
 
@@ -2088,15 +2312,20 @@ export class Repository extends DatabaseRepository<typeof Table> {
     input: Omit<ISocialReadScope, "messageId"> & { messageIds: string[] },
   ) {
     if (!input.messageIds.length) return new Set<string>();
-    const rows = await this.readableProfiles({
-      ...input,
-      messageId: input.messageIds,
-    });
+    const visibility = await this.recordVisibility(input.subjectId);
+    const rows = await this.readableProfiles(
+      {
+        ...input,
+        messageId: input.messageIds,
+      },
+      visibility,
+    );
     return new Set(rows.map(({ messageId }) => messageId));
   }
 
   async readableMessageProfile(input: ISocialReadScope) {
-    const rows = await this.readableProfiles(input).for("share");
+    const visibility = await this.recordVisibility(input.subjectId);
+    const rows = await this.readableProfiles(input, visibility).for("share");
     const readers = new Set(rows.map(({ profileId }) => profileId));
     if (!rows.length)
       throw new Error(

@@ -1,4 +1,4 @@
-import type { IModel } from "@sps/rbac/models/subject/sdk/model";
+import type { IStoredSelectSchema } from "@sps/rbac/models/subject/backend/repository/database";
 import type { Service as SubjectService } from "../../index";
 
 export interface IExecuteProps {
@@ -11,7 +11,7 @@ export class Service {
   async execute({
     subjectId,
   }: IExecuteProps): Promise<
-    (IModel & { authenticated: boolean }) | undefined
+    (IStoredSelectSchema & { authenticated: boolean }) | undefined
   > {
     const subject = await this.service.findById({ id: subjectId });
     if (!subject) return;

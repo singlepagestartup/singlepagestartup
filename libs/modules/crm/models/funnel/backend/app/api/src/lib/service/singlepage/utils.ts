@@ -6,8 +6,8 @@ import {
   type TFunnelKind,
 } from "@sps/crm/models/funnel/sdk/model";
 
-export function validateFunnelDefinition(
-  definition: IFunnelDefinition,
+export function validateFunnelMetadata(
+  definition: Pick<IFunnelDefinition, "maintenanceSourceId">,
   kind: TFunnelKind,
 ) {
   if (definition.maintenanceSourceId && kind !== "consultation") {
@@ -15,6 +15,13 @@ export function validateFunnelDefinition(
       "Validation error. Index maintenance requires a consultation funnel",
     );
   }
+}
+
+export function validateFunnelDefinition(
+  definition: IFunnelDefinition,
+  kind: TFunnelKind,
+) {
+  validateFunnelMetadata(definition, kind);
   const stageIds = new Set(definition.stages.map((stage) => stage.id));
   if (stageIds.size !== definition.stages.length) {
     throw new Error("Validation error. Funnel stage IDs must be unique");

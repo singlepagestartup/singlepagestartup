@@ -4,7 +4,7 @@ import { z } from "zod";
 import { inject, injectable } from "inversify";
 import { CRUDService, DI } from "@sps/shared-backend-api";
 import { currencyPrecision } from "@sps/billing/models/currency/sdk/model";
-import type { ITransactionDetails as IReceipt } from "@sps/billing/models/transaction/sdk/model";
+import type { ITransactionReceipt as IReceipt } from "@sps/billing/models/transaction/sdk/model";
 import {
   Table,
   bankQuoteConfirmationVariant,
@@ -61,7 +61,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
       return [];
     }
     const ids = [...new Set(links.map((link) => link.transactionId))];
-    const receipts = await this.modules.billing.transaction.find({
+    const receipts = await this.modules.billing.transaction.findReceipt({
       params: {
         filters: { and: [{ column: "id", method: "inArray", value: ids }] },
       },
@@ -198,7 +198,7 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
         (row.purpose === "agent-work-payout" &&
           entry.purpose === "work-expense"))
     ) {
-      const reserved = await this.modules.billing.transaction.findById({
+      const reserved = await this.modules.billing.transaction.findByIdReceipt({
         id: settlement.reservationId,
       });
       if (
@@ -279,7 +279,9 @@ export class Service extends CRUDService<typeof Table.$inferSelect> {
     const entry = allocationInput.parse(input);
     return this.repository.withReceipt(entry.transactionId, async () => {
       const [row, currency] = await Promise.all([
-        this.modules.billing.transaction.findById({ id: entry.transactionId }),
+        this.modules.billing.transaction.findByIdReceipt({
+          id: entry.transactionId,
+        }),
         this.modules.billing.currency.findById({ id: entry.currencyId }),
       ]);
       if (!row || !currency) {

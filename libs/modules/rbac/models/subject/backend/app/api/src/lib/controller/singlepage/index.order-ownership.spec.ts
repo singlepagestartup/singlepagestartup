@@ -112,7 +112,7 @@ function createService() {
     subjectsToOrders: {
       find: jest.fn().mockResolvedValue(subjectsToEcommerceModuleOrders),
     },
-    ordersToProducts: { find: jest.fn() },
+    ordersToProducts: { findSelection: jest.fn() },
   });
   return {
     ecommerceModuleOrderAssertAccess: jest.fn(access.execute.bind(access)),

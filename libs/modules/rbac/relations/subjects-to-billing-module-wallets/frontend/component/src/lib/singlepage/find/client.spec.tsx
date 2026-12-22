@@ -1,16 +1,16 @@
 /** @jest-environment jsdom */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SubjectWallets } from "./SubjectWallets";
-import { useAdminRecords } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client";
+import { api } from "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client";
 
 jest.mock(
   "@sps/rbac/relations/subjects-to-billing-module-wallets/sdk/client",
-  () => ({ useAdminRecords: jest.fn() }),
+  () => ({ api: { find: jest.fn() } }),
 );
 const billingModuleWalletHref = (id: string) => `/finance/accounts/${id}`;
 
 it("reads each Subject's wallets from the first page and links the selected payout account", () => {
-  const find = useAdminRecords as jest.Mock;
+  const find = api.find as jest.Mock;
   find.mockImplementation(({ params }) => {
     const owner = params.filters.and[0].value;
     const rows = Array.from({ length: 120 }, (_, i) => ({
@@ -67,7 +67,7 @@ it("reads each Subject's wallets from the first page and links the selected payo
 });
 
 it("keeps the current Subject filter when searching and hides cached rows when access is denied", async () => {
-  const find = useAdminRecords as jest.Mock;
+  const find = api.find as jest.Mock;
   const data = [
     { id: "owned", billingModuleWalletId: "wallet", variant: "default" },
   ];

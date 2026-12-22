@@ -84,7 +84,7 @@ describe("shared frontend api actions", () => {
     const recordId = "00000000-0000-4000-8000-000000000448";
     await findAction({
       host: "http://localhost:3000",
-      route: "/api/rbac/subjects-to-billing-module-transactions/admin-records",
+      route: "/api/rbac/subjects-to-billing-module-transactions",
       params: {
         filters: {
           and: [{ column: "transactionId", method: "ilike", value: "0000" }],

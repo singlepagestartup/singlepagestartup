@@ -8,6 +8,8 @@ const shadcnPlugin = plugin(
   function ({ addBase }) {
     addBase({
       ":root": {
+        "--editor-outline": "#BFEF61",
+        "--editor-edge": "#18232A",
         "--background": "0.000000 0.000000% 100.000000%",
         "--foreground": "203.333333 27.272727% 12.941176%",
         "--muted": "210.000000 22.222222% 96.470588%",
@@ -84,6 +86,8 @@ const shadcnPlugin = plugin(
       },
       extend: {
         colors: {
+          "editor-outline": "var(--editor-outline)",
+          "editor-edge": "var(--editor-edge)",
           border: "hsl(var(--border))",
           input: "hsl(var(--input))",
           ring: "hsl(var(--ring))",

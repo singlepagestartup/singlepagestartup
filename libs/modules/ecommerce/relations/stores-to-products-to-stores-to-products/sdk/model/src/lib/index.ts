@@ -14,7 +14,7 @@ import {
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 export const route = "/api/ecommerce/stores-to-products-to-stores-to-products";
-export const variants = ["delivery", "add-on", "fulfilled-by"] as const;
+export * from "./variants";
 export const query = {};
 export const options = {
   next: {

@@ -20,10 +20,8 @@ import {
 } from "@sps/shared-backend-database-config";
 import { Table as File } from "@sps/file-storage/models/file/backend/repository/database";
 import { privatePublicationFileVariant } from "@sps/file-storage/models/file/sdk/model";
-import {
-  publicationPrivateMaterialVariant as variant,
-  type IPublicationMaterial,
-} from "@sps/website-builder/models/widget/sdk/model";
+import { publicationPrivateMaterialVariant as variant } from "@sps/shared-utils";
+import type { IPublicationMaterial } from "@sps/website-builder/models/widget/sdk/model";
 import { Table as WidgetSlider } from "@sps/website-builder/relations/widgets-to-sliders/backend/repository/database";
 import { Table as SliderSlide } from "@sps/website-builder/relations/sliders-to-slides/backend/repository/database";
 import { createServices } from "./services";

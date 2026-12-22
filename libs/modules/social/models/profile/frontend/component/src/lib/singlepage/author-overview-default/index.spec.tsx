@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { Component as BlogModuleArticle } from "@sps/blog/models/article/frontend/component";
 import { Component as Profile } from "@sps/social/models/profile/frontend/component";
-import { api as profileApi } from "@sps/social/models/profile/sdk/client";
+import { api as clientApi } from "@sps/social/models/profile/sdk/client";
 import type { IAuthorDetail } from "@sps/social/models/profile/sdk/model";
 import { api as serverApi } from "@sps/social/models/profile/sdk/server";
 import Server from "./server";
@@ -72,6 +72,7 @@ const author = {
     mimeType: "image/webp",
     extension: "webp",
     alt: {},
+    title: {},
     width: 200,
     height: 200,
   },
@@ -89,7 +90,7 @@ const props = {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.mocked(profileApi.authorFindById).mockReturnValue({
+  jest.mocked(clientApi.authorFindById).mockReturnValue({
     data: author,
     isPending: false,
   } as any);
@@ -140,11 +141,11 @@ it("uses the public author data, displays its avatar, and keeps its article orde
     }),
     undefined,
   );
-  expect(profileApi.authorFindById).toHaveBeenCalledWith(
+  expect(clientApi.authorFindById).toHaveBeenCalledWith(
     expect.objectContaining({ id: author.id }),
   );
-  expect(profileApi.findById).not.toHaveBeenCalled();
-  expect(profileApi.find).not.toHaveBeenCalled();
+  expect(clientApi.findById).not.toHaveBeenCalled();
+  expect(clientApi.find).not.toHaveBeenCalled();
 });
 
 it("loads the public DTO on the server and handles an absent author", async () => {
@@ -167,5 +168,5 @@ it("renders an already loaded author in props mode and skips reading without an 
   );
   view.rerender(<Profile {...props} profileId="" />);
   expect(view.container.innerHTML).toBe("");
-  expect(profileApi.authorFindById).not.toHaveBeenCalled();
+  expect(clientApi.authorFindById).not.toHaveBeenCalled();
 });

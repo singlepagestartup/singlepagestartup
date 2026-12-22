@@ -9,7 +9,7 @@ import { Table as Thread } from "@sps/social/models/thread/backend/repository/da
 import { Table as Message } from "@sps/social/models/message/backend/repository/database";
 import { Repository } from "@sps/social/models/thread/backend/app/api/src/lib/repository";
 import { Configuration } from "@sps/social/models/thread/backend/app/api/src/lib/configuration";
-import { Service } from "./index";
+import { Service } from "../../../../../startup/social-module/profile/ai/context";
 import { fingerprintAiContextMessage } from "./utils";
 const persist = jest.fn();
 jest.mock("@sps/social/models/thread/sdk/server", () => ({

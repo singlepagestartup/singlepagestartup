@@ -93,13 +93,7 @@ export async function storeCustomerWorkAttachment(
     ? await storage.write(attachment)
     : await storage.writeOpaque(attachment);
   if (ownerId) {
-    await subject.module.subjectsToFileStorageModuleFiles.create({
-      data: {
-        subjectId: ownerId,
-        fileStorageModuleFileId: record.id,
-        variant: "owner",
-      },
-    });
+    await subject.protectedFile.grantNewPersonalFile(ownerId, record.id);
   }
   return {
     id: record.id,

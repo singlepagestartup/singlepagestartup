@@ -53,7 +53,7 @@ function createTestContext(props?: {
       find: jest.fn().mockResolvedValue(openCartOrders),
     },
     ordersToProducts: {
-      find: jest.fn().mockResolvedValue(ordersToProducts),
+      findSelection: jest.fn().mockResolvedValue(ordersToProducts),
     },
     subjectsToEcommerceModuleOrders,
   };
@@ -128,7 +128,7 @@ describe("Given: a subject and a product the add-to-cart flow is about to write"
     ).resolves.toBeNull();
 
     expect(dependencies.order.find).not.toHaveBeenCalled();
-    expect(dependencies.ordersToProducts.find).not.toHaveBeenCalled();
+    expect(dependencies.ordersToProducts.findSelection).not.toHaveBeenCalled();
   });
 
   /**
@@ -148,7 +148,7 @@ describe("Given: a subject and a product the add-to-cart flow is about to write"
       service.execute({ subjectId: SUBJECT_ID, productId: PRODUCT_ID }),
     ).resolves.toBeNull();
 
-    expect(dependencies.ordersToProducts.find).not.toHaveBeenCalled();
+    expect(dependencies.ordersToProducts.findSelection).not.toHaveBeenCalled();
   });
 
   /**
@@ -226,7 +226,7 @@ describe("Given: a subject and a product the add-to-cart flow is about to write"
 
     await service.execute({ subjectId: SUBJECT_ID, productId: PRODUCT_ID });
 
-    expect(dependencies.ordersToProducts.find).toHaveBeenCalledWith({
+    expect(dependencies.ordersToProducts.findSelection).toHaveBeenCalledWith({
       params: {
         filters: {
           and: [

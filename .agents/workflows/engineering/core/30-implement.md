@@ -31,6 +31,8 @@ Follow `.agents/contracts/engineering/code-placement.md`: before creating any fi
 
 For backend changes, follow the ownership, project data and control flow rules in `.agents/contracts/engineering/backend-code-style.md`.
 
+For changes to an MCP operation or the API it calls, follow the [MCP development contract](../../../contracts/engineering/mcp.md) for registration placement, SDK calls and client verification.
+
 When revising a feature, apply the [migration baseline](../../../contracts/engineering/backend-code-style.md#migration-baseline)
 before adding a migration or compatibility path. Recheck the final diff against
 the target branch after review changes.

@@ -1,10 +1,7 @@
 import { TipTap } from "@sps/shared-ui-shadcn";
 import { TipTapContent } from "@sps/shared-ui-shadcn/tiptap/content";
 import { cn } from "@sps/shared-frontend-client-utils";
-import {
-  Default as WidgetsToButtonsArraysDefault,
-  Find as WidgetsToButtonsArraysFind,
-} from "@sps/website-builder/relations/widgets-to-buttons-arrays/frontend/component/src/lib/presentation";
+import { Component as WidgetsToButtonsArrays } from "@sps/website-builder/relations/widgets-to-buttons-arrays/frontend/component";
 import type { IComponentPropsExtended } from "./interface";
 
 export function Component(props: IComponentPropsExtended) {
@@ -49,7 +46,7 @@ export function Component(props: IComponentPropsExtended) {
             <TipTap value={description} />
           </div>
         ) : null}
-        <WidgetsToButtonsArraysFind
+        <WidgetsToButtonsArrays
           language={props.language}
           isServer={props.isServer}
           variant="find"
@@ -66,13 +63,13 @@ export function Component(props: IComponentPropsExtended) {
           {({ data: links }) =>
             links?.length ? (
               <div className="mt-6 flex flex-wrap items-center gap-4">
-                {links
-                  .toSorted(
+                {[...links]
+                  .sort(
                     (a, b) =>
                       a.orderIndex - b.orderIndex || a.id.localeCompare(b.id),
                   )
                   .map((link) => (
-                    <WidgetsToButtonsArraysDefault
+                    <WidgetsToButtonsArrays
                       key={link.id}
                       isServer={props.isServer}
                       variant="default"
@@ -84,7 +81,7 @@ export function Component(props: IComponentPropsExtended) {
               </div>
             ) : null
           }
-        </WidgetsToButtonsArraysFind>
+        </WidgetsToButtonsArrays>
         {props.children}
       </div>
     </section>

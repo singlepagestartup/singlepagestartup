@@ -7,7 +7,7 @@ export function Component(props: IComponentPropsExtended) {
     <div
       data-module="website-builder"
       data-relation="buttons-to-file-storage-module-files"
-      data-id={props.data?.id || ""}
+      data-id={props.data.id}
       data-variant={props.variant}
       className={cn("w-full flex", props.data.className, props.className)}
     >
@@ -30,10 +30,10 @@ export function Component(props: IComponentPropsExtended) {
         }}
       >
         {({ data }) => {
-          return data?.map((entity, index) => {
+          return data?.map((entity) => {
             return (
               <FileStorageModuleFile
-                key={index}
+                key={entity.id}
                 isServer={props.isServer}
                 data={entity}
                 variant={entity.variant as any}

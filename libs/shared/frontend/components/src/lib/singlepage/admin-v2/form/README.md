@@ -39,7 +39,26 @@ unchanged. Server-side restrictions on private content still apply.
 </Form>
 ```
 
-## Boundaries
+## Editing from a public page
 
-- Shared form does not decide which relation tables to render.
-- Shared form does not run mutations by itself; it only invokes provided `onSubmit`.
+Host supplies the selected record through `EditorContext` and opens the registered
+form with `data={{ id }}`. The client reader loads the record through the form’s
+SDK. A missing record, a mismatched ID or a failed `canEdit` check leaves the
+editor unavailable. The shared form checks the module, name and type before
+showing any controls. Set `type="relation"` on relation forms.
+
+The owning form keeps its validation, submit handler and SDK callbacks.
+Use the standard form state hook and pass its status to the shared form.
+
+```tsx
+const { status } = useGetAdminFormState({ updateEntity, createEntity });
+```
+
+The hook reports the selected record’s update through `AdminFormUpdateContext`.
+The shared form clears this context for its children so a nested save leaves
+the parent open. An API error or a response with another ID keeps the form open.
+The editor asks for confirmation before deleting a record. Confirming calls the same SDK’s `delete`
+mutation with the selected ID. The API authorizes both operations.
+
+Nested forms and regular Admin V2 routes keep their own actions. Host supplies
+the relation tables through the existing relation provider.

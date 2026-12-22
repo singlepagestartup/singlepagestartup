@@ -58,6 +58,7 @@ export function Component(props: IComponentPropsExtended) {
       onSubmit={onSubmit}
       variant={props.variant}
       name="messages-to-file-storage-module-files"
+      type="relation"
       status={status}
     >
       <div className="flex flex-col gap-6">

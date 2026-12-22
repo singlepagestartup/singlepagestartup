@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import * as pg from "drizzle-orm/pg-core";
+import { fields } from "./fields";
 
 export const moduleName = "sps_bg";
 export const table = "wallet";
@@ -7,12 +8,7 @@ export const table = "wallet";
 export const Table = pg.pgTable(
   "sps_bg_wallet",
   {
-    id: pg.uuid("id").primaryKey().defaultRandom(),
-    createdAt: pg.timestamp("created_at").defaultNow().notNull(),
-    updatedAt: pg.timestamp("updated_at").defaultNow().notNull(),
-    variant: pg.text("variant").default("default").notNull(),
-    currencyMode: pg.text("currency_mode", { enum: ["single", "multi"] }),
-    allowedCurrencyIds: pg.uuid("allowed_currency_ids").array(),
+    ...fields,
   },
   (t) => [
     pg.check(

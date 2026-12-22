@@ -112,17 +112,31 @@ export function Component(props: IContentProps) {
                     products === undefined ? (
                       <CollectionSkeleton language={props.language} />
                     ) : (
-                      <div className="grid items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                      <div
+                        data-module="rbac"
+                        data-relation="widgets-to-ecommerce-module-widgets"
+                        data-id={owners[0].id}
+                        data-variant="default"
+                        className="grid items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-3"
+                      >
                         {links.map((link) => {
                           const product = products.find(
                             (candidate) => candidate.id === link.productId,
                           );
                           return product ? (
-                            <ProductRow
+                            <div
                               key={link.id}
-                              ecommerceModuleProduct={product}
-                              language={props.language}
-                            />
+                              data-module="ecommerce"
+                              data-relation="widgets-to-products"
+                              data-id={link.id}
+                              data-variant="default"
+                              className="contents"
+                            >
+                              <ProductRow
+                                ecommerceModuleProduct={product}
+                                language={props.language}
+                              />
+                            </div>
                           ) : (
                             <div key={link.id}>{unavailable}</div>
                           );

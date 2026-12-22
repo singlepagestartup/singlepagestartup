@@ -1,12 +1,10 @@
 import { RBAC_JWT_SECRET } from "@sps/shared-utils";
 import { verifyJwt } from "@sps/backend-utils";
-import {
-  IModel,
-  isRbacSubjectTokenRevoked,
-} from "@sps/rbac/models/subject/sdk/model";
+import { isRbacSubjectTokenRevoked } from "@sps/rbac/models/subject/sdk/model";
+import type { IStoredSelectSchema } from "@sps/rbac/models/subject/backend/repository/database";
 
 export interface IConstructorProps {
-  findById: (props: { id: string }) => Promise<IModel | null>;
+  findById: (props: { id: string }) => Promise<IStoredSelectSchema | null>;
 }
 
 export interface IExecuteProps {
@@ -26,7 +24,7 @@ export class Service {
     this.findById = props.findById;
   }
 
-  async execute(props: IExecuteProps): Promise<IModel | null> {
+  async execute(props: IExecuteProps): Promise<IStoredSelectSchema | null> {
     if (!RBAC_JWT_SECRET) {
       throw new Error("Configuration error. RBAC_JWT_SECRET not set");
     }

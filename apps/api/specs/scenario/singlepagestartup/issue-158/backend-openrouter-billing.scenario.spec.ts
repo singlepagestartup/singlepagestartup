@@ -335,11 +335,10 @@ it.each(["openrouter", "openai"] as const)(
               },
             },
           });
-          const zeroCharge = await service.modules.billing.transaction.findById(
-            {
+          const zeroCharge =
+            await service.modules.billing.transaction.findByIdReceipt({
               id: customerCharge.billingModuleTransactionId,
-            },
-          );
+            });
           expect(zeroCharge?.kind).toBe("charge");
           expect(Number(zeroCharge?.amount)).toBe(0);
           const transfers = report.operations.filter(

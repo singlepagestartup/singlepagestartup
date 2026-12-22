@@ -54,7 +54,7 @@ export function Component(props: IComponentPropsExtended) {
       id={props.data?.id}
       onSubmit={onSubmit}
       variant={props.variant}
-      name="profiles-to-attributes"
+      name="profiles-to-chats"
       type="relation"
       status={status}
     >
@@ -84,7 +84,13 @@ export function Component(props: IComponentPropsExtended) {
           name="variant"
           form={form}
           placeholder="Select variant"
-          options={variants.map((variant) => [variant, variant])}
+          options={Array.from(
+            new Set<string>([
+              ...variants,
+              ...(props.data?.variant ? [props.data.variant] : []),
+            ]),
+            (value) => [value, value],
+          )}
         />
 
         <Profile

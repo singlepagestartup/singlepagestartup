@@ -1,3 +1,28 @@
-allOf:
-  - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/repository/database/model.yaml"
-  - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/repository/database/internationalisation.yaml"
+type: object
+required:
+  [
+    id,
+    createdAt,
+    updatedAt,
+    variant,
+    amount,
+    status,
+    interval,
+    type,
+    checkoutCurrencyId,
+  ]
+properties:
+  id: { type: string, format: uuid }
+  createdAt: { type: string, format: date-time }
+  updatedAt: { type: string, format: date-time }
+  variant: { type: string }
+  amount: { type: number }
+  status: { type: string }
+  interval: { type: string, nullable: true }
+  type: { type: string }
+  checkoutCurrencyId:
+    type: string
+    format: uuid
+    nullable: true
+    readOnly: true
+    description: Currency selected by checkout.

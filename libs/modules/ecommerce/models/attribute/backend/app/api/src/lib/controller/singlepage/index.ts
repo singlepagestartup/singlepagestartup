@@ -4,7 +4,7 @@ import { DI, RESTController, UpdateHandler } from "@sps/shared-backend-api";
 import { Table } from "@sps/ecommerce/models/attribute/backend/repository/database";
 import { Service } from "../../service";
 import type { Context, Next } from "hono";
-import { Handler as BillingModuleCurrencyFind } from "./billing-module-currency/find";
+import { Handler as BillingModuleCurrencyFind } from "../startup/billing-module-currency/find";
 
 @injectable()
 export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
@@ -16,39 +16,10 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
     this.bindHttpRoutes([
       {
         method: "GET",
-        path: "/",
-        handler: this.find,
-      },
-      {
-        method: "GET",
-        path: "/count",
-        handler: this.count,
-      },
-      {
-        method: "GET",
-        path: "/:uuid",
-        handler: this.findById,
-      },
-      {
-        method: "GET",
         path: "/:id/billing-module-currencies",
         handler: this.billingModuleCurrencyFind,
       },
-      {
-        method: "POST",
-        path: "/",
-        handler: this.create,
-      },
-      {
-        method: "PATCH",
-        path: "/:uuid",
-        handler: this.update,
-      },
-      {
-        method: "DELETE",
-        path: "/:uuid",
-        handler: this.delete,
-      },
+      ...this.httpRoutes,
     ]);
   }
 

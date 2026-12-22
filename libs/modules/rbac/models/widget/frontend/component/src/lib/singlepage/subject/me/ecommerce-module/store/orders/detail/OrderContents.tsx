@@ -1,5 +1,6 @@
+import { variant as widgetVariant } from "./interface";
 import { FilePreview } from "@sps/ui-adapter";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { memo, useCallback, useId, useState } from "react";
 import Link from "next/link";
 import type { ICrmOrderContents } from "@sps/rbac/models/subject/sdk/model";
@@ -62,7 +63,7 @@ const OrderAttachment = memo(function OrderAttachment({
 }: IOrderAttachmentProps) {
   const download = useCallback(
     (signal?: AbortSignal, maxBytes?: number) =>
-      api.orderWork.content({
+      subjectApi.orderWork.content({
         id: subjectId,
         orderId,
         storeId,
@@ -132,6 +133,10 @@ function OrderFiles({
       <ul id={listId} className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         {visibleFiles.map((file, index) => (
           <li
+            data-module="file-storage"
+            data-model="file"
+            data-id={file.id}
+            data-variant={widgetVariant}
             key={file.id}
             className={cn(
               "min-w-0",
@@ -193,9 +198,20 @@ export function OrderContents({
           <ul className="divide-y divide-border">
             {order.lines.map(
               ({ id, productId, title, name, quantity, destination }) => (
-                <li key={id} className="grid gap-1 py-2">
+                <li
+                  data-module="ecommerce"
+                  data-relation="orders-to-products"
+                  data-id={id}
+                  data-variant={widgetVariant}
+                  key={id}
+                  className="grid gap-1 py-2"
+                >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <Link
+                      data-module="ecommerce"
+                      data-model="product"
+                      data-id={productId}
+                      data-variant={widgetVariant}
                       className="font-medium underline underline-offset-4"
                       href={storeProductHref(language, storeSlug, productId)}
                     >
@@ -275,6 +291,10 @@ export function OrderContents({
                       .join(" ");
               return (
                 <div
+                  data-module="billing"
+                  data-model="payment-intent"
+                  data-id={payment.id}
+                  data-variant={widgetVariant}
                   key={payment.id}
                   className="grid gap-1 break-words rounded-xl border border-border p-3"
                 >
@@ -290,7 +310,13 @@ export function OrderContents({
                     {ru ? "Оплачено" : "Paid"} · {amount(payment.paid)}
                   </p>
                   {payment.invoices.map((invoice) => (
-                    <p key={invoice.id}>
+                    <p
+                      data-module="billing"
+                      data-model="invoice"
+                      data-id={invoice.id}
+                      data-variant={widgetVariant}
+                      key={invoice.id}
+                    >
                       {ru ? "Счёт" : "Invoice"} {invoice.id} ·{" "}
                       {status(invoice.status)}
                     </p>

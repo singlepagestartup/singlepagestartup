@@ -60,6 +60,7 @@ export function Component(props: IComponentPropsExtended) {
       onSubmit={onSubmit}
       variant={props.variant}
       name="subjects-to-ecommerce-module-products"
+      type="relation"
       status={status}
     >
       <div className="flex flex-col gap-6">

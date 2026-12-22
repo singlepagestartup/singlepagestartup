@@ -1,9 +1,10 @@
 "use client";
 
+import { variant as widgetVariant } from "./interface";
 import { WalletPayments } from "@sps/rbac/models/subject/frontend/component/src/lib/singlepage/me/ecommerce-module/order/WalletPayments";
 import { OrderContents } from "./OrderContents";
 import { OrderStatusBadge } from "@sps/ecommerce/models/order/frontend/component/src/lib/singlepage/store-list-row/OrderStatusBadge";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { ICrmWorkspaceStore } from "@sps/rbac/models/subject/sdk/model";
 import {
   Button,
@@ -45,7 +46,7 @@ function OrderDetail({ store, orderId, subjectId, language }: IOrderProps) {
     next.delete("thread");
     router.replace(`${pathname}?${next}`, { scroll: false });
   }
-  const reading = api.crmWorkspace.useOrder({
+  const reading = subjectApi.crmWorkspace.useOrder({
     id: subjectId,
     params: { storeId: store.id, orderId },
   });
@@ -83,6 +84,10 @@ function OrderDetail({ store, orderId, subjectId, language }: IOrderProps) {
   return (
     <>
       <section
+        data-module="ecommerce"
+        data-model="order"
+        data-id={order.id}
+        data-variant={widgetVariant}
         className={storeList.panel}
         id={`crm-order-${order.id}`}
         aria-labelledby="store-order-title"
@@ -114,6 +119,10 @@ function OrderDetail({ store, orderId, subjectId, language }: IOrderProps) {
             {order.customers.length ? (
               order.customers.map((customer) => (
                 <dd
+                  data-module="rbac"
+                  data-model="subject"
+                  data-id={customer.subjectId}
+                  data-variant={widgetVariant}
                   key={customer.subjectId}
                   className="grid gap-0.5 break-words"
                 >
@@ -182,7 +191,14 @@ function OrderDetail({ store, orderId, subjectId, language }: IOrderProps) {
           )}
         </div>
         {selected ? (
-          <div id={`crm-task-${selected.id}`} className="min-w-0">
+          <div
+            data-module="crm"
+            data-model="task"
+            data-id={selected.id}
+            data-variant={widgetVariant}
+            id={`crm-task-${selected.id}`}
+            className="min-w-0"
+          >
             <TaskForStore
               key={selected.id}
               taskId={selected.id}

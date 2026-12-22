@@ -1,0 +1,9 @@
+{
+  "id": "a6c1d912-d07a-4fa1-ab49-fa5af6808c49",
+  "createdAt": "2026-12-21T08:42:40.294Z",
+  "updatedAt": "2026-12-21T08:42:40.294Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/crm-module/workspace/thread"
+}

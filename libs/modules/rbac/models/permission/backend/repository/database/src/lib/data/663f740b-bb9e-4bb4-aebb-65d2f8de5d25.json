@@ -1,0 +1,9 @@
+{
+  "id": "663f740b-bb9e-4bb4-aebb-65d2f8de5d25",
+  "createdAt": "2026-12-21T08:42:40.344Z",
+  "updatedAt": "2026-12-21T08:42:40.344Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/stores/[ecommerce.stores.id]/directories/attributes"
+}

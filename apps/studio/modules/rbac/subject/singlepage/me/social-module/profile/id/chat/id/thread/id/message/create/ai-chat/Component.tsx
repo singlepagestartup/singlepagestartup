@@ -112,6 +112,7 @@ export function Component({
       className="max-h-[75%] min-w-0 shrink-0 overflow-y-auto border-t border-border bg-card p-4"
       data-module="rbac"
       data-model="subject"
+      data-id={subjectId ?? account.subject?.id}
       data-subject-id={subjectId ?? account.subject?.id}
       data-profile-id={profileId}
       data-chat-id={chatId}

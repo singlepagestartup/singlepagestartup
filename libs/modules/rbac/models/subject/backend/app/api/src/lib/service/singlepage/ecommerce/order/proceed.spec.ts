@@ -501,7 +501,7 @@ describe("durable subscription grant revocation", () => {
           ? [other]
           : [order()],
       );
-      service.modules.ecommerce.ordersToProducts.find = jest
+      service.modules.ecommerce.ordersToProducts.findSelection = jest
         .fn()
         .mockResolvedValue([
           { orderId: "other-order", productId: "other-product" },
@@ -651,7 +651,7 @@ function createService(props?: {
       } as any,
       ecommerce: {
         storesToProducts: { find: jest.fn().mockResolvedValue([]) },
-        ordersToProducts: { find: jest.fn().mockResolvedValue([]) },
+        ordersToProducts: { findSelection: jest.fn().mockResolvedValue([]) },
         order: {
           paymentIntent: PaymentIntent.prototype,
           paymentEffects: {
@@ -1577,7 +1577,9 @@ it.each(["stripe", "dummy"])(
       modules: {
         billing: { paymentIntentsToInvoices: { find: links } },
         ecommerce: {
-          order: { ordersToBillingModulePaymentIntents: { find: allocations } },
+          order: {
+            ordersToBillingModulePaymentIntents: { findSelection: allocations },
+          },
         },
       },
     } as any);

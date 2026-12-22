@@ -413,8 +413,6 @@ export class Service {
       ],
       data: { subjectId, roleId: role.id, variant: "default" },
     });
-    this.service.module.role.module.permission.invalidateRouteResolutionCache();
-    this.service.isAuthorizedService.invalidateSubjectRoleCache(subjectId);
     return { profile, role, permissions };
   }
 }

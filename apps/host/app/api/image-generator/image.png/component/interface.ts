@@ -1,4 +1,5 @@
-import { IComponentProps as ISpsLiteComponentProps } from "./singlepage/interface";
+import { IComponentProps as ISinglepageComponentProps } from "./singlepage/interface";
 import { IComponentProps as IStartupComponentProps } from "./startup/interface";
 
-export type IComponentProps = ISpsLiteComponentProps | IStartupComponentProps;
+export type IComponentProps =
+  ISinglepageComponentProps | IStartupComponentProps;

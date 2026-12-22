@@ -22,14 +22,12 @@ import {
 } from "@sps/shared-backend-database-config";
 import { createService } from "@sps/rbac/models/execution/backend/app/api/src/lib/bootstrap";
 import { isStoreEmployeeTraining } from "@sps/crm/models/task/sdk/model";
-import { Handler as CreateMessage } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/message/create";
-import { Handler as FindChatActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/social-module/profile/find-by-id/chat/find-by-id/action/find";
+import { Handler as CreateMessage } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/message/create";
+import { Handler as FindChatActions } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller/startup/social-module/profile/find-by-id/chat/find-by-id/action/find";
 import { Controller as SubjectController } from "@sps/rbac/models/subject/backend/app/api/src/lib/controller";
-import { Service as EmployeeTraining } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/workspace/training";
-import {
-  McpCatalogUnavailable,
-  Service as ProfileMcpCatalog,
-} from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/mcp/catalog";
+import { Service as EmployeeTraining } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/crm/workspace/training";
+import { Service as ProfileMcpCatalog } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/mcp/catalog";
+import { McpCatalogUnavailable } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/social-module/profile/mcp/catalog";
 import { Service as ProfileMcpClient } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/profile/mcp/singlepagestartup-client";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";

@@ -1,5 +1,4 @@
 import { browserSession, removeRefreshCookie } from "./session";
-import { RBAC_REVOKED_SUBJECT_CONTEXT_KEY } from "@sps/shared-utils";
 import { Context } from "hono";
 import { Service } from "../../../service";
 import { deleteCookie } from "hono/cookie";
@@ -16,13 +15,9 @@ export class Handler {
   async execute(c: Context, next: any): Promise<Response> {
     try {
       const session = browserSession(c);
-      const { subject } = await this.service.logout({
+      await this.service.logout({
         token: authorization(c),
       });
-
-      if (subject) {
-        c.set(RBAC_REVOKED_SUBJECT_CONTEXT_KEY, subject.id);
-      }
 
       if (session) {
         removeRefreshCookie(c, session);

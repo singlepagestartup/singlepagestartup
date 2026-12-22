@@ -3,7 +3,7 @@ import type { Service as Transactions } from "./index";
 import type { Service as PaymentIntents } from "@sps/billing/models/payment-intent/backend/app/api/src/lib/service";
 import type { Service as Invoices } from "@sps/billing/models/invoice/backend/app/api/src/lib/service";
 import type { Service as InvoiceTransactions } from "@sps/billing/relations/invoices-to-transactions/backend/app/api/src/lib/service";
-import type { ITransactionDetails } from "@sps/billing/models/transaction/sdk/model";
+import type { ITransactionReceipt } from "@sps/billing/models/transaction/sdk/model";
 
 const Money = Decimal.clone({ precision: 96 });
 
@@ -13,7 +13,7 @@ export interface IWalletCheckout {
   amount: string;
 }
 
-type WalletReceipt = Pick<ITransactionDetails, "id" | "currencyId" | "amount">;
+type WalletReceipt = Pick<ITransactionReceipt, "id" | "currencyId" | "amount">;
 
 export class WalletInvoices {
   constructor(
@@ -29,7 +29,7 @@ export class WalletInvoices {
     const payment = await this.links.payment(invoiceId);
     const source =
       payment &&
-      (await this.transactions.findById({ id: payment.transactionId }));
+      (await this.transactions.findByIdReceipt({ id: payment.transactionId }));
     if (
       invoice?.status !== "paid" ||
       !source ||

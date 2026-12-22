@@ -1,10 +1,11 @@
 "use client";
 
+import { variant as widgetVariant } from "./interface";
 import type { ICrmWorkspaceEmployeeListItem } from "@sps/rbac/models/subject/sdk/model";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { Component as StoreManagementTable } from "@sps/shared-frontend-components/singlepage/store-management-table";
 import type { IStoreTableParams } from "@sps/shared-frontend-components/singlepage/store-management-table/interface";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { getLocalizedProfilePlainText } from "@sps/social/models/profile/sdk/model/src/lib/plain-text";
 import { ChevronRight, Plus, UserRound } from "lucide-react";
 import Link from "next/link";
@@ -51,7 +52,12 @@ const EmployeeRow = memo(function EmployeeRow({
     .filter(Boolean)
     .join(" ");
   return (
-    <li>
+    <li
+      data-module="rbac"
+      data-model="subject"
+      data-id={employee.id}
+      data-variant={widgetVariant}
+    >
       <Link
         href={href}
         aria-label={title}
@@ -61,7 +67,13 @@ const EmployeeRow = memo(function EmployeeRow({
         <span className="grid size-10 place-items-center rounded-xl bg-muted">
           <UserRound aria-hidden="true" className="size-5" />
         </span>
-        <span className="grid min-w-0 gap-1">
+        <span
+          data-module="social"
+          data-model={profile && employee.profileId ? "profile" : undefined}
+          data-id={profile && employee.profileId}
+          data-variant={widgetVariant}
+          className="grid min-w-0 gap-1"
+        >
           <span className="wrap-anywhere text-sm font-semibold">{title}</span>
           {(subtitle || profile?.slug) && (
             <span
@@ -105,7 +117,7 @@ export function StoreEmployees({
   const ru = language === "ru";
 
   function useEmployeesPage({ offset, limit, search }: IStoreTableParams) {
-    const result = api.crmWorkspace.useEmployees({
+    const result = subjectApi.crmWorkspace.useEmployees({
       id: subjectId,
       params: { storeId, offset, limit, ...(search && { search }) },
     });

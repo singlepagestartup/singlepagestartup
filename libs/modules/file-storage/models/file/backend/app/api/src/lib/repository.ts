@@ -14,16 +14,7 @@ import {
   Table,
   selectSchema,
 } from "@sps/file-storage/models/file/backend/repository/database";
-import {
-  and,
-  asc,
-  eq,
-  getTableName,
-  inArray,
-  isNull,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, getTableName, inArray, isNull, sql } from "drizzle-orm";
 
 export type TCommerceReceiptGuard = (
   files: Array<Pick<typeof Table.$inferSelect, "id" | "file">>,
@@ -38,7 +29,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
 
   commerceReceiptGuard?: TCommerceReceiptGuard;
 
-  async metadataById(id: string, privateVariants: string[]) {
+  async metadataById(id: string) {
     if (!recordReadRequired()) {
       return;
     }
@@ -46,13 +37,7 @@ export class Repository extends DatabaseRepository<typeof Table> {
     const [file] = await this.db
       .select()
       .from(Table)
-      .where(
-        and(
-          eq(Table.id, id),
-          await recordReadScope(route, Table.id),
-          or(this.readScope, inArray(Table.variant, privateVariants)),
-        ),
-      )
+      .where(and(eq(Table.id, id), await recordReadScope(route, Table.id)))
       .limit(1)
       .execute();
     if (!file) {

@@ -1,7 +1,7 @@
 paths:
-  /billing/wallets/admin-records:
+  /billing/wallets:
     get:
-      operationId: billingGetWalletsAdminRecords
+      operationId: billingGetWallets
       tags: [billing-wallet]
       summary: List wallets
       description: Access requires a role with permission to read this route or the operator key.
@@ -15,7 +15,47 @@ paths:
         - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/filters.yaml"
       responses:
         "200":
-          description: Matching wallets.
+          description: Technical metadata for records visible to the caller.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [metadataOnly, data]
+                properties:
+                  metadataOnly:
+                    type: boolean
+                    enum: [true]
+                  data:
+                    description: Use the exact record detail route for record contents.
+                    type: array
+                    items:
+                      type: object
+                      required: [id]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        createdAt:
+                          type: string
+                          format: date-time
+                        updatedAt:
+                          type: string
+                          format: date-time
+        "403":
+          description: The caller has no permission to read wallets.
+  /billing/wallets/{id}:
+    get:
+      operationId: billingGetWallet
+      tags: [billing-wallet]
+      summary: Read a wallet record
+      security:
+        - bearerAuth: []
+        - rbacServiceKey: []
+      parameters:
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
+      responses:
+        "200":
+          description: The stored wallet record.
           content:
             application/json:
               schema:
@@ -23,17 +63,51 @@ paths:
                 required: [data]
                 properties:
                   data:
-                    type: array
-                    items:
-                      $ref: "billing-wallet.yaml"
+                    $ref: "billing-wallet.yaml"
         "403":
-          description: The caller has no permission to read wallets.
-  /billing/wallets/admin-records/{id}:
+          description: The caller has no permission to read the wallet.
+        "404":
+          description: No wallet exists for this ID.
+  /billing/wallets/populate/{id}:
     get:
-      operationId: billingGetWalletAdminRecord
+      operationId: billingGetWalletPopulate
       tags: [billing-wallet]
-      summary: Read wallet balances and movements
-      description: Access requires a role with permission to read this route or the operator key.
+      summary: Read a wallet and its related records
+      description: Requires read permission for the populate route, which permits the entire returned graph, or the operator key.
+      security:
+        - bearerAuth: []
+        - rbacServiceKey: []
+      parameters:
+        - $ref: "../../../../../../../../../libs/shared/backend/api/src/lib/query-builder/id.yaml"
+        - name: before
+          in: query
+          description: Transaction ID returned as nextCursor on the previous page.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The full wallet, related currency records and up to 50 populated transactions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: "billing-wallet-populate.yaml"
+        "403":
+          description: The caller has no permission to read the graph.
+        "404":
+          description: No wallet exists for this ID.
+        "422":
+          description: The wallet ID or transaction cursor is invalid.
+  /billing/wallets/statement/{id}:
+    get:
+      operationId: billingGetWalletStatement
+      tags: [billing-wallet]
+      summary: Read the wallet statement
+      description: Requires read permission for the statement route or the operator key.
       security:
         - bearerAuth: []
         - rbacServiceKey: []
@@ -84,18 +158,7 @@ paths:
                       currencies:
                         type: array
                         items:
-                          type: object
-                          required: [id, slug, title, symbol]
-                          properties:
-                            id:
-                              type: string
-                              format: uuid
-                            slug:
-                              type: string
-                            title:
-                              type: string
-                            symbol:
-                              type: string
+                          $ref: "../../../../../currency/sdk/model/src/lib/billing-currency.yaml"
                       operations:
                         type: array
                         items:
@@ -122,9 +185,19 @@ paths:
                             currencyId:
                               type: string
                               format: uuid
+                              nullable: true
                             kind:
                               type: string
-                              enum: [reserve, transfer]
+                              enum:
+                                [
+                                  reserve,
+                                  transfer,
+                                  allocation,
+                                  movement,
+                                  charge,
+                                  payment,
+                                  payment-application,
+                                ]
                             state:
                               type: string
                               enum: [held, released, settled, posted]
@@ -132,6 +205,7 @@ paths:
                               type: string
                             amount:
                               type: string
+                              nullable: true
                             operationType:
                               type: string
                               nullable: true
@@ -141,12 +215,16 @@ paths:
                                 type: object
                                 required:
                                   [
+                                    transactionId,
                                     currencyId,
                                     amount,
                                     direction,
                                     counterpartyWalletId,
                                   ]
                                 properties:
+                                  transactionId:
+                                    type: string
+                                    format: uuid
                                   currencyId:
                                     type: string
                                     format: uuid

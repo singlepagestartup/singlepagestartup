@@ -110,7 +110,7 @@ jest.mock("@sps/file-storage/models/file/sdk/server", () => {
   };
 });
 
-import { TelegramMessageDelivery } from "../../../../../../../../service/singlepage/telegram/message-delivery";
+import { TelegramMessageDelivery } from "../../../../../../../../service/startup/telegram/message-delivery";
 import { Handler } from "./create";
 
 function createContext(
@@ -152,10 +152,16 @@ function createService() {
       withChatSettingsLock: (_id: string, operation: () => Promise<unknown>) =>
         operation(),
       telegramMessageBySource: jest.fn(),
+      readableChatMessageIds: jest.fn(async (_scope, ids) => new Set(ids)),
     },
+    protectedContent: { grants: jest.fn().mockResolvedValue({ links: [] }) },
     wakeMessage: jest.fn(),
     messageDelivery: { handleTelegramRequest: jest.fn() },
     customerWork: {
+      assertChatAccess: jest.fn(),
+      chatAccess: jest
+        .fn()
+        .mockResolvedValue(new Map([["chat-1", "ordinary"]])),
       messageFromThread: jest.fn().mockResolvedValue(null),
       sendEmployeeTraining: jest.fn(),
       orderSupport: { send: jest.fn() },
@@ -302,6 +308,7 @@ describe("Given: rbac social message create author relation", () => {
     });
     service.repository = {
       chatHistory: async () => ({ after: new Date(1000) }),
+      readableChatMessageIds: async () => new Set(),
     };
     service.modules.social.chatsToMessages.find.mockResolvedValue([
       { variant: "default", messageId: "previous", createdAt: new Date(100) },

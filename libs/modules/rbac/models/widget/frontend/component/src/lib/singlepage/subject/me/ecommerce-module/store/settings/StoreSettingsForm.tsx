@@ -1,10 +1,11 @@
 "use client";
 
+import { variant as widgetVariant } from "./interface";
 import {
   variants as storeVariants,
   type IModel as IEcommerceModuleStore,
 } from "@sps/ecommerce/models/store/sdk/model";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { getRichTextEditorValue } from "@sps/shared-frontend-client-utils";
 import { internationalization } from "@sps/shared-configuration";
 import {
@@ -89,7 +90,7 @@ export function StoreSettingsForm({
 }: IStoreSettingsFormProps) {
   const ru = language === "ru";
   const router = useRouter();
-  const update = api.ecommerceModuleCatalogMutation();
+  const update = subjectApi.ecommerceModuleCatalogMutation();
   const [refreshing, startRefresh] = useTransition();
   const busy = update.isPending || refreshing;
   const [draft, setDraft] = useState<Partial<TEditableFields>>({});
@@ -224,6 +225,10 @@ export function StoreSettingsForm({
 
   return (
     <form
+      data-module="ecommerce"
+      data-model="store"
+      data-id={store.id}
+      data-variant={widgetVariant}
       onSubmit={save}
       className={settingsFormStyles.panel}
       aria-labelledby="store-settings-title"

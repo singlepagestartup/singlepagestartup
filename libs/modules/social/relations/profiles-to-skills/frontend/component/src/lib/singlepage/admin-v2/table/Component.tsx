@@ -5,16 +5,17 @@ import { Component as ParentComponent } from "@sps/shared-frontend-components/si
 export function Component(props: IComponentPropsExtended) {
   return (
     <ParentComponent<IModel, typeof variant> {...props}>
-      {props.data.map((entity, index) => {
+      {props.data.map((entity) => {
         return (
           <AdminTableRow
             language={props.language}
-            key={entity.id || String(index)}
+            key={entity.id}
             module="social"
             name="profiles-to-skills"
             isServer={props.isServer}
             variant="admin-v2-table-row"
             data={entity}
+            adminForm={props.adminForm}
             apiProps={props.apiProps}
             leftModelAdminForm={props.leftModelAdminForm}
             rightModelAdminForm={props.rightModelAdminForm}

@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
 import { Component as Frames } from "@sps/rbac/relations/widgets-to-website-builder-module-widgets/frontend/component";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { IWalletPresentationSlots } from "@sps/website-builder/models/widget/frontend/component";
 import type { IAccountReceipt } from "@sps/rbac/models/subject/sdk/model";
 import { Icon, Select } from "@sps/ui-adapter";
@@ -14,9 +14,10 @@ import { WalletOperation } from "./WalletOperation";
 import { AccountPolicy } from "./AccountPolicy";
 import { WalletFunding } from "./WalletFunding";
 import { Skeleton } from "./Skeleton";
-import type {
-  IComponentPropsExtended,
-  IWalletFundingRequest,
+import {
+  variant,
+  type IComponentPropsExtended,
+  type IWalletFundingRequest,
 } from "./interface";
 
 const action =
@@ -80,7 +81,7 @@ function Accounts({
   initialWalletId: string;
   funding?: IWalletFundingRequest;
 }) {
-  const reading = api.walletAccounts({ id: subjectId }),
+  const reading = subjectApi.walletAccounts({ id: subjectId }),
     data = reading.data;
   const [selected, setSelected] = useState(initialWalletId),
     [selectedCurrency, setCurrency] = useState(""),
@@ -97,7 +98,7 @@ function Accounts({
     },
     [],
   );
-  const history = api.walletRead({
+  const history = subjectApi.walletRead({
     id: subjectId,
     data: {
       operation: "history",
@@ -239,7 +240,13 @@ function Accounts({
           />
         ),
         balance: (
-          <>
+          <div
+            data-module="billing"
+            data-model="wallet"
+            data-id={wallet.id}
+            data-variant={variant}
+            className="contents"
+          >
             <p className="flex items-center gap-2 text-sm font-semibold">
               <Icon name="bank" className="size-5" />
               {wallet.bank?.title ??
@@ -303,13 +310,17 @@ function Accounts({
                       : "No exchange offer is available for this currency."}
               </p>
             )}
-          </>
+          </div>
         ),
         currencies: activeBalances.map((b) => (
           <Button
             variant="ghost"
             type="button"
             key={b.currencyId}
+            data-module="billing"
+            data-model="currency"
+            data-id={b.currencyId}
+            data-variant={variant}
             aria-pressed={balance?.currencyId === b.currencyId}
             onClick={() => {
               setCurrency(b.currencyId);
@@ -336,6 +347,10 @@ function Accounts({
                   variant="ghost"
                   type="button"
                   key={r.id}
+                  data-module="billing"
+                  data-model="transaction"
+                  data-id={r.id}
+                  data-variant={variant}
                   onClick={() => setDetail(r.id)}
                   className="flex min-h-12 w-full px-0 whitespace-normal items-center justify-between gap-3 border-b border-[#e8ebe4] py-3 text-left text-sm last:border-0"
                 >
@@ -402,7 +417,14 @@ function Accounts({
         ),
         offers: offers.length ? (
           offers.map((o) => (
-            <article key={o.id} className="space-y-2 py-3 text-sm">
+            <article
+              key={o.id}
+              data-module="ecommerce"
+              data-relation="stores-to-products"
+              data-id={o.id}
+              data-variant={variant}
+              className="space-y-2 py-3 text-sm"
+            >
               <p>
                 {o.storeTitle} · {code(o.baseCurrencyId)} /{" "}
                 {code(o.quoteCurrencyId)}
@@ -571,6 +593,7 @@ function Accounts({
                   />
                 )}
                 <AccountPolicy
+                  variant={variant}
                   key={wallet?.id ?? subjectId}
                   wallet={wallet}
                   subjectId={subjectId}

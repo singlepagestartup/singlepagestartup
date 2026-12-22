@@ -47,6 +47,10 @@ export function Component(props: IComponentPropsExtended) {
   return (
     <Form {...form}>
       <form
+        data-module="rbac"
+        data-model="subject"
+        data-id={props.data.id}
+        data-variant={props.variant}
         onSubmit={form.handleSubmit(submit)}
         className="grid w-full gap-5"
         noValidate

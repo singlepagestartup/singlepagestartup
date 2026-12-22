@@ -208,7 +208,7 @@ it("allocates a payout only for its recorded issuer and the holder's order", asy
       },
       billing: {
         transaction: {
-          findById: async () => ({
+          findByIdReceipt: async () => ({
             id: "paid",
             walletPosting: {
               operationType: "payout",

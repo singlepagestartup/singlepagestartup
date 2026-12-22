@@ -33,7 +33,13 @@ export const OrderCard = memo(function OrderCard({
   const status = orderStatusLabel(displayStatus, language);
   const lines = order.customerDetails?.lines ?? [];
   return (
-    <article className="min-w-0 rounded-2xl border border-border bg-card p-5 text-card-foreground sm:p-6">
+    <article
+      data-module="ecommerce"
+      data-model="order"
+      data-id={order.id}
+      data-variant={order.variant}
+      className="min-w-0 rounded-2xl border border-border bg-card p-5 text-card-foreground sm:p-6"
+    >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="font-semibold">

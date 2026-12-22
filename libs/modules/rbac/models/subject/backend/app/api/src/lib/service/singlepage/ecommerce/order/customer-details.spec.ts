@@ -8,7 +8,7 @@ function fixture() {
     productId: "product",
     quantity: 1,
   };
-  const paymentLinks = { find: jest.fn().mockResolvedValue([]) };
+  const paymentLinks = { findSelection: jest.fn().mockResolvedValue([]) };
   const ecommerce = {
     order: {
       walletSettlement: {
@@ -38,7 +38,7 @@ function fixture() {
       ordersToBillingModulePaymentIntents: paymentLinks,
     },
     productsToFileStorageModuleFiles: { find: jest.fn().mockResolvedValue([]) },
-    ordersToProducts: { find: jest.fn().mockResolvedValue([line]) },
+    ordersToProducts: { findSelection: jest.fn().mockResolvedValue([line]) },
 
     product: { find: jest.fn().mockResolvedValue([]) },
   };
@@ -108,7 +108,7 @@ const subjectId = "subject";
 describe("Customer order details", () => {
   it("reads exact payment and line amounts from a completed wallet checkout after the cart changes", async () => {
     const { reader, ecommerce } = fixture();
-    ecommerce.ordersToProducts.find.mockResolvedValue([]);
+    ecommerce.ordersToProducts.findSelection.mockResolvedValue([]);
     const amount = "123456789.000000000000000001";
     ecommerce.order.walletSettlement.paidCheckouts.mockResolvedValue([
       {
@@ -141,7 +141,7 @@ describe("Customer order details", () => {
   });
   it("reads saved quantities, purchase labels, and old lines in bulk", async () => {
     const { reader, ecommerce, line, service } = fixture();
-    ecommerce.ordersToProducts.find.mockResolvedValue([
+    ecommerce.ordersToProducts.findSelection.mockResolvedValue([
       line,
       { id: "old", orderId: "historical", productId: "legacy", quantity: 3 },
       {
@@ -155,20 +155,22 @@ describe("Customer order details", () => {
       { id: "product", title: { en: "Renamed service" } },
       { id: "legacy", title: { en: "Print", ru: "Печать" } },
     ]);
-    ecommerce.order.ordersToBillingModulePaymentIntents.find.mockResolvedValue([
-      {
-        billingModulePaymentIntentId: "intent",
-        orderId: "order",
-        orderLineId: "line",
-        purchaseSnapshot: {
-          charge: {
-            productId: "product",
-            title: "Original service",
-            quantity: 2,
+    ecommerce.order.ordersToBillingModulePaymentIntents.findSelection.mockResolvedValue(
+      [
+        {
+          billingModulePaymentIntentId: "intent",
+          orderId: "order",
+          orderLineId: "line",
+          purchaseSnapshot: {
+            charge: {
+              productId: "product",
+              title: "Original service",
+              quantity: 2,
+            },
           },
         },
-      },
-    ]);
+      ],
+    );
     const result = await reader.execute({
       subjectId,
       ownedHistoryOrderIds: ["order", "historical", "empty"],
@@ -217,9 +219,9 @@ describe("Customer order details", () => {
       },
     };
     ecommerce.order.paymentIntent.find.mockResolvedValue([payment]);
-    ecommerce.order.ordersToBillingModulePaymentIntents.find.mockResolvedValue([
-      { orderId: "order", billingModulePaymentIntentId: "intent" },
-    ]);
+    ecommerce.order.ordersToBillingModulePaymentIntents.findSelection.mockResolvedValue(
+      [{ orderId: "order", billingModulePaymentIntentId: "intent" }],
+    );
     ecommerce.product.find.mockResolvedValue([
       {
         id: "product",
@@ -302,7 +304,7 @@ describe("Customer order details", () => {
 
   it("uses the buyer's shipping charge and destination without exposing another order's payment data", async () => {
     const { reader, ecommerce, service, line } = fixture();
-    ecommerce.ordersToProducts.find.mockResolvedValue([
+    ecommerce.ordersToProducts.findSelection.mockResolvedValue([
       line,
       { ...line, id: "shipping", productId: "courier", quantity: 1 },
     ]);
@@ -316,42 +318,44 @@ describe("Customer order details", () => {
         coordinates: { latitude: 1, longitude: 2 },
       },
     };
-    ecommerce.order.ordersToBillingModulePaymentIntents.find.mockResolvedValue([
-      {
-        orderId: "order",
-        billingModulePaymentIntentId: "intent",
-        orderLineId: "line",
-        purchaseSnapshot: {
-          ...common,
-          amount: "65",
-          charge: { productId: "product", quantity: 1, role: "product" },
-        },
-      },
-      {
-        orderId: "order",
-        billingModulePaymentIntentId: "intent",
-        orderLineId: "shipping",
-        purchaseSnapshot: {
-          ...common,
-          amount: "15",
-          charge: {
-            productId: "courier",
-            quantity: 1,
-            role: "delivery",
-            title: "Store pickup",
+    ecommerce.order.ordersToBillingModulePaymentIntents.findSelection.mockResolvedValue(
+      [
+        {
+          orderId: "order",
+          billingModulePaymentIntentId: "intent",
+          orderLineId: "line",
+          purchaseSnapshot: {
+            ...common,
+            amount: "65",
+            charge: { productId: "product", quantity: 1, role: "product" },
           },
         },
-      },
-      {
-        orderId: "foreign",
-        billingModulePaymentIntentId: "intent",
-        purchaseSnapshot: {
-          ...common,
-          amount: "100",
-          destination: { address: "Foreign address" },
+        {
+          orderId: "order",
+          billingModulePaymentIntentId: "intent",
+          orderLineId: "shipping",
+          purchaseSnapshot: {
+            ...common,
+            amount: "15",
+            charge: {
+              productId: "courier",
+              quantity: 1,
+              role: "delivery",
+              title: "Store pickup",
+            },
+          },
         },
-      },
-    ]);
+        {
+          orderId: "foreign",
+          billingModulePaymentIntentId: "intent",
+          purchaseSnapshot: {
+            ...common,
+            amount: "100",
+            destination: { address: "Foreign address" },
+          },
+        },
+      ],
+    );
     ecommerce.order.paymentIntent.find.mockResolvedValue([
       {
         id: "intent",
@@ -392,7 +396,7 @@ describe("Customer order details", () => {
 
   it("recovers deleted lines from their own saved checkout and delivery charge", async () => {
     const { reader, ecommerce, service } = fixture();
-    ecommerce.ordersToProducts.find.mockResolvedValue([]);
+    ecommerce.ordersToProducts.findSelection.mockResolvedValue([]);
     const saved = {
       id: "missing",
       orderId: "order",
@@ -442,34 +446,36 @@ describe("Customer order details", () => {
         },
       },
     ]);
-    ecommerce.order.ordersToBillingModulePaymentIntents.find.mockResolvedValue([
-      {
-        billingModulePaymentIntentId: "intent",
-        orderId: "order",
-        orderLineId: "delivery",
-        purchaseSnapshot: {
-          currencyId: "rub",
-          amount: "2",
-          destination: { address: "Saved destination" },
-          charge: {
-            productId: "courier",
-            title: "Courier",
-            role: "delivery",
-            quantity: 1,
+    ecommerce.order.ordersToBillingModulePaymentIntents.findSelection.mockResolvedValue(
+      [
+        {
+          billingModulePaymentIntentId: "intent",
+          orderId: "order",
+          orderLineId: "delivery",
+          purchaseSnapshot: {
+            currencyId: "rub",
+            amount: "2",
+            destination: { address: "Saved destination" },
+            charge: {
+              productId: "courier",
+              title: "Courier",
+              role: "delivery",
+              quantity: 1,
+            },
           },
         },
-      },
-      {
-        billingModulePaymentIntentId: "intent",
-        orderId: "sibling",
-        orderLineId: "private",
-        purchaseSnapshot: {
-          currencyId: "rub",
-          amount: "100",
-          charge: { productId: "foreign", quantity: 1 },
+        {
+          billingModulePaymentIntentId: "intent",
+          orderId: "sibling",
+          orderLineId: "private",
+          purchaseSnapshot: {
+            currencyId: "rub",
+            amount: "100",
+            charge: { productId: "foreign", quantity: 1 },
+          },
         },
-      },
-    ]);
+      ],
+    );
     service.orderWork.publishedReceipts.mockResolvedValue([
       { id: "legacy", path: "/protected/legacy" },
     ]);
@@ -521,7 +527,7 @@ describe("Customer order details", () => {
           checkoutMetadata,
         },
       ]);
-      ecommerce.order.ordersToBillingModulePaymentIntents.find.mockResolvedValue(
+      ecommerce.order.ordersToBillingModulePaymentIntents.findSelection.mockResolvedValue(
         [{ orderId: "order", billingModulePaymentIntentId: "intent" }],
       );
       const result = (
@@ -538,9 +544,9 @@ describe("Customer order details", () => {
 
   it("reads the recorded provider and protected receipt for a purchase without fulfillment work", async () => {
     const { reader, service, ecommerce } = fixture();
-    ecommerce.order.ordersToBillingModulePaymentIntents.find.mockResolvedValue([
-      { orderId: "order", billingModulePaymentIntentId: "intent" },
-    ]);
+    ecommerce.order.ordersToBillingModulePaymentIntents.findSelection.mockResolvedValue(
+      [{ orderId: "order", billingModulePaymentIntentId: "intent" }],
+    );
     service.modules.billing.paymentIntentsToInvoices.find.mockResolvedValue([
       { paymentIntentId: "intent", invoiceId: "invoice" },
     ]);
@@ -719,7 +725,7 @@ describe("Customer order details", () => {
       requestedOrderId: "foreign",
     });
     expect(result.size).toBe(0);
-    expect(ecommerce.ordersToProducts.find).not.toHaveBeenCalled();
+    expect(ecommerce.ordersToProducts.findSelection).not.toHaveBeenCalled();
     expect(service.customerWork.discussionForOrder).not.toHaveBeenCalled();
   });
 });

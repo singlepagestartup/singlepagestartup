@@ -1,0 +1,9 @@
+{
+  "id": "dc7fd822-c64b-48d3-98c8-6e8ec29877b0",
+  "createdAt": "2026-12-21T08:42:40.295Z",
+  "updatedAt": "2026-12-21T08:42:40.295Z",
+  "variant": "default",
+  "type": "HTTP",
+  "method": "POST",
+  "path": "/api/rbac/subjects/[rbac.subjects.id]/ecommerce-module/orders/[ecommerce.orders.id]/work/fulfillment"
+}

@@ -10,7 +10,9 @@ describe("Current Subject cart ownership", () => {
           ]),
       },
       ordersToProducts: {
-        find: jest.fn().mockResolvedValue([{ id: "my-line", orderId: "mine" }]),
+        findSelection: jest
+          .fn()
+          .mockResolvedValue([{ id: "my-line", orderId: "mine" }]),
       },
     };
   }
@@ -23,7 +25,7 @@ describe("Current Subject cart ownership", () => {
         lineIds: ["other-line"],
       }),
     ).rejects.toThrow("does not belong");
-    expect(dependencies.ordersToProducts.find).not.toHaveBeenCalled();
+    expect(dependencies.ordersToProducts.findSelection).not.toHaveBeenCalled();
   });
   it("rejects a foreign line even when the enclosing order belongs to the caller", async () => {
     const dependencies = setup();

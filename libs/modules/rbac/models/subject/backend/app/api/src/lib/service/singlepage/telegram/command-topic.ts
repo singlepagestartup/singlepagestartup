@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { v5 } from "uuid";
 import type { ITelegramCommandTopicUpdate } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as ISocialModuleThread } from "@sps/social/models/thread/sdk/model";
+import { Service as ChatGrants } from "../../startup/social-module/chat/grants";
 import type { Service as SubjectService } from "../index";
 import { criteria, inIds } from "../ecommerce/customer-work/utils";
 import {
@@ -252,13 +253,18 @@ export class Service {
               slug: `telegram-thread-${input.socialModuleChatId}-${attempt.sourceSystemId}`,
             },
           });
-          await social.chatsToThreads.create({
+          const relation = await social.chatsToThreads.create({
             data: {
               chatId: input.socialModuleChatId,
               threadId: created.id,
               variant: "telegram",
             },
           });
+          await new ChatGrants(this.subject).newThread(
+            input.socialModuleChatId,
+            created.id,
+            relation.id,
+          );
           return created;
         },
       );

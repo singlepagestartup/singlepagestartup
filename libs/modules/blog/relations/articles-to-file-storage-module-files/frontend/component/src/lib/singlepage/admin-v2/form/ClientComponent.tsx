@@ -6,6 +6,7 @@ import {
   insertSchema,
 } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/model";
 import { api } from "@sps/blog/relations/articles-to-file-storage-module-files/sdk/client";
+import { getAdminVariantOptions } from "@sps/shared-frontend-client-utils";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
@@ -85,12 +86,12 @@ export function Component(props: IComponentPropsExtended) {
           name="variant"
           form={form}
           placeholder="Select variant"
-          options={variants.map((variant) => [variant, variant])}
+          options={getAdminVariantOptions(variants, props.data?.variant)}
         />
 
         <Article
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="articleId"
           form={form}
@@ -98,8 +99,8 @@ export function Component(props: IComponentPropsExtended) {
 
         <FileStorageModuleFile
           language={props.language}
-          isServer={props.isServer}
-          variant="admin-select-input"
+          isServer={false}
+          variant="admin-v2-select-input"
           formFieldName="fileStorageModuleFileId"
           form={form}
         />

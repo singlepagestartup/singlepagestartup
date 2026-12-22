@@ -1,4 +1,9 @@
 /**
+ * BDD Suite: MCP OAuth and runtime composition
+ * Given test OAuth clients and a loopback RBAC API
+ * When clients connect to the actual HTTP and stdio entrypoints
+ * Then they discover their configured catalog and execute authorized SDK operations
+ *
  * Run with MCP_TEST_REDIS_PORT set to an isolated Redis instance:
  * bun test --no-env-file --timeout 30000 tools/dev/mcp-auth.test.ts
  * Uses real MCP HTTP, Redis and SDK calls to a loopback RBAC fixture.
@@ -13,6 +18,8 @@ import jwt from "jsonwebtoken";
 import Redis from "ioredis";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 
 const redisPort = Number(process.env.MCP_TEST_REDIS_PORT);
 
@@ -29,6 +36,8 @@ const revokedAccessTokens = new Set<string>();
 let refreshCalls = 0;
 let sinkHits = 0;
 let apiSawOperatorKey = false;
+let currentSubjectReads = 0;
+let fixtureAccessLifetime = 3;
 const sink = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
@@ -64,6 +73,9 @@ const rbac = Bun.serve({
       ) {
         return Response.json({ data: null }, { status: 401 });
       }
+      if (request.headers.get("x-mcp-fixture-read") === "current-subject") {
+        currentSubjectReads += 1;
+      }
       return Response.json({ data: { id: subjectId, authenticated: true } });
     }
 
@@ -86,7 +98,7 @@ const rbac = Bun.serve({
     }
 
     const access = jwt.sign({ subject: { id: subjectId } }, secret, {
-      expiresIn: 3,
+      expiresIn: fixtureAccessLifetime,
       jwtid: randomUUID(),
     });
     const refresh = jwt.sign({ subject: { id: subjectId } }, secret, {
@@ -106,33 +118,42 @@ const port = probe.port!;
 probe.stop(true);
 const base = `http://127.0.0.1:${port}`;
 const redis = new Redis({ host: "127.0.0.1", port: redisPort });
-function startMcp() {
-  const mcpProcess = spawn(process.execPath, ["--no-env-file", "http.ts"], {
-    cwd: resolve("apps/mcp"),
-    env: {
-      ...process.env,
-      NODE_ENV: "production",
-      API_SERVICE_URL: rbac.url.origin,
-      MCP_SERVICE_PUBLIC_BASE_URL: base,
-      MCP_SERVICE_PUBLIC_URL: `${base}/mcp`,
-      MCP_SERVICE_HTTP_HOST: "127.0.0.1",
-      MCP_SERVICE_HTTP_PORT: String(port),
-      MCP_SERVICE_AUTH_REQUIRED: "true",
-      MCP_SERVICE_ALLOW_RBAC_SECRET_FALLBACK: "false",
-      MCP_SERVICE_OAUTH_STORE: "redis",
-      KV_PROVIDER: "redis",
-      KV_HOST: "127.0.0.1",
-      KV_PORT: String(redisPort),
-      KV_PASSWORD: "",
-      RBAC_JWT_SECRET: secret,
-      RBAC_SECRET_KEY: secret,
-      MCP_SERVICE_OAUTH_JWT_SECRET: secret,
-      MCP_SERVICE_INTERNAL_TOKEN_EXCHANGE_SECRET: secret,
-      RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS: "3",
-      RBAC_JWT_REFRESH_TOKEN_LIFETIME_IN_SECONDS: "20",
+function startupPreload(startup: "empty" | "runtime") {
+  return resolve("tools/dev/mcp-auth", `${startup}-startup.ts`);
+}
+
+function startMcp(startup: "empty" | "runtime" = "empty") {
+  fixtureAccessLifetime = startup === "runtime" ? 60 : 3;
+  const mcpProcess = spawn(
+    process.execPath,
+    ["--no-env-file", "--preload", startupPreload(startup), "http.ts"],
+    {
+      cwd: resolve("apps/mcp"),
+      env: {
+        ...process.env,
+        NODE_ENV: "production",
+        API_SERVICE_URL: rbac.url.origin,
+        MCP_SERVICE_PUBLIC_BASE_URL: base,
+        MCP_SERVICE_PUBLIC_URL: `${base}/mcp`,
+        MCP_SERVICE_HTTP_HOST: "127.0.0.1",
+        MCP_SERVICE_HTTP_PORT: String(port),
+        MCP_SERVICE_AUTH_REQUIRED: "true",
+        MCP_SERVICE_ALLOW_RBAC_SECRET_FALLBACK: "false",
+        MCP_SERVICE_OAUTH_STORE: "redis",
+        KV_PROVIDER: "redis",
+        KV_HOST: "127.0.0.1",
+        KV_PORT: String(redisPort),
+        KV_PASSWORD: "",
+        RBAC_JWT_SECRET: secret,
+        RBAC_SECRET_KEY: secret,
+        MCP_SERVICE_OAUTH_JWT_SECRET: secret,
+        MCP_SERVICE_INTERNAL_TOKEN_EXCHANGE_SECRET: secret,
+        RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS: String(fixtureAccessLifetime),
+        RBAC_JWT_REFRESH_TOKEN_LIFETIME_IN_SECONDS: "20",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
     },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  );
   mcpProcess.stdout.on("data", (chunk) => {
     childLog += String(chunk);
   });
@@ -432,6 +453,133 @@ test("hosted callbacks and the SDK discover annotated tools and execute reads", 
     } finally {
       await client.close();
     }
+  }
+});
+
+async function callFixture(
+  client: Client,
+  name: string,
+  args: Record<string, unknown> = {},
+) {
+  const result = CallToolResultSchema.parse(
+    await client.callTool({ name, arguments: args }),
+  );
+  expect(result.isError).not.toBe(true);
+  const content = result.content[0];
+  if (content.type !== "text") throw new Error("Expected text result");
+  return JSON.parse(content.text);
+}
+
+async function discoverFixture(client: Client) {
+  const { tools } = await client.listTools();
+  const toolNames = tools.map(({ name }) => name);
+  for (const name of [
+    "fixture-echo",
+    "fixture-counter",
+    "fixture-current-subject",
+    "project-guide",
+    "module-list",
+    "model-record-find",
+    "page-preview",
+  ]) {
+    expect(toolNames.filter((key) => key === name)).toHaveLength(1);
+  }
+  expect(tools.find(({ name }) => name === "project-guide")?.description).toBe(
+    "Startup fixture project guide",
+  );
+  expect(client.getInstructions()).toContain(
+    "Startup runtime fixture instructions",
+  );
+  expect(client.getInstructions()).toContain(
+    "READ -> IMPACT CHECK -> DRY-RUN -> COMMIT",
+  );
+  expect(
+    await callFixture(client, "fixture-echo", { value: "runtime" }),
+  ).toMatchObject({
+    data: "runtime",
+  });
+  return toolNames;
+}
+
+test("the same Startup definitions run through stdio and independent HTTP sessions with a caller SDK read", async () => {
+  const stdio = new Client({ name: "startup-stdio", version: "1" });
+  let stdioTools: string[];
+  try {
+    await stdio.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [
+          "--no-env-file",
+          "--preload",
+          startupPreload("runtime"),
+          "index.ts",
+        ],
+        cwd: resolve("apps/mcp"),
+        env: {
+          NODE_ENV: "production",
+          API_SERVICE_URL: rbac.url.origin,
+        },
+      }),
+    );
+    stdioTools = await discoverFixture(stdio);
+  } finally {
+    await stdio.close();
+  }
+
+  await stopMcp();
+  child = startMcp("runtime");
+  const first = new Client({ name: "startup-http-first", version: "1" });
+  const second = new Client({ name: "startup-http-second", version: "1" });
+  let firstClosed = false;
+  try {
+    await waitForMcp();
+    const [{ tokens: firstTokens }, { tokens: secondTokens }] =
+      await Promise.all([signIn(), signIn()]);
+    function transport(token: string) {
+      return new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+        requestInit: { headers: { Authorization: `Bearer ${token}` } },
+      });
+    }
+    const firstTransport = transport(firstTokens.access_token);
+    const secondTransport = transport(secondTokens.access_token);
+    await Promise.all([
+      first.connect(firstTransport),
+      second.connect(secondTransport),
+    ]);
+    expect(firstTransport.sessionId).toBeDefined();
+    expect(secondTransport.sessionId).toBeDefined();
+    expect(firstTransport.sessionId).not.toBe(secondTransport.sessionId);
+    expect(await discoverFixture(first)).toEqual(stdioTools);
+    const readsBefore = currentSubjectReads;
+    expect(await callFixture(first, "fixture-current-subject")).toMatchObject({
+      ok: true,
+      data: { id: subjectId, authenticated: true },
+    });
+    expect(currentSubjectReads).toBe(readsBefore + 1);
+    expect(apiSawOperatorKey).toBe(false);
+    expect(await callFixture(first, "fixture-counter")).toMatchObject({
+      data: 1,
+    });
+    expect(await callFixture(first, "fixture-counter")).toMatchObject({
+      data: 2,
+    });
+    expect(await callFixture(second, "fixture-counter")).toMatchObject({
+      data: 1,
+    });
+    await firstTransport.terminateSession();
+    await first.close();
+    firstClosed = true;
+    expect(await callFixture(second, "fixture-counter")).toMatchObject({
+      data: 2,
+    });
+  } finally {
+    await Promise.all([
+      ...(firstClosed ? [] : [first.close()]),
+      second.close(),
+    ]);
+    await stopMcp();
+    child = startMcp();
+    await waitForMcp();
   }
 });
 

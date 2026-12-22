@@ -1,5 +1,5 @@
 import type { IFunnelStage } from "@sps/crm/models/funnel/sdk/model";
-import type { IModel as CrmTask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
+import type { ITaskWorkflow as CrmTask } from "@sps/rbac/models/subject/sdk/model/src/lib/crm-task";
 import type { ICustomerWorkSkillSelectionScope } from "@sps/rbac/models/subject/sdk/model";
 import type { Service as SubjectService } from "../../index";
 

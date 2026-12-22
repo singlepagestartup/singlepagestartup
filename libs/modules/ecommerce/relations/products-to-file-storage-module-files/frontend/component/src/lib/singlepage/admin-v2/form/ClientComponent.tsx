@@ -57,6 +57,7 @@ export function Component(props: IComponentPropsExtended) {
       variant={props.variant}
       name="products-to-file-storage-module-files"
       type="relation"
+      status={status}
     >
       <div className="flex flex-col gap-6">
         <FormField
@@ -89,7 +90,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Product
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="productId"
           form={form}
@@ -97,8 +98,8 @@ export function Component(props: IComponentPropsExtended) {
 
         <FileStorageModuleFile
           language={props.language}
-          isServer={props.isServer}
-          variant="admin-select-input"
+          isServer={false}
+          variant="admin-v2-select-input"
           formFieldName="fileStorageModuleFileId"
           form={form}
         />

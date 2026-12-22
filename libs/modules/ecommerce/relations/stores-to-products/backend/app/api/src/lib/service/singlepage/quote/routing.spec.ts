@@ -4,9 +4,34 @@ import {
   QuoteRoutes,
   type IDeliveryRouting,
 } from "./routing";
+import {
+  deliveryRouting as startupDeliveryRouting,
+  GeoapifyRouting as StartupGeoapifyRouting,
+} from "../../startup/quote/routing";
 
 const origin = { latitude: 59, longitude: 30 };
 const destination = { latitude: 60, longitude: 31, regions: ["SPB"] };
+
+it("creates the default delivery adapter from Startup", async () => {
+  const previous = process.env.DELIVERY_ROUTING_PROVIDER;
+  process.env.DELIVERY_ROUTING_PROVIDER = "geoapify";
+  const geocode = jest
+    .spyOn(StartupGeoapifyRouting.prototype, "geocode")
+    .mockResolvedValue(destination);
+  try {
+    await expect(startupDeliveryRouting().geocode("address")).resolves.toEqual(
+      destination,
+    );
+    expect(geocode).toHaveBeenCalledWith("address");
+  } finally {
+    geocode.mockRestore();
+    if (previous === undefined) {
+      delete process.env.DELIVERY_ROUTING_PROVIDER;
+    } else {
+      process.env.DELIVERY_ROUTING_PROVIDER = previous;
+    }
+  }
+});
 
 it("selects the configured project adapter and reuses verified distances under lock", async () => {
   const previous = process.env.DELIVERY_ROUTING_PROVIDER;

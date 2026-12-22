@@ -99,6 +99,10 @@ export function action(props: IProps) {
                 "ecommerce.products",
                 "ecommerce.products-to-attributes",
                 "ecommerce.attributes",
+                "rbac.permissions",
+                "rbac.roles-to-permissions",
+                "rbac.subjects-to-roles",
+                "rbac.roles",
               ]
             : []),
           ...((userMeta?.topics as string[] | undefined) ?? []),

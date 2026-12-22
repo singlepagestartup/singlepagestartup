@@ -30,8 +30,8 @@ export function Component(props: IComponentPropsExtended) {
       variant: props.data?.variant || "default",
       className: props.data?.className || "",
       orderIndex: props.data?.orderIndex || 0,
-      profileId: props.data?.profileId || "",
-      skillId: props.data?.skillId || "",
+      profileId: props.data?.profileId ?? props.defaultProfileId ?? "",
+      skillId: props.data?.skillId ?? props.defaultSkillId ?? "",
     },
   });
 
@@ -56,6 +56,7 @@ export function Component(props: IComponentPropsExtended) {
       onSubmit={onSubmit}
       variant={props.variant}
       name="profiles-to-skills"
+      type="relation"
       status={status}
     >
       <div className="flex flex-col gap-6">
@@ -86,14 +87,14 @@ export function Component(props: IComponentPropsExtended) {
         />
         <Profile
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="profileId"
           form={form}
         />
         <Skill
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-v2-select-input"
           formFieldName="skillId"
           form={form}

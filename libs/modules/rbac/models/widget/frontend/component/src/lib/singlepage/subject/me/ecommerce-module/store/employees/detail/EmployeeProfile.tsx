@@ -1,6 +1,7 @@
 "use client";
 
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { variant as widgetVariant } from "./interface";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   ICrmWorkspaceTask,
   ICrmWorkspaceEmployeeProfile,
@@ -50,7 +51,12 @@ const EmployeeTask = memo(function EmployeeTask({
 }: IEmployeeTaskProps) {
   const ru = language === "ru";
   return (
-    <li>
+    <li
+      data-module="crm"
+      data-model="task"
+      data-id={task.id}
+      data-variant={widgetVariant}
+    >
       <Link
         href={href}
         className={`${storeList.row} grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto]`}
@@ -99,7 +105,7 @@ function EmployeeTasks({
 }: IEmployeeProfileProps) {
   const ru = language === "ru";
   const [cursors, setCursors] = useState<string[]>([]);
-  const tasks = api.crmWorkspace.useTasks(
+  const tasks = subjectApi.crmWorkspace.useTasks(
     {
       id: actor.id,
       params: {
@@ -203,7 +209,7 @@ function EmployeePayout({
   const { wallets, selectedWalletId } = payout;
   const [choice, setChoice] = useState("");
   const [error, setError] = useState(false);
-  const command = api.crmWorkspace.useCommand(actor.id);
+  const command = subjectApi.crmWorkspace.useCommand(actor.id);
   const current = wallets.find(({ id }) => id === selectedWalletId);
   const walletId =
     wallets.find(({ id }) => id === choice)?.id ??
@@ -257,7 +263,14 @@ function EmployeePayout({
         </label>
       )}
       {current && (
-        <p className="text-sm" role="status">
+        <p
+          data-module="billing"
+          data-model="wallet"
+          data-id={current.id}
+          data-variant={widgetVariant}
+          className="text-sm"
+          role="status"
+        >
           {ru ? "Счёт для выплат" : "Payout account"} — {current.title}
         </p>
       )}
@@ -292,11 +305,11 @@ function EmployeePayout({
 export function EmployeeProfile(props: IEmployeeProfileProps) {
   const { actor, subjectId, storeId, language } = props;
   const ru = language === "ru";
-  const profile = api.crmWorkspace.useEmployee({
+  const profile = subjectApi.crmWorkspace.useEmployee({
     id: actor.id,
     params: { storeId, subjectId },
   });
-  const command = api.crmWorkspace.useCommand(actor.id);
+  const command = subjectApi.crmWorkspace.useCommand(actor.id);
   const [error, setError] = useState("");
   const searchParams = useSearchParams();
   const threadRequest = useRef<{ title: string; key: string } | null>(null);
@@ -371,7 +384,13 @@ export function EmployeeProfile(props: IEmployeeProfileProps) {
 
   const Icon = employee.kind === "ai" ? Bot : UserRound;
   return (
-    <div className="grid w-full min-w-0 gap-6">
+    <div
+      data-module="rbac"
+      data-model="subject"
+      data-id={employee.id}
+      data-variant={widgetVariant}
+      className="grid w-full min-w-0 gap-6"
+    >
       <header className="flex min-w-0 items-center gap-4 rounded-2xl border border-l-4 border-border border-l-primary bg-card p-4 sm:p-5">
         <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
           <Icon aria-hidden="true" className="size-6" />

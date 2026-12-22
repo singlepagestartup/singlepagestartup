@@ -265,7 +265,13 @@ function RecordRowComponent<
   compactActions,
 }: IRecordRowProps<T>) {
   return (
-    <article className="flex min-w-0 flex-wrap items-start gap-4 px-5 py-5 sm:px-6">
+    <article
+      data-module="blog"
+      data-model="article"
+      data-id={record.id}
+      data-variant="admin-v2-list"
+      className="flex min-w-0 flex-wrap items-start gap-4 px-5 py-5 sm:px-6"
+    >
       {onRemove && (
         <Checkbox
           aria-label={`Select ${record.id}`}
@@ -324,8 +330,10 @@ function RecordRowComponent<
     </article>
   );
 }
-interface ICheckboxProps
-  extends Omit<InputHTMLAttributes<HTMLInputElement>, "type"> {}
+interface ICheckboxProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "type"
+> {}
 type IconName = keyof typeof IconGlyphs;
 interface IRecordAction<T> {
   label: string;
