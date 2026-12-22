@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { api } from "@sps/host/models/page/sdk/server";
+import { api as hostModulePageApi } from "@sps/host/models/page/sdk/server";
 import { proxy } from "../../../proxy";
 
 jest.mock("@sps/shared-utils", () => ({
@@ -10,7 +10,7 @@ jest.mock("@sps/host/models/page/sdk/server", () => ({
   api: { search: jest.fn() },
 }));
 
-const search = jest.mocked(api.search);
+const search = jest.mocked(hostModulePageApi.search);
 
 function fetchSearch(q: string, init?: RequestInit) {
   return proxy(

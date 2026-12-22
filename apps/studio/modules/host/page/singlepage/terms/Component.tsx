@@ -42,7 +42,7 @@ export function TermsPage({ variant = "terms" }: IComponentProps = {}) {
   return (
     <div data-module="host" data-model="page" data-variant={variant}>
       <Layout variant="website" footer="compact">
-        <main className="min-w-0" data-ds-page="host.page.terms">
+        <div className="min-w-0" data-ds-page="host.page.terms">
           <LegalPage
             breadcrumbLabel="Terms of Service"
             description="The terms that govern access to and use of SinglePageStartup services."
@@ -51,7 +51,7 @@ export function TermsPage({ variant = "terms" }: IComponentProps = {}) {
             title="Terms of Service"
             updatedAt={LAST_UPDATED}
           />
-        </main>
+        </div>
       </Layout>
     </div>
   );

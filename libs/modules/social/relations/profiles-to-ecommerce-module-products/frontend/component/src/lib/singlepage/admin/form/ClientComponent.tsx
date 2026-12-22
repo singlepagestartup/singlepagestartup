@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as profilesToEcommerceModuleProductsApi } from "@sps/social/relations/profiles-to-ecommerce-module-products/sdk/client";
+import { api } from "@sps/social/relations/profiles-to-ecommerce-module-products/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -16,8 +16,8 @@ import { Component as Profile } from "@sps/social/models/profile/frontend/compon
 import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = profilesToEcommerceModuleProductsApi.update();
-  const createEntity = profilesToEcommerceModuleProductsApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -89,7 +89,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Profile
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="profileId"
           form={form}
@@ -97,7 +97,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <EcommerceModuleProduct
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="ecommerceModuleProductId"
           form={form}

@@ -33,7 +33,18 @@ export function Component<M extends { id?: string }, V>(
     <ErrorBoundary>
       <Suspense fallback={props.Skeleton ?? <Skeleton />}>
         <Provider>
-          <TableController {...props}>
+          <TableController
+            language={props.language}
+            module={props.module}
+            name={props.name}
+            variant={props.variant}
+            type={props.type}
+            searchField={props.searchField}
+            searchableFields={props.searchableFields}
+            baseSearchableFields={props.baseSearchableFields}
+            baseCount={props.baseCount}
+            adminForm={props.adminForm}
+          >
             <Comp {...props} api={api} />
           </TableController>
         </Provider>

@@ -4,7 +4,7 @@
  * When Host serializes the projected blocks
  * Then it emits a localized link without opening its destination
  */
-import { api as pageApi } from "@sps/host/models/page/sdk/server";
+import { api as hostModulePageApi } from "@sps/host/models/page/sdk/server";
 import { pageContentResponseSchema } from "@sps/host/models/page/sdk/model";
 import {
   ContentDocument,
@@ -81,10 +81,12 @@ it.each([
       throw new Error("Missing Button projection");
     }
 
-    const readPage = jest.spyOn(pageApi, "content").mockResolvedValue({
-      language: "ru",
-      ...content,
-    });
+    const readPage = jest
+      .spyOn(hostModulePageApi, "content")
+      .mockResolvedValue({
+        language: "ru",
+        ...content,
+      });
     const response = await markdownPage(pathname, "ru", "GET");
 
     expect(response.status).toBe(200);
@@ -102,7 +104,7 @@ it.each([
 
 /** BDD Scenario: Host omits an unsafe destination supplied in a content response. */
 it("drops a link when the content API supplies a URL with credentials", async () => {
-  jest.spyOn(pageApi, "content").mockResolvedValue({
+  jest.spyOn(hostModulePageApi, "content").mockResolvedValue({
     language: "ru",
     blocks: [
       { type: "paragraph", text: "Публичное описание" },
@@ -135,7 +137,7 @@ it("serializes public images with escaped labels and empty decorative alt", asyn
     ],
   } as const;
   expect(pageContentResponseSchema.safeParse({ data }).success).toBe(true);
-  jest.spyOn(pageApi, "content").mockResolvedValue({
+  jest.spyOn(hostModulePageApi, "content").mockResolvedValue({
     ...data,
     blocks: [...data.blocks],
   });
@@ -163,7 +165,7 @@ it.each([
         data: { language: "ru", blocks: [unsafe] },
       }).success,
     ).toBe(false);
-    jest.spyOn(pageApi, "content").mockResolvedValue({
+    jest.spyOn(hostModulePageApi, "content").mockResolvedValue({
       language: "ru",
       blocks: [{ type: "paragraph", text: "Public body" }, unsafe],
     });

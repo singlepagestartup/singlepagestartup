@@ -1,8 +1,8 @@
 import {
   Provider,
-  api as sourcesToFileStorageModuleFilesClientApi,
+  api as clientApi,
 } from "@sps/knowledge/relations/sources-to-file-storage-module-files/sdk/client";
-import { api as sourcesToFileStorageModuleFilesServerApi } from "@sps/knowledge/relations/sources-to-file-storage-module-files/sdk/server";
+import { api as serverApi } from "@sps/knowledge/relations/sources-to-file-storage-module-files/sdk/server";
 import { IComponentProps } from "./interface";
 import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin/table";
 import { Component as ChildComponent } from "./Component";
@@ -15,8 +15,8 @@ export function Component(props: IComponentProps) {
       module="knowledge"
       Component={ChildComponent}
       Provider={Provider}
-      clientApi={sourcesToFileStorageModuleFilesClientApi}
-      serverApi={sourcesToFileStorageModuleFilesServerApi}
+      clientApi={clientApi}
+      serverApi={serverApi}
       {...props}
     />
   );

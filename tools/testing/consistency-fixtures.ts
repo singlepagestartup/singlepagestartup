@@ -175,7 +175,7 @@ if (process.argv.includes("--cleanup")) {
       id: chat.id,
       threadId: thread.id,
       profileId: profile.id,
-      url: `/en/ai-chat/social/profiles/${profile.id}/chats/${chat.id}/threads/${thread.id}`,
+      url: `/en/social/chats/${chat.id}/threads/${thread.id}`,
     });
     await persist();
   }

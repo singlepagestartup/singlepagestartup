@@ -30,6 +30,7 @@ export interface CatalogField {
   kind: string;
   nullable: boolean;
   dimensions?: number;
+  numericMode?: "string";
   jsonShape?: "array";
   default?: unknown;
   target?: { module: string; entity: string };
@@ -179,6 +180,11 @@ export function readSchemaFields(
       field.dimensions = (
         literal(column.arguments[1]) as { dimensions: number }
       ).dimensions;
+    if (["numeric", "decimal"].includes(kind)) {
+      const options = literal(column.arguments[1]) as
+        { mode?: string } | undefined;
+      if (options?.mode !== "number") field.numericMode = "string";
+    }
     if (value !== undefined) field.default = value;
     const reference = method("references")
       ?.arguments[0]?.getText(source)
@@ -235,6 +241,7 @@ export function fixtureRecord(
       else if (field.key === "slug") value = `${entity}-example-${index}`;
       else if (field.default !== undefined) value = field.default;
       else if (field.nullable) value = null;
+      else if (field.numericMode === "string") value = String(index);
       else if (
         [
           "integer",
@@ -621,21 +628,23 @@ export async function scaffoldEntity(root: string, entity: ModuleEntityRecord) {
           ? field.jsonShape === "array"
             ? "JsonValue[]"
             : "JsonValue"
-          : ["numeric", "decimal"].includes(kind)
-            ? "number | string"
-            : [
-                  "integer",
-                  "smallint",
-                  "bigint",
-                  "serial",
-                  "bigserial",
-                  "real",
-                  "doublePrecision",
-                ].includes(kind)
-              ? "number"
-              : kind === "boolean"
-                ? "boolean"
-                : "string";
+          : field.numericMode === "string"
+            ? "string"
+            : ["numeric", "decimal"].includes(kind)
+              ? "number | string"
+              : [
+                    "integer",
+                    "smallint",
+                    "bigint",
+                    "serial",
+                    "bigserial",
+                    "real",
+                    "doublePrecision",
+                  ].includes(kind)
+                ? "number"
+                : kind === "boolean"
+                  ? "boolean"
+                  : "string";
     return `${field.kind.endsWith("[]") ? `Array<${type}>` : type}${field.nullable ? " | null" : ""}`;
   };
   const recordFields = fields

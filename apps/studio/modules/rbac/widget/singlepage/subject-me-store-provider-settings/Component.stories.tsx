@@ -242,6 +242,13 @@ const meta = {
   title: "Modules/RBAC/Widget/Singlepage/subject-me-store-provider-settings",
   component: Preview,
   parameters: { layout: "fullscreen" },
+  decorators: [
+    (Story) => (
+      <main>
+        <Story />
+      </main>
+    ),
+  ],
   args: { scenario: "ready" },
 } satisfies Meta<typeof Preview>;
 export default meta;

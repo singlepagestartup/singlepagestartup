@@ -1,43 +1,29 @@
-"use client";
-
-import { IComponentPropsExtended } from "./interface";
-import { api } from "@sps/social/relations/profiles-to-knowledge-module-sources/sdk/client";
-import { Component as AdminForm } from "../form";
-import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin-v2/table-row/Component";
+import type { IComponentPropsExtended } from "./interface";
+import { Component as ClientComponent } from "./ClientComponent";
 
 export function Component(props: IComponentPropsExtended) {
-  const deleteEntity = api.delete();
-
   return (
-    <ParentComponent
-      {...props}
-      type="relation"
-      adminForm={() => {
-        return (
-          <AdminForm
-            language={props.language}
-            isServer={false}
-            variant="admin-v2-form"
-            data={props.data}
-          />
-        );
-      }}
-      onDelete={() => {
-        if (props.data?.id) {
-          deleteEntity.mutate({ id: props.data.id });
-        }
-      }}
-    >
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 p-4 pt-6">
-        <div className="flex flex-col gap-0.5 overflow-hidden">
-          <p className="text-xs text-muted-foreground">Order index</p>
-          <p className="truncate">{props.data.orderIndex}</p>
-        </div>
-        <div className="flex flex-col gap-0.5 overflow-hidden">
-          <p className="text-xs text-muted-foreground">Variant</p>
-          <p className="truncate">{props.data.variant}</p>
-        </div>
-      </div>
-    </ParentComponent>
+    <ClientComponent
+      data={props.data}
+      isServer={props.isServer}
+      variant={props.variant}
+      className={props.className}
+      readOnly={props.readOnly}
+      deleteLabel={props.deleteLabel}
+      getDeleteErrorMessage={props.getDeleteErrorMessage}
+      selectionDisabled={props.selectionDisabled}
+      preview={props.preview}
+      adminForm={props.adminForm}
+      detailsForm={props.detailsForm}
+      relatedAdminForm={props.relatedAdminForm}
+      leftModelAdminForm={props.leftModelAdminForm}
+      rightModelAdminForm={props.rightModelAdminForm}
+      leftModelAdminFormLabel={props.leftModelAdminFormLabel}
+      rightModelAdminFormLabel={props.rightModelAdminFormLabel}
+      type={props.type}
+      module={props.module}
+      name={props.name}
+      language={props.language}
+    />
   );
 }

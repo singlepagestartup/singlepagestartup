@@ -3,9 +3,9 @@
 import { useCallback } from "react";
 import {
   Provider,
-  api as profilesToBlogModuleArticlesClientApi,
+  api as clientApi,
 } from "@sps/social/relations/profiles-to-blog-module-articles/sdk/client";
-import { api as profilesToBlogModuleArticlesServerApi } from "@sps/social/relations/profiles-to-blog-module-articles/sdk/server";
+import { api as serverApi } from "@sps/social/relations/profiles-to-blog-module-articles/sdk/server";
 import { insertSchema } from "@sps/social/relations/profiles-to-blog-module-articles/sdk/model";
 import { IComponentProps } from "./interface";
 import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin/table";
@@ -37,8 +37,8 @@ export function Component(props: IComponentProps) {
       searchableFields={Object.keys(insertSchema.shape)}
       Component={ChildComponent}
       Provider={Provider}
-      clientApi={profilesToBlogModuleArticlesClientApi}
-      serverApi={profilesToBlogModuleArticlesServerApi}
+      clientApi={clientApi}
+      serverApi={serverApi}
       adminForm={props.adminForm ?? renderForm}
     />
   );

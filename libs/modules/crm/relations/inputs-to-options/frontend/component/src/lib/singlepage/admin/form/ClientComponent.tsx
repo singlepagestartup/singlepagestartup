@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as inputsToOptionsApi } from "@sps/crm/relations/inputs-to-options/sdk/client";
+import { api } from "@sps/crm/relations/inputs-to-options/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,8 +18,8 @@ import { Component as Input } from "@sps/crm/models/input/frontend/component";
 import { Component as Option } from "@sps/crm/models/option/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = inputsToOptionsApi.update();
-  const createEntity = inputsToOptionsApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -91,7 +91,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Input
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="inputId"
           form={form}
@@ -99,7 +99,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Option
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="optionId"
           form={form}

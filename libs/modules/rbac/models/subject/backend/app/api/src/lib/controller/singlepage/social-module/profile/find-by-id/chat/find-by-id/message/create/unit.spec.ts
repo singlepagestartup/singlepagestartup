@@ -36,8 +36,8 @@ jest.mock("@sps/shared-utils", () => {
     OPEN_AI_TRANSCRIPTION_MODEL: undefined,
     RBAC_JWT_SECRET: "jwt-secret",
     RBAC_SECRET_KEY: "rbac-secret",
-    assertSupportedAiChatAttachments:
-      jest.requireActual("@sps/shared-utils").assertSupportedAiChatAttachments,
+    assertSupportedChatAttachments:
+      jest.requireActual("@sps/shared-utils").assertSupportedChatAttachments,
   };
 });
 
@@ -261,7 +261,10 @@ describe("Given: rbac social message create author relation", () => {
     const events: string[] = [];
     const context = createContext(events);
     const form = await context.req.formData();
-    form.append("files", new File(["# Private notes"], "private.md", { type: "text/markdown" }));
+    form.append(
+      "files",
+      new File(["# Private notes"], "private.md", { type: "text/markdown" }),
+    );
     const request = new Request("http://localhost", {
       method: "POST",
       body: form,
@@ -318,7 +321,11 @@ describe("Given: rbac social message create author relation", () => {
     });
     service.repository.chatHistory = async () => ({ after: new Date(1000) });
     service.modules.social.message.find.mockResolvedValue([
-      { id: "previous", sourceSystemId: "previous-key", description: "private" },
+      {
+        id: "previous",
+        sourceSystemId: "previous-key",
+        description: "private",
+      },
     ]);
     service.repository.readableChatMessageIds = async () => new Set();
     service.modules.social.chatsToMessages.find.mockResolvedValue([
@@ -329,9 +336,9 @@ describe("Given: rbac social message create author relation", () => {
     ]);
     const events: string[] = [];
     const context = createContext(events, { sourceSystemId: "previous-key" });
-    await expect(new Handler(service).execute(context, jest.fn())).rejects.toThrow(
-      "The message is unavailable in this chat",
-    );
+    await expect(
+      new Handler(service).execute(context, jest.fn()),
+    ).rejects.toThrow("The message is unavailable in this chat");
     expect(events).toEqual([]);
     expect(mockSocialModuleMessageCreate).not.toHaveBeenCalled();
     expect(service.wakeMessage).not.toHaveBeenCalled();
@@ -704,17 +711,24 @@ describe("Given: rbac social message create author relation", () => {
     });
     const context = createContext([], { description: "", sourceSystemId: "1" });
     const form = await context.req.formData();
-    form.append("files", new File(["notes"], attachment.name, { type: "text/plain" }));
+    form.append(
+      "files",
+      new File(["notes"], attachment.name, { type: "text/plain" }),
+    );
     const request = new Request("http://localhost", {
       method: "POST",
       body: form,
     });
     context.req.formData = () => request.formData();
-    context.json.mockImplementationOnce((payload: unknown) => Response.json(payload));
+    context.json.mockImplementationOnce((payload: unknown) =>
+      Response.json(payload),
+    );
 
     const result = await new Handler(service).execute(context, jest.fn());
 
-    expect(service.customerWork.sendEmployeeTraining.mock.calls).toHaveLength(1);
+    expect(service.customerWork.sendEmployeeTraining.mock.calls).toHaveLength(
+      1,
+    );
     const [[submission]] = service.customerWork.sendEmployeeTraining.mock.calls;
     expect(submission).toEqual({
       actorId: "subject-1",
@@ -756,7 +770,9 @@ describe("Given: rbac social message create author relation", () => {
     expect(service.customerWork.messageFromThread).not.toHaveBeenCalled();
     expect(mockSocialModuleMessageCreate).not.toHaveBeenCalled();
     expect(service.wakeMessage).not.toHaveBeenCalled();
-    expect(service.messageDelivery.handleTelegramRequest).not.toHaveBeenCalled();
+    expect(
+      service.messageDelivery.handleTelegramRequest,
+    ).not.toHaveBeenCalled();
     expect(events).toEqual([]);
   });
 
@@ -814,7 +830,9 @@ describe("Given: rbac social message create author relation", () => {
       expect(mockFileStorageFileCreate).not.toHaveBeenCalled();
       expect(mockSocialModuleMessageCreate).not.toHaveBeenCalled();
       expect(service.wakeMessage).not.toHaveBeenCalled();
-      expect(service.messageDelivery.handleTelegramRequest).not.toHaveBeenCalled();
+      expect(
+        service.messageDelivery.handleTelegramRequest,
+      ).not.toHaveBeenCalled();
       expect(events).toEqual([]);
     },
   );
@@ -842,11 +860,13 @@ describe("Given: rbac social message create author relation", () => {
       file: { find: jest.fn().mockResolvedValue([...storedFiles].reverse()) },
     };
     const savedLinks: unknown[] = [];
-    mockSocialModuleMessagesToFilesCreate.mockImplementation(async ({ data }) => {
-      const link = { id: `link-${data.fileStorageModuleFileId}`, ...data };
-      savedLinks.unshift(link);
-      return link;
-    });
+    mockSocialModuleMessagesToFilesCreate.mockImplementation(
+      async ({ data }) => {
+        const link = { id: `link-${data.fileStorageModuleFileId}`, ...data };
+        savedLinks.unshift(link);
+        return link;
+      },
+    );
     service.modules.social.messagesToFileStorageModuleFiles.find.mockResolvedValue(
       savedLinks,
     );
@@ -854,12 +874,16 @@ describe("Given: rbac social message create author relation", () => {
 
     const response = await handler.execute(context, jest.fn());
 
-    const uploads = mockFileStorageFileCreate.mock.calls.map(([{ data }]) => data);
+    const uploads = mockFileStorageFileCreate.mock.calls.map(
+      ([{ data }]) => data,
+    );
     expect(uploads).toHaveLength(files.length);
     expect(savedLinks).toHaveLength(files.length);
     for (const [index, file] of files.entries()) {
       const upload = uploads.find((data) => data.adminTitle === file.name);
-      expect(upload).toMatchObject({ file: { name: file.name, type: file.type } });
+      expect(upload).toMatchObject({
+        file: { name: file.name, type: file.type },
+      });
       expect(Buffer.from(await upload.file.arrayBuffer())).toEqual(
         Buffer.from(await file.arrayBuffer()),
       );

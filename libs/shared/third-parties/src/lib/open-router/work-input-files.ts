@@ -1,5 +1,5 @@
 import { imageSize } from "image-size";
-import { AI_CHAT_MESSAGE_ATTACHMENT_FORMATS } from "@sps/shared-utils";
+import { CHAT_MESSAGE_ATTACHMENT_FORMATS } from "@sps/shared-utils";
 import type { IOpenRouterMessageContent } from "./index";
 import type { IWorkRequest } from "./work-request";
 
@@ -39,7 +39,7 @@ export class WorkInputFileRejected extends ProviderRejected {
 }
 
 const chatMimeByExtension: Readonly<Record<string, readonly string[]>> =
-  AI_CHAT_MESSAGE_ATTACHMENT_FORMATS;
+  CHAT_MESSAGE_ATTACHMENT_FORMATS;
 const openAiImageTypes = new Set([
   "image/png",
   "image/jpeg",

@@ -1,6 +1,7 @@
 import { IComponentPropsExtended } from "./interface";
 import { cn } from "@sps/shared-frontend-client-utils";
 import { Component as OrdersToProducts } from "@sps/ecommerce/relations/orders-to-products/frontend/component";
+import type { IOrderLineTotal } from "@sps/ecommerce/relations/orders-to-products/sdk/model";
 
 export function Component(props: IComponentPropsExtended) {
   return (
@@ -30,21 +31,30 @@ export function Component(props: IComponentPropsExtended) {
         }}
       >
         {({ data: ordersToProducts }) => {
-          // return ordersToProducts?.reduce(
-          //   (acc, entity) => acc + entity.quantity,
-          //   0,
-          // );
-          return ordersToProducts?.map((entity, index) => {
+          return ordersToProducts?.map((entity) => {
             return (
               <OrdersToProducts
                 language={props.language}
-                key={index}
+                key={entity.id}
                 isServer={false}
-                variant="amount"
+                variant="id-total-default"
                 data={entity}
               >
                 {({ data }) => {
-                  return <p>{data}</p>;
+                  const totalsByCurrency = new Map<string, IOrderLineTotal>();
+                  for (const entry of data) {
+                    const currencyId = entry.billingModuleCurrency.id;
+                    const previous = totalsByCurrency.get(currencyId);
+                    totalsByCurrency.set(currencyId, {
+                      ...entry,
+                      total: entry.total + (previous?.total ?? 0),
+                    });
+                  }
+                  return [...totalsByCurrency.values()].map((entry) => (
+                    <p key={entry.billingModuleCurrency.id}>
+                      {entry.total} {entry.billingModuleCurrency.symbol}
+                    </p>
+                  ));
                 }}
               </OrdersToProducts>
             );

@@ -37,7 +37,7 @@ export const Default: Story = {};
 export const TextOnly: Story = {
   args: {
     headingLevel: "h2",
-    eyebrow: "AI Chat → documents → development",
+    eyebrow: "Business materials and development",
     title: "Prepare the business before you build the page.",
     media: undefined,
     appearance: "muted",

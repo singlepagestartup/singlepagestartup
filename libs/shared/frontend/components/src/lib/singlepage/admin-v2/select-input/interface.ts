@@ -1,3 +1,5 @@
+import type { ComponentType, ReactNode } from "react";
+import type { factory } from "@sps/shared-frontend-client-api";
 import { ISpsComponentBase } from "@sps/ui-adapter";
 import { IFindProps } from "@sps/shared-frontend-api";
 import { UseFormReturn } from "react-hook-form";
@@ -8,8 +10,10 @@ import { UseFormReturn } from "react-hook-form";
  * @template M Entity type used to build option values/labels.
  * @template V Variant string type (usually `admin-v2-select-input`).
  */
-export interface IComponentProps<M extends { id?: string }, V>
-  extends ISpsComponentBase {
+export interface IComponentProps<
+  M extends { id?: string },
+  V,
+> extends ISpsComponentBase {
   /** Select render variant. */
   variant: V;
   /** API `find` params/options for option loading. */
@@ -64,3 +68,29 @@ export type IComponentPropsExtended<
   /** Explicit field label. */
   label?: string;
 };
+
+interface ISelectPresentationProps<M> {
+  label?: string;
+  module: string;
+  name: string;
+  type?: "model" | "relation";
+  renderFunction?: (entity: M) => any;
+}
+
+export type ISelectRenderProps<
+  M extends { id?: string },
+  V,
+> = IComponentPropsExtended<M, V, IComponentProps<M, V>> &
+  ISelectPresentationProps<M>;
+
+export type ISelectReaderProps<M extends { id?: string }, V> = IComponentProps<
+  M,
+  V
+> &
+  Partial<ISelectPresentationProps<M>> & {
+    api: ReturnType<typeof factory<M>>;
+    Skeleton?: ReactNode;
+    Component: ComponentType<
+      IComponentPropsExtended<M, V, IComponentProps<M, V>>
+    >;
+  };

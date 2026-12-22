@@ -1,7 +1,7 @@
 "use client";
 import { memo } from "react";
 import { Component as Profile } from "@sps/social/models/profile/frontend/component";
-import { Component as View } from "./Component";
+import { Component as View } from "./Presentation";
 import type { IClientComponentProps } from "./interface";
 
 export function Component(props: IClientComponentProps) {

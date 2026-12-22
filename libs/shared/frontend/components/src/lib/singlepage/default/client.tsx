@@ -2,6 +2,7 @@
 
 import "client-only";
 
+import { readerViewProps } from "../reader/view-props";
 import { factory } from "@sps/shared-frontend-client-api";
 import { IComponentProps, IComponentPropsExtended } from "./interface";
 import { ReactNode } from "react";
@@ -26,17 +27,11 @@ export function Component<
     ...props.apiProps,
   });
 
-  const passProps: any = { ...props, data };
-  delete passProps.Component;
-  delete passProps.Skeleton;
-  delete passProps.api;
-  delete passProps.Provider;
-  delete passProps.clientApi;
-  delete passProps.serverApi;
+  const viewProps = readerViewProps(props);
 
   if (isLoading || !data) {
     return props.Skeleton ?? <Skeleton />;
   }
 
-  return <Child {...passProps} data={data} />;
+  return <Child {...viewProps} data={data} />;
 }

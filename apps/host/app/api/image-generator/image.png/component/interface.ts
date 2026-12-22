@@ -1,5 +1,9 @@
-import { IComponentProps as ISinglepageComponentProps } from "./singlepage/interface";
-import { IComponentProps as IStartupComponentProps } from "./startup/interface";
+import type { IComponentProps as ISinglepageComponentProps } from "./singlepage/interface";
+import type { IComponentProps as IStartupComponentProps } from "./startup/interface";
 
 export type IComponentProps =
-  ISinglepageComponentProps | IStartupComponentProps;
+  | Exclude<
+      ISinglepageComponentProps,
+      { variant: IStartupComponentProps["variant"] }
+    >
+  | IStartupComponentProps;

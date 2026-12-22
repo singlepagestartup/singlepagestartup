@@ -18,7 +18,7 @@ import {
 export { Provider, queryClient } from "@sps/shared-frontend-client-api";
 
 import { useQuery } from "@tanstack/react-query";
-import { api as serverApi } from "@sps/ecommerce/models/store/sdk/server";
+import { api } from "@sps/ecommerce/models/store/sdk/server";
 import { useEffect } from "react";
 export type IProps = {};
 
@@ -43,14 +43,15 @@ function products(props: IStoreProductsRequest & { enabled?: boolean }) {
       ],
     },
     queryFn: ({ signal }) =>
-      serverApi.products({
+      api.products({
         ...props,
         host,
         options: { ...props.options, signal },
       }),
   });
 }
-export const api = {
+
+const clientApi = {
   products,
   ...factory<IModel>({
     queryClient,
@@ -60,3 +61,5 @@ export const api = {
     options,
   }),
 };
+
+export { clientApi as api };

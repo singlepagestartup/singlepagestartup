@@ -70,7 +70,7 @@ beforeEach(() => {
 });
 
 it("leaves a form with the retired support variant empty", () => {
-  const savedVariant: string = "support-ai-chat";
+  const savedVariant: string = "retired-support";
   const html = renderToStaticMarkup(
     <CrmModuleForm
       {...props}

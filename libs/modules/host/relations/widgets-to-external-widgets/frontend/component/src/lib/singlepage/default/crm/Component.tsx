@@ -1,6 +1,7 @@
 import { IExternalWidgetProps } from "../interface";
 import { Component as CrmModuleWidget } from "@sps/crm/models/widget/frontend/component";
 import { Component as Widget } from "./widget";
+import type { IComponentProps as IWidgetProps } from "./widget/interface";
 
 export function Component(props: IExternalWidgetProps) {
   return (
@@ -33,7 +34,11 @@ export function Component(props: IExternalWidgetProps) {
               language={props.language}
               variant={entity.variant as any}
             >
-              <Widget {...props} data={entity} variant={entity.variant} />
+              <Widget
+                {...props}
+                data={entity}
+                variant={entity.variant as IWidgetProps["variant"]}
+              />
             </CrmModuleWidget>
           );
         });

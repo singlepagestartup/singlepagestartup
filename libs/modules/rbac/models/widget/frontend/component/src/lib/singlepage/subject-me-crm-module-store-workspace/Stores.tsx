@@ -2,6 +2,7 @@
 
 import { variant } from "./interface";
 import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+import type { UseQueryResult } from "@tanstack/react-query";
 import type { ICrmWorkspaceStoreListItem } from "@sps/rbac/models/subject/sdk/model";
 import { ChevronRight, Plus, Store } from "lucide-react";
 import Link from "next/link";
@@ -80,8 +81,16 @@ const StoreRow = memo(function StoreRow({ store, language }: IStoreRowProps) {
 });
 
 export function Stores({ language, subjectId }: IStoresProps) {
-  const ru = language === "ru";
   const stores = subjectApi.crmWorkspace.useStores(subjectId);
+  return <StoresView language={language} stores={stores} />;
+}
+
+interface IStoresViewProps extends Pick<IStoresProps, "language"> {
+  stores: UseQueryResult<ICrmWorkspaceStoreListItem[]>;
+}
+
+function StoresView({ language, stores }: IStoresViewProps) {
+  const ru = language === "ru";
 
   return (
     <section

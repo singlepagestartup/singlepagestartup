@@ -86,18 +86,50 @@ const ProductRow = memo(function ProductRow({
   );
 });
 
-function Products({
+interface IProductsProps extends Pick<
+  IPublicationScope,
+  "subjectId" | "profile" | "profiles"
+> {
+  language: string;
+}
+
+function ProductsReader({
   language,
   subjectId,
   profile,
   profiles,
-}: IPublicationScope & { language: string }) {
-  const socialModuleProfileId = profile.id;
-  const text = publicationText(language);
+}: IProductsProps) {
   const query = subjectApi.publicationProducts({
     id: subjectId,
-    socialModuleProfileId,
+    socialModuleProfileId: profile.id,
   });
+  return (
+    <ProductsView
+      language={language}
+      subjectId={subjectId}
+      profile={profile}
+      profiles={profiles}
+      query={query}
+    />
+  );
+}
+
+interface IProductsViewProps extends Pick<
+  IProductsProps,
+  "language" | "subjectId" | "profile" | "profiles"
+> {
+  query: ReturnType<typeof subjectApi.publicationProducts>;
+}
+
+function ProductsView({
+  language,
+  subjectId,
+  profile,
+  profiles,
+  query,
+}: IProductsViewProps) {
+  const socialModuleProfileId = profile.id;
+  const text = publicationText(language);
   const denied =
     query.error &&
     typeof query.error === "object" &&
@@ -184,7 +216,13 @@ export function ClientComponent({
       view="products"
     >
       {(scope) => (
-        <Products {...scope} key={scope.profile.id} language={language} />
+        <ProductsReader
+          subjectId={scope.subjectId}
+          profile={scope.profile}
+          profiles={scope.profiles}
+          key={scope.profile.id}
+          language={language}
+        />
       )}
     </Scope>
   );

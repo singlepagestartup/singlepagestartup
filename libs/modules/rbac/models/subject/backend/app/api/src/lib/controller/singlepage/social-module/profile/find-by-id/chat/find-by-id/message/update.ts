@@ -7,7 +7,7 @@ import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../../../../../service";
 import { api as socialModuleMessageApi } from "@sps/social/models/message/sdk/server";
-import { api as rbacSubjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api } from "@sps/rbac/models/subject/sdk/server";
 import { api as socialModuleMessagesToFileStorageModuleFilesApi } from "@sps/social/relations/messages-to-file-storage-module-files/sdk/server";
 import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/server";
 import { getHttpErrorType, logger } from "@sps/backend-utils";
@@ -174,22 +174,20 @@ export class Handler {
           socialModuleMessage,
         });
 
-        await rbacSubjectApi.socialModuleProfileFindByIdChatFindByIdActionCreate(
-          {
-            id,
-            socialModuleProfileId,
-            socialModuleChatId,
-            data: {
-              payload: {
-                type: actionType,
-                message: socialModuleMessage,
-              },
-            },
-            options: {
-              headers,
+        await api.socialModuleProfileFindByIdChatFindByIdActionCreate({
+          id,
+          socialModuleProfileId,
+          socialModuleChatId,
+          data: {
+            payload: {
+              type: actionType,
+              message: socialModuleMessage,
             },
           },
-        );
+          options: {
+            headers,
+          },
+        });
       } catch (error) {
         logger.error(error);
       }

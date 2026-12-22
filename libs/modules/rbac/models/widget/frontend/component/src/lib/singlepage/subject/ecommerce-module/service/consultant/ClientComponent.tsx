@@ -1,7 +1,7 @@
 "use client";
 
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
-import { Component as Consultant } from "./client";
+import { Component as Consultant } from "./Conversation";
 import type { IContentProps } from "./interface";
 
 export function Component({ language }: IContentProps) {

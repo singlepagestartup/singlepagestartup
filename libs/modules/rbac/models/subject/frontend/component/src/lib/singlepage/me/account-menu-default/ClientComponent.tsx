@@ -13,7 +13,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { api } from "@sps/rbac/models/subject/sdk/client";
 import { Component as SocialModuleProfile } from "@sps/social/models/profile/frontend/component";
 import type {
   IComponentPropsExtended,
@@ -59,7 +59,7 @@ function AccountFunds({
   subjectId: string;
   language: string;
 }) {
-  const { data } = subjectApi.walletAccounts({ id: subjectId });
+  const { data } = api.walletAccounts({ id: subjectId });
   const wallet = data?.wallets.find(
     (wallet) => wallet.id === data.preferredWalletId,
   );
@@ -108,7 +108,7 @@ function AccountMenu({
   accountAvatar,
 }: IAccountMenuProps) {
   const localeBase = `/${language}`;
-  const logout = subjectApi.authenticationLogout({});
+  const logout = api.authenticationLogout({});
   const name =
     profile?.title?.[language] ||
     profile?.title?.en ||

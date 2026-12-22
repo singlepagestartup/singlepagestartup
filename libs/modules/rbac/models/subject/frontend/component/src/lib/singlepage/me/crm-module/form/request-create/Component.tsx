@@ -6,7 +6,6 @@ export function Component(props: IComponentProps) {
     <ClientComponent
       isServer={props.isServer}
       className={props.className}
-      skeleton={props.skeleton}
       language={props.language}
       variant={props.variant}
       crmModuleForm={props.crmModuleForm}

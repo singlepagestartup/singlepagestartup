@@ -11,28 +11,19 @@ export function Skeleton({
   const image = /(?:avatar|image|cover|asset|preview|card|gallery)/.test(
     variant ?? "",
   );
-  const conversation =
-    false && /ai-chat/.test(variant ?? "") && !table && !form;
-  const project =
-    false && /ai-chat-project/.test(variant ?? "") && !table && !form;
-  const document = false && !table && !form;
-  const media = false && !table && !form;
+  const detailed = /chat-overview-default$/.test(variant ?? "");
   const count = Number.isFinite(rows)
     ? Math.min(12, Math.max(1, Math.floor(rows)))
     : 3;
-  const layout = project
-    ? "project"
-    : conversation
-      ? "conversation"
-      : document
-        ? "document"
-        : image || media
-          ? "image"
-          : table
-            ? "list"
-            : form
-              ? "form"
-              : "card";
+  const layout = detailed
+    ? "conversation"
+    : image
+      ? "image"
+      : table
+        ? "list"
+        : form
+          ? "form"
+          : "card";
   return (
     <section
       role="status"
@@ -54,23 +45,7 @@ export function Skeleton({
         className="space-y-4"
       >
         <div className="h-5 w-2/5 rounded bg-muted motion-safe:animate-pulse" />
-        {project ? (
-          <div className="grid min-h-96 gap-5 lg:grid-cols-[210px_minmax(0,1fr)]">
-            <aside className="hidden space-y-5 rounded-lg bg-muted p-4 lg:block">
-              {Array.from({ length: count }, (_, index) => (
-                <div
-                  key={index}
-                  className="h-4 rounded bg-border motion-safe:animate-pulse"
-                />
-              ))}
-            </aside>
-            <div className="flex min-w-0 flex-col justify-between gap-8">
-              <div className="h-6 w-1/2 rounded bg-muted motion-safe:animate-pulse" />
-              <div className="h-52 rounded-xl bg-muted motion-safe:animate-pulse" />
-              <div className="h-28 rounded-xl border border-border bg-muted motion-safe:animate-pulse" />
-            </div>
-          </div>
-        ) : conversation ? (
+        {detailed ? (
           <div className="flex min-h-96 flex-col justify-between gap-8">
             <div className="space-y-8">
               {Array.from({ length: count }, (_, index) => (
@@ -85,15 +60,7 @@ export function Skeleton({
             </div>
             <div className="h-28 rounded-xl border border-border bg-muted motion-safe:animate-pulse" />
           </div>
-        ) : document ? (
-          <div className="space-y-4">
-            <div className="h-40 w-full rounded-xl border border-border bg-muted motion-safe:animate-pulse" />
-            <div className="flex gap-3">
-              <div className="h-16 w-1/3 rounded-lg bg-muted motion-safe:animate-pulse" />
-              <div className="h-16 w-1/3 rounded-lg bg-muted motion-safe:animate-pulse" />
-            </div>
-          </div>
-        ) : image || media ? (
+        ) : image ? (
           <div className="space-y-4">
             <div className="aspect-square w-full rounded-xl bg-muted motion-safe:animate-pulse" />
             <div className="h-6 w-3/4 rounded bg-muted motion-safe:animate-pulse" />

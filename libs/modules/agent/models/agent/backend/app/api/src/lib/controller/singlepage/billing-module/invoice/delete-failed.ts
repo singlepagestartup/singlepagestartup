@@ -3,7 +3,7 @@ import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../service";
 import { getHttpErrorType, logger } from "@sps/backend-utils";
-import { api as invoiceApi } from "@sps/billing/models/invoice/sdk/server";
+import { api as billingModuleInvoiceApi } from "@sps/billing/models/invoice/sdk/server";
 
 export class Handler {
   service: Service;
@@ -45,7 +45,7 @@ export class Handler {
       if (notSucceededInvoices?.length) {
         for (const invoice of notSucceededInvoices) {
           try {
-            await invoiceApi.delete({
+            await billingModuleInvoiceApi.delete({
               id: invoice.id,
               options: {
                 headers: {

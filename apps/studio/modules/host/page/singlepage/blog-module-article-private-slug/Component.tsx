@@ -25,7 +25,7 @@ export function Component({
       data-variant="blog-module-article-private-slug"
     >
       <Layout variant="website" activeHref="/blog" footer="compact">
-        <main>
+        <div>
           <BlogModuleWidget
             variant="article-overview-with-private-content-default"
             access={access}
@@ -66,7 +66,7 @@ export function Component({
               ),
             }}
           />
-        </main>
+        </div>
       </Layout>
     </div>
   );

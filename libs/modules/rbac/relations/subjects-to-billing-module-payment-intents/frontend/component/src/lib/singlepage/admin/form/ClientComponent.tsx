@@ -90,7 +90,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Subject
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="subjectId"
           form={form}
@@ -98,7 +98,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <BillingModulePaymentIntent
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="billingModulePaymentIntentId"
           form={form}

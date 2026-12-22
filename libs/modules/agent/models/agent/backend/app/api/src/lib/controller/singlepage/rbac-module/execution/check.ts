@@ -1,5 +1,5 @@
 import { getHttpErrorType } from "@sps/backend-utils";
-import { api as executionApi } from "@sps/rbac/models/execution/sdk/server";
+import { api as rbacModuleExecutionApi } from "@sps/rbac/models/execution/sdk/server";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 
@@ -13,7 +13,9 @@ export class Handler {
           headers.set(name, value);
         }
       }
-      await executionApi.runCron({ options: { headers, redirect: "error" } });
+      await rbacModuleExecutionApi.runCron({
+        options: { headers, redirect: "error" },
+      });
       return c.body(null, 204);
     } catch (error: unknown) {
       const { status, message, details } = getHttpErrorType(error);

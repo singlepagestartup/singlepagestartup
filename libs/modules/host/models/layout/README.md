@@ -12,6 +12,12 @@ A standalone Layout loads its ordinary `default` and `additional` relations
 when the corresponding slots are omitted. Layout Widgets and Page Widgets
 retain their separate database links.
 
+The default Layout renders its Page children inside one `main` landmark. Its
+before and after slots remain outside that area. Page can include supplementary
+Layout variants, such as a Startup top bar. The administrator chooses a
+composition with a single main. Each configured Layout retains its saved
+variant and receives the existing slots and children.
+
 ## Fields
 
 - `id`: unique identifier (UUID).

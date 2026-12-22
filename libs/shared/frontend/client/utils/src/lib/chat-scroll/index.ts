@@ -26,8 +26,7 @@ export function useChatScroll({ identity, revision, count }: IChatScrollProps) {
   const anchor = useRef<IScrollAnchor | null>(null);
   const previous = useRef({ identity: "", count: 0 });
   const [hasNew, setHasNew] = useState(false);
-  const pane = () =>
-    list.current?.closest<HTMLElement>("[data-ai-chat-messages]");
+  const pane = () => list.current?.closest<HTMLElement>("[data-chat-messages]");
   const followLatest = useCallback(() => {
     const container = pane();
     if (!container) return;

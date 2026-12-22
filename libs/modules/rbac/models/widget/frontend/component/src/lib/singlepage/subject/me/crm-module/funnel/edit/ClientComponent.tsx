@@ -1,6 +1,6 @@
 "use client";
 
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { hasStatus } from "../../../../../subject-me-crm-module-store-workspace/view-model";
 import { Editor } from "../Editor";
 import { FunnelError, StoreScope, type IFunnelStoreScope } from "../StoreScope";
@@ -19,19 +19,48 @@ interface IEditFunnelProps extends IFunnelStoreScope {
   language: string;
 }
 
-function EditFunnel({
+function EditFunnelReader({
   subjectId,
   store,
   crmModuleFunnelSlug,
   language,
 }: IEditFunnelProps) {
-  const ru = language === "ru";
-  const funnel = api.crmWorkspace.useFunnel({
+  const funnel = subjectApi.crmWorkspace.useFunnel({
     id: subjectId,
     params: { storeId: store.id, funnelSlug: crmModuleFunnelSlug },
   });
-  const options = api.crmWorkspace.useOptions(subjectId, store.id, "editor");
-  const command = api.crmWorkspace.useCommand(subjectId);
+  const options = subjectApi.crmWorkspace.useOptions(
+    subjectId,
+    store.id,
+    "editor",
+  );
+  return (
+    <EditFunnelView
+      subjectId={subjectId}
+      store={store}
+      crmModuleFunnelSlug={crmModuleFunnelSlug}
+      language={language}
+      funnel={funnel}
+      options={options}
+    />
+  );
+}
+
+interface IEditFunnelViewProps extends IEditFunnelProps {
+  funnel: ReturnType<typeof subjectApi.crmWorkspace.useFunnel>;
+  options: ReturnType<typeof subjectApi.crmWorkspace.useOptions>;
+}
+
+function EditFunnelView({
+  subjectId,
+  store,
+  crmModuleFunnelSlug,
+  language,
+  funnel,
+  options,
+}: IEditFunnelViewProps) {
+  const ru = language === "ru";
+  const command = subjectApi.crmWorkspace.useCommand(subjectId);
   const denied =
     hasStatus(funnel.error, 401, 403) || hasStatus(options.error, 401, 403);
   const missing = hasStatus(funnel.error, 404);
@@ -127,7 +156,7 @@ export function ClientComponent({
       language={language}
     >
       {(scope) => (
-        <EditFunnel
+        <EditFunnelReader
           key={crmModuleFunnelSlug}
           subjectId={scope.subjectId}
           store={scope.store}

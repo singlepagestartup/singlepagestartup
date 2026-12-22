@@ -11,14 +11,10 @@ export const variants = [
   "content-ecommerce-default",
   "content-authentication-default",
   "content-help-default",
-  "content-ai-chat-materials-processing",
-  "footer-ai-chat",
   "navbar-default",
   "default",
   "content-default",
   "footer-default",
-  "content-ai-chat-help",
-  "content-ai-chat-profile-create",
   "content-consultant",
   "content-cta",
   "content-definition-grid",
@@ -33,9 +29,6 @@ export const variants = [
   "content-rich",
   "content-showcase",
   "content-steps",
-  "landing-ai-chat",
-  "navbar-ai-chat",
-  "content-project-context",
 ] as const;
 
 export const protectedTextWidgetVariant =

@@ -38,25 +38,24 @@ export default function Conversion() {
         </p>
         <SurfacePatternGuidance title="Offer comparison" />
         <p className="mt-2 max-w-3xl text-sm leading-[22px] text-[var(--workspace-brand-muted)]">
-          Два продукта имеют равные столбцы и общую иерархию. Графитовая панель
-          выделяет один путь, не выдумывая цену или платный тариф.
+          Два варианта обучения в условном примере имеют равные столбцы и общую
+          иерархию. Графитовая панель выделяет один вариант.
         </p>
         <div className="mt-6 grid gap-4 md:grid-cols-2">
           <div className="flex flex-col rounded-2xl bg-[var(--workspace-brand-primary)] p-6 text-[var(--workspace-brand-on-primary)]">
             <p className="text-sm font-medium text-[var(--workspace-brand-muted-on-primary)]">
-              Облачная рабочая область
+              Обучение
             </p>
             <h4 className="mt-3 text-3xl leading-tight font-semibold">
-              AI Chat
+              Самостоятельно
             </h4>
             <p className="mt-4 text-sm leading-[22px] text-[var(--workspace-brand-muted-on-primary)]">
-              Превратите материалы в описание проекта. Продолжайте обсуждать и
-              развивать его с контекстом.
+              Изучайте занятия и выполняйте практические задания в удобном
+              темпе.
             </p>
-            <p className="mt-6 text-lg font-semibold">Токены по расходу</p>
+            <p className="mt-6 text-lg font-semibold">Материалы курса</p>
             <p className="mt-2 text-sm leading-[22px] text-[var(--workspace-brand-muted-on-primary)]">
-              При регистрации доступен бесплатный запас. Пополняйте, когда нужно
-              больше.
+              Доступ к занятиям и практическим заданиям.
             </p>
             <div className="mt-7">
               <Button
@@ -65,26 +64,26 @@ export default function Conversion() {
                   setNotice("Пример композиции: действие выбрано.")
                 }
               >
-                Изучить AI Chat
+                Посмотреть программу
                 <Icon name="arrow-right" />
               </Button>
             </div>
           </div>
           <div className="flex flex-col rounded-2xl border border-[var(--workspace-brand-line)] bg-[var(--workspace-brand-background)] p-6">
             <p className="text-sm font-medium text-[var(--workspace-brand-muted)]">
-              Исходный код
+              Обучение
             </p>
             <h4 className="mt-3 text-3xl leading-tight font-semibold">
-              Code Framework
+              С сопровождением
             </h4>
             <p className="mt-4 text-sm leading-[22px] text-[var(--workspace-brand-muted)]">
-              Создайте сайт или продукт на общей кодовой основе, в своём
-              репозитории и инфраструктуре.
+              Изучайте программу и обсуждайте выполнение заданий с наставником.
             </p>
-            <p className="mt-6 text-lg font-semibold">Бесплатно по MIT</p>
+            <p className="mt-6 text-lg font-semibold">
+              Материалы и консультации
+            </p>
             <p className="mt-2 text-sm leading-[22px] text-[var(--workspace-brand-muted)]">
-              Хостинг, подписки на агентов и использование облачного AI Chat
-              оплачиваются отдельно.
+              Занятия, практические задания и обратная связь.
             </p>
             <div className="mt-7">
               <Button
@@ -93,7 +92,7 @@ export default function Conversion() {
                   setNotice("Пример композиции: действие выбрано.")
                 }
               >
-                Изучить фреймворк
+                Посмотреть программу
                 <Icon name="arrow-right" />
               </Button>
             </div>

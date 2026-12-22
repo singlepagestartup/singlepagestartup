@@ -16,7 +16,7 @@ beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
     configurable: true,
     get() {
-      return this.hasAttribute("data-ai-chat-messages")
+      return this.hasAttribute("data-chat-messages")
         ? this.querySelectorAll("article").length * 40
         : 0;
     },
@@ -28,7 +28,7 @@ beforeAll(() => {
     },
   });
   HTMLElement.prototype.getBoundingClientRect = function () {
-    const container = this.closest<HTMLElement>("[data-ai-chat-messages]");
+    const container = this.closest<HTMLElement>("[data-chat-messages]");
     const index =
       this.tagName === "ARTICLE"
         ? Array.from(container!.querySelectorAll("article")).indexOf(this)
@@ -76,7 +76,7 @@ function View({
     revision: ids.join(","),
   });
   return (
-    <div data-ai-chat-messages data-testid="pane">
+    <div data-chat-messages data-testid="pane">
       <div ref={list}>
         {ids.map((id) => (
           <article key={id} data-id={id}>

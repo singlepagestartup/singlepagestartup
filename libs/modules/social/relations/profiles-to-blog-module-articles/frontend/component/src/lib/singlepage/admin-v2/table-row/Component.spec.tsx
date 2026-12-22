@@ -6,6 +6,8 @@ import { Component as V2Row } from "./Component";
 import { Component as LegacyRow } from "../../admin/table-row/Component";
 
 const mutate = jest.fn();
+const mutateAsync = jest.fn();
+const completionByRow = new Map<string, unknown>();
 const rowProps = new Map<string, any>();
 
 jest.mock("../form", () => ({ Component: () => null }));
@@ -13,7 +15,7 @@ jest.mock("../../admin/form", () => ({ Component: () => null }));
 
 jest.mock(
   "@sps/social/relations/profiles-to-blog-module-articles/sdk/client",
-  () => ({ api: { delete: () => ({ mutate }) } }),
+  () => ({ api: { delete: () => ({ mutate, mutateAsync }) } }),
 );
 jest.mock(
   "@sps/shared-frontend-components/singlepage/admin-v2/table-row/Component",
@@ -23,7 +25,13 @@ jest.mock(
       return (
         <div data-testid={props.data.id}>
           {props.children}
-          <button onClick={props.onDelete}>Delete</button>
+          <button
+            onClick={(event) => {
+              completionByRow.set(props.data.id, props.onDelete(event));
+            }}
+          >
+            Delete
+          </button>
         </div>
       );
     },
@@ -51,6 +59,8 @@ describe.each([
   const Row = RowComponent as React.ComponentType<any>;
   beforeEach(() => {
     mutate.mockClear();
+    mutateAsync.mockReset();
+    completionByRow.clear();
     rowProps.clear();
   });
 
@@ -83,13 +93,20 @@ describe.each([
     const secondRow = screen.getByTestId("link-2");
     expect(within(firstRow).getByText("profile-1")).toBeDefined();
     expect(within(firstRow).getByText("article-1")).toBeDefined();
+    const isV2 = variant === "admin-v2-table-row";
+    const request = isV2 ? mutateAsync : mutate;
+    const completion = new Promise<void>(() => {});
+    mutateAsync.mockReturnValueOnce(completion);
     fireEvent.click(within(firstRow).getByRole("button", { name: "Delete" }));
+    if (isV2) {
+      expect(completionByRow.get("link-1")).toBe(completion);
+    }
     fireEvent.click(within(firstRow).getByRole("button", { name: "Delete" }));
-    expect(mutate).toHaveBeenCalledTimes(1);
-    expect(mutate.mock.calls[0][0]).toEqual({ id: "link-1" });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0][0]).toEqual({ id: "link-1" });
     expect(firstRow.parentElement?.getAttribute("aria-busy")).toBe("true");
     expect(secondRow.parentElement?.getAttribute("aria-busy")).toBe("false");
-    act(() => mutate.mock.calls[0][1].onSettled());
+    act(() => request.mock.calls[0][1].onSettled());
     expect(firstRow.parentElement?.getAttribute("aria-busy")).toBe("false");
   });
 });

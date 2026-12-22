@@ -11,7 +11,7 @@ const meta = {
     eyebrow: "Framework price",
     title: "Free",
     description: "Source code and documentation under MIT.",
-    note: "Coding tools, infrastructure and hosted AI Chat have separate costs.",
+    note: "Coding tools and infrastructure have separate costs.",
   },
 } satisfies Meta<
   Extract<ComponentProps<typeof Model>, { variant: "content-offer-card" }>

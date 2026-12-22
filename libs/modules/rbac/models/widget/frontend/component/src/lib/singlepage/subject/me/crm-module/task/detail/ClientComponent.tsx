@@ -40,13 +40,37 @@ export function TaskForStore({
   orderId,
   language,
 }: ITaskForStoreProps) {
-  const [moveOpen, setMoveOpen] = useState(false);
-  const moveButton = useRef<HTMLButtonElement>(null);
-  const [moveFailure, setMoveFailure] = useState("");
   const detail = subjectApi.crmWorkspace.useDetail({
     id: subjectId,
     params: { storeId: store.id, taskId },
   });
+  return (
+    <TaskForStoreView
+      subjectId={subjectId}
+      store={store}
+      taskId={taskId}
+      orderId={orderId}
+      language={language}
+      detail={detail}
+    />
+  );
+}
+
+interface ITaskForStoreViewProps extends ITaskForStoreProps {
+  detail: ReturnType<typeof subjectApi.crmWorkspace.useDetail>;
+}
+
+function TaskForStoreView({
+  subjectId,
+  store,
+  taskId,
+  orderId,
+  language,
+  detail,
+}: ITaskForStoreViewProps) {
+  const [moveOpen, setMoveOpen] = useState(false);
+  const moveButton = useRef<HTMLButtonElement>(null);
+  const [moveFailure, setMoveFailure] = useState("");
   const command = subjectApi.crmWorkspace.useCommand(subjectId);
   const ru = language === "ru";
 

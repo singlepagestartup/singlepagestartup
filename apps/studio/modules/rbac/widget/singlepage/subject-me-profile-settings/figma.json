@@ -6,7 +6,7 @@
   "variantName": "subject-me-profile-settings",
   "metadata": {
     "singlepagestartup.studio.blockId": "rbac.widget.subject-me-profile-settings",
-    "singlepagestartup.studio.imports": "rbac.subject.me-social-module-profile-id-settings-ai-chat rbac.subject.me-identity-find-information rbac.subject.me-ecommerce-module-order-list-ai-chat rbac.subject.me-delete-ai-chat",
+    "singlepagestartup.studio.imports": "rbac.subject.me-social-module-profile-id-settings rbac.subject.me-identity-find-information rbac.subject.me-ecommerce-module-order-list rbac.subject.me-delete",
     "singlepagestartup.studio.layer": "singlepage",
     "singlepagestartup.studio.syncKey": "rbac/widget/singlepage/subject-me-profile-settings",
     "sps.figma.component": "rbac.widget",

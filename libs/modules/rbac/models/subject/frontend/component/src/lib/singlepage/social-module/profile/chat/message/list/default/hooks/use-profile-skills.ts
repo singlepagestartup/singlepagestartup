@@ -7,7 +7,7 @@ import {
   SocialSkill,
 } from "../types";
 import { getMentionedSkillSlugs } from "../utils";
-import { api as rbacSubjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { api } from "@sps/rbac/models/subject/sdk/client";
 import { route as rbacSubjectRoute } from "@sps/rbac/models/subject/sdk/model";
 import { queryClient } from "@sps/shared-frontend-client-api";
 import { useCallback, useMemo, useState } from "react";
@@ -27,44 +27,38 @@ export function useProfileSkills(props: UseProfileSkillsProps) {
   const ru = props.language === "ru";
   const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([]);
   const targetSkillsQuery =
-    rbacSubjectApi.socialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillFind(
-      {
-        id: props.subjectId,
-        socialModuleProfileId: props.requesterSocialModuleProfileId,
-        socialModuleChatId: props.socialModuleChatId,
-        targetSocialModuleProfileId: props.socialModuleProfileId,
-        options: {
-          headers: {
-            "Cache-Control": "no-store",
-          },
-        },
-        reactQueryOptions: {
-          enabled:
-            props.enabled &&
-            Boolean(props.socialModuleProfileId) &&
-            props.socialModuleProfileId !== "missing-profile",
+    api.socialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillFind({
+      id: props.subjectId,
+      socialModuleProfileId: props.requesterSocialModuleProfileId,
+      socialModuleChatId: props.socialModuleChatId,
+      targetSocialModuleProfileId: props.socialModuleProfileId,
+      options: {
+        headers: {
+          "Cache-Control": "no-store",
         },
       },
-    );
+      reactQueryOptions: {
+        enabled:
+          props.enabled &&
+          Boolean(props.socialModuleProfileId) &&
+          props.socialModuleProfileId !== "missing-profile",
+      },
+    });
   const socialModuleSkillCreate =
-    rbacSubjectApi.socialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillCreate(
-      {
-        id: props.subjectId,
-        socialModuleProfileId: props.requesterSocialModuleProfileId,
-        socialModuleChatId: props.socialModuleChatId,
-        targetSocialModuleProfileId: props.socialModuleProfileId,
-      },
-    );
+    api.socialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillCreate({
+      id: props.subjectId,
+      socialModuleProfileId: props.requesterSocialModuleProfileId,
+      socialModuleChatId: props.socialModuleChatId,
+      targetSocialModuleProfileId: props.socialModuleProfileId,
+    });
   const socialModuleSkillUpdate =
-    rbacSubjectApi.socialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillUpdate(
-      {
-        id: props.subjectId,
-        socialModuleProfileId: props.requesterSocialModuleProfileId,
-        socialModuleChatId: props.socialModuleChatId,
-        targetSocialModuleProfileId: props.socialModuleProfileId,
-        socialModuleSkillId: "pending-skill",
-      },
-    );
+    api.socialModuleProfileFindByIdChatFindByIdProfileFindByIdSkillUpdate({
+      id: props.subjectId,
+      socialModuleProfileId: props.requesterSocialModuleProfileId,
+      socialModuleChatId: props.socialModuleChatId,
+      targetSocialModuleProfileId: props.socialModuleProfileId,
+      socialModuleSkillId: "pending-skill",
+    });
 
   const profileSkills = useMemo(() => {
     return (targetSkillsQuery.data || []) as SocialSkill[];

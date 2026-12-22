@@ -10,7 +10,7 @@ import { Component as WidgetsToFeatures } from "@sps/website-builder/relations/w
 export function Component(props: IComponentPropsExtended) {
   const subtitle = props.data.subtitle?.[props.language];
   return (
-    <div
+    <section
       data-module="website-builder"
       data-model="widget"
       data-id={props.data.id}
@@ -179,6 +179,6 @@ export function Component(props: IComponentPropsExtended) {
           </WidgetsToFeatures>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

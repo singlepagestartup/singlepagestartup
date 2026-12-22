@@ -1,24 +1,22 @@
 "use client";
 
 import { internationalization } from "@sps/shared-configuration";
-import { Badge, Button } from "@sps/shared-ui-shadcn";
-import { api } from "@sps/rbac/models/subject/sdk/client";
-import type { IComponentPropsExtended } from "./interface";
+import { Button } from "@sps/shared-ui-shadcn";
+import type {
+  IClientComponentProps,
+  IComponentPropsExtended,
+} from "./interface";
+import { Component as Identity } from "@sps/rbac/models/identity/frontend/component";
+import type { IModel as IIdentity } from "@sps/rbac/models/identity/sdk/model";
+import { memo } from "react";
 import { Component as ChangePassword } from "./actions/ChangePassword";
 import { Component as ChangeEmail } from "./actions/ChangeEmail";
 import { LinkSignInMethods } from "./actions/LinkSignInMethods";
 
-export function Component(props: IComponentPropsExtended) {
+export function Component(props: IClientComponentProps) {
   const language = props.language || internationalization.defaultLanguage.code;
   const ru = language === "ru";
-  const methods = api.identityFind({
-    id: props.data.id,
-    options: {
-      ...props.apiProps?.options,
-      next: { ...props.apiProps?.options?.next },
-    },
-    reactQueryOptions: { retry: false },
-  });
+  const methods = props.methods;
 
   if (methods.isPending) {
     return (
@@ -55,37 +53,12 @@ export function Component(props: IComponentPropsExtended) {
       className="grid gap-4"
     >
       {(methods.data ?? []).map((identity) => (
-        <div
+        <SignInMethod
           key={identity.id}
-          data-module="rbac"
-          data-model="identity"
-          data-id={identity.id}
-          data-variant={props.variant}
-          className="grid min-w-0 items-center gap-3 md:grid-cols-[auto_1fr_auto]"
-        >
-          <Badge className="w-fit" variant="outline">
-            {identity.provider === "email_and_password"
-              ? ru
-                ? "Почта и пароль"
-                : "Email and password"
-              : identity.provider === "oauth_google"
-                ? "Google"
-                : identity.provider === "ethereum_virtual_machine"
-                  ? "EVM"
-                  : identity.provider}
-          </Badge>
-          <p className="min-w-0 break-all text-sm font-medium">
-            {identity.email}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {identity.provider === "email_and_password" && (
-              <>
-                <ChangeEmail {...props} identity={identity} />
-                <ChangePassword {...props} identity={identity} />
-              </>
-            )}
-          </div>
-        </div>
+          language={language}
+          subject={props.data}
+          identity={identity}
+        />
       ))}
       <LinkSignInMethods
         subjectId={props.data.id}
@@ -96,3 +69,45 @@ export function Component(props: IComponentPropsExtended) {
     </div>
   );
 }
+
+interface ISignInMethodProps {
+  language: string;
+  subject: IComponentPropsExtended["data"];
+  identity: IIdentity;
+}
+
+const SignInMethod = memo(function SignInMethod({
+  language,
+  subject,
+  identity,
+}: ISignInMethodProps) {
+  return (
+    <Identity
+      language={language}
+      isServer={false}
+      variant="settings-item-default"
+      dataSource="props"
+      data={identity}
+      actions={
+        identity.provider === "email_and_password" ? (
+          <>
+            <ChangeEmail
+              language={language}
+              isServer={false}
+              variant="identity-settings-default"
+              data={subject}
+              identity={identity}
+            />
+            <ChangePassword
+              language={language}
+              isServer={false}
+              variant="identity-settings-default"
+              data={subject}
+              identity={identity}
+            />
+          </>
+        ) : undefined
+      }
+    />
+  );
+});

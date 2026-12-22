@@ -13,8 +13,8 @@ clearLabel: "Clear filters"
 readLabel: "Read article"
 minuteLabel: "min read"
 ctaTitle: "Know what you want to build before you change the code."
-ctaDescription: "Bring your idea and existing materials to AI Chat. Review the business model, audience, offer and product documents, then use them to brief a coding agent working with Code Framework."
-chatLabel: "Prepare in AI Chat"
+ctaDescription: "Describe who will use your product, what they need and how you’ll know it works. Use those details to brief a developer or choose a service."
+servicesLabel: "Browse services"
 frameworkLabel: "Explore Code Framework"
 ---
 

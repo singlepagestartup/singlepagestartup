@@ -265,6 +265,22 @@ For Admin V2 relation changes, apply the [relation table contract](../../contrac
   roles. Trace extra wrappers, queries in visual components, and constant
   query functions that would freeze an initial result. Verify refresh after a
   mutation or realtime event, not just the first render.
+- Check the server-compatible `Component.tsx`, explicit client props and
+  `ClientComponent.tsx` runtime. Local helpers can implement variant-specific
+  interactions and visual elements. Use the owning model or relation component
+  and SDK for existing business data and operations. Check dispatch against
+  own effective registry keys and preserve valid data-only entrypoints.
+- Check the [Page landmarks](../../contracts/engineering/frontend-components.md#page-landmarks)
+  in Studio and the hydrated Host DOM. With several Page Widgets, verify
+  that the standard Layout supplies one visible `main`, with global navigation
+  and footer outside it. Check thematic Widgets for a `section` or another
+  element appropriate to their content. Trace nested `main` and `role="main"`
+  through the active Startup overrides. Preserve administrator-configured
+  supplementary Layouts. Check independent error and admin pages.
+- Run `npm run check:frontend-components` for the structural audit. Review
+  dynamic findings against the actual variant registration and runtime call path.
+  Check mapped row keys against persisted record IDs and keep pending state and
+  draft edits with the same record after sorting or refetching.
 
 ### SDK import names
 
@@ -526,15 +542,15 @@ Verify database changes and fixture cleanup using the [connected development dat
 
 Load the source that governs the change rather than copying its whole checklist:
 
-| Change                           | Source and review focus                                                                                                                                                                                                                                                                                                                        |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| API routes, DI, authorization    | Root and module READMEs; RBAC authorization layering; boundary guards, ownership scope, middleware registration, and transport/transaction effects                                                                                                                                                                                             |
-| Queries, mutations, realtime     | `libs/shared/frontend/client/api/README.md`, `libs/shared/frontend/client/store/README.md`, `libs/middlewares/src/lib/http-cache/README.md`, `libs/middlewares/src/lib/revalidation/README.md`; query cache, runtime events, persistence scope and subscriber consistency                                                                      |
-| Model/relation schemas           | Root instructions and entity README; relation ownership, cascading impact, Drizzle `repository-generate`, and runtime behavior instead of data-snapshot edits                                                                                                                                                                                  |
-| Frontend variants                | `.agents/contracts/engineering/frontend-components.md`, root Code Review Checklist and applicable entity docs; file roles, layer registry and props union, justified local client/server readers, Provider ownership, RSC props and JSX slots, SDK/cache/realtime data flow, memoized rows, per-item pending state and lowest-level `useWatch` |
-| File placement                   | `.agents/contracts/engineering/code-placement.md`; reuse an existing home and avoid a file beside a folder with the same name                                                                                                                                                                                                                  |
-| Studio or downstream inheritance | `.agents/workflows/design-to-implementation.md`, `.agents/contracts/inheritance.md`, and applicable Studio docs; source ownership, production data flow, and isolation of prototype material                                                                                                                                                   |
-| Tests and validation             | Root BDD/scoped-testing convention and the change's real consumer; observable behavior, relevant integration/scenario coverage, and explicit gaps                                                                                                                                                                                              |
+| Change                           | Source and review focus                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API routes, DI, authorization    | Root and module READMEs; RBAC authorization layering; boundary guards, ownership scope, middleware registration, and transport/transaction effects                                                                                                                                                                                                                                        |
+| Queries, mutations, realtime     | `libs/shared/frontend/client/api/README.md`, `libs/shared/frontend/client/store/README.md`, `libs/middlewares/src/lib/http-cache/README.md`, `libs/middlewares/src/lib/revalidation/README.md`; query cache, runtime events, persistence scope and subscriber consistency                                                                                                                 |
+| Model/relation schemas           | Root instructions and entity README; relation ownership, cascading impact, Drizzle `repository-generate`, and runtime behavior instead of data-snapshot edits                                                                                                                                                                                                                             |
+| Frontend variants                | `.agents/contracts/engineering/frontend-components.md`, root Code Review Checklist and applicable entity docs; file roles, layer registry and props union, justified local client/server readers, Provider ownership, RSC props and JSX slots, owning-entity composition, Page landmarks, SDK/cache/realtime data flow, memoized rows, per-item pending state and lowest-level `useWatch` |
+| File placement                   | `.agents/contracts/engineering/code-placement.md`; reuse an existing home and avoid a file beside a folder with the same name                                                                                                                                                                                                                                                             |
+| Studio or downstream inheritance | `.agents/workflows/design-to-implementation.md`, `.agents/contracts/inheritance.md`, and applicable Studio docs; source ownership, production data flow, and isolation of prototype material                                                                                                                                                                                              |
+| Tests and validation             | Root BDD/scoped-testing convention and the change's real consumer; observable behavior, relevant integration/scenario coverage, and explicit gaps                                                                                                                                                                                                                                         |
 
 A verified violation of a mandatory framework contract is a structural finding
 even when the first render succeeds. State its ownership, compatibility or

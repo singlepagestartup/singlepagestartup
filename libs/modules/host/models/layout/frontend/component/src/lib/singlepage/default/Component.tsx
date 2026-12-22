@@ -57,7 +57,7 @@ export function Component(props: IComponentPropsExtended) {
       ) : (
         props.before
       )}
-      <div
+      <main
         className={cn(
           "w-full min-w-0 flex-1 pb-12",
           // A streamed footer can resolve before the first page widget.
@@ -67,7 +67,7 @@ export function Component(props: IComponentPropsExtended) {
         )}
       >
         {props.children}
-      </div>
+      </main>
       {props.after === undefined ? (
         <LayoutsToWidgets
           language={props.language}

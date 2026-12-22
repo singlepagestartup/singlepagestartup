@@ -38,7 +38,7 @@ export function AuthenticationPresentation({
   asideIcon = "question",
 }: IAuthenticationPresentationProps) {
   return (
-    <main
+    <section
       data-module="website-builder"
       data-model="widget"
       data-variant={variant}
@@ -101,7 +101,7 @@ export function AuthenticationPresentation({
           ))}
         </aside>
       </div>
-    </main>
+    </section>
   );
 }
 

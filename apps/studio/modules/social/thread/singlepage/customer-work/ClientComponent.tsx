@@ -1,0 +1,131 @@
+"use client";
+
+import { useId } from "react";
+import { Component as SharedIcon } from "../../../../shared/icon";
+import type { IComponentProps, IWorkResultFile } from "./interface";
+
+const actionClass =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-input bg-background px-3.5 py-2 text-sm font-semibold hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
+const primaryClass =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60";
+
+export function Component(props: IComponentProps) {
+  const resultId = useId();
+  const participant =
+    props.handoff === "pending" ? "Ожидаем менеджера" : props.operator;
+  const reference = props.orderId
+    ? `Заказ ${props.orderId}`
+    : `Консультация ${props.reference}`;
+
+  return props.renderChat({
+    chat: {
+      id: props.reference,
+      name: props.title,
+      description: reference,
+      icon: "general",
+      unread: 0,
+      memberIds: ["customer", "operator"],
+    },
+    conversation: {
+      thread: {
+        id: props.reference,
+        title: props.title,
+        description: `${reference} · ${participant}`,
+        excerpt: "",
+        date: "",
+        unread: 0,
+      },
+      messages: props.messages.map((message) => ({
+        id: message.id,
+        author: message.author || "Магазин",
+        role: "",
+        time: "",
+        side: message.kind === "customer" ? "outgoing" : "incoming",
+        body: message.body,
+        attachments: message.attachments,
+        reactions: [],
+      })),
+      onSend: props.onSend,
+      actions: props.handoff === "assistant" && (
+        <button type="button" className={actionClass} onClick={props.onHandoff}>
+          Позвать менеджера
+        </button>
+      ),
+      timelineFooter: props.resultStatus ? (
+        <>
+          <OrderResult {...props} resultId={resultId} />
+          {props.delivery}
+        </>
+      ) : (
+        props.onAddToCart && (
+          <button
+            type="button"
+            className={actionClass}
+            onClick={props.onAddToCart}
+          >
+            Добавить в корзину · {props.price.toLocaleString("ru-RU")} ₽
+          </button>
+        )
+      ),
+    },
+  });
+}
+
+function OrderResult(props: IComponentProps & { resultId: string }) {
+  const active = props.files?.at(-1);
+  const status = props.resultStatus;
+
+  return (
+    <aside
+      id={props.resultId}
+      tabIndex={-1}
+      className="min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-6"
+    >
+      <h2 className="text-lg font-semibold">Результат работы</h2>
+      {status === "preparing" && (
+        <p role="status" className="mt-3 rounded-xl bg-muted p-3 text-sm">
+          Готовим черновик.
+        </p>
+      )}
+      {status === "declined" && (
+        <p role="status" className="mt-3 rounded-xl bg-muted p-3 text-sm">
+          Вы отказались от результата. Заказ закрыт.
+        </p>
+      )}
+      {active && <FilePreview file={active} />}
+      {status === "awaiting-payment" && (
+        <button
+          type="button"
+          className={`${primaryClass} mt-3 w-full`}
+          onClick={props.onCheckout}
+        >
+          Оплатить заказ · {props.price.toLocaleString("ru-RU")} ₽
+        </button>
+      )}
+      {status === "paid" && (
+        <p role="status" className="mt-4 text-sm">
+          Заказ оплачен. Напишите в чат, если нужны правки.
+        </p>
+      )}
+    </aside>
+  );
+}
+
+function FilePreview({ file }: { file: IWorkResultFile }) {
+  return (
+    <article className="mt-4 rounded-xl border border-border bg-muted p-4 sm:p-5">
+      <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
+        <SharedIcon variant="phosphor" name="file-text" size={20} /> Превью ·
+        {file.filename} · {file.pages} стр.
+      </div>
+      <h3 className="mt-3 text-base font-semibold leading-snug">
+        {file.title}
+      </h3>
+      <ul className="mt-3 list-disc space-y-1 pl-4 text-sm leading-relaxed">
+        {file.sections.map((section) => (
+          <li key={section}>{section}</li>
+        ))}
+      </ul>
+    </article>
+  );
+}

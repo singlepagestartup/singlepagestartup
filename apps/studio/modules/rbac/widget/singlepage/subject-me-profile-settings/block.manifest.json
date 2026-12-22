@@ -17,18 +17,8 @@
   },
   "contentSlots": [
     {
-      "name": "showTokens",
-      "type": "boolean",
-      "required": false
-    },
-    {
       "name": "initialSection",
       "type": "text",
-      "required": false
-    },
-    {
-      "name": "copy",
-      "type": "object",
       "required": false
     },
     {

@@ -83,7 +83,7 @@ test("public Studio model entries have no runtime import cycles", () => {
     visited.has(
       path.join(
         modules,
-        "social/profile/singlepage/select/item/ai-chat/project/Component.tsx",
+        "social/profile/singlepage/account-menu/Component.tsx",
       ),
     ),
   ).toBe(true);
@@ -256,37 +256,4 @@ test("Studio module stories display models without relation or API filter contra
     expect(source).not.toContain('variant="find"');
     expect(source).not.toContain("findLocalRelations");
   }
-});
-
-test("AI Chat model variants classify their purpose and mirror nested folders", () => {
-  let checked = 0;
-  for (const file of files(modules).filter((file) =>
-    file.endsWith("/block.manifest.json"),
-  )) {
-    const block = JSON.parse(readFileSync(file, "utf8"));
-    const { module, entity, variant } = block.source;
-    // Page keys describe URLs; model display variants describe their purpose.
-    if (
-      (module === "host" && entity === "page") ||
-      !variant.includes("ai-chat")
-    )
-      continue;
-    if (module === "host" && entity === "layout") {
-      expect(variant).toMatch(/^ai-chat-(landing|dashboard)$/);
-    } else if (module === "website-builder") {
-      expect(variant).toMatch(
-        /^(content-ai-chat-.+|navbar-ai-chat(?:-.+)?|footer-ai-chat|brand-ai-chat)$/,
-      );
-    } else {
-      expect(variant.startsWith("ai-chat")).toBe(false);
-      expect(variant).toMatch(/-ai-chat(?:-settings|-project)?$/);
-    }
-    const variantPath = path.relative(
-      path.join(modules, module, entity, "singlepage"),
-      path.dirname(file),
-    );
-    expect(variantPath.split(path.sep).join("-")).toBe(variant);
-    checked++;
-  }
-  expect(checked).toBeGreaterThanOrEqual(47);
 });

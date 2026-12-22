@@ -13,9 +13,9 @@ export function Component(props: IComponentProps) {
         activeHref="/ecommerce/products"
         footer="compact"
       >
-        <main>
+        <div>
           <EcommerceModuleWidget variant="category-overview-default" />
-        </main>
+        </div>
       </Layout>
     </div>
   );

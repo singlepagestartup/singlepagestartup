@@ -1,3 +1,5 @@
+import type { ModuleEntityRecord } from "./inventory";
+
 export function projectionComponent(
   variant: "admin-v2-table" | "admin-v2-card" | "list",
   moduleSlug: string,

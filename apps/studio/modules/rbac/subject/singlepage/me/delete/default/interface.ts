@@ -7,7 +7,7 @@ export interface SubjectMeDeleteProps {
   title: string;
   description: string;
   actionLabel: string;
-  subject: RbacSubject;
+  subject: Pick<RbacSubject, "id" | "slug">;
 }
 
 type IVariantInputs = NonNullable<Partial<SubjectMeDeleteProps>>;

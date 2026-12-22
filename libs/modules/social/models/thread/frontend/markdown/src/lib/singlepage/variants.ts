@@ -1,9 +1,7 @@
 import { nonPublicMarkdownModel } from "@sps/shared-frontend-api";
 import { render as renderDefault } from "./default";
 import { render as renderHidden } from "./hidden";
-import { render as renderListItemSidebarAiChat } from "./list-item-sidebar-ai-chat";
-import { render as renderDownloadAiChat } from "./download-ai-chat";
-import { render as renderIdAiChat } from "./id-ai-chat";
+import { render as renderChatSidebarItem } from "./chat-sidebar-item";
 import { render as renderClosed } from "./closed";
 import { render as renderSupport } from "./support";
 import { render as renderCustom } from "./custom";
@@ -14,9 +12,7 @@ export const content = {
   renderers: {
     default: renderDefault,
     hidden: renderHidden,
-    "list-item-sidebar-ai-chat": renderListItemSidebarAiChat,
-    "download-ai-chat": renderDownloadAiChat,
-    "id-ai-chat": renderIdAiChat,
+    "chat-sidebar-item": renderChatSidebarItem,
     closed: renderClosed,
     support: renderSupport,
     custom: renderCustom,

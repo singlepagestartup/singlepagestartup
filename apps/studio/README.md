@@ -292,64 +292,21 @@ Host pages remain under
 Storybook title and ID share the same model chain. Each module is named with
 `-module-`, each model uses its singular name, and `me` identifies the acting
 Subject. Actions and child models follow in order; appearance comes last, as in
-`rbac-module-subject-me-ecommerce-module-order-checkout` or
-`rbac-module-subject-me-social-module-profile-id-chat-id-thread-create-ai-chat`.
+`rbac-module-subject-me-ecommerce-module-order-checkout`.
 URL routes keep their own plural segments and parameters.
 
-## Local AI Chat components
+## Local component previews
 
-AI Chat Host Page folders remain flat and use the model chain above. The route
-adapter selects the corresponding Page variant for each address:
+Module Page stories select the screen from their supplied props and fixtures.
+Account data comes from the current example. Studio reads no browser session or
+SDK data. Local form and menu interactions use callbacks supplied by the story.
 
-| Page             | Route                                                                                  |
-| ---------------- | -------------------------------------------------------------------------------------- |
-| Landing          | `/`                                                                                    |
-| Help             | `/ai-chat/help`                                                                        |
-| My projects      | `/ai-chat/projects`                                                                    |
-| Create Profile   | `/ai-chat/social/profiles/create`                                                      |
-| Profile overview | `/ai-chat/social/profiles/[social.profiles.id]`                                        |
-| Profile settings | `/ai-chat/social/profiles/[social.profiles.id]/settings`                               |
-| Create Thread    | `/ai-chat/social/profiles/[social.profiles.id]/chats/[social.chats.id]/threads/create` |
-| Sign in          | `/rbac/subject/authentication/email-and-password`                                      |
-| Registration     | `/rbac/subject/authentication/email-and-password/registration`                         |
-| Account settings | `/ai-chat/rbac/subjects/settings`                                                      |
-| Tokens           | `/ai-chat/rbac/subjects/tokens`                                                        |
-
-Module page stories select a concrete screen from their supplied address and
-fixtures. `signedIn` controls the header appearance; it does not authorize the
-screen. Account data comes from the current example's props. Studio reads no
-browser authentication storage, persists no session, and never redirects a story
-to sign in. Actions emit supplied callbacks. Page navigation needs an explicit
-`onNavigate` callback; the selected story stays on its screen by default.
-Local UI interactions such as opening menus, editing drafts and reordering
-attachments remain available within the example.
-
-The project chooser is
-`Modules/Host/Page/Singlepage/rbac-module-subject-me-social-module-profile-list-ai-chat`.
-It lists the supplied projects and has a Create project button. Default, Empty,
-Loading, Error, Guest and Creating show its states. Creation and cancellation
-change only the example's UI; choosing a project emits `onNavigate`. The sign-in
-example emits `/ai-chat/projects` after a successful form interaction.
-
-Private project Pages expose `workspaceState`: `ready`, `checking-session`,
-`loading-projects`, `loading-chat`, `sign-in-required`, `access-denied` and `error`.
-Checking session and loading projects show a workspace skeleton without project
-content. Loading chat keeps the supplied project navigation and shows skeletons
-in the content area. Access and error states contain navigation or retry controls.
-Guest examples for document chats, thread creation and project settings select
-`sign-in-required`, with no project selector, files, threads or private forms.
-These stories contain no session checks or redirects.
-
-AI Chat prototypes live entirely in Studio. Each variant declares its public
-props, callback types and literal variant in `interface.ts`; `Component.tsx`
-contains its presentation. The public model interface selects the effective
-variant contract, including startup overrides. `index.ts` exposes the component
-and its public interface. Fixture data and interactive examples live in
-`Component.stories.tsx`. Some existing variants still declare props inline and
-require migration to this contract. Module website previews compose their owned
-components and local copy. Workspace website previews use their own editable
-component snapshot and Markdown content, independently of Modules, including
-stories, tests and fixtures.
+Each variant declares its public props, callback types and literal variant in
+`interface.ts`; `Component.tsx` contains its presentation. The public model
+interface selects the effective variant contract, including Startup overrides.
+`index.ts` exposes the component and its public interface. Fixture data and
+interactive examples live in `Component.stories.tsx`. Workspace website previews
+use their own editable components and copy, independently of Modules.
 
 Studio callers import each model from `<module>/<model>/index.ts` and choose the
 view with `variant`. Each entry's discriminated props retain the required inputs
@@ -358,21 +315,8 @@ of its variants. Singlepage and startup maps assemble those variants locally.
 ```tsx
 import { Component as SocialModuleProfile } from ".../social/profile";
 
-<SocialModuleProfile variant="account-menu" data={profile} balance={balance} page="chat" />;
+<SocialModuleProfile variant="account-menu" data={profile} />;
 ```
-
-| Model                                                      | Studio responsibility                                                 |
-| ---------------------------------------------------------- | --------------------------------------------------------------------- |
-| Host Page / Layout                                         | Separate pages and the frame with header slots                        |
-| RBAC Subject                                               | Authentication, registration and account form presentation            |
-| RBAC Identity                                              | Connected identity display                                            |
-| Social Profile                                             | Selector, ID view, document lists, settings and agent                 |
-| Social Chat / Thread                                       | Identified Chat and Thread views                                      |
-| Social Message / Skill                                     | Identified Message and Message list and knowledge-editing instruction |
-| Knowledge Source                                           | One knowledge editor and its attachments                              |
-| File Storage File                                          | Upload, attachment list, preview and detach                           |
-| Ecommerce Order                                            | Token purchase preview                                                |
-| Website Builder Widget / Logotype / Buttons Array / Button | Header, logo, navigation and Help                                     |
 
 Subject owns the authentication forms, validation and preview state. The last
 segment of a variant describes its presentation.
@@ -412,51 +356,6 @@ Website Builder also provides `content-forgot-password-split` and
 `content/<operation>/split/`. Login overrides use `{ content, form }` so each
 owner receives its own copy.
 
-For existing Studio overrides and links, replace the previous product suffix
-with `card` on Subject forms and the method selector, and with `split` on RBAC
-Widgets and Host Pages. The independent Workspace preview renders the entire
-two-column screen in its Subject entry, so its forms use `split`. The Host
-application keeps its saved authentication variants and URLs.
-
-AccountProvider supplies one user profile and its balance directly to Subject
-`account`. ProfilesProvider supplies local project identities; the project
-selector and sidebar display those examples. A route ID selects the supplied
-profile. Missing examples show an unavailable state. Project creation only adds
-an identity to the local preview.
-
-The project prototype has one Products.md document, one prepared Thread, one
-Knowledge Source and one knowledge assistant using Skill `id-ai-chat`.
-The New thread page shows a name and Cancel. Submit displays
-preview feedback and creates no Thread records.
-
-Each Host Page owns one screen: landing, register, login, account settings, help,
-tokens, project creation, project content, project settings and thread creation.
-Pages use the public model entries. Module stories emit navigation callbacks
-without replacing their selected page. The separate Workspace website prototype
-owns navigation between its screens.
-
-AI Chat Layout examples use flat `singlepage/ai-chat-landing` and
-`singlepage/ai-chat-dashboard` folders. Their names distinguish visual samples;
-the production mapping uses Layout records with shared rendering.
-
-Layout `ai-chat-landing` composes Website Builder `navbar-ai-chat-landing` and
-`footer-ai-chat`. Its Subject slot is supplied by Page. The landing navbar uses
-the same `brand-ai-chat` Logotype as the service screens. Try the chat is a Button
-record displayed through Buttons Array. Page places `content-ai-chat-hero`, `content-ai-chat-try`
-and `content-ai-chat-continue` inside the Layout, and supplies Social Chat as the `children`
-of `content-ai-chat-try`. Each Widget has its own generated content fixture. The Social
-preview reads the Widget-owned `singlepage/content/ai-chat/website.json` fixture.
-Workspace website documents pass overrides to their own prototype.
-
-Layout `ai-chat-dashboard` owns its themed container, Website Builder navbar and footer.
-Pages supply `profileSelect` and `subjectAccount` slots. The navbar directly
-composes Logotype, Buttons Array and Button models; Help is a Button example.
-Host Layout selects the Buttons Array record, active href, navigation label,
-inline/collapsible presentation and supplied slots from the page. Navbar renders
-that data and both supplied slots in either presentation; it owns menu interaction
-and focus handling.
-Website Builder imports no Social, RBAC or Host components.
-
 Public Home, Blog, Services, account, checkout and legal Pages use Layout
 `website`. It composes Website Builder `navbar-default` and a full or compact
 footer, and supplies Subject `account` and Cart views. A Page with its
@@ -465,56 +364,10 @@ also be supplied. Navbar uses Logotype and Buttons Array → Button for navigati
 Account state and its dropdown belong to Subject. Admin Panel is visible in
 that dropdown after sign-in. The compact footer contains no admin link.
 
-Website Builder variants classify their content and navigation: editable blocks
-use `content-ai-chat-hero`, `content-ai-chat-try`, `content-ai-chat-continue` and
-`content-ai-chat-help`; navigation uses `navbar-ai-chat` and
-`navbar-ai-chat-landing`; the footer uses `footer-ai-chat`. Button and Buttons
-Array use `navbar-ai-chat` for the navbar's links. Nested folders mirror those
-keys, for example `singlepage/content/ai-chat/hero`.
-Navbar samples are siblings: `singlepage/navbar/ai-chat` and
-`singlepage/navbar/ai-chat-landing`.
-
-Other Studio models name their variants by purpose, with presentation last: `id-ai-chat`
-displays one model, `list-ai-chat` displays records, and
-`select-item-ai-chat-project` identifies a Profile Select item in the project presentation.
-Folders mirror the key, as in `singlepage/select/item/ai-chat/project`. Host Page
-folders and story IDs use the module/model chain. Project scope is a local state wrapper;
-`id-ai-chat-project` displays the selected profile.
-Profile functions live under `create`, `id`, `select`, `settings`,
-`sidebar`, `scope` and `processing`; `ai-chat/project` specifies their appearance.
-The ordinary Profile uses `overview-default` in `overview/default`, with a
-Component/index entry, local defaults and its own Storybook Controls.
-
-Names describe the model path relative to the current entry, then the function
-and appearance. A Thread uses `id-ai-chat`, `create-ai-chat` and
-`id-ai-chat-settings` for its own views. Its child Message list uses
-`message-list-ai-chat`; Message itself uses `list-ai-chat`, because the model
-name is already given by the entry. Thread owns the context lookup and passes
-records directly to Message. Each additional model step appears in order:
-Subject `id-social-module-profile-id-chat-id-thread-list-default` would
-describe `/subjects/:subjectId/profiles/:profileId/chats/:chatId/threads`.
-Host prefixes that chain with `rbac-module-subject`.
-
-Profile `id-ai-chat-project` owns one sidebar and a responsive project
-frame. Tailwind container queries control the frame's columns, navigation
-controls and sidebar position; local state controls opening and dismissal.
-Chat `id-ai-chat` composes Thread `id-ai-chat`. Products is the
-Knowledge Source example's title. Thread derives its
-identity and title from the supplied Source. The Thread provider retains local
-state across project page navigation and reuses an existing scope.
-Thread's local provider owns messages, draft, pending File IDs, Working On, pane
-selection and proposals. Message `list-ai-chat` maps records to Social
-Message `id-ai-chat` views. RBAC Subject `message-create-ai-chat` owns the
-sending form and reads that Thread state. Host Page supplies it through the
-Chat/Thread `messageCreate` slot, keeping Social independent of RBAC. Working On
-selects Whole document or the supplied Source's title.
-Sending snapshots the supplied Source and files; later edits preserve history.
-
-SourceProvider owns one Source and an array of displayed File IDs. Source
-`id-ai-chat` edits user context while preserving analyzed material text. It
-passes File IDs to File `list-attachments-ai-chat` directly. The Source story exposes
-`empty` and `withFiles` controls. Upload and detach affect only preview state;
-the File pool remains available for reattachment and message attachments.
+Host Page folders and story IDs use the module/model chain. Website Builder
+Widget variants mirror the function and appearance in their folders, such as
+`content/authentication/split` for `content-authentication-split`. Model variants
+name their function relative to their owning model, followed by appearance.
 
 Fixtures and helpers live beside the models that own them. Component variants
 contain their own rendering. Website Builder Feature supplies icons through its
@@ -523,21 +376,13 @@ Button supplies content and navigation links. Modules use `runtime/theme.css` an
 assets under `runtime/assets`, exposed as `/module-assets`. Color utilities use
 semantic roles such as `primary`, `default`, `card`, `muted`, `foreground`, and
 `border`; color variables contain HSL channels. `font-default` and `font-sans` use
-the same default font role, and `font-primary` is available for display text. The website keeps
-model providers mounted across local navigation. Studio stores no relation records,
+the same default font role, and `font-primary` is available for display text. Studio stores no relation records,
 query filters or SDK adapters. Production storage, retrieval and tools belong to
 `libs/modules` and are connected separately after visual design.
 
-`bun tools/studio/products/publish-ai-chat.ts` explicitly copies approved editable
-copy and role definitions into Module-owned JSON fixtures. Its `--check` mode
-reports drift without writing. It does not create runtime imports. Isolation tests
-reject production imports and dependencies between Modules and Workspace, including
-visual tokens and asset URLs. Storybook uses its own tsconfig, fonts and images.
-
-Workspace’s AI Chat website prototype lives in
-`workspace/products/singlepage/ai-chat/website/Preview/`. Its component snapshot,
-fixtures and state are editable Workspace files. It uses Workspace tokens and
-assets; changes to Module variants do not replace this snapshot.
+Isolation tests reject production imports and dependencies between Modules and
+Workspace, including visual tokens and asset URLs. Storybook uses its own
+TSConfig, fonts and images.
 
 ## Host model previews
 
@@ -663,58 +508,11 @@ entry point. Shared components provide the slide frame and PNG/PDF export.
 Edit the published wording in that React source. Markdown documents describe
 the material's audience, purpose and requirements.
 
-User menus use Subject `me-account` and Social Profile `account-menu` on every
-header. `showTokens` adds the AI Chat balance and Buy tokens action. Name, avatar,
-email, Settings, Admin Panel and Sign out share one dropdown. Avatar changes
-belong in settings. Studio stores the preview session and uploaded avatar locally.
-AI Chat login opens the active project immediately.
+User menus use Subject `me-account` and Social Profile `account-menu`. Name,
+avatar, email, Settings, Admin Panel and Sign out share one dropdown. The account
+settings page supplies avatar and identity actions.
 
-Host Page stories are component groups with a Default story. AI Chat Controls
-accept `signedIn`, `account` and `profiles`; story IDs match the Page variant keys.
-Authentication uses Subject `me-authentication-*`. Profile settings use
-`me-social-module-profile-id-settings-ai-chat` with an explicit `profileId`. Identity actions use
+Host Page stories expose a Default story. Their IDs match the Page variant keys.
+Authentication uses Subject `me-authentication-*`. Identity actions use
 `me-identity-change-email`, `me-identity-change-password`, `me-identity-delete`
 and a `me-identity-create-*` variant for each provider.
-
-AI Chat Help composes a Website Builder content slot with Subject
-`me-crm-module-form-support-ai-chat`. Subject owns field values, validation and
-local submission; CRM Form `support-ai-chat` renders one CRM Step and three CRM
-Inputs. Subject form actions use local native buttons.
-
-Account settings use separate Subject variants
-`me-ecommerce-module-order-list-ai-chat` and `me-delete-ai-chat`. The purchase list
-shows paid local examples and preview receipts; deletion contains its confirmation
-and recovery guidance. Subject `me-ecommerce-module-order-checkout-tokens-ai-chat`
-opens the token checkout. Authentication Pages supply Subject `me-account` to the
-navbar, so guests see Sign in and authenticated visitors see their profile menu.
-
-AI Chat uses `id` for an identified model view. Host Page folders, variant keys
-and Storybook names use singular model names in the same chain.
-Cross-module model variant paths include `-module-` after the module name.
-Website Builder Widget `content-ai-chat-profile-create` owns the static project
-introduction and image; Subject `me-social-module-profile-create-ai-chat` owns its
-form. Widget `content-ai-chat-materials-processing` renders the static materials
-disclosure.
-
-RBAC Widget variants compose the settings, Thread creation and document workspaces:
-`subject-me-profile-settings`,
-`subject-me-social-module-profile-id-settings-ai-chat`,
-`subject-me-social-module-profile-id-chat-id-thread-create-ai-chat` and
-`subject-me-social-module-profile-id-chat-id-thread-id-ai-chat`.
-Host Pages select these compositions from route parameters. Subject variants own
-profile edits, project name changes, Thread creation and message submission;
-Social Profile and Thread views accept action and content slots.
-
-The document workspace resolves the current Subject, Profile, Chat and Thread
-before supplying the Knowledge panel. Subject
-`me-social-module-profile-id-chat-id-thread-id-knowledge-module-source-list-document-ai-chat`
-imports the Profile Source card list; the corresponding `source-update-ai-chat`
-action applies a proposed change. Profile
-`knowledge-module-source-list-sidebar-ai-chat` owns document navigation, and
-`knowledge-module-source-list-document-ai-chat` displays Source cards. Knowledge
-Source `id-ai-chat` renders one editor card. Thread `id-ai-chat` owns the document
-header, and Thread `download-ai-chat` exports its supplied Knowledge Sources.
-
-Thread render variants `id/ai-chat` and `id/ai-chat-settings` occupy sibling
-folders. Message render variants `list` and `list-ai-chat` also occupy sibling
-folders; a render variant does not contain another render variant.

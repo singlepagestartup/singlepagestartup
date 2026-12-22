@@ -7,7 +7,7 @@ import { IModel as IEcommerceOrdersToFileStorageModuleFiles } from "@sps/ecommer
 import { IModel as IFileStorageFile } from "@sps/file-storage/models/file/sdk/model";
 
 export const variant =
-  "generate-telegram-ecommerce-order-status-changed-default" as const;
+  "generate-telegram-ecommerce-order-status-changed-admin" as const;
 
 export interface IResponseProps {
   variant: typeof variant;

@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { api as storesToProductsApi } from "@sps/ecommerce/relations/stores-to-products/sdk/client";
 import { api as billingModuleCurrencyApi } from "@sps/billing/models/currency/sdk/client";
-import { api as storeApi } from "@sps/ecommerce/models/store/sdk/client";
+import { api } from "@sps/ecommerce/models/store/sdk/client";
 import { selectStoreOfferForProduct } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import { Component as ChildComponent } from "./Component";
 import type { IComponentProps } from "./interface";
@@ -45,7 +45,7 @@ export function Component(props: IComponentProps) {
     id: currencyId,
     reactQueryOptions: { enabled: Boolean(currencyId) },
   });
-  const store = storeApi.findById({
+  const store = api.findById({
     ...props.apiProps,
     id: selectedOffer?.storeId ?? "",
     reactQueryOptions: {

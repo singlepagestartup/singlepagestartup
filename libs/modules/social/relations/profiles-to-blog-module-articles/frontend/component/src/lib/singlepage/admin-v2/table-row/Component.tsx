@@ -6,10 +6,8 @@ export function Component(props: IComponentPropsExtended) {
     <ClientComponent
       language={props.language}
       isServer={false}
-      skeleton={props.skeleton}
       variant={props.variant}
       data={props.data}
-      apiProps={props.apiProps}
       className={props.className}
       module={props.module}
       name={props.name}

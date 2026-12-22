@@ -32,11 +32,14 @@ For administration panels, follow the [form layout](../contracts/engineering/fro
   variants. Verify that a project override reaches the nested relation form.
 
 - TailwindCSS only; do not add ad-hoc CSS files or inline style systems unless the codebase already requires it.
-- Component variants use:
-  - `interface.ts`
-  - `index.tsx`
-  - `Component.tsx`
-  - optional `ClientComponent.tsx`
+- Follow the [variant file roles](../contracts/engineering/frontend-components.md#variant-files-and-registration).
+  Bind the SDKs and Provider in `index.tsx` using the [shared template](../contracts/engineering/frontend-components.md#reuse-the-component-template).
+  Use [specialized readers](../contracts/engineering/frontend-components.md#specialized-clientserver-readers)
+  for custom reads or result mapping. Declare the loaded data in `interface.ts`.
+- Apply [Page landmarks](../contracts/engineering/frontend-components.md#page-landmarks)
+  in Studio and Host. The primary Layout wraps Page content in `main`.
+  Use `section` for a thematic Widget and the appropriate element for other roles.
+  Keep global navigation and the page footer outside `main`.
 - Use PascalCase component functions and TypeScript interfaces for props.
 - Use SDK providers and generated frontend components for data access.
 - Follow the [rendered record contract](../contracts/engineering/frontend-components.md#record-attributes-in-the-rendered-dom). Keep `data-module`, `data-variant`, `data-id` and exactly one of `data-model` or `data-relation` on each saved record's DOM root. Preserve the association's own ID when rendering a nested model.
@@ -74,6 +77,8 @@ the client/server boundary.
    - Keep visual controls compact and consistent with existing shadcn/Tailwind patterns.
 
 4. **Verify**
+
+   - Inspect the hydrated Page with several Widgets. Check for one visible primary landmark on the standard page and verify the configured slots for supplementary Layouts.
    - Run `npm run check:record-attributes`. Exercise the public component and inspect the rendered attributes for each record, including repeated placements and any Startup override.
    - Run focused TypeScript and lint targets for affected modules.
    - Use browser verification for route-level UI changes.

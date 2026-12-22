@@ -49,7 +49,7 @@ const CourseCard = memo(function CourseCard({
         <CourseArt
           title={course.title}
           compact
-          subject={course.id === "ai-chat" ? "chat" : "product"}
+          subject={course.id === "assistant-course" ? "chat" : "product"}
         />
         <p className="mt-3 text-[10px] text-[#61717c]">{course.lessons}</p>
         <h4 className="mt-2 text-sm font-semibold leading-5">{course.title}</h4>
@@ -165,7 +165,7 @@ export function Courses({ labels: l }: IExampleProps) {
             <CourseArt
               title={course.title}
               compact
-              subject={course.id === "ai-chat" ? "chat" : "product"}
+              subject={course.id === "assistant-course" ? "chat" : "product"}
             />
             <h3 className="text-xl font-semibold leading-tight">
               {course.title}

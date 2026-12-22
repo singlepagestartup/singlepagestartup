@@ -30,8 +30,6 @@ import type { IComponentProps as IContentSocialChatDefault } from "./content/soc
 import type { IComponentProps as IContentEcommerceDefault } from "./content-ecommerce-default/interface";
 import type { IComponentProps as IContentAuthenticationDefault } from "./content-authentication-default/interface";
 import type { IComponentProps as IContentHelpDefault } from "./content-help-default/interface";
-import type { IComponentProps as IContentAiChatMaterialsProcessing } from "./content-ai-chat-materials-processing/interface";
-import type { IComponentProps as IFooterAiChat } from "./footer-ai-chat/interface";
 import { IComponentProps as IAdminV2SidebarItemComponentProps } from "./admin-v2/sidebar-item/interface";
 import { IComponentProps as IAdminV2CardComponentProps } from "./admin-v2/card/interface";
 import { IComponentProps as IAdminV2FormComponentProps } from "./admin-v2/form/interface";
@@ -76,8 +74,6 @@ export type IComponentProps =
   | IContentEcommerceDefault
   | IContentAuthenticationDefault
   | IContentHelpDefault
-  | IContentAiChatMaterialsProcessing
-  | IFooterAiChat
   | IFindComponentProps
   | IAdminSelectInputComponentProps
   | IAdminTableRowComponentProps

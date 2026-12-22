@@ -18,11 +18,11 @@ export default async function NotFoundPage() {
       {({ data }) => {
         if (!data) {
           return (
-            <div className="w-screen h-screen flex items-center justify-center">
+            <main className="w-screen h-screen flex items-center justify-center">
               <p className="font-bold text-4xl">
                 {language === "ru" ? "Страница не найдена" : "Page not found"}
               </p>
-            </div>
+            </main>
           );
         }
 

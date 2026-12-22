@@ -62,7 +62,7 @@ export const ThreadFileFromMessage = memo(function ThreadFileFromMessage(
       {checked ? (
         <FileStorageModuleFile
           isServer={false}
-          variant="attachment-ai-chat"
+          variant="chat-attachment"
           dataSource="props"
           data={checked}
           layout={props.layout}

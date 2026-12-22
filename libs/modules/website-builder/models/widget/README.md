@@ -55,10 +55,8 @@ readers, then clear shared caches.
 
 ## Variants
 
-- `content-ai-chat-materials-processing`: expandable materials-processing disclosure.
 - `content-help-default`: support-page heading, support card with its own title and icon, form slot and response information. The Widget receives its persisted data through the owning RBAC Widget relation and renders the Subject/CRM form supplied as children.
 - `content-authentication-default`: the saved heading, imagery and aside around the selected authentication form. Separate page records can share this variant.
-- `footer-ai-chat`: server footer presentation with locale-aware destinations.
 
 - `default`: sample component, for debugging.
 - `content-default`: saved hero copy, ordered media, sliders, features and CTA groups.
@@ -155,8 +153,8 @@ that name. A custom navbar that uses Host's cart and account controls also
 needs a matching entry in the Host Website Builder Widget adapter's Startup
 registry.
 
-| Former Website Builder Widget variant                                                                                                 | Current base variant             |
-| ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| `navbar-ai-chat`                                                                                                                      | `navbar-default`                 |
-| `content-ai-chat-authentication`, `content-ai-chat-registration`, `content-ai-chat-forgot-password`, `content-ai-chat-reset-password` | `content-authentication-default` |
-| `content-ai-chat-help`                                                                                                                | `content-help-default`           |
+Use `content-default` for saved help, landing, project setup and materials
+content from the retired demo. Inspect linked media and actions before
+publishing. The standard navigation and footer use `navbar-default` and
+`footer-default`. Authentication pages keep `content-authentication-default`
+so the owning form and its controls stay available.

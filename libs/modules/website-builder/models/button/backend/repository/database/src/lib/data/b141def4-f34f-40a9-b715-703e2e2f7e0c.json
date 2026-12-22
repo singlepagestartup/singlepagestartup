@@ -1,15 +1,15 @@
 {
   "title": {
-    "en": "See AI Chat token options",
-    "ru": "Условия AI-чата и токены"
+    "en": "View the catalog",
+    "ru": "Открыть каталог"
   },
   "subtitle": {},
   "url": "/ecommerce",
   "className": "w-fit",
   "id": "b141def4-f34f-40a9-b715-703e2e2f7e0c",
   "createdAt": "2026-10-24T01:05:46.067Z",
-  "updatedAt": "2026-10-24T01:05:46.067Z",
+  "updatedAt": "2026-12-22T20:04:20.646Z",
   "variant": "secondary",
-  "adminTitle": "See AI Chat token options",
+  "adminTitle": "View the catalog",
   "slug": "framework-journey-preparation-actions-1"
 }

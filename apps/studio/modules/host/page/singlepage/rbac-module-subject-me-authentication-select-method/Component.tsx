@@ -16,7 +16,7 @@ export function RbacSubjectAuthenticationSelectMethod({
         activeHref="/rbac/subject/authentication/select-method"
         footer="compact"
       >
-        <main
+        <div
           className="min-w-0"
           data-ds-page="host.page.rbac-module-subject-me-authentication-select-method"
           data-ds-route="/rbac/subject/authentication/select-method"
@@ -28,7 +28,7 @@ export function RbacSubjectAuthenticationSelectMethod({
                 (window.top ?? window).location.href = authorProfileStoryHref;
             }}
           />
-        </main>
+        </div>
       </Layout>
     </div>
   );

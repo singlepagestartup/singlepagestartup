@@ -1,7 +1,7 @@
 ---
 audience: Владелец мастерской, которому нужен первый сайт для заявок
 semantic_cluster: CF-G03
-goal: Посмотреть Code Framework и подготовить в AI Chat задание на сайт своей услуги
+goal: Посмотреть Code Framework и подготовить задание на сайт своей услуги
 journey:
   segment: makers
   stage: reached-explanation
@@ -21,7 +21,7 @@ journey:
 
 Статья показывает, какие сведения нужны для сайта услуги и как проверить форму заявки. После чтения владелец может подготовить описание своей услуги, структуру страницы и требования к форме. Этап пути клиента: `makers / reached-explanation`. [Продажи и путь клиента](/?path=/story/workspace-10-products-singlepage-singlepagestartup--sales).
 
-На странице [Code Framework](/?path=/story/workspace-50-materials-singlepage-singlepagestartup-website--website#website-landing) показаны готовые функции для сайта. В AI Chat можно передать условия своей услуги и подготовить задание: что разместить на странице, какие данные получить от клиента и куда сохранить заявку.
+На странице [Code Framework](/?path=/story/workspace-50-materials-singlepage-singlepagestartup-website--website#website-landing) показаны готовые функции для сайта. В задании укажите условия услуги, что разместить на странице, какие данные получить от клиента и куда сохранить заявку.
 
 ## Основание темы
 

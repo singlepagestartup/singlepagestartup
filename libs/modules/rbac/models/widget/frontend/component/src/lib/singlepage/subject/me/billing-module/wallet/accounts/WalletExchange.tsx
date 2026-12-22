@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { Select } from "@sps/ui-adapter";
 import { formatCurrencyAmount } from "@sps/shared-frontend-client-utils";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IAccountOffer,
   IAccountPayment,
@@ -122,7 +122,7 @@ export function WalletExchange({
     let current = true;
     const timer = setTimeout(async () => {
       try {
-        const quote = await api.walletCommand({
+        const quote = await subjectApi.walletCommand({
           id: subjectId,
           data: request.data,
         });
@@ -178,7 +178,7 @@ export function WalletExchange({
     try {
       if (operation.current?.quoteId !== quote.id)
         operation.current = { quoteId: quote.id, key: crypto.randomUUID() };
-      const receipt = await api.walletCommand({
+      const receipt = await subjectApi.walletCommand({
         id: subjectId,
         data: {
           operation: "confirm",

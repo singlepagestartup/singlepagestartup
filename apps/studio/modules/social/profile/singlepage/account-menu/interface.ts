@@ -1,17 +1,15 @@
-import type { IAIChatUserProfile } from "../scope/ai-chat/project/models";
+export interface IAccountProfile {
+  id: string;
+  title: string;
+  avatar?: string;
+}
 
 export const variant = "account-menu";
 
 export interface IAccountMenuProps {
   variant?: "account-menu";
-  data?: IAIChatUserProfile;
+  data?: IAccountProfile;
   email?: string;
-  balance?: {
-    free: number;
-    purchased: number;
-  } | null;
-  showTokens?: boolean;
-  page?: string;
   settingsHref?: string;
   createArticleHref?: string;
   authorHref?: string;

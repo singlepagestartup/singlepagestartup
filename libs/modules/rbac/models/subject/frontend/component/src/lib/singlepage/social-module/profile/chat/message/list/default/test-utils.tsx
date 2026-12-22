@@ -133,9 +133,9 @@ jest.mock("@sps/social/models/profile/frontend/component", () => {
           : null;
       }
 
-      if (props.variant === "id-settings-ai-chat") {
+      if (props.variant === "id-settings") {
         const { Component: ProfileSettings } = jest.requireActual(
-          "@sps/social/models/profile/frontend/component/src/lib/singlepage/id-settings-ai-chat/ClientComponent",
+          "@sps/social/models/profile/frontend/component/src/lib/singlepage/id-settings/ClientComponent",
         );
         return <ProfileSettings {...props} />;
       }

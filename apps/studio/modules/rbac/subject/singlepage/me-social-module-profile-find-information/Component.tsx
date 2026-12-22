@@ -3,7 +3,7 @@ import type {
   SubjectMeSocialModuleProfileFindInformationProps,
 } from "./interface";
 export type { SubjectMeSocialModuleProfileFindInformationProps } from "./interface";
-import { SubjectMeProfileInformation } from "../me/social-module/profile/id/settings/ai-chat/Component";
+import { SubjectMeProfileInformation } from "../me/social-module/profile/id/settings/default/Component";
 import { defaultRbacProfiles, type RbacAccountProfile } from "../../../shared";
 
 export const defaultSubjectMeSocialModuleProfileFindInformationProps: SubjectMeSocialModuleProfileFindInformationProps =
@@ -24,7 +24,7 @@ export function SubjectMeSocialModuleProfileFindInformation(
     <section
       className="min-w-0 space-y-6"
       data-ds-block="rbac.subject.me-social-module-profile-find-information"
-      data-ds-imports="rbac.subject.me-social-module-profile-id-settings-ai-chat"
+      data-ds-imports="rbac.subject.me-social-module-profile-id-settings"
       data-ds-layer="singlepage"
       data-module="rbac"
       data-model="subject"

@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as subjectsToEcommerceModuleProductsApi } from "@sps/rbac/relations/subjects-to-ecommerce-module-products/sdk/client";
+import { api } from "@sps/rbac/relations/subjects-to-ecommerce-module-products/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,8 +18,8 @@ import { Component as Subject } from "@sps/rbac/models/subject/frontend/componen
 import { Component as EcommerceModuleProduct } from "@sps/ecommerce/models/product/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = subjectsToEcommerceModuleProductsApi.update();
-  const createEntity = subjectsToEcommerceModuleProductsApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -91,7 +91,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Subject
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="subjectId"
           form={form}
@@ -99,7 +99,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <EcommerceModuleProduct
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="ecommerceModuleProductId"
           form={form}

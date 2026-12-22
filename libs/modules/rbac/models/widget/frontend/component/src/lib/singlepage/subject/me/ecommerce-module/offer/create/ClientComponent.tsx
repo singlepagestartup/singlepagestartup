@@ -8,7 +8,7 @@ import {
   getPriceFormulaEditorParameters,
   getStorePriceFormulaParameter,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model/src/lib/price-formula-parameters";
-import type { IComponentPropsExtended } from "./interface";
+import type { IClientProps } from "./interface";
 import { Editor } from "./Editor";
 import { PaymentTiming, offerPaymentSettings } from "./PaymentTiming";
 
@@ -18,11 +18,9 @@ const label = "grid min-w-0 gap-2 text-sm font-medium";
 const button =
   "min-h-11 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50";
 
-export function Component(props: IComponentPropsExtended) {
+export function Component(props: IClientProps) {
   const language = props.language ?? "en";
-  const context = subjectApi.ecommerceModuleCatalogContext({
-    id: props.subjectId,
-  });
+  const context = props.context;
   const create = subjectApi.ecommerceModuleOfferCreate();
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [kind, setKind] = useState("physical");

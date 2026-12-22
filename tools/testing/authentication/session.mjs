@@ -109,3 +109,17 @@ export async function observeSignOut(page, visitors, submitSignOut) {
   expect(logout.status()).toBe(200);
   return { guestId, guestAuthorization };
 }
+
+export async function expectPageLandmark(page) {
+  const main = page.getByRole("main");
+  await main.waitFor({ state: "visible" });
+  expect(await main.count()).toBe(1);
+  expect(await main.locator("main, [role=main]").count()).toBe(0);
+  expect(
+    await main
+      .locator(
+        '[data-model="widget"][data-variant="navbar-default"], [data-model="widget"][data-variant="footer-default"]',
+      )
+      .count(),
+  ).toBe(0);
+}

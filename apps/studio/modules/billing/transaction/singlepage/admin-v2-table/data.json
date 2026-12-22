@@ -56,26 +56,30 @@
         "key": "amount",
         "label": "Amount",
         "kind": "numeric",
-        "nullable": false
+        "nullable": false,
+        "numericMode": "string"
       },
       {
         "key": "advanceAmount",
         "label": "Advance Amount",
         "kind": "numeric",
         "nullable": false,
+        "numericMode": "string",
         "default": "0"
       },
       {
         "key": "workAmount",
         "label": "Work Amount",
         "kind": "numeric",
-        "nullable": true
+        "nullable": true,
+        "numericMode": "string"
       },
       {
         "key": "providerAmount",
         "label": "Provider Amount",
         "kind": "numeric",
-        "nullable": true
+        "nullable": true,
+        "numericMode": "string"
       },
       {
         "key": "chargeLabel",
@@ -125,7 +129,7 @@
       "purpose": "Purpose example 1",
       "kind": "Kind example 1",
       "state": "State example 1",
-      "amount": 1,
+      "amount": "1",
       "advanceAmount": "0",
       "workAmount": null,
       "providerAmount": null,
@@ -145,7 +149,7 @@
       "purpose": "Purpose example 2",
       "kind": "Kind example 2",
       "state": "State example 2",
-      "amount": 2,
+      "amount": "2",
       "advanceAmount": "0",
       "workAmount": null,
       "providerAmount": null,
@@ -165,7 +169,7 @@
       "purpose": "Purpose example 3",
       "kind": "Kind example 3",
       "state": "State example 3",
-      "amount": 3,
+      "amount": "3",
       "advanceAmount": "0",
       "workAmount": null,
       "providerAmount": null,

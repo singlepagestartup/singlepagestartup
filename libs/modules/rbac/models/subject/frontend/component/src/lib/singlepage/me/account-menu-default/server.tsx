@@ -1,6 +1,6 @@
 "use server";
 import "server-only";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api } from "@sps/rbac/models/subject/sdk/server";
 import { Component as ChildComponent } from "./Component";
 import type { IComponentProps } from "./interface";
 export default async function Server(props: IComponentProps) {
@@ -9,7 +9,7 @@ export default async function Server(props: IComponentProps) {
     next: { ...props.apiProps?.options?.next, revalidate: 0 },
   };
   const [profiles, identities] = await Promise.all([
-    subjectApi
+    api
       .socialModuleProfileFind({
         id: props.data.id,
         params: {
@@ -20,14 +20,12 @@ export default async function Server(props: IComponentProps) {
         options,
       })
       .catch(() => undefined),
-    subjectApi
-      .identityFind({ id: props.data.id, options })
-      .catch(() => undefined),
+    api.identityFind({ id: props.data.id, options }).catch(() => undefined),
   ]);
   const profile = profiles?.[0];
   let avatar;
   if (profile) {
-    avatar = await subjectApi
+    avatar = await api
       .socialModuleProfileFindByIdAvatarFind({
         id: props.data.id,
         socialModuleProfileId: profile.id,

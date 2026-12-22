@@ -20,7 +20,9 @@ it("generates Startup model and relation targets with the complete migration con
     "backend/app/api/src/lib/apps.ts",
     "backend/app/api/src/lib/bootstrap.ts",
     "frontend/component/src/lib/admin/Component.tsx",
+    "frontend/component/src/lib/admin/ClientComponent.tsx",
     "frontend/component/src/lib/admin/widget/Component.tsx",
+    "frontend/component/src/lib/admin/widget/ClientComponent.tsx",
     "models/widget/frontend/component/src/lib/singlepage/admin/form/interface.ts",
     "models/widget/frontend/component/src/lib/singlepage/admin/form/ClientComponent.tsx",
   ]) {
@@ -48,6 +50,19 @@ it("generates Startup model and relation targets with the complete migration con
     if (previous === undefined) delete process.env.NX_DRY_RUN;
     else process.env.NX_DRY_RUN = previous;
   }
+  const adminDirectory =
+    "libs/modules/startup/frontend/component/src/lib/admin";
+  const modelList = tree.read(`${adminDirectory}/ClientComponent.tsx`, "utf8");
+  expect(modelList?.trimStart()).toMatch(/^["']use client["']/);
+  expect(modelList).toContain('name: "captureprobe"');
+  const newAdminView = tree.read(
+    `${adminDirectory}/captureprobe/ClientComponent.tsx`,
+    "utf8",
+  );
+  expect(newAdminView).toContain("widgetsToCaptureprobes=");
+  expect(
+    tree.read(`${adminDirectory}/captureprobe/Component.tsx`, "utf8"),
+  ).not.toContain("widgetsToCaptureprobes");
   const project = JSON.parse(
     tree.read("libs/modules/startup/project.json")!.toString(),
   );

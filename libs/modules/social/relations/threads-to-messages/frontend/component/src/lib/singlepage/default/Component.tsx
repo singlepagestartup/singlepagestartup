@@ -34,10 +34,10 @@ export function Component(props: IComponentPropsExtended) {
         }}
       >
         {({ data }) => {
-          return data?.map((entity, index) => {
+          return data?.map((entity) => {
             return (
               <Message
-                key={index}
+                key={entity.id}
                 isServer={props.isServer}
                 variant="default"
                 data={entity}

@@ -41,7 +41,7 @@ export default function BusinessGuide({
     }
   };
   return (
-    <main id={`module-guide-${module.id}`}>
+    <div id={`module-guide-${module.id}`}>
       <section className="bg-white" aria-labelledby="module-title">
         <div
           className={`${section} grid items-center gap-8 @4xl:grid-cols-[1.2fr_1fr]`}
@@ -263,6 +263,6 @@ export default function BusinessGuide({
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

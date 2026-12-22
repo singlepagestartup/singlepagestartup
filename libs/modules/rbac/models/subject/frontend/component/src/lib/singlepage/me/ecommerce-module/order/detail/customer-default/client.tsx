@@ -1,6 +1,6 @@
 "use client";
 import "client-only";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { api } from "@sps/rbac/models/subject/sdk/client";
 import {
   CustomerOrderSession,
   OrderQueryResult,
@@ -27,7 +27,7 @@ function Orders(
   props: IComponentProps & { subjectId: string; authenticated: boolean },
 ) {
   const orderId = props.ecommerceModuleOrderId;
-  const query = subjectApi.ecommerceModuleOrderList({
+  const query = api.ecommerceModuleOrderList({
     id: props.subjectId,
     params: {
       includeCustomerDetails: true,
@@ -83,7 +83,7 @@ function WalletRenewalCheckout({
   subjectId: string;
   language: string;
 }) {
-  const cart = subjectApi.ecommerceModuleOrderList({
+  const cart = api.ecommerceModuleOrderList({
     id: subjectId,
     params: {
       includeCartDetails: true,

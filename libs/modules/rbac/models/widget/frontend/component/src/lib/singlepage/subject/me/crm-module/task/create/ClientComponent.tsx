@@ -13,7 +13,7 @@ import {
 } from "@sps/shared-ui-shadcn";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import {
   StoreSection,
   type IStoreSectionContentProps,
@@ -41,13 +41,13 @@ function Intake({
   canManageTasks,
 }: IIntakeProps) {
   const router = useRouter();
-  const command = api.crmWorkspace.useCommand(subjectId);
+  const command = subjectApi.crmWorkspace.useCommand(subjectId);
   const [mode, setMode] = useState<TMode>("order");
-  const offers = api.crmWorkspace.useIntake(
+  const offers = subjectApi.crmWorkspace.useIntake(
     subjectId,
     mode === "order" ? "" : storeId,
   );
-  const options = api.crmWorkspace.useOptions(
+  const options = subjectApi.crmWorkspace.useOptions(
     subjectId,
     canManageTasks ? storeId : "",
   );

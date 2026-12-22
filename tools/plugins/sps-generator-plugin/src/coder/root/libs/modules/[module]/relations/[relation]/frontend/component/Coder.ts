@@ -19,6 +19,7 @@ import {
 import {
   addToFile,
   replaceInFile,
+  resolveComponentViewPath,
 } from "tools/plugins/sps-generator-plugin/src/utils/file-utils";
 
 interface IVariantProps {
@@ -171,6 +172,7 @@ export class Coder {
         model_name_pluralized: modelNameStyled.snakeCased.pluralized,
         relation_name: relationName,
         sdk_model_import_path: sdkModelImportPath,
+        component_import_path: this.importPath,
         left_model_name_pascal_cased: leftModelNameStyles.pascalCased.base,
         left_model_id_field_name: leftModelIdFieldName,
         left_model_frontend_component_import_path:
@@ -271,8 +273,16 @@ export class Coder {
     const rightModelFormPath = `libs/modules/${rightModel.module}/models/${rightModel.name}/frontend/component/src/lib/singlepage/admin/form/ClientComponent.tsx`;
 
     // Admin component paths
-    const leftModelAdminPath = `libs/modules/${leftModel.module}/frontend/component/src/lib/admin/${leftModel.name}/Component.tsx`;
-    const rightModelAdminPath = `libs/modules/${rightModel.module}/frontend/component/src/lib/admin/${rightModel.name}/Component.tsx`;
+    const leftModelAdminPath = resolveComponentViewPath(
+      this.tree,
+      `libs/modules/${leftModel.module}/frontend/component/src/lib/admin/${leftModel.name}`,
+      'variant="admin-form"',
+    );
+    const rightModelAdminPath = resolveComponentViewPath(
+      this.tree,
+      `libs/modules/${rightModel.module}/frontend/component/src/lib/admin/${rightModel.name}`,
+      'variant="admin-form"',
+    );
 
     const importRelationForm = new ImportRelationForm();
     const extendInterface = new ExtendInterface({ relationNamePascalCased });
@@ -560,8 +570,16 @@ export class Coder {
     const rightModelFormPath = `libs/modules/${rightModel.module}/models/${rightModel.name}/frontend/component/src/lib/singlepage/admin/form/ClientComponent.tsx`;
 
     // Admin component paths
-    const leftModelAdminPath = `libs/modules/${leftModel.module}/frontend/component/src/lib/admin/${leftModel.name}/Component.tsx`;
-    const rightModelAdminPath = `libs/modules/${rightModel.module}/frontend/component/src/lib/admin/${rightModel.name}/Component.tsx`;
+    const leftModelAdminPath = resolveComponentViewPath(
+      this.tree,
+      `libs/modules/${leftModel.module}/frontend/component/src/lib/admin/${leftModel.name}`,
+      'variant="admin-form"',
+    );
+    const rightModelAdminPath = resolveComponentViewPath(
+      this.tree,
+      `libs/modules/${rightModel.module}/frontend/component/src/lib/admin/${rightModel.name}`,
+      'variant="admin-form"',
+    );
 
     // Remove from left model admin component
     if (this.tree.exists(leftModelAdminPath)) {
@@ -983,7 +1001,7 @@ export class AddRelationToAdminComponent extends RegexCreator {
     });
 
     const content = `
-            ${props.relationNamePropertyCased}={({ data, isServer }) => {
+            ${props.relationNamePropertyCased}={({ data }) => {
               if (!data) {
                 return;
               }
@@ -991,7 +1009,7 @@ export class AddRelationToAdminComponent extends RegexCreator {
               return (
                 <${props.relationNamePascalCased}
                   language={props.language}
-                  isServer={isServer}
+                  isServer={false}
                   variant="admin-table"
                   apiProps={{
                     params: {
@@ -1011,7 +1029,7 @@ export class AddRelationToAdminComponent extends RegexCreator {
             }}`;
 
     const contentRegex = new RegExp(
-      `variant="admin-form"[\\s\\n]*${props.relationNamePropertyCased}=\\{\\([\\s\\n]*{[\\s\\n]*data,[\\s\\n]*isServer[\\s\\n]*}[\\s\\n]*\\)[\\s\\n]*=>[\\s\\n]*{[\\s\\n]*if[\\s\\n]*\\(!data\\)[\\s\\n]*{[\\s\\n]*return;[\\s\\n]*}[\\s\\n]*return[\\s\\n]*\\([\\s\\n]*<${props.relationNamePascalCased}[\\s\\n]*(?:language={props\\.language}[\\s\\n]*)?isServer={isServer}[\\s\\n]*variant="admin-table"[\\s\\n]*apiProps={{[\\s\\n]*params:[\\s\\n]*{[\\s\\n]*filters:[\\s\\n]*{[\\s\\n]*and:[\\s\\n]*\\[[\\s\\n]*{[\\s\\n]*column:[\\s\\n]*"${currentModelNameStyled.propertyCased.base}Id",[\\s\\n]*method:[\\s\\n]*"eq",[\\s\\n]*value:[\\s\\n]*data\\.id,[\\s\\n]*},[\\s\\n]*\\],[\\s\\n]*},[\\s\\n]*},[\\s\\n]*}}[\\s\\n]*\\/>[\\s\\n]*\\);[\\s\\n]*}}`,
+      `variant="admin-form"[\\s\\n]*${props.relationNamePropertyCased}=\\{\\([\\s\\n]*{[\\s\\n]*data(?:,[\\s\\n]*isServer)?[\\s\\n]*}[\\s\\n]*\\)[\\s\\n]*=>[\\s\\n]*{[\\s\\n]*if[\\s\\n]*\\(!data\\)[\\s\\n]*{[\\s\\n]*return;[\\s\\n]*}[\\s\\n]*return[\\s\\n]*\\([\\s\\n]*<${props.relationNamePascalCased}[\\s\\n]*(?:language={props\\.language}[\\s\\n]*)?isServer={(?:isServer|false)}[\\s\\n]*variant="admin-table"[\\s\\n]*apiProps={{[\\s\\n]*params:[\\s\\n]*{[\\s\\n]*filters:[\\s\\n]*{[\\s\\n]*and:[\\s\\n]*\\[[\\s\\n]*{[\\s\\n]*column:[\\s\\n]*"${currentModelNameStyled.propertyCased.base}Id",[\\s\\n]*method:[\\s\\n]*"eq",[\\s\\n]*value:[\\s\\n]*data\\.id,[\\s\\n]*},[\\s\\n]*\\],[\\s\\n]*},[\\s\\n]*},[\\s\\n]*}}[\\s\\n]*\\/>[\\s\\n]*\\);[\\s\\n]*}}`,
     );
 
     super({
@@ -1063,7 +1081,7 @@ export class RemoveRelationFromAdminComponent extends RegexCreator {
     });
 
     const contentRegex = new RegExp(
-      `[\\s\\n]*${props.relationNamePropertyCased}=\\{\\([\\s\\n]*{[\\s\\n]*data,[\\s\\n]*isServer[\\s\\n]*}[\\s\\n]*\\)[\\s\\n]*=>[\\s\\n]*{[\\s\\n]*if[\\s\\n]*\\(!data\\)[\\s\\n]*{[\\s\\n]*return;[\\s\\n]*}[\\s\\n]*return[\\s\\n]*\\([\\s\\n]*<${props.relationNamePascalCased}[\\s\\n]*(?:language={props\\.language}[\\s\\n]*)?isServer={isServer}[\\s\\n]*variant="admin-table"[\\s\\n]*apiProps={{[\\s\\n]*params:[\\s\\n]*{[\\s\\n]*filters:[\\s\\n]*{[\\s\\n]*and:[\\s\\n]*\\[[\\s\\n]*{[\\s\\n]*column:[\\s\\n]*"${currentModelNameStyled.propertyCased.base}Id",[\\s\\n]*method:[\\s\\n]*"eq",[\\s\\n]*value:[\\s\\n]*data\\.id,[\\s\\n]*},[\\s\\n]*\\],[\\s\\n]*},[\\s\\n]*},[\\s\\n]*}}[\\s\\n]*\\/>[\\s\\n]*\\);[\\s\\n]*}}`,
+      `[\\s\\n]*${props.relationNamePropertyCased}=\\{\\([\\s\\n]*{[\\s\\n]*data(?:,[\\s\\n]*isServer)?[\\s\\n]*}[\\s\\n]*\\)[\\s\\n]*=>[\\s\\n]*{[\\s\\n]*if[\\s\\n]*\\(!data\\)[\\s\\n]*{[\\s\\n]*return;[\\s\\n]*}[\\s\\n]*return[\\s\\n]*\\([\\s\\n]*<${props.relationNamePascalCased}[\\s\\n]*(?:language={props\\.language}[\\s\\n]*)?isServer={(?:isServer|false)}[\\s\\n]*variant="admin-table"[\\s\\n]*apiProps={{[\\s\\n]*params:[\\s\\n]*{[\\s\\n]*filters:[\\s\\n]*{[\\s\\n]*and:[\\s\\n]*\\[[\\s\\n]*{[\\s\\n]*column:[\\s\\n]*"${currentModelNameStyled.propertyCased.base}Id",[\\s\\n]*method:[\\s\\n]*"eq",[\\s\\n]*value:[\\s\\n]*data\\.id,[\\s\\n]*},[\\s\\n]*\\],[\\s\\n]*},[\\s\\n]*},[\\s\\n]*}}[\\s\\n]*\\/>[\\s\\n]*\\);[\\s\\n]*}}`,
     );
 
     super({

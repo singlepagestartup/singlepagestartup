@@ -2,7 +2,7 @@
 import "server-only";
 import { api as storesToProductsApi } from "@sps/ecommerce/relations/stores-to-products/sdk/server";
 import { api as billingModuleCurrencyApi } from "@sps/billing/models/currency/sdk/server";
-import { api as storeApi } from "@sps/ecommerce/models/store/sdk/server";
+import { api } from "@sps/ecommerce/models/store/sdk/server";
 import { selectStoreOfferForProduct } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
 import { Component as ChildComponent } from "./Component";
 import type { IComponentProps } from "./interface";
@@ -55,7 +55,7 @@ export async function Component(props: IComponentProps) {
     : undefined;
   const store =
     props.readOnly && selectedOffer?.storeId
-      ? await storeApi.findById({
+      ? await api.findById({
           ...props.apiProps,
           id: selectedOffer.storeId,
         })

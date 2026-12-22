@@ -5,7 +5,7 @@ import {
   IComponentPropsExtended as IParentComponentPropsExtended,
 } from "@sps/shared-frontend-components/singlepage/admin/table-row/interface";
 
-export const variant = "admin-table-row" as const;
+export const variant = "<%= variant %>" as const;
 
 export interface IComponentProps
   extends IParentComponentProps<IModel, typeof variant> {}

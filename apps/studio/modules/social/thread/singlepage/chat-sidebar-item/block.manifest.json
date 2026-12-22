@@ -1,0 +1,27 @@
+{
+  "id": "social.thread.chat-sidebar-item",
+  "title": "chat-sidebar-item",
+  "layer": "singlepage",
+  "state": "draft",
+  "description": "Selectable chat thread sidebar row.",
+  "files": {
+    "component": "Component.tsx",
+    "story": "Component.stories.tsx"
+  },
+  "figma": {
+    "componentName": "social.thread",
+    "pageName": "social",
+    "variantName": "chat-sidebar-item",
+    "nodeId": null,
+    "variantNodeId": null,
+    "syncStatus": "not-created",
+    "metadataFile": "figma.json"
+  },
+  "source": {
+    "module": "social",
+    "entityType": "model",
+    "entity": "thread",
+    "variant": "chat-sidebar-item"
+  },
+  "contentSlots": []
+}

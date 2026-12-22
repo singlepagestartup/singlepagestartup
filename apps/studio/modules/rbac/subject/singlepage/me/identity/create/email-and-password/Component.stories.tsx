@@ -3,22 +3,15 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { expect, userEvent, within } from "storybook/test";
 import type { IIdentityCreateProps } from "./interface";
 import { AccountProvider } from "../../../account/Account";
-import { aiChatAccount } from "../../../account/fixture";
-import { ProfilesProvider } from "../../../../../../../social/profile/singlepage/scope/ai-chat/project/Profiles";
-import { aiChatWorkspaceFixture } from "../../../../../../../social/profile/singlepage/scope/ai-chat/project/fixtures";
-import { ProjectProvider } from "../../../../../../../social/profile/singlepage/scope/ai-chat/project/Profile";
+import { studioAccount } from "../../../account/fixture";
 function Component(props: Pick<IIdentityCreateProps, "access">) {
   return (
-    <AccountProvider account={{ ...aiChatAccount, email: "alex@gmail.com" }}>
-      <ProfilesProvider {...aiChatWorkspaceFixture()}>
-        <ProjectProvider profileId="pottery">
-          <Subject
-            {...props}
-            variant="me-identity-create-email-and-password"
-            onComplete={() => {}}
-          />
-        </ProjectProvider>
-      </ProfilesProvider>
+    <AccountProvider account={{ ...studioAccount, email: "alex@gmail.com" }}>
+      <Subject
+        {...props}
+        variant="me-identity-create-email-and-password"
+        onComplete={() => {}}
+      />
     </AccountProvider>
   );
 }

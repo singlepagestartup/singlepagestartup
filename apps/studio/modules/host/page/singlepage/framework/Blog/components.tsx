@@ -109,11 +109,11 @@ export function BlogPreparation({ resolveLink }: IBlogLinkProps) {
       </div>
       <div className="flex min-w-0 flex-col items-stretch gap-3 @3xl:max-w-60">
         <PreviewLink
-          href="/"
+          href="/framework/services"
           resolveLink={resolveLink}
           className={`${kit.button} text-center hover:brightness-95`}
         >
-          {blogCopy.chatLabel}
+          {blogCopy.servicesLabel}
           <Icon name="arrow-up-right" size={20} />
         </PreviewLink>
         <PreviewLink

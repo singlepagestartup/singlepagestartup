@@ -1,15 +1,15 @@
 {
   "title": {
-    "en": "Prepare your product in AI Chat",
-    "ru": "Подготовить продукт в AI-чате"
+    "en": "Services",
+    "ru": "Услуги"
   },
   "subtitle": {},
-  "url": "/",
+  "url": "/framework/services",
   "className": "w-fit",
   "id": "9b3f7866-45bd-4bec-9180-920efdbbd798",
   "createdAt": "2026-10-24T01:06:16.987Z",
-  "updatedAt": "2026-10-24T01:06:16.987Z",
+  "updatedAt": "2026-12-22T20:04:21.227Z",
   "variant": "primary",
-  "adminTitle": "Prepare your product in AI Chat",
+  "adminTitle": "Services",
   "slug": "framework-journey-modules-preparation-actions-0"
 }

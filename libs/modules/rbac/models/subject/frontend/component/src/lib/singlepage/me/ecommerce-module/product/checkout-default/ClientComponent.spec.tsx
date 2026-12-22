@@ -191,7 +191,7 @@ jest.mock("@sps/billing/models/currency/sdk/client", () => ({
 import { Component } from "./ClientComponent";
 import { Component as Checkout } from "./Component";
 import { Component as PublicCheckout } from "./index";
-import { Component as CreateCart } from "../../../../ecommerce-module/order/create-default/ClientComponent";
+import { Component as CreateCart } from "../../../../ecommerce-module/order/create-default/Component";
 const props = {
   isServer: false,
   variant: "me-ecommerce-module-product-checkout-default" as const,
@@ -497,7 +497,9 @@ it("shows the configured purchase and lets the buyer proceed to payment through 
         destination: purchaseConfiguration.selection.destination,
         services: purchaseConfiguration.selection.services,
         expectedQuoteVersion: purchaseConfiguration.expectedQuoteVersion,
-        billingModule: { currency: { id: purchaseConfiguration.selection.currencyId } },
+        billingModule: {
+          currency: { id: purchaseConfiguration.selection.currencyId },
+        },
       }),
     }),
   );
@@ -883,7 +885,9 @@ it("refreshes the cart after an ambiguous outcome without retrying the purchase 
   });
   const unsubscribe = observer.subscribe(() => {});
   mockCheckout.mockRejectedValueOnce(new Error("Network unavailable"));
-  mockInvalidate.mockImplementation(queryClient.invalidateQueries.bind(queryClient));
+  mockInvalidate.mockImplementation(
+    queryClient.invalidateQueries.bind(queryClient),
+  );
   try {
     render(
       <Component {...props} purchaseConfiguration={purchaseConfiguration} />,
@@ -901,9 +905,13 @@ it("refreshes the cart after an ambiguous outcome without retrying the purchase 
     fireEvent.click(screen.getByRole("button", { name: "Refresh cart" }));
     await waitFor(() => {
       expect(queryClient.getQueryData(queryKey)).toEqual(orders);
-      expect(screen.getByRole("button", { name: "Refresh cart" })).toHaveProperty("disabled", false);
+      expect(
+        screen.getByRole("button", { name: "Refresh cart" }),
+      ).toHaveProperty("disabled", false);
     });
-    expect(screen.queryByText("Could not refresh the cart. Please retry.")).toBeNull();
+    expect(
+      screen.queryByText("Could not refresh the cart. Please retry."),
+    ).toBeNull();
     expect(screen.getByText("Network unavailable")).toBeTruthy();
     const payment = screen.getByRole("button", { name: "Continue to payment" });
     expect(payment).toHaveProperty("disabled", true);
@@ -1154,9 +1162,9 @@ it.each([
       expect(screen.queryByRole("link", { name: "Pay invoice 1" })).toBeNull();
     } else {
       expect(
-        (await screen.findByRole("link", { name: "Pay invoice 1" })).getAttribute(
-          "href",
-        ),
+        (
+          await screen.findByRole("link", { name: "Pay invoice 1" })
+        ).getAttribute("href"),
       ).toBe("/#deposit-payment");
       expect(screen.queryByText(/Test payment submitted/)).toBeNull();
     }
@@ -1202,11 +1210,15 @@ it("requires sign-in before exposing deposit wallets or checkout to a guest", ()
     />,
   );
   expect(
-    screen.getByRole("link", {
-      name: "Sign in to choose an account to top up",
-    }).getAttribute("href"),
+    screen
+      .getByRole("link", {
+        name: "Sign in to choose an account to top up",
+      })
+      .getAttribute("href"),
   ).toBe("/en/rbac/subject/authentication/select-method");
   expect(screen.queryByText("Private deposit wallet")).toBeNull();
   expect(screen.queryByText("One step checkout")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Continue to payment" })).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Continue to payment" }),
+  ).toBeNull();
 });

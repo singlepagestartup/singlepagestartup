@@ -12,7 +12,7 @@ import { PassThrough } from "node:stream";
 import { setImmediate, clearImmediate } from "node:timers";
 import { renderToPipeableStream } from "react-dom/server";
 import { Component as Page } from "@sps/host/models/page/frontend/component";
-import { api as pageApi } from "@sps/host/models/page/sdk/server";
+import { api } from "@sps/host/models/page/sdk/server";
 
 const renderedProps = jest.fn();
 // React's Node streaming renderer uses timers absent from the DOM environment.
@@ -57,12 +57,12 @@ it.each(["</script>", "</script >", "</script\t>", "</script\t\n bar>"])(
   async (closingTag) => {
     const headline = `Safe ${closingTag}<script>alert(1)</script>`;
     const page = { id: "page-1", title: "Статья", variant: "default" };
-    jest.mocked(pageApi.resolvePageSeo).mockResolvedValue({
+    jest.mocked(api.resolvePageSeo).mockResolvedValue({
       page,
       structuredData: [{ headline }],
     } as any);
     const html = await renderDocument();
-    expect(pageApi.resolvePageSeo).toHaveBeenCalledWith("/ru/article");
+    expect(api.resolvePageSeo).toHaveBeenCalledWith("/ru/article");
     expect(renderedProps).toHaveBeenCalledWith(
       expect.objectContaining({
         data: page,

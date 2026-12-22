@@ -15,6 +15,10 @@ export function Component<M, V>(
 ) {
   const { id, isServer, language, skeleton, children } = props;
 
+  if (!id) {
+    return null;
+  }
+
   if (isServer) {
     return (
       <Reader

@@ -1,36 +1,8 @@
-"use client";
-import type { IComponentProps, ILoginPageProps } from "./interface";
+import type { IComponentProps } from "./interface";
+import { Component as ClientComponent } from "./ClientComponent";
+
 export type { ILoginPageProps } from "./interface";
 
-import { Component as Layout } from "../../../layout/index";
-import { Component as RbacModuleSubject } from "../../../../rbac/subject/index";
-import { Component as RbacModuleWidget } from "../../../../rbac/widget";
-import { useNavigate } from "../../../layout/singlepage/ai-chat-landing/Navigation";
-
-export function Component({
-  variant = "rbac-module-subject-me-authentication-select-method-split",
-  copy,
-}: IComponentProps = {}) {
-  const navigate = useNavigate();
-  return (
-    <div data-module="host" data-model="page" data-variant={variant}>
-      <Layout
-        variant="ai-chat-dashboard"
-        page="login"
-        subjectAccount={({ onNavigate }) => (
-          <RbacModuleSubject
-            variant="me-account"
-            showTokens
-            onNavigate={onNavigate}
-          />
-        )}
-      >
-        <RbacModuleWidget
-          variant="subject-me-authentication-select-method-split"
-          copy={copy}
-          onSuccess={() => navigate("/framework")}
-        />
-      </Layout>
-    </div>
-  );
+export function Component(props: IComponentProps = {}) {
+  return <ClientComponent variant={props.variant} copy={props.copy} />;
 }

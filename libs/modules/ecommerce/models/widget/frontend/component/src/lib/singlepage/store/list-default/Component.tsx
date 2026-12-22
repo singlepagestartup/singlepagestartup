@@ -40,10 +40,10 @@ export function Component(props: IComponentPropsExtended) {
                 variant="find"
               >
                 {({ data }) => {
-                  return data?.map((store, index) => {
+                  return data?.map((store) => {
                     return (
                       <Store
-                        key={index}
+                        key={store.id}
                         isServer={props.isServer}
                         variant={store.variant as any}
                         data={store}

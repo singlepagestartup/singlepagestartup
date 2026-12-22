@@ -1,9 +1,7 @@
 {
   "title": "Создать аккаунт",
   "description": ["Отправим код подтверждения на вашу электронную почту."],
-  "successDescription": [
-    "Перейдите в чат проекта и добавьте заметки, файлы и изображения."
-  ],
+  "successDescription": ["Откройте свой аккаунт, чтобы настроить профиль."],
   "labels": {
     "demo-note": "В предпросмотре используется пример кода.",
     "email-label": "Электронная почта",
@@ -33,8 +31,8 @@
     "sign-in-label": "Войти",
     "sign-in-href": "/rbac/subject/authentication/email-and-password",
     "existing-account": "Уже есть аккаунт?",
-    "continue-label": "Открыть чат проекта",
-    "continue-href": "/ai-chat/social/profiles/create",
+    "continue-label": "Открыть аккаунт",
+    "continue-href": "/rbac/subject/settings",
     "email-error": "Введите корректный адрес электронной почты.",
     "incomplete-code": "Введите шестизначный код.",
     "wrong-code": "Код неверный. Запросите новый код.",

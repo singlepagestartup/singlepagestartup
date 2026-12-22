@@ -19,8 +19,8 @@
   },
   "blocks": [
     {
-      "id": "host.layout.ai-chat-dashboard",
-      "path": "../../../layout/singlepage/ai-chat-dashboard"
+      "id": "host.layout.website",
+      "path": "../../../layout/singlepage/website"
     },
     {
       "id": "rbac.widget.subject-me-authentication-select-method-split",

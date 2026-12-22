@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  api as serverApi,
+  api,
   type IProps as IServerProps,
   type IResult as IServerResult,
 } from "@sps/broadcast/relations/channels-to-messages/sdk/server";
@@ -24,7 +24,7 @@ export function action(props: IProps) {
     meta: { topics: ["broadcast.channels-to-messages", "broadcast.messages"] },
     staleTime: STALE_TIME,
     queryFn: () =>
-      serverApi.message({
+      api.message({
         ...props,
         host: props.host ?? clientHost,
         options: {

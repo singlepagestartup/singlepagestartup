@@ -1,25 +1,18 @@
 import { Component as Subject } from "../../../..";
 import type { Meta, StoryObj } from "@storybook/react";
 import { AccountProvider } from "../../account/Account";
-import { aiChatAccount } from "../../account/fixture";
-import { ProfilesProvider } from "../../../../../../social/profile/singlepage/scope/ai-chat/project/Profiles";
-import { aiChatWorkspaceFixture } from "../../../../../../social/profile/singlepage/scope/ai-chat/project/fixtures";
-import { ProjectProvider } from "../../../../../../social/profile/singlepage/scope/ai-chat/project/Profile";
+import { studioAccount } from "../../account/fixture";
 import { defaultSettingsIdentities } from "../../../../../shared";
 import { useState } from "react";
 function Component() {
   const [identity, setIdentity] = useState(defaultSettingsIdentities[0]);
   return (
-    <AccountProvider account={aiChatAccount}>
-      <ProfilesProvider {...aiChatWorkspaceFixture()}>
-        <ProjectProvider profileId="pottery">
-          <Subject
-            variant="me-identity-delete"
-            identity={identity}
-            onDelete={() => {}}
-          />
-        </ProjectProvider>
-      </ProfilesProvider>
+    <AccountProvider account={studioAccount}>
+      <Subject
+        variant="me-identity-delete"
+        identity={identity}
+        onDelete={() => {}}
+      />
     </AccountProvider>
   );
 }

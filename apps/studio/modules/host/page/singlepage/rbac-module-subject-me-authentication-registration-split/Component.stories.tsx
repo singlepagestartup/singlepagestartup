@@ -2,7 +2,7 @@ import {
   AccountPreview,
   type IAccountPreviewProps,
 } from "../../AccountPreview";
-import { aiChatAccount } from "../../../../rbac/subject/singlepage/me/account/fixture";
+import { studioAccount } from "../../../../rbac/subject/singlepage/me/account/fixture";
 import type { Meta, StoryObj } from "@storybook/react";
 type IPageStoryProps = Pick<IAccountPreviewProps, "signedIn" | "account">;
 function Component(props: IPageStoryProps) {
@@ -21,7 +21,7 @@ const meta = {
   parameters: { layout: "fullscreen" },
   args: {
     signedIn: false,
-    account: aiChatAccount,
+    account: studioAccount,
   },
   argTypes: {
     signedIn: { control: "boolean" },

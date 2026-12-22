@@ -109,7 +109,7 @@ export function Component(props: IComponentPropsExtended) {
               language: props.language,
               data: props.data,
 
-              isServer: props.isServer,
+              isServer: false,
             })
           : null}
       </div>

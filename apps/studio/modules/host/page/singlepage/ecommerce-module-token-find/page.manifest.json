@@ -3,7 +3,7 @@
   "title": "Host Page / ecommerce-module-token-find",
   "layer": "singlepage",
   "state": "draft",
-  "description": "Public AI Chat plans and token catalog with one-time registration allowance, monthly Pro and separate token top-ups.",
+  "description": "Wallet transfers and agent service pricing.",
   "files": {
     "component": "Component.tsx",
     "story": "Component.stories.tsx"

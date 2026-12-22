@@ -1,15 +1,15 @@
 {
   "id": "8a2f425b-5674-4dbb-974d-1c5bb1c4a89e",
   "createdAt": "2026-10-23T21:18:22.807Z",
-  "updatedAt": "2026-12-02T00:46:42.903Z",
+  "updatedAt": "2026-12-22T20:04:21.502Z",
   "variant": "product-list-default",
   "className": null,
   "anchor": null,
-  "adminTitle": "AI Chat and development services",
+  "adminTitle": "Development services",
   "slug": "framework-commercial-catalog",
   "title": {
-    "en": "AI Chat and development services",
-    "ru": "AI-чат и разработка"
+    "en": "Development services",
+    "ru": "Услуги разработки"
   },
   "subtitle": {},
   "description": {

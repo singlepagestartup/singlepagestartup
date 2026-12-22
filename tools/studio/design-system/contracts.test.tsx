@@ -277,13 +277,15 @@ test("every current model entry exports a provider-free responsive Skeleton and 
   }
 }, 30_000);
 
-test("document, project and conversation loading use their model's composition", async () => {
+test("active attachment and conversation loading use their model's composition", async () => {
   for (const [owner, variant, layout] of [
-    ["knowledge/source", "id-ai-chat", "document"],
-    ["social/profile", "scope-ai-chat-project", "project"],
-    ["social/thread", "id-ai-chat", "conversation"],
-    ["social/chat", "id-ai-chat", "conversation"],
-    ["file-storage/file", "id-ai-chat", "image"],
+    ["social/widget", "chat-overview-default", "conversation"],
+    [
+      "rbac/widget",
+      "subject-me-social-module-profile-chat-overview-default",
+      "conversation",
+    ],
+    ["file-storage/file", "chat-attachment", "image"],
   ]) {
     const { Skeleton } = await import(path.join(modules, owner, "index.ts"));
     const html = renderToStaticMarkup(createElement(Skeleton, { variant }));
@@ -356,12 +358,12 @@ const unknown: IComponentProps = { variant: "unknown" };
 
 test("projection generation separates view and literal props contracts", () => {
   for (const variant of ["admin-v2-table", "admin-v2-card", "list"] as const) {
-    expect(projectionComponent(variant, "example", "item")).not.toContain(
-      "export interface IComponentProps",
-    );
-    expect(projectionComponent(variant, "example", "item")).toContain(
-      'from "./interface"',
-    );
+    const component = projectionComponent(variant, "billing", "transaction");
+    expect(component).not.toContain("export interface IComponentProps");
+    expect(component).toContain('from "./interface"');
+    expect(component).toContain('data-module="billing"');
+    expect(component).toContain('data-model="transaction"');
+    expect(component).not.toMatch(/data-(module|model)=\{fixture\.schema\./);
     expect(projectionInterface(variant)).toContain(
       `export const variant = "${variant}"`,
     );

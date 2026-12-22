@@ -1,17 +1,16 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
-import type { IAIChatUserProfile } from "../../../../../social/profile/singlepage/scope/ai-chat/project/models";
+import type { IAccountProfile } from "../../../../../social/profile";
 import type { RbacStudioAuthUser } from "../../../../shared";
 
-export interface IAIChatAccount {
-  subject?: { id: string };
-  profile?: IAIChatUserProfile;
+export interface IStudioAccount {
+  subject?: { id: string; slug: string };
+  profile?: IAccountProfile;
   email?: string;
-  balance: { free: number; purchased: number } | null;
 }
 export interface IAccountContext {
-  account: IAIChatAccount;
+  account: IStudioAccount;
   signedIn?: boolean;
   user?: RbacStudioAuthUser;
   onSignIn?: (email: string) => void;
@@ -22,9 +21,8 @@ export interface IAccountContext {
   onEmailChange?: (email: string) => void;
 }
 const AccountContext = createContext<IAccountContext>({
-  account: { balance: null },
+  account: {},
 });
-const ProjectHrefContext = createContext("/ai-chat/social/profiles/create");
 const ignoreAction = () => {};
 export function AccountProvider({
   account,
@@ -34,9 +32,8 @@ export function AccountProvider({
   onSignOut,
   onProfileChange,
   onEmailChange,
-  projectHref = "/ai-chat/social/profiles/create",
   children,
-}: IAccountContext & { projectHref?: string; children: ReactNode }) {
+}: IAccountContext & { children: ReactNode }) {
   return (
     <AccountContext.Provider
       value={{
@@ -49,9 +46,7 @@ export function AccountProvider({
         onEmailChange,
       }}
     >
-      <ProjectHrefContext.Provider value={projectHref}>
-        {children}
-      </ProjectHrefContext.Provider>
+      {children}
     </AccountContext.Provider>
   );
 }
@@ -69,5 +64,3 @@ export function useStudioAccount() {
     updateEmail: context.onEmailChange ?? ignoreAction,
   };
 }
-export const useAIChatAccount = () => useStudioAccount().account;
-export const useAIChatProjectHref = () => useContext(ProjectHrefContext);

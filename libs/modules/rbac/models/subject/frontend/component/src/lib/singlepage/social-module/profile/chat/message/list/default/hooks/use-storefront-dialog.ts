@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useRef, useState } from "react";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { api } from "@sps/rbac/models/subject/sdk/client";
 import type {
   IStorefrontConversation,
   TStorefrontDialogTurn,
@@ -19,7 +19,7 @@ export function useStorefrontDialog(
   fromThread = false,
 ) {
   const ru = language === "ru";
-  const { mutateAsync } = subjectApi.changeStorefrontConversation();
+  const { mutateAsync } = api.changeStorefrontConversation();
   const [pending, setPending] = useState<TStorefrontDialogTurn["kind"] | null>(
     null,
   );

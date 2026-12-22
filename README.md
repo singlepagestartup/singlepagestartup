@@ -330,6 +330,8 @@ keep `@injectFromBase()` when the subclass inherits its injected constructor.
   - `index.tsx` — template wiring and reader composition
   - `Component.tsx` — UI implementation
   - Optional `ClientComponent.tsx` for client-side logic
+- Local helpers and assets may implement variant-specific visual elements, interactions and presentation calculations. Compose existing models and relations through their public variants and owning SDKs. Data-only readers do not require a separate view.
+- A standard Host Layout owns the Page `main`; its global navigation and footer are outside it. Widgets use elements appropriate to their content. Administrators configuring multiple Layouts own the resulting landmarks. Standalone error and Admin V2 documents own their main.
 - Shared readers own ordinary data loading. When additional or specialized SDK requests cannot be expressed through that reader, the variant may add local `client.tsx` and `server.tsx` in the same folder. Keep the typed interface, view files and one owner for Provider/loading; implement the supported runtime paths.
 - Register the variant under its exact name in the owning layer's `variants.ts` and include its props in that layer's `interface.ts` union. The public entrypoint uses the effective registry with `startup` overrides applied after `singlepage`.
 - The complete implementation and review rules are in [the frontend component contract](.agents/contracts/engineering/frontend-components.md).
@@ -847,15 +849,15 @@ The runners also accept `<name>.spec.ts`, `<name>.integration.spec.ts` and
 
 ### Scoped testing lanes
 
-| Command | Scope |
-| --- | --- |
-| `npm run test:tools:testing` | Node tests for browser steps, project discovery, the scenario runner and file selection. |
-| `npm run test:file -- apps/mcp/actions.spec.ts` | One unit file in its owning Nx project. Add `--listTests` to print the path without running the case. |
-| `npm run test:unit:scoped` | Tool tests followed by the Nx `jest:test` targets. |
-| `npm run test:integration:scoped` | Nx `jest:integration` targets. Check the owning suite's database, Redis and service requirements first. |
+| Command                                                | Scope                                                                                                                                                                                                                       |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run test:tools:testing`                           | Node tests for browser steps, project discovery, the scenario runner and file selection.                                                                                                                                    |
+| `npm run test:file -- apps/mcp/actions.spec.ts`        | One unit file in its owning Nx project. Add `--listTests` to print the path without running the case.                                                                                                                       |
+| `npm run test:unit:scoped`                             | Tool tests followed by the Nx `jest:test` targets.                                                                                                                                                                          |
+| `npm run test:integration:scoped`                      | Nx `jest:integration` targets. Check the owning suite's database, Redis and service requirements first.                                                                                                                     |
 | `npm run test:scenario:issue -- singlepagestartup 152` | Cart behavior on a real API with a dedicated test buyer. The aliases `test:scenario:issue-152` and `test:scenario:issue-154` select the cart and chat issues in `SCENARIO_PROJECT_NAMESPACE` (default `singlepagestartup`). |
-| `npm run test:scenario` | All issues in `SCENARIO_PROJECT_NAMESPACE` (default `singlepagestartup`). |
-| `npm run test:all:scoped` | Unit and integration lanes followed by the framework cart scenario (#152). |
+| `npm run test:scenario`                                | All issues in `SCENARIO_PROJECT_NAMESPACE` (default `singlepagestartup`).                                                                                                                                                   |
+| `npm run test:all:scoped`                              | Unit and integration lanes followed by the framework cart scenario (#152).                                                                                                                                                  |
 
 Quote paths containing brackets or spaces. For example, run
 `npm run test:file -- 'apps/host/app/[language]/[[...url]]/page.spec.tsx' --listTests`.

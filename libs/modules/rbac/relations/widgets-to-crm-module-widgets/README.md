@@ -8,7 +8,7 @@ is required.
 
 Fields: UUID `id`, timestamps, `widgetId`, `crmModuleWidgetId`, `variant`,
 `orderIndex`, `className`. Both references cascade and each owner/target pair
-is unique. The generic relation supports multiple ordered links; AI Chat Help
+is unique. The generic relation supports multiple ordered links. Help
 requires exactly one CRM Widget with exactly one linked Form and reports
 invalid configuration explicitly.
 

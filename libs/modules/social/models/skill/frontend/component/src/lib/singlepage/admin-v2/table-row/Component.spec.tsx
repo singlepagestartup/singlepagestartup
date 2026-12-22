@@ -17,7 +17,7 @@ import { Component } from "./Component";
 jest.mock("@sps/social/models/skill/sdk/client", () => ({
   api: {
     delete: () => ({
-      mutate: jest.fn(),
+      mutateAsync: jest.fn(),
     }),
   },
 }));

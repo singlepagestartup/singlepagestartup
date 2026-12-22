@@ -24,6 +24,7 @@ function createSpsModuleTree() {
       "backend/app/api/src/lib/apps.ts",
       "backend/app/api/src/lib/bootstrap.ts",
       "frontend/component/src/lib/admin/widget/Component.tsx",
+      "frontend/component/src/lib/admin/widget/ClientComponent.tsx",
       "models/widget/frontend/component/src/lib/singlepage/admin/form/interface.ts",
       "models/widget/frontend/component/src/lib/singlepage/admin/form/ClientComponent.tsx",
     ]) {
@@ -813,3 +814,54 @@ function compile(
   }
   return ts.formatDiagnosticsWithColorAndContext(diagnostics, host);
 }
+
+it("attaches and detaches a newly generated relation in a legacy unsplit admin view", async () => {
+  const tree = createSpsModuleTree();
+  const ownerDirectory =
+    "libs/modules/rbac/frontend/component/src/lib/admin/widget";
+  const ownerView = `${ownerDirectory}/Component.tsx`;
+  const clientView = `${ownerDirectory}/ClientComponent.tsx`;
+  tree.write(ownerView, tree.read(clientView, "utf8")!);
+  tree.delete(clientView);
+  const options = {
+    module: "rbac",
+    relation_name: "legacy-probe-widgets-to-widgets",
+    left_model_name: "widget",
+    left_module_name: "rbac",
+    right_model_name: "widget",
+    right_module_name: "website-builder",
+  } as const;
+  const previous = process.env.NX_DRY_RUN;
+  process.env.NX_DRY_RUN = "true";
+  try {
+    await relationGenerator(tree, { ...options, action: "create" });
+    const attached = tree.read(ownerView, "utf8");
+    expect(tree.exists(clientView)).toBe(false);
+    expect(attached).toContain("legacyProbeWidgetsToWidgets=");
+    expect(attached).toContain(
+      'from "@sps/rbac/relations/legacy-probe-widgets-to-widgets/frontend/component"',
+    );
+    // Existing downstream placements forwarded the render callback's runtime flag.
+    // Detach must recognize both that source and the newly generated client-only slot.
+    tree.write(
+      ownerView,
+      attached!.replace(
+        /(legacyProbeWidgetsToWidgets=\{\(\{ data) \}(\) =>[\s\S]*?<LegacyProbeWidgetsToWidgets[\s\S]*?isServer=\{)false(\})/,
+        "$1, isServer }$2isServer$3",
+      ),
+    );
+    expect(tree.read(ownerView, "utf8")).toContain(
+      "legacyProbeWidgetsToWidgets={({ data, isServer })",
+    );
+    await relationGenerator(tree, { ...options, action: "remove" });
+    const detached = tree.read(ownerView, "utf8");
+    expect(detached).not.toContain("legacyProbeWidgetsToWidgets=");
+    expect(detached).not.toContain(
+      "legacy-probe-widgets-to-widgets/frontend/component",
+    );
+    expect(detached).toContain("widgetsToWebsiteBuilderModuleWidgets=");
+  } finally {
+    if (previous === undefined) delete process.env.NX_DRY_RUN;
+    else process.env.NX_DRY_RUN = previous;
+  }
+});

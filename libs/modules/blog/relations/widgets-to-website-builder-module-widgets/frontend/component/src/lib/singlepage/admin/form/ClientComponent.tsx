@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as widgetsToWebsiteBuilderModuleWidgetsApi } from "@sps/blog/relations/widgets-to-website-builder-module-widgets/sdk/client";
+import { api } from "@sps/blog/relations/widgets-to-website-builder-module-widgets/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -16,8 +16,8 @@ import { Component as Widget } from "@sps/blog/models/widget/frontend/component"
 import { Component as WebsiteBuilderModuleWidget } from "@sps/website-builder/models/widget/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = widgetsToWebsiteBuilderModuleWidgetsApi.update();
-  const createEntity = widgetsToWebsiteBuilderModuleWidgetsApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,

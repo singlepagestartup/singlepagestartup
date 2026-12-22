@@ -150,9 +150,6 @@ describe("Host Studio coverage", () => {
     expect(
       page.storyFiles?.some((file) => file.includes("/singlepage/framework/")),
     ).toBe(true);
-    expect(page.variants.some((item) => item.variant === "ai-chat")).toBe(
-      false,
-    );
     expect(
       page.variants.find(
         (item) => item.scope === "singlepage" && item.variant === "default",
@@ -166,108 +163,41 @@ describe("Host Studio coverage", () => {
   });
 });
 
-describe("AI Chat project ownership", () => {
-  test("discovers Profile, Chat, Thread and Message ownership", async () => {
-    const actual = await collectModuleInventory();
-    const social = actual.modules.find((record) => record.name === "social")!;
-    const profile = social.entities.find(
-      (entity) => entity.entityType === "model" && entity.entity === "profile",
-    )!;
-    for (const folder of [
-      "select/ai-chat/project",
-      "select/item/ai-chat/project",
-      "sidebar/ai-chat/project",
-      "settings/ai-chat/project",
-      "scope/ai-chat/project",
-      "id/ai-chat/project",
-      "overview/default",
-      "account-menu",
-    ])
+describe("Shared chat and account ownership", () => {
+  test("the retired AI Chat product has no model variant or story in the inventory", async () => {
+    const inventory = await collectModuleInventory();
+    for (const module of inventory.modules) {
+      for (const entity of module.entities) {
+        expect(
+          entity.variants.filter(({ variant }) => variant.includes("ai-chat")),
+        ).toEqual([]);
+        expect(
+          entity.storyFiles?.filter((file) => file.includes("ai-chat")) ?? [],
+        ).toEqual([]);
+      }
+    }
+  });
+  test("discovers remaining chat and account model variants", async () => {
+    const inventory = await collectModuleInventory();
+    const owners = [
+      ["social", "profile", "account-menu"],
+      ["social", "thread", "chat-sidebar-item"],
+      ["social", "message", "bubble-default"],
+      ["social", "widget", "chat-overview-default"],
+      ["file-storage", "file", "chat-attachment"],
+      ["rbac", "subject", "me/ecommerce-module/order/list/default"],
+      ["rbac", "subject", "me/social-module/profile/id/settings/default"],
+      ["rbac", "widget", "subject-me-profile-settings"],
+    ];
+    for (const [module, model, folder] of owners) {
+      const entity = inventory.modules
+        .find((item) => item.name === module)!
+        .entities.find((item) => item.entity === model)!;
       expect(
-        profile.storyFiles?.some((file) =>
+        entity.storyFiles?.some((file) =>
           file.includes(`/singlepage/${folder}/`),
         ),
       ).toBe(true);
-    const subjectCreate = actual.modules
-      .find((record) => record.name === "rbac")!
-      .entities.find((record) => record.entity === "subject")!;
-    expect(
-      subjectCreate.storyFiles?.some((file) =>
-        file.includes("/singlepage/me/social-module/profile/create/ai-chat/"),
-      ),
-    ).toBe(false);
-    for (const [entity, folders] of [
-      ["chat", ["id/ai-chat"]],
-      [
-        "thread",
-        [
-          "id/ai-chat",
-          "create/ai-chat",
-          "id/ai-chat-settings",
-          "message/list/ai-chat",
-        ],
-      ],
-      ["message", ["id/ai-chat", "list-ai-chat"]],
-    ] as const) {
-      const record = social.entities.find(
-        (item) => item.entityType === "model" && item.entity === entity,
-      )!;
-      for (const folder of folders)
-        expect(
-          record.storyFiles?.some((file) =>
-            file.includes(`/singlepage/${folder}/`),
-          ),
-        ).toBe(true);
     }
-    expect(
-      social.entities.every((entity) => entity.entityType === "model"),
-    ).toBe(true);
-    const subject = actual.modules
-      .find((record) => record.name === "rbac")!
-      .entities.find((entity) => entity.entity === "subject")!;
-    expect(
-      subject.storyFiles?.some((file) =>
-        file.includes("/message/create/ai-chat/"),
-      ),
-    ).toBe(true);
-    expect(
-      social.entities.some((entity) =>
-        entity.storyFiles?.some((file) => file.includes("/ai-chat-composer/")),
-      ),
-    ).toBe(false);
-    const thread = social.entities.find((item) => item.entity === "thread")!;
-    expect(
-      thread.storyFiles?.some((file) =>
-        file.includes("/thread/singlepage/list/ai-chat/"),
-      ),
-    ).toBe(false);
-  });
-});
-
-describe("AI Chat Source ownership", () => {
-  test("discovers Source and File model views", async () => {
-    const inventory = await collectModuleInventory();
-    const knowledge = inventory.modules.find(
-      (module) => module.name === "knowledge",
-    )!;
-    const source = knowledge.entities.find(
-      (entity) => entity.entityType === "model" && entity.entity === "source",
-    )!;
-    expect(
-      source.storyFiles?.some((file) =>
-        file.includes("/singlepage/id/ai-chat/"),
-      ),
-    ).toBe(true);
-    expect(
-      knowledge.entities.every((entity) => entity.entityType === "model"),
-    ).toBe(true);
-    const file = inventory.modules
-      .find((module) => module.name === "file-storage")!
-      .entities.find((entity) => entity.entity === "file")!;
-    expect(
-      file.storyFiles?.some((story) =>
-        story.includes("/singlepage/list-attachments-ai-chat/"),
-      ),
-    ).toBe(true);
   });
 });

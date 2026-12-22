@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import type { IPermissionDefault } from "@sps/rbac/models/subject/sdk/model";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
-import { api as permissionApi } from "@sps/rbac/models/permission/sdk/client";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/client";
+import { api as rbacModulePermissionApi } from "@sps/rbac/models/permission/sdk/client";
 import {
   Button,
   Card,
@@ -24,8 +24,8 @@ function label(row: IPermissionDefault) {
 
 function Picker(props: ISettingsPageProps) {
   const text = props.language === "ru" ? copy.ru : copy.en;
-  const catalog = subjectApi.permissionDefaults();
-  const create = permissionApi.create();
+  const catalog = rbacModuleSubjectApi.permissionDefaults();
+  const create = rbacModulePermissionApi.create();
   const [module, setModule] = useState("");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string[]>([]);

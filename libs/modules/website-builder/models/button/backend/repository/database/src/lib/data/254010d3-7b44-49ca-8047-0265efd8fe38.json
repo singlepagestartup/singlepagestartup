@@ -1,15 +1,15 @@
 {
   "title": {
-    "en": "Help",
-    "ru": "Помощь"
+    "en": "About",
+    "ru": "О проекте"
   },
   "subtitle": {},
-  "url": "/ai-chat/help",
+  "url": "/about",
   "className": "w-fit",
   "id": "254010d3-7b44-49ca-8047-0265efd8fe38",
   "createdAt": "2026-10-24T01:06:21.755Z",
-  "updatedAt": "2026-10-24T01:06:21.755Z",
+  "updatedAt": "2026-12-22T20:04:21.245Z",
   "variant": "ghost",
-  "adminTitle": "Help",
+  "adminTitle": "About",
   "slug": "framework-journey-footer-group-1-2"
 }

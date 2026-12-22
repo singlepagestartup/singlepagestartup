@@ -1,7 +1,7 @@
 "use client";
 
 import { AdminV2FileForm } from "@sps/file-storage/frontend/component";
-import { api } from "@sps/file-storage/models/file/sdk/client";
+import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/client";
 import { Component as AdminForm } from "@sps/shared-frontend-components/singlepage/admin-v2/form/Component";
 
 interface ILinkedFileProps {
@@ -19,7 +19,7 @@ export function LinkedFile({ id, language, readOnly }: ILinkedFileProps) {
 }
 
 function PublicLinkedFile({ id, language }: ILinkedFileProps) {
-  const files = api.find({
+  const files = fileStorageModuleFileApi.find({
     params: {
       filters: { and: [{ column: "id", method: "eq", value: id }] },
       limit: 1,

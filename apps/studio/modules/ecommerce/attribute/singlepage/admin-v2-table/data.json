@@ -39,7 +39,8 @@
         "key": "number",
         "label": "Number",
         "kind": "numeric",
-        "nullable": true
+        "nullable": true,
+        "numericMode": "string"
       },
       {
         "key": "boolean",

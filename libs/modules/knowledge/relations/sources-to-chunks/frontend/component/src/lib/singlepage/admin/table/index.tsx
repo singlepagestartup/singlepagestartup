@@ -1,8 +1,8 @@
 import {
   Provider,
-  api as sourcesToChunksClientApi,
+  api as clientApi,
 } from "@sps/knowledge/relations/sources-to-chunks/sdk/client";
-import { api as sourcesToChunksServerApi } from "@sps/knowledge/relations/sources-to-chunks/sdk/server";
+import { api as serverApi } from "@sps/knowledge/relations/sources-to-chunks/sdk/server";
 import { IComponentProps } from "./interface";
 import { Component as ParentComponent } from "@sps/shared-frontend-components/singlepage/admin/table";
 import { Component as ChildComponent } from "./Component";
@@ -15,8 +15,8 @@ export function Component(props: IComponentProps) {
       module="knowledge"
       Component={ChildComponent}
       Provider={Provider}
-      clientApi={sourcesToChunksClientApi}
-      serverApi={sourcesToChunksServerApi}
+      clientApi={clientApi}
+      serverApi={serverApi}
       {...props}
     />
   );

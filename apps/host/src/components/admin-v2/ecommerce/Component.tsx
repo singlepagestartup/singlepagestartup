@@ -1,14 +1,9 @@
-"use client";
-import { isAdminRoute } from "@sps/shared-frontend-client-utils";
-import { AdminV2Overview as EcommerceModuleAdminV2Overview } from "@sps/ecommerce/frontend/component";
+import { Component as ClientComponent } from "./ClientComponent";
 import type { IComponentProps } from "./interface";
 
 export function Component(props: IComponentProps) {
-  if (!isAdminRoute(props.url, "ecommerce")) {
-    return null;
-  }
   return (
-    <EcommerceModuleAdminV2Overview
+    <ClientComponent
       language={props.language}
       isServer={false}
       url={props.url}

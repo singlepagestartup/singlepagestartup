@@ -1,6 +1,6 @@
 import type { IComponentProps as IStoreListRowProps } from "./store-list-row/interface";
 import { IComponentProps as IHiddenComponentProps } from "@sps/shared-frontend-components/singlepage/hidden/interface";
-import type { IComponentProps as IPurchaseAiChat } from "./purchase-ai-chat/interface";
+import type { IComponentProps as IPurchaseDefault } from "./purchase-default/interface";
 import { IComponentProps as IOrdersToProductsQuantityDefaultComponentProps } from "./orders-to-products/quantity/default/interface";
 import { IComponentProps as IFindComponentProps } from "./find/interface";
 import { IComponentProps as IAdminTableRowComponentProps } from "./admin/table-row/interface";
@@ -22,7 +22,7 @@ import { IComponentProps as IFormFieldDefaultComponentProps } from "./form-field
 export type IComponentProps =
   | IStoreListRowProps
   | IHiddenComponentProps
-  | IPurchaseAiChat
+  | IPurchaseDefault
   | IOrdersToProductsQuantityDefaultComponentProps
   | IFindComponentProps
   | IAdminTableRowComponentProps

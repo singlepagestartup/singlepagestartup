@@ -13,7 +13,7 @@ jest.mock("next/link", () => ({
   default: ({ children, ...props }: any) => <a {...props}>{children}</a>,
 }));
 beforeEach(() => mockSubject.mockClear());
-it("uses the same account reader and menu as AI Chat within the client subtree", () => {
+it("uses the account reader and menu within the client subtree", () => {
   renderToStaticMarkup(
     <Component
       isServer={false}

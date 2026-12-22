@@ -9,7 +9,7 @@ import { Component as ParentComponent } from "@sps/shared-frontend-components/si
 export const Component = memo(function Component(
   props: IComponentPropsExtended,
 ) {
-  const { mutate, error } = api.delete();
+  const { mutateAsync, error } = api.delete();
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const renderForm = useCallback<
     NonNullable<IComponentPropsExtended["adminForm"]>
@@ -22,15 +22,18 @@ export const Component = memo(function Component(
         data={data}
       />
     ),
-    [],
+    [props.language],
   );
   const onDelete = useCallback(() => {
     if (deletingId) {
       return;
     }
     setDeletingId(props.data.id);
-    mutate({ id: props.data.id }, { onSettled: () => setDeletingId(null) });
-  }, [deletingId, props.data.id, mutate]);
+    return mutateAsync(
+      { id: props.data.id },
+      { onSettled: () => setDeletingId(null) },
+    );
+  }, [deletingId, props.data.id, mutateAsync]);
 
   return (
     <div aria-busy={deletingId === props.data.id}>

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { logger } from "@sps/backend-utils";
-import { api as pageApi } from "@sps/host/models/page/sdk/server";
+import { api } from "@sps/host/models/page/sdk/server";
 import type {
   IndexingDocument,
   IndexingRepository,
@@ -159,7 +159,7 @@ export class Service {
     const pathname = new URL(url).pathname;
     const language = pathname.split("/")[1];
     try {
-      const content = await pageApi.content({
+      const content = await api.content({
         url: pathname,
         signal: AbortSignal.timeout(15_000),
       });
@@ -170,7 +170,7 @@ export class Service {
       ) {
         return;
       }
-      const seo = await pageApi.resolveSeo({
+      const seo = await api.resolveSeo({
         url: pathname,
         options: {
           cache: "no-store",

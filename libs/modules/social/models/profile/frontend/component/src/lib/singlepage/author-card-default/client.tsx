@@ -1,10 +1,10 @@
 "use client";
-import { api as profileApi } from "@sps/social/models/profile/sdk/client";
+import { api } from "@sps/social/models/profile/sdk/client";
 import type { IComponentProps } from "./interface";
 import { Component as ChildComponent } from "./Component";
 import { Skeleton } from "./Skeleton";
 export default function Client(props: IComponentProps) {
-  const query = profileApi.authorFind({
+  const query = api.authorFind({
     params: { profileId: props.profileId },
     options: props.apiProps?.options,
     reactQueryOptions: { enabled: !!props.profileId },

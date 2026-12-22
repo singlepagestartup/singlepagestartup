@@ -3,7 +3,7 @@ import {
   NEXT_PUBLIC_HOST_SERVICE_URL,
 } from "@sps/shared-utils";
 import { pageSearchTerms } from "@sps/host/models/page/sdk/model";
-import { api as pageApi } from "@sps/host/models/page/sdk/server";
+import { api as hostModulePageApi } from "@sps/host/models/page/sdk/server";
 import { escapeMarkdown } from "../../[language]/[[...url]]/markdown";
 
 const queryMediaTypes = "text/plain, application/json";
@@ -74,7 +74,7 @@ async function findResults(q: string, requestSignal: AbortSignal) {
   searchesInProgress += 1;
   try {
     const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(8_000)]);
-    return await pageApi.search({ q, signal });
+    return await hostModulePageApi.search({ q, signal });
   } catch {
     return undefined;
   } finally {

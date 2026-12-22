@@ -89,7 +89,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <ChannelSelectInput
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="channelId"
           form={form}
@@ -97,7 +97,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <MessageSelectInput
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="messageId"
           form={form}

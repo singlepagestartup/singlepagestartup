@@ -20,11 +20,8 @@ import { Component as MeAuthenticationOauthAuthorizationDefault } from "./me/aut
 import { Component as MeAuthenticationProviderConnectDefault } from "./me/authentication/provider-connect/default/index";
 import { Component as MeAuthenticationSelectMethodCard } from "./me/authentication/select-method/card/index";
 import { Component as MeAuthenticationSelectMethodDefault } from "./me/authentication/select-method/default/index";
-import { Component as MeCrmModuleFormSupportAiChat } from "./me/crm-module/form/support/ai-chat/index";
-import { Component as MeDeleteAiChat } from "./me/delete/ai-chat/index";
 import { Component as MeDeleteDefault } from "./me/delete/default/index";
-import { Component as MeEcommerceModuleOrderCheckoutTokensAiChat } from "./me/ecommerce-module/order/checkout/tokens/ai-chat/index";
-import { Component as MeEcommerceModuleOrderListAiChat } from "./me/ecommerce-module/order/list/ai-chat/index";
+import { Component as MeEcommerceModuleOrderList } from "./me/ecommerce-module/order/list/default/index";
 import { Component as MeIdentityChangeEmail } from "./me/identity/change-email/index";
 import { Component as MeIdentityChangePassword } from "./me/identity/change-password/index";
 import { Component as MeIdentityCreateEmailAndPassword } from "./me/identity/create/email-and-password/index";
@@ -33,13 +30,7 @@ import { Component as MeIdentityCreateOauthGoogle } from "./me/identity/create/o
 import { Component as MeIdentityCreateTelegram } from "./me/identity/create/telegram/index";
 import { Component as MeIdentityDelete } from "./me/identity/delete/index";
 import { Component as MeIdentityFindInformation } from "./me/identity/find/information/index";
-import { Component as MeSocialModuleProfileIdChatIdThreadCreateFormAiChat } from "./me/social-module/profile/id/chat/id/thread/create/form/ai-chat/index";
-import { Component as MeSocialModuleProfileIdChatIdThreadIdKnowledgeModuleSourceListDocumentAiChat } from "./me/social-module/profile/id/chat/id/thread/id/knowledge-module/source/list/document/ai-chat/index";
-import { Component as MeSocialModuleProfileIdChatIdThreadIdKnowledgeModuleSourceUpdateAiChat } from "./me/social-module/profile/id/chat/id/thread/id/knowledge-module/source/update/ai-chat/index";
-import { Component as MeSocialModuleProfileIdChatIdThreadIdMessageCreateAiChat } from "./me/social-module/profile/id/chat/id/thread/id/message/create/ai-chat/index";
-import { Component as MeSocialModuleProfileIdSettingsAiChat } from "./me/social-module/profile/id/settings/ai-chat/index";
-import { Component as MeSocialModuleProfileIdUpdateNameAiChat } from "./me/social-module/profile/id/update-name/ai-chat/index";
-import { Component as MeSocialModuleProfileSelectAiChat } from "./me/social-module/profile/select/ai-chat/index";
+import { Component as MeSocialModuleProfileIdSettings } from "./me/social-module/profile/id/settings/default/index";
 
 export const variants = {
   "me-ecommerce-module-order-detail-customer-default":
@@ -78,12 +69,8 @@ export const variants = {
   "me-authentication-select-method-card": MeAuthenticationSelectMethodCard,
   "me-authentication-select-method-default":
     MeAuthenticationSelectMethodDefault,
-  "me-crm-module-form-support-ai-chat": MeCrmModuleFormSupportAiChat,
-  "me-delete-ai-chat": MeDeleteAiChat,
   "me-delete": MeDeleteDefault,
-  "me-ecommerce-module-order-checkout-tokens-ai-chat":
-    MeEcommerceModuleOrderCheckoutTokensAiChat,
-  "me-ecommerce-module-order-list-ai-chat": MeEcommerceModuleOrderListAiChat,
+  "me-ecommerce-module-order-list": MeEcommerceModuleOrderList,
   "me-identity-change-email": MeIdentityChangeEmail,
   "me-identity-change-password": MeIdentityChangePassword,
   "me-identity-create-email-and-password": MeIdentityCreateEmailAndPassword,
@@ -93,17 +80,5 @@ export const variants = {
   "me-identity-create-telegram": MeIdentityCreateTelegram,
   "me-identity-delete": MeIdentityDelete,
   "me-identity-find-information": MeIdentityFindInformation,
-  "me-social-module-profile-id-chat-id-thread-create-form-ai-chat":
-    MeSocialModuleProfileIdChatIdThreadCreateFormAiChat,
-  "me-social-module-profile-id-chat-id-thread-id-knowledge-module-source-list-document-ai-chat":
-    MeSocialModuleProfileIdChatIdThreadIdKnowledgeModuleSourceListDocumentAiChat,
-  "me-social-module-profile-id-chat-id-thread-id-knowledge-module-source-update-ai-chat":
-    MeSocialModuleProfileIdChatIdThreadIdKnowledgeModuleSourceUpdateAiChat,
-  "me-social-module-profile-id-chat-id-thread-id-message-create-ai-chat":
-    MeSocialModuleProfileIdChatIdThreadIdMessageCreateAiChat,
-  "me-social-module-profile-id-settings-ai-chat":
-    MeSocialModuleProfileIdSettingsAiChat,
-  "me-social-module-profile-id-update-name-ai-chat":
-    MeSocialModuleProfileIdUpdateNameAiChat,
-  "me-social-module-profile-select-ai-chat": MeSocialModuleProfileSelectAiChat,
+  "me-social-module-profile-id-settings": MeSocialModuleProfileIdSettings,
 };

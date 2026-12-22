@@ -10,10 +10,10 @@ export interface IRecord {
   purpose: string;
   kind: string;
   state: string;
-  amount: number | string;
-  advanceAmount: number | string;
-  workAmount: number | string | null;
-  providerAmount: number | string | null;
+  amount: string;
+  advanceAmount: string;
+  workAmount: string | null;
+  providerAmount: string | null;
   chargeLabel: string | null;
   provider: string | null;
   providerInvoicePaymentId: string | null;

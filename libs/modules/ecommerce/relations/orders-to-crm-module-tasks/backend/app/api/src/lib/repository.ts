@@ -4,9 +4,11 @@ import {
   DatabaseRepository,
   trackRepositoryRead,
 } from "@sps/shared-backend-api";
-import { Table } from "@sps/ecommerce/relations/orders-to-crm-module-tasks/backend/repository/database";
+import {
+  Table,
+  Table as TaskOrder,
+} from "@sps/ecommerce/relations/orders-to-crm-module-tasks/backend/repository/database";
 
-import { Table as TaskOrder } from "@sps/ecommerce/relations/orders-to-crm-module-tasks/backend/repository/database";
 import { Table as TaskOffer } from "@sps/ecommerce/relations/stores-to-products-to-crm-module-tasks/backend/repository/database";
 import { Table as TaskLink } from "@sps/crm/relations/tasks-to-tasks/backend/repository/database";
 import { Table as Offer } from "@sps/ecommerce/relations/stores-to-products/backend/repository/database";

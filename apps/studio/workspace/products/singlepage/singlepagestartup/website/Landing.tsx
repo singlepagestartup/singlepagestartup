@@ -137,14 +137,17 @@ export default function CodeFrameworkLanding({
       content={content}
       acquisition
       lang="ru"
+      mainId="cf-main"
+      skipLink={
+        <SectionLink
+          href="#cf-main"
+          className={`sr-only focus:not-sr-only focus:block focus:px-6 focus:py-4 ${focus}`}
+        >
+          {label["skip-link"]}
+        </SectionLink>
+      }
     >
-      <SectionLink
-        href="#cf-main"
-        className={`sr-only focus:not-sr-only focus:block focus:px-6 focus:py-4 ${focus}`}
-      >
-        {label["skip-link"]}
-      </SectionLink>
-      <main id="cf-main" tabIndex={-1} className="outline-none">
+      <>
         <section
           aria-labelledby="cf-title"
           className="bg-[var(--workspace-brand-surface)]"
@@ -545,7 +548,7 @@ export default function CodeFrameworkLanding({
             </div>
           </div>
         </section>
-      </main>
+      </>
     </SiteShell>
   );
 }

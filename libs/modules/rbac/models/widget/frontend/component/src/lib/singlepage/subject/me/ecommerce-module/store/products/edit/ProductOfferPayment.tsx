@@ -9,7 +9,7 @@ import type {
   IStoreProductOffer,
   IStoreProductUpdate,
 } from "@sps/rbac/models/subject/sdk/model";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { Button, settingsFormStyles } from "@sps/shared-ui-shadcn";
 import { FormulaEditor } from "@sps/shared-ui-shadcn/formula-editor";
 import { Select } from "@sps/ui-adapter";
@@ -55,7 +55,7 @@ export function ProductOfferPayment({
   onDirtyChange,
 }: IProps) {
   const ru = language === "ru";
-  const mutation = api.storeProducts.useUpdate();
+  const mutation = subjectApi.storeProducts.useUpdate();
   const usd = context.currencies.find(({ slug }) => slug === "usd");
   const attributes = context.attributes ?? [];
   const reserve = attributes.find(

@@ -21,6 +21,9 @@ const widgetReads = jest.fn();
 const widgetProps = jest.fn();
 const pageWidgetProps = jest.fn();
 let loading: "links" | "widgets" | "external" | "empty" | undefined;
+let layoutIds = ["layout-id"];
+let layoutVariants: Record<string, string> = {};
+let layoutLinkVariants: Record<string, string> = {};
 const links = {
   default: [
     { id: "header-link", layoutId: "layout-id", widgetId: "header-widget" },
@@ -38,10 +41,21 @@ jest.mock("../variants", () => ({
 }));
 jest.mock("@sps/host/relations/pages-to-layouts/frontend/component", () => ({
   Component: (props: any) => {
-    if (props.variant === "find")
+    if (props.variant === "find") {
+      const requestedVariant = props.apiProps.params.filters.and.find(
+        (filter: { column: string; value: string }) =>
+          filter.column === "variant",
+      ).value;
       return props.children({
-        data: [{ id: "page-layout-link", layoutId: "layout-id" }],
+        data: layoutIds
+          .map((layoutId) => ({
+            id: `page-${layoutId}`,
+            layoutId,
+            variant: layoutLinkVariants[layoutId] ?? "default",
+          }))
+          .filter((link) => link.variant === requestedVariant),
       });
+    }
     layoutLinkProps(props);
     const { Component } = jest.requireActual(
       "../../../../../../../../relations/pages-to-layouts/frontend/component/src/lib/singlepage/default/Component",
@@ -51,11 +65,24 @@ jest.mock("@sps/host/relations/pages-to-layouts/frontend/component", () => ({
 }));
 jest.mock("@sps/host/models/layout/frontend/component", () => ({
   Component: (props: any) => {
-    if (props.variant === "find")
+    if (props.variant === "find") {
+      const id = props.apiProps.params.filters.and.find(
+        (filter: { column: string; value: string }) => filter.column === "id",
+      ).value;
       return props.children({
-        data: [{ id: "layout-id", variant: "default" }],
+        data: [{ id, variant: layoutVariants[id] ?? "default" }],
       });
+    }
     layoutProps(props);
+    if (props.variant === "hidden") return null;
+    if (props.variant === "startup-topbar") {
+      return (
+        <div data-variant="startup-topbar">
+          {props.before}
+          {props.after}
+        </div>
+      );
+    }
     const { Component } = jest.requireActual(
       "../../../../../../../layout/frontend/component/src/lib/singlepage/default/Component",
     );
@@ -71,6 +98,17 @@ jest.mock("@sps/host/relations/layouts-to-widgets/frontend/component", () => ({
       const slot = props.apiProps.params.filters.and.find(
         (filter: any) => filter.column === "variant",
       ).value;
+      const layoutId = props.apiProps.params.filters.and.find(
+        (filter: any) => filter.column === "layoutId",
+      ).value;
+      if (layoutId === "topbar-layout") {
+        return props.children({
+          data:
+            slot === "default"
+              ? [{ id: "topbar-link", layoutId, widgetId: "topbar-widget" }]
+              : [],
+        });
+      }
       return props.children({ data: links[slot as keyof typeof links] });
     }
     layoutWidgetProps(props);
@@ -124,6 +162,9 @@ jest.mock("@sps/host/relations/pages-to-widgets/frontend/component", () => ({
 
 beforeEach(() => {
   loading = undefined;
+  layoutIds = ["layout-id"];
+  layoutVariants = {};
+  layoutLinkVariants = {};
   for (const spy of [
     layoutProps,
     layoutLinkProps,
@@ -217,6 +258,11 @@ it.each([true, false])(
     expect(html.match(/data-widget="header-widget"/g)).toHaveLength(1);
     expect(html.match(/data-widget="footer-widget"/g)).toHaveLength(1);
     expect(html).not.toContain("hidden-link");
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const main = doc.querySelector("main")!;
+    expect(doc.querySelectorAll("main")).toHaveLength(1);
+    expect(main.querySelector("article")?.textContent).toBe("Page content");
+    expect(main.querySelector("[data-widget]")).toBeNull();
     expect(widgetReads.mock.calls).toEqual([
       ["header-widget"],
       ["footer-widget"],
@@ -272,10 +318,74 @@ it("keeps the ordinary Layout relation fallback when Page slots are not supplied
   );
   expect(html).toContain("header-widget");
   expect(html).toContain("Standalone content");
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  expect(doc.querySelectorAll("main")).toHaveLength(1);
+  expect(doc.querySelector("main")?.textContent).toBe("Standalone content");
   expect(html).toContain("footer-widget");
   expect(slotReads).toHaveBeenCalledTimes(2);
   for (const [call] of layoutWidgetProps.mock.calls)
     expect(call).not.toHaveProperty("url");
   for (const [call] of widgetProps.mock.calls)
     expect(call).not.toHaveProperty("url");
+});
+
+it.each([
+  [[], 0],
+  [["layout-id", "second-layout-id"], 2],
+] as const)("keeps every configured Layout (%s)", (ids, expected) => {
+  layoutIds = [...ids];
+  const html = renderToStaticMarkup(
+    <Page
+      isServer
+      variant="default"
+      dataSource="props"
+      data={{ id: "page-id" } as any}
+      language="ru"
+      url="/"
+    />,
+  );
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  expect(doc.querySelectorAll("main")).toHaveLength(expected);
+  expect(doc.querySelectorAll("main > article")).toHaveLength(expected);
+});
+
+it("keeps supplementary Startup and primary Layouts while excluding hidden placements", () => {
+  layoutIds = [
+    "hidden-link-layout",
+    "topbar-layout",
+    "hidden-layout",
+    "layout-id",
+  ];
+  layoutLinkVariants = { "hidden-link-layout": "hidden" };
+  layoutVariants = {
+    "topbar-layout": "startup-topbar",
+    "hidden-layout": "hidden",
+  };
+  const html = renderToStaticMarkup(
+    <Page
+      isServer
+      variant="default"
+      dataSource="props"
+      data={{ id: "page-id" } as any}
+      language="ru"
+      url="/"
+    />,
+  );
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  expect(doc.querySelectorAll("main")).toHaveLength(1);
+  expect(doc.querySelectorAll("main > article")).toHaveLength(1);
+  const topbar = doc.querySelector('[data-variant="startup-topbar"]');
+  expect(topbar).not.toBeNull();
+  expect(topbar!.querySelector('[data-widget="topbar-widget"]')).not.toBeNull();
+  expect(topbar!.querySelector("main, article")).toBeNull();
+  expect(layoutProps.mock.calls.map(([props]) => props.variant)).toEqual([
+    "startup-topbar",
+    "hidden",
+    "default",
+  ]);
+  expect(widgetReads.mock.calls).toEqual([
+    ["topbar-widget"],
+    ["header-widget"],
+    ["footer-widget"],
+  ]);
 });

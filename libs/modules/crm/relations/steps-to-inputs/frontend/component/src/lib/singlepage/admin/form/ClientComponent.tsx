@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as stepsToInputsApi } from "@sps/crm/relations/steps-to-inputs/sdk/client";
+import { api } from "@sps/crm/relations/steps-to-inputs/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,8 +18,8 @@ import { Component as Step } from "@sps/crm/models/step/frontend/component";
 import { Component as Input } from "@sps/crm/models/input/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = stepsToInputsApi.update();
-  const createEntity = stepsToInputsApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -91,7 +91,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Step
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="stepId"
           form={form}
@@ -99,7 +99,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Input
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="inputId"
           form={form}

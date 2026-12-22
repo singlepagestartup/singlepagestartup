@@ -39,8 +39,10 @@ the target branch after review changes.
 
 ## Status Gate
 
-Frontend work also loads `.agents/contracts/engineering/frontend-components.md`
-before changing a variant or composing it into Host.
+For frontend work, apply the [component contract](../../../contracts/engineering/frontend-components.md)
+before editing a variant. For Page, Layout or Widget changes, check
+[Page landmarks](../../../contracts/engineering/frontend-components.md#page-landmarks)
+in Studio and in the hydrated Host page.
 
 **Entry**: Issue must be in "Ready for Dev" or "In Dev" status (the latter allows resuming an interrupted session)
 

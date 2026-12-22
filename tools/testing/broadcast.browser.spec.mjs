@@ -3,7 +3,8 @@
  * Given: a project displays one message and the subscription count.
  * When: a WebSocket notification starts a slow refresh and the connection resumes.
  * Then: the first message stays readable. New messages, including one sent
- * while disconnected, appear exactly once.
+ * while disconnected, appear exactly once. The connection indicator appears
+ * on disconnect and disappears after recovery.
  *
  * Chromium runs the Host's revalidation listener and the public Broadcast reader.
  * Playwright supplies the page, HTTP responses and remote WebSocket frames.
@@ -216,11 +217,19 @@ test("broadcast.feed · a slow update and reconnect preserve each message once",
     await page.getByText(second, { exact: true }).waitFor();
     await expectFeed(page, [first, second]);
 
+    const indicator = page.getByRole("button", { name: "Connection status" });
+    expect(await indicator.count()).toBe(0);
     await channel.disconnect();
     channel.publish(missed);
+    await indicator.focus();
+    const tooltip = page.getByRole("tooltip");
+    await tooltip.filter({ hasText: "Reconnecting to live updates" }).waitFor();
     await channel.notify("resync");
+    await tooltip.filter({ hasText: "Real-time updates are active" }).waitFor();
     await page.getByText(missed, { exact: true }).waitFor();
     await expectFeed(page, [first, second, missed]);
+    await indicator.waitFor({ state: "hidden" });
+    expect(await tooltip.count()).toBe(0);
     expect(channel.errors).toEqual([]);
   } finally {
     release.resolve();

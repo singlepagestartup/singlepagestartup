@@ -4,10 +4,7 @@ import { expect, userEvent, within } from "storybook/test";
 import type { IIdentityCreateProps } from "./interface";
 import { defaultSettingsIdentities } from "../../../../../../shared";
 import { AccountProvider } from "../../../account/Account";
-import { aiChatAccount } from "../../../account/fixture";
-import { ProfilesProvider } from "../../../../../../../social/profile/singlepage/scope/ai-chat/project/Profiles";
-import { aiChatWorkspaceFixture } from "../../../../../../../social/profile/singlepage/scope/ai-chat/project/fixtures";
-import { ProjectProvider } from "../../../../../../../social/profile/singlepage/scope/ai-chat/project/Profile";
+import { studioAccount } from "../../../account/fixture";
 function Component(
   props: Pick<
     IIdentityCreateProps,
@@ -15,16 +12,12 @@ function Component(
   >,
 ) {
   return (
-    <AccountProvider account={aiChatAccount}>
-      <ProfilesProvider {...aiChatWorkspaceFixture()}>
-        <ProjectProvider profileId="pottery">
-          <Subject
-            {...props}
-            variant="me-identity-create-oauth-google"
-            onComplete={() => {}}
-          />
-        </ProjectProvider>
-      </ProfilesProvider>
+    <AccountProvider account={studioAccount}>
+      <Subject
+        {...props}
+        variant="me-identity-create-oauth-google"
+        onComplete={() => {}}
+      />
     </AccountProvider>
   );
 }

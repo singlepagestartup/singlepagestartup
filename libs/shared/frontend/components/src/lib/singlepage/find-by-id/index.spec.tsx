@@ -112,3 +112,28 @@ it("mounts the selected reader inside one Provider and keeps the setter in the c
     set,
   });
 });
+
+it.each([true, false])(
+  "does not mount an SDK reader without a record id (isServer=%s)",
+  (isServer) => {
+    const Client = jest.fn(() => <p>Client</p>);
+    const Server = jest.fn(() => <p>Server</p>);
+    const Provider = jest.fn(
+      ({ children }: { children: ReactNode }) => children,
+    );
+    const { container } = render(
+      <Component
+        {...input}
+        id=""
+        isServer={isServer}
+        Client={Client}
+        Server={Server}
+        Provider={Provider}
+      />,
+    );
+    expect(container.textContent).toBe("");
+    expect(Client).not.toHaveBeenCalled();
+    expect(Server).not.toHaveBeenCalled();
+    expect(Provider).not.toHaveBeenCalled();
+  },
+);

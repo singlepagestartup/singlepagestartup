@@ -4,10 +4,8 @@ export const variants = [
   "author-byline-default",
   "author-overview-default",
 
-  "agent-id-ai-chat",
-  "id-settings-ai-chat",
+  "id-settings",
 
-  "thread-list-sidebar-ai-chat",
   "default",
   "artificial-intelligence",
   "agent",

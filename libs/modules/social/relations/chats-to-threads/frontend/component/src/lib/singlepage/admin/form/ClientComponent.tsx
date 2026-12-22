@@ -95,7 +95,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Chat
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="chatId"
           form={form}
@@ -103,7 +103,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Thread
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="threadId"
           form={form}

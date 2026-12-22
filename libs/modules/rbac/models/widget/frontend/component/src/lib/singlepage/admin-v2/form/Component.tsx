@@ -8,7 +8,6 @@ export function Component(props: IComponentPropsExtended) {
       variant={props.variant}
       data={props.data}
       className={props.className}
-      apiProps={props.apiProps}
       panelDepth={props.panelDepth}
       isTop={props.isTop}
       widgetsToWebsiteBuilderModuleWidgets={

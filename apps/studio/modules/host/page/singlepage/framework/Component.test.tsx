@@ -101,6 +101,9 @@ describe("Module-owned Framework pages", () => {
       "cf-questions-title",
     ])
       expect(html).toContain(`id="${id}"`);
+    expect(html.match(/<main\b/g)).toHaveLength(1);
+    expect(html).toContain('href="#cf-main"');
+    expect(html).toContain('<main id="cf-main" tabindex="-1"');
     expect(html).not.toContain("workspace-assets");
     expect(html).not.toContain("workspace-brand");
     expect(html).not.toContain("Turn your business brief");
@@ -143,6 +146,7 @@ describe("Module-owned Framework pages", () => {
     ).toEqual(["rbac"]);
     const html = render({ variant: "framework-module-find" });
     expect(html).toContain("Что нужно вашему проекту?");
+    expect(html.match(/<main\b/g)).toHaveLength(1);
     for (const module of frameworkModules)
       expect(html).toContain(encodeURIComponent(`moduleSlug:${module.id}`));
   });
@@ -153,6 +157,7 @@ describe("Module-owned Framework pages", () => {
         moduleSlug: module.id,
       });
       expect(html).toContain('lang="ru"');
+      expect(html.match(/<main\b/g)).toHaveLength(1);
       expect(html).not.toContain("Module not found");
       expect(html.match(/<h[12][ >]/g)!.length).toBeGreaterThan(4);
     }
@@ -163,6 +168,7 @@ describe("Module-owned Framework pages", () => {
   test("categories and six Russian articles preserve their distinct destinations", () => {
     const index = render({ variant: "blog-module-article-find" });
     expect(index).toContain("Закреплённые категории");
+    expect(index.match(/<main\b/g)).toHaveLength(1);
     expect(articles).toHaveLength(6);
     for (const category of categories) {
       expect(
@@ -231,6 +237,7 @@ describe("Module-owned Framework pages", () => {
         target: "_top",
       });
       const html = render({ variant });
+      expect(html.match(/<main\b/g)).toHaveLength(1);
       const form = html.match(/<form\b[\s\S]*?<\/form>/)?.[0];
       expect(form).toContain('type="email"');
       expect(form).toContain(action);

@@ -2,8 +2,8 @@
   "className": "",
   "id": "1cd2aecb-6f9e-4ae5-a0ae-7a07d3651472",
   "createdAt": "2026-10-27T08:40:57.885Z",
-  "updatedAt": "2026-10-27T14:59:26.961Z",
-  "variant": "demo-document",
+  "updatedAt": "2026-12-22T20:04:20.401Z",
+  "variant": "card",
   "title": {
     "en": "Products.md",
     "ru": "Продукты.md"
@@ -16,6 +16,6 @@
     "en": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"## Pottery workshops\\nWeekend classes for beginners.\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"### Competitors for this product\\nNot known yet. Add similar classes, links to their offers and reasons for comparison. This list may differ from the studio's competitors in the brief.\"}]}]}",
     "ru": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"## Мастер-классы по керамике\\nЗанятия для начинающих по выходным.\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"### Конкуренты этого продукта\\nПока не знаю. Нужно указать похожие занятия, ссылки на предложения и причины сравнения. Этот список может отличаться от конкурентов мастерской в брифе.\"}]}]}"
   },
-  "adminTitle": "AI Chat: demo-products",
+  "adminTitle": "Products.md",
   "slug": "ai-chat-editable-demo-products"
 }

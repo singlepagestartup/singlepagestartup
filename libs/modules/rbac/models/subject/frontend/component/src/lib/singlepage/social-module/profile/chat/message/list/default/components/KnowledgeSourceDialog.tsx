@@ -6,9 +6,9 @@ import { useRef, useState } from "react";
 import Markdown from "markdown-to-jsx";
 import { Icon } from "@sps/ui-adapter";
 import {
-  AI_CHAT_ATTACHMENT_ACCEPT,
-  AI_CHAT_ATTACHMENT_FORMAT_LABEL,
-  assertSupportedAiChatAttachments,
+  CHAT_ATTACHMENT_ACCEPT,
+  CHAT_ATTACHMENT_FORMAT_LABEL,
+  assertSupportedChatAttachments,
   readKnowledgeDocumentContent,
 } from "@sps/shared-utils";
 import {
@@ -176,14 +176,14 @@ export function KnowledgeSourceDialog(props: KnowledgeSourceDialogProps) {
                         </Button>
                       </div>
                       <p className="text-sm text-muted-foreground">
-                        {AI_CHAT_ATTACHMENT_FORMAT_LABEL}
+                        {CHAT_ATTACHMENT_FORMAT_LABEL}
                       </p>
                       <input
                         ref={picker}
                         type="file"
                         className="hidden"
                         multiple
-                        accept={AI_CHAT_ATTACHMENT_ACCEPT}
+                        accept={CHAT_ATTACHMENT_ACCEPT}
                         aria-label={
                           ru ? "Файлы источника знаний" : "Knowledge files"
                         }
@@ -195,7 +195,7 @@ export function KnowledgeSourceDialog(props: KnowledgeSourceDialogProps) {
                           if (!selected.length) return;
                           try {
                             const next = [...files, ...selected];
-                            assertSupportedAiChatAttachments(next);
+                            assertSupportedChatAttachments(next);
                             setFiles(next);
                             setFileError("");
                           } catch (error) {

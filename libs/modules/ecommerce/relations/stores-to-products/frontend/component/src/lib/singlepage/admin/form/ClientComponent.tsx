@@ -5,7 +5,7 @@ import {
   variants,
   insertSchema,
 } from "@sps/ecommerce/relations/stores-to-products/sdk/model";
-import { api as storesToProductsApi } from "@sps/ecommerce/relations/stores-to-products/sdk/client";
+import { api } from "@sps/ecommerce/relations/stores-to-products/sdk/client";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
@@ -17,8 +17,8 @@ import { createId } from "@paralleldrive/cuid2";
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = storesToProductsApi.update();
-  const createEntity = storesToProductsApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -100,7 +100,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Store
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="storeId"
           form={form}
@@ -108,7 +108,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Product
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="productId"
           form={form}
@@ -119,7 +119,7 @@ export function Component(props: IComponentPropsExtended) {
               language: props.language,
               data: props.data,
 
-              isServer: props.isServer,
+              isServer: false,
             })
           : null}
       </div>

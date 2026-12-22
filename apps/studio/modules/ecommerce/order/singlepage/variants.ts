@@ -4,7 +4,6 @@ import { Component as CheckoutConfirmationDefault } from "./checkout-confirmatio
 import { Component as CheckoutDetailsDefault } from "./checkout-details-default/index";
 import { Component as CheckoutPaymentDefault } from "./checkout-payment-default/index";
 import { Component as CheckoutStepperDefault } from "./checkout-stepper-default/index";
-import { Component as CheckoutTokensAiChat } from "./checkout/tokens/ai-chat/index";
 import { Component as HistoryDefault } from "./history-default/index";
 import { Component as SummaryDefault } from "./summary-default/index";
 import { Component as WorkCheckout } from "./work-checkout";
@@ -17,7 +16,6 @@ export const variants = {
   "checkout-details-default": CheckoutDetailsDefault,
   "checkout-payment-default": CheckoutPaymentDefault,
   "checkout-stepper-default": CheckoutStepperDefault,
-  "checkout-tokens-ai-chat": CheckoutTokensAiChat,
   "history-default": HistoryDefault,
   "summary-default": SummaryDefault,
 };

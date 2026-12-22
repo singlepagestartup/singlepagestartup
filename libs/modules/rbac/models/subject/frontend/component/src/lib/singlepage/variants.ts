@@ -20,14 +20,14 @@ import { Component as MeEcommerceModuleCartDefault } from "./me/ecommerce-module
 import { Component as MeEcommerceModuleProductCheckoutDefault } from "./me/ecommerce-module/product/checkout-default";
 import { Component as MeEcommerceModuleProductCartDefault } from "./me/ecommerce-module/product/cart-default";
 import { Component as MeEcommerceModuleOrderListCheckoutDefault } from "./me/ecommerce-module/order/list/checkout-default";
-import { Component as MeIdentityListSettingsAiChat } from "./me/identity/list/settings-ai-chat";
-import { Component as MeSocialModuleProfileListSettingsAiChat } from "./me/social-module/profile/list/settings-ai-chat";
-import { Component as MeIdentityIdSettingsAiChat } from "./me/identity/id/settings-ai-chat";
+import { Component as MeIdentityListSettings } from "./me/identity/list/settings";
+import { Component as MeSocialModuleProfileListSettings } from "./me/social-module/profile/list/settings";
+import { Component as MeIdentityIdSettings } from "./me/identity/id/settings";
 import { Component as MeIdentityChangePassword } from "./me/identity/change-password";
 import { Component as MeIdentityChangeEmail } from "./me/identity/change-email";
-import { Component as MeSocialModuleProfileIdAvatarUpdateAiChat } from "./me/social-module/profile/id/avatar-update-ai-chat";
-import { Component as MeSocialModuleProfileIdUpdateAiChat } from "./me/social-module/profile/id/update-ai-chat";
-import { Component as MeEcommerceModuleOrderListAiChat } from "./me/ecommerce-module/order/list/ai-chat";
+import { Component as MeSocialModuleProfileIdAvatarUpdate } from "./me/social-module/profile/id/avatar-update";
+import { Component as MeSocialModuleProfileIdUpdate } from "./me/social-module/profile/id/update";
+import { Component as MeEcommerceModuleOrderList } from "./me/ecommerce-module/order/list/default";
 import { Component as MeAccountMenuDefault } from "./me/account-menu-default";
 import { Component as EcommerceModuleOrderCheckoutDefault } from "./ecommerce-module/order/checkout-default";
 import { Component as EcommerceModuleOrderListCheckoutDefault } from "./ecommerce-module/order/list/checkout-default";
@@ -115,17 +115,15 @@ export const variants = {
     MeEcommerceModuleOrderListCheckoutDefault,
 
   "authentication-email-and-password-form-default": EmailPasswordForm,
-  "me-identity-list-settings-ai-chat": MeIdentityListSettingsAiChat,
-  "me-social-module-profile-list-settings-ai-chat":
-    MeSocialModuleProfileListSettingsAiChat,
-  "me-identity-id-settings-ai-chat": MeIdentityIdSettingsAiChat,
+  "me-identity-list-settings": MeIdentityListSettings,
+  "me-social-module-profile-list-settings": MeSocialModuleProfileListSettings,
+  "me-identity-id-settings": MeIdentityIdSettings,
   "me-identity-change-password": MeIdentityChangePassword,
   "me-identity-change-email": MeIdentityChangeEmail,
-  "me-social-module-profile-id-avatar-update-ai-chat":
-    MeSocialModuleProfileIdAvatarUpdateAiChat,
-  "me-social-module-profile-id-update-ai-chat":
-    MeSocialModuleProfileIdUpdateAiChat,
-  "me-ecommerce-module-order-list-ai-chat": MeEcommerceModuleOrderListAiChat,
+  "me-social-module-profile-id-avatar-update":
+    MeSocialModuleProfileIdAvatarUpdate,
+  "me-social-module-profile-id-update": MeSocialModuleProfileIdUpdate,
+  "me-ecommerce-module-order-list": MeEcommerceModuleOrderList,
   "me-account-menu-default": MeAccountMenuDefault,
   "ecommerce-module-order-checkout-default":
     EcommerceModuleOrderCheckoutDefault,

@@ -1,6 +1,14 @@
 import { IComponentPropsExtended } from "./interface";
-import { Component as ClientAction } from "./ClientAction";
+import { Component as ClientComponent } from "./ClientComponent";
 
 export function Component(props: IComponentPropsExtended) {
-  return <ClientAction {...props} />;
+  return (
+    <ClientComponent
+      language={props.language}
+      isServer={props.isServer}
+      variant={props.variant}
+      className={props.className}
+      successCallback={props.successCallback}
+    />
+  );
 }

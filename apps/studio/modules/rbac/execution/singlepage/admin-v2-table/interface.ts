@@ -21,7 +21,7 @@ export interface IRecord {
   externalAccount: string;
   model: string;
   terms: JsonValue;
-  maximum: number | string;
+  maximum: string;
   budget: JsonValue | null;
   state: string;
   result: JsonValue | null;

@@ -11,7 +11,7 @@ import { Component as AdminTable } from "./admin/table";
 import { Component as AdminSelectInput } from "./admin/select-input";
 import { Component as AdminForm } from "./admin/form";
 import { Component as Default } from "./default";
-import { Component as AttachmentAiChat } from "./attachment-ai-chat";
+import { Component as ChatAttachment } from "./chat-attachment";
 
 import { Component as AuthenticatedContent } from "./authenticated-content";
 
@@ -30,5 +30,5 @@ export const variants = {
   "admin-v2-sidebar-item": AdminV2SidebarItem,
   default: Default,
   "authenticated-content": AuthenticatedContent,
-  "attachment-ai-chat": AttachmentAiChat,
+  "chat-attachment": ChatAttachment,
 };

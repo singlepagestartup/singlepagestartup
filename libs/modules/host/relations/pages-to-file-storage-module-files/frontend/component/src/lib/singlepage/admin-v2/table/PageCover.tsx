@@ -10,7 +10,7 @@ import {
   type IModel as IFileStorageModuleFile,
   privatePublicationFileVariant,
 } from "@sps/file-storage/models/file/sdk/model";
-import { api as pagesToFileStorageModuleFilesApi } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/client";
+import { api } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/client";
 import type { IModel as IPageFile } from "@sps/host/relations/pages-to-file-storage-module-files/sdk/model";
 import { getFilePreviewUrl } from "@sps/shared-frontend-client-utils";
 import { getLocalizedAlternativeText } from "@sps/shared-utils/localized-text";
@@ -41,7 +41,7 @@ function imageUrl(file?: IFileStorageModuleFile) {
 
 export function PageCover({ pageId, language }: IPageCoverProps) {
   const [choosing, setChoosing] = useState(false);
-  const links = pagesToFileStorageModuleFilesApi.find({
+  const links = api.find({
     params: {
       filters: {
         and: [
@@ -58,7 +58,7 @@ export function PageCover({ pageId, language }: IPageCoverProps) {
       limit: 2,
     },
   });
-  const remove = pagesToFileStorageModuleFilesApi.delete();
+  const remove = api.delete();
   const covers = links.data;
   const link = covers?.[0];
   const multiple = (covers?.length ?? 0) > 1;
@@ -223,8 +223,8 @@ function ImageChoice({
   const form = useForm({ defaultValues: { fileId: "" } });
   const id = useWatch({ control: form.control, name: "fileId" });
   const upload = fileStorageModuleFileApi.create();
-  const create = pagesToFileStorageModuleFilesApi.create();
-  const update = pagesToFileStorageModuleFilesApi.update();
+  const create = api.create();
+  const update = api.update();
   const selected = fileStorageModuleFileApi.findById({
     id,
     reactQueryOptions: { enabled: Boolean(id) },

@@ -8,6 +8,3 @@ const meta = {
 } satisfies Meta<typeof Component>;
 export default meta;
 export const Loading: StoryObj<typeof meta> = {};
-export const ProjectLoading: StoryObj<typeof meta> = {
-  args: { variant: "scope-ai-chat-project" },
-};

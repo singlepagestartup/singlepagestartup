@@ -3,7 +3,7 @@
 import { Button, settingsFormStyles } from "@sps/shared-ui-shadcn";
 import { Select } from "@sps/ui-adapter";
 import type { IModel as IEcommerceModuleStore } from "@sps/ecommerce/models/store/sdk/model";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { IStoreCatalogDirectoryItem } from "@sps/rbac/models/subject/sdk/model";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
@@ -33,11 +33,31 @@ export function ProductForm({
   ecommerceModuleStore,
   language,
 }: IProductFormProps) {
+  const options = subjectApi.ecommerceModuleCatalogContext({ id: subjectId });
+  return (
+    <ProductFormView
+      subjectId={subjectId}
+      ecommerceModuleStore={ecommerceModuleStore}
+      language={language}
+      options={options}
+    />
+  );
+}
+
+interface IProductFormViewProps extends IProductFormProps {
+  options: ReturnType<typeof subjectApi.ecommerceModuleCatalogContext>;
+}
+
+function ProductFormView({
+  subjectId,
+  ecommerceModuleStore,
+  language,
+  options,
+}: IProductFormViewProps) {
   const ru = language === "ru";
   const router = useRouter();
   const storeId = ecommerceModuleStore.id;
-  const options = api.ecommerceModuleCatalogContext({ id: subjectId });
-  const create = api.ecommerceModuleOfferCreate();
+  const create = subjectApi.ecommerceModuleOfferCreate();
   const [texts, setTexts] = useState<TProductTranslations>({});
   const [titleError, setTitleError] = useState(false);
   const titleInput = useRef<HTMLInputElement>(null);

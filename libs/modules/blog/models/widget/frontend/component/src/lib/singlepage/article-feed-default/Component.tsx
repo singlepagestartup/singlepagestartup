@@ -1,28 +1,14 @@
-import { Component as WidgetsToWebsiteBuilderModuleWidgets } from "@sps/blog/relations/widgets-to-website-builder-module-widgets/frontend/component";
-import type { IViewProps } from "./interface";
+import { Component as Client } from "./client";
+import type { IComponentPropsExtended } from "./interface";
 
-export function Component(props: IViewProps) {
+export function Component(props: IComponentPropsExtended) {
   return (
-    <div
-      data-module="blog"
-      data-model="widget"
-      data-id={props.data.id}
-      data-variant={props.variant}
+    <Client
+      variant={props.variant}
+      data={props.data}
+      language={props.language}
       className={props.className}
-    >
-      {props.widgetsToWebsiteBuilderModuleWidgets?.map((link) => (
-        <WidgetsToWebsiteBuilderModuleWidgets
-          key={link.id}
-          isServer={props.isServer}
-          variant="default"
-          dataSource="props"
-          data={link}
-          language={props.language}
-          footer={props.footer}
-        >
-          {props.children}
-        </WidgetsToWebsiteBuilderModuleWidgets>
-      ))}
-    </div>
+      renderAuthor={props.isServer ? undefined : props.renderAuthor}
+    />
   );
 }

@@ -18,7 +18,12 @@ export const addToFile = async ({
   }
 
   if (toTop) {
-    tree.write(pathToFile, `${content}\n${fileContent}`);
+    // Imports added to a client view must follow its directive prologue.
+    const directive = fileContent.match(/^["']use client["'];?\s*/)?.[0] ?? "";
+    tree.write(
+      pathToFile,
+      `${directive}${content}\n${fileContent.slice(directive.length)}`,
+    );
   } else {
     tree.write(pathToFile, `${fileContent}\n${content}`);
   }
@@ -79,3 +84,19 @@ export const replaceInFile = async ({
 
   return fileContentAfter;
 };
+
+/** Find the view that contains the composition, including older unsplit views. */
+export function resolveComponentViewPath(
+  tree: Tree,
+  directory: string,
+  marker: string,
+) {
+  const client = `${directory}/ClientComponent.tsx`;
+  const component = `${directory}/Component.tsx`;
+  const candidates = [client, component].filter((file) => tree.exists(file));
+  return (
+    candidates.find((file) => tree.read(file, "utf8")?.includes(marker)) ??
+    candidates[0] ??
+    component
+  );
+}

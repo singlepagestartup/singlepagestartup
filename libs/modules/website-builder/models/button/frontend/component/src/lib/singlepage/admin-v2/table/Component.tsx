@@ -5,11 +5,11 @@ import { Component as ParentComponent } from "@sps/shared-frontend-components/si
 export function Component(props: IComponentPropsExtended) {
   return (
     <ParentComponent<IModel, typeof variant> {...props}>
-      {props.data.map((entity, index) => {
+      {props.data.map((entity) => {
         return (
           <AdminTableRow
             language={props.language}
-            key={index}
+            key={entity.id}
             module="website-builder"
             name="button"
             isServer={false}

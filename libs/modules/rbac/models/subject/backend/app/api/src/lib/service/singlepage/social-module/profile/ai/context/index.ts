@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { api as threadApi } from "@sps/social/models/thread/sdk/server";
+import { api as socialModuleThreadApi } from "@sps/social/models/thread/sdk/server";
 import {
   AI_CONTEXT_POLICY,
   AI_CONTEXT_DEFAULT_MODE,
@@ -416,7 +416,7 @@ export class Service implements IAiContextService {
         version: 1,
         profiles: { ...parsed?.profiles, [this.props.profileId]: next },
       };
-      const thread = await threadApi.updateMetadataNamespace({
+      const thread = await socialModuleThreadApi.updateMetadataNamespace({
         id: this.props.threadId,
         namespace: RBAC_AI_THREAD_CONTEXT_KEY,
         expectedValue: namespace,

@@ -48,7 +48,7 @@ export default function ModulesPage({
             resolveLink={resolveLink}
           />
         ) : (
-          <main className="mx-auto max-w-7xl px-5 py-16 @3xl:px-8">
+          <div className="mx-auto max-w-7xl px-5 py-16 @3xl:px-8">
             <h1 className={`text-3xl ${styles.display}`}>
               {labels["missing-title"]}
             </h1>
@@ -62,10 +62,10 @@ export default function ModulesPage({
             >
               {labels["all-modules"]}
             </PreviewLink>
-          </main>
+          </div>
         )
       ) : (
-        <main id="framework-modules">
+        <div id="framework-modules">
           <section className="border-b border-[var(--workspace-brand-line)] bg-white">
             <div className="mx-auto max-w-7xl px-5 py-12 @3xl:px-8 @3xl:py-16">
               <p
@@ -223,7 +223,7 @@ export default function ModulesPage({
               </div>
             </div>
           </section>
-        </main>
+        </div>
       )}
     </SiteShell>
   );

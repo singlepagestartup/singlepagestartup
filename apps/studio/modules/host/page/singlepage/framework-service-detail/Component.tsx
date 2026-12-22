@@ -14,7 +14,7 @@ export function Component({
       data-variant="framework-service-detail"
     >
       <SiteShell active="services" lang={language}>
-        <main>
+        <div>
           <RbacModuleWidget
             variant="framework-service-detail"
             language={language}
@@ -31,7 +31,7 @@ export function Component({
               </a>
             }
           />
-        </main>
+        </div>
       </SiteShell>
     </div>
   );

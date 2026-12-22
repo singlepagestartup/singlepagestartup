@@ -60,14 +60,17 @@ export default function CodeFrameworkLanding({
       content={content}
       acquisition
       lang="ru"
+      mainId="cf-main"
+      skipLink={
+        <SectionLink
+          href="#cf-main"
+          className={`sr-only focus:not-sr-only focus:block focus:px-6 focus:py-4 ${siteStyles.focus}`}
+        >
+          {label["skip-link"]}
+        </SectionLink>
+      }
     >
-      <SectionLink
-        href="#cf-main"
-        className={`sr-only focus:not-sr-only focus:block focus:px-6 focus:py-4 ${siteStyles.focus}`}
-      >
-        {label["skip-link"]}
-      </SectionLink>
-      <main id="cf-main" tabIndex={-1} className="outline-none">
+      <>
         <WebsiteBuilderModuleWidget
           variant="content-hero"
           appearance="editorial"
@@ -261,7 +264,7 @@ export default function CodeFrameworkLanding({
             a: item.text,
           }))}
         />
-      </main>
+      </>
     </SiteShell>
   );
 }

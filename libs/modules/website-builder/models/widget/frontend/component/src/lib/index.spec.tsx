@@ -4,18 +4,18 @@ import { Component } from "./index";
 jest.mock("./singlepage/variants", () => ({
   variants: {
     "navbar-default": () => <nav>Base navigation</nav>,
-    "content-help-default": () => <main>Help</main>,
+    "content-help-default": () => <section>Help</section>,
   },
 }));
 
 jest.mock("./startup/variants", () => ({
   variants: {
     "navbar-default": () => <nav>Project navigation</nav>,
-    "content-ai-chat-help": () => <main>Project help</main>,
+    "content-project-help": () => <section>Project help</section>,
   },
 }));
 
-it.each(["navbar-ai-chat", "constructor"])(
+it.each(["navbar-legacy", "constructor"])(
   "leaves unregistered variant %s empty",
   (variant) => {
     const markup = renderToStaticMarkup(
@@ -35,7 +35,7 @@ it("uses the Startup override for the registered navbar", () => {
 it("keeps a variant that the child project still registers by its saved name", () => {
   const markup = renderToStaticMarkup(
     <Component
-      {...({ isServer: true, variant: "content-ai-chat-help" } as any)}
+      {...({ isServer: true, variant: "content-project-help" } as any)}
     />,
   );
   expect(markup).toContain("Project help");

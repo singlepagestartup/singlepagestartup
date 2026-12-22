@@ -2,6 +2,8 @@
 
 import "client-only";
 
+import { readerViewProps } from "../../reader/view-props";
+
 import { factory } from "@sps/shared-frontend-client-api";
 import { IComponentProps, IComponentPropsExtended } from "./interface";
 import { Component as Skeleton } from "./Skeleton";
@@ -156,7 +158,7 @@ export function Component<
     <>
       <TableRowSelection rowIds={rowIds} onDelete={deleteRow} />
 
-      <Child {...typedProps} isServer={false} data={data} />
+      <Child {...readerViewProps(typedProps)} isServer={false} data={data} />
     </>
   );
 }

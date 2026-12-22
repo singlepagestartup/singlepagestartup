@@ -2,8 +2,6 @@ export { Component } from "./Component";
 export type { IComponentProps } from "./interface";
 export type { IAuthenticationContent } from "./interface";
 
-export type { INavbarAiChatProps } from "./interface";
-
 export type { NavbarDefaultProps } from "./interface";
 
 export { Skeleton } from "./Skeleton";

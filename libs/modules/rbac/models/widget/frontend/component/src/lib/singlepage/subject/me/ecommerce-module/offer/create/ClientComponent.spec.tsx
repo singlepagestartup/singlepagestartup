@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Component } from "./ClientComponent";
+import { Catalog as Component } from "./Catalog";
 import { variant } from "./interface";
 
 const storeId = "12345678-1234-4234-8234-123456789012";

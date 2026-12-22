@@ -30,7 +30,7 @@ import {
 import { QuantityInput } from "../list/checkout-default/QuantityInput";
 import { useOfferPriceSelection } from "./OfferPrice";
 import { WorkTokenTariff } from "./customer-work/WorkTokenTariff";
-import type { IComponentPropsExtended, IConfiguredPurchase } from "./interface";
+import type { IClientProps, IConfiguredPurchase } from "./interface";
 
 interface IServiceIntent {
   offerId: string;
@@ -57,7 +57,7 @@ const input =
   "min-h-11 w-full min-w-0 rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:opacity-50";
 const incompleteCodes = new Set(["address_required"]);
 
-export function Component(props: IComponentPropsExtended) {
+export function Component(props: IClientProps) {
   const ru = props.language === "ru";
   const router = useRouter();
   const search = useSearchParams();
@@ -101,38 +101,7 @@ export function Component(props: IComponentPropsExtended) {
   const knownSingleUnit =
     Boolean(props.ecommerceModuleProduct.singleUnitPerOrder) ||
     quantityPolicy?.singleUnitPerOrder === true;
-  const offersQuery = ecommerceModuleStoresToProductsApi.find({
-    params: {
-      filters: {
-        and: [
-          {
-            column: "productId",
-            method: "eq",
-            value: props.ecommerceModuleProduct.id,
-          },
-          { column: "variant", method: "eq", value: "default" },
-          ...(props.ecommerceModuleOfferId
-            ? [
-                {
-                  column: "id",
-                  method: "eq",
-                  value: props.ecommerceModuleOfferId,
-                },
-              ]
-            : []),
-          ...(props.ecommerceModuleStore
-            ? [
-                {
-                  column: "storeId",
-                  method: "eq",
-                  value: props.ecommerceModuleStore.id,
-                },
-              ]
-            : []),
-        ],
-      },
-    },
-  });
+  const offersQuery = props.offersQuery;
   const productOffers = getStoreOffersForProduct({
     offers: offersQuery.data ?? [],
     product: props.ecommerceModuleProduct,

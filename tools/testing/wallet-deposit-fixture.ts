@@ -61,7 +61,7 @@ export async function createDepositFixture() {
   const adminEmail = `deposit-admin-${suffix}@example.test`;
   const walletTitle = "Тестовый рублёвый кошелёк";
   const storeTitle = "Демо-банк обложек";
-  const { buyer, admin, buyerJwt, walletId, otherWalletId } =
+  const { buyer, admin, buyerJwt, adminJwt, walletId, otherWalletId } =
     await withConsistencyTransaction(database, async () => {
       const [currency] = await billing.currency.find(by("slug", "rub"));
       const stores = await ecommerce.store.find({});
@@ -103,6 +103,10 @@ export async function createDepositFixture() {
         { subjectId: buyer.id, type: "access", lifetimeInSeconds: 1800 },
         signingSecret,
       );
+      const adminJwt = await signJwt(
+        { subjectId: admin.id, type: "access", lifetimeInSeconds: 1800 },
+        signingSecret,
+      );
       async function createWallet(title: string) {
         const wallet = await subjects.walletAccounts.execute(
           buyer.id,
@@ -131,6 +135,7 @@ export async function createDepositFixture() {
         buyer,
         admin,
         buyerJwt,
+        adminJwt,
         walletId,
         otherWalletId,
       };
@@ -140,6 +145,7 @@ export async function createDepositFixture() {
     otherWalletId,
     buyerEmail,
     buyerJwt,
+    adminJwt,
     adminEmail,
     walletId,
     walletTitle,

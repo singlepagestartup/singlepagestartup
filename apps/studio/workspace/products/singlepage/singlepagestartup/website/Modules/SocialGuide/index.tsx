@@ -72,7 +72,7 @@ export default function SocialGuide({ copy, resolveLink }: ISocialGuideProps) {
   };
   return (
     <SiteShell active="modules" resolveLink={resolveLink} lang="ru" acquisition>
-      <main id="social-guide">
+      <div id="social-guide">
         <section className="bg-white" aria-labelledby="social-title">
           <div className={section}>
             <PreviewLink
@@ -363,8 +363,8 @@ export default function SocialGuide({ copy, resolveLink }: ISocialGuideProps) {
                   {[
                     { model: "profile", variant: "author-card-default" },
                     { model: "profile", variant: "author-overview-default" },
-                    { model: "thread", variant: "list-item-sidebar-ai-chat" },
-                    { model: "thread", variant: "id-ai-chat" },
+                    { model: "thread", variant: "chat-sidebar-item" },
+                    { model: "thread", variant: "default" },
                   ].map(({ model, variant }) => (
                     <li key={variant}>
                       <a
@@ -433,7 +433,7 @@ export default function SocialGuide({ copy, resolveLink }: ISocialGuideProps) {
             </div>
           </div>
         </section>
-      </main>
+      </div>
     </SiteShell>
   );
 }

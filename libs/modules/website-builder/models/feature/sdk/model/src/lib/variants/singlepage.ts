@@ -1,6 +1,5 @@
 export const variants = [
   "hidden",
-  "demo-handoff",
   "landing-disclosure",
   "landing-followup",
   "landing-workflow",
@@ -14,8 +13,6 @@ export const variants = [
   "definition-card",
   "definition-checklist",
   "definition-item",
-  "demo-document",
-  "demo-project",
   "document",
   "dropdown",
   "selectable",

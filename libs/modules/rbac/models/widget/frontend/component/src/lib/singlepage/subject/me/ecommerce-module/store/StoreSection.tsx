@@ -2,7 +2,7 @@
 
 import type { IModel as IEcommerceModuleStore } from "@sps/ecommerce/models/store/sdk/model";
 import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type {
   ICrmWorkspaceStore,
   TStoreCatalogDirectoryKind,
@@ -68,7 +68,11 @@ function ResolvedAccess({
   taskAccess: boolean;
   children: (session: IStoreSession) => ReactNode;
 }) {
-  const stores = api.crmWorkspace.useStores(subject.id, storeSlug, taskAccess);
+  const stores = subjectApi.crmWorkspace.useStores(
+    subject.id,
+    storeSlug,
+    taskAccess,
+  );
   const denied = hasStatus(stores.error, 401, 403);
   const store = denied
     ? undefined

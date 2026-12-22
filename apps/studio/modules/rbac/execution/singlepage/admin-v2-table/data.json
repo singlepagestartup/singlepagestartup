@@ -126,7 +126,8 @@
         "key": "maximum",
         "label": "Maximum",
         "kind": "numeric",
-        "nullable": false
+        "nullable": false,
+        "numericMode": "string"
       },
       {
         "key": "budget",
@@ -175,7 +176,7 @@
       "externalAccount": "External Account example 1",
       "model": "Model example 1",
       "terms": {},
-      "maximum": 1,
+      "maximum": "1",
       "budget": {},
       "state": "State example 1",
       "result": {},
@@ -201,7 +202,7 @@
       "externalAccount": "External Account example 2",
       "model": "Model example 2",
       "terms": {},
-      "maximum": 2,
+      "maximum": "2",
       "budget": {},
       "state": "State example 2",
       "result": {},
@@ -227,7 +228,7 @@
       "externalAccount": "External Account example 3",
       "model": "Model example 3",
       "terms": {},
-      "maximum": 3,
+      "maximum": "3",
       "budget": {},
       "state": "State example 3",
       "result": {},

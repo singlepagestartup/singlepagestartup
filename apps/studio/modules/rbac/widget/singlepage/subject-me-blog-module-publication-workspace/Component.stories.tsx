@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { Component as Widget } from "../..";
 import type { ComponentProps } from "react";
-import { variant } from "./interface";
+import type { variant } from "./interface";
 
 const meta = {
   id: "modules-rbac-models-widget-singlepage-subject-me-blog-module-publication-workspace",

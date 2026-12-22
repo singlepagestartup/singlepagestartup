@@ -5,7 +5,7 @@
  * Then: model readers own document data and unsupported locales return 404.
  */
 import { renderToStaticMarkup } from "react-dom/server";
-import { api as pageApi } from "@sps/host/models/page/sdk/server";
+import { api as hostModulePageApi } from "@sps/host/models/page/sdk/server";
 import type { Component as HostPage } from "@sps/host/models/page/frontend/component";
 import NotFoundPage from "../not-found";
 import * as pageRoute from "./page";
@@ -27,9 +27,9 @@ jest.mock("@sps/host/models/page/frontend/component", () => ({
     url,
     language,
   }: Extract<Parameters<typeof HostPage>[0], { variant: "document" }>) => (
-    <main data-variant={variant} lang={language}>
+    <div data-variant={variant} lang={language}>
       {url}
-    </main>
+    </div>
   ),
 }));
 jest.mock("../../../src/components/admin", () => ({ Component: () => null }));
@@ -43,7 +43,7 @@ const request = (language: string, url: string[] = []) => ({
 });
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.mocked(pageApi.resolvePageSeo).mockResolvedValue({
+  jest.mocked(hostModulePageApi.resolvePageSeo).mockResolvedValue({
     metadata: { title: "SEO" },
     page: {
       id: "about-page",
@@ -71,16 +71,18 @@ it("keeps request-time record reads out of on-demand static generation", () => {
 });
 it("resolves the locale root for SEO and renders the root document", async () => {
   await generateMetadata(request("ru"));
-  expect(pageApi.resolvePageSeo).toHaveBeenCalledWith("/ru");
+  expect(hostModulePageApi.resolvePageSeo).toHaveBeenCalledWith("/ru");
   const html = renderToStaticMarkup(await Page(request("ru")));
   expect(html).toContain('lang="ru"');
-  expect(html).toContain(">/</main>");
+  expect(html).toContain(">/</div>");
 });
 it("delegates localized SEO to its model SDK", async () => {
   expect(await generateMetadata(request("ru", ["blog", "example"]))).toEqual({
     title: "SEO",
   });
-  expect(pageApi.resolvePageSeo).toHaveBeenCalledWith("/ru/blog/example");
+  expect(hostModulePageApi.resolvePageSeo).toHaveBeenCalledWith(
+    "/ru/blog/example",
+  );
 });
 it("renders the document model with explicit route inputs", async () => {
   const html = renderToStaticMarkup(await Page(request("en", ["about"])));
@@ -91,12 +93,14 @@ it("renders the document model with explicit route inputs", async () => {
 it("rejects unsupported locales before reading SEO", async () => {
   await expect(generateMetadata(request("zz"))).rejects.toThrow("404");
   await expect(Page(request("zz"))).rejects.toThrow("404");
-  expect(pageApi.resolvePageSeo).not.toHaveBeenCalled();
+  expect(hostModulePageApi.resolvePageSeo).not.toHaveBeenCalled();
 });
 
 it("preserves Next-escaped delimiters without encoding them a second time", async () => {
   await generateMetadata(request("ru", ["blog", "a%2Fb"]));
-  expect(pageApi.resolvePageSeo).toHaveBeenCalledWith("/ru/blog/a%2Fb");
+  expect(hostModulePageApi.resolvePageSeo).toHaveBeenCalledWith(
+    "/ru/blog/a%2Fb",
+  );
 });
 
 it.each([
@@ -115,8 +119,10 @@ it.each([
       language,
       dataSource: "props",
     });
-    expect(
-      renderToStaticMarkup(reader.props.children({ data: undefined })),
-    ).toContain(message);
+    const fallback = renderToStaticMarkup(
+      reader.props.children({ data: undefined }),
+    );
+    expect(fallback).toContain(message);
+    expect(fallback.match(/<main(?:>|\s)/g)).toHaveLength(1);
   },
 );

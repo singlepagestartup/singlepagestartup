@@ -27,7 +27,8 @@ export const resolveFrameworkLink: FrameworkLinkResolver = (href) => {
     story = "rbac-module-subject-me-authentication-registration-split";
   else if (pathname === "/rbac/subject/authentication/email-and-password")
     story = "rbac-module-subject-me-authentication-select-method-split";
-  else if (pathname === "/framework/help") story = "ai-chat-help";
+  else if (pathname === "/reset-password")
+    story = "rbac-module-subject-me-authentication-reset-password";
   return story
     ? {
         href: `${prefix}${story}--default${args ? `&args=${encodeURIComponent(args)}` : ""}`,

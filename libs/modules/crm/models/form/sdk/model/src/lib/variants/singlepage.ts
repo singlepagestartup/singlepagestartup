@@ -1,6 +1,1 @@
-export const variants = [
-  "hidden",
-  "request-fields-default",
-  "default",
-  "support-ai-chat",
-];
+export const variants = ["hidden", "request-fields-default", "default"];

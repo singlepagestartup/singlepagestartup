@@ -42,7 +42,7 @@ export function PrivacyPage({ variant = "privacy" }: IComponentProps = {}) {
   return (
     <div data-module="host" data-model="page" data-variant={variant}>
       <Layout variant="website" footer="compact">
-        <main className="min-w-0" data-ds-page="host.page.privacy">
+        <div className="min-w-0" data-ds-page="host.page.privacy">
           <LegalPage
             breadcrumbLabel="Privacy Policy"
             description="How SinglePageStartup collects, uses, protects, and shares information across the service."
@@ -51,7 +51,7 @@ export function PrivacyPage({ variant = "privacy" }: IComponentProps = {}) {
             title="Privacy Policy"
             updatedAt={LAST_UPDATED}
           />
-        </main>
+        </div>
       </Layout>
     </div>
   );

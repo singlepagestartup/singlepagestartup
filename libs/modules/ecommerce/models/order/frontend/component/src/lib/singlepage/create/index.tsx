@@ -1,22 +1,22 @@
 import { Provider } from "@sps/ecommerce/models/order/sdk/client";
-import { IComponentProps } from "./interface";
-import Client from "./client";
-import Server from "./server";
+import { Component as Reader } from "@sps/shared-frontend-components/singlepage/reader";
+import { Component as ChildComponent } from "./Component";
+import type { IComponentProps } from "./interface";
 import { Skeleton } from "./Skeleton";
-import { Suspense } from "react";
-import { ErrorBoundary } from "@sps/ui-adapter";
-import { Error } from "./Error";
 
 export function Component(props: IComponentProps) {
-  const Comp: any = props.isServer ? Server : Client;
-
   return (
-    <ErrorBoundary>
-      <Suspense fallback={<Skeleton />}>
-        <Provider>
-          <Comp {...props} />
-        </Provider>
-      </Suspense>
-    </ErrorBoundary>
+    <Reader
+      Component={ChildComponent}
+      Provider={Provider}
+      componentProps={{
+        language: props.language,
+        isServer: props.isServer,
+        variant: props.variant,
+        className: props.className,
+        successCallback: props.successCallback,
+        skeleton: props.skeleton ?? <Skeleton />,
+      }}
+    />
   );
 }

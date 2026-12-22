@@ -5,7 +5,7 @@ import {
   variants,
   insertSchema,
 } from "@sps/social/relations/chats-to-messages/sdk/model";
-import { api as chatsToMessagesApi } from "@sps/social/relations/chats-to-messages/sdk/client";
+import { api } from "@sps/social/relations/chats-to-messages/sdk/client";
 import { useForm } from "react-hook-form";
 import { FormField } from "@sps/ui-adapter";
 import { z } from "zod";
@@ -16,8 +16,8 @@ import { Component as ParentAdminForm } from "@sps/shared-frontend-components/si
 import { useGetAdminFormState } from "@sps/shared-frontend-client-hooks";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = chatsToMessagesApi.update();
-  const createEntity = chatsToMessagesApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -89,7 +89,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Chat
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="chatId"
           form={form}
@@ -97,7 +97,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Message
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="messageId"
           form={form}

@@ -2,11 +2,11 @@ import { Table as WorkWallets } from "@sps/billing/relations/transactions-to-wal
 import {
   withConsistencyTransaction,
   consistencyContext,
+  DatabaseRepository,
 } from "@sps/shared-backend-api";
 import "reflect-metadata";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { injectFromBase, injectable } from "inversify";
-import { DatabaseRepository } from "@sps/shared-backend-api";
 import { Table } from "@sps/rbac/relations/subjects-to-billing-module-wallets/backend/repository/database";
 
 @injectable()

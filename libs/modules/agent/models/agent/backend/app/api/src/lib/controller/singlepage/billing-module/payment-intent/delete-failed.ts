@@ -3,7 +3,7 @@ import { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { Service } from "../../../../service";
 import { getHttpErrorType, logger } from "@sps/backend-utils";
-import { api as paymentIntentApi } from "@sps/billing/models/payment-intent/sdk/server";
+import { api as billingModulePaymentIntentApi } from "@sps/billing/models/payment-intent/sdk/server";
 
 export class Handler {
   service: Service;
@@ -45,7 +45,7 @@ export class Handler {
       if (notSucceededPaymentIntents?.length) {
         for (const paymentIntent of notSucceededPaymentIntents) {
           try {
-            await paymentIntentApi.delete({
+            await billingModulePaymentIntentApi.delete({
               id: paymentIntent.id,
               options: {
                 headers: {

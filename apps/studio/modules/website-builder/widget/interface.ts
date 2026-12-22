@@ -17,8 +17,6 @@ export interface ISkeletonProps {
 
 export type { IAuthenticationContent } from "./singlepage/content/authentication/split/interface";
 
-export type { INavbarAiChatProps } from "./singlepage/navbar/ai-chat/index";
-
 export type { NavbarDefaultProps } from "./singlepage/navbar-default/interface";
 
 export type {

@@ -1,6 +1,6 @@
 "use client";
 
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import type { IWalletCommand } from "@sps/rbac/models/subject/sdk/model";
 import { Button } from "@sps/shared-ui-shadcn/button";
 import { useCallback, useMemo, useState } from "react";
@@ -34,6 +34,29 @@ interface IStoreAccountsProps {
   canManage: boolean;
 }
 
+interface IStoreWalletsScope {
+  subjectId: string;
+  storeId: string;
+  enabled: boolean;
+}
+
+function useStoreWallets({ subjectId, storeId, enabled }: IStoreWalletsScope) {
+  const accounts = subjectApi.walletRead({
+    id: subjectId,
+    data: { operation: "storeWallets", storeId },
+  });
+  const overview = subjectApi.walletAccounts({
+    id: subjectId,
+    enabled,
+  });
+  const assignments = subjectApi.walletRead({
+    id: subjectId,
+    enabled,
+    data: { operation: "storeAccounts", storeId },
+  });
+  return { accounts, overview, assignments };
+}
+
 function StoreAccounts({
   subjectId,
   storeId,
@@ -44,18 +67,10 @@ function StoreAccounts({
   const ru = language === "ru";
   const [commandDenial, setCommandDenial] = useState<401 | 403>();
   const [message, setMessage] = useState("");
-  const accounts = api.walletRead({
-    id: subjectId,
-    data: { operation: "storeWallets", storeId },
-  });
-  const overview = api.walletAccounts({
-    id: subjectId,
+  const { accounts, overview, assignments } = useStoreWallets({
+    subjectId,
+    storeId,
     enabled: canManage && !commandDenial,
-  });
-  const assignments = api.walletRead({
-    id: subjectId,
-    enabled: canManage && !commandDenial,
-    data: { operation: "storeAccounts", storeId },
   });
   const accessDenied =
     hasStatus(accounts.error, 401, 403) ||
@@ -124,7 +139,7 @@ function StoreAccounts({
       setMessage("");
       try {
         // The SDK refreshes the subject's account, assignment and balance queries.
-        await api.walletCommand({ id: subjectId, data });
+        await subjectApi.walletCommand({ id: subjectId, data });
         setMessage(success);
       } catch (error) {
         if (hasStatus(error, 401)) setCommandDenial(401);

@@ -14,13 +14,13 @@ export function ProfileDefault({
         signedIn
         footer="compact"
       >
-        <main
+        <div
           className="min-w-0"
           data-ds-page="host.page.rbac-module-subject-me-settings"
           data-ds-route="/rbac/subject/settings"
         >
           <RbacModuleWidget variant="subject-me-profile-settings" />
-        </main>
+        </div>
       </Layout>
     </div>
   );

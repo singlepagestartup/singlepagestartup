@@ -76,7 +76,7 @@ address itself. Open Graph uses Host's fixed local favicon.
 ## Variants
 
 - `default`: renders image/video output based on MIME type.
-- `attachment-ai-chat` shows an attachment in a message, file list or preview card.
+- `chat-attachment` shows an attachment in a message, file list or preview card.
 - `find`: data-fetch wrapper for querying files.
 - `admin-form`: admin create/edit form for file metadata.
 - `admin-select-input`: admin select input for choosing a file.
@@ -87,7 +87,7 @@ The effective File service exposes stored-byte reads, path imports and transacti
 
 ## Attachment preview
 
-`attachment-ai-chat` uses the shared record reader and `FilePreview` UI adapter
+`chat-attachment` uses the shared record reader and `FilePreview` UI adapter
 for Knowledge and message attachments. A parent with an authorized File result
 passes `dataSource="props"`; the card does not repeat the metadata query or
 mount another Provider. The shared reader passes the loaded File to the

@@ -1,6 +1,6 @@
 "use client";
 
-import { api } from "@sps/rbac/models/subject/sdk/client";
+import { api as subjectApi } from "@sps/rbac/models/subject/sdk/client";
 import { useRouter } from "next/navigation";
 import {
   funnelEditHref,
@@ -22,11 +22,39 @@ interface ICreateFunnelProps extends IFunnelStoreScope {
   language: string;
 }
 
-function CreateFunnel({ subjectId, store, language }: ICreateFunnelProps) {
+function CreateFunnelReader({
+  subjectId,
+  store,
+  language,
+}: ICreateFunnelProps) {
+  const options = subjectApi.crmWorkspace.useOptions(
+    subjectId,
+    store.id,
+    "editor",
+  );
+  return (
+    <CreateFunnelView
+      subjectId={subjectId}
+      store={store}
+      language={language}
+      options={options}
+    />
+  );
+}
+
+interface ICreateFunnelViewProps extends ICreateFunnelProps {
+  options: ReturnType<typeof subjectApi.crmWorkspace.useOptions>;
+}
+
+function CreateFunnelView({
+  subjectId,
+  store,
+  language,
+  options,
+}: ICreateFunnelViewProps) {
   const router = useRouter();
   const ru = language === "ru";
-  const options = api.crmWorkspace.useOptions(subjectId, store.id, "editor");
-  const command = api.crmWorkspace.useCommand(subjectId);
+  const command = subjectApi.crmWorkspace.useCommand(subjectId);
   const denied = hasStatus(options.error, 401, 403);
 
   return (
@@ -91,7 +119,7 @@ export function ClientComponent({
       language={language}
     >
       {(scope) => (
-        <CreateFunnel
+        <CreateFunnelReader
           subjectId={scope.subjectId}
           store={scope.store}
           language={language}

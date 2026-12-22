@@ -1,11 +1,8 @@
 import { expect, test } from "bun:test";
-import { readFileSync, readdirSync } from "node:fs";
-import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Component as Layout } from "../../index";
 import { Component as WebsiteBuilderModuleWidget } from "../../../../website-builder/widget/index";
-
-const studio = path.resolve(import.meta.dir, "../../../../..");
+import { Component as Page } from "../../../page/index";
 
 test("website Layout receives account/cart slots and keeps them out of main", () => {
   const html = renderToStaticMarkup(
@@ -15,7 +12,7 @@ test("website Layout receives account/cart slots and keeps them out of main", ()
       cartButton={<button>Cart slot</button>}
       cartDrawer={<aside>Controlled drawer</aside>}
     >
-      <main>Page content</main>
+      <section>Page content</section>
     </Layout>,
   );
   const header = html.match(/<header\b[\s\S]*?<\/header>/)?.[0] ?? "";
@@ -26,7 +23,14 @@ test("website Layout receives account/cart slots and keeps them out of main", ()
     'data-ds-block="website-builder.buttons-array.navbar-default"',
   );
   expect(html).toContain("Controlled drawer");
-  expect(html).toContain("<main>Page content</main>");
+  const mains = html.match(/<main\b[\s\S]*?<\/main>/g) ?? [];
+  expect(html.match(/<main\b/g)).toHaveLength(1);
+  expect(mains).toHaveLength(1);
+  expect(mains[0]).toContain("<section>Page content</section>");
+  expect(mains[0]).not.toContain("Subject slot");
+  expect(mains[0]).not.toContain("Cart slot");
+  expect(mains[0]).not.toContain("Controlled drawer");
+  expect(mains[0]).not.toContain("website-builder.widget.footer-compact");
   expect(html).toContain(
     'data-ds-block="website-builder.widget.footer-compact"',
   );
@@ -45,27 +49,26 @@ test("website Layout delegates sign in to Subject and cart to Ecommerce", () => 
   expect(html).not.toContain('href="/admin"');
 });
 
-test("public Pages declare Layout and do not import their own navigation/footer", () => {
-  const pages = path.join(studio, "modules/host/page/singlepage");
-  for (const directory of readdirSync(pages, { withFileTypes: true })) {
-    if (
-      !directory.isDirectory() ||
-      directory.name.startsWith("admin") ||
-      ["composition", "default", "list", "shared", "seo-preview"].includes(
-        directory.name,
-      )
-    )
-      continue;
-    const source = readFileSync(
-      path.join(pages, directory.name, "Component.tsx"),
-      "utf8",
+test("website pages place their content inside the Layout's only main", () => {
+  const pages = [
+    { variant: "root" },
+    { variant: "ecommerce-module-product-find" },
+    { variant: "rbac-module-subject-me-settings" },
+    { variant: "social-module-chat-id-thread-id" },
+    { variant: "privacy" },
+    { variant: "terms" },
+  ] as const;
+  for (const props of pages) {
+    const html = renderToStaticMarkup(<Page {...props} />);
+    expect(html.match(/<main\b/g)).toHaveLength(1);
+    const content = html.match(/<main\b[\s\S]*?<\/main>/)?.[0] ?? "";
+    expect(content).toContain(`data-ds-page="host.page.${props.variant}"`);
+    expect(content).not.toContain(
+      'data-ds-block="website-builder.widget.navbar-default"',
     );
-    expect(source).not.toContain("HostNavbarDefault");
-    expect(source).not.toContain('variant="navbar-default"');
-    expect(source).not.toContain('variant="footer-');
-    if (/from "(?:\.\.\/framework\/|\.\/Landing")/.test(source)) continue;
-    expect(source).toContain("as Layout");
-    expect(source).toMatch(/from ["'][^"']+\/layout(?:\/index)?["']/);
+    expect(content).not.toContain(
+      'data-ds-block="website-builder.widget.footer-',
+    );
   }
 });
 

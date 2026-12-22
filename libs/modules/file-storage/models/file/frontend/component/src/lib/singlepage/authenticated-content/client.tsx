@@ -2,7 +2,7 @@
 
 import { useCallback, useContext, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api as fileApi } from "@sps/file-storage/models/file/sdk/client";
+import { api } from "@sps/file-storage/models/file/sdk/client";
 import { clientHost, route } from "@sps/file-storage/models/file/sdk/model";
 import {
   consistencyQueryKey,
@@ -27,7 +27,7 @@ export default function Client(props: IComponentProps) {
       ],
       queryFn: async ({ signal }) => {
         try {
-          return await fileApi.content({
+          return await api.content({
             id: props.data.id,
             options: { signal, cache: "no-store" },
           });

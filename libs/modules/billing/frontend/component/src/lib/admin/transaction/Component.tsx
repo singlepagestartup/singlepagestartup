@@ -1,18 +1,13 @@
-"use client";
-
-import { Component as Transaction } from "@sps/billing/models/transaction/frontend/component";
 import type { IComponentProps } from "../interface";
+import { Component as ClientComponent } from "./ClientComponent";
 
-export function Component({
-  language,
-  transactionHref,
-}: Pick<IComponentProps, "language" | "transactionHref">) {
+export function Component(
+  props: Pick<IComponentProps, "language" | "transactionHref">,
+) {
   return (
-    <Transaction
-      language={language}
-      isServer={false}
-      variant="admin-v2-table"
-      transactionHref={transactionHref}
+    <ClientComponent
+      language={props.language}
+      transactionHref={props.transactionHref}
     />
   );
 }

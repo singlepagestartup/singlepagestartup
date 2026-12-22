@@ -12,6 +12,8 @@ if [[ "${SPS_HEADED:-0}" == "1" ]]; then
 else
   "$SPS_PLAYWRIGHT_DIR/node_modules/.bin/playwright" install chromium --only-shell
 fi
+# SDK-backed fixtures use the same local API as the temporary browser servers.
+export API_SERVICE_URL="http://127.0.0.1:4100"
 export PATH="$PWD/node_modules/.bin:$PATH"
 export NODE_PATH="$PWD/node_modules/next/dist/compiled"
 exec bun --env-file=apps/api/.env --tsconfig-override="$PWD/tsconfig.base.json" test "${1:?Pass a browser test file}"

@@ -33,7 +33,7 @@ export function EcommerceOrderCheckoutDetailsDefault({
         cartCount={1}
         footer="compact"
       >
-        <main
+        <div
           className="min-w-0"
           data-ds-page="host.page.rbac-module-subject-me-ecommerce-module-order-checkout"
         >
@@ -51,7 +51,7 @@ export function EcommerceOrderCheckoutDetailsDefault({
               </div>
             </section>
           </SectionStack>
-        </main>
+        </div>
       </Layout>
     </div>
   );

@@ -166,6 +166,14 @@ For ordinary saved-record variants, bind the model SDKs and renderer to
 Implement the view in `Component.tsx` and its interactive controls in an
 optional `ClientComponent.tsx`.
 
+An Admin V2 entrypoint that configures the shared `SchemaForm` or
+`editableRelationTable` can be a client `index.tsx`. Keep the Provider,
+SDK bindings, endpoint pickers and section callbacks together there when
+the shared component owns the form or table. Check the owning relation's
+[form](../../../libs/modules/billing/relations/invoices-to-transactions/frontend/component/src/lib/singlepage/admin-v2/form/index.tsx)
+and [table](../../../libs/modules/billing/relations/invoices-to-transactions/frontend/component/src/lib/singlepage/admin-v2/table/index.tsx)
+for examples. A custom view still follows the variant file roles below.
+
 For a custom operation without a record input, such as `authenticationMe`, use
 `@sps/shared-frontend-components/singlepage/reader` as the Provider, Suspense and
 error boundary. The variant's `index.tsx` selects its local `client.tsx` or
@@ -191,12 +199,29 @@ layer. Its files have these roles:
 | `ClientComponent.tsx`       | Optional interactive view with hooks, browser APIs and local UI state. It has a different role from the client reader.                                                                                                                    |
 | `Skeleton.tsx`, `Error.tsx` | Loading and error views when the applicable template needs them.                                                                                                                                                                          |
 
+Local visual elements, controls, presentation calculations and assets may live
+in this variant folder when they are specific to its view. Follow the existing
+file and folder conventions and the [placement contract](code-placement.md).
+When the view represents an existing model or relation, compose its public
+variant and use the owning SDK for its operations. Pass already loaded data
+through `dataSource="props"` and compose rendered JSX slots. Keep calculations
+of business values and persisted data structures in their owning model or
+relation. A local helper can format typed data for display or implement a
+variant-specific interaction.
+
+Data-only variants (`hidden`, `find`, `find-by-id` with a render callback),
+reader entrypoints and pure composition adapters have the files their behavior
+requires. A pure reader does not need an empty visual component. When a view
+has interactive behavior, place it in `ClientComponent.tsx` and select its
+explicit UI props in `Component.tsx`.
+
 Register the component in `variants.ts` of the layer where it is implemented.
 The registry key must match its exported `variant` literal, and the layer's
 `interface.ts` must include its public props in the variant union. Keep the
 public entrypoint wired to the effective registry and type union: the root
 registry merges `singlepage` first and `startup` second so project overrides
-win. Follow a nested registry when the applicable template uses one.
+win. Dispatch only own registered keys, including when the supplied variant
+is an inherited object property such as `constructor`. Follow a nested registry when the applicable template uses one.
 A file that exists on disk but cannot be selected through the public
 `variant` prop is incomplete.
 
@@ -403,7 +428,7 @@ such as `identityApi`. Name a foreign component with
 module and model, such as `FileStorageModuleFile`; a foreign SDK alias includes
 module and model, such as `fileStorageModuleFileApi`. Follow the
 [SDK naming rules](../../workflows/engineering/review_pr.md#sdk-import-names)
-for relation SDKs such as `productsToAttributesApi` in Ecommerce and
+for other entities, including relation SDKs such as `productsToAttributesApi` in Ecommerce and
 `ecommerceModuleProductsToAttributesApi` elsewhere. Relations and their loaded data
 use the actual relation name, such as `OrdersToFileStorageModuleFiles` and
 `ordersToFileStorageModuleFiles`. In client/server readers, alias the local view
@@ -435,11 +460,36 @@ dictionaries. When changing them, verify a Startup override of one label and
 the inherited value of a second label. A project can add a language through
 the same lookup.
 
+## Page landmarks
+
+A standard Host Layout owns the primary `<main>` containing its Page Widgets.
+Place its shared `before` and `after` slots outside that landmark so global
+navigation and the page footer have their own semantics. Composable Widgets
+use a thematic `section`, `article`, `form` or the element that represents
+their content. Use `header`, `nav`, `footer` and `aside` for their actual roles.
+A neutral container suits a Widget or relation that delegates presentation to
+another view. Shared navigation and footer retain their semantic elements.
+
+A Page may be configured with several Layouts. An additional Startup Layout
+can render a top bar or another supplementary area. The administrator owns
+the choice of Layout variants and slots that produces a single primary
+landmark. Preserve every configured Layout and its children, including when
+multiple default Layouts have been selected. A Page without an available
+Layout retains its existing empty body behavior.
+
+Standalone documents, including error and not-found fallbacks and Admin V2,
+provide their own main when they render outside Host Layout. The root Next.js
+body and shared SDK wrappers do not introduce a second main. Verify the
+landmarks of the complete rendered Page after hydration, including responsive
+states and access-controlled content. Studio full-page projections follow the
+same landmark ownership as their production composition.
+
 ## Specialized client/server readers
 
 Local `client.tsx` and `server.tsx` are allowed when the variant needs data
 interactions that the shared reader cannot express, such as additional SDK
-requests, dependent reads or a custom SDK operation. Keep the same variant
+requests, dependent reads, a custom SDK operation or mapping its result
+to the typed view inputs declared in `interface.ts`. Keep the same variant
 folder and file roles; this does not require a different component layout.
 A visual or interaction change alone continues to use the shared reader.
 
@@ -676,7 +726,10 @@ principal; changing identity must not show the previous principal's data.
 
 Keep existing data mounted during background fetching and transient errors.
 An explicit 401/403 clears inaccessible entity data. Stable ID keys, memoized
-rows and callbacks preserve drafts and focus. The chat scroll controller owns
+rows and callbacks preserve drafts and focus. Administrative tables key their
+loaded rows by the record ID, including generated model and relation tables.
+The structural checker reports positional keys and index fallbacks in mapped
+administrative rows. The chat scroll controller owns
 the actual scroll container, retains a visible anchor while reading history,
 and follows new content only when already at the end or explicitly requested.
 

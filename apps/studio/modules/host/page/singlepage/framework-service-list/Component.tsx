@@ -12,14 +12,14 @@ export function Component({ language = "ru" }: IComponentProps = {}) {
       data-variant="framework-service-list"
     >
       <SiteShell active="services" lang={language}>
-        <main>
+        <div>
           <RbacModuleWidget
             variant="framework-service-list"
             language={language}
             services={services}
             resolveLink={resolveFrameworkLink}
           />
-        </main>
+        </div>
       </SiteShell>
     </div>
   );

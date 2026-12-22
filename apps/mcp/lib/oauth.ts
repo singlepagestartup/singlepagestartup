@@ -12,7 +12,7 @@ import {
   RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS,
   RBAC_JWT_REFRESH_TOKEN_LIFETIME_IN_SECONDS,
 } from "@sps/shared-utils";
-import { api as rbacSubjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
 import { runWithMcpRequestAuthContext } from "./auth-context";
 import { readRequestBody, RequestBodyTooLargeError } from "./request-body";
 import { getMcpServerInfo } from "./server-info";
@@ -897,7 +897,7 @@ async function exchangeRefreshToken(
 
   try {
     const credentials = await runWithMcpRequestAuthContext({}, () =>
-      rbacSubjectApi.authenticationRefresh({
+      rbacModuleSubjectApi.authenticationRefresh({
         data: { refresh: claimed.rbacSubjectRefreshJwt },
         options: { redirect: "error", signal: AbortSignal.timeout(10000) },
       }),
@@ -1113,7 +1113,7 @@ async function authenticateRbacSubject(email: string, password: string) {
   }
 
   const credentials = await runWithMcpRequestAuthContext({}, () =>
-    rbacSubjectApi.authenticationEmailAndPasswordAuthentication({
+    rbacModuleSubjectApi.authenticationEmailAndPasswordAuthentication({
       data: { login: email, password },
       options: { redirect: "error", signal: AbortSignal.timeout(10000) },
     }),
@@ -1344,7 +1344,7 @@ function getRbacTokenRemainingSeconds(
 async function assertActiveRbacSubject(token: string, subjectId: string) {
   const authorization = `Bearer ${token}`;
   const subject = await runWithMcpRequestAuthContext({ authorization }, () =>
-    rbacSubjectApi.authenticationMe({
+    rbacModuleSubjectApi.authenticationMe({
       catchErrors: true,
       options: {
         headers: { Authorization: authorization, "Cache-Control": "no-store" },

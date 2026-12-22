@@ -3,10 +3,10 @@ import "server-only";
 
 import { Component as ChildComponent } from "./Component";
 import type { IComponentProps } from "./interface";
-import { api as subjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { api } from "@sps/rbac/models/subject/sdk/server";
 
 export async function Component(props: IComponentProps) {
-  const data = await subjectApi.ecommerceModuleOrderList({
+  const data = await api.ecommerceModuleOrderList({
     id: props.data.id,
     ...props.apiProps,
   });

@@ -1,7 +1,7 @@
 "use client";
 
 import { IComponentPropsExtended, variant, IModel } from "./interface";
-import { api as widgetsToCategoriesApi } from "@sps/blog/relations/widgets-to-categories/sdk/client";
+import { api } from "@sps/blog/relations/widgets-to-categories/sdk/client";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,8 +18,8 @@ import { Component as Widget } from "@sps/blog/models/widget/frontend/component"
 import { Component as Category } from "@sps/blog/models/category/frontend/component";
 
 export function Component(props: IComponentPropsExtended) {
-  const updateEntity = widgetsToCategoriesApi.update();
-  const createEntity = widgetsToCategoriesApi.create();
+  const updateEntity = api.update();
+  const createEntity = api.create();
 
   const { status } = useGetAdminFormState({
     updateEntity,
@@ -91,7 +91,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Widget
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="widgetId"
           form={form}
@@ -99,7 +99,7 @@ export function Component(props: IComponentPropsExtended) {
 
         <Category
           language={props.language}
-          isServer={props.isServer}
+          isServer={false}
           variant="admin-select-input"
           formFieldName="categoryId"
           form={form}

@@ -8,9 +8,11 @@
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { browserVisitors } from "./visitors.mjs";
+import { createHelpPage } from "./page-landmarks-fixture";
 import {
   button,
   confirmation,
+  expectPageLandmark,
   link,
   login,
   mismatch,
@@ -251,3 +253,64 @@ test("chat.sign-in · Гость входит в аккаунт и видит с
     .waitFor();
   expect(await chats.getByRole("link").count()).toBe(0);
 }, 180000);
+
+/**
+ * Given: a Page uses the ordinary Layout and the account uses domain Widgets.
+ * When: the visitor opens the localized homepage, signs up, opens settings and wallets.
+ * Then: the full page owns one primary landmark in each responsive state.
+ */
+test("Одна основная область на локализованных страницах и в кабинете", async () => {
+  const { page, id } = await arrive();
+  for (const [locale, width] of [
+    ["ru", 390],
+    ["en", 1440],
+  ]) {
+    await page.setViewportSize({ width, height: 900 });
+    await visit(page, `/${locale}`);
+    await expectPageLandmark(page);
+  }
+  const help = await createHelpPage();
+  try {
+    await visit(page, help.path);
+    await page
+      .getByRole("main")
+      .locator('section[data-variant="content-help-default"]')
+      .getByRole("heading", { name: "Тестовая справка" })
+      .waitFor();
+    await help.configureLayouts(true, true);
+    const multiple = await page.goto(help.path, { waitUntil: "load" });
+    expect(multiple.ok()).toBe(true);
+    await page.waitForFunction(
+      () => document.querySelectorAll("main").length === 2,
+    );
+    expect(await page.getByRole("main").count()).toBe(2);
+    expect(
+      await page.getByRole("heading", { name: "Тестовая справка" }).count(),
+    ).toBe(2);
+    await help.configureLayouts(false, false);
+    const empty = await page.goto(help.path, { waitUntil: "load" });
+    expect(empty.ok()).toBe(true);
+    await page
+      .locator(`[data-model="page"][data-id="${help.pageId}"]`)
+      .waitFor({ state: "attached" });
+    expect(await page.getByRole("main").count()).toBe(0);
+    expect(
+      await page.getByRole("heading", { name: "Тестовая справка" }).count(),
+    ).toBe(0);
+  } finally {
+    await help.cleanup();
+  }
+  await visit(page, "/ru/ecommerce");
+  await register(page, visitors.servers, visitors.account());
+  expect(await session(page, true)).toBe(id);
+  await visit(page, "/ru/rbac/subjects/settings");
+  await expectPageLandmark(page);
+  await visit(page, "/ru/rbac/subjects/wallets");
+  await expectPageLandmark(page);
+  const missing = await page.goto(`/ru/issue-481-missing-${randomUUID()}`, {
+    waitUntil: "domcontentloaded",
+    timeout: 120000,
+  });
+  expect(missing.status()).toBe(404);
+  await expectPageLandmark(page);
+}, 240000);

@@ -14,5 +14,3 @@ export interface ISkeletonProps {
   className?: string;
   rows?: number;
 }
-
-export type { ISupportFormCopy } from "./singlepage/support/ai-chat/interface";

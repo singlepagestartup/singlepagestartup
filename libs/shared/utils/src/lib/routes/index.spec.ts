@@ -254,8 +254,8 @@ describe("resolved Page parameters", () => {
   it("extracts the complete thread context and ignores query/hash", () => {
     expect(
       extractRouteParams({
-        mask: "/ai-chat/profiles/[social.profiles.id]/chats/[social.chats.id]/threads/[social.threads.id]",
-        url: "/ai-chat/profiles/p/chats/c/threads/t/?create=1#draft",
+        mask: "/workspace/profiles/[social.profiles.id]/chats/[social.chats.id]/threads/[social.threads.id]",
+        url: "/workspace/profiles/p/chats/c/threads/t/?create=1#draft",
       }),
     ).toEqual({
       "social.profiles.id": "p",
@@ -274,8 +274,8 @@ describe("resolved Page parameters", () => {
   it("returns an empty map for a static page", () => {
     expect(
       extractRouteParams({
-        mask: "/ai-chat/projects",
-        url: "/ai-chat/projects",
+        mask: "/workspace/projects",
+        url: "/workspace/projects",
       }),
     ).toEqual({});
   });

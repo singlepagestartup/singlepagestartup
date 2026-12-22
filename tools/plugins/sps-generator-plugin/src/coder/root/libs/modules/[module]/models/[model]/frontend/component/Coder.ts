@@ -18,6 +18,7 @@ import {
 import {
   addToFile,
   replaceInFile,
+  resolveComponentViewPath,
 } from "tools/plugins/sps-generator-plugin/src/utils/file-utils";
 
 interface IVariantProps {
@@ -145,6 +146,7 @@ export class Coder {
           modelNameStyled.kebabCased.pluralized,
         model_name_pluralized: modelNameStyled.snakeCased.pluralized,
         sdk_model_import_path: sdkModelImportPath,
+        component_import_path: this.importPath,
       },
     });
 
@@ -245,7 +247,11 @@ export class Coder {
     );
 
     // Add component to admin panel
-    const adminPanelPath = `libs/modules/${moduleName}/frontend/component/src/lib/admin/Component.tsx`;
+    const adminPanelPath = resolveComponentViewPath(
+      this.tree,
+      `libs/modules/${moduleName}/frontend/component/src/lib/admin`,
+      "const models = [",
+    );
 
     if (this.tree.exists(adminPanelPath)) {
       const adminPanelComponent = new AdminPanelComponent({
@@ -380,7 +386,11 @@ export class Coder {
     }
 
     // Remove from admin panel
-    const adminPanelPath = `libs/modules/${moduleName}/frontend/component/src/lib/admin/Component.tsx`;
+    const adminPanelPath = resolveComponentViewPath(
+      this.tree,
+      `libs/modules/${moduleName}/frontend/component/src/lib/admin`,
+      "const models = [",
+    );
 
     if (this.tree.exists(adminPanelPath)) {
       const adminPanelComponent = new AdminPanelComponent({

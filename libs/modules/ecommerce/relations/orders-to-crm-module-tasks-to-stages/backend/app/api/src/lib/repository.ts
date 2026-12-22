@@ -1,12 +1,14 @@
 import "reflect-metadata";
 import { injectFromBase, injectable } from "inversify";
-import { DatabaseRepository } from "@sps/shared-backend-api";
+import {
+  DatabaseRepository,
+  trackRepositoryRead,
+} from "@sps/shared-backend-api";
 import { Table } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/backend/repository/database";
 
 import { eq, and, inArray } from "drizzle-orm";
 import { Table as TaskEvent } from "@sps/crm/relations/tasks-to-stages/backend/repository/database";
 import { Table as TaskOrder } from "@sps/ecommerce/relations/orders-to-crm-module-tasks/backend/repository/database";
-import { trackRepositoryRead } from "@sps/shared-backend-api";
 
 @injectable()
 @injectFromBase()

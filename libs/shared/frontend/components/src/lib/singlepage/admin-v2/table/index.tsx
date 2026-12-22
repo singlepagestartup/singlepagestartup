@@ -45,7 +45,22 @@ export function Component<M extends { id: string }, V>(
               useDelete={props.clientApi.delete}
             />
           ) : (
-            <TableController {...props}>
+            <TableController
+              language={props.language}
+              isServer={false}
+              module={props.module}
+              name={props.name}
+              variant={props.variant}
+              type={props.type}
+              className={props.className}
+              readOnly={props.readOnly}
+              lookaheadPagination={props.lookaheadPagination}
+              searchField={props.searchField}
+              searchableFields={props.searchableFields}
+              baseSearchableFields={props.baseSearchableFields}
+              baseCount={props.baseCount}
+              adminForm={props.adminForm}
+            >
               <Comp {...props} api={api} />
             </TableController>
           )}

@@ -15,10 +15,14 @@ test("website shell renders owned navigation and allows explicit content inputs"
   content.footer.paragraphs[0] = "Current business explanation";
   const html = renderToStaticMarkup(
     <SiteShell content={content}>
-      <main>Content</main>
+      <section>Content</section>
     </SiteShell>,
   );
   expect(html).toContain("Current business explanation");
+  expect(html.match(/<main\b/g)).toHaveLength(1);
+  expect(html.match(/<main\b[\s\S]*?<\/main>/)?.[0]).toContain(
+    "<section>Content</section>",
+  );
   expect(html).toContain(content.labels["navigation-framework"]);
 });
 test("module search and deep links retain their business context", () => {
@@ -30,13 +34,18 @@ test("module search and deep links retain their business context", () => {
   expect(readModuleSlug("/framework/modules/%E0%A4%A")).toBe(
     "invalid-module-route",
   );
-  expect(renderToStaticMarkup(<Modules />)).toContain(
-    'href="/framework/modules/rbac"',
-  );
+  const html = renderToStaticMarkup(<Modules />);
+  expect(html.match(/<main\b/g)).toHaveLength(1);
+  expect(html).toContain('href="/framework/modules/rbac"');
 });
 test("the wallet page shows deposit, exchange and charge terms from its own content", () => {
   const html = renderToStaticMarkup(<Tokens />);
-  for (const section of [pageContent.hero,pageContent.deposit,pageContent.exchange,pageContent.work]) {
+  for (const section of [
+    pageContent.hero,
+    pageContent.deposit,
+    pageContent.exchange,
+    pageContent.work,
+  ]) {
     expect(html).toContain(section.title);
   }
   expect(html).toContain(pageContent.labels["wallet-href"]);

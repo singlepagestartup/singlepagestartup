@@ -39,8 +39,6 @@ export const variants = [
   "subject-authentication-logout-action-default",
   "subject-overview-ecommerce-module-product-list-default",
   "subject-overview-social-module-profile-overview-default",
-  "ai-chat-landing",
-  "subject-me-crm-module-form-support-ai-chat",
   "subject-me-crm-module-store-funnel-create",
   "subject-me-crm-module-store-funnel-edit",
   "subject-me-crm-module-store-funnel-list",
@@ -63,9 +61,5 @@ export const variants = [
   "subject-me-ecommerce-module-store-product-edit",
   "subject-me-ecommerce-module-store-products",
   "subject-me-ecommerce-module-token-find",
-  "subject-me-social-module-profile-create-ai-chat",
-  "subject-me-social-module-profile-id-chat-id-thread-create-ai-chat",
-  "subject-me-social-module-profile-id-chat-id-thread-id-ai-chat",
-  "subject-me-social-module-profile-id-settings-ai-chat",
   "subject-overview-ecommerce-module-product-list-card-default",
 ];

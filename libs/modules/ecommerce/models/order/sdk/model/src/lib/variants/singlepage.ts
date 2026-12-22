@@ -1,6 +1,6 @@
 export const variants = [
   "hidden",
-  "purchase-ai-chat",
+  "purchase-default",
   "default",
   "bank-quote",
   "currency-exchange",
