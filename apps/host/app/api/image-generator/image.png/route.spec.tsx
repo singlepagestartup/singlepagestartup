@@ -3,52 +3,45 @@ import { resolve } from "node:path";
 
 /**
  * Exercise the route's image-source boundary in Bun, which supports the font
- * import.meta URLs used by Next. Rendering and SDK transport are substituted;
- * payload decoding, template checks and raster-byte detection are production code.
+ * import.meta URLs used by Next. Only outbound HTTP is substituted, so the
+ * response contains the actual rendered PNG or the public error body.
  */
 it("renders saved raster templates without trusting caller image URLs or adding credentials", () => {
   const script = String.raw`
 import assert from "node:assert/strict";
-import { mock } from "bun:test";
 import { deflate } from "pako";
 import { NextRequest } from "next/server";
+import sharp from "sharp";
+import { API_SERVICE_URL } from "@sps/shared-utils";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const variant = "generate-template-ecommerce-order-receipt-default";
-const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB1kAAAAASUVORK5CYII=", "base64");
+const metadataUrl = API_SERVICE_URL + "/api/file-storage/files/" + id;
+const contentUrl = metadataUrl + "/content";
+const png = await sharp({ create: { width: 512, height: 512, channels: 3, background: "#ff00ff" } }).png().toBuffer();
 let template;
 let blob;
 let denied;
-let calls;
-let rendered;
+let contentDenied;
+let requests;
 
-mock.module("@sps/file-storage/models/file/sdk/server", () => ({
-  api: {
-    async findById(props) {
-      calls.push(["findById", props]);
-      if (denied) {
-        throw new Error("Permission error. Template access denied");
-      }
-      return template;
-    },
-    async content(props) {
-      calls.push(["content", props]);
-      return blob;
-    },
-  },
-}));
-mock.module("next/og", () => ({
-  ImageResponse: class extends Response {
-    constructor(element) {
-      super("rendered", { status: 200 });
-      rendered = element.props;
+const fetchLocal = globalThis.fetch;
+globalThis.fetch = async (input, options) => {
+  const request = new Request(input, options);
+  if (request.url.startsWith("data:")) return fetchLocal(request);
+  const url = request.url.replace(/\?$/, "");
+  requests.push({ url, headers: request.headers });
+  if (url === metadataUrl) {
+    if (denied) {
+      return Response.json({ error: "Permission error. Template access denied" }, { status: 403 });
     }
-  },
-}));
-globalThis.fetch = async () => {
+    return Response.json({ data: template ?? null });
+  }
+  if (url === contentUrl) {
+    return new Response(blob, { status: contentDenied ? 403 : 200 });
+  }
   throw new Error("Unexpected raw network request");
 };
-console.error = () => undefined;
 const { GET } = await import("./apps/host/app/api/image-generator/image.png/route.tsx");
 process.chdir("apps/host");
 
@@ -56,39 +49,71 @@ function reset() {
   template = { id, variant, size: png.length };
   blob = new Blob([png], { type: "text/html" });
   denied = false;
-  calls = [];
-  rendered = undefined;
+  contentDenied = false;
+  requests = [];
 }
 
 function request(file = { id, file: "http://169.254.169.254/latest/meta-data/" }, requestedVariant = variant) {
-  const data = Buffer.from(deflate(JSON.stringify({ fileStorage: file === null ? {} : { file } }))).toString("base64");
+  const order = {
+    id: "order-1",
+    ordersToProducts: [],
+    ordersToBillingModuleCurrencies: [{ billingModuleCurrency: { symbol: "USD" } }],
+    checkoutAttributesByCurrency: { amount: 100 },
+  };
+  const data = Buffer.from(deflate(JSON.stringify({ fileStorage: file === null ? {} : { file }, ecommerce: { order } }))).toString("base64");
   const query = new URLSearchParams({ variant: requestedVariant, data, backgroundImage: "http://127.0.0.1/secret" });
   return new NextRequest("http://localhost/api/image-generator/image.png?" + query);
+}
+
+function assertGuestRequests(...urls) {
+  assert.deepEqual(requests.map(({ url }) => url).sort(), urls.sort());
+  for (const { headers } of requests) {
+    for (const name of ["Authorization", "Cookie", "X-RBAC-SECRET-KEY"]) {
+      assert.equal(headers.has(name), false);
+    }
+  }
+}
+
+async function renderedPixels(request) {
+  const response = await GET(request);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "image/png");
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  return sharp(bytes).ensureAlpha().raw().toBuffer();
+}
+
+function hasPixel(pixels, matches) {
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (matches(pixels[i], pixels[i + 1], pixels[i + 2])) return true;
+  }
+  return false;
+}
+
+const isTemplatePixel = (r, g, b) => r >= 240 && b >= 240 && r - g >= 15;
+
+async function assertUnavailable(request) {
+  const response = await GET(request);
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: "Not Found error. Template unavailable" });
 }
 
 for (const requestedVariant of [variant, "generate-template-ecommerce-product-attachment-default"]) {
   reset();
   template.variant = requestedVariant;
-  assert.equal((await GET(request(undefined, requestedVariant))).status, 200);
-  assert.equal(rendered.backgroundImage, "data:image/png;base64," + png.toString("base64"));
-  assert.deepEqual(calls.map(([method]) => method), ["findById", "content"]);
-  for (const [, props] of calls) {
-    assert.equal(props.id, id);
-    assert.equal(props.host, undefined);
-    assert.equal(props.options?.headers, undefined);
-  }
+  assert(hasPixel(await renderedPixels(request(undefined, requestedVariant)), isTemplatePixel));
+  assertGuestRequests(metadataUrl, contentUrl);
 }
 
 reset();
-assert.equal((await GET(request(null))).status, 200);
-assert.equal(rendered.backgroundImage, undefined);
-assert.equal(calls.length, 0);
-assert.equal((await GET(request(null, "generate-template-ecommerce-product-attachment-default"))).status, 404);
+assert.equal(hasPixel(await renderedPixels(request(null)), isTemplatePixel), false);
+await assertUnavailable(request(null, "generate-template-ecommerce-product-attachment-default"));
+assertGuestRequests();
 
 for (const invalid of ["../secret", "http://127.0.0.1/secret", "00000000-0000-4000-8000-000000000001/../../secret"]) {
   reset();
-  assert.equal((await GET(request({ id: invalid }))).status, 404);
-  assert.equal(calls.length, 0);
+  await assertUnavailable(request({ id: invalid }));
+  assertGuestRequests();
 }
 
 for (const kind of ["missing", "wrong-variant", "large-metadata", "denied"]) {
@@ -97,25 +122,26 @@ for (const kind of ["missing", "wrong-variant", "large-metadata", "denied"]) {
   if (kind === "wrong-variant") { template.variant = "default"; }
   if (kind === "large-metadata") { template.size = 5 * 1024 * 1024 + 1; }
   if (kind === "denied") { denied = true; }
-  const response = await GET(request());
-  assert.equal(response.status, 404);
-  assert.equal(calls.length, 1);
-  assert.equal(rendered, undefined);
-  assert.equal((await response.json()).error, "Not Found error. Template unavailable");
+  await assertUnavailable(request());
+  assertGuestRequests(metadataUrl);
 }
+
+reset();
+contentDenied = true;
+await assertUnavailable(request());
+assertGuestRequests(metadataUrl, contentUrl);
 
 for (const bytes of [Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"), Buffer.from("<html>secret</html>"), Buffer.alloc(5 * 1024 * 1024 + 1)]) {
   reset();
   blob = new Blob([bytes], { type: "image/png" });
-  assert.equal((await GET(request())).status, 404);
-  assert.equal(rendered, undefined);
+  await assertUnavailable(request());
+  assertGuestRequests(metadataUrl, contentUrl);
 }
 
 reset();
-assert.equal((await GET(request(undefined, "generate-template-opengraph-image-default"))).status, 200);
-assert(rendered.backgroundImage.startsWith("data:image/svg+xml;base64,"));
-assert.equal(calls.length, 0);
-console.log("PASS: image-source boundary scenarios");
+const ogPixels = await renderedPixels(request(undefined, "generate-template-opengraph-image-default"));
+assert.equal(hasPixel(ogPixels, isTemplatePixel), false);
+assertGuestRequests();
 `;
   const result = spawnSync(
     "bun",
@@ -130,6 +156,4 @@ console.log("PASS: image-source boundary scenarios");
   if (result.status !== 0) {
     throw new Error(result.stderr || result.stdout || String(result.error));
   }
-
-  expect(result.stdout).toContain("PASS: image-source boundary scenarios");
 }, 35000);

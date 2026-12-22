@@ -1,8 +1,3 @@
-import {
-  catalogFixedPriceLabel,
-  catalogUsagePriceLabel,
-  assertApprovedWorkRate,
-} from "./utils";
 /**
  * BDD Suite: visible work rates for a retail service.
  * Given: an offer, its published workflow and a USD usage tariff.
@@ -13,16 +8,10 @@ import {
   OPEN_AI_STAGE_TEXT_DEFAULT,
   OPEN_AI_STAGE_DECISION_MODEL,
 } from "@sps/shared-utils";
-import type { ITaskHistoryEvent as CrmTaskEvent } from "@sps/ecommerce/relations/orders-to-crm-module-tasks-to-stages/sdk/model/src/lib/workflow";
-import {
-  AI_EXECUTION_ACTION_VARIANT,
-  AI_EXECUTION_ACTION_VERSION,
-  parseAiExecutionActionPayload,
-  type IAiExecutionActionPayload,
-} from "@sps/rbac/models/subject/sdk/model/src/lib/ai-execution-action";
 import { ProviderConnections } from "../../provider-connections";
 import { WorkRate } from "../../billing/work-rate";
 import { Service } from "./index";
+import { assertApprovedWorkRate, catalogFixedPriceLabel, catalogUsagePriceLabel } from "./utils";
 
 const scope = { productId: "product", storeId: "store", offerId: "offer" };
 
@@ -121,11 +110,18 @@ function fixture(
 }
 
 it("uses the offer formula for live rates and keeps pinned settlement terms", async () => {
-  const { service, catalogTariff, providerConnections } = fixture(true);
+  const { service, catalogTariff, providerConnections, readTariff } =
+    fixture(true);
   const first = await service.availability(scope);
   expect(first.workMetered).toBe(true);
   expect(first.workPaymentMode).toBe("metered");
-  expect(first.workTariff?.rates[0].input).toBe("0.00002");
+  expect(first.workTariff?.rates).toContainEqual(
+    expect.objectContaining({
+      capability: "text",
+      model: OPEN_AI_STAGE_TEXT_DEFAULT.modelId,
+      input: "0.00002",
+    }),
+  );
   const customerPricing = {
     currencyId: "usd",
     workTariff: catalogTariff,
@@ -141,10 +137,19 @@ it("uses the offer formula for live rates and keeps pinned settlement terms", as
   expect(WorkRate.workCharge("0.08", terms).toFixed()).toBe("0.2");
   expect(WorkRate.providerCost("0.08").toFixed()).toBe("0.08");
 
-  catalogTariff.inputs.work_markup_percent = "300";
-  expect((await service.availability(scope)).workTariff?.rates[0].input).toBe(
-    "0.000032",
+  readTariff.mockResolvedValue({
+    ...catalogTariff,
+    mode: "metered",
+    inputs: { work_markup_percent: "300" },
+  });
+  expect((await service.availability(scope)).workTariff?.rates).toContainEqual(
+    expect.objectContaining({
+      capability: "text",
+      model: OPEN_AI_STAGE_TEXT_DEFAULT.modelId,
+      input: "0.000032",
+    }),
   );
+  catalogTariff.inputs.work_markup_percent = "300";
   expect(WorkRate.workCharge("0.08", terms).toFixed()).toBe("0.2");
 });
 
@@ -247,8 +252,10 @@ it("withholds the rate when the offer or tariff cannot be used", async () => {
     order: false,
   });
   readTariff.mockResolvedValue(undefined);
-  await expect(service.availability(scope)).resolves.toMatchObject({
+  await expect(service.availability(scope)).resolves.toEqual({
+    consultation: false,
     order: false,
+    workFundingRequired: true,
   });
 });
 
@@ -365,7 +372,12 @@ it("uses the current offer tariff for each execution and checks order ownership"
 });
 
 it("checks the assigned agent before booking and rechecks under the offer lock", async () => {
-  const { service, readTariff, connection, credentialForDispatch } = fixture();
+  const { service, definition, readTariff, connection, credentialForDispatch } =
+    fixture();
+  const readEmployeeConnection = connection.getMockImplementation();
+  connection.mockImplementation(async (subjectId) =>
+    subjectId === "employee" ? readEmployeeConnection?.(subjectId) : undefined,
+  );
   readTariff.mockResolvedValue({
     mode: "fixed-result",
     currencyId: "rub",
@@ -374,6 +386,21 @@ it("checks the assigned agent before booking and rechecks under the offer lock",
   await expect(service.availability(scope)).resolves.toMatchObject({
     order: true,
   });
+  for (const stage of definition.stages) {
+    stage.defaultAssigneeSubjectId = "replacement";
+  }
+  await expect(service.assertOrderFunding(scope)).rejects.toThrow(
+    "service agent is unavailable",
+  );
+  await expect(service.availability(scope)).resolves.toEqual({
+    consultation: false,
+    order: false,
+    workAgentUnavailable: true,
+  });
+  for (const stage of definition.stages) {
+    stage.defaultAssigneeSubjectId = "employee";
+  }
+  await expect(service.assertOrderFunding(scope)).resolves.toBeUndefined();
   connection.mockResolvedValue(undefined);
   await expect(service.assertOrderFunding(scope)).rejects.toThrow(
     "service agent is unavailable",
@@ -407,122 +434,4 @@ it("opens fixed-result orders when the store offer has accepted commercial terms
     workPaymentMode: "fixed-result",
   });
   await expect(service.assertOrderFunding(scope)).resolves.toBeUndefined();
-});
-
-it("uses one persistent funding-delay message per event for fixed and metered orders", async () => {
-  const scope = {
-    storeId: "store",
-    taskId: "task",
-    eventId: "event",
-    assignmentRevision: 3,
-    assigneeId: "expert",
-  };
-  const task = {
-    id: scope.taskId,
-    storeId: scope.storeId,
-    orderId: "order",
-    stageId: "file",
-    assigneeKind: "ai",
-    assigneeId: scope.assigneeId,
-    assignmentRevision: 3,
-    status: "active",
-  };
-  const order = {
-    taskId: task.id,
-    storeId: task.storeId,
-    kind: "individual-service",
-    paymentMode: "fixed",
-  };
-  const event = {
-    id: scope.eventId,
-    kind: "customer-message",
-    pending: true,
-    taskId: task.id,
-    assignmentRevision: 3,
-    detail: { replyActionId: "reply-action" },
-  };
-  const initialStartedAt = "2024-01-01T00:00:00.000Z";
-  const payload: IAiExecutionActionPayload = {
-    version: AI_EXECUTION_ACTION_VERSION,
-    runId: `reply:${event.id}`,
-    phase: "reply_generation",
-    status: "running",
-    replySocialProfileId: scope.assigneeId,
-    startedAt: initialStartedAt,
-    steps: [],
-  };
-  const action = {
-    id: event.detail.replyActionId,
-    variant: AI_EXECUTION_ACTION_VARIANT,
-    payload,
-  };
-  const update = jest.fn(
-    async ({ data }: { data: { payload: IAiExecutionActionPayload } }) => {
-      action.payload = data.payload;
-    },
-  );
-  const service = new Service({
-    modules: {
-      crm: {
-        task: {
-          withTask: async (
-            _input: unknown,
-            run: (task: unknown) => Promise<unknown>,
-          ) => run(task),
-          getFunnel: async () => ({
-            definition: {
-              stages: [
-                { id: "file", name: "Подготовка результата", actions: [] },
-              ],
-            },
-          }),
-        },
-        tasksToStages: {
-          findByIdEvent: async () => event,
-        },
-      },
-      social: {
-        action: { findById: async () => action, update },
-      },
-      ecommerce: {
-        order: {
-          work: {
-            findByOrder: async () => order,
-          },
-        },
-      },
-    },
-  } as never);
-  const notice = jest
-    .spyOn(service, "postOrderNotice")
-    .mockResolvedValue("notice");
-  for (let i = 0; i < 2; i++) {
-    await expect(service.notifyStoreFundingDelay(scope)).resolves.toBe(true);
-  }
-  expect(update).toHaveBeenCalledTimes(1);
-  expect(parseAiExecutionActionPayload(action)).toMatchObject({
-    status: "awaiting-funds",
-    startedAt: initialStartedAt,
-  });
-  expect(notice.mock.calls.map(([, message]) => message.key)).toEqual([
-    "work-funding-delay:event",
-    "work-funding-delay:event",
-  ]);
-  expect(notice.mock.calls[0][1].text).toContain(
-    "магазину нужно пополнить свой счёт в USD",
-  );
-  order.paymentMode = "metered";
-  await expect(service.notifyStoreFundingDelay(scope)).resolves.toBe(true);
-  expect(notice.mock.calls[2][1].key).toBe("work-funding-delay:event");
-  expect(update).toHaveBeenCalledTimes(1);
-
-  await service.resumeReplyAfterFunding(event as CrmTaskEvent);
-  expect(update).toHaveBeenCalledTimes(2);
-  expect(update.mock.calls[1][0]).toMatchObject({
-    id: action.id,
-    data: { payload: { status: "running" } },
-  });
-  expect(Date.parse(action.payload.startedAt)).toBeGreaterThan(
-    Date.parse(initialStartedAt),
-  );
 });

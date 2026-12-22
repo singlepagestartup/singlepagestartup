@@ -5,47 +5,121 @@
  * When: посетитель пользуется корзиной и формами входа в Host.
  * Then: сохраняется его история, а другие посетители не получают её через API.
  */
-import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { launchBrowser } from "../browser-chromium.mjs";
-import { startBrowserServers } from "../browser-servers";
-import { cleanVisitors } from "./cleanup";
+import { browserVisitors } from "./visitors.mjs";
 import {
   button,
   confirmation,
-  credentials,
   link,
   login,
   mismatch,
   openRecovery,
-  register,
   session,
   submit,
-  visitor,
+  visit,
 } from "./session.mjs";
-import { addItem, denied, openCart, pay } from "./orders.mjs";
+import { addItem, checkCart, denied, pay } from "./orders.mjs";
+import { register } from "./registration.mjs";
+import { steps } from "./steps.mjs";
+import { checkoutAfterLogin } from "./checkout.mjs";
 
-let servers, browser;
-const run = { started: new Date(), guests: new Set(), emails: new Set() };
-const arrive = () => visitor(browser, servers, run);
+const visitors = browserVisitors();
+const { arrive } = visitors;
 
-beforeAll(async () => {
-  servers = await startBrowserServers();
-  browser = await launchBrowser();
-}, 300000);
-
-afterEach(async () => {
-  for (const context of browser.contexts()) await context.close();
-}, 30000);
-
-afterAll(async () => {
+// Keep the form open in the original tab while checking this visitor's session.
+async function checkGuestCart(page, id, selected) {
+  const guest = await page.context().newPage();
   try {
-    await browser?.close();
-    if (run.guests.size) await cleanVisitors(run);
+    expect(await session(guest, false)).toBe(id);
+    await checkCart(guest, selected);
   } finally {
-    await servers?.stop();
+    await guest.close();
   }
-}, 120000);
+}
+
+/**
+ * BDD Scenario: корзина гостя сохраняется после регистрации.
+ * Given: гость добавил в корзину пополнение счёта на 178,27 ₽.
+ * When: он пытается зарегистрироваться без кода и затем вводит код из письма.
+ * Then: без кода он остаётся гостем. После регистрации и повторного входа корзина и сумма сохранены.
+ */
+test("cart.after-sign-in · Гость сохраняет корзину после регистрации и повторного входа", async () => {
+  const account = visitors.account();
+  const { page, id } = await arrive();
+  const selected = await addItem(page);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await steps.closeCart(await checkCart(page, selected));
+  const { code } = await steps.requestRegistrationCode(
+    page,
+    visitors.servers,
+    account.email,
+  );
+  expect(await steps.tryWithoutCode(page, account)).toBe(true);
+  await checkGuestCart(page, id, selected);
+  const mismatchWarning = await steps.tryMismatchedPasswords(
+    page,
+    account,
+    code,
+  );
+  expect(mismatchWarning.trim()).not.toBe("");
+  const accepted = await steps.sendRegistration(page, account, code);
+  expect(accepted.status()).toBe(201);
+  await steps.waitForAccount(page);
+  expect(await session(page, true)).toBe(id);
+  await checkCart(page, selected);
+
+  const returning = await arrive();
+  expect(returning.id).not.toBe(id);
+  await checkoutAfterLogin(
+    returning.page,
+    account,
+    { product: selected.product, currency: "RUB", total: selected.rub + " ₽" },
+    steps,
+  );
+  expect(await session(returning.page, true)).toBe(id);
+  await checkCart(returning.page, selected);
+}, 180000);
+
+/**
+ * BDD Scenario: повторная отправка кода регистрации после ошибки.
+ * Given: гость выбрал пополнение и получил письмо с кодом.
+ * When: он ошибается в одной цифре, запрашивает новое письмо и вводит новый код.
+ * Then: до подтверждения он остаётся гостем. После входа у него та же корзина.
+ */
+test("cart.retry-code · Ошибка в коде не оформляет аккаунт и не стирает корзину", async () => {
+  const account = visitors.account();
+  const { page, id } = await arrive();
+  const selected = await addItem(page, "167.45");
+  const { code } = await steps.requestRegistrationCode(
+    page,
+    visitors.servers,
+    account.email,
+  );
+  const incorrect = (code[0] === "0" ? "1" : "0") + code.slice(1);
+  const rejected = await steps.sendRegistration(page, account, incorrect);
+  expect(rejected.status()).toBe(400);
+  const refusal = await steps.readCodeRefusal(page);
+  expect(refusal.message.trim()).not.toBe("");
+  expect(refusal.canResubmit).toBe(false);
+  await checkGuestCart(page, id, selected);
+
+  const replacement = await steps.requestRegistrationCode(
+    page,
+    visitors.servers,
+    account.email,
+    { resend: true },
+  );
+  const accepted = await steps.sendRegistration(
+    page,
+    account,
+    replacement.code,
+  );
+  expect(accepted.status()).toBe(201);
+  await steps.waitForAccount(page);
+  expect(await session(page, true)).toBe(id);
+  await checkCart(page, selected);
+}, 210000);
 
 /**
  * BDD Scenario: восстановление доступа по письму.
@@ -54,18 +128,23 @@ afterAll(async () => {
  * Then: сохранение недоступно, пока пароли различаются. После сохранения подходит только новый пароль.
  */
 test("Ссылка из письма позволяет сменить пароль и войти в прежний аккаунт", async () => {
-  const account = credentials(run);
+  const account = visitors.account();
   const owner = await arrive();
-  await register(owner.page, servers, account);
+  await register(owner.page, visitors.servers, account);
   const { page: loginPage } = await arrive();
   await link(loginPage, "Войти").click();
   await link(loginPage, "Забыли пароль?").click();
   await loginPage.waitForURL("**/email-and-password/forgot-password");
   await loginPage.getByLabel("Электронная почта").fill(account.email);
-  const start = servers.messages.length;
+  const start = visitors.servers.messages.length;
   await submit(loginPage, "Отправить ссылку", "forgot-password", 201);
   await loginPage.getByText(/Если эта почта зарегистрирована/).waitFor();
-  const page = await openRecovery(loginPage, servers, account.email, start);
+  const page = await openRecovery(
+    loginPage,
+    visitors.servers,
+    account.email,
+    start,
+  );
   const next = { ...account, password: randomUUID() + "Aa3!" };
   await mismatch(page, next.password);
   expect(await button(page, "Сохранить пароль").isDisabled()).toBe(true);
@@ -79,45 +158,39 @@ test("Ссылка из письма позволяет сменить паро�
 }, 180000);
 
 /**
- * BDD Scenario: корзина гостя сохраняется после регистрации.
- * Given: у гостя есть Subject и товар в корзине.
- * When: он вводит код из письма и исправляет несовпадающие пароли.
- * Then: после регистрации и входа из нового браузера у него тот же Subject, товар и сумма.
+ * BDD Scenario: удаление последней позиции.
+ * Given: гость добавил пополнение счёта.
+ * When: он удаляет его из корзины и перезагружает страницу.
+ * Then: корзина остаётся пустой.
  */
-test("Гость сохраняет корзину после регистрации и повторного входа", async () => {
-  const account = credentials(run);
-  const { page, id } = await arrive();
-  const price = await addItem(page);
-  await register(page, servers, account, { checkConfirmation: true });
-  expect(await session(page, true)).toBe(id);
-  await openCart(page, price);
-
-  const returning = await arrive();
-  expect(returning.id).not.toBe(id);
-  await link(returning.page, "Войти").click();
-  await login(returning.page, account);
-  expect(await session(returning.page, true)).toBe(id);
-  await openCart(returning.page, price);
-}, 180000);
+test("cart.remove · Удалённая позиция не возвращается после перезагрузки", async () => {
+  const { page } = await arrive();
+  const selected = await addItem(page);
+  const cart = await steps.openCart(page);
+  await steps.removeDeposit(cart, selected);
+  expect(await steps.readEmptyCart(cart)).toBe(0);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  expect(await steps.readEmptyCart(await steps.openCart(page))).toBe(0);
+}, 120000);
 
 /**
  * BDD Scenario: доступ к оплаченному заказу.
  * Given: покупатель зарегистрировался и оплатил товар через Dummy.
  * When: он, новый гость и другой покупатель открывают одну ссылку.
- * Then: только владелец видит заказ и комментарий. API не раскрывает их остальным.
+ * Then: только владелец видит заказ и комментарий, скачивает и открывает чек. API не раскрывает их остальным.
  */
-test("Заказ доступен владельцу и закрыт для гостя и другого аккаунта", async () => {
-  const account = credentials(run);
+test("order.owner-only · Заказ и чек доступны владельцу и закрыты для гостя и другого аккаунта", async () => {
+  const account = visitors.account();
   const buyer = await arrive();
-  await register(buyer.page, servers, account);
+  await register(buyer.page, visitors.servers, account);
   expect(await session(buyer.page, true)).toBe(buyer.id);
-  const price = await addItem(buyer.page);
-  const order = await pay(buyer.page, buyer.id, account.email, price);
+  const selected = await addItem(buyer.page, "241.59");
+  const order = await pay(buyer.page, buyer.id, account.email, selected);
 
   const stranger = await arrive();
   expect(stranger.id).not.toBe(buyer.id);
   await denied(stranger, order);
-  await register(stranger.page, servers, credentials(run));
+  await register(stranger.page, visitors.servers, visitors.account());
   expect(await session(stranger.page, true)).toBe(stranger.id);
   await denied(stranger, order);
 }, 240000);
@@ -129,15 +202,15 @@ test("Заказ доступен владельцу и закрыт для го
  * Then: форма предлагает восстановление, гость остаётся гостем, исходный вход работает.
  */
 test("Один адрес нельзя зарегистрировать на два аккаунта", async () => {
-  const account = credentials(run);
+  const account = visitors.account();
   const owner = await arrive();
-  const nextSend = await register(owner.page, servers, account);
+  const nextSend = await register(owner.page, visitors.servers, account);
   const stranger = await arrive();
   // Respect the same resend limit the user sees, without resetting it in storage.
   await Bun.sleep(Math.max(0, nextSend - Date.now()));
   await register(
     stranger.page,
-    servers,
+    visitors.servers,
     { ...account, password: randomUUID() },
     { duplicate: true },
   );
@@ -146,3 +219,35 @@ test("Один адрес нельзя зарегистрировать на д�
   await login(stranger.page, account);
   expect(await session(stranger.page, true)).toBe(owner.id);
 }, 200000);
+
+/**
+ * BDD Scenario: вход из раздела чатов.
+ * Given: у нового пользователя пока нет переписок. Он открывает чаты в другом браузере.
+ * When: он выбирает вход в разделе чатов и вводит свои данные.
+ * Then: приглашение войти сменяется списком чатов этого аккаунта.
+ */
+test("chat.sign-in · Гость входит в аккаунт и видит свой пустой список чатов", async () => {
+  const account = visitors.account();
+  const owner = await arrive();
+  await register(owner.page, visitors.servers, account);
+  const { page } = await arrive();
+  await visit(page, "/ru/social/chats");
+  const invitation = page
+    .getByRole("status")
+    .filter({ hasText: "Войдите, чтобы открыть чаты." });
+  await invitation.waitFor();
+  expect(await page.getByRole("navigation", { name: "Чаты" }).count()).toBe(0);
+  await link(
+    page.locator("section").filter({ has: invitation }),
+    "Войти",
+  ).click();
+  await login(page, account);
+  expect(await session(page, true)).toBe(owner.id);
+  await visit(page, "/ru/social/chats");
+  const chats = page.getByRole("navigation", { name: "Чаты" });
+  await chats
+    .getByRole("status")
+    .filter({ hasText: "Чатов пока нет" })
+    .waitFor();
+  expect(await chats.getByRole("link").count()).toBe(0);
+}, 180000);

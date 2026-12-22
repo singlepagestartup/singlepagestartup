@@ -178,33 +178,54 @@ it("previews saved private videos through the authorized stream without a downlo
 });
 
 it("keeps the protected body out of public article data and retries an interrupted attachment before saving the text", async () => {
-  const withFile = {
-    ...publication,
-    privateFiles: [
-      {
-        id: "72b31919-637c-4a46-824c-c9f0873201d5",
-        orderIndex: 0,
-        name: "notes.txt",
-        mimeType: "text/plain",
-      },
-    ],
+  const savedFile = {
+    id: "72b31919-637c-4a46-824c-c9f0873201d5",
+    orderIndex: 0,
+    name: "notes.txt",
+    mimeType: "text/plain",
   };
-  jest.mocked(subjectApi.createPublication).mockResolvedValue(publication);
-  jest.mocked(subjectApi.savePublicationWidget).mockResolvedValue({
-    ...withFile,
-    privateWidgets: [
-      {
-        placementId: "2b6d59d5-f821-4aeb-98b2-ceedb48610b6",
-        orderIndex: 0,
-        title: { en: "Chapter one", ru: "" },
-        description: { en: "", ru: "" },
-      },
-    ],
+  const savedAppendix = {
+    id: "61da37b8-2fa5-41b8-9ac2-0e61eab2ae59",
+    orderIndex: 1,
+    name: "appendix.txt",
+    mimeType: "text/plain",
+  };
+  let savedArticle = publication;
+  jest.mocked(subjectApi.createPublication).mockImplementation(async ({ data }) => {
+    savedArticle = {
+      ...publication,
+      description: { ...publication.description, ...data.description },
+    };
+    return savedArticle;
+  });
+  jest.mocked(subjectApi.savePublicationWidget).mockImplementation(async ({ data }) => {
+    savedArticle = {
+      ...savedArticle,
+      privateWidgets: [
+        {
+          placementId: "2b6d59d5-f821-4aeb-98b2-ceedb48610b6",
+          orderIndex: data.orderIndex,
+          title: { en: data.title.en ?? "", ru: data.title.ru ?? "" },
+          description: {
+            en: data.description.en ?? "",
+            ru: data.description.ru ?? "",
+          },
+        },
+      ],
+    };
+    return savedArticle;
   });
   jest
     .mocked(subjectApi.uploadPublicationFile)
+    .mockImplementationOnce(async () => {
+      savedArticle = { ...savedArticle, privateFiles: [savedFile] };
+      return savedArticle;
+    })
     .mockRejectedValueOnce(new Error("Connection interrupted"))
-    .mockResolvedValueOnce(withFile);
+    .mockImplementationOnce(async () => {
+      savedArticle = { ...savedArticle, privateFiles: [savedFile, savedAppendix] };
+      return savedArticle;
+    });
 
   render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
 
@@ -232,6 +253,9 @@ it("keeps the protected body out of public article data and retries an interrupt
   const file = new File(["synthetic contents"], "notes.txt", {
     type: "text/plain",
   });
+  const appendix = new File(["Additional notes"], "appendix.txt", {
+    type: "text/plain",
+  });
   const dropzone = screen
     .getByText("Drag files here")
     .closest("[data-dragging]")!;
@@ -246,54 +270,70 @@ it("keeps the protected body out of public article data and retries an interrupt
   expect(screen.queryByText("notes.txt")).toBeNull();
   const picker = screen.getByRole("button", { name: "Choose attachments" });
   expect(picker).toHaveFocus();
-  const input = screen.getByLabelText("Choose attachments");
-  const open = jest.spyOn(input, "click");
-  fireEvent.click(picker);
-  expect(open).toHaveBeenCalledTimes(1);
-  fireEvent.change(input, {
-    target: { files: [file] },
-  });
+  await userEvent.setup().upload(screen.getByLabelText("Choose attachments"), [
+    file,
+    appendix,
+  ]);
+  expect(screen.getByText("notes.txt")).toBeVisible();
+  expect(screen.getByText("appendix.txt")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Publish article" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "The public section was saved.",
   );
   const create = jest.mocked(subjectApi.createPublication);
-  expect(create).toHaveBeenCalledWith(
-    expect.objectContaining({
-      id: "subject",
-      socialModuleProfileId: profileId,
-      data: expect.objectContaining({ visibility: "private", productIds: [] }),
-    }),
-  );
-  expect(JSON.stringify(create.mock.calls[0]?.[0].data)).toContain(
-    "Public opening",
-  );
+  expect(savedArticle.description.en).toContain("Public opening");
   expect(JSON.stringify(create.mock.calls[0]?.[0].data)).not.toContain(
     "Protected contents",
   );
-  const saveWidget = jest.mocked(subjectApi.savePublicationWidget);
-  expect(saveWidget).not.toHaveBeenCalled();
-  const upload = jest.mocked(subjectApi.uploadPublicationFile);
+  expect(savedArticle.privateWidgets).toEqual([]);
+  expect(screen.getByText("notes.txt")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /Remove from upload.*notes.txt/ }),
+  ).toBeNull();
+  expect(screen.getByText("appendix.txt")).toBeVisible();
+  expect(subjectApi.savePublicationWidget).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
+  expect(await screen.findByText("Changes saved.")).toBeVisible();
   await waitFor(() =>
     expect(mockReplace).toHaveBeenCalledWith(
       "/en/rbac/subjects/publications/" + profileId + "/edit/" + articleId,
     ),
   );
-  expect(create).toHaveBeenCalledTimes(1);
-  expect(saveWidget).toHaveBeenCalledTimes(1);
-  expect(saveWidget).toHaveBeenCalledWith(
+  expect(create.mock.calls.map(([request]) => request)).toEqual([
+    expect.objectContaining({
+      id: "subject",
+      socialModuleProfileId: profileId,
+      data: expect.objectContaining({ visibility: "private", productIds: [] }),
+    }),
+  ]);
+  expect(jest.mocked(subjectApi.savePublicationWidget).mock.calls.map(([request]) => request)).toEqual([
     expect.objectContaining({
       articleId,
       data: expect.objectContaining({
         description: { en: expect.stringContaining("Protected contents") },
       }),
     }),
-  );
-  expect(upload).toHaveBeenCalledTimes(2);
-  expect(upload.mock.calls[0]?.[0]).toEqual(upload.mock.calls[1]?.[0]);
+  ]);
+  expect(savedArticle.privateWidgets[0]).toMatchObject({
+    title: { en: "Chapter one" },
+    description: { en: expect.stringContaining("Protected contents") },
+  });
+  expect(jest.mocked(subjectApi.uploadPublicationFile).mock.calls.map(([request]) => ({
+    articleId: request.articleId,
+    name: request.data.file.name,
+    orderIndex: request.data.orderIndex,
+  }))).toEqual([
+    { articleId, name: file.name, orderIndex: 0 },
+    { articleId, name: appendix.name, orderIndex: 1 },
+    { articleId, name: appendix.name, orderIndex: 1 },
+  ]);
+  expect(screen.getByText("notes.txt")).toBeVisible();
+  expect(screen.getByText("appendix.txt")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /Remove from upload.*appendix.txt/ }),
+  ).toBeNull();
 });
 
 it("requires closed material before publishing a paid article", async () => {
@@ -585,9 +625,7 @@ it("points to the failing field in Russian and accepts the corrected single-lang
   expect(subjectApi.createPublication).not.toHaveBeenCalled();
   fireEvent.change(summary, { target: { value: "Небольшое описание" } });
   fireEvent.click(submit);
-  await waitFor(() =>
-    expect(subjectApi.createPublication).toHaveBeenCalledTimes(1),
-  );
+  await waitFor(() => expect(subjectApi.createPublication).toHaveBeenCalledTimes(1));
   expect(
     jest.mocked(subjectApi.createPublication).mock.calls[0][0].data,
   ).toMatchObject({
@@ -680,8 +718,7 @@ it("removes only the requested saved placement, even on a retry", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   await screen.findByText("Changes saved.");
   expect(subjectApi.updatePublication).toHaveBeenCalledTimes(2);
-  for (const [request] of jest.mocked(subjectApi.updatePublication).mock
-    .calls) {
+  for (const [request] of jest.mocked(subjectApi.updatePublication).mock.calls) {
     expect(request.data.removedPlacementIds).toEqual([first.placementId]);
     expect(request.data.visibility).toBe("private");
   }
@@ -715,7 +752,7 @@ it("uploads a slide file before saving and retries with the permanent file ID", 
     .mocked(subjectApi.savePublicationWidget)
     .mockRejectedValueOnce(new Error("lost widget response"))
     .mockResolvedValueOnce(withFile);
-  jest.mocked(subjectApi.createPublication).mockResolvedValue(publication);
+  const create = jest.mocked(subjectApi.createPublication).mockResolvedValue(publication);
 
   render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
   fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
@@ -740,11 +777,8 @@ it("uploads a slide file before saving and retries with the permanent file ID", 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "The public section was saved.",
   );
-  expect(upload).toHaveBeenCalledTimes(1);
-  expect(upload.mock.invocationCallOrder[0]).toBeLessThan(
-    save.mock.invocationCallOrder[0],
-  );
-  expect(save).toHaveBeenCalledWith(
+  const interruptedRequest = save.mock.calls[0][0];
+  expect(interruptedRequest).toEqual(
     expect.objectContaining({
       articleId,
       data: expect.objectContaining({
@@ -760,10 +794,27 @@ it("uploads a slide file before saving and retries with the permanent file ID", 
     }),
   );
   await user.click(screen.getByRole("button", { name: "Retry" }));
-  await screen.findByText("Changes saved.");
-  expect(upload).toHaveBeenCalledTimes(1);
-  expect(save).toHaveBeenCalledTimes(2);
-  expect(save.mock.calls[0][0]).toEqual(save.mock.calls[1][0]);
+  expect(await screen.findByText("Changes saved.")).toBeVisible();
+  expect(create.mock.calls.map(([request]) => request)).toEqual([
+    expect.objectContaining({
+      data: expect.objectContaining({
+        title: { en: "A private slide" },
+        description: { en: expect.stringContaining("Public opening") },
+        visibility: "private",
+      }),
+    }),
+  ]);
+  expect(JSON.stringify(create.mock.calls[0][0].data)).not.toContain("First slide");
+  expect(upload.mock.calls.map(([request]) => request)).toEqual([
+    expect.objectContaining({ articleId, data: { file, orderIndex: 0 } }),
+  ]);
+  expect(save.mock.calls.map(([request]) => request)).toEqual([
+    interruptedRequest,
+    interruptedRequest,
+  ]);
+  expect(mockReplace).toHaveBeenCalledWith(
+    "/en/rbac/subjects/publications/" + profileId + "/edit/" + articleId,
+  );
 });
 
 it("keeps a slide draft until the author confirms changing the block type", async () => {
@@ -860,39 +911,108 @@ it("publishes only photos still in the article and retries with the same draft i
   const retry = await screen.findByRole("button", { name: "Retry" });
   expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   const first = jest.mocked(subjectApi.createPublication).mock.calls[0][0];
+  expect(first.data.requestId).toEqual(expect.stringMatching(/\S/));
   expect(first.inlineImages).toHaveLength(1);
   expect(first.inlineImages?.[0].file).toBe(replacement);
-  expect(first.data.description.en).toContain(
-    "draft:" + first.inlineImages?.[0].id,
-  );
+  expect(JSON.parse(first.data.description.en ?? "")).toEqual({
+    type: "doc",
+    content: [
+      {
+        type: "image",
+        attrs: { src: "draft:" + first.inlineImages?.[0].id, alt: "" },
+      },
+    ],
+  });
   expect(JSON.stringify(first.data)).not.toContain("blob:");
   fireEvent.click(retry);
+  expect(await screen.findByText("Changes saved.")).toBeVisible();
   await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2));
-  expect(jest.mocked(subjectApi.createPublication).mock.calls[1][0]).toEqual(
-    first,
+  expect(mockReplace).toHaveBeenCalledWith(
+    "/en/rbac/subjects/publications/" + profileId + "/edit/" + articleId,
   );
-  expect(subjectApi.uploadPublicationFile).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-  await waitFor(() =>
-    expect(subjectApi.updatePublication).toHaveBeenCalledTimes(1),
-  );
+  expect(await screen.findByText("Changes saved.")).toBeVisible();
+  expect(jest.mocked(subjectApi.createPublication).mock.calls).toEqual([
+    [first],
+    [first],
+  ]);
+  expect(subjectApi.uploadPublicationFile).not.toHaveBeenCalled();
   const update = jest.mocked(subjectApi.updatePublication).mock.calls[0][0];
+  expect(update.articleId).toEqual(articleId);
   expect(update.inlineImages).toBeUndefined();
   expect(update.data.description.en).toEqual(saved.description.en);
 });
 
-it("keeps the body photo picker out of private sections and the summary", () => {
+it("keeps the body photo picker out of private sections and the summary", async () => {
+  const user = userEvent.setup();
+  const publicPhoto = new File(["public photo"], "public.png", {
+    type: "image/png",
+  });
+  const protectedPhoto = new File(["protected photo"], "protected.png", {
+    type: "image/png",
+  });
+  const fileId = "72b31919-637c-4a46-824c-c9f0873201d5";
+  const withFile = {
+    ...publication,
+    privateFiles: [
+      {
+        id: fileId,
+        orderIndex: 0,
+        name: protectedPhoto.name,
+        mimeType: protectedPhoto.type,
+      },
+    ],
+  };
+  jest.mocked(subjectApi.createPublication).mockResolvedValue(publication);
+  jest.mocked(subjectApi.uploadPublicationFile).mockResolvedValue(withFile);
+  jest.mocked(subjectApi.savePublicationWidget).mockResolvedValue(withFile);
+
   render(<ClientComponent language="en" socialModuleProfileId={profileId} />);
+  fireEvent.change(screen.getByRole("textbox", { name: "Title" }), {
+    target: { value: "A private photo essay" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Article access" }));
   fireEvent.click(screen.getByRole("radio", { name: "Private continuation" }));
   expect(screen.getAllByLabelText(/^Insert in /)).toEqual([
     screen.getByLabelText("Insert in Introduction"),
   ]);
+  await user.upload(screen.getByLabelText("Insert in Introduction"), publicPhoto);
   fireEvent.click(
     screen.getByRole("button", { name: "Insert protected media" }),
   );
   expect(
     screen.getByRole("button", { name: "Change block type" }),
   ).toHaveTextContent("Image, video, or file");
+  await user.upload(screen.getByLabelText("Upload file"), protectedPhoto);
   expect(subjectApi.createPublication).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Publish article" }));
+
+  expect(await screen.findByText("Changes saved.")).toBeVisible();
+  const request = jest.mocked(subjectApi.createPublication).mock.calls[0][0];
+  expect(request.inlineImages).toHaveLength(1);
+  expect(request.inlineImages?.[0].file).toBe(publicPhoto);
+  expect(JSON.parse(request.data.description.en ?? "")).toEqual({
+    type: "doc",
+    content: [
+      {
+        type: "image",
+        attrs: { src: "draft:" + request.inlineImages?.[0].id, alt: "" },
+      },
+    ],
+  });
+  const uploads = jest.mocked(subjectApi.uploadPublicationFile).mock.calls;
+  expect(uploads).toHaveLength(1);
+  expect(uploads[0][0]).toMatchObject({ articleId, data: { orderIndex: 0 } });
+  expect(uploads[0][0].data.file).toBe(protectedPhoto);
+  expect(subjectApi.savePublicationWidget).toHaveBeenCalledWith(
+    expect.objectContaining({
+      articleId,
+      data: expect.objectContaining({
+        material: {
+          kind: "media",
+          items: [{ fileStorageModuleFileId: fileId }],
+        },
+      }),
+    }),
+  );
 });

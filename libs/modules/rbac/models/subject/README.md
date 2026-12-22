@@ -305,11 +305,11 @@ to calculate against the saved Order currency and current server offer quotes.
 
 ## Authorization Layering
 
-- `backend/app/api/src/lib/service/singlepage/is-authorized.ts` must stay thin: it accepts an unrevoked access token (see Session Tokens) and resolves `rbac.permission` and role access only.
+- `backend/app/api/src/lib/service/singlepage/is-authorized/index.ts` must stay thin: it accepts an unrevoked access token (see Session Tokens) and resolves `rbac.permission` and role access only.
 - Permission and relation lookups are injected through Subject DI and use the
   startup-exported backend services. Child projects can override those
   services or the main Subject Service method without a loopback API request.
-- Do not add domain ownership, membership, chat, thread, profile, billing, or module-specific checks to `is-authorized.ts`.
+- Do not add domain ownership, membership, chat, thread, profile, billing, or module-specific checks to `is-authorized/index.ts`.
 - For concrete subject routes, add the route to `rbac.permissions` first, then enforce resource ownership with route-level middleware from `backend/app/middlewares/src/lib/*`.
 - Subject-owned routes must keep `RequestSubjectIdOwner` or `RequestProfileSubjectIdOwner` as the first ownership guard.
 - Domain-specific guards must live in the module middleware package and be exported from `backend/app/middlewares/src/index.ts`; do not define middleware bodies inside controllers.
@@ -1423,7 +1423,7 @@ Invitations to an ordinary chat default to `history: "future"`. The server
 uses the time it linked each message to the chat and the time it added the
 profile. The invitation dialog can send `history: "all"` to grant the new
 member's personal role GET on that exact Profile–Chat membership. The
-[history service](backend/app/api/src/lib/service/singlepage/social-module/chat/history.ts)
+[history service](backend/app/api/src/lib/service/singlepage/social-module/chat/history/index.ts)
 checks membership and visibility for messages and related actions. The
 same boundary applies to earlier attachments and inbox previews. Work
 chats retain their own participation rules.

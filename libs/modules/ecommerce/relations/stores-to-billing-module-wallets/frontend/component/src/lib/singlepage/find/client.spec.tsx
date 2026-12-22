@@ -1,29 +1,18 @@
 /** @jest-environment jsdom */
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { StoreWallets } from "./StoreWallets";
-import { api } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/client";
-import { api as storesToBillingModuleWalletsToBillingModuleCurrenciesApi } from "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/sdk/client";
-import { api as billingModuleCurrencyApi } from "@sps/billing/models/currency/sdk/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { StoreWallets } from "@sps/ecommerce/relations/stores-to-billing-module-wallets/frontend/component";
+import QueryString from "qs";
 
-jest.mock("server-only", () => ({}));
-jest.mock(
-  "@sps/ecommerce/relations/stores-to-billing-module-wallets/sdk/client",
-  () => ({ api: { find: jest.fn() } }),
-);
-jest.mock(
-  "@sps/ecommerce/relations/stores-to-billing-module-wallets-to-billing-module-currencies/sdk/client",
-  () => ({ api: { find: jest.fn() } }),
-);
-jest.mock("@sps/billing/models/currency/sdk/client", () => ({
-  api: { find: jest.fn() },
-}));
+jest.mock("server-only", () => ({}), { virtual: true });
+jest.mock("client-only", () => ({}), { virtual: true });
 
 it("shows active and historical wallet purposes with their currencies and endpoints", async () => {
   const user = userEvent.setup();
-  (api.find as jest.Mock).mockReturnValue({
-    status: "success",
-    data: [
+  const assignmentsRoute = "/api/ecommerce/stores-to-billing-module-wallets";
+  const responses: Record<string, unknown> = {
+    [assignmentsRoute]: [
       {
         id: "first",
         storeId: "shop",
@@ -41,67 +30,83 @@ it("shows active and historical wallet purposes with their currencies and endpoi
         endsAt: "2025-12-31",
       },
     ],
-  });
-  (
-    storesToBillingModuleWalletsToBillingModuleCurrenciesApi.find as jest.Mock
-  ).mockReturnValue({
-    status: "success",
-    data: [
+    "/api/ecommerce/stores-to-billing-module-wallets-to-billing-module-currencies": [
       {
+        id: "currency-link",
+        variant: "settlement",
         storesToBillingModuleWalletsId: "first",
         billingModuleCurrencyId: "usd",
       },
     ],
+    "/api/billing/currencies": [{ id: "usd", title: "USD" }],
+  };
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
   });
-  (billingModuleCurrencyApi.find as jest.Mock).mockReturnValue({
-    isSuccess: true,
-    data: [{ id: "usd", title: "USD" }],
+  const requests: URL[] = [];
+  const fetch = jest.spyOn(globalThis, "fetch").mockImplementation(async (url, options) => {
+    const request = new URL(String(url));
+    requests.push(request);
+    if ((options?.method ?? "GET") !== "GET" || !(request.pathname in responses)) {
+      throw new Error(`Unexpected request: ${url}`);
+    }
+    return new Response(JSON.stringify({ data: responses[request.pathname] }));
   });
-  const { container } = render(
-    <StoreWallets
-      language="en"
-      storeId="shop"
-      manageWalletAssignmentsHref="/shops/configure/my%20shop/wallets"
-      billingModuleWalletHref={(id) => `/finance/accounts/${id}`}
-      leftModelAdminFormLabel="Store"
-      leftModelAdminForm={({ data }) => <p>Store endpoint {data?.storeId}</p>}
-      rightModelAdminFormLabel="Wallet"
-      rightModelAdminForm={({ data }) => (
-        <p>Wallet endpoint {data?.walletId}</p>
-      )}
-    />,
-  );
-  expect(api.find).toHaveBeenCalledWith(
-    expect.objectContaining({
-      params: expect.objectContaining({
-        filters: { and: [{ column: "storeId", method: "eq", value: "shop" }] },
-      }),
-    }),
-  );
-  expect(screen.getByRole("link", { name: "work" }).getAttribute("href")).toBe(
-    "/finance/accounts/work",
-  );
-  expect(
-    screen
-      .getByRole("link", { name: "Manage wallet assignments" })
-      .getAttribute("href"),
-  ).toBe("/shops/configure/my%20shop/wallets");
-  expect(screen.getByText("Work funding")).toBeTruthy();
-  for (const variant of ["admin-v2-table", "admin-v2-table-row"]) {
+
+  try {
+    render(
+      <QueryClientProvider client={client}>
+        <StoreWallets
+          language="en"
+          storeId="shop"
+          manageWalletAssignmentsHref="/shops/configure/my%20shop/wallets"
+          billingModuleWalletHref={(id) => `/finance/accounts/${id}`}
+          leftModelAdminFormLabel="Store"
+          leftModelAdminForm={({ data }) => <p>Store endpoint {data?.storeId}</p>}
+          rightModelAdminFormLabel="Wallet"
+          rightModelAdminForm={({ data }) => (
+            <p>Wallet endpoint {data?.walletId}</p>
+          )}
+        />,
+      </QueryClientProvider>,
+    );
+    await screen.findByText("USD");
+    // The browser must never download another store's private wallet history.
+    const historyReads = requests.filter(({ pathname }) => pathname === assignmentsRoute);
+    expect(historyReads.length).toBeGreaterThan(0);
+    for (const { search } of historyReads) {
+      expect(QueryString.parse(search, { ignoreQueryPrefix: true }).filters).toMatchObject({
+        and: expect.arrayContaining([{ column: "storeId", method: "eq", value: "shop" }]),
+      });
+    }
+    const work = screen.getByRole("link", { name: "work" });
+    const old = screen.getByRole("link", { name: "old" });
+    expect(work.getAttribute("href")).toBe("/finance/accounts/work");
+    expect(work.closest('[data-relation="stores-to-billing-module-wallets"]')?.getAttribute("data-id")).toBe("first");
+    expect(old.closest('[data-relation="stores-to-billing-module-wallets"]')?.getAttribute("data-id")).toBe("prior");
     expect(
-      container.querySelector(
-        `[data-module="ecommerce"][data-relation="stores-to-billing-module-wallets"][data-variant="${variant}"]`,
-      ),
-    ).toBeTruthy();
+      screen
+        .getByRole("link", { name: "Manage wallet assignments" })
+        .getAttribute("href"),
+    ).toBe("/shops/configure/my%20shop/wallets");
+    const active = within(work.closest("article")!);
+    const historical = within(old.closest("article")!);
+    expect(active.getByText("Work funding")).toBeTruthy();
+    expect(active.getByText("USD")).toBeTruthy();
+    expect(active.getByText("Active")).toBeTruthy();
+    expect(historical.getByText("Servicing bank")).toBeTruthy();
+    expect(historical.getByText("All accepted currencies")).toBeTruthy();
+    expect(historical.getByText(new Date("2025-12-31").toLocaleString("en"))).toBeTruthy();
+    expect(screen.getAllByText("Active")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /^delete$/i })).toBeNull();
+    await user.click(active.getByRole("button", { name: "Store" }));
+    expect(screen.getByText("Store endpoint shop")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await user.click(historical.getByRole("button", { name: "Wallet" }));
+    expect(screen.getByText("Wallet endpoint old")).toBeTruthy();
+  } finally {
+    cleanup();
+    client.clear();
+    fetch.mockRestore();
   }
-  expect(screen.queryByRole("button", { name: /^delete$/i })).toBeNull();
-  expect(screen.getByText("Servicing bank")).toBeTruthy();
-  expect(screen.getByText("USD")).toBeTruthy();
-  expect(screen.getAllByText("Active")).toHaveLength(1);
-  expect(screen.getByText("All accepted currencies")).toBeTruthy();
-  await user.click(screen.getAllByRole("button", { name: "Store" })[0]);
-  expect(screen.getByText("Store endpoint shop")).toBeTruthy();
-  await user.keyboard("{Escape}");
-  await user.click(screen.getAllByRole("button", { name: "Wallet" })[1]);
-  expect(screen.getByText("Wallet endpoint old")).toBeTruthy();
 });

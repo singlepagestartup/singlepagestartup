@@ -84,10 +84,38 @@ For a review-only request, report findings and leave the files unchanged.
   on deleted records, including cascaded rows. Surviving records keep their
   own grants. Test author-managed actions separately through Subject, including
   ownership, revocation, shared material and rollback after partial failure.
-- Apply the [BDD testing convention](../../../README.md#testing-convention-bdd-required).
-  Flag source-text assertions and duplicate coverage. Name the user-visible
-  behavior to preserve before removing tests. Distinct authorization states,
-  transports, transaction boundaries and failure paths can justify similar tests.
+
+### Test behavior and inheritance
+
+Apply the [shared testing contract](../../contracts/engineering/testing.md).
+Check that named operations and tests share the
+[owner's folder](../../contracts/engineering/code-placement.md#operations-and-their-tests).
+Verify that a moved test runs once in its intended suite and that a module
+scenario is registered for the intended project and issue. Check imports
+from Startup and any scripts that refer to the old file path.
+Trace each changed behavior from the actor's entry point to an observable
+outcome. For each lower-level check, identify the distinct failure it detects.
+Before accepting a merge or deletion of cases, locate the surviving assertions
+for each material refusal, identity, transport and transaction boundary.
+
+Check that Startup can change steps without changing shared expectations.
+Review existing project overrides when a shared step gains a caller.
+The new caller must accept the same result or use a separate step.
+A missing observation, failed override or empty selection must never count as
+success. Look for an independent read of effects, an actual denial of private
+data, and a regression that fails on the broken behavior. Flag source-text
+assertions, mock-only success and test data that can affect another user.
+Distinguish confirmed failures from gaps in browser, API or project verification.
+For a controlled HTTP response, check that the real reader observes a change
+or refusal and that no unexpected request can escape to a live service. For
+generated code, verify the project can still use its own extensions after
+regeneration. If a child process prints a report, check that a timeout fails
+the test even after output and that the report contains observed results.
+Check the claimed scope against the setup. A browser rendering a test
+consumer cannot establish live transport delivery. A hidden download link
+leaves direct access untested. For a renewal, locate both paid periods and
+check what the buyer sees after duplicate callbacks on different processes.
+See the [examples by boundary](../../contracts/engineering/testing.md#choose-a-boundary-for-each-failure).
 
 ## Scope and evidence
 
@@ -237,6 +265,10 @@ import path, including when a relation points to a different module.
 - From another module or an application, prefix the name with the owning
   module and `Module`, as in `billingModuleCurrencyApi`,
   `fileStorageModuleFileApi` and `ecommerceModuleStoresToProductsApi`.
+  Use the same module and entity prefix for other named SDK exports.
+  For example, Host imports `api as rbacModuleSubjectApi` and
+  `privateMediaTarget as rbacModuleSubjectPrivateMediaTarget` from
+  `@sps/rbac/models/subject/sdk/server`.
 - When both client and server SDKs for another entity are imported in one file,
   insert `Client` or `Server` before `Api` on both names.
 

@@ -1,4 +1,11 @@
-/** @jest-environment jsdom */
+/**
+ * @jest-environment jsdom
+ *
+ * BDD Suite: wallet checkout
+ * Given a buyer can pay for an order from a wallet
+ * When they review the terms and the order changes
+ * Then they must review the new terms before confirming payment
+ */
 import "@testing-library/jest-dom";
 import {
   act,
@@ -9,11 +16,13 @@ import {
 } from "@testing-library/react";
 import type {
   IAccountPaymentPreview,
+  IWalletCommand,
   IWalletCommandResults,
   IWalletOverview,
 } from "@sps/rbac/models/subject/sdk/model";
+import { Component as Subject } from "@sps/rbac/models/subject/frontend/component";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WalletCheckout } from "./WalletCheckout";
-import { walletCheckoutVersion } from "../list/checkout-default/utils";
 
 const mockIds = {
   buyer: "00000000-0000-4000-8000-000000000001",
@@ -25,6 +34,7 @@ const mockIds = {
   offer: "00000000-0000-4000-8000-000000000007",
   quote: "00000000-0000-4000-8000-000000000008",
   receipt: "00000000-0000-4000-8000-000000000009",
+  newQuote: "00000000-0000-4000-8000-000000000010",
 };
 const originalUUID = Object.getOwnPropertyDescriptor(crypto, "randomUUID");
 beforeAll(() => {
@@ -37,14 +47,36 @@ afterAll(() => {
   if (originalUUID) Object.defineProperty(crypto, "randomUUID", originalUUID);
   else Reflect.deleteProperty(crypto, "randomUUID");
 });
+const mockOrderList = jest.fn();
 const mockRead = jest.fn();
 const mockCommand = jest.fn();
 beforeEach(() => {
+  mockOrderList.mockReset();
   mockRead.mockReset();
   mockCommand.mockReset();
 });
+jest.mock("next/navigation", () => ({ useRouter: () => ({}) }));
+jest.mock("../../../variants", () => ({
+  variants: {
+    "ecommerce-module-order-list-default": jest.requireActual(
+      "../list/default/client",
+    ).Component,
+    "ecommerce-module-order-list-checkout-default": jest.requireActual(
+      "../list/checkout-default/Component",
+    ).Component,
+    "ecommerce-module-order-checkout-default":
+      jest.requireActual("./Component").Component,
+  },
+}));
+jest.mock("../create-default/ProductWithOfferPrice", () => ({}));
+jest.mock("../list/checkout-default/Row", () => ({
+  Component: ({ children }: React.PropsWithChildren) => <li>{children}</li>,
+}));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   api: {
+    ecommerceModuleOrderList: () => mockOrderList(),
+    ecommerceModuleOrderCheckout: () => ({ isPending: false }),
+    identityFind: () => ({ data: [] }),
     walletRead: (input: unknown) => mockRead(input),
     walletCommand: (input: unknown) => mockCommand(input),
     walletAccounts: () => ({
@@ -77,6 +109,7 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   },
 }));
 jest.mock("@sps/ui-adapter", () => ({
+  FormField: () => null,
   Select: ({
     value,
     options,
@@ -292,24 +325,121 @@ it("hides prepared terms during a cart change and requires review of the refresh
   expect(mockCommand).toHaveBeenCalledTimes(2);
 });
 
-it("refreshes accepted work terms even when the new result keeps the same price", () => {
-  const cartDetails = {
-    fixedResultPrice: true,
-    billingModuleCurrencyId: mockIds.currency,
-    maxLineQuantity: 1,
-    lines: [],
-    totals: [],
-  };
-  const accepted = walletCheckoutVersion({
-    updatedAt: "2026-12-03T19:00:00Z",
-    cartDetails,
-  });
-  const newResult = walletCheckoutVersion({
-    updatedAt: "2026-12-03T19:01:00Z",
-    cartDetails,
-  });
-  expect(newResult).not.toBe(accepted);
-});
+it.each(["accepted work result", "prepaid offer"])(
+  "requires fresh consent when the %s changes at the same price",
+  async (change) => {
+    const acceptedWork = change === "accepted work result";
+    const line = {
+      id: "line",
+      productId: "product",
+      product: { id: "product" },
+      quantity: 1,
+      quoteVersion: "original",
+    };
+    const original = {
+      id: mockIds.order,
+      updatedAt: "2026-12-03T19:00:00Z",
+      cartDetails: {
+        fixedResultPrice: acceptedWork,
+        work: acceptedWork
+          ? {
+              paymentTiming: "fixed-result",
+              state: "awaiting-payment",
+              orderId: mockIds.order,
+              storeId: mockIds.store,
+            }
+          : undefined,
+        billingModuleCurrencyId: mockIds.currency,
+        availableCurrencyIds: [mockIds.currency],
+        maxLineQuantity: 1,
+        lines: [line],
+        totals: [
+          {
+            total: 100,
+            billingModuleCurrency: { id: mockIds.currency, symbol: "$" },
+          },
+        ],
+      },
+    };
+    const revised = acceptedWork
+      ? { ...original, updatedAt: "2026-12-03T19:01:00Z" }
+      : {
+          ...original,
+          cartDetails: {
+            ...original.cartDetails,
+            lines: [{ ...line, quoteVersion: "replacement" }],
+          },
+        };
+    const options = { ...order, wallets: [direct] };
+    const terms = {
+      ...order,
+      ...direct,
+      orderId: mockIds.order,
+      expiresAt: "2100-01-01T00:00:00Z",
+    };
+    mockOrderList.mockReturnValue({ data: [original] });
+    mockRead.mockReturnValue({
+      data: options,
+      refetch: async () => ({ data: options, isError: false }),
+    });
+    const payments: IWalletCommand[] = [];
+    let currentQuote = mockIds.quote;
+    mockCommand.mockImplementation(async ({ data }: { data: IWalletCommand }) => {
+      if (data.operation === "preparePayment") {
+        return { ...terms, paymentIntentId: currentQuote };
+      }
+      if (data.operation === "pay") {
+        payments.push(data);
+        return { receiptId: mockIds.receipt };
+      }
+      throw new Error("Unexpected wallet action");
+    });
+
+    const client = new QueryClient();
+    const checkout = () => (
+      <QueryClientProvider client={client}>
+        <Subject
+          variant="ecommerce-module-order-list-checkout-default"
+          isServer={false}
+          dataSource="props"
+          data={{
+            id: mockIds.buyer,
+            slug: "buyer",
+            variant: "default",
+            createdAt: new Date("2026-12-01"),
+            updatedAt: new Date("2026-12-01"),
+          }}
+          language="en"
+        />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(checkout());
+    if (acceptedWork) fireEvent.click(screen.getByText("Pay for this order"));
+    fireEvent.click(screen.getByText(/Pay from wallet/));
+    const review = { name: "Review payment terms" };
+    const confirm = { name: "Confirm payment" };
+    fireEvent.click(screen.getByRole("button", review));
+    expect(await screen.findByRole("button", confirm)).toBeVisible();
+    expect(screen.getByText(/Total debit/)).toHaveTextContent("100 USD");
+
+    currentQuote = mockIds.newQuote;
+    mockOrderList.mockReturnValue({ data: [revised] });
+    rerender(checkout());
+    expect(screen.queryByRole("button", confirm)).toBeNull();
+    fireEvent.click(await screen.findByRole("button", review));
+    const renewed = await screen.findByRole("button", confirm);
+    expect(screen.getByText(/Total debit/)).toHaveTextContent("100 USD");
+    expect(payments).toEqual([]);
+
+    fireEvent.click(renewed);
+    expect(await screen.findByText(/Paid. Receipt/)).toHaveTextContent(
+      mockIds.receipt,
+    );
+    expect(payments).toMatchObject([
+      { orderId: mockIds.order, paymentIntentId: mockIds.newQuote },
+    ]);
+  },
+);
 
 it.each(["error state", "rejection"])(
   "keeps previous estimates hidden after a refresh %s and allows a retry",

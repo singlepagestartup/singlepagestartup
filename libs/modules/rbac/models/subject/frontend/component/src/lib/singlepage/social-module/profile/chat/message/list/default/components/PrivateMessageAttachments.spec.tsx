@@ -9,7 +9,6 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { jsPDF } from "jspdf";
 import { FILE_PREVIEW_TEXT_MAX_BYTES } from "@sps/shared-utils";
 import { PrivateMessageAttachments } from "./PrivateMessageAttachments";
 
@@ -229,7 +228,8 @@ describe("protected media", () => {
     );
     expect(mockDownload).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Preview Notes.html" }));
-    const frame = await screen.findByTitle("HTML preview");
+    const dialog = within(screen.getByRole("dialog", { name: "Notes.html" }));
+    const frame = await dialog.findByTitle("HTML preview");
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
     expect(screen.queryByRole("heading", { name: "Release notes" })).toBeNull();
     expect(mockDownload).toHaveBeenCalledWith(
@@ -245,14 +245,18 @@ describe("protected media", () => {
         maxBytes: 2 * 1024 * 1024,
       }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Source" }));
-    expect(screen.getByText(source).tagName).toBe("PRE");
+    fireEvent.click(dialog.getByRole("button", { name: "Source" }));
+    expect(dialog.queryByTitle("HTML preview")).toBeNull();
+    expect(dialog.getByText(source).tagName).toBe("PRE");
+    fireEvent.click(dialog.getByRole("button", { name: "Preview" }));
+    expect(dialog.getByTitle("HTML preview").getAttribute("sandbox")).toBe(
+      "allow-scripts",
+    );
+    expect(dialog.queryByText(source)).toBeNull();
   });
 
   it("previews the delivered business brief and downloads the original only from the viewer", async () => {
-    const pdf = new jsPDF();
-    pdf.text("Completed business brief", 10, 10);
-    const bytes = pdf.output("arraybuffer");
+    const bytes = Uint8Array.of(1, 2, 3).buffer;
     mockPdfDocument.mockReturnValue({
       promise: Promise.resolve({
         numPages: 1,
@@ -294,6 +298,7 @@ describe("protected media", () => {
         />,
       );
       expect(mockDownload).not.toHaveBeenCalled();
+      expect(screen.queryByRole("dialog")).toBeNull();
       expect(screen.queryByRole("button", { name: /Download/ })).toBeNull();
       fireEvent.click(
         screen.getByRole("button", { name: "Preview business-brief.pdf" }),
@@ -301,11 +306,14 @@ describe("protected media", () => {
       const dialog = within(
         screen.getByRole("dialog", { name: "business-brief.pdf" }),
       );
+      expect(dialog.getByRole("status").textContent).toBe("Loading PDF…");
       expect(await dialog.findByText("Page 1 of 1")).toBeTruthy();
       await waitFor(() => expect(dialog.queryByRole("status")).toBeNull());
       expect(
         dialog.getByRole("img", { name: "Page 1: business-brief.pdf" }),
       ).toBeTruthy();
+      expect(dialog.queryByRole("alert")).toBeNull();
+      expect(download).not.toHaveBeenCalled();
       fireEvent.click(dialog.getByRole("button", { name: "Download" }));
       await waitFor(() =>
         expect(download).toHaveBeenCalledWith(
@@ -315,9 +323,6 @@ describe("protected media", () => {
       );
 
       expect(dialog.queryByRole("link")).toBeNull();
-      expect(mockPdfDocument).toHaveBeenCalledWith(
-        expect.objectContaining({ data: new Uint8Array(bytes) }),
-      );
       const request = {
         target: [
           "work",
@@ -330,6 +335,9 @@ describe("protected media", () => {
         maxBytes: undefined,
       };
       expect(mockDownload.mock.calls).toEqual([[request]]);
+      fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.queryByRole("button", { name: /Download/ })).toBeNull();
     } finally {
       act(() => jest.runOnlyPendingTimers());
       jest.useRealTimers();
@@ -408,28 +416,37 @@ describe("protected media", () => {
   });
 });
 
-it("reveals six photos at a time and keeps documents visible across both columns", () => {
+it("reveals six photos at a time and keeps documents visible", () => {
   const photos = Array.from({ length: 14 }, (_, i) => ({
     id: String(i),
     name: `photo-${i}.jpg`,
     mimeType: "image/jpeg",
   }));
-  const { container } = render(
+  render(
     <PrivateMessageAttachments
       {...scope}
       attachments={[{ id: "notes", name: "brief.txt" }, ...photos]}
     />,
   );
-  expect(container.querySelectorAll("li")).toHaveLength(8);
-  expect(container.querySelector("li:last-child")?.textContent).toContain(
-    "brief.txt",
-  );
-  expect(
-    container.querySelector("li:last-child")?.classList.contains("col-span-2"),
-  ).toBe(true);
+  for (const photo of photos.slice(0, 6)) {
+    expect(screen.getByRole("button", { name: `Preview ${photo.name}` })).toBeTruthy();
+  }
+  for (const photo of photos.slice(6)) {
+    expect(screen.queryByRole("button", { name: `Preview ${photo.name}` })).toBeNull();
+  }
+  expect(screen.getByRole("button", { name: "Preview brief.txt" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Show more photos (8)" }));
-  expect(container.querySelectorAll("li")).toHaveLength(14);
+  for (const photo of photos.slice(0, 12)) {
+    expect(screen.getByRole("button", { name: `Preview ${photo.name}` })).toBeTruthy();
+  }
+  for (const photo of photos.slice(12)) {
+    expect(screen.queryByRole("button", { name: `Preview ${photo.name}` })).toBeNull();
+  }
+  expect(screen.getByRole("button", { name: "Preview brief.txt" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Show more photos (2)" }));
-  expect(container.querySelectorAll("li")).toHaveLength(15);
+  for (const photo of photos) {
+    expect(screen.getByRole("button", { name: `Preview ${photo.name}` })).toBeTruthy();
+  }
+  expect(screen.getByRole("button", { name: "Preview brief.txt" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Show more photos/ })).toBeNull();
 });

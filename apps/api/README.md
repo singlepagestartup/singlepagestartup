@@ -140,6 +140,16 @@ changes, duplicate payment confirmations, Telegram event identity and single
 use of OAuth state and exchange codes. Telegram input starts at the application
 boundary. The payment callback uses a local fixture.
 
+The [subscription scenario](specs/scenario/singlepagestartup/issue-213/subscription/scenario.spec.ts)
+starts with a daily order for 200 units. The price changes to 225 for the
+next day. The buyer requests the next period through the order API. Both
+processes confirm each invoice concurrently and receive a second delivery
+of each callback. The buyer's history on both instances must show two
+consecutive days. The two invoices must have one posting each, with one
+access grant for the buyer. Setup supplies open Dummy invoices through
+the operator API because ordinary Dummy checkout settles immediately.
+This tests callback processing and renewal. It does not debit a real wallet.
+
 To include the Knowledge recovery scenarios, start both API processes with
 `KNOWLEDGE_EMBEDDING_PROVIDER=llm` and `LLM_SERVICE_URL=http://127.0.0.1:18765`.
 Leave that loopback port free and set `SCENARIO_KNOWLEDGE_LLM_PORT=18765`
@@ -186,8 +196,10 @@ selected account and leaves previous grants intact.
 
 Clear both entries before permanent revocation, deletion or a mailbox change.
 Review detached Subjects and their roles separately. The command never
-guesses their ownership or deletes them. Keep `SCENARIO_ENSURE_SUBJECT` unset
-unless the scenario should explicitly apply this configuration.
+guesses their ownership or deletes them. The [scenario runner](specs/scenario/README.md)
+uses `SCENARIO_ENSURE_SUBJECT=1` to verify sign-in for an existing test
+account. Administrator provisioning belongs to the setup command above.
+Use dedicated disposable buyers for scenarios that modify a cart or chat.
 
 ## Guidelines
 

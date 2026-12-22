@@ -1279,13 +1279,25 @@ describe("Private Telegram customer work callbacks", () => {
   });
 
   it.each([
-    ["method", "method:paykeeper", "email"],
-    ["email", "back", "method"],
-    ["comment", "skip", "ready"],
-    ["ready", "pay", "link"],
+    [
+      "method", "method:paykeeper", "email", "Send your receipt email.",
+      { callback_data: "back" },
+    ],
+    [
+      "email", "back", "method", "Choose a payment method.",
+      { callback_data: "method:paykeeper" },
+    ],
+    [
+      "comment", "skip", "ready", "Your order is ready for payment.",
+      { callback_data: "pay" },
+    ],
+    [
+      "ready", "pay", "link", "Your payment link is ready.",
+      { url: "https://payments.test/invoice" },
+    ],
   ] as const)(
     "runs the delivered %s checkout button %s",
-    async (step, button, next) => {
+    async (step, button, next, prompt, nextButton) => {
       const f = fixture();
       f.work.paymentConversation = {
         step,
@@ -1313,6 +1325,17 @@ describe("Private Telegram customer work callbacks", () => {
         callbackId: "new-click-on-old-keyboard",
       });
       expect(f.statuses).toEqual([204, 204, 404]);
+      expect(f.work.paymentConversation).toMatchObject({
+        step: next,
+        promptId: "next-prompt",
+      });
+      expect(f.acknowledge).toHaveBeenCalledWith(
+        "answerCallbackQuery",
+        expect.objectContaining({
+          callback_query_id: "new-click-on-old-keyboard",
+          show_alert: true,
+        }),
+      );
       if (button === "pay") {
         expect(f.providerCheckout).toHaveBeenCalledWith({
           id: buyerId,
@@ -1324,12 +1347,17 @@ describe("Private Telegram customer work callbacks", () => {
       } else {
         expect(f.providerCheckout).not.toHaveBeenCalled();
       }
-      expect(f.actions.size).toBe(1);
-      expect(f.handleChatInput).toHaveBeenCalledWith(buyerId, {
-        kind: "action",
-        id: [...f.actions.keys()][0],
-      });
+      expect([...f.actions.values()]).toEqual([
+        expect.objectContaining({
+          payload: expect.objectContaining({ acknowledged: true }),
+        }),
+      ]);
       expect(f.post).toHaveBeenCalledTimes(1);
+      expect(f.post).toHaveBeenCalledWith(
+        expect.objectContaining({ id: taskId, customerId: buyerId }),
+        expect.stringContaining(prompt),
+        [[expect.objectContaining(nextButton)]],
+      );
     },
   );
 
@@ -1343,14 +1371,20 @@ describe("Private Telegram customer work callbacks", () => {
       provider: "paykeeper",
       emailMessageId: "email",
     };
-    await f.update({ data, messageId: 43 });
+    async function expectUnchangedOrder(messageId: number) {
+      const before = structuredClone(f.work);
+      await f.update({ data, messageId });
+      expect(f.work).toEqual(before);
+    }
+
+    await expectUnchangedOrder(43);
     f.delivery.reciever = "9999";
-    await f.update({ data, messageId: 42 });
+    await expectUnchangedOrder(42);
     f.delivery.reciever = "1834";
     f.authenticationMe.mockResolvedValueOnce({ authenticated: false });
-    await f.update({ data, messageId: 42 });
+    await expectUnchangedOrder(42);
     f.work.paymentConversation.promptId = rateId;
-    await f.update({ data, messageId: 42 });
+    await expectUnchangedOrder(42);
     expect(f.statuses).toEqual([404, 404, 404, 404]);
     expect(f.providerCheckout).not.toHaveBeenCalled();
     expect(f.post).not.toHaveBeenCalled();
@@ -1359,12 +1393,14 @@ describe("Private Telegram customer work callbacks", () => {
   it("rejects a checkout button after its order has left the payment stage", async () => {
     const f = fixture();
     f.work.state = "delivered";
+    const before = structuredClone(f.work);
     await f.update({ data: "order-checkout:pay", messageId: 42 });
     expect(f.statuses).toEqual([409]);
     expect(f.acknowledge).toHaveBeenCalledWith(
       "answerCallbackQuery",
       expect.objectContaining({ show_alert: true }),
     );
+    expect(f.work).toEqual(before);
     expect(f.providerCheckout).not.toHaveBeenCalled();
   });
 
@@ -1377,14 +1413,45 @@ describe("Private Telegram customer work callbacks", () => {
     };
     const input = { data: "order-checkout:method:paykeeper", messageId: 42 };
     await f.update(input);
-    await f.update({ ...input, data: "order-checkout:back" });
+    expect(f.work.paymentConversation).toMatchObject({
+      step: "email",
+      promptId: "next-prompt",
+      provider: "paykeeper",
+    });
+    const completedWork = structuredClone(f.work);
+    const completedActions = structuredClone(f.actions);
+    async function replay(replayInput: typeof input) {
+      await f.update(replayInput);
+      expect(f.work).toEqual(completedWork);
+      expect(f.actions).toEqual(completedActions);
+    }
+
+    await replay({ ...input, data: "order-checkout:back" });
     f.delivery.sourceSystemId = "44";
-    await f.update({ ...input, messageId: 44 });
+    await replay({ ...input, messageId: 44 });
     f.delivery.sourceSystemId = "42";
     f.authenticationMe.mockResolvedValueOnce({ authenticated: false });
-    await f.update(input);
-    await f.update(input);
+    await replay(input);
+    await replay(input);
     expect(f.statuses).toEqual([204, 409, 409, 404, 204]);
+    const accepted = [
+      "answerCallbackQuery",
+      expect.objectContaining({ text: "Done", show_alert: false }),
+    ];
+    const rejected = [
+      "answerCallbackQuery",
+      expect.objectContaining({
+        text: "Action unavailable. Check the latest payment message.",
+        show_alert: true,
+      }),
+    ];
+    expect(f.acknowledge.mock.calls).toEqual([
+      accepted,
+      rejected,
+      rejected,
+      rejected,
+      accepted,
+    ]);
     expect(f.actions.size).toBe(1);
     expect(f.post).toHaveBeenCalledTimes(1);
   });
@@ -1404,18 +1471,40 @@ describe("Private Telegram customer work callbacks", () => {
     );
     await f.update(input);
     expect(f.statuses[0]).toBeGreaterThanOrEqual(400);
-    expect([...f.actions.values()][0].payload.acknowledged).not.toBe(true);
-    expect(f.work.paymentConversation.pendingButtonPayment).toBeUndefined();
+    expect(f.providerCheckout).toHaveBeenCalledTimes(1);
     f.work.paymentConversation.promptId = rateId;
     await f.update(input);
     expect(f.statuses[1]).toBe(404);
     expect(f.providerCheckout).toHaveBeenCalledTimes(1);
+    expect(f.post).not.toHaveBeenCalled();
     f.work.paymentConversation.promptId = checkoutId;
     await f.update(input);
     await f.update(input);
     expect(f.statuses.slice(2)).toEqual([204, 204]);
+    const rejected = [
+      "answerCallbackQuery",
+      expect.objectContaining({
+        text: "Action unavailable. Check the latest payment message.",
+        show_alert: true,
+      }),
+    ];
+    const accepted = [
+      "answerCallbackQuery",
+      expect.objectContaining({ text: "Done", show_alert: false }),
+    ];
+    expect(f.acknowledge.mock.calls).toEqual([
+      rejected,
+      rejected,
+      accepted,
+      accepted,
+    ]);
     expect(f.providerCheckout).toHaveBeenCalledTimes(2);
     expect(f.post).toHaveBeenCalledTimes(1);
+    expect(f.post).toHaveBeenCalledWith(
+      expect.objectContaining({ id: taskId, customerId: buyerId }),
+      expect.stringContaining("Your payment link is ready."),
+      [[expect.objectContaining({ url: "https://payments.test/invoice" })]],
+    );
     expect(f.actions.size).toBe(1);
   });
 
@@ -1438,11 +1527,29 @@ describe("Private Telegram customer work callbacks", () => {
         },
       };
     });
-    const input = { data: "order-checkout:pay", messageId: 42 };
+    const input = {
+      callbackId: "payment-callback",
+      data: "order-checkout:pay",
+      messageId: 42,
+    };
     await Promise.all([f.update(input), f.update(input)]);
     expect(f.statuses).toEqual([204, 204]);
+    const accepted = [
+      "answerCallbackQuery",
+      expect.objectContaining({
+        callback_query_id: input.callbackId,
+        text: "Done",
+        show_alert: false,
+      }),
+    ];
+    expect(f.acknowledge.mock.calls).toEqual([accepted, accepted]);
     expect(f.providerCheckout).toHaveBeenCalledTimes(1);
     expect(f.post).toHaveBeenCalledTimes(1);
+    expect(f.post).toHaveBeenCalledWith(
+      expect.objectContaining({ id: taskId, customerId: buyerId }),
+      expect.stringContaining("Your payment link is ready."),
+      [[expect.objectContaining({ url: "https://payments.test/invoice" })]],
+    );
     expect(f.actions.size).toBe(1);
   });
 
@@ -1459,9 +1566,23 @@ describe("Private Telegram customer work callbacks", () => {
       f.work.state = "paid";
       return { billingModule: { invoices: [{ status: "paid" }] } };
     });
-    await f.update({ data: "order-checkout:pay", messageId: 42 });
-    await f.update({ data: "order-checkout:pay", messageId: 42 });
+    const input = {
+      callbackId: "payment-callback",
+      data: "order-checkout:pay",
+      messageId: 42,
+    };
+    await f.update(input);
+    await f.update(input);
     expect(f.statuses).toEqual([204, 204]);
+    const accepted = [
+      "answerCallbackQuery",
+      expect.objectContaining({
+        callback_query_id: input.callbackId,
+        text: "Done",
+        show_alert: false,
+      }),
+    ];
+    expect(f.acknowledge.mock.calls).toEqual([accepted, accepted]);
     expect(f.providerCheckout).toHaveBeenCalledTimes(1);
     expect(f.post).not.toHaveBeenCalled();
   });

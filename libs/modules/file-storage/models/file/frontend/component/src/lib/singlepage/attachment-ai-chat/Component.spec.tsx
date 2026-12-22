@@ -28,7 +28,7 @@ jest.mock("pdfjs-dist/webpack.mjs", () => ({
           width: 600 * scale,
           height: 800 * scale,
         }),
-        render: (...args: any[]) => mockRender(...args),
+        render: () => mockRender(),
       }),
     }),
     destroy: jest.fn(),
@@ -95,11 +95,11 @@ it("reads stored Markdown only on open, switches to source, closes and restores 
   ).toBeTruthy();
   expect(mockText).toHaveBeenCalledWith({ file });
   fireEvent.click(
-    within(dialog).getByRole("button", { name: "Source", exact: true }),
+    within(dialog).getByRole("button", { name: "Source" }),
   );
   expect(within(dialog).getByText(/# Saved brief/).tagName).toBe("PRE");
   fireEvent.click(
-    within(dialog).getByRole("button", { name: "Close", exact: true }),
+    within(dialog).getByRole("button", { name: "Close" }),
   );
   expect(screen.queryByRole("dialog")).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(trigger));
@@ -107,10 +107,15 @@ it("reads stored Markdown only on open, switches to source, closes and restores 
 });
 
 it("passes only display inputs from the loaded server record to the client reader", () => {
+  const authorization = "server-only credential";
+  const clientPayloads: string[] = [];
   const Client = attachmentReader.default;
   const reader = jest
     .spyOn(attachmentReader, "default")
-    .mockImplementation((props) => <Client {...props} />);
+    .mockImplementation((props) => {
+      clientPayloads.push(JSON.stringify(props));
+      return <Client {...props} />;
+    });
   try {
     render(
       <FileStorageFile
@@ -121,20 +126,19 @@ it("passes only display inputs from the loaded server record to the client reade
           data: file,
           language: "ru",
           apiProps: {
-            options: { headers: { Authorization: "server-only credential" } },
+            options: { headers: { Authorization: authorization } },
             reactQueryOptions: { select: jest.fn() },
           },
         } as any)}
       />,
     );
-    expect(reader.mock.calls[0][0]).toEqual({
-      data: file,
-      variant: "attachment-ai-chat",
-      language: "ru",
-    });
     expect(mockText).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Открыть Brief.md" }));
     expect(screen.getByRole("heading", { name: "Saved brief" })).toBeTruthy();
+    const clientPayload = clientPayloads.join("\n");
+    expect(clientPayload).not.toBe("");
+    expect(clientPayload).not.toContain(authorization);
+    expect(clientPayload).not.toContain("reactQueryOptions");
     expect(mockText).toHaveBeenCalledWith({ file });
     expect(mockMetadata).not.toHaveBeenCalled();
     expect(mockProvider).not.toHaveBeenCalled();

@@ -78,13 +78,14 @@ function fixture() {
   return { service, find, owners };
 }
 it("recognizes the customer's order and ordinary chats while excluding foreign, incomplete and ambiguous orders", async () => {
-  const { service, find } = fixture();
-  expect([...(await service.chatAccess("viewer", chats)).keys()]).toEqual([
-    "ordinary",
-    "multi-thread",
-    "own-order",
-  ]);
-  expect(find).toHaveBeenCalledTimes(1);
+  const { service } = fixture();
+  expect(await service.chatAccess("viewer", chats)).toEqual(
+    new Map([
+      ["ordinary", "ordinary"],
+      ["multi-thread", "customer"],
+      ["own-order", "customer"],
+    ]),
+  );
 });
 
 it("lists a training chat for its actor and only allows edits to the exact employee's sidebar", async () => {

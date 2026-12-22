@@ -7,4 +7,4 @@ cd "$ROOT_DIR"
 
 PROJECT_NAMESPACE="${SCENARIO_PROJECT_NAMESPACE:-singlepagestartup}"
 
-bash tools/testing/test-scenario-issue.sh "$PROJECT_NAMESPACE" 152
+exec bash tools/testing/test-scenario-issue.sh "$PROJECT_NAMESPACE" 152

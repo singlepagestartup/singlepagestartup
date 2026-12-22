@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { db } from "@sps/providers-db";
+import { getDrizzle } from "@sps/shared-backend-database-config";
 import { Table as RbacSubjectsToOrdersTable } from "@sps/rbac/relations/subjects-to-ecommerce-module-orders/backend/repository/database";
 import { Table as EcommerceOrderTable } from "@sps/ecommerce/models/order/backend/repository/database";
 import { Table as EcommerceOrdersToProductsTable } from "@sps/ecommerce/relations/orders-to-products/backend/repository/database";
@@ -11,7 +11,7 @@ export async function getCartStateFromDb({
   subjectId: string;
   productId: string;
 }) {
-  const subjectOrders = await db
+  const subjectOrders = await getDrizzle({})
     .select()
     .from(RbacSubjectsToOrdersTable)
     .where(eq(RbacSubjectsToOrdersTable.subjectId, subjectId));
@@ -26,7 +26,7 @@ export async function getCartStateFromDb({
     };
   }
 
-  const cartOrders = await db
+  const cartOrders = await getDrizzle({})
     .select()
     .from(EcommerceOrderTable)
     .where(
@@ -47,7 +47,7 @@ export async function getCartStateFromDb({
     };
   }
 
-  const ordersToProducts = await db
+  const ordersToProducts = await getDrizzle({})
     .select()
     .from(EcommerceOrdersToProductsTable)
     .where(

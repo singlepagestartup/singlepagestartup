@@ -7,6 +7,8 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { choose, launchBrowser, newContext } from "./browser-chromium.mjs";
 import { startBrowserServers } from "./browser-servers";
+import { session } from "./authentication/session.mjs";
+import { openAdminDashboard } from "./administration/dashboard-steps.mjs";
 
 let servers, browser, fixture;
 const records = [
@@ -124,25 +126,29 @@ async function v2Edit(page, record, id) {
 }
 
 async function legacyEdit(page, record, id) {
-  if (
-    !(await page.getByRole("button", { name: "blog", exact: true }).isVisible())
-  ) {
-    await page.getByRole("button", { name: "Admin", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Admin V1", exact: true }).click();
-  }
-  await page.getByRole("button", { name: record.module, exact: true }).click();
-  await page
+  const dashboard = page.locator('section[data-variant="admin"]');
+  if (!(await dashboard.isVisible())) await openAdminDashboard(page);
+  await dashboard
+    .getByRole("button", { name: record.module, exact: true })
+    .click();
+  const panel = dashboard.locator('[data-component="admin"]');
+  await panel
     .getByRole("button", { name: record.model, exact: true })
-    .first()
+    .and(panel.locator("button[data-active]"))
     .click();
-  await page.getByPlaceholder("Search...").fill(id);
-  await page.getByRole("button", { name: id, exact: true }).waitFor();
-  await page.getByText("Page 1 • 1–1 of 1", { exact: true }).waitFor();
-  await page
-    .getByRole("button", { name: "Edit", exact: true })
-    .and(page.locator('button[aria-haspopup="dialog"]'))
-    .click();
-  const dialog = page.getByRole("dialog").last();
+  const table = dashboard
+    .locator(
+      `[data-module="${record.module}"][data-model="${record.model}"][data-variant="admin-table"]`,
+    )
+    .filter({ has: page.getByPlaceholder("Search...") });
+  await table.getByPlaceholder("Search...").fill(id);
+  const row = table.locator(
+    `[data-variant="admin-table-row"][data-id="${id}"]`,
+  );
+  await row.getByRole("button", { name: id, exact: true }).waitFor();
+  await table.getByText("Page 1 • 1–1 of 1", { exact: true }).waitFor();
+  await row.getByRole("button", { name: "Edit", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit", exact: true });
   await dialog.getByText(`Update ${record.model}`, { exact: true }).waitFor();
   return dialog;
 }
@@ -214,7 +220,7 @@ test("Обе админки показывают общий JSON у Article, Pro
     }
     await closeDialog(dialog);
   }
-  await visit(page, "/ru");
+  await session(page, true);
   for (const record of records) {
     const dialog = await legacyEdit(page, record, fixture.ids[record.model]);
     const heading = record.model === "page" ? "SEO metadata" : "Metadata";
@@ -302,7 +308,7 @@ test("Article сохраняет произвольный JSON, отклоняе
   ]);
   expect(saved.ok()).toBe(true);
   await assertGeneric(await v2Edit(page, record, article.id), updated);
-  await visit(page, "/ru");
+  await session(page, true);
   await assertGeneric(await legacyEdit(page, record, article.id), updated);
 }, 240000);
 
@@ -385,7 +391,7 @@ test("Profile → Skills имеет Add new в обеих админках и п
         .getByRole("tab", { name: "Skills", exact: true })
         .click();
     } else {
-      await visit(page, "/ru");
+      await session(page, true);
       profileDialog = await legacyEdit(page, record, fixture.ids.profile);
     }
     const table =
@@ -500,7 +506,7 @@ test("File SEO сохраняет title и alt без замены файла в
     title[fixture.defaultLanguage],
   );
 
-  await visit(page, "/ru");
+  await session(page, true);
   const legacy = await legacyEdit(page, record, file.id);
   await legacy
     .getByRole("heading", { name: "SEO metadata", exact: true })

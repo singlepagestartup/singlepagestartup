@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import fs, {
+import {
   mkdir,
   mkdtemp,
   readFile,
@@ -32,26 +32,30 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
-it.each([".", "apps/api"])("uses the same default from %s", async (cwd) => {
-  delete process.env.FILE_STORAGE_PRIVATE_DIRECTORY;
-  const stop = new Error("stop before creating the default directory");
-  const workingDirectory = jest
-    .spyOn(process, "cwd")
-    .mockReturnValue(path.join(workspace, cwd));
-  const createDirectory = jest.spyOn(fs, "mkdir").mockRejectedValueOnce(stop);
-  try {
-    await expect(new PrivateDirectory().read(randomUUID(), "", 0)).rejects.toBe(
-      stop,
-    );
-    expect(createDirectory).toHaveBeenCalledWith(
-      path.join(workspace, "apps", "api", "private"),
-      { recursive: true, mode: 0o700 },
-    );
-  } finally {
-    createDirectory.mockRestore();
-    workingDirectory.mockRestore();
-  }
-});
+it.each([".", "apps/api"])(
+  "reads a protected API file from %s with the default settings",
+  async (cwd) => {
+    delete process.env.FILE_STORAGE_PRIVATE_DIRECTORY;
+    const id = randomUUID();
+    const bytes = Buffer.from("private API attachment");
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    const root = path.join(workspace, "apps", "api", "private");
+    const file = path.join(root, id);
+    await mkdir(root, { recursive: true, mode: 0o700 });
+    await writeFile(file, bytes, { flag: "wx", mode: 0o600 });
+    const workingDirectory = jest
+      .spyOn(process, "cwd")
+      .mockReturnValue(path.join(workspace, cwd));
+    try {
+      await expect(
+        new PrivateDirectory().read(id, digest, bytes.length),
+      ).resolves.toEqual(bytes);
+    } finally {
+      workingDirectory.mockRestore();
+      await rm(file);
+    }
+  },
+);
 
 it("retries a durable write and detects a changed file", async () => {
   const store = new PrivateDirectory();

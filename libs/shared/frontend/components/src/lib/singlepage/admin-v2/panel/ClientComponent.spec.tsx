@@ -1,146 +1,68 @@
 /**
  * @jest-environment jsdom
- */
-
-/**
- * BDD Suite: admin-v2 panel client component.
  *
- * Given: suite fixtures and test doubles are prepared for deterministic behavior.
- * When: a scenario action from this suite is executed.
- * Then: assertions verify expected observable behavior and contracts.
+ * BDD Suite: Settings action for a consumer of the Admin V2 panel.
+ * Given a panel with sidebar content and a caller-owned Settings view.
+ * When the consumer enables the callback action or hides Settings entirely.
+ * Then the callback opens the caller's view, and hiding Settings keeps the
+ * sidebar content available without exposing an action.
  */
+import { useState } from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { Component as Panel } from "@sps/shared-frontend-components/singlepage/admin-v2/panel";
 
-import { act } from "react";
-import { Component } from "./ClientComponent";
-import {
-  cleanupHarness,
-  createDomHarness,
-  enableReactActEnvironment,
-  renderInHarness,
-  TDomHarness,
-} from "../test-utils/dom-harness";
+function CallbackConsumer() {
+  const [settingsOpens, setSettingsOpens] = useState(0);
+  return (
+    <>
+      <Panel
+        isServer={false}
+        onOpenSettings={() => setSettingsOpens((count) => count + 1)}
+      >
+        <p>Page navigation</p>
+      </Panel>
+      {settingsOpens > 0 && (
+        <section>
+          <h1>Consumer settings</h1>
+          <p role="status">Settings opened {settingsOpens} time(s)</p>
+        </section>
+      )}
+    </>
+  );
+}
 
-jest.mock("@sps/shared-ui-shadcn", () => {
-  return jest.requireActual("../test-utils/shadcn-mocks").adminV2ShadcnMocks;
+it("opens the consumer's settings through the callback action", () => {
+  render(<CallbackConsumer />);
+  expect(
+    screen.queryByRole("heading", { name: "Consumer settings" }),
+  ).toBeNull();
+  expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  expect(
+    screen.getByRole("heading", { name: "Consumer settings" }),
+  ).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe(
+    "Settings opened 1 time(s)",
+  );
+  expect(screen.getByText("Page navigation")).toBeTruthy();
 });
 
-jest.mock("next/link", () => ({
-  __esModule: true,
-  default: ({ href, children, ...props }: any) => (
-    <a href={typeof href === "string" ? href : String(href)} {...props}>
-      {children}
-    </a>
-  ),
-}));
-
-describe("GIVEN: admin-v2 panel client component", () => {
-  let harness: TDomHarness;
-
-  beforeEach(() => {
-    harness = createDomHarness();
-  });
-
-  afterEach(() => {
-    cleanupHarness(harness);
-  });
-
-  it("WHEN toggle button is clicked THEN sidebar switches between expanded and collapsed states", () => {
-    renderInHarness(
-      harness,
-      <Component settingsHref="/admin/settings">
-        <div data-testid="sidebar-content">content</div>
-      </Component>,
-    );
-
-    const sidebar = harness.container.querySelector("#sidebar");
-    expect(sidebar?.className).toContain("w-80");
-    expect(harness.container.textContent).toContain("Settings");
-
-    const toggleButton = harness.container.querySelector(
-      'button[aria-label="Toggle sidebar"]',
-    ) as HTMLButtonElement | null;
-    expect(toggleButton).toBeTruthy();
-
-    act(() => {
-      toggleButton?.click();
-    });
-
-    expect(sidebar?.className).toContain("w-14");
-    expect(harness.container.textContent).not.toContain("Settings");
-  });
-
-  it("starts collapsed on mobile, supports the toggle, and expands on desktop", () => {
-    const desktop = Object.assign(new EventTarget(), { matches: false });
-    const originalMatchMedia = window.matchMedia;
-    window.matchMedia = jest.fn().mockReturnValue(desktop);
-    try {
-      renderInHarness(harness, <Component settingsHref="/admin/settings" />);
-      const toggle = harness.container.querySelector<HTMLButtonElement>(
-        'button[aria-label="Toggle sidebar"]',
-      );
-      expect(toggle?.getAttribute("aria-expanded")).toBe("false");
-      act(() => toggle?.click());
-      expect(toggle?.getAttribute("aria-expanded")).toBe("true");
-      act(() => toggle?.click());
-      expect(toggle?.getAttribute("aria-expanded")).toBe("false");
-
-      act(() => {
-        desktop.matches = true;
-        desktop.dispatchEvent(new Event("change"));
-      });
-      expect(toggle?.getAttribute("aria-expanded")).toBe("true");
-    } finally {
-      window.matchMedia = originalMatchMedia;
-    }
-  });
-
-  it("WHEN settingsHref is provided THEN settings action is rendered as link, otherwise callback mode is used", () => {
-    const onOpenSettings = jest.fn();
-
-    renderInHarness(
-      harness,
-      <Component settingsHref="/admin/settings">
-        <div>item</div>
-      </Component>,
-    );
-
-    const settingsLink = harness.container.querySelector(
-      'a#settingsButton[href="/admin/settings"]',
-    ) as HTMLAnchorElement | null;
-    expect(settingsLink).toBeTruthy();
-
-    renderInHarness(
-      harness,
-      <Component onOpenSettings={onOpenSettings}>
-        <div>item</div>
-      </Component>,
-    );
-
-    const settingsButton = harness.container.querySelector(
-      "button#settingsButton",
-    ) as HTMLButtonElement | null;
-    expect(settingsButton).toBeTruthy();
-
-    act(() => {
-      settingsButton?.click();
-    });
-
-    expect(onOpenSettings).toHaveBeenCalledTimes(1);
-  });
-
-  it("WHEN showSettingsButton is false THEN settings section is hidden", () => {
-    renderInHarness(
-      harness,
-      <Component showSettingsButton={false} settingsHref="/admin/settings">
-        <div>item</div>
-      </Component>,
-    );
-
-    expect(harness.container.querySelector("#settingsButton")).toBeNull();
-    expect(harness.container.textContent).not.toContain("Settings");
-  });
-});
-
-beforeAll(() => {
-  enableReactActEnvironment();
+it("leaves navigation available when the consumer hides Settings", () => {
+  render(
+    <Panel
+      isServer={false}
+      showSettingsButton={false}
+      settingsHref="/admin/settings"
+    >
+      <p>Page navigation</p>
+    </Panel>,
+  );
+  expect(screen.getByText("Page navigation")).toBeTruthy();
+  expect(
+    screen
+      .getByRole("button", { name: "Toggle sidebar" })
+      .getAttribute("aria-expanded"),
+  ).toBe("true");
+  expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
 });

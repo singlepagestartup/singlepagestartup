@@ -10,6 +10,8 @@ jest.mock("@sps/shared-utils", () => {
   return {
     ...jest.requireActual("@sps/shared-utils"),
     RBAC_SECRET_KEY: "rbac-secret",
+    RBAC_JWT_SECRET: "jwt-secret",
+    RBAC_JWT_TOKEN_LIFETIME_IN_SECONDS: 3600,
     TELEGRAM_SERVICE_REQUIRED_SUBSCRIPTION_CHANNEL_NAME: "",
     TELEGRAM_SERVICE_REQUIRED_SUBSCRIPTION_CHANNEL_LINK: "",
     TELEGRAM_SERVICE_REQUIRED_SUBSCRIPTION_CHANNEL_ID: "",
@@ -25,12 +27,15 @@ jest.mock("@sps/rbac/models/subject/sdk/server", () => {
   return {
     api: {
       ecommerceModuleProductCheckout: jest.fn(),
+      socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate:
+        jest.fn(),
     },
   };
 });
 
 import { Service } from "../../index";
 import { api as rbacModuleSubjectApi } from "@sps/rbac/models/subject/sdk/server";
+import { verifyJwt } from "@sps/backend-utils";
 
 const mockedEcommerceModuleProductCheckout =
   rbacModuleSubjectApi.ecommerceModuleProductCheckout as jest.Mock;
@@ -111,6 +116,7 @@ describe("Given: a Telegram user presses the checkout button of a product", () =
    */
   it("Then: sends a token of the Telegram user's subject with the checkout", async () => {
     const service = createService();
+    delete (service as any).signRbacModuleSubjectJwt;
 
     mockedEcommerceModuleProductCheckout.mockResolvedValue({
       billingModule: {
@@ -122,21 +128,18 @@ describe("Given: a Telegram user presses the checkout button of a product", () =
       createCallbackProps(),
     );
 
-    expect((service as any).signRbacModuleSubjectJwt).toHaveBeenCalledWith({
-      rbacModuleSubject: {
-        id: "message-subject",
-      },
-    });
-    expect(mockedEcommerceModuleProductCheckout).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: "message-subject",
-        options: {
-          headers: {
-            Authorization: "Bearer message-subject-jwt",
-          },
-        },
+    const [request] = mockedEcommerceModuleProductCheckout.mock.calls[0];
+    const authorization = request.options.headers.Authorization;
+    expect(request.id).toBe("message-subject");
+    expect(authorization).toMatch(/^Bearer /);
+    await expect(
+      verifyJwt(authorization.slice("Bearer ".length), "jwt-secret", {
+        type: "access",
       }),
-    );
+    ).resolves.toMatchObject({
+      subject: { id: "message-subject" },
+      typ: "access",
+    });
   });
 
   it("reuses the Social Action's checkout ID after a lost response and gives another click its own ID", async () => {
@@ -185,6 +188,7 @@ describe("Given: Telegram subscription checkout duplicate handling", () => {
    */
   it("Then: sends existing-subscription message for duplicate checkout", async () => {
     const service = createService();
+    delete (service as any).telegramBotReplyMessageCreate;
     const checkoutMessage =
       "Validation error. Checking out order has active subscription products.";
 
@@ -198,7 +202,10 @@ describe("Given: Telegram subscription checkout duplicate handling", () => {
       ),
     );
 
-    const props = createCallbackProps();
+    const props = {
+      ...createCallbackProps(),
+      socialModuleThreadId: "thread-1",
+    };
 
     await expect(
       service.telegramBotEcommerceModuleProductFindByIdCheckout(props),
@@ -224,13 +231,22 @@ describe("Given: Telegram subscription checkout duplicate handling", () => {
         },
       },
     });
-    expect((service as any).telegramBotReplyMessageCreate).toHaveBeenCalledWith(
-      {
-        ...props,
-        data: {
-          description: "У вас уже есть активная подписка.",
+    const createMessage =
+      rbacModuleSubjectApi.socialModuleProfileFindByIdChatFindByIdThreadFindByIdMessageCreate;
+    expect(createMessage).toHaveBeenCalledTimes(1);
+    expect(createMessage).toHaveBeenCalledWith({
+      id: "bot-subject",
+      socialModuleProfileId: "telegram-bot-profile",
+      socialModuleChatId: "chat-1",
+      socialModuleThreadId: "thread-1",
+      data: expect.objectContaining({
+        description: "У вас уже есть активная подписка.",
+      }),
+      options: {
+        headers: {
+          Authorization: "Bearer jwt-token",
         },
       },
-    );
+    });
   });
 });

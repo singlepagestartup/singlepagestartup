@@ -2,6 +2,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ContextType } from "react";
 import { AdminRelationsContext } from "@sps/shared-frontend-components/singlepage/admin-v2/form/relations";
+import { ReadOnlyTable } from "@sps/shared-frontend-components/singlepage/admin-v2/table/read-only";
 import { Component } from "./Component";
 import type { IComponentPropsExtended } from "./interface";
 
@@ -32,42 +33,69 @@ const props: IComponentPropsExtended = {
 };
 
 it("shows receipt fields and the loaded transaction’s relation tabs", () => {
-  const resolve = jest.fn() as jest.MockedFunction<
-    ContextType<typeof AdminRelationsContext>
-  >;
-
-  resolve.mockReturnValue([
-    {
-      id: "billing/transactions-to-wallets",
-      title: "Wallets",
-      content: <p>Wallet relation table</p>,
-    },
-  ]);
+  const receiptProps = { ...props, transactionId: "requested-transaction-id" };
+  const resolve: ContextType<typeof AdminRelationsContext> = (scope) =>
+    scope.module === "billing" &&
+    scope.name === "transaction" &&
+    scope.language === "ru"
+      ? [
+          {
+            id: "billing/transactions-to-wallets",
+            title: "Wallets",
+            content: (
+              <ReadOnlyTable<{ id: string; walletId: string }>
+                module="billing"
+                name="transactions-to-wallets"
+                type="relation"
+                language={scope.language}
+                isServer={false}
+                title="Wallets"
+                columns={[{ label: "Wallet", cell: (row) => row.walletId }]}
+                apiProps={{
+                  params: {
+                    filters: {
+                      and: [{ column: "transactionId", method: "eq", value: scope.id }],
+                    },
+                  },
+                }}
+                useRecords={({ params }) => ({
+                  status: "success",
+                  data: params.filters?.and?.some(
+                    (filter: { column: string; method: string; value: string }) =>
+                      filter.column === "transactionId" &&
+                      filter.method === "eq" &&
+                      filter.value === "transaction-id",
+                  )
+                    ? [{ id: "wallet-relation-id", walletId: "wallet-id" }]
+                    : [],
+                })}
+              />
+            ),
+          },
+        ]
+      : [];
   const { rerender } = render(
     <AdminRelationsContext.Provider value={resolve}>
-      <Component {...props} />
+      <Component {...receiptProps} />
     </AdminRelationsContext.Provider>,
   );
   expect(
     screen.getByRole("heading", { name: "View Transaction" }),
   ).toBeTruthy();
-  expect(screen.getByLabelText("Amount")).toBeTruthy();
+  expect(screen.getByLabelText<HTMLInputElement>("Amount").value).toBe("1,23456789 USD");
+  expect(screen.getByLabelText<HTMLInputElement>("Purpose").value).toBe("Work payout");
   fireEvent.mouseDown(screen.getByRole("tab", { name: /^Relations/ }), {
     button: 0,
   });
-  expect(screen.getByText("Wallet relation table")).toBeTruthy();
-  expect(resolve).toHaveBeenCalledWith(
-    {
-      module: "billing",
-      name: "transaction",
-      id: "transaction-id",
-      language: "ru",
-    },
-    [],
-  );
+  expect(screen.getByRole("tab", { name: "Wallets" })).toBeTruthy();
+  expect(screen.getByText("wallet-id")).toBeTruthy();
 
-  rerender(<Component {...props} status="error" />);
-  expect(screen.getByRole("alert")).toBeTruthy();
-  expect(screen.queryByText("Wallet relation table")).toBeNull();
-  expect(screen.queryByRole("region", { name: "Relations" })).toBeNull();
+  rerender(
+    <AdminRelationsContext.Provider value={resolve}>
+      <Component {...receiptProps} status="error" />
+    </AdminRelationsContext.Provider>,
+  );
+  expect(screen.getByRole("alert").textContent).toBe("Could not load the transaction.");
+  expect(screen.queryByText("wallet-id")).toBeNull();
+  expect(screen.queryByRole("tab", { name: /^Relations/ })).toBeNull();
 });

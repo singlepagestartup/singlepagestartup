@@ -360,7 +360,7 @@ function meteredOrderFixture() {
 it("rejects a stale approval command for an issued metered order", async () => {
   const f = meteredOrderFixture();
   await expect(
-    f.internals.recordActivity(f.task.customerId, {
+    f.service.execute(f.task.customerId, {
       operation: "approve-budget",
       operationKey: "web-rate",
       storeId: f.task.storeId,
@@ -375,11 +375,7 @@ it("rejects a stale approval command for an issued metered order", async () => {
 
 it("queues ordinary buyer input for metered work and reserves the current store amount with an authenticated buyer", async () => {
   const f = meteredOrderFixture();
-  const funding = await f.service.workFunding(f.task);
-  expect(funding?.workTariff).toBe(f.workPricing);
-  expect(f.internals.canFundMessageReply(f.task, funding!)).toBe(true);
-  await f.service.reserveRequest(f.task, f.event, funding!);
-  expect(f.holdRequest).toHaveBeenCalledWith(f.ledger, {
+  const expected = {
     storeId: f.task.storeId,
     taskId: f.task.id,
     orderId: f.task.orderId,
@@ -387,7 +383,28 @@ it("queues ordinary buyer input for metered work and reserves the current store 
     customerId: f.task.customerId,
     currencyId: f.funding.currencyId,
     amount: "0.10",
+  };
+  const holdId = randomUUID();
+  const ledger = Object.assign(f.ledger, { holds: [] as object[] });
+  f.holdRequest.mockImplementation(async (target: typeof ledger, request: object) => {
+    const hold = { ...request, id: holdId, state: "held" };
+    target.holds.push(hold);
+    return hold;
   });
+  const funding = await f.service.workFunding(f.task);
+  expect(funding).toMatchObject({
+    payer: "customer",
+    workTariff: f.workPricing,
+  });
+  expect(f.internals.canFundMessageReply(f.task, funding!)).toBe(true);
+  await expect(
+    f.service.reserveRequest(f.task, f.event, funding!),
+  ).resolves.toMatchObject({
+    id: holdId,
+    state: "held",
+    requesterId: f.task.customerId,
+  });
+  expect(ledger.holds).toEqual([{ ...expected, id: holdId, state: "held" }]);
 
   f.authenticationMe.mockResolvedValueOnce({ authenticated: false });
   await expect(
@@ -399,25 +416,39 @@ it("queues ordinary buyer input for metered work and reserves the current store 
   await expect(
     f.service.reserveRequest(f.task, f.event, funding!),
   ).rejects.toThrow("origin belongs to another buyer");
-  expect(f.holdRequest).toHaveBeenCalledTimes(1);
+  expect(ledger.holds).toEqual([{ ...expected, id: holdId, state: "held" }]);
 });
 
 it("reserves the metered order on an automatic stage event without a buyer message", async () => {
   const f = meteredOrderFixture();
+  const holdId = randomUUID();
+  const ledger = Object.assign(f.ledger, { holds: [] as object[] });
+  f.holdRequest.mockImplementation(async (target: typeof ledger, request: object) => {
+    const hold = { ...request, id: holdId, state: "held" };
+    target.holds.push(hold);
+    return hold;
+  });
   const funding = await f.service.workFunding(f.task);
-  const event = { ...f.event, kind: "stage-entry" as const };
-  f.authenticationMe.mockResolvedValue({ authenticated: false });
+  const event = { ...f.event, kind: "stage-entry" as const, detail: {} };
+  f.authenticationMe.mockRejectedValue(new Error("No buyer session"));
   await expect(
     f.service.reserveRequest(f.task, event, funding!),
   ).resolves.toMatchObject({
+    id: holdId,
+    state: "held",
     requesterId: f.task.customerId,
   });
-  expect(f.holdRequest).toHaveBeenCalledWith(
-    f.ledger,
-    expect.objectContaining({
+  expect(ledger.holds).toEqual([
+    {
+      id: holdId,
+      state: "held",
+      storeId: f.task.storeId,
+      taskId: f.task.id,
+      orderId: f.task.orderId,
+      customerId: f.task.customerId,
+      currencyId: f.funding.currencyId,
       eventId: event.id,
       amount: "0.10",
-    }),
-  );
-  expect(f.authenticationMe).not.toHaveBeenCalled();
+    },
+  ]);
 });

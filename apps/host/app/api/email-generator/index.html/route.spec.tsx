@@ -7,7 +7,7 @@
 import { NextRequest } from "next/server";
 import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { POST } from "./route";
-import { createRequestSubmissionFixture } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/form/request.fixture";
+import { createRequestSubmissionFixture } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/form/request/fixture";
 import { PassThrough } from "node:stream";
 import { renderToPipeableStream } from "react-dom/server";
 import type { ReactNode } from "react";

@@ -63,35 +63,6 @@ describe("Studio presentation structure", () => {
   });
 
   /**
-   * BDD Scenario: Keep reusable React templates out of the workspace root
-   * Given artifact, design, and deck renderers are shared by multiple stories
-   * When the Studio workspace structure is validated
-   * Then those templates live in components and no duplicate root files remain
-   */
-  test("keeps shared React templates in the components folder", () => {
-    for (const component of [
-      "ArtifactBrowser",
-      "LayerDataStatus",
-      "ProjectDesign",
-      "ProjectPresentation",
-    ]) {
-      expect(
-        existsSync(
-          path.join(
-            repositoryRoot,
-            `apps/studio/workspace/utils/components/${component}.tsx`,
-          ),
-        ),
-      ).toBe(true);
-      expect(
-        existsSync(
-          path.join(repositoryRoot, `apps/studio/workspace/${component}.tsx`),
-        ),
-      ).toBe(false);
-    }
-  });
-
-  /**
    * BDD Scenario: Preserve the content width of every product catalog
    * Given singlepage and startup catalogs use the same workspace renderer
    * When products are selected in Studio

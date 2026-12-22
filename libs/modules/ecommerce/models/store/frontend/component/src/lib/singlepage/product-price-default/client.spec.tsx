@@ -1,4 +1,11 @@
-/** @jest-environment jsdom */
+/**
+ * @jest-environment jsdom
+ *
+ * BDD Suite: store offer prices
+ * Given a product with store offers and SDK quote responses
+ * When the customer views a price or changes the offer
+ * Then the card reflects the current offer and its payment terms
+ */
 import { render, screen, waitFor } from "@testing-library/react";
 
 const mockFind = jest.fn();
@@ -17,6 +24,15 @@ jest.mock("@sps/billing/models/currency/sdk/client", () => ({
 jest.mock("@sps/ecommerce/models/store/sdk/client", () => ({
   api: { findById: (props: unknown) => mockStore(props) },
 }));
+jest.mock("@sps/ecommerce/models/product/frontend/component", () =>
+  jest.requireActual(
+    "../../../../../../../product/frontend/component/src/lib/singlepage/price-default/Component",
+  ),
+);
+jest.mock(
+  "../../../../../../../product/frontend/component/src/lib/singlepage/price-default/Attributes",
+  () => ({ Component: () => null }),
+);
 jest.mock("./Component", () => ({
   Component: (props: any) => (
     <output>
@@ -305,16 +321,66 @@ it("uses a generic public store label only after the selected store is loaded", 
   });
 });
 
-it("passes the selected service’s USD tariff and payment timing to the price view", () => {
-  render(
-    <Component
-      {...baseProps}
-      workPriceSlot="Service tariff"
-      fixedPriceNoteSlot="Payment timing"
-    />,
-  );
-  expect(JSON.parse(screen.getByRole("status").textContent!)).toMatchObject({
-    workPriceSlot: "Service tariff",
-    fixedPriceNoteSlot: "Payment timing",
+it("shows the selected service’s USD tariff and payment timing when switching offers", () => {
+  const meteredOffer = { ...offer, settings: { standalone: true } };
+  const fixedOffer = { ...meteredOffer, id: "fixed-offer" };
+  mockFind.mockReturnValue({
+    data: [meteredOffer, fixedOffer],
+    isPending: false,
   });
+  const meteredQuote = {
+    offerId: meteredOffer.id,
+    productId: product.id,
+    currencyId: "usd",
+    currencyIds: ["usd"],
+    quantity: 1,
+    workMetered: true,
+    charges: [],
+    issues: [],
+  };
+  const fixedQuote = {
+    ...meteredQuote,
+    offerId: fixedOffer.id,
+    workMetered: false,
+    charges: [{ role: "product", amount: "25.00" }],
+  };
+  mockQuote.mockImplementation(({ data }) => ({
+    data: [meteredQuote, fixedQuote].find(
+      (quote) => quote.offerId === data.offerId,
+    ),
+    isPending: false,
+  }));
+  const priceProps = {
+    ...baseProps,
+    product: { ...product, kind: "service" },
+    billingModuleCurrencyId: "usd",
+    workPriceSlot: (
+      <>
+        <p>Up to 1.50 USD per request</p>
+        <p>Charged for usage after work</p>
+      </>
+    ),
+    fixedPriceNoteSlot: "Payment after the result is ready",
+  };
+
+  const priceView = jest
+    .spyOn(
+      jest.requireMock<typeof import("./Component")>("./Component"),
+      "Component",
+    )
+    .mockImplementation(jest.requireActual("./Component").Component);
+  try {
+    const view = render(<Component {...priceProps} offerId={meteredOffer.id} />);
+    expect(screen.getByText("Up to 1.50 USD per request")).toBeTruthy();
+    expect(screen.getByText("Charged for usage after work")).toBeTruthy();
+    expect(screen.queryByText("Payment after the result is ready")).toBeNull();
+
+    view.rerender(<Component {...priceProps} offerId={fixedOffer.id} />);
+    expect(screen.getByText("25 $")).toBeTruthy();
+    expect(screen.getByText("Payment after the result is ready")).toBeTruthy();
+    expect(screen.queryByText("Up to 1.50 USD per request")).toBeNull();
+    expect(screen.queryByText("Charged for usage after work")).toBeNull();
+  } finally {
+    priceView.mockRestore();
+  }
 });

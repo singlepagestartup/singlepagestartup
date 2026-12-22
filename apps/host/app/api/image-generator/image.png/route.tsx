@@ -8,7 +8,7 @@ import { inflate } from "pako";
 import fs from "fs/promises";
 import path from "path";
 import { fileTypeFromBuffer } from "file-type";
-import { api as fileStorageFileApi } from "@sps/file-storage/models/file/sdk/server";
+import { api as fileStorageModuleFileApi } from "@sps/file-storage/models/file/sdk/server";
 
 const fontsURLs: {
   [key in "Default" | "Primary"]: {
@@ -375,7 +375,7 @@ export const GET = async (request: NextRequest) => {
 
       // Resolve the saved template through its public SDK. Never fetch a URL
       // from the render payload or add operator credentials to this public route.
-      const template = await fileStorageFileApi.findById({
+      const template = await fileStorageModuleFileApi.findById({
         id: templateId,
         options: { cache: "no-store", signal: AbortSignal.timeout(10000) },
       });
@@ -388,7 +388,7 @@ export const GET = async (request: NextRequest) => {
         throw new Error("Image template is unavailable or too large");
       }
 
-      const blob = await fileStorageFileApi.content({
+      const blob = await fileStorageModuleFileApi.content({
         id: template.id,
         signal: AbortSignal.timeout(10000),
       });

@@ -28,17 +28,10 @@ SinglePageStartup (SPS) is a modular framework designed to dramatically accelera
 
 ## Scoped Testing Workflow
 
-The canonical scoped pipeline is `unit + integration + scenario`:
-
-- `npm run test:unit:scoped`
-- `npm run test:integration:scoped`
-- `npm run test:scenario:issue -- <project-namespace> <issue-number>`
-- `npm run test:scenario:issue-152`
-- `npm run test:all:scoped`
-
-All 15 business modules participate in `unit + integration` lanes. DB-backed scenario lane is mandatory for critical end-to-end behavior checks without Playwright.
-Browser E2E/Playwright is not part of scoped validation.
-For issue-152, HTTP cache remains enabled in scenarios; temporary exclusion is applied only to subject cart counter routes (`/orders/quantity`, `/orders/total`).
+Choose the [testing lane](#scoped-testing-lanes) that exercises the changed
+behavior. For a user journey, also run the matching [Chromium scenarios](tools/testing/authentication/README.md).
+The scoped commands run Jest and the tests of the tooling. Browser suites
+start their own Host and API and run separately.
 
 ## Remote MCP Connector
 
@@ -685,15 +678,11 @@ the [store offer pricing guide](libs/modules/ecommerce/relations/stores-to-produ
 
 ## Testing Convention (BDD Required)
 
-All tests in SPS follow a BDD format, including browser scenarios.
-
-Write the expected user outcome before choosing the implementation. Extend
-an existing journey where possible. Keep a second test when it detects a
-distinct failure, such as a denied role, a database rollback or an expired
-session. Consolidate equivalent examples into one parameterized suite.
-Do not assert on source text, import spelling, class names in files or mock
-SQL strings. Verify the returned data, persisted effects or rendered result.
-Reading fixtures and checking exported data formats remain useful.
+Use the [shared testing contract](.agents/contracts/engineering/testing.md)
+for design, implementation, consolidation and review. Start with a real
+visitor or API consumer. Name what they can observe, what must stay unchanged
+and the failure each lower-level test would catch. Codex and Claude load the
+same contract through `tester`.
 
 ### Propose browser scenarios before Code Review
 
@@ -729,13 +718,54 @@ Start from a running installation with a registered administrator. Use the
 effects. Pair them with browser checks for rendered content and session changes.
 A passing API assertion alone does not establish that the visitor saw a widget.
 
-#### Sign-in and order access in Chromium (local development only)
+#### Sign-in, orders and publications in Chromium (local development only)
 
-Run `npm run test:browser:authentication` with the connected development
-database, Redis and SPS demo data. The [four browser scenarios](tools/testing/authentication/README.md)
-cover guest cart continuity, order privacy, duplicate email registration and
-password recovery. They share ports 3100 and 4100 with the wallet test.
-Run the two commands separately. Set `SPS_HEADED=1` to watch Chromium.
+Use the [browser scenarios and data requirements](tools/testing/authentication/README.md)
+to check the connected development database, Redis and protected lesson file.
+Run these commands separately. They use ports 3100 and 4100, as does the wallet
+test. Set `SPS_HEADED=1` to watch Chromium.
+
+- `npm run test:browser:authentication` starts with a guest deposit. It checks
+  that a missing or incorrect registration code leaves the guest cart intact
+  and that the same cart survives a new code, verification and a fresh login.
+  It also covers password recovery, item removal, order and receipt
+  privacy, duplicate registration and chat sign-in.
+- `npm run test:browser:account` checks password changes, logout, a saved
+  avatar and order history when two buyers share a browser. Use
+  `SPS_BROWSER_HOST_PORT` and `SPS_BROWSER_API_PORT` to choose free local ports.
+- `npm run test:browser:administration` checks guest and member restrictions,
+  administrator sign-in and logout, links from the original dashboard to
+  billing records, mobile and desktop navigation, and model and widget
+  selection in Admin V2. It also checks Store grants, Order attachments,
+  protected receipts and navigation between related records. Each case
+  uses its own temporary administrator. See the [required data and Startup
+  steps](tools/testing/authentication/README.md#администрирование).
+- `npm run test:browser:chat-history` follows a reader through an invitation
+  for new messages, a second invitation with full history and removal.
+  The reader tries the same private attachment link at each stage.
+- `npm run test:browser:publications` covers subscription pricing, access to
+  private attachments and playback after cancellation of automatic renewal.
+- `npm run test:browser:consultant` compares the chat offer with the store
+  catalogue and checks conversation history for two visitors.
+  `npm run test:browser:consultant:live` sends two billable text questions through
+  the test provider, checks the price and the follow-up answer, and keeps the
+  conversation and settlement records.
+- `npm run test:browser:store-service:live` follows an administrator publishing
+  a service and funding its store, then a different buyer ordering an answer
+  for 5 RUB. The employee reads the public SPS module directory via a local
+  browser MCP tool. See [the required accounts and test data](tools/testing/authentication/README.md#условия-запуска).
+  This run uses the test provider and retains its store and financial records.
+- `npm run test:browser:store-service:edges:live` reuses a [published offer](tools/testing/authentication/README.md#граничные-случаи-при-заказе)
+  to test insufficient funds, a second payment from another tab, private file
+  access and recovery after a GitHub outage. The model calls are billable.
+
+#### Broadcast component in Chromium
+
+`npm run test:browser:broadcast` renders a small [project consumer](tools/testing/broadcast-feed.tsx)
+with the Host revalidation listener and the Broadcast SDK. The first message
+stays visible during a slow refresh. The next message and one sent during
+disconnection appear once each. Playwright controls HTTP and WebSocket traffic.
+This command runs independently of the local Host and API servers.
 
 #### Admin metadata, File SEO and Profile Skills in Chromium
 
@@ -791,20 +821,9 @@ Record the tested steps and remaining gaps in the PR. See the [review workflow](
 
 ### Required pattern
 
-1. Add a top-level JSDoc block in each test file with `BDD Suite` or `BDD Scenario`.
-2. Include `Given`, `When`, `Then` lines in that block.
-3. Keep behavior intent in file header + test name; avoid inline `Given/When/Then` comments in test body.
-4. Prefer deterministic `Given` setup (fixtures/mocks) so scenarios are reproducible.
-5. Assertions must target observable behavior (status codes, response payloads, rendered UI, side effects).
-6. Do not test source-code text or implementation snippets.
-7. Forbidden anti-patterns in tests:
-   - `readFileSync(...)` for reading source files under test.
-   - `expect(source).toContain(...)` / `expect(source).toMatch(...)` for implementation fragments.
-8. For frontend behavior tests, import components via public package entrypoints (for example `@sps/.../frontend/component`) and drive behavior via `variant` props.
-9. Do not rely on deep source imports (`src/lib/...`) as primary test entrypoints; if a nested variant router is needed, keep public import contract and bridge with a local test adapter/mock.
-10. Behavior/scenario tests must use real product components and real SDK request flow; do not replace the target UI with fake harness components when a real variant exists.
-
-Example:
+Use a file-level BDD header and name each test after its outcome. Keep
+the assertions alongside the actions they verify. For example, the cart
+reader must report the signed-in buyer's own quantity.
 
 ```ts
 /**
@@ -816,21 +835,53 @@ Example:
  */
 ```
 
+### Where tests live
+
+Keep a named operation and its tests in [one folder](.agents/contracts/engineering/code-placement.md#operations-and-their-tests).
+For example, [order processing](libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/proceed)
+has `index.ts`, `unit.spec.ts` and `integration.spec.ts`. A module can keep
+`scenario.spec.ts` in the same folder and [register it for an issue](apps/api/specs/scenario/README.md#choose-a-project-and-issue).
+Cross-module journeys stay under `apps/api/specs/scenario/<project>/issue-<number>/<journey>/`.
+The runners also accept `<name>.spec.ts`, `<name>.integration.spec.ts` and
+`<name>.scenario.spec.ts` in existing projects.
+
 ### Scoped testing lanes
 
-Use scoped unit/integration lanes plus DB-backed scenario lane:
+| Command | Scope |
+| --- | --- |
+| `npm run test:tools:testing` | Node tests for browser steps, project discovery, the scenario runner and file selection. |
+| `npm run test:file -- apps/mcp/actions.spec.ts` | One unit file in its owning Nx project. Add `--listTests` to print the path without running the case. |
+| `npm run test:unit:scoped` | Tool tests followed by the Nx `jest:test` targets. |
+| `npm run test:integration:scoped` | Nx `jest:integration` targets. Check the owning suite's database, Redis and service requirements first. |
+| `npm run test:scenario:issue -- singlepagestartup 152` | Cart behavior on a real API with a dedicated test buyer. The aliases `test:scenario:issue-152` and `test:scenario:issue-154` select the cart and chat issues in `SCENARIO_PROJECT_NAMESPACE` (default `singlepagestartup`). |
+| `npm run test:scenario` | All issues in `SCENARIO_PROJECT_NAMESPACE` (default `singlepagestartup`). |
+| `npm run test:all:scoped` | Unit and integration lanes followed by the framework cart scenario (#152). |
 
-- `npm run test:unit:scoped`
-- `npm run test:integration:scoped`
-- `npm run test:scenario`
-- `npm run test:scenario:issue -- <project-namespace> <issue-number>`
-- `npm run test:scenario:issue-152`
-- `npm run test:all:scoped`
+Quote paths containing brackets or spaces. For example, run
+`npm run test:file -- 'apps/host/app/[language]/[[...url]]/page.spec.tsx' --listTests`.
+The VS Code task uses the same command for the active file. Use the owning
+lane for integration, API scenario, browser or standalone tool files.
 
-Scenario tests are namespaced by project and issue:
+The scoped integration command runs one project and one test file at a time
+by default. Separate suites use the same permission tables and development
+database. Tests that need competing payments or overlapping transactions
+start those operations explicitly within a single scenario.
 
-- `apps/api/specs/scenario/singlepagestartup/issue-<number>/...`
-- `apps/api/specs/scenario/startup/issue-<number>/...`
+Register a project's `jest.config.ts` or `jest.integration.config.ts` at its
+Nx project root and add the corresponding target in `project.json`. The lane
+checks the project graph before running. To audit selection, append
+`-- --listTests --output-style=static --skip-nx-cache` to a scoped Jest command.
+A new project can register a configuration before it has tests. A project
+filter or exclusion that leaves no matching target fails. Single-file and
+issue runs require a successful Jest report covering every requested file.
+
+Read the [API scenario guide](apps/api/specs/scenario/README.md) before running
+against the connected development database. The issue runner starts its own
+loopback API by default. It chooses a free port if the requested one is busy.
+Set `SCENARIO_REUSE_API=1` only for a trusted test API. Before each issue the
+runner clears that API's HTTP cache once. The cart checks repeat their reads
+without clearing it again. The namespace selects a directory independently
+of [Startup browser overrides](tools/testing/authentication/README.md#как-проект-меняет-действия-в-браузере).
 
 ## Attaching Upstream
 

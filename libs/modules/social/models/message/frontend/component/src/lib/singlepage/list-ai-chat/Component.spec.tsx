@@ -173,7 +173,11 @@ it("opens the project assistant for an empty document introduction", () => {
   expect(open).toHaveBeenCalledWith("project");
 });
 
-it("preserves attachment order and offers legacy SVG for download", () => {
+it("preserves attachment order and offers legacy SVG for download", async () => {
+  const { download } = jest.requireMock(
+    "@sps/file-storage/models/file/sdk/client",
+  ).api;
+  download.mockClear();
   render(
     <Component
       {...({
@@ -212,12 +216,25 @@ it("preserves attachment order and offers legacy SVG for download", () => {
   ).toEqual(["Preview First.png", "Download Second.svg", "Preview Third.pdf"]);
   expect(within(gallery).getByText("Second.svg")).toBeTruthy();
   expect(within(gallery).getByText("SVG")).toBeTruthy();
-  expect(
-    Array.from(gallery.querySelectorAll('[data-model="file"]')).map((node) =>
-      node.getAttribute("data-id"),
-    ),
-  ).toEqual(["file-1", "file-2", "file-3"]);
   expect(gallery.querySelector('img[src$=".svg"],a[href$=".svg"]')).toBeNull();
+  expect(download).not.toHaveBeenCalledWith(
+    expect.objectContaining({
+      src: expect.stringMatching(/\/public\/second\.svg$/),
+    }),
+  );
+
+  download.mockRejectedValueOnce(new Error("Download unavailable"));
+  fireEvent.click(
+    within(gallery).getByRole("button", { name: "Download Second.svg" }),
+  );
+  expect((await within(gallery).findByRole("alert")).textContent).toBe(
+    "The file could not be downloaded.",
+  );
+  expect(download).toHaveBeenCalledWith({
+    src: expect.stringMatching(/\/public\/second\.svg$/),
+    signal: expect.any(AbortSignal),
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 it("follows new replies and growing attachments but preserves the position when reading older messages", () => {
@@ -285,15 +302,19 @@ it("follows new replies and growing attachments but preserves the position when 
   }
 });
 
-it("renders scoped authors and all files without reading generic relations", () => {
+it("renders scoped authors and all files without reading generic relations", async () => {
   const authors = jest.requireMock(
     "@sps/social/relations/profiles-to-messages/frontend/component",
   ).Component;
   const messageFiles = jest.requireMock(
     "@sps/social/relations/messages-to-file-storage-module-files/frontend/component",
   ).Component;
+  const { download } = jest.requireMock(
+    "@sps/file-storage/models/file/sdk/client",
+  ).api;
   authors.mockClear();
   messageFiles.mockClear();
+  download.mockClear();
   const open = jest.fn();
   render(
     <Component
@@ -302,15 +323,15 @@ it("renders scoped authors and all files without reading generic relations", () 
         data: [
           {
             id: "scoped-user-message",
-            description: "Two references",
+            description: "References",
             authorProfileIds: ["requester"],
-            attachments: [mockFiles[2], mockFiles[0]],
+            attachments: [mockFiles[2], mockFiles[1], mockFiles[0]],
             createdAt: "2026-10-13T00:00:00Z",
           },
           {
             id: "scoped-assistant-message",
             description: "Answer",
-            authorProfileIds: ["author-assistant"],
+            authorProfileIds: ["scoped-author"],
             attachments: [],
             createdAt: "2026-10-13T00:00:01Z",
           },
@@ -322,11 +343,28 @@ it("renders scoped authors and all files without reading generic relations", () 
   );
   expect(authors).not.toHaveBeenCalled();
   expect(messageFiles).not.toHaveBeenCalled();
+  const gallery = screen.getByRole("list", { name: "Message attachments" });
   expect(
-    within(screen.getByRole("list", { name: "Message attachments" }))
-      .getAllByRole("button", { name: /^Preview / })
+    within(gallery)
+      .getAllByRole("button", { name: /^(Preview|Download) / })
       .map((link) => link.getAttribute("aria-label")),
-  ).toEqual(["Preview Third.pdf", "Preview First.png"]);
+  ).toEqual(["Preview Third.pdf", "Download Second.svg", "Preview First.png"]);
   fireEvent.click(screen.getByRole("button", { name: "About this assistant" }));
-  expect(open).toHaveBeenCalledWith("author-assistant");
+  expect(open).toHaveBeenCalledWith("scoped-author");
+
+  fireEvent.click(within(gallery).getByRole("button", { name: "Preview First.png" }));
+  const dialog = screen.getByRole("dialog", { name: "First.png" });
+  expect(within(dialog).getByRole("img", { name: "First.png" }).getAttribute("src")).toMatch(/\/public\/first\.png$/);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+
+  download.mockRejectedValueOnce(new Error("Download unavailable"));
+  fireEvent.click(within(gallery).getByRole("button", { name: "Download Second.svg" }));
+  expect((await within(gallery).findByRole("alert")).textContent).toBe(
+    "The file could not be downloaded.",
+  );
+  expect(download).toHaveBeenCalledWith({
+    src: expect.stringMatching(/\/public\/second\.svg$/),
+    signal: expect.any(AbortSignal),
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

@@ -38,28 +38,47 @@ function renderAttachments(
 }
 test("Knowledge files keep their count and original links while initially showing two cards", () => {
   const html = renderAttachments();
-  expect(html).toContain("Files · 13");
-  expect((html.match(/aria-label="Open /g) ?? []).length).toBe(2);
-  expect(html).toContain("Show more");
-  expect(html).toContain('target="_blank"');
-  expect(html).not.toContain("Another section.jpg");
-  expect(html).not.toContain("Audience notes.md");
+  const gallery =
+    html.match(/<ul\b[^>]*aria-label="Файлы базы знаний"[^>]*>[\s\S]*?<\/ul>/)?.[0] ?? "";
+  const links = [...gallery.matchAll(/<a\b[^>]*>/g)].map(([tag]) => tag);
+  expect(html).toContain("Файлы · 13");
+  expect(links).toHaveLength(2);
+  for (const file of aiChatAttachmentFixture().slice(0, 2)) {
+    const link = links.find((tag) =>
+      tag.includes(`aria-label="Открыть ${file.name}"`),
+    );
+    expect(link).toContain(`href="${file.fileUrl}"`);
+    expect(link).toContain('target="_blank"');
+  }
+  expect(html).toContain("Показать ещё");
+  expect(gallery).not.toContain("Another section.jpg");
+  expect(gallery).not.toContain("Заметки об аудитории.md");
 });
 test("expanded Knowledge exposes every linked file with a collapse control", () => {
   const html = renderAttachments({ initialExpanded: true });
-  expect((html.match(/aria-label="Open /g) ?? []).length).toBe(13);
-  expect(html).toContain("Audience notes.md");
-  expect(html).toContain("Show less");
+  const gallery =
+    html.match(/<ul\b[^>]*aria-label="Файлы базы знаний"[^>]*>[\s\S]*?<\/ul>/)?.[0] ?? "";
+  const names = [...gallery.matchAll(/<a\b[^>]*aria-label="Открыть ([^"]+)"/g)].map(
+    ([, name]) => name,
+  );
+  expect(names.sort()).toEqual(
+    aiChatAttachmentFixture().map((file) => file.name).sort(),
+  );
+  expect(html).toMatch(/<button\b[^>]*aria-expanded="true"[^>]*>Свернуть<\/button>/);
 });
 test("unlinking state disables only the selected Knowledge file", () => {
-  const html = renderAttachments({ pendingFileId: "example-file-1" });
-  const removalButtons = [...html.matchAll(/<button\b[^>]*>/g)]
-    .map(([tag]) => tag)
-    .filter((tag) => /aria-label="Remove .* from knowledge"/.test(tag));
-  expect(
-    removalButtons.filter((tag) => tag.includes('disabled=""')),
-  ).toHaveLength(1);
-  expect(html).toContain("Removing…");
+  const [selected, other] = aiChatAttachmentFixture();
+  const html = renderAttachments({ pendingFileId: selected.id });
+  const cards = [...html.matchAll(/<li\b[^>]*aria-label="Вложение ([^"]+)"[^>]*>[\s\S]*?<\/li>/g)];
+  expect(cards.map(([, name]) => name)).toEqual([selected.name, other.name]);
+  for (const [card, name] of cards) {
+    const button = [...card.matchAll(/<button\b[^>]*>/g)]
+      .map(([tag]) => tag)
+      .find((tag) => tag.includes(`aria-label="Удалить ${name} из знаний"`));
+    expect(button).toBeDefined();
+    expect(button?.includes('disabled=""')).toBe(name === selected.name);
+    expect(card.includes("Удаляем…")).toBe(name === selected.name);
+  }
 });
 test("attachment movement preserves input and submission order in both message galleries", () => {
   const ids = ["a", "b", "c", "d"];

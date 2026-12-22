@@ -9,8 +9,7 @@ import {
   mockBillingModulePaymentIntentCreate,
   mockBillingModulePaymentIntentProvider,
   mockBroadcastChannelPushMessage,
-  mockEcommerceOrderUpdate,
-} from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/checkout.fixture";
+} from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/checkout/fixture";
 import { Hono } from "hono";
 import { ObserverMiddleware } from "@sps/middlewares";
 import { Handler as OrderCheckHandler } from "@sps/ecommerce/models/order/backend/app/api/src/lib/controller/startup/find-by-id/check";
@@ -96,7 +95,8 @@ it.each([
       email: "owner@example.test",
       ecommerceModule: { orders: [{ id: order.id }] },
     });
-    const messages = mockBroadcastChannelPushMessage.mock.calls.map(
+    expect(order.status).toBe("paying");
+    let messages = mockBroadcastChannelPushMessage.mock.calls.map(
       ([input], index) => ({
         id: `observer-${index}`,
         expiresAt: input.data.expiresAt,
@@ -105,7 +105,7 @@ it.each([
     );
     expect(
       messages.map((message) => JSON.parse(message.payload).trigger),
-    ).toEqual([
+    ).toEqual(expect.arrayContaining([
       {
         type: "request",
         method: "POST",
@@ -121,33 +121,41 @@ it.each([
         method: "POST",
         url: `http://localhost:4000/api/ecommerce/orders/${order.id}/check`,
       },
-    ]);
+    ]));
+    expect(messages).toHaveLength(3);
     if (resume) {
       expect(mockBillingModulePaymentIntentProvider).not.toHaveBeenCalled();
       expect(mockBillingModulePaymentIntentCreate).not.toHaveBeenCalled();
     }
     mockObserverChannelFind.mockResolvedValue([{ id: "observer-channel" }]);
-    mockObserverMessageFind.mockResolvedValue(messages);
+    mockObserverMessageFind.mockImplementation(async () => [...messages]);
     let completePipeline!: () => void;
     const pipelineCompleted = new Promise<void>((resolve) => {
       completePipeline = resolve;
     });
-    mockObserverMessageDelete.mockImplementation(async () => {
+    mockObserverMessageDelete.mockImplementation(async ({ id }) => {
+      messages = messages.filter((message) => message.id !== id);
       completePipeline();
       return {};
     });
-    const subjectFulfillment = jest.fn(async () => {
-      expect(transactionActive()).toBe(false);
-      expect(order.status).toBe(orderStatus);
-    });
+    const subjectChecks: {
+      status: string;
+      transactionActive: boolean;
+      secret: string | undefined;
+    }[] = [];
     const app = new Hono();
     app.use(new ObserverMiddleware().init());
-    app.post("/api/rbac/subjects/subject-1/check", async (context) => {
-      await subjectFulfillment();
+    app.post("/api/rbac/subjects/subject-1/check", (context) => {
+      subjectChecks.push({
+        status: order.status,
+        transactionActive: transactionActive(),
+        secret: context.req.header("X-RBAC-SECRET-KEY"),
+      });
       return context.json({ data: { ok: true } });
     });
     const check = new OrderCheckHandler({
       deliverConfirmedWork: jest.fn(),
+      paymentEffects: { recoverReceipt: jest.fn() },
       findById: async () => ({ ...order, updatedAt: new Date().toISOString() }),
       ordersToBillingModulePaymentIntents: {
         findSelection: async () => [
@@ -180,25 +188,26 @@ it.each([
     );
     await pipelineCompleted;
     expect(response.status).toBe(200);
-    expect(subjectFulfillment).toHaveBeenCalledTimes(1);
-    expect(mockObserverFetch).toHaveBeenCalledWith(
-      "http://localhost:4000/api/rbac/subjects/subject-1/check",
-      expect.objectContaining({
-        method: "POST",
-        headers: { "X-RBAC-SECRET-KEY": "test-rbac-secret" },
-      }),
-      { allowServiceOrigins: true },
+    expect(order.status).toBe(orderStatus);
+    expect(subjectChecks).toEqual([
+      {
+        status: orderStatus,
+        transactionActive: false,
+        secret: "test-rbac-secret",
+      },
+    ]);
+    const repeated = await app.request(
+      `/api/ecommerce/orders/${order.id}/check`,
+      { method: "POST" },
     );
-    expect(mockObserverMessageDelete).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "observer-2" }),
-    );
-    expect(mockEcommerceOrderUpdate).toHaveBeenCalledTimes(1);
-    expect(mockObserverError).not.toHaveBeenCalled();
+    expect(repeated.status).toBe(200);
+    expect(order.status).toBe(orderStatus);
+    expect(subjectChecks).toHaveLength(1);
   },
 );
 
 it("fulfills through the webhook pipeline after an earlier pending check consumed its observer", async () => {
-  const { service, checkoutOrders } = createTestContext({
+  const { service, checkoutOrders, transactionActive } = createTestContext({
     productType: "one_off",
   });
   const order = checkoutOrders[0];
@@ -215,14 +224,11 @@ it("fulfills through the webhook pipeline after an earlier pending check consume
       payload: input.data.payload,
     }),
   );
-  expect(
-    JSON.parse(messages[0].payload).pipe.map(
-      (step: { url: string }) => step.url,
-    ),
-  ).toEqual([
-    `http://localhost:4000/api/ecommerce/orders/${order.id}/check`,
-    "http://localhost:4000/api/rbac/subjects/subject-1/check",
-  ]);
+  const orderCheckPath = `/api/ecommerce/orders/${order.id}/check`;
+  const webhookPath =
+    "/api/rbac/subjects/ecommerce-module/orders/payment-intents/stripe/webhook";
+  const remainingTriggerUrls = () =>
+    messages.map((message) => JSON.parse(message.payload).trigger.url);
   mockObserverChannelFind.mockResolvedValue([{ id: "observer-channel" }]);
   mockObserverMessageFind.mockImplementation(async () => [...messages]);
   let earlyCheckComplete!: () => void;
@@ -235,28 +241,29 @@ it("fulfills through the webhook pipeline after an earlier pending check consume
   });
   mockObserverMessageDelete.mockImplementation(async ({ id }) => {
     messages = messages.filter((message) => message.id !== id);
-    if (id === "observer-2") {
+    const remaining = remainingTriggerUrls();
+    if (!remaining.includes(`http://localhost:4000${orderCheckPath}`)) {
       earlyCheckComplete();
     }
-    if (id === "observer-0") {
+    if (!remaining.includes(`http://localhost:4000${webhookPath}`)) {
       webhookComplete();
     }
     return {};
   });
   let paymentStatus = "processing";
-  const fulfillment = jest.fn();
-  const subjectCheckStatuses: string[] = [];
+  const subjectChecks: { status: string; transactionActive: boolean }[] = [];
   const app = new Hono();
   app.use(new ObserverMiddleware().init());
   app.post("/api/rbac/subjects/subject-1/check", (context) => {
-    subjectCheckStatuses.push(order.status);
-    if (order.status === "paid") {
-      fulfillment();
-    }
+    subjectChecks.push({
+      status: order.status,
+      transactionActive: transactionActive(),
+    });
     return context.json({ data: { ok: true } });
   });
   const check = new OrderCheckHandler({
     deliverConfirmedWork: jest.fn(),
+    paymentEffects: { recoverReceipt: jest.fn() },
     findById: async () => ({ ...order, updatedAt: new Date().toISOString() }),
     ordersToBillingModulePaymentIntents: {
       findSelection: async () => [
@@ -278,37 +285,39 @@ it("fulfills through the webhook pipeline after an earlier pending check consume
   app.post("/api/ecommerce/orders/:uuid/check", (context, next) =>
     check.execute(context, next),
   );
-  app.post(
-    "/api/rbac/subjects/ecommerce-module/orders/payment-intents/stripe/webhook",
-    (context) => context.json({ data: { ok: true } }),
+  app.post(webhookPath, (context) =>
+    context.json({ data: { ok: true } }),
   );
   mockObserverFetch.mockImplementation((url, init) => app.request(url, init));
-  const early = await app.request(`/api/ecommerce/orders/${order.id}/check`, {
+  const early = await app.request(orderCheckPath, {
     method: "POST",
   });
   await earlyCheckCompleted;
   expect(early.status).toBe(200);
   expect(order.status).toBe("paying");
-  expect(fulfillment).not.toHaveBeenCalled();
-  expect(messages.map((message) => message.id)).toEqual([
-    "observer-0",
-    "observer-1",
+  expect(subjectChecks).toEqual([
+    { status: "paying", transactionActive: false },
   ]);
-  paymentStatus = "succeeded";
-  const webhook = await app.request(
-    "/api/rbac/subjects/ecommerce-module/orders/payment-intents/stripe/webhook",
-    { method: "POST" },
+  expect(remainingTriggerUrls().sort()).toEqual(
+    [
+      `http://localhost:4000/api/ecommerce/orders/${order.id}`,
+      `http://localhost:4000${webhookPath}`,
+    ].sort(),
   );
+  paymentStatus = "succeeded";
+  const webhook = await app.request(webhookPath, { method: "POST" });
   await webhookCompleted;
   expect(webhook.status).toBe(200);
-  expect(
-    mockObserverMessageDelete.mock.calls.filter(
-      ([item]) => item.id === "observer-0",
-    ),
-  ).toHaveLength(1);
   expect(order.status).toBe("paid");
-  expect(subjectCheckStatuses).toEqual(["paying", "paid"]);
-  expect(fulfillment).toHaveBeenCalledTimes(1);
-  expect(mockEcommerceOrderUpdate).toHaveBeenCalledTimes(1);
+  expect(remainingTriggerUrls()).toEqual([
+    `http://localhost:4000/api/ecommerce/orders/${order.id}`,
+  ]);
+  const repeated = await app.request(webhookPath, { method: "POST" });
+  expect(repeated.status).toBe(200);
+  expect(order.status).toBe("paid");
+  expect(subjectChecks).toEqual([
+    { status: "paying", transactionActive: false },
+    { status: "paid", transactionActive: false },
+  ]);
   expect(mockObserverError).not.toHaveBeenCalled();
 });

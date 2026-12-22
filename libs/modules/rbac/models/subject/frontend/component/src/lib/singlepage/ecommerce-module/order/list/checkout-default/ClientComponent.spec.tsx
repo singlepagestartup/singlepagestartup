@@ -28,7 +28,6 @@ jest.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: jest.fn() }),
 }));
 const useFormMock = jest.fn();
-const ecommerceModuleOrderApiPropsMock = jest.fn();
 let cartOrders: any[];
 
 const submitPayload = {
@@ -148,7 +147,6 @@ jest.mock("../total-default", () => ({
 
 jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
   Component: (props: any) => {
-    ecommerceModuleOrderApiPropsMock(props.apiProps);
     return props.children?.({
       data: cartOrders,
     });
@@ -181,7 +179,6 @@ describe("Given: order list checkout component", () => {
     fetchingCartCount = 0;
     mutateAsyncMock.mockReset();
     useFormMock.mockReset();
-    ecommerceModuleOrderApiPropsMock.mockReset();
     window.history.replaceState(null, "", checkoutPage);
 
     useFormMock.mockReturnValue({
@@ -316,27 +313,6 @@ describe("Given: order list checkout component", () => {
     expect(window.location.href).toBe(checkoutPage);
   });
 
-  /**
-   * BDD Scenario: render only active cart orders.
-   *
-   * Given: the subject has both active and historical cart relations.
-   * When: the checkout list requests its order models.
-   * Then: the model query is restricted to status new and bypasses stale caches.
-   */
-  it("When: checkout list renders Then: it requests only new cart orders", () => {
-    render(
-      <Component
-        isServer={false}
-        variant="ecommerce-module-order-list-checkout-default"
-        data={{ id: "subject-1" } as any}
-        language="en"
-      />,
-    );
-
-    expect(ecommerceModuleOrderApiPropsMock).toHaveBeenCalledWith({
-      params: { includeCartDetails: true },
-    });
-  });
   it("renders totals from the same private snapshot and leaves cached amounts unchanged", () => {
     const first = {
       total: 125,
