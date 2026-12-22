@@ -3,9 +3,9 @@ issue_number: 267
 issue_title: "Namespace PR description artifacts by repository"
 repository: singlepagestartup
 created_at: 2026-09-19T00:00:00Z
-last_updated: 2026-12-20T15:25:54Z
+last_updated: 2026-12-22T11:14:11Z
 status: active
-current_phase: implement
+current_phase: complete
 ---
 
 # Process Log: ISSUE-267 - Namespace PR description artifacts by repository
@@ -19,9 +19,9 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 - Create: completed
 - Research: completed
 - Plan: completed
-- Implement: in_progress
-- Current phase: implement
-- Next step: review the tested changes and confirm publication of the scoped revision.
+- Implement: completed
+- Current phase: complete
+- Next step: code review / merge of [PR #550](https://github.com/singlepagestartup/singlepagestartup/pull/550).
 
 ## Phase Notes
 
@@ -43,17 +43,18 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 
 - Summary: The four phases cover owner selection, all seven workflow categories, archive and link migration, and automated checks. The agreed paths are `thoughts/shared/<category>/singlepage/` for the framework and `thoughts/shared/<category>/startup/` for the current child. GitHub keeps its repository identity. Matching issue numbers have separate histories.
 - Outputs: [Implementation plan](../../plans/singlepage/ISSUE-267.md) and [full plan on GitHub](https://github.com/singlepagestartup/singlepagestartup/issues/267#issuecomment-7888980700). The published text was read back and verified. The plan moved with the archive to the framework layer.
-- Notes: The dry run preserved 834 tracked artifacts and the shared template before link edits. The local working directory has six additional documents needed by 41 TSV references. Recheck ownership, links and working changes at implementation time.
-- Verification: 19 Node tests and three Bun tests passed for file placement, Project lookups and Studio routing. Record attributes passed. Checks outside the three issue documents reported 4,416 SDK import violations, three editorial failures (`local_review` and the two `admin-v2` adapters) and 11 repeated sentences. These results describe the planning checkout with parallel work in progress.
+- The dry run covered 834 tracked records and the shared template. A local file referenced by the audit might belong to another task. Check ownership before adding it.
 
 ### Implement
 
-- Plan approved. Verified `Ready for Dev` and `In Dev`. The [implementation handoff](../../handoffs/singlepage/ISSUE-267-progress.md) covers the four phases. The [child upgrade instructions](../../../../.agents/contracts/engineering/downstream-migrations.md#engineering-documents-in-thoughtsshared) apply before or after integration.
-- Verification: 47 focused tests, TypeScript, ESLint and record attribute checks passed. The working link audit found every previously accessible target. Repository-wide checks still report three unrelated editorial test failures, 11 existing duplicates and unrelated SDK import findings.
+- [PR #550](https://github.com/singlepagestartup/singlepagestartup/pull/550) is ready for review. [Issue #267](https://github.com/singlepagestartup/singlepagestartup/issues/267#issuecomment-7891663513) is in `Code Review`.
+- The [handoff](../../handoffs/singlepage/ISSUE-267-progress.md) covers the four phases. The [saved PR description](../../prs/singlepage/550_description.md) includes the [upgrade instructions](../../../../.agents/contracts/engineering/downstream-migrations.md#engineering-documents-in-thoughtsshared) for child projects.
+- Integrated `origin/main` at `e6459c901b` and then #240 at `73d54e8c3a`. Preserved scenario project names and the audit's evidence classifications. The editor from #553 was already in the base.
+- The [closure rules](../../../../.agents/contracts/engineering/process-artifact.md#closing-an-issue) apply to all seven categories after review. The archive remains available during review.
 
 ## Incident Log
 
-<!-- incident-count: 8 -->
+<!-- incident-count: 9 -->
 
 ### Incident 1 — Missing checkout configuration
 
@@ -134,6 +135,16 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 - **Fix**: Check an exact path, mode and before-and-after Git object change on the trusted source branch for unresolved files. A test covers import, deletion and rejection of a project edit.
 - **Preventive Action**: Keep source evidence for older integrations. An arbitrary historic file at a different path cannot establish ownership.
 - **References**: `tools/agents/thoughts/check.ts`, `tools/agents/thoughts/check.test.ts`.
+
+### Incident 9 — Committed changes still appeared in the working directory
+
+- **Occurrences**: 1
+- **Phase**: Implement
+- **Symptom**: The editor branch showed local copies of both the merged editor and the document migration.
+- **Root Cause**: Both PRs used separate branch tips while the working directory stayed on the earlier branch.
+- **Fix**: Compared file contents with both PRs, preserved local drafts and switched to the task branch that already includes the editor.
+- **Preventive Action**: Check the active branch and remaining paths before and after each commit.
+- **References**: [Commit workflow](../../../../.agents/workflows/engineering/utilities/commit.md)
 
 ## Reusable Learnings
 

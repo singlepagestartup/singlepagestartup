@@ -3,9 +3,9 @@ issue_number: 196
 issue_title: "feat: add universal admin visual editor overlay for frontend components"
 repository: singlepagestartup
 created_at: 2026-06-12T21:07:05Z
-last_updated: 2026-06-13T19:24:25Z
-status: active
-current_phase: plan
+last_updated: 2026-12-22T11:14:11Z
+status: complete
+current_phase: complete
 ---
 
 # Process Log: ISSUE-196 - feat: add universal admin visual editor overlay for frontend components
@@ -18,10 +18,10 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 
 - Create: completed
 - Research: completed
-- Plan: in_progress
-- Implement: not_started
-- Current phase: plan
-- Next step: Await explicit approval of the proposed plan outline, then write `thoughts/shared/plans/singlepage/ISSUE-196.md`.
+- Plan: completed
+- Implement: completed
+- Current phase: complete
+- Next step: None. GitHub closed [#196](https://github.com/singlepagestartup/singlepagestartup/issues/196) as completed. The Project reports `Done`.
 
 ## Phase Notes
 
@@ -39,15 +39,18 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 
 ### Plan
 
-- Summary: Started planning and moved issue 196 to Plan in Progress. Read workflow instructions, ticket, process log, research artifact, and GitHub issue comments; verified load-bearing code paths for admin RBAC gating, shared admin-v2 action surfaces, and Website Builder widget rendering.
-- Outputs: Pending plan outline approval; no plan artifact written yet.
-- Notes: Proposed planning interpretation is that the first implementation uses always-visible overlays for authenticated admins on opted-in components, without a global visual-edit mode toggle in this issue. The visible outline should be applied at the source-module component wrapper level for the initial website-builder/widget integration, while Host graph metadata remains contextual rather than owning the first visible outline. Shared code should remain metadata/callback-driven and must not import website-builder-specific forms.
+The approved flow starts with Edit off. An administrator can select a
+rendered record, distinguish the model from its placement and open the
+existing Admin V2 form. The API checks write permissions.
 
 ### Implement
 
-- Summary:
-- Outputs:
-- Notes:
+[PR #553](https://github.com/singlepagestartup/singlepagestartup/pull/553)
+merged into `main` on 2026-12-20 at `7948db7c97`. The
+[visual editor guide](../../../../libs/shared/frontend/components/src/lib/singlepage/admin-v2/visual-editor/README.md)
+explains how to change one cover without editing the shared File.
+The [page editor scenario](../../../../apps/api/specs/scenario/singlepagestartup/issue-196/page-editor.scenario.spec.ts)
+covers editing and removing a placement.
 
 ## Incident Log
 
