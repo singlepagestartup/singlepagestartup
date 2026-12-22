@@ -89,7 +89,8 @@ READY_FOR_DEV_ID=$(get_status_id "Ready for Dev")
 '
 ````
 
-If `gh` reports `error connecting to api.github.com` in a sandboxed agent, rerun the same `bash -lc` block with network escalation. Do not replace the helper flow with ad hoc commands.
+If connectivity fails, restore access before retrying reads. Check the
+remote result of any interrupted write before repeating it.
 
 If `GITHUB_PROJECT_NUMBER` is empty, ask the user to fill in `.agents/.env`:
 
@@ -199,10 +200,12 @@ gh project item-list "$GITHUB_PROJECT_NUMBER" --owner "$GITHUB_PROJECT_CLI_OWNER
 Or via labels:
 
 ```bash
-gh issue list --label "status:research-needed" --json number,title,labels,url
+gh issue list --repo "$TARGET_REPO_FULL_NAME" --label "status:research-needed" --json number,title,labels,url
 ```
 
 ## Action-Specific Instructions
+
+For operations that use local documents, run the combined GitHub preflight in the [artifact namespace contract](../../contracts/engineering/repository-context.md#artifact-namespace).
 
 ### 1. Creating Issues from Thoughts
 
@@ -210,8 +213,8 @@ gh issue list --label "status:research-needed" --json number,title,labels,url
 
 1. **Locate and read the thoughts document:**
 
-   - If given a path, read the document directly
-   - If given a topic/keyword, search `thoughts/` using Grep
+   - If given a shared artifact path, verify it belongs to the active layer before reading it as the issue source
+   - If given a topic/keyword, search the active layer of the relevant `thoughts/shared` categories using `rg`
    - Create a TodoWrite list: Read document → Analyze → Draft issue → Get user input → Create issue
 
 2. **Analyze the document content:**
@@ -242,7 +245,7 @@ gh issue list --label "status:research-needed" --json number,title,labels,url
    [Any specific technical approach or steps outlined]
 
    ## References
-   - Source: `thoughts/[path/to/document.md]`
+   - Source: `thoughts/shared/<category>/THOUGHTS_LAYER/<document>.md`
    - Related code: [any file:line references]
 
    ---
@@ -289,6 +292,16 @@ gh issue list --label "status:research-needed" --json number,title,labels,url
      ---
      ```
 
+#### Recovering interrupted issue creation
+
+GitHub can create an issue before its Project item appears in search.
+Replaying the creation helper can create a duplicate. Verify the returned
+URL in the target repository. If the URL is missing, match recent issues
+by author, title, time and body. Resolve ambiguity before retrying.
+For an existing issue, check membership with `get_project_item_id.sh`,
+then retry only the missing Project step. Confirm the final status with
+`get_issue_status.sh`. A failed lookup alone cannot establish absence.
+
 ### 2. Adding Comments to Existing Issues
 
 When the user wants to add a comment to an issue:
@@ -311,7 +324,7 @@ When the user wants to add a comment to an issue:
    Files updated:
 
    - `apps/api/src/webhooks/handler.ts`
-   - `thoughts/shared/rate_limit_analysis.md`
+   - `thoughts/shared/research/THOUGHTS_LAYER/rate_limit_analysis.md`
    ```
 
 4. **Add the comment:**
@@ -334,10 +347,17 @@ gh project item-list "$GITHUB_PROJECT_NUMBER" --owner "$GITHUB_PROJECT_CLI_OWNER
   jq --arg repo "$TARGET_REPO_URL" '[.items[] | select((.repository // "") == $repo) | select(.status == "Research Needed")]'
 
 # Via labels (if using label-based status)
-gh issue list --label "status:research-needed" --json number,title,url,labels
+gh issue list --repo "$TARGET_REPO_FULL_NAME" --label "status:research-needed" --json number,title,url,labels
 ```
 
 ### 4. Updating Issue Status
+
+For an agent-led handoff from `Code Review` to `Done`, follow
+[closing an issue](../../contracts/engineering/process-artifact.md#closing-an-issue).
+Recheck the reviewed decisions before closure. After the status update,
+verify the Project and the actual issue and PR states, then report the
+cleanup result or pending paths. A request to change only the status
+leaves the working files intact.
 
 ```bash
 # Update status field in GitHub Project (use helper script)
@@ -345,19 +365,20 @@ gh issue list --label "status:research-needed" --json number,title,url,labels
 .claude/helpers/update_issue_status.sh ISSUE_NUMBER "Ready for Plan"
 ```
 
-Consider adding a comment explaining the status change.
+Use existing issue or PR links when they already explain the transition.
 
 ### 5. Fetching Issue into Thoughts
 
 To save an issue for reference as readable Markdown:
 
 ```bash
-source .claude/helpers/load_config.sh
+source .claude/helpers/load_config.sh || exit 1
 REPO_NAME="$TARGET_REPO_NAME"
 REPO_FULL_NAME="$TARGET_REPO_FULL_NAME"
+TICKET_FILE="$(bun --no-env-file tools/agents/thoughts/index.ts path tickets "ISSUE-${ISSUE_NUMBER}.md" --repo "$TARGET_REPO_FULL_NAME")" || exit 1
 ```
 
-Then fetch the issue data and format it as Markdown before saving to `thoughts/shared/tickets/$REPO_NAME/ISSUE-NUM.md`. The Markdown format must include:
+Fetch the issue using `gh issue view "$ISSUE_NUMBER" --repo "$REPO_FULL_NAME"` and format its data as Markdown before saving to `TICKET_FILE` (the resolved layer of `thoughts/shared/tickets/`). The Markdown format must include:
 
 - Header: `# Issue #XXX: [title]`
 - Metadata: URL, status (from labels), created date

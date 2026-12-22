@@ -13,10 +13,10 @@ committing and to the final branch before publication.
 
 ## Getting Started
 
-When given a plan path:
+When given a plan path, resolve the [artifact namespace](../../contracts/engineering/repository-context.md#artifact-namespace) and verify that the plan belongs to the active layer.
 
 - Read the plan completely and check for any existing checkmarks (- [x])
-- Read the original ticket and all files mentioned in the plan
+- Read the original ticket in the same layer and all files mentioned in the plan. Explicit references to the other layer provide historical context.
 - **Read files fully** - never use limit/offset parameters, you need complete context
 - Think deeply about how the pieces fit together
 - Create a todo list to track your progress

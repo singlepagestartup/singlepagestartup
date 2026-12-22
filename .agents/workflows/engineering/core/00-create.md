@@ -8,17 +8,18 @@ You create a new development issue with local documentation and GitHub issue cre
 
 ## Repository / Project Preflight
 
-Before any GitHub issue command or `thoughts/shared/...` path resolution, follow `.agents/contracts/engineering/repository-context.md`.
+Follow the [repository context contract](../../../contracts/engineering/repository-context.md#artifact-namespace).
 
 Use:
 
 ```bash
-source .claude/helpers/load_config.sh
+source .claude/helpers/load_config.sh || exit 1
 REPO_NAME="$TARGET_REPO_NAME"
 REPO_FULL_NAME="$TARGET_REPO_FULL_NAME"
+THOUGHTS_LAYER="$(bun --no-env-file tools/agents/thoughts/index.ts layer --repo "$TARGET_REPO_FULL_NAME")" || exit 1
 ```
 
-Do not use bare `gh repo view` to derive `REPO_NAME`, and do not run raw `gh issue ...` commands without `--repo "$REPO_FULL_NAME"` unless a shared helper is being used.
+Use `path` for artifact I/O, substituting `THOUGHTS_LAYER` in examples.
 
 ## Status Gate
 
@@ -36,10 +37,9 @@ Do not use bare `gh repo view` to derive `REPO_NAME`, and do not run raw `gh iss
 
 2. **Create local ticket file**:
 
-   - Use `REPO_NAME="$TARGET_REPO_NAME"` from `.claude/helpers/load_config.sh` (or run `.claude/helpers/get_repo_name.sh`) to get REPO_NAME
    - Determine a TEMP_IDENTIFIER (kebab-case from title, e.g., `auth-login-fix`)
-   - Save to `thoughts/shared/tickets/REPO_NAME/ISSUE-{TEMP_IDENTIFIER}.md`
-   - Create a matching temporary process file at `thoughts/shared/processes/REPO_NAME/ISSUE-{TEMP_IDENTIFIER}.md`
+   - Save to `thoughts/shared/tickets/THOUGHTS_LAYER/ISSUE-{TEMP_IDENTIFIER}.md`
+   - Create a matching temporary process file at `thoughts/shared/processes/THOUGHTS_LAYER/ISSUE-{TEMP_IDENTIFIER}.md`
    - Follow the structure in `.agents/contracts/engineering/process-artifact.md`
    - Format: Use the standard ticket structure below
 
@@ -87,7 +87,7 @@ Do not use bare `gh repo view` to derive `REPO_NAME`, and do not run raw `gh iss
      '
      ```
    - Prefer the shared helper `.claude/helpers/create_issue_with_project.sh` so issue creation, URL/number validation, project assignment, and status updates fail fast as one unit.
-   - If `gh` fails with `error connecting to api.github.com` in a sandboxed agent, rerun the same `bash -lc` block with network escalation instead of changing the workflow steps.
+   - If creation or Project sync is interrupted, [check for partial success](../github.md#recovering-interrupted-issue-creation) before retrying.
    - Preferred helper-based sequence:
      ```bash
      bash -lc '
@@ -136,8 +136,8 @@ Do not use bare `gh repo view` to derive `REPO_NAME`, and do not run raw `gh iss
      - `Research: not_started`;
      - outputs/notes for the created ticket + GitHub issue;
      - any substantive incidents encountered during creation (for example network escalation, helper failure, or project-status mismatch) using the process artifact contract
-   - Rename the local ticket file from `ISSUE-{TEMP_IDENTIFIER}.md` to `ISSUE-{ISSUE_NUMBER}.md` (e.g., `ISSUE-145.md`)
-   - Rename the process file from `ISSUE-{TEMP_IDENTIFIER}.md` to `ISSUE-{ISSUE_NUMBER}.md`
+   - In the resolved layer, rename the local ticket file from `ISSUE-{TEMP_IDENTIFIER}.md` to `ISSUE-{ISSUE_NUMBER}.md` (e.g., `ISSUE-145.md`)
+   - In the same layer, rename the process file from `ISSUE-{TEMP_IDENTIFIER}.md` to `ISSUE-{ISSUE_NUMBER}.md`
 
 4. **Update status to "Research Needed"**:
 
@@ -147,8 +147,8 @@ Do not use bare `gh repo view` to derive `REPO_NAME`, and do not run raw `gh iss
 
 ## Exit
 
-- [ ] Local ticket file created at `thoughts/shared/tickets/REPO_NAME/ISSUE-{ISSUE_NUMBER}.md`
-- [ ] Process file created at `thoughts/shared/processes/REPO_NAME/ISSUE-{ISSUE_NUMBER}.md`
+- [ ] Local ticket file created at `thoughts/shared/tickets/THOUGHTS_LAYER/ISSUE-{ISSUE_NUMBER}.md`
+- [ ] Process file created at `thoughts/shared/processes/THOUGHTS_LAYER/ISSUE-{ISSUE_NUMBER}.md`
 - [ ] GitHub issue created (or user declined)
 - [ ] Status updated to "Research Needed" in GitHub Project
 

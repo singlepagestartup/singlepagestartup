@@ -30,26 +30,53 @@ export class RepositoryLayerConfigError extends Error {
   }
 }
 
-function parseRepositoryIdentity(remote: string): string | undefined {
-  const normalized = remote.trim().replace(/\.git$/, "");
-  const match = normalized.match(/(?:github\.com[/:])([^/]+\/[^/]+)$/);
-  return match?.[1];
+export function isRepositoryIdentity(
+  value: string | undefined,
+): value is string {
+  return (
+    value !== undefined && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value)
+  );
 }
 
-export function resolveRepositoryIdentity(
+export function parseRepositoryIdentity(remote: string): string | undefined {
+  const address = remote.trim();
+  let repository: string | undefined;
+  if (/^(?:https?|ssh):\/\//i.test(address)) {
+    try {
+      const url = new URL(address);
+      if (url.hostname.toLowerCase() !== "github.com") return undefined;
+      repository = url.pathname.slice(1);
+    } catch {
+      return undefined;
+    }
+  } else {
+    repository = address.match(/^(?:[^@/:]+@)?github\.com[/:](.+)$/i)?.[1];
+  }
+  const normalized = repository?.replace(/\/$/, "").replace(/\.git$/, "");
+  return isRepositoryIdentity(normalized) ? normalized : undefined;
+}
+
+export function resolveOriginRepositoryIdentity(
   repositoryRoot: string,
 ): string | undefined {
   const result = spawnSync("git", ["config", "--get", "remote.origin.url"], {
     cwd: repositoryRoot,
     encoding: "utf8",
   });
-  const fromOrigin =
-    result.status === 0 ? parseRepositoryIdentity(result.stdout) : undefined;
+  return result.status === 0
+    ? parseRepositoryIdentity(result.stdout)
+    : undefined;
+}
+
+export function resolveRepositoryIdentity(
+  repositoryRoot: string,
+): string | undefined {
+  const fromOrigin = resolveOriginRepositoryIdentity(repositoryRoot);
   if (fromOrigin) return fromOrigin;
 
-  const fromEnvironment =
-    process.env.TARGET_REPO ?? process.env.GITHUB_REPOSITORY;
-  return fromEnvironment?.includes("/") ? fromEnvironment : undefined;
+  return [process.env.TARGET_REPO, process.env.GITHUB_REPOSITORY].find(
+    isRepositoryIdentity,
+  );
 }
 
 export function readWorkspaceConfig(repositoryRoot: string): IWorkspaceConfig {
@@ -59,7 +86,13 @@ export function readWorkspaceConfig(repositoryRoot: string): IWorkspaceConfig {
   const localPath = path.join(workspaceRoot, "utils/config.local.yaml");
   const parseConfig = (sourcePath: string) => {
     if (!existsSync(sourcePath)) return {} as Record<string, unknown>;
-    const parsed = parse(readFileSync(sourcePath, "utf8"));
+    let parsed: unknown;
+    try {
+      parsed = parse(readFileSync(sourcePath, "utf8"));
+    } catch (error) {
+      failures.push(`${sourcePath}: ${String(error)}`);
+      return {} as Record<string, unknown>;
+    }
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       failures.push(`${sourcePath} must contain a YAML object`);
       return {} as Record<string, unknown>;
@@ -88,31 +121,57 @@ export function readWorkspaceConfig(repositoryRoot: string): IWorkspaceConfig {
     !["auto", "singlepage", "startup"].includes(merged.active_layer)
   ) {
     failures.push(
-      "workspace config active_layer must be auto, singlepage, or startup",
+      `${local.active_layer == null ? configPath : localPath} active_layer must be auto, singlepage, or startup`,
     );
   }
   if (
     merged.default_layer != null &&
     !["singlepage", "startup"].includes(merged.default_layer)
   ) {
-    failures.push(
-      "workspace config default_layer must be singlepage or startup",
-    );
+    failures.push(`${configPath} default_layer must be singlepage or startup`);
   }
+  if (
+    merged.repository_layers != null &&
+    (typeof merged.repository_layers !== "object" ||
+      Array.isArray(merged.repository_layers))
+  ) {
+    failures.push(`${configPath} repository_layers must contain a YAML object`);
+  }
+  const normalizedMappings = new Map<string, WorkspaceLayer>();
   for (const [repository, layer] of Object.entries(
     merged.repository_layers ?? {},
   )) {
     if (
-      !repository.includes("/") ||
+      !isRepositoryIdentity(repository) ||
       !["singlepage", "startup"].includes(layer)
     ) {
       failures.push(
-        `workspace config repository_layers has invalid mapping ${repository}: ${layer}`,
+        `${configPath} repository_layers has invalid mapping ${repository}: ${layer}`,
       );
     }
+    const identity = repository.toLowerCase();
+    const previousLayer = normalizedMappings.get(identity);
+    if (previousLayer && previousLayer !== layer) {
+      failures.push(
+        `${configPath} repository_layers has conflicting mappings for ${repository}`,
+      );
+    }
+    normalizedMappings.set(identity, layer);
   }
   if (failures.length) throw new RepositoryLayerConfigError(failures);
   return merged;
+}
+
+/** Only explicit mappings establish a trusted framework source. */
+export function mappedRepositoryLayer(
+  config: IWorkspaceConfig,
+  repositoryIdentity?: string,
+): WorkspaceLayer | undefined {
+  if (!repositoryIdentity) return undefined;
+  const key = repositoryIdentity.toLowerCase();
+  return Object.entries(config.repository_layers ?? {}).find(
+    ([identity]) => identity.toLowerCase() === key,
+  )?.[1];
 }
 
 export function resolveWorkspaceLayer(options: {
@@ -136,9 +195,10 @@ export function resolveWorkspaceLayer(options: {
     };
   }
 
-  const configuredRepositoryLayer = repositoryIdentity
-    ? config.repository_layers?.[repositoryIdentity]
-    : undefined;
+  const configuredRepositoryLayer = mappedRepositoryLayer(
+    config,
+    repositoryIdentity,
+  );
   const repositoryLayer = repositoryIdentity
     ? (configuredRepositoryLayer ?? config.default_layer ?? "startup")
     : undefined;

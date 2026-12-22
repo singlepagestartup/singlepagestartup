@@ -61,7 +61,7 @@ The team follows a specific workflow to ensure alignment before code implementat
 
 When referencing thoughts documents, always provide GitHub links using the `links` parameter:
 
-- `thoughts/shared/...` → `https://github.com/humanlayer/thoughts/blob/main/repos/humanlayer/shared/...`
+- For `thoughts/shared/<category>/THOUGHTS_LAYER/...`, resolve the [artifact namespace](../../contracts/engineering/repository-context.md#artifact-namespace) and link the actual repository, ref and path: `https://github.com/<owner>/<name>/blob/<ref>/thoughts/shared/<category>/THOUGHTS_LAYER/...`. Use the link only once the document is available at that revision.
 - `thoughts/flakecode/...` → `https://github.com/humanlayer/thoughts/blob/main/repos/humanlayer/flakecode/...`
 - `thoughts/global/...` → `https://github.com/humanlayer/thoughts/blob/main/global/...`
 
@@ -94,8 +94,8 @@ Note: meta is mutually exclusive with hld/wui. Tickets can have both hld and wui
 
 1. **Locate and read the thoughts document:**
 
-   - If given a path, read the document directly
-   - If given a topic/keyword, search thoughts/ directory using Grep to find relevant documents
+   - If given a shared document path, verify that it is in the active layer before using it as the ticket source
+   - If given a topic/keyword, search the active layer in the relevant shared categories using `rg`
    - If multiple matches found, show list and ask user to select
    - Create a TodoWrite list to track: Read document → Analyze content → Draft ticket → Get user input → Create ticket
 
@@ -140,7 +140,7 @@ Note: meta is mutually exclusive with hld/wui. Tickets can have both hld and wui
    [Any specific technical approach or steps outlined]
 
    ## References
-   - Source: `thoughts/[path/to/document.md]` ([View on GitHub](converted GitHub URL))
+   - Source: `thoughts/shared/<category>/THOUGHTS_LAYER/<document>.md` ([View on GitHub](converted GitHub URL))
    - Related code: [any file:line references]
    - Parent ticket: [if applicable]
 
@@ -252,7 +252,7 @@ When user wants to add a comment to a ticket:
    Files updated:
 
    - `hld/webhooks/handler.go` ([GitHub](link))
-   - `thoughts/shared/rate_limit_analysis.md` ([GitHub](link))
+   - `thoughts/shared/research/THOUGHTS_LAYER/rate_limit_analysis.md` ([GitHub](link))
    ```
 
 5. **Handle links properly:**

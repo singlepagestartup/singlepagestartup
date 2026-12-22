@@ -33,7 +33,7 @@ Accept any of:
 - optional scope: `.claude`, `.codex`, or `shared` (default: `shared`);
 - optional focus note from the user describing what felt slow or brittle.
 
-If no issue number is given, infer one only when there is a clear local artifact or branch/commit context. Otherwise proceed without forcing issue linkage.
+Resolve the [artifact namespace](../../../contracts/engineering/repository-context.md#artifact-namespace) before looking for local artifacts. If no issue number is given, infer one only when there is a clear local artifact or branch/commit context. Otherwise proceed without forcing issue linkage.
 
 ## Process
 
@@ -42,10 +42,10 @@ If no issue number is given, infer one only when there is a clear local artifact
    - Review the recent conversation or user-provided summary.
    - Inspect the latest commit if relevant.
    - Inspect the local workflow artifacts tied to the task when they exist:
-     - `thoughts/shared/tickets/...`
-     - `thoughts/shared/research/...`
-     - `thoughts/shared/plans/...`
-     - `thoughts/shared/handoffs/...`
+     - `thoughts/shared/tickets/THOUGHTS_LAYER/...`
+     - `thoughts/shared/research/THOUGHTS_LAYER/...`
+     - `thoughts/shared/plans/THOUGHTS_LAYER/...`
+     - `thoughts/shared/handoffs/THOUGHTS_LAYER/...`
    - Inspect the workflow files most likely involved in the friction:
      - `.agents/workflows/engineering/**/*.md`
      - `.claude/helpers/*.sh`
@@ -95,11 +95,11 @@ If no issue number is given, infer one only when there is a clear local artifact
    Save the output to:
 
    - issue-specific:
-     - `thoughts/shared/retrospectives/REPO_NAME/ISSUE-<number>/YYYY-MM-DD_HH-MM-SS.md`
+     - `thoughts/shared/retrospectives/THOUGHTS_LAYER/ISSUE-<number>/YYYY-MM-DD_HH-MM-SS.md`
    - otherwise:
-     - `thoughts/shared/retrospectives/REPO_NAME/YYYY-MM-DD_HH-MM-SS.md`
+     - `thoughts/shared/retrospectives/THOUGHTS_LAYER/YYYY-MM-DD_HH-MM-SS.md`
 
-   `REPO_NAME` must be resolved from `.claude/helpers/get_repo_name.sh`; do not use bare `gh repo view` for artifact namespaces.
+   Use `bun --no-env-file tools/agents/thoughts/index.ts path retrospectives` for the local destination directory.
 
    Use this structure:
 

@@ -10,18 +10,19 @@ You are tasked with writing a handoff document to hand off your work to another 
 
 ### 1. Filepath & Metadata
 
-Use the following information to understand how to create your document:
+Resolve the handoff directory using the [artifact namespace](../../contracts/engineering/repository-context.md#artifact-namespace). For local handoffs, obtain `THOUGHTS_LAYER` with `bun --no-env-file tools/agents/thoughts/index.ts layer`. Use the combined GitHub preflight when a configured GitHub target is involved.
 
-    - run `.claude/helpers/get_repo_name.sh` to get REPO_NAME; this uses the repository context contract rather than bare GitHub CLI defaults
-    - create your file under `thoughts/shared/handoffs/REPO_NAME/ISSUE-NUM/YYYY-MM-DD_HH-MM-SS_description.md`, where:
-        - REPO_NAME is the short repository name (e.g. `singlepagestartup`)
-        - ISSUE-NUM is the GitHub issue number (replace with `general` if no issue)
-        - YYYY-MM-DD is today's date
-        - HH-MM-SS is the hours, minutes and seconds based on the current time, in 24-hour format
-        - description is a brief kebab-case description
-    - Examples (for repo `singlepagestartup`):
-        - With issue: `thoughts/shared/handoffs/singlepagestartup/ISSUE-42/2025-01-08_13-55-22_admin-panel-migration.md`
-        - Without issue: `thoughts/shared/handoffs/singlepagestartup/general/2025-01-08_13-55-22_refactor-session.md`
+Create `thoughts/shared/handoffs/THOUGHTS_LAYER/ISSUE-NUM/YYYY-MM-DD_HH-MM-SS_description.md`, where:
+
+- `THOUGHTS_LAYER` is the resolved layer.
+- `ISSUE-NUM` is `ISSUE-` followed by the issue number, or `general` if there is no issue.
+- `YYYY-MM-DD_HH-MM-SS` is today's date and time in 24-hour format.
+- `description` is a brief kebab-case description.
+
+Examples for the resolved layer:
+
+- With issue: `thoughts/shared/handoffs/THOUGHTS_LAYER/ISSUE-42/2025-01-08_13-55-22_admin-panel-migration.md`
+- Without issue: `thoughts/shared/handoffs/THOUGHTS_LAYER/general/2025-01-08_13-55-22_refactor-session.md`
 
 ### 2. Handoff writing.
 
@@ -35,7 +36,7 @@ date: [Current date and time with timezone in ISO format]
 researcher: [Researcher name from thoughts status]
 git_commit: [Current commit hash]
 branch: [Current branch name]
-repository: [Repository name]
+repository: [Actual short repository name]
 topic: "[Feature/Task Name] Implementation Strategy"
 tags: [implementation, strategy, relevant-component-names]
 status: complete
@@ -98,7 +99,7 @@ for example (between <example_response></example_response> XML tags - do NOT inc
 Handoff created and synced! You can resume from this handoff in a new session with the following command:
 
 ```bash
-/resume_handoff thoughts/shared/handoffs/singlepagestartup/ISSUE-42/2025-01-08_13-44-55_create-context-compaction.md
+/resume_handoff thoughts/shared/handoffs/THOUGHTS_LAYER/ISSUE-42/2025-01-08_13-44-55_create-context-compaction.md
 ```
 
 </example_response>

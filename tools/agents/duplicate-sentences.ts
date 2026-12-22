@@ -36,8 +36,6 @@ const ALLOWED: Array<{ match: RegExp; reason: string }> = [
  * stopped being duplicated so the list can shrink.
  */
 const KNOWN = [
-  'Do not use bare `gh repo view` to derive `REPO_NAME`, and do not run raw `gh issue ...` commands without `--repo "$REPO_FULL_NAME"` unless a shared helper is being used.',
-  "Before any status gate, GitHub issue command, or `thoughts/shared/...` path resolution, follow `.agents/contracts/engineering/repository-context.md`.",
   "Resolve `ISSUE_NUMBER`: If an issue number is passed, use it.",
   "If no suitable issue exists, exit and report that no `size:xs`/`size:small` issue is ready.",
   "This wrapper exists only to preserve old command entry points.",

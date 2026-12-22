@@ -160,6 +160,12 @@ run `./github.sh up` to synchronize the six public variables before deploying
 via `ansible-up`. Preview and image-only releases skip verification.
 With no configured pairs, Host skips this step entirely.
 
+When adding a deployment setting, trace its name from
+[`github_deployer.sh`](github_deployer.sh) through both the step's `env`
+and the `settings` array in [the Ansible workflow](../../.github/workflows/ansible.yml).
+Check the production and preview steps separately. A variable can be present
+in GitHub and still be missing from the settings sent to the server.
+
 The report distinguishes a Cloudflare write from a record visible in public
 DNS. Two TXT records can share a name with mail and other verification
 records. The Bing CNAME must stay [DNS only](https://developers.cloudflare.com/dns/proxy-status/use-cases/#domain-verification).
@@ -593,11 +599,16 @@ secrets end every session, so plan the window.
 
 Five copies survive a rotation unless they are handled as well:
 
-- **Docker images.** `.dockerignore` keeps env files, key material and
-  `tools/deployer` out of the build context. An image built from a
+- **Docker images.** `.dockerignore` excludes local env files, key material
+  and operator state under `tools/deployer`. It keeps example files, selected
+  tracked defaults and two scripts used by `create_env.sh`. An image built from a
   bootstrapped checkout with an ignore list that lacks those rules carries the
   old values: rebuild and re-tag it, and treat tags pushed from such builds as
-  carrying them.
+  carrying them. To test a change to the ignore rules, copy the rules into
+  an empty build context and create harmless markers at excluded paths such
+  as `apps/api/.env`, a nested `.key` file and `tools/deployer/`. Include an
+  allowed `.env.example` as a control. Build a scratch image with `COPY . /`
+  and inspect its contents. Only the control should survive among the markers.
 - **GitHub Actions secrets.** Replace both the production and the `PREVIEW_`
   variants of the four RBAC values.
 - **`tools/deployer/.env`** on the operator's own machine.
@@ -878,6 +889,11 @@ credentials in headers. Read both with:
 ```bash
 docker service logs traefik_traefik --since 10m
 ```
+
+Header filtering leaves query parameters visible in request URLs. Keep
+credentials out of query strings and redact sensitive URLs before sharing
+logs. Verify changes with a synthetic marker in each location and inspect
+the resulting JSON line.
 
 The Traefik container log rotates at 10 MB and keeps three files. The API uses
 the persistent system journal described above.
@@ -1229,6 +1245,11 @@ To start a deployment by hand, choose **Run workflow** on the `Ansible` workflow
 and select one of these branches; the run uses that branch's copy of the
 workflow files. A run started from `main` finds no script and fails.
 
+Before retiring a reusable workflow, search for callers under
+`.github/workflows/` and inspect their runs. For example, a deployment
+triggered by `Env` appears in the caller's run history even when the
+called workflow has no recent manual runs.
+
 Never commit a Lightsail private key, the generated `inventory.yaml`, or a real
 `.env` file. They are ignored by the repository.
 
@@ -1387,6 +1408,11 @@ existing installation. Use step 5 to verify the rollout.
    If a previous rollout failed, check the installed Drizzle journals against the
    source history. The running image alone cannot establish what SQL ran. See
    [divergent migrations](../../.agents/workflows/engineering/adapt-upstream.md#divergent-drizzle-migrations).
+   If a restore leads to PostgreSQL `42P07` (relation already exists), check
+   the effective `DATABASE_NAME`. Compare the table in `public` with the
+   entity's migration journal in `drizzle`. A restore that omitted the journal
+   can cause the migrator to replay a table creation. Reconcile the restore
+   with the backup before retrying.
 2. Resolve migration commands before the image build. Follow `migrate.sh seed`
    and `api:db:generate` into the nested Nx aggregates. Check the shell commands
    inside each aggregate because Nx resolves those targets when the commands run.

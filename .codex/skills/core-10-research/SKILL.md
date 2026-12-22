@@ -31,7 +31,7 @@ Primary workflow skill. Canonical source: `.agents/workflows/engineering/core/10
 ## Notes
 
 Research output must remain compatible with downstream `core-20-plan`.
-Update the persistent process artifact with research-phase incidents and outcomes exactly as the source command describes.
+Update the issue process log with research-phase incidents and outcomes exactly as the source command describes.
 
 ## Final editorial pass
 

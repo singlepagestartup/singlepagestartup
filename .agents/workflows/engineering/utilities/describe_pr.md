@@ -6,6 +6,16 @@ description: Generate comprehensive PR descriptions following repository templat
 
 You are tasked with generating a comprehensive pull request description following the repository's standard template.
 
+## Repository / artifact preflight
+
+Follow the [artifact namespace contract](../../../contracts/engineering/repository-context.md#artifact-namespace) in both standalone and core invocations. Resolve and keep the GitHub target in the same shell context before reading the template or looking up a PR:
+
+```bash
+source .claude/helpers/load_config.sh || exit 1
+REPO_FULL_NAME="$TARGET_REPO_FULL_NAME"
+THOUGHTS_LAYER="$(bun --no-env-file tools/agents/thoughts/index.ts layer --repo "$TARGET_REPO_FULL_NAME")" || exit 1
+```
+
 ## Steps to follow:
 
 1. **Read the PR description template:**
@@ -21,23 +31,29 @@ the actual base and head. Keep previous verification separate from fresh runs.
 
 2. **Identify the PR to describe:**
 
-   - Check if the current branch has an associated PR: `gh pr view --json url,number,title,state 2>/dev/null`
-   - If no PR exists for the current branch, or if on main/master, list open PRs: `gh pr list --limit 10 --json number,title,headRefName,author`
-   - Ask the user which PR they want to describe
+   - If a PR URL was supplied, verify its repository against `REPO_FULL_NAME` and extract its numeric PR number before making a request.
+   - In standalone use with no PR identifier, obtain `BRANCH` from `git branch --show-current` and look for its PR with `gh pr view "$BRANCH" --repo "$REPO_FULL_NAME" --json url,number` when on a feature branch. If there is no associated PR, or the checkout is on main/master, list open PRs with `gh pr list --repo "$REPO_FULL_NAME" --limit 10 --json number,title,headRefName,author` and ask the user which PR to describe. Resolve request failures before treating a PR as absent.
+   - When invoked by `core/30-implement.md`, use the intended `BRANCH` and `BASE_BRANCH`. Query open PRs with `gh pr list --repo "$REPO_FULL_NAME" --head "$BRANCH" --base "$BASE_BRANCH" --json url,number,headRefName,baseRefName,isCrossRepository`. Select only the PR from the target repository with the intended branch and base. A successful response with no matching PR establishes its absence. If branch publication and PR creation are authorized, create a draft using `gh pr create --repo "$REPO_FULL_NAME" --base "$BASE_BRANCH" --head "$BRANCH" --draft --title "$PR_TITLE" --body ""`. Verify the returned URL and extract the number. If selection is ambiguous or the request fails, resolve that before continuing.
+   - Fetch the selected PR again with `gh pr view "$PR_NUMBER" --repo "$REPO_FULL_NAME" --json url,number,title,state,headRefName,headRefOid,baseRefName,isCrossRepository`. Verify that the returned `number` matches the selected number and `url` refers to `https://github.com/<REPO_FULL_NAME>/pull/<number>`. In core, also verify `isCrossRepository` is false, the head and base names match the intended branches, and the head commit matches the implementation revision. Stop on any mismatch.
+
+   Resolve the description path once:
+
+   ```bash
+   DESCRIPTION_FILE="$(bun --no-env-file tools/agents/thoughts/index.ts path prs "${PR_NUMBER}_description.md" --repo "$TARGET_REPO_FULL_NAME")" || exit 1
+   ```
 
 3. **Check for existing description:**
 
-   - Check if `thoughts/shared/prs/{number}_description.md` already exists
+   - Check whether `DESCRIPTION_FILE` already exists in the active layer.
    - If it exists, read it and inform the user you'll be updating it
    - Consider what has changed since the last description was written
+   - If it is absent, use the shared template from step 1.
 
 4. **Gather comprehensive PR information:**
 
-   - Get the full PR diff: `gh pr diff {number}`
-   - If you get an error about no default remote repository, instruct the user to run `gh repo set-default` and select the appropriate repository
-   - Get commit history: `gh pr view {number} --json commits`
-   - Review the base branch: `gh pr view {number} --json baseRefName`
-   - Get PR metadata: `gh pr view {number} --json url,title,number,state`
+   - Get the full PR diff with `gh pr diff "$PR_NUMBER" --repo "$REPO_FULL_NAME"`.
+   - Get commit history and metadata with `gh pr view "$PR_NUMBER" --repo "$REPO_FULL_NAME" --json commits,baseRefName,headRefName,url,title,number,state,isCrossRepository`.
+   - Use the repository and number verified in step 2 for the review. Stop on errors that prevent confirming the PR's identity.
 
 5. **Analyze the changes thoroughly:** (ultrathink about the code changes, their architectural implications, and potential impacts)
 
@@ -77,20 +93,19 @@ the actual base and head. Keep previous verification separate from fresh runs.
 
 8. **Save and sync the description:**
 
-   - Write the completed description to `thoughts/shared/prs/{number}_description.md`
+   - Write the completed description to `DESCRIPTION_FILE`, creating its parent directory if necessary.
    - Show the user the generated description
 
 9. **Update the PR:**
 
-   - Update the PR description directly: `gh pr edit {number} --body-file thoughts/shared/prs/{number}_description.md`
+   - Update the PR with `gh pr edit "$PR_NUMBER" --repo "$REPO_FULL_NAME" --body-file "$DESCRIPTION_FILE"`.
    - Confirm the update was successful
    - If any verification steps remain unchecked, remind the user to complete them before merging
 
 10. **Return to implementation finalization when applicable:**
 
-- If this command created or updated a PR from an `issue-N` branch and `thoughts/shared/handoffs/REPO_NAME/ISSUE-N-progress.md` exists, do not treat PR description sync as the end of the implementation phase.
-- Return to `core/30-implement.md` finalization and run `.claude/helpers/submit_pr_for_code_review.sh N {number}` so the issue is commented and the GitHub Project status is verified as `Code Review`.
-- Resolve `REPO_NAME` through `.claude/helpers/get_repo_name.sh`; never hard-code a repository namespace.
+- When the selected PR is from the current `issue-N` branch and `isCrossRepository` is false, resolve the implementation progress file with `bun --no-env-file tools/agents/thoughts/index.ts path handoffs "ISSUE-${ISSUE_NUMBER}-progress.md" --repo "$TARGET_REPO_FULL_NAME"`, where `ISSUE_NUMBER` is `N`.
+- If that file exists, return to `core/30-implement.md` step 8c with the verified PR number and URL. Submit only once, when the PR is open and ready for review. A draft remains in development until its author authorizes review.
 
 ## Important notes:
 

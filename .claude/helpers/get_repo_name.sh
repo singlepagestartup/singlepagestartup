@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Print the short repository name used for thoughts/shared artifact namespaces.
+# Print the short GitHub name for repository metadata and client registration.
+# Resolve engineering document paths with tools/agents/thoughts/index.ts.
 
 set -euo pipefail
 

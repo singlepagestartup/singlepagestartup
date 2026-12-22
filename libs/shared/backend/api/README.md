@@ -72,11 +72,25 @@ RBAC, and registers response caching after authorization, billing and query
 parsing. Business services use ordinary transactions. Knowledge and CRM do not
 require publisher setters in the API host or CLI.
 
+[`DefaultApp.useRoutes()`](src/lib/app/default/index.ts) registers middleware
+with `hono.use(path, middleware)`. The HTTP method applies to the handler.
+A guard can therefore run for another method on the same path or for a
+literal segment matched by `:id`. Mount the controller in a test and exercise
+both the protected route and its neighbours, including an allowed request
+that must still reach its handler.
+
 ## API response cache
 
 `MIDDLEWARE_HTTP_CACHE=true` enables the single response cache exposed by
 `createConsistencyRuntime.cache()`. Read tracking and mutation delivery run
 independently of this switch. There is no alternate path/topic response cache.
+
+Measure uncached requests separately from warm hits when changing read
+tracking. Alternate the baseline and candidate against the same fixture,
+verify equal responses and record hit counts and p95 for each mode.
+The [Order total benchmark](https://github.com/singlepagestartup/singlepagestartup/blob/a3066ff09e183cc147545f1128da08b9a8667b32/thoughts/shared/research/singlepage/2026-10-16-automatic-query-dependencies-validation.md#L79-L90)
+exceeded its uncached latency budget even though warm hits were faster.
+Measure commit-to-WebSocket delivery separately from the browser render.
 
 The API checks RBAC before serving a cached response. The Subject decision
 belongs to the current request. Consistency reads its public flag from Hono,
