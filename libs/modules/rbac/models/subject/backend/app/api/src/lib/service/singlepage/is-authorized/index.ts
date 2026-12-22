@@ -1,0 +1,204 @@
+import {
+  RBAC_JWT_SECRET,
+  UUID_VALUE_REGEX,
+  normalizeRoutePath,
+} from "@sps/shared-utils";
+import type { IRepository } from "@sps/shared-backend-api";
+import type { Service as PermissionService } from "@sps/rbac/models/permission/backend/app/api/src/lib/service";
+import type { Service as RolesToPermissionsService } from "@sps/rbac/relations/roles-to-permissions/backend/app/api/src/lib/service";
+import type { Repository as SubjectRepository } from "../../../repository";
+import { verifyJwt } from "@sps/backend-utils";
+import type { Service as SubjectsToRolesService } from "@sps/rbac/relations/subjects-to-roles/backend/app/api/src/lib/service";
+import { isRbacSubjectTokenRevoked } from "@sps/rbac/models/subject/sdk/model";
+
+export type IExecuteProps = {
+  permission: {
+    route: string;
+    method: string;
+    type: "HTTP";
+  };
+  authorization: {
+    value?: string;
+  };
+};
+
+interface IAuthorizationServices {
+  permission: Pick<
+    PermissionService,
+    "resolveByRoute" | "resolveRootPermission"
+  >;
+  rolesToPermissions: Pick<RolesToPermissionsService, "find">;
+  subjectsToRoles: Pick<SubjectsToRolesService, "find">;
+}
+
+export class Service {
+  constructor(
+    readonly repository: IRepository &
+      Pick<SubjectRepository, "readableRecordPaths">,
+    private readonly services: IAuthorizationServices,
+  ) {}
+
+  /** Resolve the subject of an unrevoked access token. */
+  async getSubjectId(authorization: string) {
+    const decoded = await verifyJwt(authorization, RBAC_JWT_SECRET as string, {
+      type: "access",
+    });
+    const subjectId = decoded.subject?.["id"];
+    if (typeof subjectId !== "string" || !subjectId) {
+      throw new Error("Authentication error. No subject provided in the token");
+    }
+
+    const subject = await this.repository.findFirstByField("id", subjectId);
+    if (!subject) {
+      throw new Error("Authentication error. Subject not found");
+    }
+    if (isRbacSubjectTokenRevoked({ subject, issuedAt: decoded.iat })) {
+      throw new Error("Authentication error. Token revoked");
+    }
+    return subjectId;
+  }
+
+  protected async getSubjectRoleIds(subjectId: string) {
+    const subjectsToRoles = await this.services.subjectsToRoles.find({
+      params: {
+        filters: {
+          and: [{ column: "subjectId", method: "eq", value: subjectId }],
+        },
+      },
+    });
+    return new Set(subjectsToRoles.map(({ roleId }) => roleId));
+  }
+
+  protected async getRoleIdsByPermissionId(permissionId?: string) {
+    if (!permissionId) {
+      return [];
+    }
+    const rolesToPermissions = await this.services.rolesToPermissions.find({
+      params: {
+        filters: {
+          and: [{ column: "permissionId", method: "eq", value: permissionId }],
+        },
+      },
+    });
+    return rolesToPermissions.map(({ roleId }) => roleId);
+  }
+
+  /** Verify that the subject holds a role with the root wildcard grant. */
+  async hasRootPermission(subjectId: string): Promise<boolean> {
+    const root = await this.services.permission.resolveRootPermission("HTTP");
+    if (!root) {
+      return false;
+    }
+    const roles = await this.getSubjectRoleIds(subjectId);
+    return this.hasRootRole(root.id, roles);
+  }
+
+  protected async hasRootRole(
+    permissionId: string,
+    roles: ReadonlySet<string>,
+  ) {
+    if (!roles.size) {
+      return false;
+    }
+    const rootRoles = await this.getRoleIdsByPermissionId(permissionId);
+    return rootRoles.some((id) => roles.has(id));
+  }
+
+  async execute(props: IExecuteProps) {
+    if (!RBAC_JWT_SECRET) {
+      throw new Error("Configuration error. RBAC_JWT_SECRET is not defined");
+    }
+
+    let subjectId: string | undefined;
+    if (props.authorization.value) {
+      subjectId = await this.getSubjectId(props.authorization.value);
+    }
+    const resolution = await this.services.permission.resolveByRoute({
+      permission: props.permission,
+    });
+    const decision = await this.decide(subjectId, resolution);
+    if (!decision) {
+      throw new Error(
+        `Permission error. You do not have access to this resource: ${JSON.stringify(props.permission)}`,
+      );
+    }
+    return decision;
+  }
+
+  /** Explicit grant for an already identified caller and a private stream. */
+  async canReadExact(
+    subjectId: string,
+    route: string,
+    method: string,
+    allowRoot = false,
+  ) {
+    if (method !== "GET" && method !== "HEAD") {
+      return false;
+    }
+    const resolution = await this.services.permission.resolveByRoute({
+      permission: { type: "HTTP", method, route },
+      exactOnly: true,
+    });
+    if (!resolution.permission) {
+      return false;
+    }
+    const decision = await this.decide(
+      subjectId,
+      allowRoot ? resolution : { ...resolution, rootPermission: undefined },
+      true,
+    );
+    return Boolean(decision);
+  }
+
+  async canReadRecord(subjectId: string | undefined, route: string) {
+    return (await this.canReadRecords(subjectId, [route])).has(
+      normalizeRoutePath(route).replace(/\/$/, ""),
+    );
+  }
+
+  /** Domain readers batch explicit GET permissions on concrete record IDs. */
+  async canReadRecords(
+    subjectId: string | undefined,
+    routes: readonly string[],
+  ) {
+    const paths = [
+      ...new Set(
+        routes
+          .map((route) => normalizeRoutePath(route).replace(/\/$/, ""))
+          .filter((path) =>
+            UUID_VALUE_REGEX.test(path.split("/").at(-1) ?? ""),
+          ),
+      ),
+    ];
+    if (!paths.length) {
+      return new Set<string>();
+    }
+    return this.repository.readableRecordPaths(subjectId, paths);
+  }
+
+  protected async decide(
+    subjectId: string | undefined,
+    resolution: Awaited<ReturnType<PermissionService["resolveByRoute"]>>,
+    requireRole = false,
+  ) {
+    const { permission, rootPermission } = resolution;
+    const permissionRoles = await this.getRoleIdsByPermissionId(permission?.id);
+    if (permission && !permissionRoles.length) {
+      if (requireRole) {
+        return;
+      }
+      return { ok: true, public: true };
+    }
+    if (!subjectId) {
+      return;
+    }
+    const roles = await this.getSubjectRoleIds(subjectId);
+    if (permissionRoles.some((id) => roles.has(id))) {
+      return { ok: true, public: false };
+    }
+    if (rootPermission && (await this.hasRootRole(rootPermission.id, roles))) {
+      return { ok: true, public: false };
+    }
+    return;
+  }
+}

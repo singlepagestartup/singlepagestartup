@@ -835,6 +835,16 @@ reader must report the signed-in buyer's own quantity.
  */
 ```
 
+### Where tests live
+
+Keep a named operation and its tests in [one folder](.agents/contracts/engineering/code-placement.md#operations-and-their-tests).
+For example, [order processing](libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/proceed)
+has `index.ts`, `unit.spec.ts` and `integration.spec.ts`. A module can keep
+`scenario.spec.ts` in the same folder and [register it for an issue](apps/api/specs/scenario/README.md#choose-a-project-and-issue).
+Cross-module journeys stay under `apps/api/specs/scenario/<project>/issue-<number>/<journey>/`.
+The runners also accept `<name>.spec.ts`, `<name>.integration.spec.ts` and
+`<name>.scenario.spec.ts` in existing projects.
+
 ### Scoped testing lanes
 
 | Command | Scope |

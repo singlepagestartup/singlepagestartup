@@ -58,12 +58,44 @@ of it. Adding a file beside a folder of the same name, or a folder beside such a
 file, is not a smaller step than moving the file in — it is the step that splits
 the thing.
 
+## Operations and their tests
+
+A test counts as a second file. When `mcp.ts` gains a test, move the
+implementation to `mcp/index.ts` and put the test in `mcp/unit.spec.ts`.
+Use the same layout for named services, controllers, handlers and helpers.
+Keep the folder in the owning layer. Existing imports of `./mcp` still work.
+
+```text
+service/singlepage/
+  mcp/
+    index.ts
+    unit.spec.ts
+  records/
+    index.ts
+    integration.spec.ts
+  wake/
+    unit.spec.ts
+    integration.spec.ts
+```
+
+Use only the files the operation needs. Put a local fixture in `fixture.ts`.
+A test of another behavior of the same entry point can use a topic name
+such as `delivery.spec.ts`. When a topic spans several kinds of tests,
+group them in a topic folder like `wake/` above. A topic that exercises the
+parent service needs no forwarding `index.ts`.
+
+Put a module's API scenario in `scenario.spec.ts` beside its owner and
+[register it under the project and issue](../../../apps/api/specs/scenario/README.md#choose-a-project-and-issue).
+A journey across modules belongs in the issue's own scenario folder.
+Keep fixed generator entry points such as `bootstrap.ts` and `schema.ts`
+at the paths their tools require.
+
 ## One folder, one kind
 
 A folder of services holds services. Where a flow's services need free
-functions of their own, collect them in a single `utils.ts` beside them rather
-than adding a file per function: one more file among `callback.ts`,
-`exchange.ts` and `start.ts` reads as one more service until it is opened.
+functions of their own, collect them in `utils.ts`. Use `utils/index.ts` when
+those functions have their own tests. Keep the service names visible as
+`callback/`, `exchange/` and `start/`.
 
 Keep such helpers next to the flow when only that flow uses them. Move them to a
 shared package when a second module imports them, not before — a helper that

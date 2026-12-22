@@ -1,9 +1,11 @@
 export default {
   displayName: "@sps/api:scenario",
   preset: "../../jest.server-preset.js",
+  roots: ["<rootDir>/specs/scenario", "<rootDir>/../../libs/modules"],
   testMatch: [
-    "<rootDir>/specs/scenario/**/*.scenario.spec.ts",
-    "<rootDir>/specs/scenario/**/*.scenario.spec.tsx",
+    "<rootDir>/../../libs/modules/**/scenario.spec.ts?(x)",
+    "<rootDir>/specs/scenario/**/scenario.spec.ts?(x)",
+    "<rootDir>/specs/scenario/**/*.scenario.spec.ts?(x)",
   ],
   setupFilesAfterEnv: ["<rootDir>/specs/scenario/jest.setup.ts"],
   moduleNameMapper: {

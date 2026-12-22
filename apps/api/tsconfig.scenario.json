@@ -5,6 +5,12 @@
     "module": "esnext",
     "types": ["jest", "node"]
   },
-  "include": ["specs/scenario/**/*.ts", "specs/scenario/**/*.tsx", "**/*.d.ts"],
+  "include": [
+    "specs/scenario/**/*.ts",
+    "specs/scenario/**/*.tsx",
+    "../../libs/modules/**/scenario.spec.ts",
+    "../../libs/modules/**/scenario.spec.tsx",
+    "**/*.d.ts"
+  ],
   "exclude": ["node_modules", "dist"]
 }

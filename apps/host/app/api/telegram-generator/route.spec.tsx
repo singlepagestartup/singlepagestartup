@@ -6,7 +6,7 @@
  * Then: it returns a Telegram message for valid input and rejects invalid requests.
  */
 import { NextRequest } from "next/server";
-import { createRequestSubmissionFixture } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/form/request.fixture";
+import { createRequestSubmissionFixture } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/crm/form/request/fixture";
 import { RBAC_SECRET_KEY } from "@sps/shared-utils";
 import { POST } from "./route";
 

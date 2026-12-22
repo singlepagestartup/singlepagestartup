@@ -45,8 +45,13 @@ function unitFile(args) {
   const name = relative(root, file).split(sep).join("/");
   if (
     name.startsWith("apps/api/specs/scenario/") ||
-    /\.scenario\.spec\.[jt]sx?$/.test(name)
+    /(?:^|[/.])scenario\.spec\.[jt]sx?$/.test(name)
   ) {
+    if (name.startsWith("libs/modules/")) {
+      throw new Error(
+        "Use npm run test:scenario:issue -- <project> <number> for the issue that lists this file in scenario.json under moduleScenarios.",
+      );
+    }
     const issue = name.match(
       /^apps\/api\/specs\/scenario\/([\w-]+)\/issue-(\d+)\//,
     );
@@ -57,7 +62,7 @@ function unitFile(args) {
   }
   if (
     name.startsWith("apps/api/specs/integration/") ||
-    /\.integration\.spec\.[jt]sx?$/.test(name)
+    /(?:^|[/.])integration\.spec\.[jt]sx?$/.test(name)
   ) {
     throw new Error(
       "For integration tests use npm run test:integration:scoped",

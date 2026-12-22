@@ -133,6 +133,12 @@ test("Jest separates TS and TSX units from integrations and reserves scenarios f
     "cart.integration.spec.tsx",
     "cart.scenario.spec.ts",
     "cart.scenario.spec.tsx",
+    "cart/unit.spec.ts",
+    "cart/refund.spec.tsx",
+    "cart/integration.spec.ts",
+    "cart/integration.spec.tsx",
+    "cart/scenario.spec.ts",
+    "cart/scenario.spec.tsx",
   ]);
   const workspaceRoot = resolve(import.meta.dirname, "../..");
   symlinkSync(
@@ -158,11 +164,18 @@ test("Jest separates TS and TSX units from integrations and reserves scenarios f
       .sort();
   }
   for (const preset of ["jest.server-preset.js", "jest.client-preset.js"]) {
-    assert.deepEqual(list(preset), ["cart.spec.ts", "cart.spec.tsx"]);
+    assert.deepEqual(list(preset), [
+      "cart.spec.ts",
+      "cart.spec.tsx",
+      "refund.spec.tsx",
+      "unit.spec.ts",
+    ]);
   }
   assert.deepEqual(list("jest.integration-preset.js"), [
     "cart.integration.spec.ts",
     "cart.integration.spec.tsx",
+    "integration.spec.ts",
+    "integration.spec.tsx",
   ]);
 });
 

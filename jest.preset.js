@@ -5,6 +5,8 @@ module.exports = {
   ...nxPreset,
   testMatch: [
     ...nxPreset.testMatch,
+    "!**/integration.spec.ts?(x)",
+    "!**/scenario.spec.ts?(x)",
     "!**/*.integration.spec.ts?(x)",
     "!**/*.scenario.spec.ts?(x)",
   ],

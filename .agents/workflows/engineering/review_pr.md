@@ -88,6 +88,11 @@ For a review-only request, report findings and leave the files unchanged.
 ### Test behavior and inheritance
 
 Apply the [shared testing contract](../../contracts/engineering/testing.md).
+Check that named operations and tests share the
+[owner's folder](../../contracts/engineering/code-placement.md#operations-and-their-tests).
+Verify that a moved test runs once in its intended suite and that a module
+scenario is registered for the intended project and issue. Check imports
+from Startup and any scripts that refer to the old file path.
 Trace each changed behavior from the actor's entry point to an observable
 outcome. For each lower-level check, identify the distinct failure it detects.
 Before accepting a merge or deletion of cases, locate the surviving assertions
