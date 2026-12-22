@@ -311,7 +311,10 @@ When handing reviewed work over for closure, follow
 [closing an issue](../../../contracts/engineering/process-artifact.md#closing-an-issue).
 Check all seven categories even when no progress file exists. Report the
 paths removed, retained dependencies and verification in the handoff to
-the user. Keep cleanup separate from the reviewed implementation.
+the user. Once the PR has merged into `main`, the issue is closed as
+completed and the Project reports `Done`, publish the verified cleanup
+as a separate commit directly on `main`. Keep the issue in `Done` and skip
+the PR submission steps for that commit.
 
 ## Important Notes
 

@@ -151,9 +151,11 @@ and branches. Repeat these checks when auditing older merges.
   independently against the fetched base. Keep any tip with commits absent
   from the base, including after a squash or rebase. Keep deployment and
   other long-lived branches, branches used by open PRs and active checkouts.
-  Switch a clean task checkout to the base and fast-forward it before local
-  deletion. Require the exact verified remote SHA on deletion and verify
-  the result. If the branch moved, stop and inspect the new commits.
+  Switch a clean task checkout to the up-to-date base before local
+  deletion. If the base branch is in use elsewhere, detach HEAD at its
+  fetched tip in the current directory and leave the other checkout intact.
+  Require the exact verified remote SHA on deletion and verify the result.
+  If the branch moved, stop and inspect the new commits.
 
 Review the working files separately.
 
@@ -181,15 +183,22 @@ Review the working files separately.
    images, `plan_file` and line references. Repoint live dependencies to
    their maintained source. Use a commit permalink for historical evidence.
    Leave unresolved files in place and explain why.
-5. Within authorized cleanup scope, remove only the reviewed paths from
-   the active layer in a separate change. Never delete by age, wildcard or
-   directory. Recheck ownership, status and file contents before removal.
+5. Start from the latest fetched base. Within authorized cleanup scope,
+   remove only the reviewed paths from the active layer. Never delete by
+   age, wildcard or directory. Recheck ownership, status and file contents
+   before removal.
    Verify surviving links, affected tests, `npm run check:thoughts` and
    the scoped staged diff with `npm run check:thoughts -- --staged`. The
    path checker cannot verify closure, links or knowledge transfer. Follow
    the [commit workflow](../../workflows/engineering/utilities/commit.md).
-   A second pass should find no further work for those paths. Recover a
-   specific file with `git show REVISION:PATH` before restoring it.
+6. After a merge into `main`, push the separate cleanup commit directly
+   to `main` as a fast-forward.
+   Do not open a cleanup PR. If `main` advances, fetch it and recheck the
+   affected files and references before retrying. If branch protection
+   blocks the push, keep the commit and report the restriction.
+   Verify the commit on the remote. A second pass should find no further
+   work for those paths. Recover a specific file with
+   `git show REVISION:PATH` before restoring it.
 
 For older imports, cancelled work or local work without a linked PR, review
 the evidence and scope separately. Establish completion and ownership before
