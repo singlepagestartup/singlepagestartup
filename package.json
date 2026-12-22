@@ -157,7 +157,7 @@
     "embla-carousel-react": "^8.6.0",
     "file-type": "^22.4.0",
     "flatted": "^3.6.1",
-    "framer-motion": "^14.14.0",
+    "framer-motion": "^15.0.3",
     "grammy": "^1.48.0",
     "hono": "5.0.3",
     "html-to-image": "1.11.13",
