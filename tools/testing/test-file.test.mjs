@@ -2,7 +2,8 @@
  * BDD Suite: running one unit test file from the workspace.
  * Given: a nested Startup project with runnable, skipped and excluded files.
  * When: a developer selects a path from the terminal or editor.
- * Then: only that file runs, empty runs fail and invalid selections run no tests.
+ * Then: only that file runs, the CLI rejects empty and unsuccessful reports
+ * including reports from a target that exits successfully, and invalid selections run no tests.
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -24,6 +25,7 @@ const cli = join(import.meta.dirname, "test-file.mjs");
 const nested = "libs/store/startup cart";
 const selected = nested + "/[language]/cart price.spec.js";
 const failing = nested + "/failing.spec.js";
+const mixed = nested + "/mixed.spec.js";
 const excluded = nested + "/ignored.spec.js";
 const skipped = nested + "/skipped.spec.js";
 
@@ -89,6 +91,12 @@ function fixture(t, startupTarget = {}) {
   }
   spec(selected);
   spec(failing, true);
+  write(
+    mixed,
+    `const mark = () => require("node:fs").appendFileSync(${JSON.stringify(marker)}, __filename + "\\n");
+    test("passes", mark);
+    test("fails", () => { mark(); throw new Error("Controlled mixed fixture failure"); });`,
+  );
   spec(excluded);
   write(
     skipped,
@@ -134,6 +142,29 @@ test("lists and runs one literal nested path, then propagates a failing test", (
   assert.notEqual(failed.status, 0);
   assert.match(failed.stdout + failed.stderr, /Controlled fixture failure/);
   assert.deepEqual(executed(), [absolute, join(root, failing)]);
+});
+
+test("rejects a mixed test report even if the Startup target masks Jest's failure", (t) => {
+  const { root, run, executed } = fixture(t, {
+    options: {
+      command:
+        'sh -c \'node node_modules/jest/bin/jest.js --config "{projectRoot}/jest.config.ts" --passWithNoTests --runInBand "$@" || true\' sh',
+    },
+  });
+  const absolute = join(root, mixed);
+  const listed = run(mixed, "--listTests");
+  assert.equal(listed.status, 0, listed.stdout + listed.stderr);
+  assert.equal(listed.stdout.trim(), absolute);
+  assert.deepEqual(executed(), []);
+
+  const result = run(mixed);
+  assert.deepEqual(executed(), [absolute, absolute]);
+  assert.match(
+    result.stdout + result.stderr,
+    /Controlled mixed fixture failure/,
+  );
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /reported a failed test run.*mixed\.spec\.js/i);
 });
 
 test("can list a skipped suite but never reports it as a passing run", (t) => {

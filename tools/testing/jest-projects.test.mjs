@@ -165,3 +165,36 @@ test("Jest separates TS and TSX units from integrations and reserves scenarios f
     "cart.integration.spec.tsx",
   ]);
 });
+
+test("a mistyped project or an exclusion that empties the lane fails before Jest runs", () => {
+  for (const filters of [
+    ["--projects=sps-missing-project-240"],
+    ["-p", "host", "--exclude=host"],
+  ]) {
+    assert.throws(
+      () =>
+        execFileSync(
+          process.execPath,
+          [
+            join(import.meta.dirname, "test-scoped.mjs"),
+            "unit",
+            ...filters,
+            "--listTests",
+          ],
+          {
+            cwd: resolve(import.meta.dirname, "../.."),
+            stdio: "pipe",
+            timeout: 60000,
+          },
+        ),
+      (error) => {
+        assert.equal(error.status, 1);
+        assert.match(
+          error.stderr.toString(),
+          /No Jest project matches .* for jest:test/,
+        );
+        return true;
+      },
+    );
+  }
+});

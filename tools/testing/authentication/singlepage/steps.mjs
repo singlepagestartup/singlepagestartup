@@ -1,12 +1,15 @@
 import { choose } from "../../browser-chromium.mjs";
-import { button, link, login, visit } from "../session.mjs";
+import { button, link, login, navigate, visit } from "../session-ui.mjs";
 export {
+  openSessionPage,
+  readGuestMenu,
+  readSignedInMenu,
   requestRegistrationCode,
   sendRegistration,
   tryWithoutCode,
   tryMismatchedPasswords,
   waitForAccount,
-} from "../session.mjs";
+} from "../session-ui.mjs";
 
 export async function readCodeRefusal(page) {
   const alert = page
@@ -50,9 +53,13 @@ export async function addDeposit(page, { product, bank }, rub) {
   return href;
 }
 
-export async function signInForCheckout(page, account) {
+export async function signInFromStore(page, account, rejected = false) {
   await link(page, "Войти").click();
-  await login(page, account);
+  return (await login(page, account, rejected)).status();
+}
+
+export async function signInForCheckout(page, account) {
+  await signInFromStore(page, account);
   await visit(page, "/ru/ecommerce");
 }
 
@@ -130,6 +137,59 @@ export async function checkout(page, cart, { title, email, comment }) {
 
 export function orderLink(article) {
   return article.getByRole("link", { name: /Заказ №/ });
+}
+
+export async function readOrderSelection(article, entry) {
+  await article.waitFor();
+  const rows = article.getByRole("article");
+  await rows.first().waitFor();
+  const lines = [];
+  for (const row of await rows.all()) {
+    const amount = row.getByText(/^\d[\d\s.,]*\s+(?:\p{Sc}|[A-Z]{3})$/u);
+    lines.push({
+      product: await row.getByRole("heading").innerText(),
+      amount: await amount.innerText(),
+    });
+  }
+  return {
+    id: await article.getAttribute("data-id"),
+    path: await entry.getAttribute("href"),
+    lines,
+  };
+}
+
+export function openOrderDetail(entry) {
+  return entry.click();
+}
+
+export function openOrderPath(page, path) {
+  return navigate(page, path);
+}
+
+export async function readOrderDetail(page) {
+  const order = page.getByRole("article").filter({
+    has: page.getByRole("heading", { name: /^Заказ №/ }),
+  });
+  const label = order.getByText("Комментарий к заказу", { exact: true });
+  await label.waitFor();
+  return {
+    id: await order.getAttribute("data-id"),
+    comment: await label.evaluate(
+      (element) => element.nextElementSibling?.innerText,
+    ),
+  };
+}
+
+export async function readDeniedOrder(page) {
+  const notice = page
+    .getByRole("status")
+    .filter({ hasText: "Заказ недоступен." });
+  await notice.waitFor();
+  return {
+    notice: await notice.innerText(),
+    text: await page.locator("body").textContent(),
+    orderHeadings: await page.getByRole("heading", { name: /Заказ №/ }).count(),
+  };
 }
 
 export function downloadReceipt(page) {
@@ -326,3 +386,7 @@ export async function removePublication(page, title) {
 }
 
 export * from "../chat-history-steps.mjs";
+export * from "../sign-out-steps.mjs";
+export * from "../change-password-steps.mjs";
+export * from "../profile-avatar-steps.mjs";
+export * from "../switch-account-steps.mjs";

@@ -730,6 +730,16 @@ test. Set `SPS_HEADED=1` to watch Chromium.
   and that the same cart survives a new code, verification and a fresh login.
   It also covers password recovery, item removal, order and receipt
   privacy, duplicate registration and chat sign-in.
+- `npm run test:browser:account` checks password changes, logout, a saved
+  avatar and order history when two buyers share a browser. Use
+  `SPS_BROWSER_HOST_PORT` and `SPS_BROWSER_API_PORT` to choose free local ports.
+- `npm run test:browser:administration` checks guest and member restrictions,
+  administrator sign-in and logout, links from the original dashboard to
+  billing records, mobile and desktop navigation, and model and widget
+  selection in Admin V2. It also checks Store grants, Order attachments,
+  protected receipts and navigation between related records. Each case
+  uses its own temporary administrator. See the [required data and Startup
+  steps](tools/testing/authentication/README.md#администрирование).
 - `npm run test:browser:chat-history` follows a reader through an invitation
   for new messages, a second invitation with full history and removal.
   The reader tries the same private attachment link at each stage.
@@ -851,7 +861,9 @@ Register a project's `jest.config.ts` or `jest.integration.config.ts` at its
 Nx project root and add the corresponding target in `project.json`. The lane
 checks the project graph before running. To audit selection, append
 `-- --listTests --output-style=static --skip-nx-cache` to a scoped Jest command.
-An empty configuration can be registered before its first test.
+A new project can register a configuration before it has tests. A project
+filter or exclusion that leaves no matching target fails. Single-file and
+issue runs require a successful Jest report covering every requested file.
 
 Read the [API scenario guide](apps/api/specs/scenario/README.md) before running
 against the connected development database. The issue runner starts its own

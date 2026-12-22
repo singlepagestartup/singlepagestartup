@@ -188,6 +188,19 @@ async function runJest(processes, env, files, dir) {
         "Jest exited successfully without a report confirming any passed tests",
       );
     }
+    const reported = result.testResults.map((suite) => suite?.name);
+    const missing = files.filter((file) => !reported.includes(file));
+    if (missing.length || reported.length !== files.length) {
+      throw failure(
+        "Jest report does not match the selected scenario files. " +
+          (missing.length
+            ? "Missing " + missing.join(", ")
+            : "Expected " +
+              files.length +
+              " files, received " +
+              reported.length),
+      );
+    }
     return 0;
   } finally {
     clearInterval(timer);

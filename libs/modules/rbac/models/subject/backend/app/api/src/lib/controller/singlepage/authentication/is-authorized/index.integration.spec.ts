@@ -1,8 +1,8 @@
 /**
  * BDD Suite: Widget read authorization.
- * Given: two Widgets covered by the same collection permission.
- * When: Subject checks a Widget ID for a guest or a signed-in reader.
- * Then: a collection mask alone grants no read and a root grant applies only while assigned.
+ * Given: two Widgets with exact public read permissions and separate disposable roles.
+ * When: those permissions acquire roles, a reader joins one role and receives a temporary root grant.
+ * Then: concrete Widget access follows current role membership, including revocation and query normalization.
  */
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
@@ -79,13 +79,13 @@ it("checks each Widget ID and current role through the Subject authorization con
       expect(permissions).toHaveLength(2);
       const firstGrant = permissions.find((row) => row.path === opened)!;
       const secondGrant = permissions.find((row) => row.path === closed)!;
-      await permission.delete({ id: secondGrant.id });
-      await permission.create({
-        data: {
-          type: "HTTP",
-          method: "GET",
-          path: widgetRoute + "/[widget." + randomUUID() + "]",
-        },
+      // A role on the exact Widget grant controls this test regardless of
+      // the public templates installed by the project.
+      const closedRole = await subject.module.role.create({
+        data: { slug: randomUUID(), title: "Closed Widget reader" },
+      });
+      await rolesToPermissions.create({
+        data: { roleId: closedRole.id, permissionId: secondGrant.id },
       });
       expect(await check(closed)).toBe(403);
       expect(await check(closed + "?preview=1")).toBe(403);
@@ -112,11 +112,12 @@ it("checks each Widget ID and current role through the Subject authorization con
       expect(await check(closed, token)).toBe(403);
       const access = subject.isAuthorizedService;
       expect(await access.hasRootPermission(reader.id)).toBe(false);
-      const root =
-        (await permission.resolveRootPermission("HTTP")) ??
-        (await permission.create({
-          data: { type: "HTTP", method: "*", path: "*" },
-        }));
+      const root = await permission.resolveRootPermission("HTTP");
+      if (!root) {
+        throw new Error(
+          "The development database must contain its seeded root Permission",
+        );
+      }
       const grant = await rolesToPermissions.create({
         data: { roleId: role.id, permissionId: root.id },
       });
@@ -127,12 +128,16 @@ it("checks each Widget ID and current role through the Subject authorization con
       expect(await check(closed, token)).toBe(403);
       await subject.module.subjectsToRoles.delete({ id: membership.id });
       expect(await check(opened, token)).toBe(403);
+      expect(await check(closed, token)).toBe(403);
       await widget.delete({ id: first.id });
       const remaining = await subject.protectedContent.grants(
-        [opened],
+        [opened, closed],
         ["GET"],
       );
-      expect(remaining.permissions).toHaveLength(0);
+      expect(remaining.permissions.map(({ id }) => id)).toEqual([
+        secondGrant.id,
+      ]);
+      expect(await check(closed)).toBe(403);
       throw rollback;
     });
   } catch (error) {

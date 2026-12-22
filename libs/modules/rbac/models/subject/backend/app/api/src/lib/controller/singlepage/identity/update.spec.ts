@@ -1,187 +1,285 @@
-import { Hono } from "hono";
-import { verify } from "hono/jwt";
-import { Handler } from "./update";
-import { Middleware as RequestSubjectOwnsIdentity } from "../../../../../../middlewares/src/lib/request-subject-owns-identity";
+/**
+ * BDD Suite: Subject Identity password change refusals (#240).
+ * Given: two Subjects with separate password Identities, an unlinked password
+ * Identity, and an external sign-in method linked to the first Subject.
+ * When: a caller submits a password change through the Subject's Identity route
+ * with invalid ownership, credentials, or account patch data.
+ * Then: the API refuses the request and all stored Identity records retain
+ * their previous password hashes, salts, reset codes, and account data.
+ *
+ * The route table, JWT verification, Identity service and bcrypt are real.
+ * The repositories are in memory, the signing secrets are synthetic, and
+ * Redis is disabled for this in-process route test.
+ */
+import bcrypt from "bcrypt";
+import { randomUUID } from "node:crypto";
+import { signJwt } from "@sps/backend-utils";
+import {
+  DefaultApp,
+  type FindServiceProps,
+  type IQueryBuilderFilter,
+} from "@sps/shared-backend-api";
+import { RBAC_JWT_SECRET, RBAC_SECRET_KEY } from "@sps/shared-utils";
+import { Service as IdentityService } from "@sps/rbac/models/identity/backend/app/api/src/lib/service";
+import { Configuration as IdentityConfiguration } from "@sps/rbac/models/identity/backend/app/api/src/lib/configuration";
+import {
+  outputSchema,
+  type ISelectSchema,
+} from "@sps/rbac/models/identity/backend/repository/database";
+import { Service as SubjectsToIdentitiesService } from "@sps/rbac/relations/subjects-to-identities/backend/app/api/src/lib/service";
+import { Controller } from "../..";
 
-jest.mock("@sps/shared-utils", () => ({ RBAC_JWT_SECRET: "test-jwt" }));
-jest.mock("hono/jwt", () => ({
-  verify: jest.fn(async () => ({ subject: { id: "owner" } })),
+jest.mock("@sps/providers-kv", () => ({ Provider: jest.fn() }));
+jest.mock("@sps/shared-utils", () => ({
+  ...jest.requireActual("@sps/shared-utils"),
+  RBAC_JWT_SECRET: "identity-password-test-secret",
+  RBAC_SECRET_KEY: "identity-password-test-operator",
 }));
-jest.mock("@sps/backend-utils", () => ({
-  authorization: (c: any) => c.req.header("Authorization"),
-  getHttpErrorType: (error: Error) => ({
-    status: 400,
-    message: error.message,
-    details: {},
-  }),
-}));
-jest.mock("@sps/shared-backend-api", () => ({
-  applyOutputSchema: ({ data }: any) => {
-    const { password, salt, resetPasswordCode, ...safe } = data;
-    return safe;
-  },
-}));
+
+const owner = randomUUID();
+const otherSubject = randomUUID();
+const ownedIdentity = randomUUID();
+const otherIdentity = randomUUID();
+const unlinkedIdentity = randomUUID();
+const externalIdentity = randomUUID();
 
 const passwordBody = {
-  password: "current-password",
-  newPassword: "next-password",
+  password: "current-test-password",
+  newPassword: "replacement-test-password",
 };
-function fixture(
-  data: Record<string, unknown> = passwordBody,
-  links = [{ subjectId: "owner", identityId: "identity" }],
+
+interface ILink {
+  subjectId: string;
+  identityId: string;
+}
+
+const links: ILink[] = [
+  { subjectId: owner, identityId: ownedIdentity },
+  { subjectId: otherSubject, identityId: otherIdentity },
+  { subjectId: owner, identityId: externalIdentity },
+];
+
+function matches<T extends object>(
+  row: T,
+  filters: IQueryBuilderFilter[] = [],
 ) {
-  const identity = {
-    id: "identity",
-    provider: "email_and_password",
-    email: "old@example.com",
-    password: "hash",
-    salt: "salt",
-    resetPasswordCode: "code",
+  return filters.every(({ column, method, value }) => {
+    if (method !== "eq") {
+      throw new Error(`Unsupported fixture filter: ${method}`);
+    }
+    return row[column as keyof T] === value;
+  });
+}
+
+async function fixture(ownership: ILink[]) {
+  const salt = await bcrypt.genSalt(4);
+  const password = await bcrypt.hash(passwordBody.password, salt);
+  const createdAt = new Date("2026-01-01T00:00:00Z");
+  const rows: ISelectSchema[] = [
+    ownedIdentity,
+    otherIdentity,
+    unlinkedIdentity,
+    externalIdentity,
+  ].map((id) => ({
+    id,
+    email: `${id}@example.invalid`,
+    usage: "inbound",
+    variant: "default",
+    provider: id === externalIdentity ? "oauth_google" : "email_and_password",
+    account: id === externalIdentity ? "google-test-account" : null,
+    password: id === externalIdentity ? null : password,
+    salt: id === externalIdentity ? null : salt,
+    code: id === externalIdentity ? null : `reset-${id}`,
+    emailVerifiedAt: createdAt,
+    createdAt,
+    updatedAt: createdAt,
+  }));
+
+  const identityRepository = {
+    configuration: new IdentityConfiguration(),
+    async findFirstByField(field: keyof ISelectSchema, value: unknown) {
+      const row = rows.find((row) => row[field] === value);
+      return row && outputSchema.parse(row);
+    },
+    async findInboundCredential({
+      provider,
+      field,
+      value,
+    }: {
+      provider: string;
+      field: keyof ISelectSchema;
+      value: string;
+    }) {
+      return structuredClone(
+        rows.find((row) => row.provider === provider && row[field] === value),
+      );
+    },
+    async consumeFirstByField(
+      field: keyof ISelectSchema,
+      value: unknown,
+      data: Partial<ISelectSchema>,
+      predicate?: { and: IQueryBuilderFilter[] },
+    ) {
+      const row = rows.find(
+        (row) => row[field] === value && matches(row, predicate?.and),
+      );
+      if (!row) return;
+      Object.assign(row, data, { updatedAt: new Date() });
+      return outputSchema.parse(row);
+    },
   };
   const service = {
     module: {
-      subjectsToIdentities: {
-        find: jest
-          .fn()
-          .mockImplementation(async ({ params }: any) =>
-            links.filter((link) =>
-              params.filters.and.every(
-                (filter: any) =>
-                  link[filter.column as keyof typeof link] === filter.value,
-              ),
-            ),
+      identity: new IdentityService(identityRepository as any),
+      subjectsToIdentities: new SubjectsToIdentitiesService({
+        find: async (props?: FindServiceProps) =>
+          ownership.filter((link) =>
+            matches(link, props?.params?.filters?.and),
           ),
-      },
-      identity: {
-        findById: jest.fn(async () => identity),
-        changePassword: jest.fn(async () =>
-          Object.assign(identity, { password: "new-hash" }),
-        ),
-      },
+      } as any),
     },
   };
-  const app = new Hono();
-  app.patch(
-    "/:uuid/identities/:identityUuid",
-    new RequestSubjectOwnsIdentity(
-      () => service.module.subjectsToIdentities,
-    ).init(),
-    (c) => new Handler(service as any).execute(c, undefined),
+  const app = new DefaultApp(
+    {} as any,
+    new Controller(service as any),
+    {} as any,
   );
-  const request = (
-    subjectId = "owner",
-    identityId = "identity",
-    headers: Record<string, string> = { Authorization: "test-token" },
-  ) => {
-    const body = new FormData();
-    body.set("data", JSON.stringify(data));
-    return app.request(`/${subjectId}/identities/${identityId}`, {
-      method: "PATCH",
-      body,
-      headers,
-    });
+  app.useRoutes();
+
+  return {
+    app: app.hono,
+    readIdentities: () => structuredClone(rows),
   };
-  return { request, service, identity };
 }
-beforeEach(() => jest.clearAllMocks());
 
-it("changes the owned Identity through its service and returns only safe output", async () => {
-  const { request, service } = fixture();
-  const res = await request();
-  expect(res.status).toBe(201);
-  expect(service.module.identity.changePassword).toHaveBeenCalledWith({
-    id: "identity",
-    data: passwordBody,
-  });
-  expect(await res.json()).toEqual({
-    data: {
-      id: "identity",
-      provider: "email_and_password",
-      email: "old@example.com",
-    },
-  });
-  expect(service.module.subjectsToIdentities.find).toHaveBeenCalledWith({
-    params: {
-      filters: {
-        and: [
-          { column: "subjectId", method: "eq", value: "owner" },
-          { column: "identityId", method: "eq", value: "identity" },
-        ],
+interface IRefusal {
+  name: string;
+  status: number;
+  message: string;
+  tokenSubject?: string | null;
+  identityId?: string;
+  ownership?: ILink[];
+  operator?: boolean;
+  data?: Record<string, unknown>;
+}
+
+const refusals: IRefusal[] = [
+  {
+    name: "another Subject's valid access token",
+    tokenSubject: otherSubject,
+    status: 401,
+    message: "Authentication error. Only identity owner can update identity.",
+  },
+  {
+    name: "another Subject's Identity under the caller's own URL",
+    identityId: otherIdentity,
+    status: 404,
+    message: "Not Found error. No subjects to identities found",
+  },
+  {
+    name: "an unlinked Identity",
+    identityId: unlinkedIdentity,
+    status: 404,
+    message: "Not Found error. No subjects to identities found",
+  },
+  {
+    name: "ambiguous ownership links",
+    ownership: [...links, links[0]],
+    status: 500,
+    message: "Internal error. Multiple subjects to identities found",
+  },
+  {
+    name: "an operator header with no user JWT",
+    tokenSubject: null,
+    operator: true,
+    status: 400,
+    message: "Validation error. No token",
+  },
+  {
+    name: "an incorrect current password",
+    data: { ...passwordBody, password: "incorrect-test-password" },
+    status: 400,
+    message: "Validation error. Invalid credentials",
+  },
+  {
+    name: "a provider patch alongside valid passwords",
+    data: { ...passwordBody, provider: "admin" },
+    status: 400,
+    message: "Validation error. Only email or password may be updated",
+  },
+  {
+    name: "an unknown patch field alongside valid passwords",
+    data: { ...passwordBody, unexpectedField: "ignored-value" },
+    status: 400,
+    message: "Validation error. Only email or password may be updated",
+  },
+  {
+    name: "an unverified replacement email",
+    data: { email: "updated@example.invalid" },
+    status: 400,
+    message:
+      "Validation error. Verify your current and new email before changing it.",
+  },
+  {
+    name: "a replacement email alongside valid passwords",
+    data: { ...passwordBody, email: "updated@example.invalid" },
+    status: 400,
+    message: "Validation error. Current and new passwords are required",
+  },
+  {
+    name: "a missing current password",
+    data: { newPassword: passwordBody.newPassword },
+    status: 400,
+    message: "Validation error. Current and new passwords are required",
+  },
+  {
+    name: "a short replacement password",
+    data: { ...passwordBody, newPassword: "short" },
+    status: 400,
+    message: "Validation error. Current and new passwords are required",
+  },
+  {
+    name: "an externally managed Identity",
+    identityId: externalIdentity,
+    status: 400,
+    message:
+      "Validation error. This sign-in provider manages its own credentials",
+  },
+];
+
+it.each(refusals)(
+  "refuses $name without changing any Identity",
+  async (refusal) => {
+    const { app, readIdentities } = await fixture(refusal.ownership ?? links);
+    const before = readIdentities();
+    const headers: Record<string, string> = {};
+    const tokenSubject =
+      refusal.tokenSubject === undefined ? owner : refusal.tokenSubject;
+    if (tokenSubject !== null) {
+      const token = await signJwt(
+        { subjectId: tokenSubject, type: "access", lifetimeInSeconds: 60 },
+        RBAC_JWT_SECRET!,
+      );
+      headers.Authorization = `Bearer ${token}`;
+    }
+    if (refusal.operator) {
+      headers["X-RBAC-SECRET-KEY"] = RBAC_SECRET_KEY!;
+    }
+    const body = new FormData();
+    body.set("data", JSON.stringify(refusal.data ?? passwordBody));
+
+    const response = await app.request(
+      `/${owner}/identities/${refusal.identityId ?? ownedIdentity}`,
+      {
+        method: "PATCH",
+        headers,
+        body,
       },
-    },
-  });
-});
+    );
 
-it.each([
-  [
-    "another Subject",
-    "foreign",
-    "identity",
-    [{ subjectId: "owner", identityId: "identity" }],
-  ],
-  [
-    "another Identity",
-    "owner",
-    "foreign",
-    [{ subjectId: "foreign", identityId: "foreign" }],
-  ],
-  ["missing relation", "owner", "identity", []],
-  [
-    "ambiguous relation",
-    "owner",
-    "identity",
-    [
-      { subjectId: "owner", identityId: "identity" },
-      { subjectId: "owner", identityId: "identity" },
-    ],
-  ],
-] as const)(
-  "rejects %s with a valid password body before credential access",
-  async (_label, subjectId, identityId, links) => {
-    const { request, service } = fixture(passwordBody, [...links]);
-    expect((await request(subjectId, identityId)).status).toBe(400);
-    expect(service.module.identity.findById).not.toHaveBeenCalled();
-    expect(service.module.identity.changePassword).not.toHaveBeenCalled();
+    const message = await response.text();
+    expect(readIdentities()).toEqual(before);
+    expect(response.status).toBe(refusal.status);
+    expect(message).toBe(refusal.message);
   },
 );
-
-it("requires the effective user JWT even when a privileged secret is supplied", async () => {
-  const { request, service } = fixture();
-  expect(
-    (await request("owner", "identity", { "X-RBAC-SECRET-KEY": "test-key" }))
-      .status,
-  ).toBe(400);
-  expect(verify).not.toHaveBeenCalled();
-  expect(service.module.identity.changePassword).not.toHaveBeenCalled();
-});
-
-it("preserves invalid-current-password errors without returning or mutating credentials", async () => {
-  const { request, service } = fixture();
-  service.module.identity.changePassword.mockRejectedValue(
-    new Error("Validation error. Invalid credentials"),
-  );
-  const response = await request();
-  expect(response.status).toBe(400);
-  expect(await response.text()).toBe("Validation error. Invalid credentials");
-});
-
-it.each([
-  { provider: "admin" },
-  { email: "new@example.com" },
-  { newPassword: "next-password" },
-  { password: "current-password", newPassword: "short" },
-])(
-  "rejects unsupported account patches before changing credentials: %j",
-  async (data) => {
-    const { request, service } = fixture(data);
-    expect((await request()).status).toBe(400);
-    expect(service.module.identity.changePassword).not.toHaveBeenCalled();
-  },
-);
-
-it("rejects credentials managed by an external provider", async () => {
-  const { request, service, identity } = fixture();
-  identity.provider = "oauth_google";
-  expect((await request()).status).toBe(400);
-  expect(service.module.identity.changePassword).not.toHaveBeenCalled();
-});

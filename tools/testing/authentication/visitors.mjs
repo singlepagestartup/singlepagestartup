@@ -36,6 +36,7 @@ export function browserVisitors({ consultations = false } = {}) {
 
   return {
     arrive: () => visitor(browser, servers, run),
+    trackGuest: (id) => run.guests.add(id),
     // A provider charge must keep its customer, task and settlement history.
     retainPaidConversation: (id) => run.guests.delete(id),
     account: () => credentials(run),

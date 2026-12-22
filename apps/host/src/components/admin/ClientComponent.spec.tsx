@@ -1,33 +1,28 @@
 /** @jest-environment jsdom */
+/**
+ * BDD Suite: administration while the current session changes.
+ * Given: the reader can be pending, refused, or associated with another account.
+ * When: Admin V1 or V2 mounts and the visitor switches accounts.
+ * Then: the previous administrator’s screen closes and a sign-in redirect
+ * only occurs after the visitor session is known.
+ */
 import { act, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { IProps as ISubjectClientProps } from "@sps/rbac/models/subject/sdk/client";
 import type { IModel as ISubject } from "@sps/rbac/models/subject/sdk/model";
 import type { IModel as IRole } from "@sps/rbac/models/role/sdk/model";
 import type { IModel as ISubjectRole } from "@sps/rbac/relations/subjects-to-roles/sdk/model";
-import type { Component as RbacModuleSubject } from "@sps/rbac/models/subject/frontend/component";
 import type { IFindProps } from "@sps/shared-frontend-api";
 
 type ISubjectFixture = Pick<ISubject, "id">;
 type IRoleFixture = Pick<IRole, "id" | "slug">;
 type ISubjectRoleFixture = Pick<ISubjectRole, "subjectId" | "roleId">;
-type IAuthorizationProps = Extract<
-  Parameters<typeof RbacModuleSubject>[0],
-  { variant: "authentication-is-authorized-wrapper-default" }
->;
-type ISubjectReaderProps = Extract<
-  Parameters<typeof RbacModuleSubject>[0],
-  { variant: "authentication-me-default" }
->;
-
 interface IFixtureReaderProps<T> {
   apiProps?: { params?: IFindProps["params"] };
   children: (result: { data: T[] }) => ReactNode;
 }
 
 jest.mock("client-only", () => ({}), { virtual: true });
-const mockRoleReader = jest.fn();
-const mockSubjectRoleReader = jest.fn();
 const mockRouter = { replace: jest.fn() };
 const mockQueryClient = { invalidateQueries: jest.fn() };
 let mockSubject: ISubjectFixture | undefined;
@@ -38,9 +33,18 @@ let mockSessionError: Error | undefined;
 let mockSubjectRoles: ISubjectRoleFixture[];
 let mockRoles: IRoleFixture[];
 let mockAuthorizedSubjects: Set<string>;
-const mockAuthorization = jest.fn();
-const mockAdminContent = jest.fn();
-const mockLoadDashboard = jest.fn();
+
+function mockRequireRoleReadAccess() {
+  // Even a server-side refusal would leave an unintended protected request in
+  // the browser. The fake readers reject requests from an ineligible session.
+  if (
+    !mockSubject ||
+    !mockAuthenticated ||
+    !mockAuthorizedSubjects.has(mockSubject.id)
+  ) {
+    throw new Error("Unexpected protected role read");
+  }
+}
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual("next/navigation"),
@@ -61,6 +65,7 @@ jest.mock("@sps/rbac/models/subject/sdk/model", () => ({
   route: "/api/rbac/subjects",
 }));
 jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
+  Provider: ({ children }: { children: ReactNode }) => children,
   api: {
     authenticationInit: () => ({ isError: false, isFetching: false }),
     authenticationMe: (
@@ -74,13 +79,10 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
       isFetching: mockSessionFetching,
       error: mockSessionError,
     }),
-    authenticationIsAuthorized: (
-      props: ISubjectClientProps["IAuthenticationIsAuthorizedProps"],
-    ) => {
-      mockAuthorization(props);
-      const subjectId = props.reactQueryOptions?.queryKey?.[1];
-      const authorized =
-        typeof subjectId === "string" && mockAuthorizedSubjects.has(subjectId);
+    authenticationIsAuthorized: () => {
+      const authorized = Boolean(
+        mockSubject && mockAuthorizedSubjects.has(mockSubject.id),
+      );
       return {
         data: authorized ? { ok: true } : undefined,
         isError: !authorized,
@@ -89,40 +91,30 @@ jest.mock("@sps/rbac/models/subject/sdk/client", () => ({
   },
 }));
 
-jest.mock("@sps/rbac/models/subject/frontend/component", () => ({
-  Component: (props: ISubjectReaderProps | IAuthorizationProps) => {
-    if (props.variant === "authentication-is-authorized-wrapper-default") {
-      const Authorized = jest.requireActual(
-        "../../../../../libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/authentication/is-authorized-wrapper-default/client",
-      ).default;
-      return <Authorized {...props} />;
-    }
-    const Reader = jest.requireActual(
-      "../../../../../libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/authentication/me-default/client",
-    ).default;
-    return <Reader {...props} />;
-  },
-}));
 jest.mock("@sps/rbac/relations/subjects-to-roles/frontend/component", () => ({
   Component: (props: IFixtureReaderProps<ISubjectRoleFixture>) => {
-    mockSubjectRoleReader(props);
+    mockRequireRoleReadAccess();
     const subjectId = props.apiProps?.params?.filters?.and?.find(
-      (filter) => filter.column === "subjectId",
+      (filter) => filter.column === "subjectId" && filter.method === "eq",
     )?.value;
     return props.children({
       data: mockSubjectRoles.filter(
-        (relation) => relation.subjectId === subjectId,
+        (relation) => !subjectId || relation.subjectId === subjectId,
       ),
     });
   },
 }));
 jest.mock("@sps/rbac/models/role/frontend/component", () => ({
   Component: (props: IFixtureReaderProps<IRoleFixture>) => {
-    mockRoleReader(props);
+    mockRequireRoleReadAccess();
     const filters = props.apiProps?.params?.filters?.and ?? [];
-    const idFilter = filters.find((filter) => filter.column === "id")?.value;
+    const idFilter = filters.find(
+      (filter) => filter.column === "id" && filter.method === "inArray",
+    )?.value;
     const ids = Array.isArray(idFilter) ? idFilter : undefined;
-    const slug = filters.find((filter) => filter.column === "slug")?.value;
+    const slug = filters.find(
+      (filter) => filter.column === "slug" && filter.method === "eq",
+    )?.value;
     return props.children({
       data: mockRoles.filter(
         (role) =>
@@ -131,15 +123,11 @@ jest.mock("@sps/rbac/models/role/frontend/component", () => ({
     });
   },
 }));
-jest.mock("./assets/Dashboard", () => {
-  mockLoadDashboard();
-  return { Component: () => <div>Admin content</div> };
-});
+jest.mock("./assets/Dashboard", () => ({
+  Component: () => <div>Admin content</div>,
+}));
 jest.mock("../admin-v2/Component", () => ({
-  Component: (props: unknown) => {
-    mockAdminContent(props);
-    return <div>Admin content</div>;
-  },
+  Component: () => <div>Admin content</div>,
 }));
 
 import { Component as Admin } from "./ClientComponent";
@@ -164,99 +152,57 @@ beforeEach(() => {
 describe.each([
   ["Admin", () => <Admin language="en" />],
   ["AdminV2", () => <AdminV2 url="/admin/host/page" language="ru" />],
-] as const)("%s role checks", (name, view) => {
-  it("does not check admin permissions for a visitor with a valid Subject session", () => {
+] as const)("%s role checks", (_name, view) => {
+  it("does not render administration for a visitor, even with an assigned admin role", () => {
     mockAuthenticated = false;
-    render(view());
-    expect(mockAuthorization).not.toHaveBeenCalled();
-    expect(mockSubjectRoleReader).not.toHaveBeenCalled();
-    expect(mockRoleReader).not.toHaveBeenCalled();
-    if (name === "AdminV2") {
-      expect(mockRouter.replace).toHaveBeenCalledWith(
-        "/ru/rbac/subject/authentication/email-and-password?returnTo=%2Fadmin%2Fhost%2Fpage",
-      );
-    }
-  });
-
-  it("does not request protected role records for an anonymous Subject", () => {
-    render(view());
-    expect(mockSubjectRoleReader).not.toHaveBeenCalled();
-    expect(mockRoleReader).not.toHaveBeenCalled();
-    expect(screen.queryByText("Admin content")).toBeNull();
-    expect(mockAdminContent).not.toHaveBeenCalled();
-    expect(mockLoadDashboard).not.toHaveBeenCalled();
-  });
-
-  it("does not show admin controls for an ordinary member", () => {
-    mockSubjectRoles = [{ subjectId: "visitor", roleId: "member-role" }];
-    render(view());
-    expect(screen.queryByText("Admin content")).toBeNull();
-    expect(mockRoleReader).not.toHaveBeenCalled();
-    expect(mockRouter.replace).not.toHaveBeenCalled();
-  });
-
-  it("limits role records to the authorized Subject's assignments", () => {
-    mockAuthorizedSubjects.add("visitor");
-    mockSubjectRoles = [{ subjectId: "visitor", roleId: "member-role" }];
-    render(view());
-    expect(screen.queryByText("Admin content")).toBeNull();
-    expect(mockRoleReader.mock.calls[0][0].apiProps.params.filters.and).toEqual(
-      [
-        { column: "id", method: "inArray", value: ["member-role"] },
-        { column: "slug", method: "eq", value: "admin" },
-      ],
-    );
-  });
-
-  it("preserves admin access and stops role reads after logout", async () => {
     mockAuthorizedSubjects.add("visitor");
     mockSubjectRoles = [{ subjectId: "visitor", roleId: "admin-role" }];
-    const { rerender } = render(view());
-    expect(await screen.findByText("Admin content")).toBeTruthy();
-    if (name === "Admin") {
-      expect(mockLoadDashboard).toHaveBeenCalledTimes(1);
-    }
-    if (mockAdminContent.mock.calls.length) {
-      expect(mockAdminContent).toHaveBeenLastCalledWith({
-        isServer: false,
-        url: "/admin/host/page",
-        language: "ru",
-        className: undefined,
-      });
-    }
-
-    mockRoleReader.mockClear();
-    mockSubject = { id: "anonymous-after-logout" };
-    rerender(view());
-    expect(mockRoleReader).not.toHaveBeenCalled();
+    render(view());
     expect(screen.queryByText("Admin content")).toBeNull();
-    expect(mockRouter.replace).not.toHaveBeenCalled();
-    expect(mockAuthorization.mock.calls.at(-1)?.[0]).toMatchObject({
-      params: { permission: { route: "/api/rbac/roles", method: "GET" } },
-      mute: true,
-      reactQueryOptions: {
-        queryKey: [
-          "/api/rbac/subjects/authentication/is-authorized",
-          "anonymous-after-logout",
-          { route: "/api/rbac/roles", method: "GET", type: "HTTP" },
-        ],
-        retry: false,
-      },
-    });
   });
 
-  it("does not query roles or assignments before a Subject exists", () => {
+  it("does not render administration when permission is denied", () => {
+    mockSubjectRoles = [{ subjectId: "visitor", roleId: "admin-role" }];
+    render(view());
+    expect(screen.queryByText("Admin content")).toBeNull();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it("does not use another Subject's admin assignment or an assigned member role", () => {
+    mockAuthorizedSubjects.add("visitor");
+    mockSubjectRoles = [
+      { subjectId: "visitor", roleId: "member-role" },
+      { subjectId: "another-subject", roleId: "admin-role" },
+    ];
+    render(view());
+    expect(screen.queryByText("Admin content")).toBeNull();
+  });
+
+  it("closes administration when the mounted screen changes to a Subject without permission", async () => {
+    mockAuthorizedSubjects.add("visitor");
+    mockSubjectRoles = [{ subjectId: "visitor", roleId: "admin-role" }];
+    render(view());
+    expect(await screen.findByText("Admin content")).toBeTruthy();
+
+    act(() => {
+      mockSubject = { id: "different-subject" };
+      document.cookie = "rbac.subject.jwt=next-token; path=/";
+      window.dispatchEvent(new Event("sps-rbac-auth-storage-change"));
+    });
+    expect(screen.queryByText("Admin content")).toBeNull();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it("does not render administration before a Subject exists", () => {
     mockSubject = undefined;
     render(view());
-    expect(mockSubjectRoleReader).not.toHaveBeenCalled();
-    expect(mockRoleReader).not.toHaveBeenCalled();
     expect(screen.queryByText("Admin content")).toBeNull();
     expect(mockRouter.replace).not.toHaveBeenCalled();
   });
 });
 
 describe("AdminV2 guest routes", () => {
-  it("redirects an English visitor to sign-in with the original admin path", () => {
+  it("preserves the record ID in an English visitor’s return path", () => {
     mockAuthenticated = false;
     render(<AdminV2 url="/admin/billing/wallet/record-id" language="en" />);
 
@@ -272,7 +218,6 @@ describe("AdminV2 guest routes", () => {
     render(<AdminV2 url="/admin/host/page" language="ru" />);
 
     expect(mockRouter.replace).not.toHaveBeenCalled();
-    expect(mockAuthorization).not.toHaveBeenCalled();
 
     act(() => {
       document.cookie = "rbac.subject.jwt=visitor-token; path=/";
@@ -282,7 +227,6 @@ describe("AdminV2 guest routes", () => {
     expect(mockRouter.replace).toHaveBeenCalledWith(
       "/ru/rbac/subject/authentication/email-and-password?returnTo=%2Fadmin%2Fhost%2Fpage",
     );
-    expect(mockAuthorization).not.toHaveBeenCalled();
   });
 
   it.each(["pending", "refetching", "error"])(
@@ -295,7 +239,6 @@ describe("AdminV2 guest routes", () => {
         status === "error" ? new Error("Unavailable") : undefined;
       render(<AdminV2 url="/admin/host/page" language="ru" />);
       expect(mockRouter.replace).not.toHaveBeenCalled();
-      expect(mockAuthorization).not.toHaveBeenCalled();
       expect(screen.queryByText("Admin content")).toBeNull();
     },
   );

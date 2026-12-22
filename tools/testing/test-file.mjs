@@ -168,6 +168,9 @@ async function run(args) {
     if (!listOnly && !(report.numPassedTests > 0)) {
       throw new Error(`${target} reported no passing tests in ${file}`);
     }
+    if (!listOnly && report.success !== true) {
+      throw new Error(`${target} reported a failed test run in ${file}`);
+    }
     if (listOnly) console.log(file);
     return 0;
   } finally {

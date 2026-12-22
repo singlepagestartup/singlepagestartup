@@ -1,4 +1,4 @@
-import { button, visit } from "./session.mjs";
+import { button, visit } from "./session-ui.mjs";
 
 function inbox(page) {
   return page.getByRole("navigation", { name: "Чаты" });

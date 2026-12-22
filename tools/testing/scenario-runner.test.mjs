@@ -74,8 +74,9 @@ if (env.IGNORE) process.on("SIGTERM",()=>{});
 fs.writeFileSync(env.TRACE + ".jest",String(process.pid));
 fs.appendFileSync(env.TRACE, JSON.stringify({files, url, second:env.SCENARIO_SECOND_API_URL}) + "\\n");
 if (env.REPORT || !env.HANG && !env.MISSING_REPORT) {
+  const reported = env.PARTIAL_REPORT ? files.slice(0, 1) : [...files].reverse();
   fs.writeFileSync(process.argv[process.argv.indexOf("--outputFile")+1],JSON.stringify({
-    testResults:[{}],success:!env.REPORT,numPassedTests:env.ALL_SKIPPED ? 0 : 1,
+    testResults:reported.map(name=>({name})),success:!env.REPORT,numPassedTests:env.ALL_SKIPPED ? 0 : 1,
   }));
 }
 if (env.HANG) setInterval(()=>{},1000);
@@ -258,6 +259,14 @@ test("a zero exit without any passing tests is an error", async (t) => {
     assert.equal(code, 1);
     assert.match(text, /report.*passed tests/);
   }
+});
+
+test("a passing report that omits a selected file is an error", async (t) => {
+  const f = fixture(t);
+  const { code, text } = await f.launch({ PARTIAL_REPORT: "1" }).done;
+  assert.equal(code, 1);
+  assert.match(text, /report.*selected scenario files/i);
+  assert.match(text, /sub\/ui\.scenario\.spec\.tsx/);
 });
 
 test("a missing external API never starts a replacement", async (t) => {

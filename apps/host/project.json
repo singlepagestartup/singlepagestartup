@@ -6,6 +6,7 @@
   "tags": [],
   "targets": {
     "jest:test": {},
+    "jest:integration": {},
     "next:dev": {
       "executor": "nx:run-commands",
       "cache": false,

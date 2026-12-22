@@ -18,6 +18,7 @@ import {
 import { signJwt } from "@sps/backend-utils";
 import { withSocialMessageSystemMetadata } from "@sps/social/models/message/sdk/model";
 import { criteria } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/customer-work/utils";
+import { Service as ChatGrants } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/startup/social-module/chat/grants";
 import {
   TelegramMessage,
   telegramCommandSender,
@@ -88,7 +89,7 @@ it("binds a native button to the incoming Telegram account, topic, original bot 
           await rbac.subjectsToSocialModuleProfiles.create({
             data: { subjectId: sender.id, socialModuleProfileId: profile.id },
           });
-          await social.profilesToChats.create({
+          const membership = await social.profilesToChats.create({
             data: {
               chatId: chat.id,
               profileId: profile.id,
@@ -195,6 +196,23 @@ it("binds a native button to the incoming Telegram account, topic, original bot 
           const source = jest.spyOn(subject, "handleChatInput");
           const submit = (data = click) =>
             subject.telegramButtons.record(sender.id, placement, data, token);
+          await expect(submit()).rejects.toThrow(
+            "The customer conversation could not be found",
+          );
+          // Telegram bootstrap grants the participant read access to this chat.
+          await new ChatGrants(subject).telegramMember(
+            chat.id,
+            sender.id,
+            membership.id,
+          );
+          await expect(
+            subject.customerWork.assertChatAccess({
+              subjectId: visitor.id,
+              chatId: chat.id,
+              threadId: thread.id,
+              edit: false,
+            }),
+          ).rejects.toThrow("The customer conversation could not be found");
           for (const data of [
             { ...click, messageId: "16" },
             { ...click, topicId: "72" },
