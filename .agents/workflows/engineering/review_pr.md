@@ -105,6 +105,11 @@ and follow links from retained consumers. Review itself stays read-only.
 ### Test behavior and inheritance
 
 Apply the [shared testing contract](../../contracts/engineering/testing.md).
+Check that named operations and tests share the
+[owner's folder](../../contracts/engineering/code-placement.md#operations-and-their-tests).
+Verify that a moved test runs once in its intended suite and that a module
+scenario is registered for the intended project and issue. Check imports
+from Startup and any scripts that refer to the old file path.
 Trace each changed behavior from the actor's entry point to an observable
 outcome. For each lower-level check, identify the distinct failure it detects.
 Before accepting a merge or deletion of cases, locate the surviving assertions
@@ -277,6 +282,10 @@ import path, including when a relation points to a different module.
 - From another module or an application, prefix the name with the owning
   module and `Module`, as in `billingModuleCurrencyApi`,
   `fileStorageModuleFileApi` and `ecommerceModuleStoresToProductsApi`.
+  Use the same module and entity prefix for other named SDK exports.
+  For example, Host imports `api as rbacModuleSubjectApi` and
+  `privateMediaTarget as rbacModuleSubjectPrivateMediaTarget` from
+  `@sps/rbac/models/subject/sdk/server`.
 - When both client and server SDKs for another entity are imported in one file,
   insert `Client` or `Server` before `Api` on both names.
 

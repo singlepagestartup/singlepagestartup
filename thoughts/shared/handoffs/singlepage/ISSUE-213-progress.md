@@ -74,7 +74,7 @@ status: in_progress
 ### Retry audit across the pull request
 
 - The focused run passed 229 unit tests and 140 integration tests. These totals overlap earlier runs. Bun built the API. TypeScript, ESLint and Prettier passed on 65 files.
-- Nine #213 scenarios and one #258 scenario passed against Host and two API processes. The [Knowledge scenarios](../../../../apps/api/specs/scenario/singlepagestartup/issue-213/knowledge-retry.scenario.spec.ts) used a loopback embedding provider. The second API retried after HTTP 401 and 429. After a lost response it returned 503 without another provider call.
+- Nine #213 scenarios and one #258 scenario passed against Host and two API processes. The [Knowledge scenarios](../../../../apps/api/specs/scenario/singlepagestartup/issue-213/knowledge-retry/scenario.spec.ts) used a loopback embedding provider. The second API retried after HTTP 401 and 429. After a lost response it returned 503 without another provider call.
 - A PostgreSQL rollback after embedding had left the attempt running. The regression test now verifies that another worker can publish the same revision. An acknowledged provider call may incur a second charge if publication rolls back. When only the database acknowledgement is lost, ordinary indexing skips the committed revision.
 - CRM resumes failed scheduling per Subject and template. An operator can return an unexpired Notification from error to new after three confirmed failures. The queue retains successful parts and keeps uncertain sends blocked.
 - The checkout test timed out during concurrent verification. Both sequential reruns and the final scenario run passed. Provider credentials and destinations were synthetic or disabled. These runs did not exercise live delivery.

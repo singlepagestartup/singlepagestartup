@@ -30,7 +30,7 @@ it("infers startup methods and limits module access inside service operations", 
   );
   const cartOrderCreate = resolve(
     root,
-    "libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/create.ts",
+    "libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/ecommerce/order/create/index.ts",
   );
   const formStartup = resolve(
     root,

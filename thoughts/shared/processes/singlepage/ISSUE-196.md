@@ -49,7 +49,7 @@ existing Admin V2 form. The API checks write permissions.
 merged into `main` on 2026-12-20 at `7948db7c97`. The
 [visual editor guide](../../../../libs/shared/frontend/components/src/lib/singlepage/admin-v2/visual-editor/README.md)
 explains how to change one cover without editing the shared File.
-The [page editor scenario](../../../../apps/api/specs/scenario/singlepagestartup/issue-196/page-editor.scenario.spec.ts)
+The [page editor scenario](../../../../apps/api/specs/scenario/singlepagestartup/issue-196/page-editor/scenario.spec.ts)
 covers editing and removing a placement.
 
 ## Incident Log

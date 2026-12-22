@@ -11,23 +11,42 @@ to change how Chromium reaches the same user outcome in a different interface.
 apps/api/specs/scenario/
   singlepagestartup/
     issue-152/
-      backend-cart.scenario.spec.ts
-      frontend-cart.scenario.spec.tsx
+      backend-cart/scenario.spec.ts
+      frontend-cart/scenario.spec.tsx
       scenario.json
       test-utils/
   startup/
     issue-152/
-      cart.scenario.spec.ts
+      cart/scenario.spec.ts
 ```
 
 The test directories keep their project names. Engineering documents use
 the [active Studio layer](../../../../.agents/contracts/engineering/repository-context.md#artifact-namespace)
 under `thoughts/shared/<category>/singlepage/` or `thoughts/shared/<category>/startup/`.
 
-The runner selects files ending in `.scenario.spec.ts` or
-`.scenario.spec.tsx` inside the chosen issue directory. It rejects missing,
-empty and linked issue directories before starting services. Run a specific
-suite from the repository root with either command below.
+The runner finds `scenario.spec.ts` and `scenario.spec.tsx` under the selected
+issue. Existing files named `<name>.scenario.spec.ts(x)` still run. Keep shared
+fixtures in the issue directory and fixtures for one scenario in its folder.
+
+When a single module owns a scenario, put it beside the operation's `index.ts`.
+Register the workspace-relative path in the owning issue's `scenario.json`.
+For example, [issue 304](singlepagestartup/issue-304/scenario.json) runs the
+[public file delivery scenario](../../../../libs/modules/file-storage/models/file/backend/app/api/src/lib/controller/singlepage/public-asset/scenario.spec.ts).
+
+```json
+{
+  "moduleScenarios": [
+    "libs/modules/file-storage/models/file/backend/app/api/src/lib/controller/singlepage/public-asset/scenario.spec.ts"
+  ]
+}
+```
+
+An issue can declare both `moduleScenarios` and `requiredEnv`. Only the
+project and issue that list a module scenario select it. Use a distinct path
+for each entry under `libs/modules/`. The runner rejects missing files,
+symbolic links and empty suites before starting services.
+
+Run a specific suite from the repository root with either command below.
 
 ```bash
 npm run test:scenario:issue -- singlepagestartup 152
@@ -95,7 +114,7 @@ The second command requires an existing API on that exact port with
 `MIDDLEWARE_HTTP_CACHE=true`. The runner leaves external servers running.
 For #213, follow [Testing retries across API processes](../../README.md#testing-retries-across-api-processes)
 to set `SCENARIO_SECOND_API_URL` and enable the optional Knowledge examples.
-The [subscription case](singlepagestartup/issue-213/subscription.scenario.spec.ts)
+The [subscription case](singlepagestartup/issue-213/subscription/scenario.spec.ts)
 uses both instances for the first payment and a separate renewal at a new
 price. It reads purchase history as the buyer and verifies postings as the
 operator before and after replay.

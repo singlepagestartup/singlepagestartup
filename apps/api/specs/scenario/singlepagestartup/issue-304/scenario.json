@@ -1,0 +1,5 @@
+{
+  "moduleScenarios": [
+    "libs/modules/file-storage/models/file/backend/app/api/src/lib/controller/singlepage/public-asset/scenario.spec.ts"
+  ]
+}

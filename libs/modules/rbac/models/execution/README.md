@@ -78,7 +78,7 @@ determine eligibility and are checked again before the selected skill is used.
 The effective RBAC Execution service calls
 `resolveWorkSkill(input: IDispatch, stageResponse?: IWorkPlan["stageResponse"])`.
 Singlepage returns `TWorkSkillResolution` from its
-[`skill-selection.ts`](./backend/app/api/src/lib/service/singlepage/skill-selection.ts).
+[`skill-selection/index.ts`](./backend/app/api/src/lib/service/singlepage/skill-selection/index.ts).
 A project can override the method in the existing
 [`startup/index.ts`](./backend/app/api/src/lib/service/startup/index.ts)
 subclass. Keep the returned selection tied to the current assignee,

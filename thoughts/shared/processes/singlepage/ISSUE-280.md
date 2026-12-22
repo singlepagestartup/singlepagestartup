@@ -84,7 +84,7 @@ Record the handoff between research, planning and implementation for [#280](http
 - **Root Cause**: The Studio preview uses a local account and a provider form. The production variant has a different set of actions.
 - **Fix**: Include the signed-in account in the Studio and SDK scope. Keep wallet linking separate and check that adding a password preserves the Subject and its roles.
 - **Preventive Action**: Follow each preview action to the registered variant, SDK and actual handler before relying on it in an upgrade.
-- **References**: [Studio password action](../../../../apps/studio/modules/rbac/subject/singlepage/me/identity/create/email-and-password/Component.tsx#L15), [Subject form](../../../../libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/identity/create-default/Component.tsx#L16) and [create handler](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/identity/create.ts#L18).
+- **References**: [Studio password action](../../../../apps/studio/modules/rbac/subject/singlepage/me/identity/create/email-and-password/Component.tsx#L15), [Subject form](../../../../libs/modules/rbac/models/subject/frontend/component/src/lib/singlepage/identity/create-default/Component.tsx#L16) and [create handler](https://github.com/singlepagestartup/singlepagestartup/blob/dce2ed901d2f100c956db7719ff47e1d1148d3be/libs/modules/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/identity/create.ts#L18).
 
 ### Incident 4 — Local services shared default ports
 

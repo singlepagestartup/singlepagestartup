@@ -45,7 +45,7 @@ status: in_progress
 - **Root Cause**: Тестовый Hono был объявлен без переменной контекста RBAC.
 - **Fix**: У тестового приложения явно указан тип переменной RBAC_PRIVILEGED_CONTEXT_KEY.
 - **Reusable Pattern**: Проверять тесты TypeScript отдельно от запуска Jest, где отключена диагностика ts-jest.
-- **References**: [Тест обработчика](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/authentication/email-and-password/registration/index.spec.ts)
+- **References**: [Тест обработчика](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/controller/singlepage/authentication/email-and-password/registration/unit.spec.ts)
 
 ### Incident 2 — Списки RBAC возвращают только метаданные
 

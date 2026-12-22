@@ -39,6 +39,10 @@ function fixture(t) {
   put(base + "sps/issue-2/backend.scenario.spec.ts", "");
   put(base + "sps/issue-2/sub/ui.scenario.spec.tsx", "");
   put(base + "sps/issue-2/ignored.spec.ts", "");
+  put(base + "sps/issue-2/cart/scenario.spec.ts", "");
+  put(base + "sps/issue-2/cart/unit.spec.ts", "");
+  put(base + "sps/issue-2/cart/integration.spec.ts", "");
+  put(base + "sps/issue-2/sub/scenario.spec.tsx", "");
   put(base + "startup/issue-2/child.scenario.spec.ts", "");
   put("apps/api/.env", "RBAC_SECRET_KEY=from-api\n");
   put("apps/host/.env.local", "RBAC_SECRET_KEY=from-host\n");
@@ -208,10 +212,74 @@ test("a private run skips another listener, selects only this project's files an
     files.map((path) => path.split(f.base).at(-1)),
     [
       "sps/issue-2/backend.scenario.spec.ts",
+      "sps/issue-2/cart/scenario.spec.ts",
+      "sps/issue-2/sub/scenario.spec.tsx",
       "sps/issue-2/sub/ui.scenario.spec.tsx",
     ],
   );
   await external(t, Number(new URL(url).port));
+});
+
+test("an issue can run a scenario beside its controller without selecting it for another project", async (t) => {
+  const f = fixture(t);
+  const local =
+    "libs/modules/shop/backend/controller/checkout/scenario.spec.ts";
+  f.put(local, "");
+  f.put("libs/modules/shop/backend/controller/refund/scenario.spec.ts", "");
+  f.put(
+    f.base + "sps/issue-2/scenario.json",
+    JSON.stringify({
+      requiredEnv: ["BUYER"],
+      moduleScenarios: [local],
+    }),
+  );
+  const missing = await f.launch().done;
+  assert.equal(missing.code, 1);
+  assert.match(missing.text, /BUYER/);
+  assert.equal(existsSync(f.trace + ".api"), false);
+
+  const first = await f.launch({ BUYER: "buyer" }).done;
+  assert.equal(first.code, 0, first.text);
+  const other = await f.launch({}, ["startup", "2"]).done;
+  assert.equal(other.code, 0, other.text);
+  const [, run, , startup] = f.events();
+  const { files } = JSON.parse(run);
+  assert.equal(files.length, 5);
+  assert.equal(files.filter((file) => file.endsWith(local)).length, 1);
+  assert.deepEqual(
+    JSON.parse(startup).files.map((file) => file.split(f.base).at(-1)),
+    ["startup/issue-2/child.scenario.spec.ts"],
+  );
+});
+
+test("rejects links, missing modules, duplicate paths and non-scenarios before starting an API", async (t) => {
+  const f = fixture(t);
+  const folder = "libs/modules/shop/checkout/";
+  const local = folder + "scenario.spec.ts";
+  f.put(local, "");
+  f.put(folder + "unit.spec.ts", "");
+  symlinkSync(
+    join(f.root, folder),
+    join(f.root, "libs/modules/linked"),
+    "junction",
+  );
+  for (const files of [
+    [folder + "unit.spec.ts"],
+    ["libs/modules/linked/scenario.spec.ts"],
+    ["libs/modules/other/scenario.spec.ts"],
+    [folder + "../checkout/scenario.spec.ts"],
+    [local, local],
+  ]) {
+    f.put(
+      f.base + "sps/issue-2/scenario.json",
+      JSON.stringify({ moduleScenarios: files }),
+    );
+    const result = await f.launch().done;
+    assert.equal(result.code, 1, result.text);
+    assert.match(result.text, /scenario\.json|scenario directory/);
+  }
+  assert.equal(existsSync(f.trace + ".api"), false);
+  assert.equal(existsSync(f.trace + ".jest"), false);
 });
 
 test("a failed account check stops before Jest and keeps the response private", async (t) => {

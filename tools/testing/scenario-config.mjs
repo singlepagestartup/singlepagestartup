@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "dotenv";
+import { z } from "zod";
 
 function directory(path) {
   // Do not follow a linked namespace or issue into a different project.
@@ -14,34 +15,63 @@ function filesUnder(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) return filesUnder(path);
-    if (entry.isFile() && /\.scenario\.spec\.tsx?$/.test(entry.name))
+    if (entry.isFile() && /(?:^|\.)scenario\.spec\.tsx?$/.test(entry.name))
       return [path];
     return [];
   });
 }
 
-function requiredEnv(dir) {
-  const path = join(dir, "scenario.json");
-  if (!lstatSync(path, { throwIfNoEntry: false })) return [];
-  try {
-    if (lstatSync(path).isFile()) {
-      const config = JSON.parse(readFileSync(path, "utf8"));
-      if (
-        Object.keys(config).length === 1 &&
-        Array.isArray(config.requiredEnv) &&
-        config.requiredEnv.every(
-          (name) => typeof name === "string" && /^[A-Z_][A-Z_0-9]*$/.test(name),
-        )
+const issueSettings = z
+  .strictObject({
+    requiredEnv: z.array(z.string().regex(/^[A-Z_][A-Z_0-9]*$/)).optional(),
+    moduleScenarios: z
+      .array(
+        z.string().regex(/^libs\/modules\/(?:[\w-]+\/)+scenario\.spec\.tsx?$/),
       )
-        return config.requiredEnv;
+      .min(1)
+      .optional(),
+  })
+  .refine(({ requiredEnv, moduleScenarios }) => requiredEnv || moduleScenarios);
+
+function issueConfig(root, dir) {
+  const path = join(dir, "scenario.json");
+  const file = lstatSync(path, { throwIfNoEntry: false });
+  if (!file) return { required: [], modules: [] };
+
+  let config;
+  try {
+    if (file.isFile()) {
+      config = issueSettings.parse(JSON.parse(readFileSync(path, "utf8")));
     }
   } catch {
-    // Malformed JSON may contain secrets. Report the path and shape only.
+    // Neither malformed JSON nor validation errors may expose config values.
   }
-  throw new Error(
-    path +
-      " must contain only requiredEnv, an array of environment variable names",
-  );
+  if (!config) {
+    throw new Error(
+      path + " must contain only requiredEnv names and moduleScenarios paths",
+    );
+  }
+
+  const modules = new Set();
+  for (const relative of config.moduleScenarios ?? []) {
+    const parts = relative.split("/");
+    const name = parts.pop();
+    let parent = root;
+    for (const part of parts) {
+      parent = directory(join(parent, part));
+    }
+    const test = join(parent, name);
+    if (
+      !lstatSync(test, { throwIfNoEntry: false })?.isFile() ||
+      modules.has(test)
+    ) {
+      throw new Error(
+        path + " must name each existing module scenario once: " + relative,
+      );
+    }
+    modules.add(test);
+  }
+  return { required: config.requiredEnv ?? [], modules };
 }
 
 export function scenarios(root, project, issue) {
@@ -61,9 +91,10 @@ export function scenarios(root, project, issue) {
   if (!names.length) throw new Error("No issue scenarios in " + base);
   return names.map((name) => {
     const dir = directory(join(base, name));
-    const files = filesUnder(dir).sort();
+    const { required, modules } = issueConfig(root, dir);
+    const files = [...filesUnder(dir), ...modules].sort();
     if (!files.length) throw new Error("No scenario spec files in " + dir);
-    return { name: project + "/" + name, files, required: requiredEnv(dir) };
+    return { name: project + "/" + name, files, required };
   });
 }
 

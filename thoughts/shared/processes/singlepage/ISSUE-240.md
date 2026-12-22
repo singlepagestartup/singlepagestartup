@@ -280,7 +280,7 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 - **Cause** Wallet checkout tried to reuse the pending confirmation for the previous file. The version check correctly rejected payment but also blocked preparation of new terms.
 - **Resolution** Publishing a replacement under the order lock cancels the pending wallet attempt and keeps the invoice and its price. Retrying the same publication leaves the current terms valid. The payment handler still checks the file version.
 - **Verification** The new integration case failed on the original service at `verifyDraftInvoice` and passed with the fix. In Chromium, the old confirmation returned HTTP 409. Fresh consent produced one 5 RUB debit and one receipt. The downloaded original carried the marker from the revised preview.
-- **References** [Order work](../../../../libs/modules/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/work/index.ts), [settlement test](../../../../libs/modules/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/bank/settlement.integration.spec.ts), [browser scenarios](../../../../tools/testing/store-service/boundaries.browser.spec.mjs).
+- **References** [Order work](../../../../libs/modules/ecommerce/models/order/backend/app/api/src/lib/service/singlepage/work/index.ts), [settlement test](../../../../libs/modules/ecommerce/relations/stores-to-products/backend/app/api/src/lib/service/singlepage/bank/integration.spec.ts), [browser scenarios](../../../../tools/testing/store-service/boundaries.browser.spec.mjs).
 
 ### Incident 24 — The checkout test expected a reservation to expire before a retry
 

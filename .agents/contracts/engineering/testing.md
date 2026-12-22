@@ -70,7 +70,12 @@ risk it prevents and why a public denial alone cannot expose it.
 - Keep one scenario per independent outcome, with a stable capability name.
   Parameterize equivalent inputs. Put reusable actions beside the owner
   of that action. Separate identities, page actions and readers from the
-  assertions. Use the project's established [placement rules](code-placement.md).
+  assertions. Follow the [operation folder layout](code-placement.md#operations-and-their-tests).
+  Use `unit.spec.ts` for isolated examples, `integration.spec.ts` for a real
+  dependency and `scenario.spec.ts` for an API journey. Register a module
+  scenario in the owning issue's `scenario.json` under `moduleScenarios`.
+  After a move, compare Jest's `--listTests` output for all affected suites
+  and run the project and issue that own the scenario.
 - For a browser journey, Singlepage supplies baseline steps. Startup replaces
   only the differing operations or input selection through the versioned
   registry. An omitted operation inherits. Unknown names, incompatible

@@ -140,7 +140,7 @@ changes, duplicate payment confirmations, Telegram event identity and single
 use of OAuth state and exchange codes. Telegram input starts at the application
 boundary. The payment callback uses a local fixture.
 
-The [subscription scenario](specs/scenario/singlepagestartup/issue-213/subscription.scenario.spec.ts)
+The [subscription scenario](specs/scenario/singlepagestartup/issue-213/subscription/scenario.spec.ts)
 starts with a daily order for 200 units. The price changes to 225 for the
 next day. The buyer requests the next period through the order API. Both
 processes confirm each invoice concurrently and receive a second delivery

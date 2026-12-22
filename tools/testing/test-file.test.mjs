@@ -103,6 +103,8 @@ function fixture(t, startupTarget = {}) {
     'test.skip("skipped until a dependency is available", () => {});',
   );
   spec(nested + "/order.integration.spec.ts");
+  spec(nested + "/order/integration.spec.ts");
+  spec("libs/modules/shop/order/scenario.spec.tsx");
   spec("apps/api/specs/scenario/startup/issue-7/order.scenario.spec.ts");
   spec("../workspace-other/file.spec.js");
   symlinkSync(join(temp, "workspace-other"), join(root, "outside"), "junction");
@@ -201,6 +203,11 @@ test("rejects ambiguous or excluded files and directs other lanes to their comma
     [["../workspace-other/file.spec.js"], /inside the workspace/],
     [["outside/file.spec.js"], /inside the workspace/],
     [[nested + "/order.integration.spec.ts"], /test:integration:scoped/],
+    [[nested + "/order/integration.spec.ts"], /test:integration:scoped/],
+    [
+      ["libs/modules/shop/order/scenario.spec.tsx"],
+      /test:scenario:issue.*moduleScenarios/,
+    ],
     [
       ["apps/api/specs/scenario/startup/issue-7/order.scenario.spec.ts"],
       /test:scenario:issue -- startup 7/,

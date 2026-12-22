@@ -174,7 +174,7 @@ Read the [process log](../../processes/singlepage/ISSUE-280.md) first. Existing 
 ### Passed
 
 - `npm run test:unit:scoped -- --parallel=1 --workerIdleMemoryLimit=750MB --output-style=static` passed 4,951 tests across 23 projects, including 3,007 RBAC tests.
-- All six [registration integration tests](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/authentication/email-and-password/registration-code.integration.spec.ts) passed on the connected development database. They covered concurrent attempts, rollback, legacy login, ownership checks and linking. Email delivery was simulated.
+- All six [registration integration tests](../../../../libs/modules/rbac/models/subject/backend/app/api/src/lib/service/singlepage/authentication/email-and-password/registration-code/integration.spec.ts) passed on the connected development database. They covered concurrent attempts, rollback, legacy login, ownership checks and linking. Email delivery was simulated.
 - `npm run test:scenario:issue -- singlepagestartup 280` passed both scenarios. The same command for #502 passed three. The new scenarios include recovery after a profile setup failure.
 - The migration and Consistency check passed. After all runs, the fields listed in Phase 4 still matched the pre-migration snapshot with no additional rows across those six tables.
 - Storybook built successfully. Playwright exercised both registration layouts at 375 px. Direct TypeScript and ESLint checks passed for all 88 changed TypeScript files. Code placement, shell syntax and `git diff --check` passed.
