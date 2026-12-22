@@ -113,6 +113,14 @@ them and the cron dispatcher runs each one on its interval.
 
 - `billing-module-payment-intents-check` (`* * * * *`).
 - `ecommerce-module-orders-check` (`* * * * *`).
+- `diagnostics-purge-expired` (`*/5 * * * *`) deletes events that reached
+  14 days since occurrence. The operator-only route uses the installation's
+  `SPS_DIAGNOSTICS_SOURCE`. Without it the job returns `skipped: true`.
+  Each run takes up to ten batches of 500, stopping between batches after
+  five seconds. Overlapping workers skip locked rows. Check the source's
+  `sps_diagnostics.cleanup` row for the last success and remaining backlog.
+  After upgrading, seed the Agent model and verify this slug has the
+  five-minute schedule. A missed run leaves expired events hidden on read.
 - `host-module-page-indexnow` (`0 1 * * *`) checks public Page content and
   submits new and changed URLs to IndexNow at 04:00 Moscow time. The Page
   service requires the configured production key and matching Host release ID.

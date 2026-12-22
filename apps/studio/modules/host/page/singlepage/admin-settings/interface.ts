@@ -3,6 +3,7 @@ export const variant = "admin-settings";
 export interface IComponentVariantProps {
   variant?: "admin-settings";
   language?: "en" | "ru";
+  logState?: "events" | "empty" | "unavailable" | "expired";
   scanState?: "complete" | "running" | "failed" | "baseline";
 }
 

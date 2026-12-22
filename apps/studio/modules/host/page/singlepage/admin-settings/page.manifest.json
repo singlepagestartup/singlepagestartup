@@ -3,7 +3,7 @@
   "title": "Admin / Settings",
   "layer": "singlepage",
   "state": "draft",
-  "description": "Host page recipe for the runnable /admin/settings route.",
+  "description": "Admin settings and the interactive Logs view at /admin/settings/logs.",
   "files": {
     "component": "Component.tsx",
     "story": "Component.stories.tsx"

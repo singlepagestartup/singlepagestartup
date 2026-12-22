@@ -141,6 +141,19 @@ describe("is-authorized allowed routes", () => {
     expect(matcher.matches("/api/broadcast/channels", "GET")).toBe(false);
   });
 
+  it("sends only diagnostic reads to their session-checking route middleware", () => {
+    const path = `${subjects}/diagnostics`;
+    for (const suffix of ["/events", "/events/" + uuid, "/summary"]) {
+      expect(matcher.matches(path + suffix, "GET")).toBe(true);
+      expect(matcher.matches(path + suffix, "HEAD")).toBe(true);
+      for (const method of ["POST", "PATCH", "DELETE"]) {
+        expect(matcher.matches(path + suffix, method)).toBe(false);
+      }
+    }
+    expect(matcher.matches(path + "/purge", "GET")).toBe(false);
+    expect(matcher.matches(path + "/summary/extra", "GET")).toBe(false);
+  });
+
   /**
    * BDD Scenario: Method constraints are honored.
    */

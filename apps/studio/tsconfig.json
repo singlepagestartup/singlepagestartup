@@ -1,6 +1,15 @@
 {
   "compilerOptions": {
     "paths": {
+      "@sps/shared-utils/diagnostics": [
+        "../../libs/shared/utils/src/lib/diagnostics/index.ts"
+      ],
+      "@sps/shared-frontend-components/singlepage/admin-v2/diagnostics": [
+        "../../libs/shared/frontend/components/src/lib/singlepage/admin-v2/diagnostics/index.tsx"
+      ],
+      "@sps/shared-frontend-components/singlepage/admin-v2/form/relations": [
+        "../../libs/shared/frontend/components/src/lib/singlepage/admin-v2/form/relations.tsx"
+      ],
       "@sps/shared-utils/metadata": [
         "../../libs/shared/utils/src/lib/metadata/index.ts"
       ],

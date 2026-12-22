@@ -94,6 +94,64 @@ async function requestCatalog(subjectId?: string) {
   });
 }
 
+describe("private administrative diagnostics", () => {
+  const base = "/diagnostics";
+  const eventId = "ca95b5fa-69a5-43af-99d7-d0ad3bb0277f";
+
+  it.each([
+    ["events", base + "/events"],
+    ["summary", base + "/summary"],
+    ["detail", base + "/events/" + eventId],
+  ])(
+    "authorizes %s using the current admin session before looking up data",
+    async (operation, path) => {
+      const data = { serverTime: "2026-12-20T01:00:00.000Z" };
+      const read = jest.fn().mockResolvedValue(data);
+      const auth = jest.fn(async ({ subjectId }: { subjectId: string }) => ({
+        authenticated: subjectId !== "anonymous",
+        variant: subjectId === "anonymous" ? "anonymous" : "default",
+      }));
+      const isAdmin = jest.fn(
+        async (subjectId: string) => subjectId === "admin",
+      );
+      const app = createApp({
+        authenticationMe: auth,
+        isAdmin,
+        diagnostics: { [operation]: read },
+      });
+
+      for (const headers of [
+        {},
+        { "X-RBAC-SECRET-KEY": "test-rbac-secret-key" },
+        await createHeaders("anonymous"),
+      ]) {
+        const response = await app.request(path, { headers });
+        expect(response.status).toBe(401);
+        expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      }
+
+      const nonAdmin = await app.request(path, {
+        headers: await createHeaders("ordinary"),
+      });
+      expect(nonAdmin.status).toBe(403);
+      expect(nonAdmin.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(read).not.toHaveBeenCalled();
+
+      const headers = await createHeaders("admin");
+      const response = await app.request(path, { headers });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await response.json()).toEqual({ data });
+      expect(read).toHaveBeenCalledTimes(1);
+
+      isAdmin.mockResolvedValue(false);
+      const revoked = await app.request(path, { headers });
+      expect(revoked.status).toBe(403);
+      expect(read).toHaveBeenCalledTimes(1);
+    },
+  );
+});
+
 it("keeps separate registration address and normalized account budgets for requesting and verifying a code", async () => {
   const counters = new Map<string, number>();
   const store = {

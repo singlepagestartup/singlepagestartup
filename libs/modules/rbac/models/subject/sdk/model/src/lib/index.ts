@@ -30,6 +30,16 @@ export interface IPermissionDefault {
   configured: boolean;
 }
 
+export type {
+  IDiagnosticDetail,
+  IDiagnosticEvent,
+  IDiagnosticPage,
+  IDiagnosticQuery,
+  IDiagnosticRow,
+  IDiagnosticSummary,
+  IDiagnosticWindow,
+} from "@sps/shared-utils";
+
 export const serverHost = API_SERVICE_URL;
 export const clientHost = NEXT_PUBLIC_API_SERVICE_URL;
 

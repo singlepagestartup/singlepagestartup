@@ -15,6 +15,9 @@ const crm = `${subject}/crm-module/workspace`;
 it.each([
   subject,
   "/api/rbac/subjects/authentication/me",
+  "/api/rbac/subjects/diagnostics/events",
+  "/api/rbac/subjects/diagnostics/summary",
+  "/api/rbac/subjects/diagnostics/events/ca95b5fa-69a5-43af-99d7-d0ad3bb0277f",
   "/api/rbac/subjects/blog-module/articles/3f2504e0-4f89-11d3-9a0c-0305e82c3301/private-files",
   `${subject}/social-module/profiles/profile-id/chats/chat-id/messages`,
   `${subject}/social-module/profiles/profile-id/chats/chat-id/threads/thread-id/messages`,
@@ -76,6 +79,8 @@ it("bypasses the HTTP cache for task result file headers", () => {
 });
 
 it.each([
+  ["/api/rbac/subjects/diagnostics/events", "POST"],
+  ["/api/rbac/subjects/diagnostics/purge", "GET"],
   ["/api/ecommerce/products", "GET"],
   [`${commerce}/other`, "GET"],
   [`${commerce}/orders/order-id/total/extra`, "GET"],

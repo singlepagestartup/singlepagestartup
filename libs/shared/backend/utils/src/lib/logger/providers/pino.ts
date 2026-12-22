@@ -1,6 +1,7 @@
 import pino from "pino";
 import { ILogger } from "../interface";
 import { runtimeErrorRecord } from "../error-record";
+import { versionedDiagnostic } from "../error-record/projection";
 
 export class PinoLogger implements ILogger {
   private logger;
@@ -14,7 +15,7 @@ export class PinoLogger implements ILogger {
   }
 
   errorEvent(record: Record<string, unknown>) {
-    this.incidents.error(record);
+    this.incidents.error(versionedDiagnostic(record));
   }
 
   info(...args: any[]) {

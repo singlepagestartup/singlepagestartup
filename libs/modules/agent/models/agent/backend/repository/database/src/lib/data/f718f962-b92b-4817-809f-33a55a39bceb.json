@@ -1,0 +1,10 @@
+{
+  "title": "Purge expired diagnostic events",
+  "adminTitle": "Удаление ошибок старше 14 суток",
+  "id": "f718f962-b92b-4817-809f-33a55a39bceb",
+  "createdAt": "2026-12-22T21:44:06.815Z",
+  "updatedAt": "2026-12-22T21:44:06.815Z",
+  "variant": "default",
+  "slug": "diagnostics-purge-expired",
+  "interval": "*/5 * * * *"
+}

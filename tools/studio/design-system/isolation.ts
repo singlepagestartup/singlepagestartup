@@ -2,6 +2,18 @@ import path from "node:path";
 
 /** Exact UI-only public entries shared by Studio and production. No package barrels. */
 const pureEntries = new Map([
+  [
+    "@sps/shared-frontend-components/singlepage/admin-v2/diagnostics",
+    "libs/shared/frontend/components/src/lib/singlepage/admin-v2/diagnostics/index.tsx",
+  ],
+  [
+    "@sps/shared-utils/diagnostics",
+    "libs/shared/utils/src/lib/diagnostics/index.ts",
+  ],
+  [
+    "@sps/shared-frontend-components/singlepage/admin-v2/form/relations",
+    "libs/shared/frontend/components/src/lib/singlepage/admin-v2/form/relations.tsx",
+  ],
   ["@sps/shared-utils/metadata", "libs/shared/utils/src/lib/metadata/index.ts"],
   [
     "@sps/shared-frontend-client-utils/chat-scroll",
@@ -41,6 +53,9 @@ const pureEntries = new Map([
     "libs/shared/ui/shadcn/src/lib/select/SearchMultiSelect.tsx",
   ],
   ...[
+    "sheet",
+    "tabs",
+    "table",
     "badge",
     "button",
     "checkbox",
@@ -86,7 +101,10 @@ export function isPureStudioUtilityFile(root: string, file: string): boolean {
         root,
         "libs/shared/utils/src/lib/constants/provider-models.ts",
       ) ||
+    file ===
+      path.join(root, "libs/shared/utils/src/lib/types/diagnostics.ts") ||
     [
+      "libs/shared/frontend/components/src/lib/singlepage/admin-v2/diagnostics",
       "libs/shared/utils/src/lib/metadata",
       "libs/shared/ui/adapter/src/lib/toast",
       "libs/shared/ui/adapter/src/lib/icons",
@@ -97,6 +115,7 @@ export function isPureStudioUtilityFile(root: string, file: string): boolean {
 
 export function isPureStudioExternal(specifier: string): boolean {
   return [
+    "@radix-ui/react-tabs",
     "@radix-ui/react-checkbox",
     "@radix-ui/react-dialog",
     "@radix-ui/react-select",

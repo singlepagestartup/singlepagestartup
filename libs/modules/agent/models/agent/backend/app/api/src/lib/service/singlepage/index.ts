@@ -1,3 +1,4 @@
+import { getPostgresClient } from "@sps/shared-backend-database-config";
 import type { ITelegramButtonScope } from "@sps/rbac/models/subject/backend/app/api/src/lib/service/singlepage/telegram/buttons";
 import "reflect-metadata";
 import { inject, injectable } from "inversify";
@@ -57,6 +58,7 @@ import {
   telegramReplySource,
 } from "./telegram-message";
 import { Service as CronQueue } from "../startup/cron-queue";
+import { DiagnosticsStore } from "@sps/providers-db/diagnostics";
 import { Service as AgentRun } from "../startup/agent-run";
 
 const activeSubscriptionProductsCheckoutMessage =
@@ -172,6 +174,12 @@ export class Service extends CRUDService<(typeof Table)["$inferSelect"]> {
       },
     });
     this.cronQueue = new CronQueue(repository, this.agentRun);
+  }
+
+  async purgeExpiredDiagnostics() {
+    const source = process.env.SPS_DIAGNOSTICS_SOURCE;
+    if (!source) return;
+    return new DiagnosticsStore(source, getPostgresClient()).purge();
   }
 
   async expireBroadcastMessages() {

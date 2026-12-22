@@ -48,3 +48,6 @@ export {
   publicPublicationImagePath,
   publicationDraftImageId,
 } from "./lib/rich-text";
+
+export type * from "./lib/types/diagnostics";
+export { diagnosticSummary, diagnosticCode } from "./lib/diagnostics";

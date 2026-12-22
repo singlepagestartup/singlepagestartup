@@ -2,13 +2,16 @@ import type { IComponentProps, IComponentVariantProps } from "./interface";
 export type { IComponentVariantProps } from "./interface";
 import { Component as RbacModuleSubject } from "../../../../rbac/subject/index";
 
+import { LogPreview } from "./LogPreview";
 import { AdminV2PageShell } from "../shared/AdminV2PageShell";
 
 export function AdminSettings({
   variant = "admin-settings",
   language = "en",
+  logState,
   scanState = "complete",
 }: IComponentProps = {}) {
+  if (logState) return <LogPreview key={logState} mode={logState} />;
   const ru = language === "ru";
   const status = {
     complete: ru ? "Завершено" : "Complete",
@@ -21,6 +24,7 @@ export function AdminSettings({
   const metrics = [
     [
       ru ? "Проверено" : "Checked",
+      logState,
       scanState === "running" ? "52 / 158" : "158 / 158",
     ],
     [ru ? "Новые" : "New", "2"],

@@ -666,11 +666,15 @@ export function createConsistencyRuntime(props: IConsistencyRuntimeProps) {
         });
       });
     },
-    middleware(options: { metadata?: boolean } = {}) {
+    middleware(
+      options: { metadata?: boolean; excludedRoutes?: IRouteRule[] } = {},
+    ) {
+      const excludedRoutes = new RouteMatcher(options.excludedRoutes ?? []);
       return createMiddleware(async (c, next) => {
         if (
           !c.req.path.startsWith("/api/") ||
-          c.req.path.startsWith("/api/consistency")
+          c.req.path.startsWith("/api/consistency") ||
+          excludedRoutes.matches(c.req.path, c.req.method)
         )
           return next();
         if (

@@ -69,6 +69,7 @@ import { Handler as AuthenticationOAuthCallback } from "../startup/authenticatio
 import { Handler as AuthenticationOAuthExchange } from "../startup/authentication/oauth/exchange";
 
 import { Handler as PermissionDefaults } from "../startup/permission-defaults";
+import { Handler as Diagnostics } from "../startup/diagnostics";
 import { Handler as RevalidateHostCache } from "../startup/revalidate-host-cache";
 import { Handler as Notify } from "../startup/notify";
 import { Handler as Check } from "../startup/check";
@@ -599,6 +600,24 @@ export class Controller extends RESTController<(typeof Table)["$inferSelect"]> {
         method: "GET",
         path: "/permission-defaults",
         handler: (c) => new PermissionDefaults(this.service).execute(c),
+        middlewares: [authenticatedAdmin],
+      },
+      {
+        method: "GET",
+        path: "/diagnostics/events",
+        handler: (c) => new Diagnostics(this.service.diagnostics).events(c),
+        middlewares: [authenticatedAdmin],
+      },
+      {
+        method: "GET",
+        path: "/diagnostics/events/:eventId",
+        handler: (c) => new Diagnostics(this.service.diagnostics).detail(c),
+        middlewares: [authenticatedAdmin],
+      },
+      {
+        method: "GET",
+        path: "/diagnostics/summary",
+        handler: (c) => new Diagnostics(this.service.diagnostics).summary(c),
         middlewares: [authenticatedAdmin],
       },
       {

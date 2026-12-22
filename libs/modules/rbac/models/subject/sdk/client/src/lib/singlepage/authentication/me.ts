@@ -12,7 +12,11 @@ import {
   type IResult as IParentResult,
 } from "@sps/rbac/models/subject/sdk/server";
 import { saturateHeaders } from "@sps/shared-frontend-client-utils";
-import { queryClient, subscription } from "@sps/shared-frontend-client-api";
+import {
+  isCurrentSubject,
+  queryClient,
+  subscription,
+} from "@sps/shared-frontend-client-api";
 import { useEffect } from "react";
 import { clearRejectedAccessToken } from "./persist-authentication-tokens";
 
@@ -25,7 +29,7 @@ export type IResult = IParentResult["IAuthenticationMeResult"];
 
 export function action(props: IProps) {
   const queryKey = `${route}/authentication/me`;
-  const { meta, ...reactQueryOptions } = props.reactQueryOptions ?? {};
+  const { meta, enabled, ...reactQueryOptions } = props.reactQueryOptions ?? {};
   useEffect(() => subscription(queryKey, queryClient), [queryKey]);
   return useQuery<IResult>({
     queryKey: [queryKey, props.subjectId],
@@ -67,5 +71,8 @@ export function action(props: IProps) {
     },
     staleTime: STALE_TIME,
     ...reactQueryOptions,
+    enabled: (query) =>
+      (!props.subjectId || isCurrentSubject(props.subjectId)) &&
+      (typeof enabled === "function" ? enabled(query) : enabled !== false),
   });
 }

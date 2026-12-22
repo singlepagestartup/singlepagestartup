@@ -50,6 +50,10 @@ export const READ_ONLY_OPERATION_CONTEXT_KEY = "operation.read-only";
 /** Suppress response copying to action logs and observer pipelines without suppressing invalidation. */
 export const PRIVATE_RESPONSE_CONTEXT_KEY = "response.private";
 
+/** Administrative diagnostics authorize the current session on their own GET handlers. */
+export const RBAC_DIAGNOSTICS_READ_PATH =
+  /^\/api\/rbac\/subjects\/diagnostics\/(?:events(?:\/[^/]+)?|summary)\/?$/i;
+
 export * from "./knowledge";
 export * from "./open-router";
 

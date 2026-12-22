@@ -167,6 +167,23 @@ HTTP discovery requires `NODE_ENV=development` and loopback addresses for both
 `http://localhost:3001/mcp`. A development tunnel uses the public HTTPS
 configuration above.
 
+## Admin V2 error log
+
+Open **Settings → Logs** at `/{language}/admin/settings/logs`. Administrators
+can inspect all delivered error types for this installation, including
+background errors without an HTTP status. Filter the columns or select a
+chart interval. An exact UUID lookup searches the 14-day window unless you
+select a shorter period.
+
+Open a row to inspect the recorded fields in the right panel. **Filter by ID**
+can find other events for the same request or other requests by the same
+verified Subject. **Requested by** opens the RBAC Subject form with its
+identities and relations. An event without a verified Subject has no such link.
+
+The page reads the [private diagnostics API](../api/README.md#admin-v2-diagnostics).
+Configure [delivery for this installation](../../tools/deployer/README.md#finding-an-api-error)
+before expecting events. Studio uses synthetic records.
+
 ## Testing
 
 This repository uses a layered test strategy so developers can validate changes quickly without manual UI clicking.
