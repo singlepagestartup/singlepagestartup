@@ -3,7 +3,7 @@ issue_number: 267
 issue_title: "Namespace PR description artifacts by repository"
 repository: singlepagestartup
 created_at: 2026-09-19T00:00:00Z
-last_updated: 2026-12-22T11:14:11Z
+last_updated: 2026-12-22T15:09:36Z
 status: active
 current_phase: complete
 ---
@@ -49,7 +49,8 @@ Tracks cross-phase execution notes, incidents, reusable fixes, and workflow lear
 
 - [PR #550](https://github.com/singlepagestartup/singlepagestartup/pull/550) is ready for review. [Issue #267](https://github.com/singlepagestartup/singlepagestartup/issues/267#issuecomment-7891663513) is in `Code Review`.
 - The [handoff](../../handoffs/singlepage/ISSUE-267-progress.md) covers the four phases. The [saved PR description](../../prs/singlepage/550_description.md) includes the [upgrade instructions](../../../../.agents/contracts/engineering/downstream-migrations.md#engineering-documents-in-thoughtsshared) for child projects.
-- Integrated `origin/main` at `e6459c901b` and then #240 at `73d54e8c3a`. Preserved scenario project names and the audit's evidence classifications. The editor from #553 was already in the base.
+- Merged `origin/main` at `b42bf31940` after #572. The editor from #553 and final #240 test layout are in the base. Scenario discovery uses the project and issue. Engineering records use the Studio layer.
+- Updated 28 links to moved operations and pinned 87 line references to verified revisions. Preserved the original coordinates and decisions in the #240 audit.
 - The [closure rules](../../../../.agents/contracts/engineering/process-artifact.md#closing-an-issue) apply to all seven categories after review. The archive remains available during review.
 
 ## Incident Log

@@ -51,6 +51,14 @@ references as local to the original audit.
 
 **Notes**: The hook and PR comparison agree on invalid staged paths. A clean upstream rename with child text fails the ownership check until both records are restored. The [ownership check](https://github.com/singlepagestartup/singlepagestartup/actions/runs/50652997177/job/156298548854) passed on PR #550.
 
+## Verification after PR #572
+
+The merge with `b42bf31940` retained the framework checks and the new
+scenario layout. All 42 Jest targets passed without cache. The production
+Host, API and MCP builds succeeded. Chromium loaded `/ru` without console
+errors. See the [verification results](../../prs/singlepage/550_description.md#verification)
+for the remaining repository-wide findings.
+
 ## Review handoff
 
 The [process log](../../processes/singlepage/ISSUE-267.md#incident-log)
@@ -64,4 +72,4 @@ targets `main` from `codex/issue-267-layers`. The
 and inherited findings. [Issue #267](https://github.com/singlepagestartup/singlepagestartup/issues/267)
 is in `Code Review`. Keep its working files until closure.
 
-**Last updated**: 2026-12-22T11:14:11Z
+**Last updated**: 2026-12-22T15:09:36Z
