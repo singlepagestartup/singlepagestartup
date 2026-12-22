@@ -160,6 +160,12 @@ run `./github.sh up` to synchronize the six public variables before deploying
 via `ansible-up`. Preview and image-only releases skip verification.
 With no configured pairs, Host skips this step entirely.
 
+When adding a deployment setting, trace its name from
+[`github_deployer.sh`](github_deployer.sh) through both the step's `env`
+and the `settings` array in [the Ansible workflow](../../.github/workflows/ansible.yml).
+Check the production and preview steps separately. A variable can be present
+in GitHub and still be missing from the settings sent to the server.
+
 The report distinguishes a Cloudflare write from a record visible in public
 DNS. Two TXT records can share a name with mail and other verification
 records. The Bing CNAME must stay [DNS only](https://developers.cloudflare.com/dns/proxy-status/use-cases/#domain-verification).

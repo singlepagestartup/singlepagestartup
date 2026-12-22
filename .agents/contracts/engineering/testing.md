@@ -133,6 +133,12 @@ a listening service merely because the port responds. Validate prerequisites
 before starting services. Bound waits and stop only processes the run owns.
 Keep credentials out of evidence.
 
+For an incident reported by another installation, check that the local
+data reproduces the relevant page, permissions or balance. Record which
+conditions match before attributing a missing page or a denied request to
+the framework. For streamed HTML, compare the canonical URL and visible
+content. Delivery order can vary between identical renders.
+
 When a test launches a process, check the launch error, timeout, signal and
 exit status before accepting its output. A child can print a result and then
 hang on an open connection. Close its own database and Redis connections even

@@ -136,6 +136,27 @@ per closure.
 
 ## Closing an issue
 
+At the end of review, reconcile each merged PR with its issues, Project
+and branches. Repeat these checks when auditing older merges.
+
+- Fetch the intended base. Verify the merge commit in its history and
+  check the PR's closing links in the same repository. A mention, a shared
+  number or a merge into an intermediate branch cannot establish completion.
+- For each delivered issue, check for a reopening, unfinished scope or an
+  active follow-up on that issue. Resolve conflicting evidence first.
+  Close any issue still open solely because automatic closure failed.
+  Add a missing item to the configured Project, set its status to `Done`
+  and read back both the issue state and the Project status.
+- Retire the merged task branch locally and on the remote. Check each tip
+  independently against the fetched base. Keep any tip with commits absent
+  from the base, including after a squash or rebase. Keep deployment and
+  other long-lived branches, branches used by open PRs and active checkouts.
+  Switch a clean task checkout to the base and fast-forward it before local
+  deletion. Require the exact verified remote SHA on deletion and verify
+  the result. If the branch moved, stop and inspect the new commits.
+
+Review the working files separately.
+
 1. Keep the working set through `Code Review`. At handoff for closure,
    recheck [what to keep](#what-to-keep) against the reviewed revision.
    A status lookup or change alone never deletes files.
