@@ -41,7 +41,7 @@ and local configuration for this project.
 ├── helpers/             # Bash helpers for GitHub Project / issue operations (provider-independent)
 ├── references/          # Workflow contracts shared by all phases and providers
 │   ├── repository-context-contract.md   # Target repo / Project resolution (upstream vs child repos)
-│   ├── process-artifact-contract.md     # Persistent cross-phase process log format
+│   ├── process-artifact-contract.md     # Cross-phase process log format
 │   └── knowledge-first-contract.md      # Lookup order and reuse-with-verification rules
 ├── .env          # ⚠ Gitignored — per-project config (you must create this)
 ├── settings.local.json  # Local Claude Code settings
@@ -209,7 +209,7 @@ Every piece of work starts as a GitHub Issue. The issue moves through statuses a
 You create issue → Agent researches → You review → Agent plans → You review → Agent implements → You review PR
 ```
 
-The `thoughts/` directory in the project root is where agents write their outputs. It persists across sessions and is committed to git alongside code:
+Agents share work in progress through `thoughts/` while an issue moves through review.
 
 ```
 thoughts/
@@ -251,7 +251,10 @@ bun --no-env-file tools/agents/thoughts/index.ts path plans ISSUE-42.md
 
 Substitute the resolved layer in the paths throughout this guide. For GitHub operations involving local artifacts, use the [combined preflight](../.agents/contracts/engineering/repository-context.md#artifact-namespace). The actual GitHub repository name remains in artifact metadata.
 
-`processes/` stores the persistent cross-phase execution log for each issue: workflow friction, incidents, reusable fixes, and phase summaries. Unlike the temporary implementation progress file in `handoffs/`, the process file is intended to survive the full issue lifecycle.
+Record incidents in `processes/` and link to them from `handoffs/`. On
+[issue closure](../.agents/contracts/engineering/process-artifact.md#closing-an-issue),
+review the entire working set. Current rationale belongs with its owning
+documentation, workflow or test. Git and GitHub retain the history.
 
 ---
 
@@ -655,6 +658,6 @@ Utility files used internally by implementation flow:
 ## Notes
 
 - `.agents/.env` is gitignored — every developer needs their own copy (run `./ai.sh`)
-- Plans and research in `thoughts/` should be committed to git — they are the reasoning history for your codebase
+- Keep plans and research available to reviewers until the work is merged and closed.
 - If `gh` CLI is not installed: `brew install gh && gh auth login`
 - Status names in the GitHub Project must match exactly (case-sensitive) — if a status update silently fails, check the name spelling

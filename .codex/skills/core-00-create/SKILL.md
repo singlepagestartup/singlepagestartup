@@ -36,7 +36,7 @@ Primary workflow skill. Canonical source: `.agents/workflows/engineering/core/00
 ## Notes
 
 Use this as workflow entrypoint for newly created issues before research.
-Maintain the persistent process artifact exactly as the source command describes.
+Maintain the issue process log exactly as the source command describes.
 
 ## Final editorial pass
 

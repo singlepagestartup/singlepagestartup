@@ -56,6 +56,12 @@ from paths introduced in this revision. For upstream updates check the
 when a child has changed inherited records. A successful rename alone cannot
 establish who wrote the document.
 
+At the end of review, check [what to keep](../../contracts/engineering/process-artifact.md#what-to-keep)
+against the final changes. Flag a missing rationale only when a concrete
+maintenance decision depends on it. For cleanup diffs, verify the
+[closure evidence](../../contracts/engineering/process-artifact.md#closing-an-issue)
+and follow links from retained consumers. Review itself stays read-only.
+
 ### SPS checks for every affected module
 
 - For framework changes, run `npm run check:framework-startup`. Inspect the

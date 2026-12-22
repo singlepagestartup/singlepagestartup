@@ -161,6 +161,17 @@ the inventory, retaining subsequent edits and any source copies until verified.
 Report unresolved paths, missing source evidence and the checks that ran.
 Ordinary synchronization never invokes this procedure automatically.
 
+### When upstream removes completed work
+
+Framework cleanup can remove a file that a child still references.
+Compare the pre-update child revision and the imported diff, including
+deletions. Preserve any project edits under `startup/` and repoint live
+references to the maintained source. Use the original commit for historical
+evidence. Avoid restoring retired framework copies. Run
+`npm run check:thoughts` and check those links in the child. Apply the
+[closure rules](process-artifact.md#closing-an-issue) to the child's own
+issues independently, even when issue or PR numbers match.
+
 ## Checkpoint and limits
 
 `tools/upstream/migrations.mjs` inspects local Git history without fetching or

@@ -87,7 +87,7 @@ Use `path` for artifact I/O, substituting `THOUGHTS_LAYER` in examples.
      '
      ```
    - Prefer the shared helper `.claude/helpers/create_issue_with_project.sh` so issue creation, URL/number validation, project assignment, and status updates fail fast as one unit.
-   - If `gh` fails with `error connecting to api.github.com` in a sandboxed agent, rerun the same `bash -lc` block with network escalation instead of changing the workflow steps.
+   - If creation or Project sync is interrupted, [check for partial success](../github.md#recovering-interrupted-issue-creation) before retrying.
    - Preferred helper-based sequence:
      ```bash
      bash -lc '

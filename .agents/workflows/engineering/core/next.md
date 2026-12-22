@@ -76,7 +76,7 @@ Project lists must be filtered to `TARGET_REPO_URL` when selecting issues automa
    | Code Review          | —                    | Inform: PR submitted, awaiting code review                                                           |
    | Triage               | —                    | Inform: issue needs human preparation before automation can proceed                                  |
    | Spec Needed          | —                    | Inform: issue needs human specification before automation can proceed                                |
-   | Done                 | —                    | Inform: issue is complete                                                                            |
+   | Done                 | any                  | Report completion and any remaining cleanup                                                          |
 
 ## Human Action Required Messages
 
@@ -113,7 +113,8 @@ Issue #NUMBER is in "Code Review" status.
 
 PR: [PR URL from progress file if available]
 
-Action required: Review and merge the PR, then move the issue to "Done" in GitHub Project.
+Action required: Review the PR and confirm the final decisions before closure.
+After merge, confirm issue closure and move the Project item to "Done".
 ```
 
 **Triage / Spec Needed**:
@@ -133,15 +134,17 @@ Once ready, update the issue status in GitHub Project to "Research Needed".
 ```
 Issue #NUMBER is complete (status: Done).
 
-Post-merge cleanup (if not done yet):
-  Resolve the active progress file as in step 3. If it exists, follow
-  the Post-Merge Cleanup section of core/30-implement.md.
+Report remaining working documents and blockers, if any.
 ```
+
+For a status query keep this read-only. When asked to finish the issue,
+follow [post-merge cleanup](30-implement.md#post-merge-cleanup) even if
+the handoff has already been removed.
 
 ## Exit
 
 - Correct phase command invoked based on current status
-- If human action required: clear instruction printed, no command run
+- When human action is pending, report the next step without mutating state.
 
 ## Final editorial pass
 

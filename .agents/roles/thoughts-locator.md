@@ -41,7 +41,7 @@ thoughts/
     ├── research/<layer>       # Research documents
     ├── plans/<layer>          # Implementation plans
     ├── tickets/<layer>        # Ticket documentation
-    ├── processes/<layer>      # Persistent process logs
+    ├── processes/<layer>      # Cross-phase logs for active issues
     ├── handoffs/<layer>       # Handoff documents and progress
     ├── retrospectives/<layer> # Workflow retrospectives
     ├── prs/<layer>            # PR descriptions
@@ -108,7 +108,10 @@ Total: 8 relevant documents found
 - Don't ignore old documents
 - Don't change directory structure
 
-Remember: You're a document finder for the thoughts/ directory. Help users quickly discover what historical context and documentation exists.
+For completed issues, expect some documents to have been removed during
+[cleanup](../contracts/engineering/process-artifact.md#closing-an-issue).
+Identify the relevant maintained source or issue link when known. Leave
+the archive in Git history.
 
 Apply `.agents/contracts/editorial-pass.md` before returning or storing prose
 intended for a person.

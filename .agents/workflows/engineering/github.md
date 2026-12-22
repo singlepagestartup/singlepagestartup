@@ -89,7 +89,8 @@ READY_FOR_DEV_ID=$(get_status_id "Ready for Dev")
 '
 ````
 
-If `gh` reports `error connecting to api.github.com` in a sandboxed agent, rerun the same `bash -lc` block with network escalation. Do not replace the helper flow with ad hoc commands.
+If connectivity fails, restore access before retrying reads. Check the
+remote result of any interrupted write before repeating it.
 
 If `GITHUB_PROJECT_NUMBER` is empty, ask the user to fill in `.agents/.env`:
 
@@ -291,6 +292,16 @@ For operations that use local documents, run the combined GitHub preflight in th
      ---
      ```
 
+#### Recovering interrupted issue creation
+
+GitHub can create an issue before its Project item appears in search.
+Replaying the creation helper can create a duplicate. Verify the returned
+URL in the target repository. If the URL is missing, match recent issues
+by author, title, time and body. Resolve ambiguity before retrying.
+For an existing issue, check membership with `get_project_item_id.sh`,
+then retry only the missing Project step. Confirm the final status with
+`get_issue_status.sh`. A failed lookup alone cannot establish absence.
+
 ### 2. Adding Comments to Existing Issues
 
 When the user wants to add a comment to an issue:
@@ -341,13 +352,20 @@ gh issue list --repo "$TARGET_REPO_FULL_NAME" --label "status:research-needed" -
 
 ### 4. Updating Issue Status
 
+For an agent-led handoff from `Code Review` to `Done`, follow
+[closing an issue](../../contracts/engineering/process-artifact.md#closing-an-issue).
+Recheck the reviewed decisions before closure. After the status update,
+verify the Project and the actual issue and PR states, then report the
+cleanup result or pending paths. A request to change only the status
+leaves the working files intact.
+
 ```bash
 # Update status field in GitHub Project (use helper script)
 # With correct optionId for the target status
 .claude/helpers/update_issue_status.sh ISSUE_NUMBER "Ready for Plan"
 ```
 
-Consider adding a comment explaining the status change.
+Use existing issue or PR links when they already explain the transition.
 
 ### 5. Fetching Issue into Thoughts
 

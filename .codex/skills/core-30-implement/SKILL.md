@@ -32,7 +32,7 @@ Primary workflow skill. Canonical source: `.agents/workflows/engineering/core/30
 ## Notes
 
 Respect in-progress resume behavior and incident log handling exactly as source command describes.
-Mirror implementation incidents into the persistent process artifact exactly as the source command describes.
+Follow the canonical workflow for incident recording and post-merge cleanup.
 
 ## Final editorial pass
 

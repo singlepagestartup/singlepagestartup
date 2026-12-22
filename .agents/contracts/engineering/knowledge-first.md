@@ -12,7 +12,14 @@ It applies to every workflow phase (`core/00-create` through `core/30-implement`
 
 Resolve the active layer for local artifacts using the [artifact namespace](repository-context.md#artifact-namespace).
 
-Before any broad codebase search (repo-wide grep, exploratory sub-agent sweeps, reading many files "to get oriented"), check these sources in order. Stop as soon as the question is answered; verify instead of re-deriving.
+For closed work, start with the maintained documentation and tests in the
+owning module or workflow. Use the linked issue, PR or a specific Git
+revision if the rationale is still unclear. A missing working document
+after [cleanup](process-artifact.md#closing-an-issue) is expected. On
+reopening, verify the current requirements and resume only the relevant
+phase. Leave the old archive in history.
+
+For active work, before any broad codebase search (repo-wide grep, exploratory sub-agent sweeps, reading many files "to get oriented"), check these sources in order. Stop as soon as the question is answered; verify instead of re-deriving.
 
 1. **Process log** — `thoughts/shared/processes/<layer>/ISSUE-N.md`
    Incidents, root causes, fixes, and reusable learnings for this issue. Never re-debug a problem that is already recorded here.
@@ -40,7 +47,8 @@ Every lookup that required real effort must make the next lookup cheaper:
 
 - Answered a question by searching the codebase? Record the answer (with `file:line`) in the artifact of the current phase — research doc, plan, or process log — whichever the next phase will read.
 - Hit a wrong assumption, tooling failure, or dead end? Record it as an incident in the process log per `.agents/contracts/engineering/process-artifact.md`.
-- Discovered something reusable beyond this issue (a helper quirk, a framework rule, a workflow gap)? Promote it to `## Reusable Learnings` in the process log; if it is framework-level, propose a change to the shared `.claude` / `.codex` / `AGENTS.md` files via `utilities/post_commit_retro.md`.
+- Use `## Reusable Learnings` for candidates during active work. Apply
+  [what to keep](process-artifact.md#what-to-keep) before review.
 
 ## Anti-Patterns
 

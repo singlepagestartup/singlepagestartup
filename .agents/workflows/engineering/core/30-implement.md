@@ -93,8 +93,8 @@ fi
 
    - If file exists and `status: in_progress` → read it, verify `plan_file` points to the selected plan in this layer, identify the last completed phase, continue from the next phase
    - If file does not exist → create it and start from Phase 1 (see progress file format below)
-   - **Always read the `## Incident Log` section before writing any code.** If incidents are already recorded, treat them as known pitfalls — do not re-debug them from scratch. This is especially critical when multiple agents are working in parallel on the same issue.
-   - Update the persistent process file:
+   - Before coding, check the process log and any earlier incidents in the handoff. Share those references with parallel agents.
+   - Update the process file:
      - `current_phase: implement`
      - `Implement: in_progress`
      - `Next step: complete implementation and submit PR`
@@ -141,12 +141,7 @@ fi
 
    [Additional phases from the plan...]
 
-   ## Incident Log
-
-   > Read this section FIRST before starting any implementation work.
-   > Parallel agents: check here for known pitfalls before debugging independently.
-
-   <!-- incident-count: 0 -->
+   **Incidents**: [Link to the current issue's process log if relevant]
 
    ## Summary
 
@@ -169,21 +164,6 @@ fi
 
    **Last updated**: YYYY-MM-DDTHH:MM:SSZ
    ```
-
-   **Incident Log format** (reference for recording incidents during implementation):
-
-   ```markdown
-   ### Incident N — [Short title]
-
-   - **Occurrences**: 1
-   - **Stage**: Phase N - [Phase Name]
-   - **Symptom**: [Observable error or behavior]
-   - **Root Cause**: [What actually caused it]
-   - **Fix**: [Exact action taken to resolve it]
-   - **Reusable Pattern**: [How to avoid or instantly fix this in future phases/modules]
-   ```
-
-   When the **same root cause** appears again in a later phase, do NOT create a duplicate — instead increment `Occurrences` on the existing incident entry and add a short note about the new occurrence context.
 
 6. **Create a TodoWrite list** to track implementation phases from the plan
 
@@ -209,8 +189,8 @@ fi
      How should I proceed?
      ```
 
-   - **Record incidents while implementing**: whenever you hit an unexpected error, type error, runtime failure, or wrong assumption that required debugging — after resolving it, append an entry to `## Incident Log` in the progress file using the format defined in step 5. Check first if the same root cause is already logged; if so, increment `Occurrences` instead of adding a duplicate. Update the `<!-- incident-count: N -->` counter accordingly.
-   - Mirror the same incident into the persistent process file at `thoughts/shared/processes/THOUGHTS_LAYER/ISSUE-{NUMBER}.md` using `.agents/contracts/engineering/process-artifact.md`. Reuse the existing process-file incident entry when the root cause matches; increment `Occurrences` instead of duplicating.
+   - Record substantive incidents in the [process log](../../../contracts/engineering/process-artifact.md#recording-rules).
+     Link from the handoff when the next agent needs the fix.
 
    c. Collect automated verification from the phase's Success Criteria. Follow
    `AGENTS.md`, "Validation timing and machine resources": run these checks only
@@ -224,8 +204,8 @@ fi
    - Other checks specified in the plan
    - Run checks sequentially with resource monitoring; finish fixes before rerunning affected checks
 
-   d. Update progress file with verification results (PENDING/PASSED/FAILED) and notes. If verification failed and required a fix, record the failure as an incident in `## Incident Log` (same format as step 7b — increment `Occurrences` if it is a recurrence of a known issue).
-   Also mirror the verification-related incident into the persistent process file.
+   d. Update verification results (PENDING/PASSED/FAILED) in the handoff.
+   For a failure that required investigation, follow step 7b.
 
    e. **Pause for manual verification** when handing completed work back to the
    user, after the required automated checks pass. Continue without this pause
@@ -270,6 +250,10 @@ and distinguish existing coverage from suggested additions.
 
 8. **After all phases complete**:
 
+   Apply [what to keep](../../../contracts/engineering/process-artifact.md#what-to-keep)
+   before the final review of the diff. Include any missing rationale where
+   maintainers will use it. Keep the issue documents available for review.
+
    Before step 8a, run the collected pending checks following `AGENTS.md`,
    "Validation timing and machine resources". Record the results and resolve
    failures before committing or reporting completion.
@@ -292,12 +276,11 @@ and distinguish existing coverage from suggested additions.
    - Add PR link
    - Add summary of changes
    - Update `status: complete` and `completed_date: CURRENT_DATE` in YAML frontmatter
-   - Update the persistent process file:
+   - Update the process file:
      - `Implement: completed`
      - `current_phase: complete`
      - implementation phase summary and outputs
      - `Next step: code review / merge`
-   - **Promote recurring incidents to research**: review `## Incident Log`. For every incident with `Occurrences >= 2`, append it to `thoughts/shared/research/THOUGHTS_LAYER/ISSUE-{NUMBER}.md` under a `## Known Pitfalls (from implementation)` section (create the section if absent). Use the same incident format. This makes the knowledge permanent and visible to future agents working on related issues.
 
    d. **Submit PR for code review**:
 
@@ -322,23 +305,11 @@ and distinguish existing coverage from suggested additions.
 
 ## Post-Merge Cleanup
 
-After the PR is merged and the issue is marked Done, resolve the same repository context and `PROGRESS_FILE` as in step 3. Run this cleanup:
-
-```bash
-# Verify the PR is merged and the issue is Done first
-gh pr view PR_NUMBER --repo "$REPO_FULL_NAME" --json state,mergedAt
-
-# Delete operational handoff file
-rm -- "$PROGRESS_FILE"
-```
-
-Follow `.agents/workflows/engineering/utilities/commit.md` to commit only the
-handoff removal with an explained downstream-impact decision. Do not stage
-unrelated changes during cleanup.
-
-The progress file is deleted because its operational tracking content is already captured in git history. The ticket, research, plan, and persistent process files are kept permanently.
-
-**Before deleting**: if the progress file contains any incidents with `Occurrences >= 2` that were not yet promoted to the research file during step 8c, promote them now. Single-occurrence incidents (Occurrences = 1) are considered one-off and do not need preservation.
+When handing reviewed work over for closure, follow
+[closing an issue](../../../contracts/engineering/process-artifact.md#closing-an-issue).
+Check all seven categories even when no progress file exists. Report the
+paths removed, retained dependencies and verification in the handoff to
+the user. Keep cleanup separate from the reviewed implementation.
 
 ## Important Notes
 

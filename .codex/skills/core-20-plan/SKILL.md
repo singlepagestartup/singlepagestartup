@@ -35,7 +35,7 @@ Primary workflow skill. Canonical source: `.agents/workflows/engineering/core/20
 ## Notes
 
 Plan output must remain compatible with downstream `core-30-implement`.
-Update the persistent process artifact with planning incidents and outcomes exactly as the source command describes.
+Update the issue process log with planning incidents and outcomes exactly as the source command describes.
 
 ## Final editorial pass
 
